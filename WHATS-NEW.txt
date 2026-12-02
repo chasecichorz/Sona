@@ -10,6 +10,15 @@ says.
 December 1, 2026
 ----------------
 
+- The Sona ISO (the USB stick you install from) now copies itself into
+  memory at startup when the computer has room: the size of the ISO
+  plus 6 GB, so about 13 GB of memory or more. After that you can take
+  the stick out, and the live system is faster. Starting takes a minute
+  or more longer while it copies; computers with a PC speaker beep
+  every few seconds during the copy. With less memory it runs from the
+  stick as before. This is only on newly made ISOs; nothing changes on
+  an installed computer.
+
 - New in Sona Manager's Disk Space: Scheduled cleaning. Choose what
   Sona cleans by itself, and how often: every day, every week, every
   month or never. It can remove old system versions (it always keeps the

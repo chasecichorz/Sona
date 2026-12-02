@@ -47,5 +47,57 @@
   # Faster to build and still small enough.
   isoImage.squashfsCompression = "zstd -Xcompression-level 6";
 
+  # Copy the ISO into memory at startup when the computer has room for it.
+  # After that the USB stick can be taken out, and the live system is
+  # faster. NixOS only does this when "Copy ISO Files to RAM" is picked in
+  # the boot menu, which doesn't talk; here it decides by itself:
+  #   - enough memory (the ISO's size plus 6 GB): copy;
+  #   - less than that: run from the USB stick, as before;
+  #   - "copytoram" on the kernel line: copy whatever the memory;
+  #   - "nocopytoram" on the kernel line: never copy.
+  # If the copy fails part way, it goes back to running from the stick.
+  # While it copies, the PC speaker beeps every few seconds on computers
+  # that have one (most desktops; few laptops).
+  boot.initrd.availableKernelModules = [ "pcspkr" ];
+  boot.initrd.systemd.services.copytoram = {
+    unitConfig.ConditionKernelCommandLine = lib.mkForce "!nocopytoram";
+    path = [ pkgs.kmod ];
+    script = lib.mkForce ''
+      isoKb=$(df -k --output=used /sysroot/iso | tail -n 1 | tr -d ' ')
+      memKb=0
+      while read -r key value _; do
+        if [ "$key" = MemTotal: ]; then memKb=$value; fi
+      done < /proc/meminfo
+      needKb=$((isoKb + 6 * 1024 * 1024))
+      case " $(cat /proc/cmdline) " in
+        *" copytoram "*) needKb=0 ;;
+      esac
+      if [ "$memKb" -lt "$needKb" ]; then
+        echo "Sona: $((memKb / 1024)) MB of memory, $((needKb / 1024)) MB needed to copy the ISO to memory. Running from the USB stick."
+        exit 0
+      fi
+      echo "Sona: copying the ISO to memory ($((isoKb / 1024)) MB). This can take a few minutes."
+
+      modprobe pcspkr 2>/dev/null || true
+      ( while :; do printf '\a' > /dev/tty1 2>/dev/null || true; sleep 3; done ) &
+      beeper=$!
+
+      mkdir -p /tmp-iso
+      mount --bind --make-private /sysroot/iso /tmp-iso
+      umount /sysroot/iso
+      mount -t tmpfs -o size="$((isoKb + 65536))k" tmpfs /sysroot/iso
+      if cp -r /tmp-iso/* /sysroot/iso/; then
+        echo "Sona: the ISO is in memory. The USB stick can be taken out."
+      else
+        echo "Sona: copying to memory failed. Running from the USB stick."
+        umount /sysroot/iso
+        mount --bind /tmp-iso /sysroot/iso
+      fi
+      umount /tmp-iso
+      rm -r /tmp-iso
+      kill "$beeper" 2>/dev/null || true
+    '';
+  };
+
   system.stateVersion = "26.11";
 }
