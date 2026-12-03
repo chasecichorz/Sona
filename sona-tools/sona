@@ -12,6 +12,11 @@ Terminal:
     sona vmware-tools    list VMware's guest tools discs; sona vmware-tools
                          get usual (or all, or a disc's name) downloads them,
                          so Install VMware Tools works in a virtual machine
+    sona admin-password off
+                         stop asking administrators for their password for
+                         system changes and sudo (sona admin-password on
+                         brings it back); the same as Accounts, Password
+                         for system changes, in Sona Manager
     sona linda-updates   say whether Linda is updated with Sona or comes
                          straight from its developers; sona linda-updates
                          direct (or with-sona) changes it
