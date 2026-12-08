@@ -1,5 +1,21 @@
 {
   "nodes": {
+    "github-notifier": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796587624,
+        "narHash": "sha256-GxU/KPAMRU24UrSm0KV1c2f+0fxQEpBO0ggpvqF7gz8=",
+        "owner": "chasecichorz",
+        "repo": "github-notifier",
+        "rev": "856f70396dac371251d8a5e2f12734ad3187072c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "github-notifier",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -7,11 +23,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796067365,
-        "narHash": "sha256-GMsuhRbsixRg99kZt8tELXirgzTHQw5YYjYPiJDjjvE=",
+        "lastModified": 1796531802,
+        "narHash": "sha256-+nReW9+RcOIYXKHUa+m5IqMbUGK+EZjpd1BUzhmW5b4=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "475da2fb56cd614867ca5609822d0423463df245",
+        "rev": "5c6bfac978daf0f4a5654229381c03e61343229e",
         "type": "github"
       },
       "original": {
@@ -30,11 +46,11 @@
         "openevv": "openevv"
       },
       "locked": {
-        "lastModified": 1796201020,
-        "narHash": "sha256-MdXSXqOR4hSb/MpsAvT/zVaaNbR/mOE4KiztESBngdg=",
+        "lastModified": 1796597412,
+        "narHash": "sha256-/lJeLKG+J6SRwL2G7JWKgS84nZHN5pw79rDBl/W2pbA=",
         "owner": "getlinda",
         "repo": "linda",
-        "rev": "77dd73a4acc7de4e1b19ea275a347542cb0af52e",
+        "rev": "e7506d24b8aa12f77d072545fb5f7b1b69e02d57",
         "type": "github"
       },
       "original": {
@@ -109,17 +125,33 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1796208495,
-        "narHash": "sha256-G8xrdE/SekvMGFcFUBT6yRhWtfuewfq9tCb70HiSy3k=",
+        "lastModified": 1796288735,
+        "narHash": "sha256-T8KUB70oTLD9fjeCP0yS2gNVD4FiVTParnFUtZy42oI=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "ddb397fda8b255035d717e1d2b9170f57a8edfc7",
+        "rev": "dd3cfcafd3168dacca0c76edcb40f60247041ade",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "ref": "nixos-26.11",
         "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "open-road-trucker": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796585646,
+        "narHash": "sha256-mELp8QVftEZ1ukdgO/C0nRDZsCSutrwB+Ri0J7Rhkas=",
+        "owner": "jhdrummer3",
+        "repo": "open-road-trucker",
+        "rev": "f9daef68e0e7cc163f6d4befef4d342f1fa753de",
+        "type": "github"
+      },
+      "original": {
+        "owner": "jhdrummer3",
+        "repo": "open-road-trucker",
         "type": "github"
       }
     },
@@ -143,11 +175,11 @@
     "postroom": {
       "flake": false,
       "locked": {
-        "lastModified": 1796264405,
-        "narHash": "sha256-lSz2FLVFZUWkSGQOp3uAXgZZg4WBeFfyTubuq+k5osU=",
+        "lastModified": 1796420125,
+        "narHash": "sha256-hDziMEBy9F0lGUPC9QxqZkze6lIrJ8mq8jTXJroBuuo=",
         "owner": "chasecichorz",
         "repo": "postroom",
-        "rev": "245a0cd8ff3396c853f8d7c1ec1ebb0e8963887b",
+        "rev": "672b8cb192be45ff15b931186f887348c52151ba",
         "type": "github"
       },
       "original": {
@@ -156,23 +188,42 @@
         "type": "github"
       }
     },
+    "road-ready": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796546147,
+        "narHash": "sha256-0Ajo88UMUx+WiXsSUDQ0T0trpGR9e8lJXlc3xhcPYpE=",
+        "owner": "jhdrummer3",
+        "repo": "road-ready",
+        "rev": "0d3477301e11df378fecf328187c8f920c895fee",
+        "type": "github"
+      },
+      "original": {
+        "owner": "jhdrummer3",
+        "repo": "road-ready",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
+        "github-notifier": "github-notifier",
         "home-manager": "home-manager",
         "linda": "linda",
         "nixpkgs": "nixpkgs_2",
+        "open-road-trucker": "open-road-trucker",
         "postroom": "postroom",
+        "road-ready": "road-ready",
         "station": "station"
       }
     },
     "station": {
       "flake": false,
       "locked": {
-        "lastModified": 1796174434,
-        "narHash": "sha256-UwLF7sYpSH14+L5LWSbGtH7ijLU+2B7uMGeyVPJtwHo=",
+        "lastModified": 1796325847,
+        "narHash": "sha256-TJmE/Qt/t4rlaGdOMV1Kmq318+Q5hQp5lJ8FperZmbM=",
         "owner": "chasecichorz",
         "repo": "station",
-        "rev": "ef9d6b6e95db0c966520cd9d6354e9cbdddbca85",
+        "rev": "61e06a8cbf815aab2c8f767a625ed61ffcdd5f7d",
         "type": "github"
       },
       "original": {

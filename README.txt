@@ -24,29 +24,143 @@ straight away. See "Installing Sona" below.
 What you get
 ------------
 
-- The MATE desktop, with the Windows XP look.
-- Sound packs to choose from: Oxygen (the default), Windows XP, Ocean, Yaru
-  and freedesktop. Pick one in System, Preferences, Sound, under Sound
-  Theme. The log in, log out and USB plug-in sounds follow your choice. To
+- The Sona desktop: Sona's own, made for the keyboard and a screen
+  reader, with the Windows XP look. It has no panel and no icons to
+  hunt for: the menu, the Desktop, notifications and the time are each
+  one key away (see "The Sona desktop" below).
+- Sound packs to choose from: Oxygen (the default), Sona's own five
+  (Coffee House, Arcade, Orchestra, Woodland and Country; see
+  sound-packs/README.txt), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
+  pack. The log in, log out and USB plug-in sounds follow your choice. To
   add your own pack, put a sound theme folder in ~/.local/share/sounds.
 - Linda, the screen reader. Linda is NVDA made to run on Linux, with the
-  openevv voice. It starts by itself when you log in. Linda is the only
-  screen reader on Sona.
-- Linda Remote, already set up for Sona support (see below).
-- Braille display support (BRLTTY).
-- Programs: Brave (web browser), Postroom (email, made for screen
-  readers), Evolution (email, contacts and calendar), Thunderbird
-  (email), Spotify, TeamTalk 5,
-  RS Games (accessible online games, under Games in the menu),
-  VLC, Wine with Wine Access (so Windows programs talk with Linda), Steam,
-  VMware Workstation, Virtual Cables, Syncthing, the Onboard on-screen
-  keyboard, and many command line tools (git, yt-dlp, sox, wormhole and
-  more).
-- Automatic login, so Linda can start talking straight away.
+  openevv voice. It starts by itself when you log in. Sona is made for
+  Linda: its own programs and keys are built around it. On the
+  text consoles (Control+Alt+F2 to F6) a third screen reader, Fenrir,
+  talks, so there is speech even if the desktop doesn't start.
+- Linda Remote, which Sona Assist uses when a Sona helper connects (see below).
+- Braille displays over USB and Bluetooth, with Linda (BRLTTY; see
+  "Braille displays" below).
+- Dictation: press Alt+Shift+D, talk, and press Alt+Shift+D again. What
+  you said is typed where you are. It runs on this computer; nothing you
+  say is sent anywhere. It writes down while you talk, so the text comes
+  soon after you stop, and it uses the graphics card when that is faster.
+  With a fast graphics card it fetches a more accurate speech model once
+  (about 550 MB); a file ~/.config/sona/dictate-model with the word
+  small in it keeps the small one.
+- Programs made for Sona: Sona Manager (everything about the computer,
+  see below), the Sona Main Menu, Sona Media Center (radio, podcasts,
+  YouTube, music, audiobooks, films and television with audio
+  description from Audio Vault, free audiobooks from LibriVox, radio
+  from all over the world, old time radio from the Internet Archive,
+  Spotify with a Premium account, SiriusXM with your own subscription,
+  your Bandcamp purchases in FLAC, recording the radio, and CDs; F1 in
+  it lists every key), Talking Maps (weather, places
+  nearby, directions and weather alerts), the Talking Clock (chimes,
+  alarms and timers), Postroom (email, made for screen readers), Virtual
+  Cables, the Claude Code Window, the Codex Window and the Antigravity
+  Window (the AI helpers Claude Code, Codex and Antigravity, each in a
+  window, see below), and Sona Assist
+  (help from a person, see below).
+- More programs: Brave (web browser), Evolution (email, contacts and
+  calendar), Thunderbird (email), Spotify, TeamTalk 5, RS Games
+  (accessible online games, under Games in the menu), two audio games by
+  Josh (Open Road Trucker and Road Ready, also under Games), three
+  programs by Carol (LifePulse Atlas, a life simulation game, and
+  Purple Desserts, three games for all ages, both under Games; Story Shelf,
+  to write, read aloud and publish stories, poems and novels, under
+  Office; see carol/README.txt), VLC, Wine (Windows
+  programs talk with Linda), Steam, VMware
+  Workstation, Syncthing, the Terminator terminal, the Onboard on-screen
+  keyboard, the AI coding helpers Claude Code and Codex for the terminal,
+  which read their replies aloud, and many command line tools (git,
+  yt-dlp, sox, wormhole and more).
+- Automatic login, so Linda can start talking straight away. If you turn
+  it off, a login screen that talks by itself asks for your password (see
+  "Logging in").
 - A welcome window the first time you log in.
 - The boot menu beeps when it appears, so you know the computer is about
   to start (on computers with a PC speaker or a sound chip that passes the
   beep on).
+
+
+Sona Kids
+---------
+
+Sona Kids is a safe, locked mode for a small, sighted child. A kids
+account logs in to a full-screen grid of big, colourful tiles instead of
+the normal desktop. Each tile opens one program you chose, full-screen;
+closing the program comes back to the grid. There is no way from Sona Kids
+to the terminal, a web browser, the file manager or anyone else's files,
+and the child cannot quit to the normal desktop. It is made for the
+touchpad and touchscreen.
+
+The tiles Sona ships with are Learn and Play (GCompris), Draw (Tux Paint),
+Stickers (KTuberling), Memory Match (Carol's Purple Place) and Music (a
+simple offline player for songs in the child's Music folder). The list is
+a plain file a parent can edit: the child's own
+~/.config/sona/kids-tiles.json, or /etc/sona/kids.json for the whole
+computer. Each tile is a label, a command, and an icon and colour.
+
+To make a kids account: Sona Manager, Family, "Make a new kids account".
+Or, for an account that already exists, select it there and "Turn Sona
+Kids on". The child's files (drawings, game progress) are kept, like any
+account's. In a terminal:
+
+  sona kids add conner "Conner" then a password
+  sona kids on USERNAME        (or off)
+  sona kids list
+
+Leaving Sona Kids needs a grown-up: press and hold the top-left corner for
+two seconds (or Control+Alt+Shift+Q), then type the parent's password. A
+small window then offers the settings (Sona Manager), the screen reader,
+or logging out.
+
+The screen reader is off in Sona Kids, because the child can see. A parent
+can turn it on for a kids account (Sona Manager, Family, "Screen reader in
+Sona Kids on or off"; in a terminal, sona kids reader USERNAME on), from
+the grown-up window, or with Control+Alt+N at any time, so a blind parent
+can use Sona Kids too.
+
+There is also a dedicated "Sona Kids" image that boots straight into kids
+mode. Build it in the Sona folder with: nix build .#sona-kids-iso
+
+
+Keys worth knowing
+------------------
+
+These work anywhere on the desktop.
+
+- Super (the Windows key), tapped and let go, or Super+Space: the Sona
+  Main Menu.
+- Control+Alt+N: start the screen reader, or start it again if it has
+  stopped talking.
+- Control+Alt+S: go to the next sound output and say its name through it.
+  Press it until you hear speech.
+- Control+Alt+H: get help from a person (Sona Manager's Get Support).
+  Pressed twice, or when no screen reader is running: Sona Assist, which
+  speaks by itself.
+- Control+Alt+K: the time and date.
+- Alt+Shift+D: dictation. Press it, talk, press it again.
+- Control+Alt+T: a terminal.
+- Control+Alt+E: email. Control+Alt+W: the web browser.
+  Control+Shift+Alt+H: your home folder.
+- Super+D: the Desktop, where this README and What's new in Sona are.
+- Super+N: the list of notifications. Super+Shift+N says the newest one
+  again. Super+Control+N switches "do not disturb" on and off.
+- Alt+Tab: the next window. Alt+F4: close the window. Alt+F2: run a
+  command. Alt+F1: the Sona Main Menu, like the Super key.
+- Control+Alt+Delete: shut down, restart, log out or sleep.
+- Control+Alt+L: lock the screen. Sona says "Screen locked"; type your
+  password and press Enter to unlock.
+- Print Screen: a picture of the screen, saved in your Pictures folder.
+- Shift+F10: the context menu (the right-click menu), in every program,
+  for keyboards with no Applications key.
+- Control+Alt+F2: a text console, where Fenrir talks. Control+Alt+F1 goes
+  back to the desktop.
+- When the computer starts, the boot menu beeps. Down Arrow and then
+  Enter right after the beep starts the system as it was before the last
+  change (see "How Sona is put together").
 
 
 Linda keys
@@ -60,24 +174,80 @@ Insert. Most NVDA commands work the same, for example:
 - Control: stop speaking.
 - Linda+1: input help. While it is on, pressing a key tells you what it
   does instead of doing it. Press Linda+1 again to turn it off.
+- Linda+Alt+A: say the last reply of Claude Code or Codex again. Pressed
+  twice, it opens in a window you can read with the arrow keys.
 
 
-Getting help with Linda Remote
-------------------------------
+Braille displays
+----------------
 
-Sona can let its developer connect to your computer and control it with
-you, the same as NVDA Remote. It only happens when you ask:
+Linda shows braille on a braille display through BRLTTY, which Sona
+starts for you. (Linda's own display drivers, from NVDA, only work on
+Windows. On Linux, BRLTTY is the way in.)
 
-1. Open Sona Manager and press Control+H (or the "Get help from the
-   developer" button in the Update and Help category). Linda restarts and
-   connects to the server 95alive.net with the key sona-support.
-2. Let the developer know you are ready. The developer connects with the
-   same server and key.
-3. When you're done, choose Stop Getting Help in Sona Manager's Actions
-   menu. After that, nobody can connect until you ask for help again.
+- Over USB: plug the display in and switch it on. BRLTTY starts by
+  itself for it, and Linda finds it a few seconds later. Nothing to set
+  up.
+- Over Bluetooth: first pair the display, in Sona Manager, Devices,
+  Bluetooth: put the display in pairing mode, choose Search for devices,
+  then select it and press Enter. Then go to Devices, Braille Display
+  (the "Pair a display in Bluetooth" button there takes you to
+  Bluetooth), select your display in the list and press Enter. From then
+  on BRLTTY looks for it at every start of the computer, and finds it
+  again by itself, within a few seconds, when it is switched on or comes
+  back in range. A USB display still works while one is chosen.
+  HumanWare displays that connect as a Bluetooth keyboard-like device
+  (Brailliant BI 20X and 40X, BrailleOne, Chameleon 20, Mantis Q40, NLS
+  eReader) work this way too.
+- "Any display over USB or Bluetooth" in the same list lets BRLTTY look
+  for a display by its Bluetooth name. "USB only" goes back to how it
+  was at first.
+- In a terminal: sona braille says how it is set up, sona braille list
+  shows the paired Bluetooth devices, and sona braille bluetooth ADDRESS
+  NAME, sona braille auto or sona braille usb changes it.
 
-In a terminal: sona gethelp, and sona stophelp.
+In Linda: Linda+N, Preferences, Settings, Braille.
+- Braille display: Automatic (as Sona sets it) or BRLTTY. Either one
+  uses BRLTTY. If you chose another display there, braille won't show.
+- Output table and Input table: the braille code. For contracted
+  English braille choose "English (Unified English Braille Code) grade
+  2" for both, to read and to type in grade 2.
 
+If no braille shows: check that Braille displays is On in Sona Manager,
+Services; that the Bluetooth display is paired and switched on; and
+that Linda's braille display is Automatic or BRLTTY.
+
+
+Getting help when you are stuck: Sona Assist
+-------------------------------------------
+
+Sona Assist is for when something is wrong that you can't fix, even when
+the screen reader is not talking. It speaks by itself.
+
+1. Press Control+Alt+H. Sona Manager opens on its Get Support category.
+   Press the first button, Ask a Sona helper to connect. (Or type
+   sona-assist in a terminal.)
+   If nothing is talking, press Control+Alt+H twice. Then the Sona Assist
+   window opens straight away and speaks by itself: every field, every
+   key you type and every message. It does the same when no screen
+   reader is running. F1 in the window switches that on and off.
+2. A window opens with a few fields: what you need help with, how to
+   reach you, and your name. Tab moves between them.
+3. Type your password in the last field. This step needs an
+   administrator. Your password is never spoken.
+4. Press Ask for help.
+5. Wait. A trusted Sona helper is told that you are waiting. When one
+   connects, you are told. The helper works on your computer from a
+   command line, as the administrator, so they can read and change
+   anything on it. If it suits the problem better, the helper can also
+   switch on Linda Remote for you, and then hears and controls your
+   desktop the way you do. Linda restarts when that happens.
+6. Press End the help session to end it. After that nobody can connect.
+
+Nothing is left behind afterwards: no account, no password, no setting.
+It also ends by itself after four hours, or when you restart. How it works
+is written out in the file /etc/sona/sona-assist.txt. The idea comes from
+SAS, by Storm Dragon.
 
 Getting help from a sighted helper
 ----------------------------------
@@ -87,7 +257,7 @@ NVDA Remote. TeamViewer's own window doesn't work with screen readers, so
 Sona Manager does it for you:
 
 1. In Sona Manager, choose Get Help from a Sighted Helper (in the Actions
-   menu, or the button in the Update and Help category). The first time, it
+   menu, or the button in the Get Support category). The first time, it
    installs TeamViewer, which takes a few minutes.
 2. A window shows the TeamViewer ID and a new password, spelled out.
    Copy the ID and password puts them on the clipboard, to paste in a
@@ -113,14 +283,30 @@ Installing Sona
    After) have no labels; tab past them to reach the buttons.
 4. Install, then restart and take out the USB stick.
 
+On an Intel Mac, hold the Option key at the startup chime and choose
+"EFI Boot". Both install discs carry Broadcom's Wi-Fi driver, which most
+Macs from about 2008 to 2015 need, and the installed Sona keeps it. That
+driver is old and has known security holes; a USB Wi-Fi adapter is the
+safer choice. Macs from 2018 on (with Apple's T2 chip) do not work yet.
+
+If the computer won't start from the USB stick, or says "Secure Boot
+violation", switch Secure Boot off in the computer's setup screen first.
+Sona can't start while it is on. On a Lenovo, press F2 or F1 right after
+turning on (or the small Novo button on some models), then look under
+Security. F12 picks the USB stick to start from.
+
 The installer finds your hardware by itself: disks, Wi-Fi, sound,
 graphics and so on.
 - AMD and Intel graphics work as they are.
-- NVIDIA graphics get NVIDIA's own driver. On a laptop that also has
-  Intel or AMD graphics, the installer sets up PRIME offload: the built-in
-  graphics run the desktop, which saves battery, and a program started
-  with nvidia-offload (for example "nvidia-offload steam") runs on the
-  NVIDIA card. NVIDIA cards older than the GTX 900 series keep the free
+- NVIDIA graphics from the GTX 16 series, RTX and newer get NVIDIA's own
+  driver. On a laptop that also has Intel or AMD graphics, the installer
+  sets up PRIME offload: the built-in graphics run the desktop, which
+  saves battery, and a program started with nvidia-offload (for example
+  "nvidia-offload steam") runs on the NVIDIA card.
+- GTX 900 and GTX 1000 cards start on the free driver. They need an
+  older NVIDIA driver that is not on the USB stick: Sona Manager's
+  Hardware category sets it up after installing, when the internet is
+  connected. NVIDIA cards older than the GTX 900 series stay on the free
   driver.
 - In a virtual machine (VMware, VirtualBox, QEMU/KVM or Hyper-V), Sona gets
   that machine's guest tools: shared clipboard and screen resizing.
@@ -137,20 +323,79 @@ hear, the computer seems dead.
 
 - When the live USB starts on a computer with more than one output, and
   the first time you log in on one after installing, Sona goes through
-  the outputs one at a time. On each it plays a chime and says "Press
-  Enter to use this sound card", and waits a few seconds. Press Enter
-  when you hear it, or Escape to keep the sound as it was. It goes round
-  three times, then leaves things as they were.
+  the outputs one at a time. It first says "Choose a sound card. Escape
+  leaves the sound as it was." Then, on each output, it plays a chime
+  and says "Press Enter to use this sound card", and waits a few
+  seconds. Press Enter when you hear it, or Escape to keep the sound as
+  it was. It goes round three times, then leaves things as they were.
+  Only sound cards are offered: a virtual cable is not one of them.
 - After you have chosen, it does not ask again at every log in. It asks
   only when a sound output appears that was never there before (a new
   USB headset, say), or when the one you chose is gone. To stop it asking
   at all, open Sona Manager, Sound, and switch off "Ask which sound card
   to use when a new one is found". The button "Choose a sound card by
   listening" there starts it whenever you want.
+- If the one you chose is away when you log in (a USB headset that is
+  switched off) and you don't answer, the sound is on another output
+  only until yours returns. Switch the headset on, and the sound and
+  your screen reader go back to it by themselves.
 - At any time, Control+Alt+S goes to the next sound output and says its
   name through it. Press it until you hear speech.
 - Sona Manager's Sound category has the same outputs in a list, with
   volume, mute and test buttons.
+- Sona Manager's Headset category (in the Devices group) is for USB and
+  wireless gaming headsets from Logitech, SteelSeries, HyperX, Corsair,
+  Sony, Audeze and others. It tells you the battery level and changes
+  what your headset allows: sidetone (hearing your own voice), the
+  microphone noise filter, lights, voice prompts and more. In a
+  terminal, the same is done by the headsetcontrol command.
+
+
+Logging in
+----------
+
+Sona logs you in by itself when the computer starts (automatic login).
+You can turn that off in Sona Manager: Accounts, Automatic login. Then,
+and whenever you log out, Sona's login screen comes up. It talks by
+itself, before any screen reader is running:
+
+- It says "Sona login". If only one person uses the computer, it says
+  "Password for" and their name straight away. If several people do, it
+  says who is in the list: choose yourself with the up and down arrows
+  and press Enter.
+- Type your password and press Enter. For each letter it only says
+  "star", never the letter. Backspace says "deleted". If Caps Lock is
+  switched on or off, it says so.
+- A wrong password: it says "Wrong password, try again", with a sound.
+- The right one: it says "Logging in", your desktop starts, and Linda
+  talks as always. Your keyring (saved passwords) is opened with the
+  password you typed.
+
+Keys on the login screen:
+
+- F1 or Alt+H: say the keys.
+- Alt+W: say again where you are.
+- Escape: back to the list of people, or to typing a user name.
+- Alt+E: someone who isn't in the list; type the user name. The letters
+  of a user name are said as you type them.
+- Alt+S: shut down. Alt+R: restart. Both ask first: Enter does it,
+  Escape goes back.
+- Tab: the buttons, which are said as you reach them. Control: stop
+  speaking.
+
+Sighted people can use it with the mouse or a touch screen too: it has a
+large field for the password and large buttons.
+
+The login screen speaks with the voice and on the sound card of the
+person the computer logged in automatically (or used to), the same way
+Fenrir does on the text consoles. Its sounds follow that person's sound
+pack, and Event sounds switched off in Sona Manager means no sounds.
+
+The text consoles are still there: Control+Alt+F2 to F6, where Fenrir
+talks. If you would rather the computer started at a text console when
+automatic login is off, as Sona did before December 2026, turn on the
+setting sona.textConsoleLogin (Sona Manager, Settings) and restart. After
+logging in there, type start-sona to start the desktop.
 
 
 The Sona Main Menu
@@ -174,10 +419,387 @@ Arrow keys move. Right Arrow or Enter opens a submenu and Left Arrow goes
 back. A letter jumps to the entries that start with it. Escape closes.
 
 Sona Manager's Main Menu category chooses the style (this menu, or the
-search list straight away) and how Programs are shown. It can also take
-MATE's own menu (Applications, Places, System) off the panel; Alt+F1 then
-opens the Sona Main Menu too. Until you do that, Alt+F1 opens MATE's menu
-as before.
+search list straight away) and how Programs are shown. Alt+F1 opens the
+Sona Main Menu too.
+
+
+The Sona desktop
+----------------
+
+Sona has a desktop of its own. It used to run inside the MATE desktop;
+what you chose there (the look, the sounds, keyboard, mouse and power
+settings, keys you made) was carried over.
+
+- The Desktop (Super+D) is one plain list of what is in your Desktop
+  folder, with your home folder and the trash at the top. Enter opens
+  the selected one. The Menu key or Shift+F10 shows what else can be
+  done, and has "Shut down, restart or log out" too. Delete moves it
+  to the trash, F2 renames it, and a letter jumps to the next name that
+  starts with it.
+- Files is Thunar. It starts in its list view, one file on a line. Its
+  left pane has your folders, the trash, and USB sticks and drives.
+- Notifications are said aloud when they come, and kept. Super+N opens
+  the list: Enter does what the notification offers, Tab goes to its
+  other buttons, Delete removes it, Escape closes the list.
+  Super+Control+N (or the Do not disturb box in that window) stops them
+  being said; they are still kept. Press it again to hear them again.
+- A USB stick or drive is ready to use when you plug it in, and Sona
+  says so. It is on the Desktop, after the trash, and in Files; it no
+  longer opens a window by itself. Before you unplug it, press the Menu
+  key on it on the Desktop and choose Safely remove; Sona says when it
+  can be unplugged.
+- There is no panel. The time: Control+Alt+K. Sound, network, Bluetooth
+  and the battery: Sona Manager. Open windows: Alt+Tab.
+- The look (theme, icons, window borders, text size) is in Sona
+  Manager's Display category. High Contrast themes are there.
+- The programs: Xed for text files, Xreader for PDFs, Xviewer for
+  pictures, Xarchiver for archives such as .zip files, and Calculator.
+- The battery: Sona says when it is low (10 percent) and very low
+  (3 percent).
+- The screen lock is off unless you switch it on (Sona Manager, Power:
+  "Lock the screen when not in use"). A locked screen says
+  nothing: type your password and press Enter. A rising tone means it
+  is waiting for the password, a falling tone that the password was
+  wrong.
+- Your own keys go in the file .config/sona/keys in your home folder
+  (make it if it is not there). Write the key on one line and, under
+  it, moved in by a few spaces, what it should run. For example:
+
+      ctrl + alt + j
+          xed
+
+  The keys work after you log in again. Keys you had made in MATE's
+  Keyboard Shortcuts were put in that file for you.
+
+
+The Claude Code Window
+----------------------
+
+Claude Code is Anthropic's AI helper: you tell it in plain words what you
+want done on the computer or in your code, and it does it, asking first.
+In a terminal (type claude) its replies scroll by. The Claude Code Window
+is the same Claude Code in a window made for screen readers. It is in the
+menu under Programming, or type sona-claude.
+
+The window has two parts. The conversation is a plain text that you read
+with the arrow keys, like a document. The message box is where you type.
+
+- Enter sends your message. Shift+Enter starts a new line.
+- Each reply is read aloud when it is finished. Linda+Alt+A repeats it.
+  The "Read aloud" button chooses what is spoken: replies, everything
+  Claude does, or nothing.
+- F6 goes between the message box and the conversation. After a new
+  reply it puts you at the start of that reply. In the conversation,
+  Alt+Up Arrow and Alt+Down Arrow go to the message before or after and
+  read it.
+- Enter in the conversation opens a link on that line in your web
+  browser, such as a GitHub page Claude names. If the line has several
+  and the cursor is on none of them, a list asks which.
+- Up Arrow in the empty message box brings back the messages you sent
+  before; Alt+Up Arrow and Alt+Down Arrow do so at any time. "My
+  messages" lists them.
+- Enter says "Message sent" with what you wrote. While Claude is
+  working, Enter queues the message instead ("Message queued", with what
+  you wrote). When Claude finishes, queued messages are sent one at a
+  time, each with "Queued message being sent". Escape stops Claude and
+  puts queued messages back in the message box.
+- Each thing Claude does is said the same way, with the file's name and
+  then its folder: "Claude is editing sona.nix, in ~/Projects/Sona",
+  "Claude is deleting old.txt, in ~/Documents". When Claude runs tests
+  or waits on GitHub's checks, the window says every minute that they
+  are still running, and then whether they ended with an error.
+- Escape stops Claude while it works. F2 says what it is doing.
+- When Claude wants to run a command or change a file, a dialog says
+  what it wants to do. Allow lets it once. Allow always stops it asking
+  about the same kind of thing, and the dialog says what that covers.
+  Deny refuses. When Claude has a question for you, the choices come as
+  a dialog too.
+- After each reply up to three suggested follow-ups appear as buttons
+  right after the message box. Alt+1, Alt+2 and Alt+3 send them. They
+  come from a second, small request to Claude, which is given your last
+  message and the reply. "Suggest follow-ups" switches this off.
+- The other buttons: New conversation, Resume (carry on an earlier
+  conversation, also one from the terminal), Model, Permission mode,
+  Folder (where Claude works), Commands (Claude Code's slash commands),
+  Copy last reply and Save conversation. Each has an Alt key, and F1
+  reads all of this in the window.
+
+It uses your own Claude account. If Claude Code is not signed in yet, the
+window says so, and its Sign in button opens a terminal where Claude Code
+asks you to sign in.
+
+What you chose in the window (folder, model, permission mode, what is
+read aloud) is kept in claude.json in the folder .config/sona in your
+home folder. Next to it are claude-history.json, the messages you sent,
+and claude-sessions.json, which conversations were started in the
+window. The conversations themselves are kept by Claude Code, as always.
+Resume lists the ones from the window and from the terminal, not the
+ones other programs start in the background.
+
+
+The Codex Window
+----------------
+
+Codex is OpenAI's AI helper for code, used with your ChatGPT account. In
+a terminal (type codex) it has Sona's Codex keys and overlay. The Codex
+Window is the same Codex in a window made like the Claude Code Window:
+the same two parts, the same keys, the same dialogs, and replies read
+aloud the same way. It is in the menu under Programming, or type
+sona-codex.
+
+Everything above for the Claude Code Window is true of the Codex Window
+too, with Codex in place of Claude. What is Codex's own:
+
+- Permission mode: Read only, Ask before commands, Auto (Codex's own
+  choice, where it changes files and runs commands in the folder and
+  asks before anything else), or Full access (it never asks; the window
+  asks you first whether you mean it).
+- Reasoning effort, next to Model: how long Codex thinks before it
+  answers.
+- Control+Shift+Enter sends a message at once while Codex works, to
+  change what it is doing, instead of queuing it.
+- Its own buttons, each with a key: Review (Control+Shift+R; a code
+  review of the changes not committed, against a branch, of a commit, or
+  of what you describe), Show changes (Control+Shift+D; what Codex
+  changed, to read, copy or save), Shorten conversation
+  (Control+Shift+K), Usage and limits (Control+Shift+L; how much of your
+  plan's Codex limits is used, and when they start again), Attach files
+  (Control+Shift+A; files and pictures for your next message), Web
+  search (Control+Shift+W), Skills (Control+Shift+S), Tool servers
+  (Control+Shift+M), Copy conversation (Control+Shift+F; try another
+  way and keep this one), Take back (Control+Shift+Z; Codex forgets your
+  last message, files stay as they are), Run a command (Control+Shift+X;
+  you run it, and Codex sees what it wrote) and Fast mode
+  (Control+Shift+T). Write AGENTS.md (Control+Shift+I), Name
+  conversation (Control+Shift+N), Archive conversation and Sign out are
+  in Commands, which lists all of them with their keys.
+- If Codex is not signed in, its Sign in button opens ChatGPT's sign-in
+  page in your web browser.
+
+The window and Sona's Codex overlay for the terminal don't get in each
+other's way, and a reply is never read twice. What you chose is kept in
+codex.json in .config/sona, next to codex-history.json and
+codex-sessions.json. Conversations are kept by Codex, so one started in
+the window can be carried on in the terminal (codex resume) and the other
+way round.
+
+
+The Antigravity Window
+----------------------
+
+Antigravity is Google's AI helper for code, used with your Google
+account. In a terminal, type agy. The Antigravity Window is the same
+Antigravity in a window made like the Claude Code Window: the same two
+parts, the same keys, the same dialogs, and replies read aloud the same
+way. It is in the menu under Programming, or type sona-antigravity.
+
+Everything above for the Claude Code Window is true of the Antigravity
+Window too, with Antigravity in place of Claude. What is Antigravity's
+own:
+
+- Permission mode: Ask first (Antigravity's own choice, following your
+  permission settings), Accept edits (it changes files in the folder
+  without asking), Plan (it plans carefully and shows you the plan
+  first), Auto (it works in its sandbox by itself; not every account has
+  it yet, and the window says so if yours does not), or Full access (it
+  never asks; the window asks you first whether you mean it).
+- Reasoning effort, next to Model: how long Antigravity thinks before it
+  answers. Which efforts there are depends on the model.
+- Its own buttons, each with a key; where the Codex Window has the same
+  thing, the key is the same: Show changes (Control+Shift+D), Shorten
+  conversation (Control+Shift+K), Usage and account (Control+Shift+L),
+  Attach files (Control+Shift+A; files and pictures for your next
+  message), Reasoning effort (Control+Shift+E), Commands and skills
+  (Control+Shift+S; Antigravity's own, such as /goal, /plan, /browser
+  and /grill-me, put in the message box), Tool servers (Control+Shift+M;
+  switch on or off, add, remove), Plugins (Control+Shift+P; install,
+  switch on or off, uninstall, or bring in Claude Code's), Agent
+  (Control+Shift+G; Antigravity's own, or one of yours, from the next
+  new conversation), Sandbox (Control+Shift+B; the commands Antigravity
+  runs are held in its terminal sandbox), Workspace folders
+  (Control+Shift+O; more folders it may work in), Continue last
+  conversation (Control+Shift+C), What's new in Antigravity
+  (Control+Shift+H) and Open in a terminal (Control+Shift+Y; for what
+  only works there: remote agents and projects, /usage, /rewind, /fork).
+  Remote control and Sign out are in Commands, which lists all of them
+  with their keys, and Antigravity's slash commands after them.
+- If Antigravity is not signed in, its Sign in button offers the ways it
+  has: your Google account in your web browser (the usual one), Gemini
+  Enterprise, or a terminal with a code to paste.
+- Suggested follow-ups are off at first in this window, because
+  Antigravity keeps each request for them as a conversation of its own.
+  "Suggest follow-ups" switches them on; Resume leaves those
+  conversations out.
+
+What you chose is kept in antigravity.json in .config/sona, next to
+antigravity-history.json and antigravity-sessions.json. Conversations
+are kept by Antigravity, so one started in the window can be carried on
+in the terminal (/resume, or Open in a terminal) and the other way round.
+
+
+Sona Media Center
+-----------------
+
+Radio, podcasts, YouTube, Spotify, SiriusXM, Bandcamp, your music,
+audiobooks, described films and CDs in one window. It is in the Main
+Menu under Sound and Video. F1 in it lists every key; the main ones:
+
+- Alt and a letter goes to a category, for example Alt+F Favorites,
+  Alt+I iHeartRadio, Alt+O Podcasts, Alt+Y YouTube, Alt+M Music
+  Library, Alt+Q Spotify, Alt+Z SiriusXM, Alt+K Bandcamp, Alt+L Log.
+- Enter plays what is selected. Control+P pauses, Control+S stops,
+  Control+I says what is playing, Control+Up and Control+Down change the
+  volume, Control+D adds a station to Favorites.
+- Control+O plays an address: a radio stream, or a YouTube or other page
+  whose sound can be played. Control+Shift+C copies the address of what
+  is playing, to send to someone.
+- Control+Shift+O plays a file: choose one or more sound or video files
+  anywhere on the computer, and they play at once, one after another.
+- Show Queue (in the list of categories) is for running a radio show:
+  build the running order ahead of time, move songs, play one next, save
+  and load it as an M3U8 playlist. Each song that plays is written in a
+  play log, one plain text file a day in Music, Shows, Play logs. The
+  Menu key or a right click on the list shows everything it can do.
+- Crossfade (Media menu, or the Show Queue page): off, or 2 to 10
+  seconds of each song fading into the next, for music only. Books,
+  podcasts, films, CDs and the radio never overlap.
+- SiriusXM needs your own subscription; type your SiriusXM email address
+  and password on its page. It uses the same way in as SiriusXM's own
+  web player, so it may stop working for a while when SiriusXM changes
+  that. SiriusXM channels can't be recorded.
+- Bandcamp lists what you bought there and downloads it in FLAC into
+  your Music folder. Sign in at bandcamp.com in your web browser first;
+  the page then takes that sign in from the browser.
+- Spotify plays at 320 kilobits a second for Premium accounts, the best
+  Spotify allows players other than its own apps. Its lossless sound
+  can't be had outside Spotify's own apps.
+
+
+Sona Studio: making music from loops
+------------------------------------
+
+An early first version, to try. Sona Studio makes songs the way Logic
+does with loops: hear loops, copy one, go to a bar of the song, paste it.
+It is in the Main Menu under Sound and Video. It comes with 50 loops
+made by Sona itself (drums, bass, keys and synths), played by the free
+Surge XT synthesizer and Sona's own drum kit. Every loop follows the
+song's tempo, and every loop but the drums follows its key, so loops
+always fit together. Loops with the same name at the start ("Pop
+chords", "Pop bass", "Pop pad") are made to be played together.
+
+Tab moves between Loop kinds, Loops, Song, Tempo, Key and Messages
+(and Search and the filters, for recorded loops). F1 lists every key.
+The main ones:
+
+- In Loops: Up and Down play each loop, at the song's tempo and key;
+  Space or Escape stops it. Control+C copies the loop.
+- In Song: Up and Down go through the tracks, each saying what it has at
+  the playhead. Left and Right move the playhead a bar and say the bar
+  number; Control+Left and Control+Right move it a beat. Home and End go
+  to the start and the end of the song.
+- Control+V pastes the copied loop at the playhead, on the track you are
+  on; when that track has another sound or is taken there, it goes on
+  another track, or a new one. Control+Shift+V asks how many times to
+  paste it, one after another. Control+G goes to a bar.
+- W says what is at the playhead on every track, for example "Bar 9:
+  Drum kit, Basic beat; Electric bass, Pop bass". T says the tempo, the
+  key and where you are.
+- Space plays from the playhead and stops. Square brackets mark where a
+  loop of bars starts and ends ([ at the first bar, ] at the last), and L
+  turns that loop on and off. M mutes a track, S plays it alone (solo).
+- Delete removes the loop at the playhead on the track; Control+Delete
+  removes the whole track. Control+Z undoes and says what it undid;
+  Control+Y does it again.
+- Minus and Plus change the tempo by 5; the Tempo and Key fields set
+  them exactly.
+- Control+S saves the song, Control+O opens one, Control+N starts a new
+  one, and Control+E makes a sound file (WAV) of the whole song. Songs
+  and sound files go in Music, Sona Studio.
+
+The loop library: about 8,000 recorded loops
+
+Besides its own loops, Sona Studio can have about 8,000 loops recorded
+by people (drums, bass, keys, guitar, synths, pads, vocals and other
+sounds), from the Freesound Loop Dataset. They are not part of Sona: in
+Loop kinds, the last line is "Get the loop library"; press Enter on it.
+It is downloaded once from Zenodo, a research archive: 8.8 GB. Then the
+loops are unpacked and made ready, which takes a few minutes, and the
+download is removed; about 4 GB stays. While it is made it needs about
+13 GB free; Sona Studio says so first if there is not enough room.
+Progress is said every 5 percent, and you can go on making music
+meanwhile. Enter on that line again stops it; if Sona Studio is closed
+while it downloads, it goes on from where it was the next time.
+
+Only loops that anyone may use in songs are kept: those given to
+everyone (CC0) and those that ask to be credited (CC BY). When you export
+a song that uses loops of the second kind, Sona Studio also writes NAME
+credits.txt next to the sound file. If you share the song, put those
+credits with it, for example in its description.
+
+- In Loop kinds, the recorded loops come after Sona Studio's own, one
+  line for each kind of instrument, and "All recorded loops".
+- Then come Search, Style, Tempo, Key and Sort. Type words in Search (a
+  name, an instrument, a style, who made it); Down or Enter goes to the
+  loops found. Tempo can be "Near the song's tempo".
+- Each line says the name, the instrument, the tempo, the key and the
+  length, for example "Funky guitar riff, Guitar, 96 beats a minute, A
+  minor, 2 bars". A long list shows 200 at a time; Enter on the last
+  line, "More loops", shows the next ones.
+- Up and Down play each loop at the song's tempo, and in the song's key
+  (never moved more than 6 semitones, and drums never). K, anywhere,
+  turns that off and on: then recorded loops keep their own key.
+- I says who made the loop, its licence, its style and its Freesound
+  page. In Song, I says it for the loop at the playhead.
+- Control+C and Control+V copy and paste them like any loop; they go on
+  tracks called Recorded drums, Recorded bass and so on.
+- A song that uses a recorded loop that is not on this computer (for
+  example a song from someone else) says which loops are missing when it
+  is opened; the rest plays, and nothing is lost when it is saved.
+
+Your own loops: put .wav, .flac, .ogg or .mp3 files in Music, Sona
+Studio, My loops (the folder is there already), and they are in Loop
+kinds under My loops. A tempo in the file name, like "Funk 95 bpm.wav"
+or "120BPM beat.flac", makes a loop follow the song's tempo. Without one
+it plays once, as it is.
+
+Not there yet: recording, playing notes on a keyboard, changing the
+sounds, other instruments, and effects.
+
+
+Radio shows with Virtual Cables
+-------------------------------
+
+Virtual Cables can send any cable to an Icecast radio server, with the
+title of the song that is playing. Open Virtual Cables (Sound and Video
+in the menu), select a cable and press S, or use the "Send to Icecast"
+button. The first time, it asks for the server, port, mount point, user
+name (usually "source") and password; Control+Shift+S, or the "Stream
+settings" button, changes them later. A whole address with port and
+mount point can be pasted as the server. MP3 at 128 kilobits is the
+default. The cable's line says "sending to Icecast" while it is on the
+air. If the connection drops it connects again by itself and says so.
+A wrong password stops it and says so. It goes on sending when the
+window is closed; while the window is closed or in the background, it
+tells you of changes in a notification.
+
+Song titles: Sona Media Center, and most other media players, tell the
+desktop what they play. Virtual Cables sends "Artist - Title" to the
+station each time the song changes, from whichever player started
+playing last. A "title between songs" can be set for while nothing
+plays. Titles work with MP3 and AAC streams only.
+
+The password is kept apart from the other settings, in a file only you
+can read (~/.config/virtual-cables/stream-passwords.json), and is never
+on a command line.
+
+Set up a radio show (in the Actions menu, F10, or the button) makes
+three cables for a live show with TeamTalk callers. Show: your
+microphone and the music (play Sona Media Center into Show Input).
+Callers: TeamTalk plays into it, and you hear it. On air: Show and
+Callers together; send this one to Icecast. TeamTalk hears Show Output,
+so callers never hear themselves come back. If TeamTalk is running, it
+is moved there for you; you can also choose a program to play into Show.
+Use headphones: speakers would let your microphone pick up the callers.
 
 
 Station: radio broadcasting
@@ -234,12 +856,74 @@ Each fix changes that one game only:
 In a terminal: sona game (it lists what it can do).
 
 
+TeamTalk sound packs
+--------------------
+
+Sona Manager's TeamTalk category adds sound packs to TeamTalk 5. Give it
+the pack's zip, 7z or rar file, or its folder. If the file has several
+packs in it, each one gets its own folder. Then in TeamTalk, choose the
+pack under Preferences, Sound Events, Sound pack. If TeamTalk is open,
+close it and start it again first, so it sees the new pack.
+
+A TeamTalk sound pack is a folder of .wav files named after TeamTalk's
+sound events, like user_msg.wav or newuser.wav. Files with other names
+are left out. Sounds in .ogg, .mp3 or .flac are turned into .wav.
+
+The packs are in the .tt5/sounds folder in your home folder; Open the
+sound packs folder in the TeamTalk category opens it. TeamTalk runs from a
+copy in .tt5/program, because it only finds packs next to its own
+program. Your TeamTalk settings stay in .config/BearWare.dk.
+
+In a terminal: sona teamtalk-sounds (list, add FILE-OR-FOLDER, remove
+NAME, folder).
+
+
+Zoom meetings with Linda
+------------------------
+
+Linda comes with Zoom Enhancements, an add-on like the Zoom Accessibility
+Enhancements add-on for NVDA on Windows. In a Zoom meeting it says who
+enters the waiting room, who is admitted, joins and leaves, who leaves
+the waiting room without being admitted, when someone mutes, unmutes or
+starts or stops video, host and co-host changes, recording, screen
+sharing, raised hands and chat messages. You hear these even when you
+are in another window. It also says when the Participants panel
+(Alt+U) or the Chat panel (Alt+H) opens or closes, and puts you in the
+participant list when it opens. On a person in the list, Linda reads
+their state after their name, such as "phone, muted, video off". Zoom
+itself is in Sona Manager's Popular Software.
+
+Keep the Participants panel open for the most: Zoom for Linux only shows
+names, mute and video in that list. With it closed you still hear who
+joins and leaves, but not their state, and not someone giving up in the
+waiting room.
+
+- Linda+Alt+Shift+A: go to the Admit button for someone in the waiting
+  room. From another program's window it tells you to go to the Zoom
+  window and press Space.
+- Linda+Alt+Shift+Z: switch between speaking all Zoom alerts, speaking
+  only the kinds you chose, a beep, and off.
+- Linda+Alt+Z: the last Zoom alert. Pressed twice, the recent ones in a
+  window you can read with the arrow keys.
+- Linda+Control+Shift+Z: the Zoom Enhancements settings, also in Linda's
+  Preferences. Choose there which kinds of alert are spoken.
+
+If something is not said that should be, turn on "Log Zoom events for
+tuning" in the settings, have a meeting, and send the file
+.local/state/linda/zoom-events.log from your home folder to Sona's
+developer. It holds what Zoom said, including chat, so read it first.
+
+
 Sona Manager: adding programs, updating, undoing
 ------------------------------------------------
 
 Sona Manager does the everyday upkeep for you. Open it from the menu:
 System, Administration, Sona Manager. The categories are in a list down
-the left side. Control+Page Down goes to the next category, Control+Page Up to the
+the left side, in six groups: Software, Sound and Speech, Devices, Network
+and Accounts, System, and Updates and Help. On a group, the Right arrow
+key (or Enter) opens it and its categories appear under it; the Left
+arrow key closes it again. Tab from a group reaches a button for each of
+its categories. Control+Page Down goes to the next category, Control+Page Up to the
 one before, and Alt with a letter goes straight to one (F1 lists them).
 Tab moves around inside the category you are on; in a list, the arrow keys
 move and Tab leaves the list. The Categories menu (F10, then Right
@@ -287,8 +971,7 @@ shortcuts for those same buttons.
 - Network (Alt+W): Wi-Fi networks in range; Connect to the selected
   network (or Enter) connects. Saved networks: Forget the selected
   saved network (or Delete) forgets one. Also turns Wi-Fi on or off.
-- Main Menu: the Sona Main Menu's style, how its Programs are shown, and
-  whether MATE's own menu stays on the panel.
+- Main Menu: the Sona Main Menu's style, and how its Programs are shown.
 - Printers and Scanners (Alt+C): add a printer (most printers on your
   network or plugged in work without a driver), print a test page,
   choose the default, and scan a page into your Documents folder.
@@ -322,15 +1005,16 @@ shortcuts for those same buttons.
 - Recent Changes (Alt+R): the changes made with Sona Manager, newest
   first. Undo the selected change (or Enter on one) goes back to how
   things were before it.
-- Update and Help (Alt+T): check for updates, undo the last change, get
-  help from the developer or a sighted helper, and set up your
-  fingerprint. Check for updates looks for new versions and, if there
+- Get Support: every way of getting help from a person: a Sona helper
+  who connects and fixes the computer (Sona Assist), or a sighted helper
+  with TeamViewer. Control+Alt+H opens
+  Sona Manager here from anywhere.
+- Updates (Alt+T): check for updates, undo the last change, and choose
+  how Sona and Linda update. Check for updates looks for new versions and, if there
   are any, asks whether to install them now. If you say not now, an
   "Install pending updates" button appears here for later. Sona also
   checks each time you log in, and a notification says whether there
   are updates.
-  "Stable or testing version" chooses which Sona this computer gets:
-  see Stable and testing below.
   "Linda updates" chooses whether Linda is updated with Sona, about
   once a week after Sona has tried it, or comes straight from Linda's
   developers, with their newest at every update.
@@ -442,23 +1126,9 @@ from github.com/chasecichorz/Sona. That is how updates bring new Sona
 features as well as fixes: every Sona computer gets the new Sona the next
 time it updates.
 
-Stable and testing: Sona comes in two versions. The stable version is
-what every computer gets unless you choose otherwise. The testing
-version gets every change as soon as it is made; what works well there
-is moved to stable later. On testing you see new things first and help
-find problems, and now and then something may not work until it is
-fixed. Choose in Sona Manager, Update and Help, "Stable or testing
-version", or type "sona track testing" or "sona track stable" in a
-terminal. You can change back at any time, and your own files are not
-touched either way. If the testing version ever leaves the computer
-unusable, restart it, pick an older version in the boot menu (see below),
-and then change back to stable. Only the last three versions are kept, so
-if you updated several times on testing they may all be testing versions;
-start the newest one that works, then change back to stable.
-
-For people who change Sona: the testing version must not save settings
-in /etc/nixos in a form the stable version can't read, or going back to
-stable would fail.
+Every Sona computer gets the same version of Sona. (There used to be a
+testing version too; it was taken out on December 7, 2026, and the next
+update moves a computer that was on it back to the stable one.)
 
 Your computer's own part is in /etc/nixos:
 
@@ -534,6 +1204,12 @@ Good to know
 ------------
 
 - sudo asks for your password.
+- Sona's own programs (Linda, the voices, Sona Manager and the others)
+  are downloaded ready-built from Sona's own server, so an update does
+  not have to build them on your computer. Each one is signed, and a
+  changed one is refused. If the server is down, they are built on your
+  computer instead. To switch this off: Sona Manager, Settings, search
+  for ready-built.
 - SSH is on, so you can log in to your computer from another computer on
   your network with your user name and password.
 - Syncthing runs for your user. Open it from the menu (Syncthing Web UI).
@@ -542,3 +1218,12 @@ Good to know
   the two before it are kept, so the boot menu has those three. Other old
   versions, such as per-person installs and desktop settings, are deleted
   after 30 days.
+
+How Sona works underneath
+-------------------------
+
+For the technically curious: what in Sona is NixOS and what is Sona's
+own, how Sona Manager's choices become NixOS settings, how the Main Menu
+finds programs, and how updates stay current. It is in HOW-SONA-WORKS.txt
+(on a Sona computer: /run/current-system/sw/share/doc/sona/how-sona-works.txt)
+and on the website: https://sona-linux.sourceforge.io/how-sona-works.html

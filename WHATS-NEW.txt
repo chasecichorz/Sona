@@ -7,8 +7,1454 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 7, 2026
+----------------
+
+- Virtual Cables: set up a radio show in one step. In the Actions menu
+  (F10), or with the "Set up a radio show" button, Virtual Cables makes
+  three cables: Show (your microphone and the music; play Sona Media
+  Center into Show Input), Callers (TeamTalk plays into it, and you hear
+  it) and On air (both together, to send to your station). If TeamTalk
+  is running, it is moved there for you: it hears Show, so callers are
+  on the air but never hear themselves come back. You hear the music
+  and the callers, but not yourself. Use headphones.
+
+- Virtual Cables can send a cable to an Icecast radio station, so live
+  shows no longer need Station. Select a cable and press S, or use the
+  new "Send to Icecast" button. The first time, it asks for the server,
+  port, mount point, user name and password; Control+Shift+S changes
+  them later. The cable's line says "sending to Icecast" while you are
+  on the air. If the connection drops, it connects again by itself and
+  says so; a wrong password stops it and says so. It goes on when the
+  window is closed. The title of each song you play goes to the station
+  as "Artist - Title", from Sona Media Center or any other player, for
+  MP3 and AAC streams. The password is kept in a file only you can
+  read. Nothing is sent until you press S.
+
+- Virtual Cables has buttons under the cable list now: Add cable, Turn
+  on or off, Listen on or off, Send to Icecast, Stream settings, and
+  Set up a radio show. Tab reaches them after the cable list, and the
+  mouse and touch work too.
+
+- Sona Manager: "Get help from the developer" and "Stop getting help"
+  are taken out, with the Control+H key. To get help from a person,
+  press Control+Alt+H as before and choose Sona Assist, or a sighted
+  helper. If help from the developer was still switched on, it is
+  switched off at your next log in, and the key that was given out
+  stops working.
+
+- Sona Manager: the "Stable or testing version" button in Updates is
+  taken out. The testing version had fallen far behind, so a computer on
+  it got no updates. Every Sona computer now gets the same version; the
+  next update moves a computer that was on testing back to it. Your own
+  settings and files are not touched.
+
+- Sona Media Center: a Show Queue, for running a radio show. It is in
+  the list of categories, after Music Library (it has no Alt key: every
+  letter is taken), and in a new Show Queue menu (F10, then Right). Build
+  the running order of a show ahead of time: Insert or Add files, Add
+  folder, or Control+E to add what is selected in the Music Library.
+  Alt+Up and Alt+Down move a song, Delete removes it, and Control+Shift+N
+  makes the selected song play right after the one playing. Enter plays
+  from the selected song, one after another, and changes you make while
+  it plays count at once. Each line says the song, the artist, the
+  length, and whether it is playing now, next, played or not played yet.
+  Control+Shift+S saves the list as an M3U8 playlist (in Music, Shows at
+  first) and Control+Shift+L loads one. Every song that starts playing
+  from the Show Queue is written in a play log, one plain text file a day
+  in Music, Shows, Play logs, with the time, title, artist, album and
+  length, as radio stations keep for their music licences; "Open today's
+  play log" shows it. Everything is also on buttons below the list and in
+  a menu that the Menu key, Shift+F10 or a right click opens.
+
+- Sona Media Center: Crossfade. In the Media menu, the Show Queue menu,
+  or the Crossfade button on the Show Queue page, choose Off (as before)
+  or 2, 4, 6, 8 or 10 seconds. With it on, songs played one after another
+  from the Music Library, Play a File or the Show Queue fade into each
+  other, as on the radio. Books, podcasts, films, CDs and radio stations
+  never overlap. Control+N and Control+B then fade quickly instead of
+  cutting. Pausing during a fade finishes it and pauses the new song.
+  Crossfade starts switched off.
+
+- Sona Media Center: when songs follow one another by themselves, the
+  next song's name is now only said if "Say Each New Song" (Now Playing
+  menu) is on, as that switch always promised; it is on unless you
+  switched it off. And other programs that ask what is playing (the
+  music keys, and Virtual Cables for a radio stream) are now told the
+  artist, the album and the length of a song too, not only its title.
+
+- Sona Media Center: Play a File, Control+Shift+O (also in the Media
+  menu). Choose one or more sound or video files anywhere on the
+  computer, and they play at once, whatever was playing before, one
+  after another in the order of their names. Control+N and Control+B
+  move between them. The folder you chose from is offered again next
+  time. Video files play their sound.
+
+- Virtual Cables: a cable can now feed another cable. In the Devices
+  list, every cable's Output is listed after the other devices; press
+  Enter on it and check the cable it should go into. A cable cannot
+  feed itself, and two cables cannot feed each other round in a loop:
+  Virtual Cables says why and does nothing.
+
+- Virtual Cables: you can stream your microphone through a cable and
+  still listen to that cable without hearing yourself. On a cable,
+  press H to switch "hear microphones when listening" off. Then Listen
+  plays only what programs play into the cable (and other cables and
+  "Everything playing on" a device), while the microphones still go
+  into the cable for whoever records from it. Press H again to hear
+  everything. Your cables hear everything, as before, until you press
+  H. The cable line says "listening to programs only" while it is off.
+  Inside, each cable now has a mixer of its own; it shows up in sound
+  settings as "<name> mixer, used by Virtual Cables". Leave it alone.
+  Your cables keep their names, and programs that use them keep doing
+  so. The change takes effect at your next log in.
+
+- New: "How Sona works underneath", a plain-English explanation of what
+  in Sona is NixOS and what is Sona's own: how Sona Manager's choices
+  become NixOS settings, how the Main Menu finds programs, and how
+  updates stay current. It is on the website,
+  https://sona-linux.sourceforge.io/how-sona-works.html , and on every
+  Sona computer in
+  /run/current-system/sw/share/doc/sona/how-sona-works.txt
+  Nothing changes on your computer except that one file being added.
+
+- The Antigravity Window: Google's Antigravity, the AI helper for code,
+  in a window made like the Claude Code Window and the Codex Window,
+  with the same keys, the same dialogs, and replies read aloud the same
+  way. It is in the menu under Programming, or type sona-antigravity. It
+  uses your Google account; if Antigravity is not signed in yet, the
+  window says so and its Sign in button opens Google's sign-in page.
+  Antigravity's own things each have a button and a key: its commands
+  and skills such as /goal and /plan, reasoning effort, its permission
+  modes, your own agents, the sandbox, more workspace folders, tool
+  servers, plugins, attaching files and pictures, the changes it made,
+  and its release notes. F1 in the window reads them all.
+
+- The Codex Window: OpenAI's Codex, the AI helper for code, in a window
+  made like the Claude Code Window, with the same keys, the same
+  dialogs, and replies read aloud the same way. It is in the menu under
+  Programming, or type sona-codex. It uses your ChatGPT account. Codex's
+  own things each have a button and a key: a code review, the changes
+  Codex made, your usage limits, attaching files and pictures, web
+  search, skills, tool servers, reasoning effort, fast mode, and more.
+  F1 in the window reads them all. The Claude Code Window works exactly
+  as before.
+
+- Sona Studio can have about 8,000 recorded loops: real drums, bass,
+  keys, guitar, synths, pads, vocals and other sounds, made by people
+  and shared on Freesound. In Loop kinds, press Enter on "Get the loop
+  library". It is an 8.8 GB download from Zenodo, done once; about 4 GB
+  stays, and progress is said as it goes. Recorded loops follow your
+  song's tempo, and its key too (K turns that off). Search, Style,
+  Tempo, Key and Sort help you find them, and I says who made a loop.
+  When you export a song with them, a credits file is written next to
+  it: some loops ask to be credited when the song is shared. Your own
+  sound files in Music, Sona Studio, My loops are there too.
+
+
+December 6, 2026
+----------------
+
+- Sona Kids: a safe, locked mode for a small child. A kids account logs
+  in to a full-screen grid of big, colourful tiles, each one a program
+  you chose (Learn and Play, Draw, Stickers, Memory Match, Music). Tap a
+  tile to open that program; it fills the screen, and closing it comes
+  back to the grid. There is no way from Sona Kids to the terminal, the
+  web, the file manager or anyone else's files, and a child cannot quit
+  to the normal desktop. It is made for the touchpad and touchscreen.
+  To make one: Sona Manager, Family, "Make a new kids account" (or turn
+  Sona Kids on for an account that is already there). The child's files
+  (drawings, game progress) are kept, like any account's.
+  Leaving Sona Kids needs a grown-up: press and hold the top-left corner
+  for two seconds (or Control+Alt+Shift+Q), then type the parent's
+  password; a small window then offers the settings, the screen reader,
+  or logging out. The screen reader is off (the child can see), but a
+  parent can turn it on for a kids account (Sona Manager, Family), from
+  that window, or with Control+Alt+N at any time, so a blind parent can
+  use Sona Kids too. There is also a dedicated "Sona Kids" image that
+  boots straight into kids mode. Nothing changes for accounts you don't
+  make kids accounts.
+
+- Wine Access is no longer part of Sona. Linda now reads Windows
+  programs and audio games in Wine by itself, so it was no longer used.
+  Nothing changes for your games: they keep talking through Linda.
+
+- Setting up a Windows audio game no longer gets stuck. Wine used to open
+  a window asking to download Mono in every new game's Windows folder,
+  and the game setup waited behind it for ten minutes and then gave up.
+  Sona now comes with Mono and Gecko, the parts Wine wanted to download,
+  in the versions your Wine needs, so a new game is set up in about a
+  minute with no question.
+
+- GitHub Notifier counts everything unread, tells you when your pull
+  requests are merged, and in other people's repositories tells only
+  about your own pull requests. Notifications name the program properly.
+
+- Open Road Trucker is the new version (1.1), with new voices.
+
+- The TeamTalk Bot in Sona Media Center plays Apple Music, Amazon Music,
+  Netflix, Disney Plus, Paramount Plus, Hulu and Tubi into the channel
+  too, films with audio description where the site has it. These play in
+  Google Chrome, which you install in Sona Manager (Programs, Web
+  browsers); the bot uses it on a display of its own, so no Chrome window
+  appears on your screen. Connect an account on the TeamTalk Bot page with
+  Connect this account. Nothing from these sites can be downloaded.
+
+- The TeamTalk Bot in Sona Media Center plays podcasts, Spotify and
+  AudioVault into the channel too. Podcasts need nothing: send the bot pc
+  and a few words. For Spotify (Premium) and AudioVault, choose the
+  account on the TeamTalk Bot page and press Connect this account; the
+  sign-in page opens in your web browser, and for Spotify the code to
+  type is said.
+
+- In the Claude Code Window, after you answer one of Claude's dialogs,
+  what you answered is said and written in the conversation: "You
+  answered Claude's question: Which colour? Blue.", "You allowed it:
+  ...", "You said no: ...", "You approved Claude's plan." So you can tell
+  your answer went, and read back later what you chose.
+
+- Sona Studio is new: an early first version of Sona's own music
+  program, to try and to say what you think. It makes songs from loops
+  the way Logic does: in Loops, Up and Down play each loop; Control+C
+  copies one; in Song, Left and Right move a bar at a time and say the
+  bar; Control+V pastes the loop there. It comes with 50 loops made by
+  Sona (drums, bass, keys and synths) that follow your song's tempo and
+  key, played by the free Surge XT synthesizer and Sona's own drum kit.
+  Space plays, Control+Z undoes and says what it undid, Control+S saves
+  and Control+E makes a WAV file, in Music, Sona Studio. It is in the
+  Main Menu under Sound and Video; F1 in it lists every key. Recording,
+  a music keyboard, other sounds and effects come later.
+
+- Three programs by Carol, a Sona user, come with Sona. Find them in the
+  Main Menu:
+  - LifePulse Atlas (Games): live a life anywhere in the world. Start as
+    a child, a teen or an adult, go to school, get a job, pass the DMV
+    tests, buy a car, date, marry and raise a family. Alt+1 to Alt+7
+    switch between its pages, and what happens is said aloud.
+  - Purple Desserts (Games): three games in one window. Memory Match (find
+    the pairs), Dress Up Shop (guess the secret pattern of four colors)
+    and Cupcake Corner (bake the cake the customer ordered). On its menu
+    press 1, 2 or 3 to start a game, Escape to come back, Q to quit.
+  - Story Shelf (Office): write stories, poems and novels, have them
+    read aloud in your own Sona voice, and publish them as a small
+    website. Control+H shares that website with the other computers on
+    your network until you press Control+H again or close Story Shelf;
+    it is never on by itself, and only your published works are shared.
+
+- Sona Media Center has a TeamTalk Bot: StreamerBot, built in. It plays
+  YouTube, YouTube Music and web addresses into a TeamTalk channel from
+  this computer, with no Docker and no server of your own. Open TeamTalk
+  Bot in Media Center's list of categories, fill in Bot settings (the
+  server, the account the bot logs in with, the channel and the bot's
+  admins) and press Start the bot. People in the channel control it with
+  StreamerBot's text commands (h for help), and you can from the page:
+  search YouTube and play a result in the channel, pause, skip, change
+  the volume, or send any command. Its sound goes only to the channel,
+  unless you check Hear the bot here too. It uses BearWare's TeamTalk
+  SDK, which runs as a 30-day trial unless you enter a licence from
+  BearWare. Podcasts, Spotify and AudioVault come next, then the video
+  services.
+
+- Sona Media Center has two new categories. Apple Music searches Apple
+  Music for songs, albums and artists, with no account needed: Enter
+  plays a 30-second preview, Copy link (or Control+C in the list)
+  copies the Apple Music address to paste anywhere, and Open in Apple
+  Music opens it in your web browser to hear all of it with your own
+  account. Convert Music changes your own music files to another kind,
+  such as FLAC to MP3, at the quality you choose, keeping the song names
+  and cover pictures. Every Alt letter is taken, so choose them in the
+  list of categories, or with Control+Page Down.
+
+- Apple Music in Sona Media Center now plays whole songs, with your own
+  Apple Music subscription. Enter on a song plays it in Apple's own web
+  player, which opens in a Firefox window of Media Center's own, and
+  the Now Playing keys work as usual: Control+P pauses, Control+N and
+  Control+B go to the next and previous song, Alt+Right and Alt+Left
+  skip, and Control+I says what is playing. Press Sign in to Apple Music
+  once and sign in with your Apple ID; until then Apple plays 30 seconds
+  of each song. Your everyday Firefox isn't touched.
+
+- Windows games and programs in Wine can run smoother: Sona now switches
+  on the Linux kernel's ntsync, which Wine uses by itself to let a
+  program's parts wait for each other faster. Nothing to set up; it
+  takes effect after the next restart.
+
+- Braille displays work. Before, Linda showed nothing on a braille
+  display: BRLTTY, which drives the display, turned Linda away, and a
+  Bluetooth display was never used at all. Now a USB display works as
+  soon as it is plugged in and switched on. For a Bluetooth display,
+  pair it in Sona Manager, Bluetooth, then choose it in the new Sona
+  Manager category Braille Display (under Devices). It then works at
+  every start of the computer, and comes back by itself when it is
+  switched on again. To read and type contracted braille, choose
+  "English (Unified English Braille Code) grade 2" in Linda: Linda+N,
+  Preferences, Settings, Braille, Output table and Input table. Your
+  Linda settings are not changed.
+
+- When an update needs no restart and nothing on the desktop changed,
+  Sona now says so: "No restart, or logging out and back in, is needed:
+  no desktop changes were made." Before, it only said that no restart
+  was needed, which left you wondering about logging out.
+- Dictation (Alt+Shift+D) is much quicker. It now writes down what you
+  say while you are still talking, a piece at every pause, so when you
+  press Alt+Shift+D the second time, only the last few words are left to
+  do. The text is then typed about three times faster than before. On a
+  long paragraph the wait after you stop goes from about eight seconds
+  to about two on a fast computer, and it helps old computers even more.
+  The keys, sounds and messages are the same as before, and the text is
+  still typed all at once, at the end. Where the pieces meet, sentences
+  keep their punctuation and capitals, as if it had all been written
+  down in one go.
+- Two dictations in a row are no longer typed stuck together
+  ("microphone.Can we"): when you dictate again into the same window
+  within five minutes, a space goes between them.
+- Dictation uses your computer's graphics card when it is faster than
+  the processor: NVIDIA, AMD and Intel alike. This is tried once, by
+  itself, the first time you dictate, and again only after a graphics
+  driver update. If the card is slower, or ever fails, dictation quietly
+  goes on without it. With a fast graphics card, dictation also
+  downloads a more accurate speech model once, in the background (about
+  550 MB), and uses it once it is there. To keep the small model, put
+  the word small in a file called dictate-model in the folder
+  .config/sona in your home folder.
+- Each dictation used to leave a small program waiting for ten minutes
+  after it was over. It now ends at once.
+
+- Five new sound packs made for Sona: Coffee House (a warm electric
+  piano and a spoon on a cup), Arcade (8-bit game sounds), Orchestra
+  (strings, horns and timpani), Woodland (marimba, wood, water drops and
+  birds) and Country (guitar, banjo, pedal steel, harmonica and a train
+  whistle). In every pack, good news goes up, bad news goes down and a
+  question rises without settling. Choose one in Sona Manager: Sound,
+  then Sound pack. Your current sound pack stays as it is.
+
+- Sona's login screen talks. If you turned automatic login off, your
+  computer used to start at a text screen read by Fenrir, where you had
+  to type your user name, your password and then start-sona. Now it
+  starts at a login screen that speaks by itself: it says "Sona login"
+  and asks for your password (with several people on the computer, you
+  choose yourself with the arrow keys first). Each letter of the password
+  is said as "star", a wrong password is said to be wrong, and Caps Lock
+  is said when it changes. F1 says the keys; Alt+S shuts down and Alt+R
+  restarts, after asking. Your keyring is opened with the password you
+  type. Logging out now ends at this login screen too, instead of the
+  text console. If you use automatic login, nothing changes when the
+  computer starts. Automatic login is not switched on or off for anyone.
+  If your computer starts at the text console now, it gets the new login
+  screen after the next restart. If you prefer the text console, turn on
+  sona.textConsoleLogin in Sona Manager's Settings. The README's
+  "Logging in" says more.
+
+- Sona's windows work better with a mouse and with a touchscreen, for
+  sighted family and friends. Nothing changes for the keyboard or the
+  screen reader: every key works as before, and Linda says the same.
+  What is new:
+  - The Desktop: a right click, or a finger held on a line, opens its
+    menu, which now also has "Open the Sona Main Menu" (when opened by
+    mouse or finger). Its lines are taller, easier to hit.
+  - Sona Media Center, Talking Maps and the Sona Jukebox queue: a click
+    or a tap on a line only selects it, so the buttons can be used on
+    it; a double click does what Enter does. Before, a single click
+    already played, opened or saved it.
+  - Search boxes in Sona Manager, Sona Media Center and Sona Jukebox
+    have a magnifying glass at the end that searches, for an on-screen
+    keyboard without an Enter key.
+  - Talking Clock: a click on a setting changes it, and a right click on
+    an alarm gives Change, Switch on or off and Delete.
+  - Talking Maps has a Menu button for its settings menu (and Quit).
+  - Virtual Cables: right click menus on apps and devices, and a Mute
+    button by each volume.
+  - The sound card chooser has buttons to click, and links in the Claude
+    Code Window open with a click.
+  - Some windows fit smaller screens: Sona Manager, Talking Maps and
+    Sona Media Center can be made narrower than before.
+
+- Sona Media Center plays SiriusXM (Alt+Z), with your own SiriusXM
+  subscription. Type your SiriusXM email address and password on its
+  page and press Sign in. The channels are a plain list: arrow up and
+  down, and Enter plays one. Type in "Find a channel" to narrow the list
+  by name or number. Each new song is said as it starts, and Control+D
+  keeps a channel in Favorites. SiriusXM has no way in for other
+  players, so this works the way SiriusXM's own web player does; if
+  SiriusXM changes that, the page says so in plain words until Sona is
+  updated. SiriusXM channels can't be recorded.
+
+- Sona Media Center has Bandcamp (Alt+K): everything you bought on
+  Bandcamp, to download in FLAC into your Music folder, as the artist,
+  then the album. Sign in at bandcamp.com in your web browser as usual,
+  then press "Use my Bandcamp sign in from this browser". Enter on a
+  purchase downloads it, or plays it if it is here already; "Download
+  all that aren't here yet" fetches the rest.
+
+- Spotify in Sona Media Center now plays at 320 kilobits a second, the
+  best quality Spotify gives players other than its own apps (it was 160
+  before). Control+I says the quality of the song playing. Spotify's
+  lossless sound can't be had in Sona Media Center: Spotify locks it in
+  a way other players are not allowed to unlock.
+
+- Sona Media Center: Control+O plays any web address, such as a radio
+  station's stream or a YouTube or SoundCloud page, and can keep it in
+  Favorites. Control+Shift+C copies the address of what is playing, to
+  send to someone. A station that drops after playing a while is now
+  connected again by itself (up to three times in five minutes), and an
+  episode or a video whose connection is lost carries on from where it
+  stopped. Before, a station that dropped was sometimes said to be
+  "Finished". These three ideas come from Kevin's StreamerBot.
+
+- Sona Media Center can record the radio. While a station plays, press
+  Control+R to record it, and Control+R again to stop. Recordings go in
+  the Radio Recordings folder in your Music folder. In the new Recordings
+  category (Alt+G), "Record later" records one of your favorite stations
+  at a time you choose, once or every week, even with the window closed,
+  as long as you are logged in. If a recording was missed because the
+  computer was off or asleep, you are told the next time you open Sona
+  Media Center. Enter plays a recording, and Delete removes it.
+
+- Podcasts can download new episodes by themselves. In a podcast's
+  episodes, tick "Download new episodes by themselves". It is off until
+  you tick it. New episodes come down every hour, even with the window
+  closed, and a notification tells you. Only the newest few are kept (5
+  at first; change it in Podcasts). Older ones you have played are
+  removed. One you haven't played, or downloaded yourself, never is.
+
+- Sona Media Center plays Spotify (Alt+Q). It needs your own Spotify
+  Premium account. Press "Sign in to Spotify": Spotify's page opens in
+  your web browser, and its address and code are also on the page, so
+  you can sign in on your phone instead. Then search for songs, albums,
+  artists and playlists, or open your own playlists, liked songs and
+  albums. Enter plays a song and the ones after it. The usual keys work:
+  Control+P to pause, Control+N and Control+B for the next and previous
+  song, the volume, the sleep timer and the keyboard's music keys. This
+  is new and has not yet been tried with a real Spotify account, so tell
+  us if something goes wrong.
+- Two audio games by Josh, a Sona user, now come with Sona. They are in
+  the menu under Games.
+  - Open Road Trucker: haul cargo between ten towns, by ear.
+  - Road Ready: a car and truck driving game you play by ear. It opens
+    in Firefox.
+
+- Sona Media Center has three new places to find free sound, with no
+  account needed.
+  - LibriVox (Alt+X): free audiobooks read by volunteers. Search for a
+    title or an author, and Enter downloads the book into your
+    Audiobooks folder, where the Audiobooks category plays it and
+    remembers where you stopped.
+  - World Radio (Alt+W): radio stations from all over the world. Search
+    by name, or browse by country or by kind of station. Control+D keeps
+    a station in Favorites.
+  - Internet Archive (Alt+R): old time radio, concerts and other
+    recordings. Press Enter in the empty search box for Old Time Radio,
+    the Live Music Archive, and Audio Books and Poetry. Enter on a
+    recording lists its sound files; Download saves it in the Internet
+    Archive folder in your Music folder.
+  "How far is the download" says the progress, and "Stop downloading"
+  cancels.
+
+- Orca is no longer part of Sona. Sona is made for Linda: its desktop,
+  its programs and its keys are all built around Linda, and Orca no
+  longer works well with them. The Screen reader choice is gone from
+  Sona Manager's Speech category.
+  If you had chosen Orca, Linda starts in its place from your next log
+  in. Control+Alt+N starts Linda at any time.
+- Sona Media Center has more:
+  - Films and Videos (Alt+J): the films in your Videos folder. Enter
+    plays a film's sound from where you stopped. If a sound track is
+    marked as audio description, Sona chooses it and says so. Control+J
+    tries the next sound track, and your choice is kept for that film.
+  - Continue Listening (Alt+U): everything you started and have not
+    finished (books, described films, podcast episodes), the latest
+    first. Enter carries on.
+  - Bookmarks: Control+M marks a place in a book, film or episode, and
+    Control+G lists your bookmarks to go back to one.
+  - The keyboard's own Play, Pause, Next and Previous keys now work in
+    Sona Media Center, from any program.
+  - In the Now Playing menu: Even Out Loud and Quiet brings quiet speech
+    up and loud bangs down, good for films. Sound Output chooses where
+    Sona Media Center plays, apart from your screen reader.
+  - In Described Movies: Newly Added lists what Audio Vault got most
+    lately, and "Download, and play when it is here" starts a film by
+    itself once it has arrived.
+
+- Sona Media Center has a Described Movies category (Alt+V): films and
+  television with audio description, from Audio Vault (audiovault.net).
+  What you get is the sound with the description mixed in, no picture.
+  - Type a title in Search Audio Vault and press Enter. Films and
+    television programmes are listed; Enter on a programme opens its
+    seasons, and Backspace goes back.
+  - Enter on a film or a season downloads it into the Described Movies
+    folder in your home folder. You are told when it starts and when
+    it is done, and "How far is the download" says where it has got to.
+  - With the search box empty, the list is what you have downloaded.
+    Enter carries on from where you stopped, as with an audiobook.
+    Delete removes one from this computer.
+  - Downloading needs a free Audio Vault account of your own. Make one
+    at audiovault.net, then sign in once at the top of the category.
+    Your password is kept on this computer only, in a file that only
+    you can read; Sign out of Audio Vault forgets it.
+  - Nothing changes unless you open the category.
+
+- The network installer finds Wi-Fi networks. On real computers it
+  said "No Wi-Fi networks found" every time, whatever the Wi-Fi card:
+  the installer image had the program that does Wi-Fi switched off. It
+  is on now. This only shows on a new copy of the network-install
+  image; nothing changes on a computer that already runs Sona.
+  The installer's Wi-Fi step is also better in these ways:
+  - It waits up to twenty seconds for networks to show, not three.
+    Many cards need longer than three.
+  - If Wi-Fi was left switched off (flight mode), it switches it on.
+  - If the card can't be used, it says why: Wi-Fi is switched off by a
+    switch or key on the computer, or the card needs a file the
+    installer does not have.
+  - A wrong password is said as a wrong password. And if you get onto
+    the network but there is no internet behind it, it says that.
+  - A network name with a colon in it is read out whole.
+
+- The big install disc works with Wi-Fi on Intel Macs too. Until now
+  only the network installer had Broadcom's Wi-Fi driver, which most
+  Macs from about 2008 to 2015 need. It is on the big disc now, used
+  only on computers with one of those cards, and a Sona installed from
+  the big disc on such a Mac keeps the driver, so Wi-Fi works from the
+  first start. To start a Mac from the USB stick, hold the Option key
+  at the startup chime, then choose "EFI Boot". The same warning as
+  below applies: the driver is old and has known security holes.
+- New program: Sona Jukebox, in the Main Menu (or type sona-jukebox).
+  It is a listening room for the computers in your home. One computer
+  hosts a room (Control+H); the others join it with the room's code
+  (Control+Shift+J). Every computer in the room then plays the same
+  music, podcast or radio station at the same moment, from one shared
+  queue.
+  - Anyone in the room can add songs from their own computer, a whole
+    folder, a web address, a radio station or a podcast episode, and
+    can pause, skip or move through what's playing, for everyone.
+  - The sound board plays applause, an air horn, a drum roll and more
+    on every computer at once: Control+1 to Control+0.
+  - Each computer sets its own volume. F1 in the window lists every key.
+  - Nothing changes unless you open it. For it to work between your
+    computers, Sona now lets ports 47830 to 47832 through its firewall
+    on your network. Nothing listens on them until someone hosts a
+    room, and joining a room needs its code.
+
+- The network installer works on Intel Macs. Most Macs from about 2008
+  to 2015 have a Broadcom Wi-Fi card that only Broadcom's own driver
+  runs, and many have no network socket, so there was no way to get
+  online to install. The driver is now on the network-install image. It
+  is used only on computers with one of those cards; everywhere else
+  nothing changes. The installed Sona keeps the driver, so Wi-Fi works
+  from the first start. To start a Mac from the USB stick, hold the
+  Option key at the startup chime, then choose "EFI Boot".
+  Good to know: Broadcom's driver is old and has known security holes
+  (someone nearby could attack the computer over Wi-Fi), but it is the
+  only driver for these cards. A USB Wi-Fi adapter is the safer choice.
+  Macs from 2015 to 2017 with the newer Broadcom cards use the free
+  driver, as before. Not working yet: the built-in speakers of the 2016
+  and 2017 MacBook Pro, and Macs from 2018 on with Apple's T2 chip
+  (their keyboard, sound and Wi-Fi need parts Linux doesn't have).
+
+- A headset that is switched on late gets the sound back by itself. If
+  the sound card you chose (a USB headset, say) was switched off or
+  unplugged when you logged in, Sona goes through the other sound cards
+  and asks which one to use. When nobody answered, the sound stayed on
+  one of those for good: switching the headset on afterwards brought no
+  speech at all, until you pressed Control+Alt+S or restarted. Now, when
+  nobody answers, the sound goes back to your headset the moment it
+  returns. If you do answer, with Enter on another sound card or with
+  Escape, that is your choice and it is kept, as before.
+
+- Claude Code Window: you can send a message while Claude is working.
+  It is queued and sent by itself when Claude finishes, as in Claude
+  Code in the terminal; several go one at a time, each with its own
+  answer. Each message you send is said back to you: "Message sent",
+  "Message queued", and later "Queued message being sent", with what it
+  says. Escape stops Claude and puts queued messages back in the
+  message box, so nothing is sent that you didn't mean. F2 says how
+  many are queued. Before, a message written while Claude worked
+  wasn't sent.
+
+- Claude Code Window: what Claude does is said the same way every
+  time, with the file's name and then its folder: "Claude is editing
+  sona.nix, in ~/Projects/Sona", "Claude is deleting old.txt, in
+  ~/Documents", "Claude is running the command: ...". Permission
+  dialogs say it alike: "Claude wants to delete old.txt, in
+  ~/Documents."
+
+- Claude Code Window: when Claude runs tests or waits on GitHub's
+  checks, you hear "Claude is running tests" and what they are, then
+  every minute that they are still running and for how long, and at the
+  end whether they finished with no error or with a failure.
+
+- Claude Code Window: links open with Enter. When you come to a link
+  in the conversation, such as a GitHub page Claude names, press Enter
+  on that line and it opens in your web browser. If the line has
+  several links and the cursor is on none of them, a list asks which.
+  A line without a link says so. Links are underlined.
+
+- If you are ever logged out without being logged straight back in (a
+  program asked for it, say), you now end up at the text console, where
+  Fenrir reads the login, instead of the login screen, which says
+  nothing. Log in there and type start-sona to get your desktop back.
+  Restarting the computer also brings it back, and logs you in
+  automatically as always.
+
+
+December 5, 2026
+----------------
+
+- Logging out no longer leaves you at a silent screen. The login screen
+  doesn't talk, so after Log Out (in the menu or the shut down window),
+  or Sona Manager's "Log out now" after an update, nothing said what to
+  press or when you could log back in. Now Sona closes every program and
+  logs you straight back in, and the desktop starts fresh. If you start
+  the desktop at the text console with start-sona, it starts again there.
+
+- Claude Code Window: "Allow always" no longer seems to do nothing. For
+  a long command, Claude Code only offers to allow that exact command,
+  so the next one that differs a little asked again. The dialog now
+  says so plainly, and a new button, "Allow commands starting with...",
+  lets you allow every command that starts with words you choose, such
+  as "git status" or "ssh root@example.net". You can make the words
+  shorter or longer before you press OK; Cancel goes back to the
+  question.
+
+- Cloud Storage in Sona Manager: an account you add starts again. After
+  an update, cloud folders could stop appearing in your Cloud folder,
+  and adding an account (Dropbox, say) ended with "Couldn't show it as a
+  folder" right after you signed in. Accounts you already have are
+  fixed by this update and show up again at your next login; nothing
+  needs to be added again.
+
+- New program: the Claude Code Window. It is Claude Code, the AI helper
+  from the terminal, in a window made for screen readers. It is in the
+  menu under Programming as "Claude Code Window", or type sona-claude.
+  - The window has two parts: the conversation, which you read with the
+    arrow keys like any text, and a box to type your message in. Enter
+    sends it, Shift+Enter starts a new line, and F6 goes between the
+    two parts.
+  - Each reply is read aloud when it is finished, by Linda itself, and
+    Linda+Alt+A repeats it. It is never said twice. "Read aloud" in the
+    window chooses what is spoken: replies, everything Claude does, or
+    nothing. If you switched off "AI helpers read their replies aloud"
+    in Sona Manager, the window starts on nothing.
+  - When Claude wants to run a command or change a file, a dialog says
+    what it wants to do, with the buttons Allow, Allow always and Deny.
+    A question from Claude comes as a dialog with the choices.
+  - Up Arrow in the empty message box brings back messages you sent
+    before, and "My messages" lists them.
+  - After each reply up to three suggested follow-ups appear as buttons
+    right after the message box; Alt+1, Alt+2 and Alt+3 send them. They
+    are made by a second, small request to Claude after each reply,
+    which is given your last message and the reply and nothing else.
+    "Suggest follow-ups" in the window switches this off.
+  - Buttons for the rest: Stop (or Escape), New conversation, Resume
+    (carry on an earlier conversation, also one from the terminal),
+    Model, Permission mode, Folder, Commands, Copy last reply and Save
+    conversation. F1 reads all the keys.
+  - It uses your own Claude sign-in. If Claude Code is not signed in
+    yet, the window says so and has a Sign in button.
+  Claude Code in the terminal (type claude) is unchanged. The README
+  has a section about the window.
+
+- The Claude desktop app is no longer part of Sona. It was Anthropic's
+  beta app for Linux, and with a screen reader it turned out unstable
+  and buggy. After this update it is gone from the menu. For Claude
+  Code there is the Claude Code Window above, and the terminal; for
+  plain chat there is claude.ai in the web browser.
+  - Your Claude account and your sign-in for Claude Code are not
+    touched. The app's own settings stay where they were, in the folder
+    .config/Claude in your home folder; delete it if you like.
+  - If you had the app open at login, or added it to Startup Programs,
+    that entry now starts nothing. Sona Manager's Startup Programs
+    says so on its line, and Delete takes it off the list. The same is
+    now said of any program you added there and later removed.
+- Sona has a desktop of its own now. MATE, the desktop Sona ran inside,
+  is gone. After this update Sona Manager asks you to log out or
+  restart; the new desktop starts when you log in again.
+  What you chose stays: the look, the sound pack and Event sounds, the
+  keyboard, mouse and touchpad settings, the power settings, Num Lock,
+  the screen lock, your startup programs, and keys you made yourself
+  were all carried over.
+  What is the same: the Sona Main Menu on the Super key, Sona Manager,
+  Linda, every Sona key (Control+Alt+N, Control+Alt+S, Control+Alt+T
+  and the rest), Alt+Tab, Alt+F4, Alt+F2, and Super+D for the Desktop.
+  What is different:
+  - There is no panel any more, and no MATE menu. Alt+F1 opens the
+    Sona Main Menu. The time is on Control+Alt+K, and sound, network,
+    Bluetooth and the battery are in Sona Manager.
+  - The Desktop (Super+D) is one plain list of what is in your Desktop
+    folder, not a field of icons. Enter opens, Delete moves to the
+    trash, F2 renames, the Menu key shows more.
+  - Notifications are said aloud and kept. Super+N opens the list;
+    Super+Shift+N says the newest one again; Super+Control+N switches
+    "do not disturb" on and off (they are kept, but not said).
+  - Files is Thunar (it was Caja). It starts in a list view.
+  - Text files open in Xed (was Pluma), PDFs in Xreader (was Atril),
+    pictures in Xviewer (was Eye of MATE), archives in Xarchiver (was
+    Engrampa). They work the same way; Xed, Xreader and Xviewer are
+    the same programs under other names. The calculator is GNOME's.
+    If you had picked Pluma, Atril or Caja as a default program, the
+    new one opens instead.
+  - A USB stick is ready when you plug it in, and Sona says so. It no
+    longer opens a window by itself; it is on the Desktop and in Files.
+    To unplug it safely: the Menu key on it on the Desktop, then Safely
+    remove. Sona says when it can be unplugged.
+  - The look (theme, icons, window borders, text size) is now in Sona
+    Manager's Display category. MATE's themes are still there to
+    choose from, so a look you chose is kept.
+  - Control+Alt+Delete asks: shut down, restart, log out or sleep?
+    One window for all four, with no countdown.
+  - Control+Alt+L locks the screen and says so first. The lock stays
+    off by itself unless you had switched it on. Its switches are now
+    in Sona Manager's Power category.
+  - A low battery is said aloud at 10 percent and at 3 percent.
+  - Print Screen saves a picture of the screen in Pictures and says so.
+  - MATE's own windows are gone: Control Center, Appearance, Keyboard
+    Shortcuts, the screensaver, System Monitor, the panel's volume and
+    Bluetooth icons. Your own keys now go in a file (the README says
+    how, under "The Sona desktop"); keys you had made were put there.
+  - "Pressing Ctrl shows where the pointer is" is gone from Keyboard
+    and Mouse; it was MATE's.
+
+- Updates and installs are quicker: Sona's own parts now come
+  ready-built. Until now every computer built Linda, the voices, Sona
+  Manager and Sona's other programs itself, at each update that touched
+  them. That took minutes on a fast computer and up to an hour on an
+  old one. Now they are built once, and your computer downloads them.
+  - Each part is signed, and your computer refuses a part that was
+    changed on the way.
+  - If the server does not answer, your computer builds the parts
+    itself, as before. Nothing breaks.
+  - The server is run by Kevin, one of Sona's developers. When your
+    computer asks it for a part, it sees your internet address, the
+    same as NixOS's own server does. Nothing else is sent.
+  - To switch this off: Sona Manager, Settings, search for ready-built,
+    and switch off the setting sona.readyBuiltParts.
+
+- When checking for updates fails because GitHub will not answer, Sona
+  now says so in plain words. GitHub answers only so many requests an
+  hour from one internet address, and many home connections share
+  their address with other people. Before, you were told "HTTP error
+  403". Now you are told that nothing is wrong with your computer and
+  to try again in an hour.
+
+- Linda, the screen reader, is updated to its newest version. It brings
+  fixes for typing the first letters of a name to jump through a list,
+  for Discord's quick switcher and message box, and for the add-on
+  store. There is nothing to change or turn on.
+  A tip, as it caught someone out: Linda's review keys on the number pad
+  (7, 8 and 9 read the previous, this and the next line) only work while
+  Num Lock is off, just as in NVDA on Windows. With Num Lock on, those
+  keys type numbers. Press Num Lock to switch between the two; Linda says
+  which it is.
+
+- Talking Clock has clock sounds: seven packs, each a chime and an alarm
+  sound that go together. Standard, the Westminster chime with your
+  desktop sound pack's alarm, is what you have now, and it stays until
+  you change it. The new ones are Grandfather clock, Church bells, Cuckoo
+  clock, Farmyard (a cow bell, and a rooster for alarms), Digital, and
+  Calm (a singing bowl, and a blackbird). On the hour they strike the
+  hour, so you can count it: a cuckoo calls three times at three o'clock.
+  In the Talking Clock window, under Clock settings, choose "Clock
+  sounds", or "Chime sound" and "Alarm sound" one at a time. "Play the
+  alarm sound for 5 seconds" lets you hear the alarm first.
+
+- New way to install Sona: a small network-install image, next to the
+  usual one. It is text-only, with no desktop, and about 1.6 gigabytes.
+  It starts talking straight away with Fenrir and asks its questions one
+  at a time. If the computer has more than one sound card, it tries each
+  in turn by itself until you press Enter on the one you can hear. Then
+  you choose a voice, hearing each one. It connects to Wi-Fi if there is
+  no network cable, and asks your time zone, keyboard, name and disk. It
+  then downloads Sona from the internet as it installs, and tells you
+  once a minute how far it is. This image is small because it keeps
+  nothing on it; the usual installer, which works without the internet,
+  is unchanged. Build it with: nix build .#sona-netinst-iso
+
+- Sona Assist handles interrupted connections and closed terminals more
+  reliably. If a help session leaves Linda Remote on, Sona tries to
+  switch it off again at your next desktop login.
+
+- Talking Clock keeps your place as you return to its window. Press Z
+  to snooze a ringing alarm or Alt+Y to say the time in the clock window.
+  Alarms recover more reliably from clock changes and errors, timers
+  accept up to a day, and trying a chime keeps the window responsive.
+
+- The Wi-Fi speed test now finishes on fast uploads. The connection
+  check tells you when Wi-Fi has yet to come back or when your account
+  cannot read the connection history.
+
+- At login, Sona waits briefly for the keyring and tries again if it
+  cannot reach it. This helps a new account get its keyring if the
+  keyring program is slow to start or stops during login.
+
+- Sona Manager now tells you which desktop sounds are on but silenced
+  by the Event sounds switch. If you press T to try a sound while Event
+  sounds is off, Sona Manager tells you why the preview is silent.
+
+- Sona Manager got about ninety fixes, from a review of all of its code.
+  The ones you are most likely to notice:
+  - Restore My Files no longer puts old copies in place of the two
+    documents on the Desktop (after which your Sona settings stopped
+    being refreshed), no longer opens your home folder to other
+    accounts, and says so when only part came back. Links in your home
+    folder are left as they are, and named in the result.
+  - Back Up My Files says which folders in your home folder it did not
+    back up. Backing up and restoring say which folder they are on.
+  - Restore My Setup keeps this computer's own name and automatic-login
+    person, and switches Get Help off if it was on when the setup was
+    saved.
+  - Clear the cache no longer deletes files that are waiting to be
+    uploaded to a cloud account, and Disk Space no longer goes through
+    your cloud accounts to measure them.
+  - Two changes to the system can't run at once any more. Closing a
+    terminal, or shutting down, in the middle of a change no longer
+    leaves a program listed as installed that isn't. A change that
+    finishes after its window was closed is still in Recent Changes.
+  - Closing Sona Manager while it is working asks first.
+  - Someone who is not an administrator can change their own password
+    (Sign-in and Security, Change my password). It asks for the password
+    they have now. Before, it wanted an administrator's password.
+  - The question about updates at login opens on "Not now", ignores keys
+    for its first moment, and waits while the welcome tour is open.
+  - When work finishes while you are in another program, the result is
+    spoken, instead of waiting unseen behind your window.
+  - With Orca as your screen reader, progress is spoken too, and Health
+    Check looks at Orca, not Linda.
+  - Try it works for programs that are not free software (Zoom, Discord,
+    Spotify, Chrome), and says so when a program can't be had.
+  - Find New Software finds KDE's programs, such as Kdenlive and Okular.
+  - Printers are found whatever language the computer is set to. A
+    second printer of the same model no longer takes the first one's
+    place. The searches for printers and scanners are given time to
+    finish, and the page says when printing or scanning is switched
+    off, instead of "No printers were found".
+  - Buttons no longer stay silent when there is nothing for them to work
+    on: they say why. Empty lists have a line that says they are empty.
+    The focus is no longer lost when a list empties, when the category
+    you are on is hidden, or in the Change a setting window.
+  - Opening a category from the desktop's menu (Sound, Network and the
+    others) starts on the category's name, not on an unnamed pane.
+  - Bluetooth pairing looks for the device again when Bluetooth has
+    forgotten it, and says plainly when a device can't be found.
+  - After a display change, Enter in the question now goes back to how
+    it was. Alt+K keeps the change.
+  - Get Help writes the whole connection to Sona's help server, so it
+    works after Linda Remote was pointed at another server or Linda's
+    settings were reset. A speech-dispatcher settings file of your own
+    is left alone.
+  - A few keys changed, where two buttons shared a letter and neither
+    was pressed. Typing a Wi-Fi password: Connect is Alt+N. Change my
+    password: Change is Alt+G. Add a person: Password again is Alt+G and
+    Administrator is Alt+M. Choose, in the lists you pick from, is
+    Alt+H. Control+U empties a search box again, as in a terminal;
+    elsewhere it still checks for updates. M and T in the Sound and
+    Display lists work with Caps Lock on.
+
+- Zoom Enhancements: two of its keys have changed, and it tells who
+  came and went more truly.
+  - Linda+Alt+Shift+A now goes to the Admit button, and
+    Linda+Alt+Shift+Z switches what is done with Zoom alerts. The old
+    keys, Linda+Shift+A and Linda+Shift+Z, are Linda's own "say all
+    from the review cursor" and "sleep mode" on the laptop keyboard
+    layout, which is the one Sona starts Linda with, and the add-on had
+    taken them away in every program. Both work again. Linda+Alt+Z and
+    Linda+Control+Shift+Z are as they were.
+  - The Admit key is never met with silence. From another program's
+    window it says "Admit button ready. Go to the Zoom window and press
+    Space".
+  - In a long participant list that is scrolled, lines coming into view
+    and going out of it are no longer told as people joining and
+    leaving. When the host admits several people at once, each is told.
+    Two people with the same name are told apart. What was known of one
+    meeting is no longer told of the next.
+  - Someone in the waiting room is read as "waiting", not as "video
+    off".
+  - Zoom's own "Raise hand" button changing its name is no longer told
+    as someone raising a hand, and "9:59 left" is no longer told as
+    someone leaving.
+  - The add-on can no longer take Linda's own handling of other
+    programs down with it if something in it goes wrong.
+  These changes could only be tried with made-up meetings, not in a
+  real one. If Zoom alerts are wrong after this update, turn on "Log
+  Zoom events for tuning" in its settings and send the log, as the
+  Sona README describes.
+
+- Virtual Cables got eleven fixes, from a review of its code:
+  - What it has to say is now spoken by the screen reader ("Added
+    Virtual Cable", "Could not start", and the rest). Before, messages
+    were only written in the Messages box, and heard by nobody who did
+    not go and look there.
+  - A list with nothing in it can be reached and says so: "No cables.
+    Press Control+N to add one." Control+N adds a cable from anywhere
+    in the window.
+  - The focus is no longer lost when the program or device you are on
+    stops or is unplugged. It moves to the next line and says what
+    went, for example "Firefox stopped."
+  - Refresh leaves the focus where it is.
+  - The volume keys work on a volume that was boosted above 100
+    percent. Before, such a volume could not be turned down.
+  - If the sound system or systemd stops answering, the window no
+    longer freezes: it waits a few seconds and says what did not
+    answer.
+  - A damaged cables file no longer stops the window opening, and is
+    not thrown away: it is kept beside the new one, and the window
+    says so.
+  - Deleting a cable no longer leaves its unit being started again
+    every two seconds for ever.
+
+- Claude Code and Codex replies: a reply in another tab, split or window
+  of the terminal is now read. Before, a reply was kept quiet whenever
+  any terminal of the same program had the focus, so a helper that
+  finished in a tab you were not in said nothing. A reply is now only
+  kept quiet when its end is on the screen of the terminal you are in,
+  which is when the screen reader has already read it. A reply that is
+  nothing but code says "The reply is only code." instead of nothing.
+
+- Choosing a sound card by listening:
+  - It first says "Choose a sound card. Escape leaves the sound as it
+    was."
+  - Virtual cables are no longer offered as sound cards. Choosing one
+    left the computer silent.
+  - An output is no longer called "(null)" when its name has a letter
+    outside plain English in it, such as the apostrophe in some
+    Bluetooth headphones' names.
+  - Enter pressed just after it has moved on chooses the card that was
+    speaking, not the next one.
+  - The button "Choose a sound card by listening" in Sona Manager now
+    answers when there is only one output. It used to do nothing.
+
+- The Sona Main Menu no longer lists MATE's screen savers as if they
+  were programs. "Pictures folder" among them started a silent slide
+  show, not the folder.
+
+- Installing Sona:
+  - If the installation fails, that is now said aloud: "The installation
+    failed. The installer's window says why." Before, the last thing
+    heard was a percentage, and then "Finishing up."
+  - With two NVIDIA graphics cards, the newer one decides the driver.
+    An old card in the first slot used to leave a new card beside it on
+    a driver that stops responding on new cards.
+  - A fault while looking at the computer's graphics can no longer stop
+    an installation.
+
+- Talking Maps no longer gives wrong information with a straight face.
+  From a full review of the program:
+  - Weather and alerts are never read under another place's name. This
+    could happen after removing a place, after moving quickly through
+    the Location list, or with the internet down.
+  - A check for weather alerts that failed is no longer spoken as "No
+    weather alerts". It says the alerts couldn't be checked, and why.
+    Outside the United States without a Google key it says alerts aren't
+    available, instead of "none".
+  - A weather service being down can no longer hide a severe weather
+    alert, and "Check All Places Now" says which places couldn't be
+    checked instead of "Checked every place". If the background checks
+    keep failing for half an hour, one notification says so, and one
+    more when they work again.
+  - Find Places Here on the map searches around the middle of the map,
+    as it says, and directions from those places start from there. The
+    first line of every route now says where it starts.
+  - Watched routes no longer say "traffic is normal" when the traffic
+    could not be checked.
+  - Snow is called snow, not rain. The setting is now "Rain and snow
+    alerts"; your choice for it is kept.
+  - Sunrise, sunset and alert end times are given on the clock of the
+    place they are about, and say so when that is not your clock, as in
+    "Friday 6:15 PM Chicago time".
+  - The keyboard stays where it was when a list is filled again, and
+    someone reading the weather is no longer thrown back to the top of
+    it at every check.
+  - Phone numbers and opening hours are read with each place in the
+    Nearby list. Saving a place with a name already in use keeps both.
+    Leaving a roundabout is no longer read as one more turn.
+
+- The look of your desktop, the screensaver and screen lock settings,
+  and Num Lock are now yours to keep. Until now every update put them
+  back to Sona's own: the Windows XP look, no screensaver, no screen
+  lock, and Num Lock off. Someone who had chosen a high-contrast look
+  in the Control Center's Appearance lost it at each update. From now
+  on Sona only sets these for a new account and then leaves them alone.
+  Nothing on your desktop changes with this update; whatever they are
+  now, they stay, and so does what you choose later.
+
+- Sona Media Center got 21 fixes, from a review of all of its code.
+  The ones you are most likely to notice:
+  - A podcast episode or radio recording that stops because the
+    internet connection was lost is no longer marked as played. It says
+    "It stopped before the end", keeps your place, and carries on from
+    there when you play it again.
+  - An episode whose download stopped half way is no longer kept as if
+    it were whole.
+  - Pandora: with no internet connection your sign in is kept. Before,
+    it was thrown away as if the password were wrong.
+  - It asks before unsubscribing from a podcast you have listened to,
+    before deleting a downloaded episode, and before starting an
+    audiobook again from the beginning. Enter on those questions
+    changes nothing; the answer that does it has to be chosen.
+  - The speed you chose (Control+Shift+Up and Control+Shift+Down)
+    carries on to the next part of a book, the next track and the next
+    video of the same list.
+  - Going down the list of categories no longer sets each one off on
+    the way: the CD is not read, and Pandora is not signed in to, until
+    you have stayed on that category for a moment.
+  - Ripping a CD asks before it replaces tracks that are already in the
+    Music folder. A disc that is one of a set gets file names that
+    start with the disc's number, as in "2-01", so the discs no longer
+    land on each other. Type the names has a box for the disc number.
+  - Eject no longer holds the window still while the drive opens.
+  - The first look through a big Music folder says that it can take a
+    while, and the list of audiobooks opens much faster.
+  - A list that is being fetched keeps the focus on a line that says
+    "Loading." When Browse TuneIn or YouTube can't open something, the
+    list you were in comes back, on the line you chose.
+  - A Music Library search that finds nothing says so and leaves the
+    list as it was, with the focus still in the search box.
+  - While you read back through the Log, new lines no longer pull you
+    to the end of it.
+
+- Starting the computer no longer sometimes sits silent for five
+  minutes. Now and then Sona waited five minutes before logging in, with
+  no desktop and no speech for all that time. In our tests it happened
+  on about one start in four. A step that puts your settings in place at
+  every start was getting stuck. It can't any more. A small crash it
+  caused at every start (shown in the logs as gvfsd-fuse) is gone too.
+
+- NVIDIA graphics: the desktop now starts even when no monitor is
+  plugged in or switched on. Before, an installed Sona with NVIDIA's
+  driver started no desktop at all without a monitor, so there was no
+  speech either, although the USB stick had talked on the same computer.
+
+- Cloud Storage: a cloud folder whose helper program was stopped by the
+  system, for example when memory ran out, now comes back by itself
+  within a few seconds. Before, the folder stayed dead until you logged
+  out and in again.
+
+- A program you added that NixOS later renames or removes no longer
+  stops your computer from getting updates. It is left out, and the
+  update's log says so; remove it in Installed Programs.
+
+- If a file of your own is in the way of one of Sona's, Sona now moves
+  it aside, with ".kept-by-sona" added to its name, and carries on.
+  Before, it stopped, and none of your Sona settings were refreshed any
+  more, at any start or update. This happened to the two documents on
+  the Desktop after Restore My Files.
+
+- The keyring is made once for a new account. Since yesterday's change
+  a new account got another empty keyring at every login. Accounts that
+  were there before were not affected.
+
+- The welcome tour named the wrong key for showing the desktop. It is
+  Super+D (the Windows key and D).
+
+- The Sona README has a new section, "Keys worth knowing", with every
+  key that works anywhere on the desktop, and several corrections. How
+  Sona Assist works is now also in the file /etc/sona/sona-assist.txt.
+
+
+December 4, 2026
+----------------
+
+- The keyring no longer asks for its password at every login. Sona logs
+  you in automatically, so no password is typed, and a keyring with a
+  password asked for it each time. A new keyring now has a blank
+  password and opens by itself, as on Ubuntu with automatic login. If
+  yours has a password, Sona asks for it once after login and then
+  blanks it; choose "Don't ask again" to keep it. Sona Manager, Accounts,
+  "Keyring password question", does it later. The keyring file is then
+  not encrypted: anyone who can read your home folder can read it.
+
+- Claude Code (claude in a terminal) starts in its Screen Reader Mode,
+  with flat text and no borders or animations. It no longer shows a
+  progress bar, or puts the spinning circles and the session name in
+  the terminal's title, where Linda read them while it was thinking.
+  These are added to your own ~/.claude/settings.json once; change them
+  there ("axScreenReader", "terminalProgressBarEnabled", and
+  CLAUDE_CODE_DISABLE_TERMINAL_TITLE under "env") and Sona leaves your
+  choice alone.
+
+- Fenrir, the screen reader for the text consoles, no longer fails over
+  and over when no keyboard is plugged in, for example when a wireless
+  keyboard's receiver is out. It now waits quietly, and starts by itself
+  when a keyboard is plugged in.
+
+- The terminal is now Terminator instead of MATE Terminal. Control+Alt+T
+  opens it, as before, and so do "Open in Terminal" in the file manager
+  and programs that run in a terminal. Linda reads it the same way. It
+  can also split a window into several terminals: Control+Shift+O splits
+  it top and bottom, Control+Shift+E side by side, Alt and the arrow keys
+  move between them, and Control+Shift+W closes one.
+
+- The Claude desktop app is installed: Anthropic's own app for Claude,
+  with Chat and Claude Code in a window. It is "Claude" in the menu, or
+  type claude-desktop in a terminal, then sign in with your Claude
+  account. It is Anthropic's official Linux app, which is a beta. Cowork,
+  the part that runs long tasks in a virtual machine, has what it needs
+  (QEMU). Claude Code in the terminal (claude) is still there.
+
+- Linda no longer reads the spinning circles Claude Code shows while it
+  is thinking ("circle left half filled", "circle right half filled"),
+  or the session name in the terminal's title that turns with them, or
+  the session name again when Claude Code finishes. This now also works
+  in Terminator, where the session name was still read every second
+  while Claude Code worked. The circles are only left out in terminals;
+  anywhere else they are read as before. To hear them again, give a key
+  to "Switches whether the spinning circles AI helpers show while they
+  work, and the session name in the title next to them and when they
+  finish, are read" in Linda's Input gestures, under AI helper speech.
+  Restart Linda after the update.
+
+- Linda speaks what happens in Zoom meetings. A new Linda add-on, Zoom
+  Enhancements, says who enters the waiting room, is admitted, joins and
+  leaves, who mutes, unmutes or starts or stops video, host and co-host
+  changes, recording, screen sharing, raised hands and chat messages,
+  even when you are in another window. It says when the Participants or
+  Chat panel opens or closes, and reads each person's state in the
+  participant list. Linda+Shift+A goes to the Admit button. Linda+Shift+Z
+  switches between speaking all of it, only the kinds you chose, a beep,
+  or off. Linda+Alt+Z repeats the last one. Linda+Control+Shift+Z opens
+  its settings. Restart Linda after the update to start it. See "Zoom
+  meetings with Linda" in the Sona README.
+
+
+December 3, 2026
+----------------
+
+- Sona Media Center has a YouTube category (Alt+Y). Search YouTube or
+  YouTube Music, or paste the address of a video, playlist or channel.
+  Enter plays a video as sound only; in a playlist the next ones follow.
+  Download saves a video, or a whole list, as MP3, M4A or Opus sound in
+  the YouTube folder in Music, or as an MP4 video in the YouTube folder
+  in Videos.
+
+- Sona Media Center no longer gets in the way of VLC. Before, while
+  the media center was playing through VLC (an audio CD, for example),
+  opening a song or video from the file manager opened no window, and
+  the file cut off what the media center was playing. Now the file
+  opens in its own VLC window and the media center keeps playing.
+
+- Sona Manager has a Headset category, in the Devices group. For USB
+  and wireless gaming headsets (Logitech, SteelSeries, HyperX, Corsair,
+  Sony, Audeze and others), it tells you the battery level and changes
+  the settings your headset allows: sidetone (hearing your own voice),
+  the microphone noise filter, lights and more. Nothing on your headset
+  changes until you choose something there.
+
+- Sona Manager's list of categories is shorter. The categories are now
+  in six groups: Software, Sound and Speech, Devices, Network and
+  Accounts, System, and Updates and Help. On a group, press the Right
+  arrow key (or Enter) to open it, and its categories appear under it.
+  The Left arrow key closes it again. Groups you open stay open.
+  - Nothing was removed, and every shortcut works as before:
+    Control+Page Down and Control+Page Up still step through every
+    category, and Alt with a letter still goes straight to one.
+
+- New program: Talking Maps, in the Main Menu (or type talking-maps).
+  It gives the weather where you are, a rain outlook, places nearby
+  with how far away and which direction they are, turn-by-turn
+  directions, and a map you explore with the arrow keys. It can also
+  tell you about rain, sunny days, severe weather and traffic.
+  - Up and Down arrows pick a section, Right arrow goes in, and
+    Escape comes back. Press Alt by itself for its settings menu.
+    Help opens the first time you start it, and F1 opens it again.
+  - Your saved places stay on your own computer.
+  - Closing its window leaves it watching for alerts until you log
+    out. To stop that, turn off "Keep watching for alerts when the
+    window is closed" in its settings menu, or press Control Q.
+
+- TeamTalk sound packs are easy to add. Sona Manager has a new TeamTalk
+  category. Give it a sound pack's zip file (or 7z or rar) or its
+  folder, and it puts the pack where TeamTalk finds it. A zip with
+  several packs in it adds each one in its own folder. Then in TeamTalk,
+  choose the pack under Preferences, Sound Events, Sound pack. The list
+  shows the packs you have; Delete removes the selected one. Sounds in
+  .ogg, .mp3 or .flac are turned into .wav for TeamTalk. In a terminal:
+  sona teamtalk-sounds add FILE.
+  - Before, TeamTalk could only use the packs it came with: it looks for
+    packs next to its own program, and on Sona that folder can't be
+    changed. TeamTalk now runs from a copy in the .tt5 folder in your
+    home folder, so its packs folder is .tt5/sounds. Your TeamTalk
+    settings stay where they were.
+  - Start TeamTalk once after updating before you add packs. If you had
+    chosen one of the packs TeamTalk came with, it keeps working after
+    TeamTalk updates.
+
+- For people who use GitHub: Sona now tells you when something happens
+  in your repositories. It is called GitHub Notifier and runs in the
+  background from login. If you are not signed in to GitHub, it does
+  nothing and you will never notice it.
+  - To use it, sign in once: open a terminal and type gh auth login.
+  - When someone pushes changes, opens or merges a pull request,
+    comments, reviews or opens an issue in any of your repositories, a
+    window opens and Linda reads the newest thing.
+  - From the window you can read the details, open the page on GitHub,
+    comment, approve, merge or close. Merge, approve and close ask
+    first. Escape hides the window; it keeps watching.
+  - It has no menu entry. To open its window yourself, press Alt+F2 or
+    open a terminal and type github-notifier. Its Settings button
+    chooses how often it looks, a quiet notification in place of the
+    window, and repositories to leave out.
+  - To stop it for good, switch off GitHub Notifier in Sona Manager's
+    Startup Programs category.
+
+- Files open in better programs when you press Enter on them in the
+  file manager. Text files and scripts open in Pluma, the plain text
+  editor; before, they opened in gVim, which is hard to use and hard to
+  leave. Pictures open in the picture viewer, not the web browser.
+  Music and video keep opening in VLC, even if you install another
+  player later. If you already chose a program for a kind of file, in
+  Default Programs or with Open With, your choice is kept.
+
+- Getting help from a person is now in one place, and no longer opens a
+  terminal.
+  - Sona Manager has a new category, Get Support, with every way of
+    getting help: ask a Sona helper to connect and fix this computer
+    (Sona Assist), get help from the developer with Linda Remote, and
+    get help from a sighted helper with TeamViewer.
+  - Control+Alt+H, from anywhere, opens Sona Manager on Get Support,
+    with the focus on the first button.
+  - Sona Assist is now a window with fields, like the rest of Sona:
+    what you need help with, how to reach you, your name, and your
+    password if the computer asks for one. Press Ask for help, and
+    Linda tells you when a helper has seen your request and when they
+    connect. End the help session ends it.
+  - If nothing is talking, press Control+Alt+H twice. The Sona Assist
+    window then opens straight away and speaks by itself: every field,
+    every key you type and every message. Your password is never
+    spoken. It also does this by itself when no screen reader is
+    running. F1 in the window switches the speaking on and off.
+  - The old Update and Help category is now called Updates (still
+    Alt+T) and holds only the update buttons.
+  - On the text console, with no desktop, sona-assist still asks its
+    questions in the terminal, as before.
+
+- The Sona USB stick now starts on Lenovo laptops and other computers
+  where it stopped at a blank screen before Sona loaded. Its boot menu
+  now uses plain text instead of pictures. Nothing changes on a computer
+  that already has Sona installed. If a computer still won't start from
+  the stick, switch Secure Boot off in its setup screen (see Installing
+  Sona in the README).
+
+- Postroom, the email program, sets up iCloud email for you. In Add
+  Account, type your address ending in icloud.com, me.com or mac.com,
+  or choose iCloud as the account type. Apple's servers are filled in
+  by themselves.
+  - Apple wants an app-specific password, not your normal Apple
+    password. Make one at account.apple.com, under Sign-In and
+    Security, App-Specific Passwords. Two-factor authentication has to
+    be on. Paste it as Apple shows it, dashes included.
+  - The help on the password field says this as soon as you type an
+    iCloud address.
+
+- Claude Code and Codex, the AI coding helpers, now speak through Linda
+  itself, with a new Linda add-on called "AI helper speech". Before,
+  their replies were read by a second voice, so you often heard a
+  reply twice, and Control did not stop it.
+  - A reply that Linda already read to you in the window you are in is
+    not said again. If you are in another window when the helper
+    finishes, Linda reads the reply to you there.
+  - "Action required" and "I have a question" are always spoken.
+  - Linda+Alt+A repeats the last reply. Press it twice quickly and the
+    reply opens in a window you can read with the arrow keys.
+  - Control stops it, like any other speech.
+  - To have replies read again at the end even in the window you are
+    in, give a key to "Switches whether an AI helper's reply is also
+    read at the end" in Linda's Input gestures, under AI helper speech.
+  - It starts working after the update once Linda has been started
+    again, for example by logging out and in. Without Linda, with Orca
+    for example, replies are read the old way.
+  - To turn the add-on off, disable it in Linda's add-on store; replies
+    then go back to the old voice. To silence spoken replies entirely,
+    create the file .config/sona/agent-speech-off in your home folder.
+
+- Sona Radio is now Sona Media Center. Besides radio and podcasts it
+  plays your music, audiobooks and CDs. It is in the menu under Sound
+  and Video as Sona Media Center; the sona-radio command still starts
+  it, and your favorites, podcasts and Pandora sign in are kept.
+  - CD (Alt+C): put in an audio CD and its tracks are listed, with the
+    album, artist and track names from MusicBrainz, the free music
+    database. Enter plays. Rip the whole CD copies it into your Music
+    folder, named and tagged, as FLAC (the same quality as the CD),
+    MP3, Ogg Vorbis or Opus. Type the names corrects them before
+    ripping. Eject opens the drive.
+  - Music Library (Alt+M): your Music folder by artist and album, with
+    search and Shuffle all songs.
+  - Audiobooks (Alt+A): put each book in its own folder inside the
+    Audiobooks folder in your home folder. Each book carries on from
+    where you stopped.
+  - Control+N and Control+B move between songs, tracks and parts.
+    Control+T sets a sleep timer.
+  - VLC plays CDs, and takes over by itself when something won't play.
+
+- The dictation key is now Alt+Shift+D. It was Control+Alt+V, which was
+  a hard stretch for the hand. Everything else about dictation is the
+  same: press it, talk, and press it again. Control+Alt+V no longer does
+  anything.
+
+- Progress bars in Sona Manager. Everything Sona Manager does that takes
+  time, such as installing a program, updating or cleaning up, now has a
+  progress bar that goes from 1 to 100 percent. Linda beeps for it, low
+  at 1 percent and rising to high at 100. Linda+U switches between
+  beeps, speech, both and nothing, as for any progress bar. To have beeps
+  and no speech, untick "Speak progress" in Sona Manager's Update and
+  Help category. Work that can't know how long it will take moves the bar
+  by the clock, fast at first and then slower; 100 percent always means
+  it is done.
+
+  Linda only reports a progress bar in the window you are in. To hear
+  the beeps after you switch to another window, press Linda+N, then
+  Preferences, Settings, Object Presentation, and tick "Report background
+  progress bars". New Sona installs start with that ticked.
+
+- Sona Radio, a new program for listening to iHeartRadio, TuneIn,
+  Pandora and podcasts. Open it from the menu under Sound and Video. It
+  is laid out like Sona Manager: a list on the left (Favorites,
+  iHeartRadio, TuneIn Search, Browse TuneIn, Pandora, Podcasts,
+  Episodes, Podcast Search, Log), and a page for each. Search for
+  a station and press Enter to play it. Control+D saves it to
+  Favorites. Control+P pauses, Control+S stops, and Control+I says what
+  is playing. Each new song is read out as it starts; switch that off
+  in the Now Playing menu. Pandora needs a Pandora account and only
+  works in the United States.
+  Podcasts work like a Victor Reader Stream's. Search Apple Podcasts,
+  gpodder.net and fyyd, and subscribe. Import OPML brings in your
+  podcast list from another podcast program or a Stream, and Export
+  OPML saves yours. Each episode carries on from where you stopped.
+  Alt+Right and Alt+Left skip ahead and back, and Control+Shift+Up
+  and Down change the speed. Downloaded episodes go in the Podcasts
+  folder in your home folder. F1 lists every key.
+
+- Choose your screen reader. Sona starts Linda, as before, and nothing
+  changes unless you choose. In Sona Manager's Speech category, "Screen
+  reader" now lets you pick Orca instead. Each person on the computer
+  has their own choice. If the one you chose doesn't start, Linda
+  starts in its place and tells you, so you are never left without
+  speech. Control+Alt+N restarts whichever one you chose. In the
+  terminal: sona-reader use orca, or sona-reader use linda. Getting
+  help through Linda Remote and speech in Windows games still need
+  Linda.
+
+- If Get Help was left switched on from before today, Sona switches
+  it off at your next login, and tells you. Until today every Sona
+  computer used one key for Get Help, and that key was public, so a
+  computer with Get Help left on could have been reached by a stranger.
+  Linda restarts once for this. If Get Help was off, nothing happens.
+
+- Windows that Sona opens by itself are read. The update notice, the
+  "Wi-Fi keeps dropping" window and the Talking Clock's alarm window
+  could open behind what you were doing, where the screen reader never
+  read them. They now come to the front.
+
+- Sona Assist helpers can work on your desktop, not only at a command
+  line. When you ask for help (Control+Alt+H), the helper can switch on
+  Linda Remote for you, and then hears and controls your desktop the
+  way you do. Your Linda restarts when that happens. It goes off again
+  when you end the session.
+
+- Sona Assist: help when you are stuck, even with no speech. Press
+  Control+Alt+H, or type sona-assist in a terminal. It talks by itself,
+  so it works when the screen reader doesn't. You say what is wrong,
+  type your password, and wait. A trusted Sona helper is told, connects
+  to your computer and fixes it from a command line, as the
+  administrator, so they can read and change anything on it. Press
+  Enter to end it; after that nobody can connect. Nothing is left
+  behind: no account, no password, no setting. Nothing happens unless
+  you start it. The idea comes from Storm Dragon's SAS.
+
+- Asking for help is easier. Get Help (Control+H in Sona Manager) now
+  asks what you need help with and how to reach you. If email is set
+  up in Postroom, it then opens a message to Sona's developer that is
+  already written: what you said, your key for this time, and a few
+  facts about your computer. You read it over and send it. Nothing is
+  sent unless you send it.
+
+- A fix for "Couldn't check for updates". Sona's scheduled cache
+  cleaning could take an empty folder out of the place where updates are
+  downloaded, and then checking for updates failed every time. Cleaning
+  now leaves that place alone, and Check for updates repairs it by
+  itself if it was already damaged.
+
+- Postroom, the email program, is safer and loses less. "Open in Web
+  Browser" can no longer be used by a sender to lead your browser to
+  their website. An attachment's name can't choose where the file is
+  saved. A delete that fails puts the message back instead of hiding
+  it, and deletes are sent before Postroom closes. When you add an
+  account and Postroom had to guess the mail servers, it reads them to
+  you and waits for Save a second time before sending your password.
+
+- Get Help is safer. Each time you ask Sona's developer for help
+  (Control+H in Sona Manager), Sona Manager now makes a new key, the
+  word sona, a dash and eight digits, and reads it to you. Give it to
+  the developer and nobody else. Before, every Sona computer used the
+  same key, which was written in Sona's public files, so a stranger
+  could have connected to someone waiting for help. The key stops
+  working when you choose Stop Getting Help.
+
+- Backing up to a USB stick works. Before, it stopped at the Desktop
+  folder on most sticks and copied nothing else. Now files that can't
+  be copied are skipped, the rest are copied, and you are told.
+
+- Sona Manager says more. Results that were only written to the Log,
+  such as whether a Bluetooth device paired, are now spoken. Lists keep
+  the keyboard focus when they refresh. In lists of choices, the
+  current choice is marked "now", and choosing it again changes nothing.
+
+- Fixes to the Wi-Fi tools. The speed test works on slow connections,
+  uses much less data (very little on a phone hotspot) and says how
+  much it used. Choosing a band can no longer remove a different saved
+  network with a similar name, network names with accents or
+  apostrophes work, and when a change fails you are told plainly
+  whether Wi-Fi is still connected. The "Wi-Fi keeps dropping" window
+  now speaks, and Enter chooses "Not now".
+
+- Dictation: a download of the speech model that was cut off no longer
+  breaks dictation; it is fetched again. Dictation stops listening by
+  itself after ten minutes, in case it was started by accident.
+
+- Talking Clock: a timer or alarm no longer rings twice after a
+  settings box was open, a long chime no longer makes an alarm late,
+  and alarms behave on the nights the clocks change.
+
+- AI helpers' replies that begin with a dash are read aloud again.
+
+- Smaller fixes: Linda always starts again if changing its settings
+  fails; stopping an update with Control+C leaves nothing half
+  changed; cleaning no longer undoes a change that is waiting for a
+  restart; passwords for cloud accounts are no longer visible to other
+  people on the same computer; switching automatic login off no longer
+  stops updates; and a desktop with a wireless mouse is no longer
+  taken for a laptop when Sona sets up its graphics card.
+
+- Choose dictation's sounds. In Sona Manager's Speech category,
+  "Dictation sounds" chooses the beeps (the usual), the soft sounds
+  dictation started with, or no sounds. "Dictation sounds, how loud"
+  chooses full, half or quiet. Nothing changes unless you choose.
+
 December 2, 2026
 ----------------
+
+- Choose your Wi-Fi band, and test the internet speed. In Sona Manager's
+  Network and Wi-Fi category, "Wi-Fi band" chooses 2.4 GHz (reaches
+  furthest), 5 GHz (fast), 6 GHz (fastest, on Wi-Fi 6E and Wi-Fi 7
+  computers), or automatic, the usual. 6 GHz needs WPA3 security, so
+  Sona sets that up with the same password, and uses 5 GHz whenever
+  6 GHz is out of reach. "Test the internet speed" says how fast
+  downloads and uploads are. In the terminal: sona wifi, sona wifi band
+  6 (or 5, 2.4 or auto), and sona wifi speed.
+
+- A fix for Wi-Fi that keeps dropping. Some routers have a 6 GHz band
+  under the same name, and a computer can keep trying it and losing the
+  connection for up to 20 seconds each time. Sona now watches for this,
+  and when it happens, offers to use 6 GHz properly or to stay on
+  another band. To stop it asking, untick "Offer a fix when Wi-Fi keeps
+  dropping" in Network and Wi-Fi.
+
+- Wi-Fi knows which country it is in from the start, taken from the
+  time zone, so 6 GHz networks can be found right away.
+
+- Dictation no longer gets stuck when Control+Alt+V is held down or
+  pressed many times quickly. Before, each repeat of the key started
+  dictation again, the copies lost track of each other, and recordings
+  were left running with no sounds playing. Now a held key counts as
+  one press, and a press while dictation is still writing down what
+  you said is ignored. Thanks to Josh for finding and fixing this.
 
 - You can get Linda's updates the day they are made. Linda's
   developers publish changes most days; Sona normally brings each new
