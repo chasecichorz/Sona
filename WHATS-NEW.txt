@@ -10,6 +10,11 @@ says.
 December 7, 2026
 ----------------
 
+- Sona Manager: Swap can be switched off, in Services. Swap here is
+  compressed memory (zram): when memory is nearly full, less-used parts
+  of programs are squeezed together instead of a program being stopped.
+  Nothing is written to the disk. It stays on unless you switch it off.
+
 - Virtual Cables: set up a radio show in one step. In the Actions menu
   (F10), or with the "Set up a radio show" button, Virtual Cables makes
   three cables: Show (your microphone and the music; play Sona Media

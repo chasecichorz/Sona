@@ -276,6 +276,7 @@ let
     docker = false;      # containers
     filesharing = false; # share a folder with Windows and Mac computers
     autoupdate = false;  # update every night by itself
+    swap = true;         # compressed swap in memory (zram)
   };
   on = config.sona.services;
 

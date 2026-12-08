@@ -700,8 +700,11 @@ in
   # password for sudo and password windows. Harmless without a reader.
   services.fprintd.enable = on.fingerprint;
 
-  # Compressed swap in memory.
-  zramSwap.enable = true;
+  # Compressed swap in memory (zram): when memory is nearly full, pages
+  # not in use are squeezed into a part of memory instead of a program
+  # being stopped. Nothing is written to the disk. It can be switched
+  # off in Sona Manager, Services, Swap.
+  zramSwap.enable = config.sona.services.swap;
 
   # Lets programs downloaded from the internet, which expect a normal Linux
   # system, run on NixOS anyway.

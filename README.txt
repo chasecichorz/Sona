@@ -1065,6 +1065,11 @@ press Enter or Space; it asks before changing anything.
 - File sharing: the Shared folder in your home folder can be read by
   Windows and Mac computers on your network, without a password. Off.
 - Automatic updates: update every night at 3:30 by itself. Off.
+- Swap: when memory is nearly full, less-used parts of programs are
+  squeezed together in memory (compressed swap, zram) instead of a
+  program being stopped. Nothing is written to the disk. On. Switching
+  it off is safe with plenty of memory, but then a program can be
+  stopped when memory runs out, for example during a big update.
 
 In a terminal: sona service lists them, and sona service ssh off (or on)
 switches one. Your changes are kept in /etc/nixos/sona-services.json.

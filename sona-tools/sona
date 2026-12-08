@@ -880,6 +880,9 @@ SERVICES = [
     ("filesharing", "File sharing", "the Shared folder in your home folder can be read "
                                     "by Windows and Mac computers on your network"),
     ("autoupdate", "Automatic updates", "update every night at 3:30 by itself"),
+    ("swap", "Swap", "when memory is nearly full, keep less-used parts of programs "
+                     "squeezed together in memory instead of stopping a program "
+                     "(compressed swap, zram; nothing is written to the disk)"),
 ]
 SERVICES_STATE = "/etc/sona/services.json"
 SERVICES_FILE = "/etc/nixos/sona-services.json"
