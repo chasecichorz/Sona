@@ -1,8 +1,8 @@
 # flake.nix: Sona, an accessible desktop built on NixOS.
 #
-# Sona is MATE with the Linda screen reader talking from the start, Sona
-# Manager to look after the computer without the command line, and the
-# programs blind people use every day.
+# Sona is a desktop of its own with the Linda screen reader talking from the
+# start, Sona Manager to look after the computer without the command line,
+# and the programs blind people use every day.
 #
 # Every Sona computer gets Sona from here (github:chasecichorz/Sona),
 # so when Sona changes, "Update everything" in Sona Manager brings the
@@ -32,6 +32,20 @@
     station.url = "github:chasecichorz/station";
     station.flake = false;
 
+    # GitHub Notifier: tells people who use GitHub what happens in their
+    # repositories, from its own GitHub. Its package.nix says how it is built.
+    github-notifier.url = "github:chasecichorz/github-notifier";
+    github-notifier.flake = false;
+
+    # Two audio games by Josh (jhdrummer3), from their own GitHub: Open
+    # Road Trucker (a talking truck driving game) and Road Ready (a
+    # driving test practice game that opens in Firefox). Each one's
+    # package.nix says how it is built.
+    open-road-trucker.url = "github:jhdrummer3/open-road-trucker";
+    open-road-trucker.flake = false;
+    road-ready.url = "github:jhdrummer3/road-ready";
+    road-ready.flake = false;
+
     # Home Manager looks after the settings in each person's home folder.
     # The release that goes with the NixOS release above. Home Manager's
     # main branch moves on to the next release and then warns that its
@@ -40,7 +54,7 @@
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, linda, postroom, station, home-manager, ... }:
+  outputs = { self, nixpkgs, linda, postroom, station, github-notifier, open-road-trucker, road-ready, home-manager, ... }:
     let
       lib = nixpkgs.lib;
 
@@ -51,7 +65,7 @@
       sources = input: [ input.outPath ]
         ++ lib.concatMap sources (builtins.attrValues (input.inputs or { }));
       sonaSources = lib.unique ([ self.outPath ]
-        ++ lib.concatMap sources [ nixpkgs linda postroom station home-manager ]);
+        ++ lib.concatMap sources [ nixpkgs linda postroom station github-notifier open-road-trucker road-ready home-manager ]);
 
       readJSON = dir: name: default:
         if builtins.pathExists (dir + "/${name}")
@@ -66,35 +80,104 @@
       #                added in Sona Manager's Accounts tab get them too)
       #   modules:     its own files, such as configuration.nix
       #   homeModules: extra home settings for someone: { name = [ ./x.nix ]; }
-      sonaSystem = { name ? "sona", dir, users ? [ ], modules ? [ ], homeModules ? { } }:
+      sonaSystem = args: lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = sonaArgs;
+        modules = sonaModules args;
+      };
+      # What Sona's files are handed besides the usual: where Linda and
+      # Sona's own programs come from.
+      sonaArgs = { inherit linda postroom station github-notifier open-road-trucker road-ready; };
+      # The files a Sona computer is made of. (The test in a virtual machine
+      # further down is made of the same ones.)
+      sonaModules = { name ? "sona", dir, users ? [ ], modules ? [ ], homeModules ? { } }:
         let
           added = lib.attrNames (lib.filterAttrs (n: p: p.new or false)
             (readJSON dir "sona-users.json" { }));
         in
-        lib.nixosSystem {
-          system = "x86_64-linux";
-          specialArgs = { inherit linda postroom station; };
-          modules = [
-            ./sona.nix
-            (import ./sona-extra.nix { inherit dir; })
-            {
-              # Where Sona Manager rebuilds this computer from, and what it
-              # changed.
-              sona.flake = "/etc/nixos#${name}";
-              sona.apps = readJSON dir "sona-apps.json" [ ];
-              sona.services = readJSON dir "sona-services.json" { };
-              system.extraDependencies = sonaSources;
-            }
-            home-manager.nixosModules.home-manager
-            {
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-              home-manager.users = lib.genAttrs (lib.unique (users ++ added)) (user: {
-                imports = [ ./home.nix ./sona-home.nix ] ++ (homeModules.${user} or [ ]);
-              });
-            }
-          ] ++ modules;
+        [
+          ./sona.nix
+          (import ./sona-extra.nix { inherit dir; })
+          {
+            # Where Sona Manager rebuilds this computer from, and what it
+            # changed.
+            sona.flake = "/etc/nixos#${name}";
+            sona.apps = readJSON dir "sona-apps.json" [ ];
+            sona.services = readJSON dir "sona-services.json" { };
+            system.extraDependencies = sonaSources;
+          }
+          home-manager.nixosModules.home-manager
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            # When a file of the person's own is in the way of one of
+            # Sona's (a copy of the README put back from a backup, say,
+            # where Sona keeps a link to the newest one), it is moved
+            # aside as NAME.kept-by-sona and Sona's goes in. Left to
+            # itself Home Manager stops there instead, and then none of
+            # the person's Sona settings were put in place: not at that
+            # start, and not at any start or update after it.
+            home-manager.backupFileExtension = "kept-by-sona";
+            home-manager.overwriteBackup = true;
+            home-manager.users = lib.genAttrs (lib.unique (users ++ added)) (user: {
+              imports = [ ./home.nix ./sona-home.nix ] ++ (homeModules.${user} or [ ]);
+            });
+          }
+        ] ++ modules;
+
+      # The person the checks below use, set up the way the installer sets
+      # up the person who installs Sona. Without anyone, the half of Sona
+      # that lives in each person's home folder (home.nix and sona-home.nix:
+      # the sound packs, the desktop settings, Linda's add-ons) was never
+      # built by the daily check, so a fault in it would have passed and
+      # then stopped the update on every real computer.
+      testPerson = {
+        users.users.sona = {
+          isNormalUser = true;
+          description = "Sona";
+          extraGroups = [ "networkmanager" "wheel" "audio" "video" "brlapi" ];
         };
+        services.displayManager.autoLogin = {
+          enable = true;
+          user = "sona";
+        };
+        system.stateVersion = "26.11";
+      };
+
+      # A computer set up for Sona Kids (kids.nix): a child's account "kid"
+      # that logs in automatically to the locked kids launcher, and a
+      # grown-up admin "parent" whose password leaves it. The kids VM test
+      # (checks/kids-test.py) boots this. The tiles are a small, light set,
+      # so the test does not wait on a heavy program.
+      kidsTestPerson = {
+        users.users.kid = {
+          isNormalUser = true;
+          description = "Conner";
+          extraGroups = [ "audio" "video" ];
+        };
+        users.users.parent = {
+          isNormalUser = true;
+          description = "Parent";
+          extraGroups = [ "wheel" "networkmanager" "audio" "video" ];
+          password = "parentpw";
+        };
+        services.displayManager.autoLogin = {
+          enable = true;
+          user = "kid";
+        };
+        sona.kids.users = [ "kid" ];
+        sona.kids.parent = "parent";
+        sona.kids.tiles = [
+          # Calculator first (a light, known window) so the test can open
+          # and close it quickly; Memory Match shows a real child's game
+          # is listed too.
+          { label = "Calculator"; command = "gnome-calculator"; icon = "accessories-calculator";
+            color = "#1565c0"; }
+          { label = "Memory Match"; command = "purple-place"; icon = "purple-place";
+            color = "#6a1b9a"; }
+        ];
+        system.stateVersion = "26.11";
+      };
     in
     {
       lib = { inherit sonaSystem; };
@@ -103,7 +186,7 @@
       nixosConfigurations.sona-iso = lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {
-          inherit linda postroom station;
+          inherit linda postroom station github-notifier open-road-trucker road-ready;
           sonaInputs = sonaSources;
           sonaSelf = self;
         };
@@ -114,6 +197,9 @@
           {
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
+            # As on an installed computer (sonaModules above).
+            home-manager.backupFileExtension = "kept-by-sona";
+            home-manager.overwriteBackup = true;
             # The live user gets Sona's desktop settings too.
             home-manager.users.nixos = {
               imports = [ ./home.nix ./sona-home.nix ];
@@ -121,6 +207,41 @@
           }
         ];
       };
+      # The small network-install ISO (netinst.nix): text-only, Fenrir
+      # talking, no desktop, pulls Sona from the internet. The graphical
+      # installer above is untouched.
+      nixosConfigurations.sona-netinst-iso = lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = { inherit linda; };
+        modules = [ ./netinst.nix ];
+      };
+
+      # The dedicated "Sona Kids" live image (kids-iso.nix): an ordinary
+      # Sona that boots straight into the locked kids launcher.
+      #     nix build .#sona-kids-iso
+      nixosConfigurations.sona-kids-iso = lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = {
+          inherit linda postroom station github-notifier open-road-trucker road-ready;
+          sonaInputs = sonaSources;
+          sonaSelf = self;
+        };
+        modules = [
+          ./kids-iso.nix
+          ./installer.nix
+          home-manager.nixosModules.home-manager
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            home-manager.backupFileExtension = "kept-by-sona";
+            home-manager.overwriteBackup = true;
+            home-manager.users.nixos = {
+              imports = [ ./home.nix ./sona-home.nix ];
+            };
+          }
+        ];
+      };
+
       # The live ISO, and Sona's own programs (the ones NixOS doesn't have),
       # so they can be built on their own: nix build .#sona-iso, .#teamtalk...
       packages.x86_64-linux =
@@ -128,30 +249,436 @@
           # The package set of an ordinary installed Sona computer (not the
           # ISO's, which changes the installer), so what GitHub builds is
           # exactly what Sona computers ask the download server for.
-          pkgs = (sonaSystem {
+          # It has one person in it (testPerson, above).
+          system = sonaSystem {
             dir = ./.;
-            modules = [{
-              fileSystems."/".device = "/dev/disk/by-label/root";
-              boot.loader.grub.enable = false;
-            }];
-          }).pkgs;
-          wine = pkgs.wineWow64Packages.unstable;
+            users = [ "sona" ];
+            modules = [
+              testPerson
+              {
+                fileSystems."/" = { device = "/dev/disk/by-label/root"; fsType = "ext4"; };
+                boot.loader.grub.enable = false;
+              }
+            ];
+          };
+          pkgs = system.pkgs;
         in
         {
           sona-iso = self.nixosConfigurations.sona-iso.config.system.build.isoImage;
+          sona-netinst-iso = self.nixosConfigurations.sona-netinst-iso.config.system.build.isoImage;
+          sona-kids-iso = self.nixosConfigurations.sona-kids-iso.config.system.build.isoImage;
+          # A whole installed Sona system. The daily version refresh on
+          # GitHub builds this before it lets new versions of Linda or
+          # NixOS into main (.github/workflows/refresh-versions.yml).
+          sona-system = system.config.system.build.toplevel;
+          # Sona Manager and the Sona desktop's own programs, by themselves.
+          sona-manager = nixpkgs.lib.findFirst (p: (p.pname or "") == "sona-manager") null
+            system.config.environment.systemPackages;
+          # Sona, started in a virtual machine nobody sees, as a person
+          # logging in for the first time: it must reach the desktop by
+          # itself, the screen reader must be running, and speech must
+          # really come out, from the screen reader and from every Speech
+          # Dispatcher voice. The sound is recorded and measured
+          # (checks/vm-test.py). The daily version refresh runs it after
+          # the build, because a system that builds can still be silent.
+          #     nix build -L .#sona-vm-test
+          sona-vm-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-starts-and-talks";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testPerson ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              # A sound card that leads nowhere, so sound is set up as on a
+              # real computer and what is played can be recorded.
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+                # Somewhere to plug a USB stick in, while the test runs.
+                "-device qemu-xhci,id=usb"
+              ];
+              environment.systemPackages = [
+                # Run a command as the logged-in person, inside their
+                # desktop: sona-test-as 'COMMAND'
+                # The command goes through a file, so that quotes in it
+                # stay as they are, and "su -" gives it the person's own
+                # surroundings and nothing of the administrator's.
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                # How loud a recording is, as one number: 0 is silence.
+                (pkgs.writeShellScriptBin "sona-test-loudness" ''
+                  ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
+                '')
+              ];
+            };
+            testScript = builtins.readFile ./checks/vm-test.py;
+          };
+          # Sona's talking login screen (login-screen.nix), in a virtual
+          # machine nobody sees, on a computer where automatic login was
+          # turned off the old way (sona.consoleLogin): it must say "Sona
+          # login" and ask for the password, say that a wrong password is
+          # wrong, and then log in to a desktop where the screen reader
+          # talks. What comes out of the machine's sound card is recorded
+          # into this build's result (checks/login-test.py).
+          #     nix build -L .#sona-login-test
+          sona-login-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-login-screen-talks";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [
+                  testPerson
+                  {
+                    # Automatic login off, as Sona Manager turned it off
+                    # before December 2026: the person is still named.
+                    services.displayManager.autoLogin.enable = lib.mkForce false;
+                    sona.consoleLogin = true;
+                    users.users.sona.password = "sona";
+                  }
+                ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+              ];
+            };
+            testScript = builtins.readFile ./checks/login-test.py;
+          };
+          # Braille displays (braille.nix, and "sona braille" in Sona
+          # Manager), in a small virtual machine nobody sees: BRLTTY must
+          # start for a USB braille plug and for the display chosen in Sona
+          # Manager, at once and after a restart, and a program signing in
+          # the way Linda does must get in and show braille on a stand-in
+          # display (checks/braille-test.py). No real display, no Bluetooth.
+          #     nix build -L .#sona-braille-test
+          sona-braille-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-braille-displays";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            nodes.machine = { pkgs, ... }: {
+              imports = [ ./braille.nix ];
+              services.brltty.enable = true;
+              # Otherwise the idle USB controller sleeps and misses the plug.
+              boot.kernelParams = [ "usbcore.autosuspend=-1" ];
+              users.users.alice = { isNormalUser = true; extraGroups = [ "brlapi" ]; };
+              users.users.bob.isNormalUser = true;
+              virtualisation.qemu.options = [
+                # Where the USB serial plug goes in, and what is behind it.
+                "-device qemu-xhci,id=usb"
+                "-chardev ringbuf,id=brl"
+              ];
+              environment.systemPackages = [ pkgs.python3 ];
+              # BrlAPI's own library, from BRLTTY itself.
+              environment.variables.SONA_TEST_LIBBRLAPI = "${pkgs.brltty}/lib/libbrlapi.so";
+              environment.etc."sona-test/sona".source = ./sona-tools/sona;
+              environment.etc."sona-test/braille-standin.py".source = ./checks/braille-standin.py;
+              environment.etc."sona-test/braille-client.py".source = ./checks/braille-client.py;
+            };
+            testScript = builtins.readFile ./checks/braille-test.py;
+          };
+          # Sona with a finger: the same virtual machine, with a made-up
+          # touchscreen (checks/touch.py), tapping, holding and swiping in
+          # the windows people use most (checks/touch-test.py). Not run by
+          # GitHub; by hand, after a change to how windows take the mouse:
+          #     nix build -L .#sona-touch-test
+          sona-touch-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-with-a-finger";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testPerson ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              boot.kernelModules = [ "uinput" ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                # The made-up touchscreen, and where things are on the
+                # screen (checks/touch.py).
+                (pkgs.writeShellScriptBin "sona-test-touch" ''
+                  export GI_TYPELIB_PATH=${pkgs.at-spi2-core}/lib/girepository-1.0:${pkgs.glib.out}/lib/girepository-1.0:${pkgs.gobject-introspection}/lib/girepository-1.0
+                  exec ${pkgs.python3.withPackages (ps: [ ps.evdev ps.pyatspi ps.pygobject3 ])}/bin/python3 ${./checks/touch.py} "$@"
+                '')
+                pkgs.xdotool
+                pkgs.xinput
+                pkgs.xdpyinfo
+                pkgs.xwininfo
+                pkgs.xprop
+              ];
+            };
+            testScript = builtins.readFile ./checks/touch-test.py;
+          };
+          # Sona Kids, in a virtual machine nobody sees (checks/kids-test.py):
+          # it must boot straight into the locked kids launcher, show the
+          # tiles, have no way to a terminal, browser or the normal menu,
+          # open one app and come back to the grid, and start the screen
+          # reader (and really speak) when a parent turns it on.
+          #     nix build -L .#sona-kids-vm-test
+          sona-kids-vm-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-kids-starts-locked";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "kid" "parent" ];
+                modules = [ kidsTestPerson ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                # Run a command as the child, inside their kids session.
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u kid)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown kid "$file"
+                  exec su - kid -c ". $file"
+                '')
+                (pkgs.writeShellScriptBin "sona-test-loudness" ''
+                  ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
+                '')
+              ];
+            };
+            testScript = builtins.readFile ./checks/kids-test.py;
+          };
           teamtalk = pkgs.callPackage ./teamtalk.nix { };
           rsgames = pkgs.callPackage ./rsgames.nix { };
           barnard = pkgs.callPackage ./barnard.nix { };
           fenrir = pkgs.callPackage ./fenrir.nix { };
           sona-dictate = pkgs.callPackage ./dictate.nix { };
+          sona-reader = pkgs.callPackage ./reader.nix { };
+          sona-assist = pkgs.callPackage ./assist.nix { };
           virtual-cables = pkgs.callPackage ./virtual-cables.nix { };
-          wine-access = pkgs.callPackage ./wine-access.nix { inherit wine; };
           xp-theme = pkgs.callPackage ./xp-theme.nix { };
           postroom = pkgs.callPackage ./postroom.nix { src = postroom; };
           station = pkgs.sona-station;
+          sona-media-center = pkgs.callPackage ./sona-media-center/package.nix { };
+          audiovault-desktop = pkgs.callPackage ./audiovault-desktop/package.nix { };
+          github-notifier = pkgs.callPackage "${github-notifier}/package.nix" { };
+          open-road-trucker =
+            if builtins.pathExists "${open-road-trucker}/package.nix"
+            then pkgs.callPackage "${open-road-trucker}/package.nix" { }
+            else import "${open-road-trucker}/default.nix" { inherit pkgs; };
+          road-ready = pkgs.callPackage "${road-ready}/sona/package.nix" { };
+          talking-maps = pkgs.callPackage ./talking-maps/package.nix { };
+          # Sona's own parts that GitHub builds, signs and puts in the store
+          # of ready-built parts, one link to each. ready-built.nix says
+          # what the store is for; sona.nix and sona-tools.nix say which
+          # parts (sona.readyBuilt).
+          sona-ready-built = pkgs.linkFarm "sona-ready-built"
+            (lib.imap0 (i: p: { name = "${toString i}-${lib.getName p}"; path = p; })
+              system.config.sona.readyBuilt);
+          sona-jukebox = pkgs.callPackage ./sona-jukebox/package.nix { };
+          sona-kids = pkgs.callPackage ./sona-kids.nix { };
+          # Sona Studio, the music program (sona-studio/README.md).
+          sona-studio = pkgs.callPackage ./sona-studio/package.nix { };
+          lifepulse-atlas = pkgs.callPackage ./carol/lifepulse-atlas/package.nix { };
+          storyshelf = pkgs.callPackage ./carol/storyshelf/package.nix { };
+          purple-desserts = pkgs.callPackage ./carol/purple-desserts/package.nix { };
           # Linda and OpenEVV, so GitHub can check new versions build.
           linda = linda.packages.x86_64-linux.default;
           openevv-speechd = pkgs.callPackage ./openevv-speechd.nix { src = linda.inputs.openevv; };
+        };
+
+      # Quick checks of Sona itself. "nix flake check" runs them, and so
+      # does GitHub on every pull request (.github/workflows/checks.yml),
+      # so a mistake a computer can find is found before it is merged and
+      # sent to every Sona computer. They build no system and no install
+      # disc, and take a few minutes.
+      checks.x86_64-linux =
+        let pkgs = nixpkgs.legacyPackages.x86_64-linux; in
+        {
+          # Every Python program parses and uses no name that isn't there,
+          # the shell scripts pass shellcheck, the JSON files are valid,
+          # and no merge markers are left in a file (checks/programs.sh).
+          programs = pkgs.runCommand "sona-programs-check"
+            { nativeBuildInputs = [ pkgs.python3 pkgs.python3Packages.pyflakes pkgs.shellcheck ]; }
+            ''
+              bash ${./checks/programs.sh} ${self}
+              # How notifications are turned into the words that are
+              # spoken and listed (checks/notify-test.py).
+              python3 ${./checks/notify-test.py} ${self}
+              # Dictation: writing down while the person talks, cut only in
+              # pauses, and the graphics card used only when it has shown
+              # it works (checks/dictate-test.py).
+              python3 ${./checks/dictate-test.py} ${self}
+              # Sona Media Center's Audio Vault part, against a stand-in
+              # for the website (checks/audiovault-test.py).
+              python3 ${./checks/audiovault-test.py} ${self}
+              # Films and Videos: choosing the description track
+              # (checks/video-test.py; the part with real files needs
+              # ffmpeg and skips itself here).
+              python3 ${./checks/video-test.py} ${self}
+              # LibriVox, World Radio and the Internet Archive, against
+              # stand-ins for the three services (checks/free-sources-test.py).
+              python3 ${./checks/free-sources-test.py} ${self}
+              # Recording the radio, timed recordings and podcasts that
+              # download by themselves, against stand-ins
+              # (checks/recording-test.py; the part with real recordings
+              # needs ffmpeg and skips itself here).
+              python3 ${./checks/recording-test.py} ${self}
+              # Spotify, against stand-ins for go-librespot and for Spotify's
+              # Web API (checks/spotify-test.py).
+              python3 ${./checks/spotify-test.py} ${self}
+              # SiriusXM with your own subscription, and the go-between mpv
+              # plays it through, against a stand-in for SiriusXM's web
+              # player gateway (checks/siriusxm-test.py; the part that plays
+              # a locked stream right through needs ffmpeg and skips itself
+              # here).
+              python3 ${./checks/siriusxm-test.py} ${self}
+              # Bandcamp purchases in FLAC, against a stand-in for
+              # bandcamp.com and for the web browser (checks/bandcamp-test.py).
+              python3 ${./checks/bandcamp-test.py} ${self}
+              # Sona Studio's loops and songs: paste, delete, undo, saving,
+              # and every loop in every key (checks/studio-test.py; the
+              # part with the sound engine is the "studio" check).
+              python3 ${./checks/studio-test.py} --model ${self}
+              # The Claude Code Window, the Codex Window and the Antigravity
+              # Window: what Codex and Antigravity say, against a stand-in
+              # Codex app server and a stand-in agy (ACP), turned into what is
+              # shown, said and asked (checks/agent-windows-test.py).
+              python3 ${./checks/agent-windows-test.py} ${self}
+              # Play an Address: only web addresses (checks/play-address-test.py).
+              python3 ${./checks/play-address-test.py} ${self}
+              # Sona Media Center's Show Queue and Crossfade: saving and
+              # loading a running order (M3U8), the day's play log, and when
+              # and how two songs overlap (checks/show-queue-test.py).
+              python3 ${./checks/show-queue-test.py} ${self}
+              # Apple Music search against a stand-in for Apple's search,
+              # and Convert Music (checks/apple-convert-test.py; the part
+              # that converts real files needs ffmpeg and skips itself here).
+              python3 ${./checks/apple-convert-test.py} ${self}
+              # Apple Music played in Apple's own web player, driven through
+              # Firefox's remote control, against a stand-in Firefox
+              # (checks/apple-web-test.py; needs Python's websockets).
+              ${pkgs.python3.withPackages (ps: [ ps.websockets ])}/bin/python3 ${./checks/apple-web-test.py} ${self}
+              touch $out
+            '';
+          # Sona Studio with its real sound engine and Surge XT, and no sound
+          # card: songs made by pasting loops are rendered and each loop must
+          # start on its bar to the millisecond; every sound must be heard
+          # and not too loud; hearing a loop, playing, looping and stopping;
+          # the loop library made from a tiny made-up dataset, and recorded
+          # loops stretched to the song's tempo on the beat and moved to its
+          # key (checks/studio-test.py). Builds the engine, so it is not part of
+          # the quick checks GitHub runs on every pull request.
+          studio =
+            let studio = self.packages.x86_64-linux.sona-studio; in
+            pkgs.runCommand "sona-studio-check" { nativeBuildInputs = [ pkgs.python3 studio.passthru.ffmpeg-headless ]; } ''
+              export HOME=$TMPDIR
+              python3 ${./checks/studio-test.py} ${studio} ${studio.passthru.surge-xt}
+              touch $out
+            '';
+          # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
+          # Media Center's TeamTalk Bot page): every file compiles, nothing
+          # copy protected can be downloaded, YouTube through yt-dlp, Media
+          # Center's control socket and the settings it writes
+          # (checks/teamtalk-bot-test.py). It needs BearWare's TeamTalk SDK,
+          # which isn't free software: this fetches it from bearware.dk, as a
+          # Sona computer does, and it goes nowhere else.
+          teamtalk-bot =
+            let
+              unfree = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
+              sdk = unfree.callPackage ./teamtalk-sdk.nix { };
+              bot = unfree.callPackage ./teamtalk-bot/package.nix { teamtalk-sdk = sdk; };
+            in
+            unfree.runCommand "sona-teamtalk-bot-check" { } ''
+              export HOME=$TMPDIR
+              export LD_LIBRARY_PATH=${sdk}/lib
+              export SONA_LIBMPV=${unfree.mpv-unwrapped}/lib/libmpv.so
+              cp -r ${./teamtalk-bot} $TMPDIR/teamtalk-bot
+              chmod -R u+w $TMPDIR/teamtalk-bot
+              ${bot.passthru.python}/bin/python3 -m compileall -q $TMPDIR/teamtalk-bot > /dev/null
+              ${bot.passthru.python}/bin/python3 ${./checks/teamtalk-bot-test.py} \
+                ${bot}/share/sona-teamtalk-bot ${self}
+              touch $out
+            '';
+          # The installer's hardware detection, tried on made-up computers:
+          # laptops and desktops with one or two graphics chips, old and
+          # new NVIDIA cards, virtual machines. What it writes for each
+          # must be right, and must be Nix (checks/hardware-test.py).
+          hardware = pkgs.runCommand "sona-hardware-check"
+            { nativeBuildInputs = [ pkgs.python3 pkgs.nix ]; }
+            ''
+              export NIX_STATE_DIR=$TMPDIR/nix-state NIX_STORE_DIR=$TMPDIR/nix-store
+              export NIX_LOG_DIR=$TMPDIR/nix-log NIX_CONF_DIR=$TMPDIR/nix-conf HOME=$TMPDIR
+              python3 ${./checks/hardware-test.py} ${self} --nix
+              touch $out
+            '';
+          # The installer still takes Sona's changes (installer.nix). Each
+          # one is fitted to a line of the NixOS installer and stops this
+          # build if that line has moved, and the installer that comes out
+          # must still be a program Python can read.
+          installer = self.nixosConfigurations.sona-iso.pkgs.calamares-nixos-extensions;
         };
     };
 }

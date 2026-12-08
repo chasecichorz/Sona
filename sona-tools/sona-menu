@@ -37,7 +37,7 @@ Search is one list of everything with a search box:
     Typing while in the list goes on searching.
   - Escape closes it. Opening another window closes it too.
 
-The programs are the same ones MATE's menu shows (the .desktop files).
+The programs are the ones that have a menu entry (the .desktop files).
 """
 
 import json
@@ -73,7 +73,7 @@ OTHER = "Other"
 # (name, command)
 FILES = ("Files", ["xdg-open", os.path.expanduser("~")])
 HELP = ("Help", ["sona", "gui", "--tab", "update"])
-RUN = ("Run", ["mate-panel", "--run-dialog"])
+RUN = ("Run", ["sona-desktop", "run"])
 
 
 VIEWS = ("groups", "list")
@@ -112,10 +112,10 @@ def save_setting(key, value):
 # Entries that are not programs, at the end of the list.
 # (name, what it does, command, extra words to find it by)
 SESSION = [
-    ("Log Out", "Leave your account, so someone else can log in",
-     ["mate-session-save", "--logout-dialog"], "sign out logout leave"),
+    ("Log Out", "Close every program and log straight back in, to start the desktop fresh",
+     ["sona-session", "quit", "logout"], "sign out logout leave"),
     ("Shut Down or Restart", "Turn the computer off, restart it or put it to sleep",
-     ["mate-session-save", "--shutdown-dialog"],
+     ["sona-session", "quit", "shutdown"],
      "power off turn off reboot restart sleep suspend shutdown"),
 ]
 
@@ -176,6 +176,11 @@ def load_items():
         categories = []
         if hasattr(app, "get_categories"):
             categories = [c for c in (app.get_categories() or "").split(";") if c]
+        # Screen savers have entries too, and are left out. They are not
+        # programs: "Pictures folder" among them
+        # starts a silent slide show, not the folder.
+        if "Screensaver" in categories:
+            continue
         items.append(Item(name, app.get_description(), " ".join(words), app=app,
                           icon=app.get_icon(), categories=categories))
     items.sort(key=lambda i: i.low_name)

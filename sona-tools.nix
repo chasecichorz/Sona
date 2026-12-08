@@ -18,7 +18,7 @@ let
   # it, and Wine's happens to. This one does the timing itself and passes
   # every other call to Wine's own winmm. Sona Manager's Audio Games puts
   # it in a game's folder when asked (Fixes for the selected game).
-  winmm-proxy = pkgs.pkgsCross.mingwW64.stdenv.mkDerivation {
+  winmm-proxy = pkgs.pkgsCross.mingw-msvcrt-x86_64.stdenv.mkDerivation {
     pname = "sona-winmm-proxy";
     version = "1";
     src = ./sona-tools/winmm-proxy;
@@ -32,20 +32,44 @@ let
     pname = "sona-manager";
     version = "2026.11.29";
     src = ./sona-tools;
-    nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 ];
+    nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 pkgs.glib ];
     buildInputs = [ pkgs.gtk3 python ];
     dontBuild = true;
-    # MATE's keyboard, mouse and touchpad settings, for the Keyboard and
-    # Mouse category (they are only in mate-settings-daemon's own folder).
+    # The Sona desktop's own settings (org.sona.desktop.gschema.xml), so
+    # that Sona Manager and sona-settings find them.
     preFixup = ''
-      gappsWrapperArgs+=(--prefix XDG_DATA_DIRS : "${pkgs.mate.mate-settings-daemon}/share/gsettings-schemas/${pkgs.mate.mate-settings-daemon.name}")
+      gappsWrapperArgs+=(--prefix XDG_DATA_DIRS : "$out/share/gsettings-schemas/$name")
+      # These programs are also run where almost nothing is set up (at
+      # startup and in an update, by home.nix), so the tools they call
+      # are found even there.
+      gappsWrapperArgs+=(--suffix PATH : "${lib.makeBinPath [ pkgs.dconf pkgs.dbus ]}:/run/current-system/sw/bin")
     '';
     installPhase = ''
       install -Dm755 sona $out/bin/sona
+      # The Sona desktop (sona-desktop.nix says what each part is).
+      install -Dm755 sona-session $out/bin/sona-session
+      install -Dm755 sona-settings $out/bin/sona-settings
+      install -Dm755 sona-desktop $out/bin/sona-desktop
+      install -Dm755 sona-notify $out/bin/sona-notify
+      install -Dm644 org.sona.desktop.gschema.xml \
+        $out/share/gsettings-schemas/$name/glib-2.0/schemas/org.sona.desktop.gschema.xml
+      glib-compile-schemas --strict $out/share/gsettings-schemas/$name/glib-2.0/schemas
       install -Dm755 sona-agent-speech $out/bin/sona-agent-speech
+      install -Dm755 sona-claude $out/bin/sona-claude
+      install -Dm755 sona-codex $out/bin/sona-codex
+      install -Dm755 sona-antigravity $out/bin/sona-antigravity
+      # The common part of the agent windows (sona-claude, sona-codex,
+      # sona-antigravity):
+      # each finds it in ../lib/sona-agent beside its own bin folder.
+      install -Dm644 -t $out/lib/sona-agent/sonaagent sonaagent/*.py
       install -Dm755 sona-clock $out/bin/sona-clock
       install -Dm755 sona-menu $out/bin/sona-menu
       install -Dm755 sona-sound $out/bin/sona-sound
+      install -Dm755 sona-wifi $out/bin/sona-wifi
+      install -Dm755 sona-keyring $out/bin/sona-keyring
+      # Talking Clock's sound packs (clock-sounds/SOURCES.txt says where
+      # each sound comes from; all are CC0).
+      install -Dm644 -t $out/share/sona-clock/sounds clock-sounds/*
       # Talking Clock: its window in the menu, and its background part
       # (chimes, alarms, timers) from login on.
       mkdir -p $out/share/applications
@@ -59,6 +83,64 @@ let
       Terminal=false
       Categories=Utility;Clock;
       EOF
+      # The Claude Code Window: Claude Code (the claude program, sona.nix)
+      # in a window made for screen readers. It finds claude by its name
+      # when it runs. The program itself is not built into this package,
+      # on purpose: Claude Code is not ours to pass on, and a package
+      # that held it could not be offered ready-built (ready-built.py).
+      cat > $out/share/applications/sona-claude.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Claude Code Window
+      Comment=Claude Code, the AI helper, in a window made for screen readers
+      Exec=sona-claude
+      Icon=utilities-terminal
+      Terminal=false
+      Categories=Development;Utility;
+      Keywords=AI;Claude;Anthropic;assistant;helper;chat;
+      StartupWMClass=sona-claude
+      EOF
+      # The Codex Window: OpenAI's Codex (the codex program, sona.nix) in
+      # a window made like the Claude Code Window. Codex is found by its
+      # name when it runs, for the same reasons as Claude Code above.
+      cat > $out/share/applications/sona-codex.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Codex Window
+      Comment=Codex, OpenAI's AI helper for code, in a window made for screen readers
+      Exec=sona-codex
+      Icon=utilities-terminal
+      Terminal=false
+      Categories=Development;Utility;
+      Keywords=AI;Codex;OpenAI;ChatGPT;assistant;helper;chat;
+      StartupWMClass=sona-codex
+      EOF
+      # The Antigravity Window: Google's Antigravity (the agy program,
+      # sona.nix) in a window made like the Claude Code Window. agy is found
+      # by its name when it runs, for the same reasons as Claude Code above.
+      cat > $out/share/applications/sona-antigravity.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Antigravity Window
+      Comment=Antigravity, Google's AI helper for code, in a window made for screen readers
+      Exec=sona-antigravity
+      Icon=utilities-terminal
+      Terminal=false
+      Categories=Development;Utility;
+      Keywords=AI;Antigravity;agy;Google;Gemini;assistant;helper;chat;
+      StartupWMClass=sona-antigravity
+      EOF
+      # Notifications: the list of them, in the menu (Super+N opens it too).
+      cat > $out/share/applications/sona-notify.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Notifications
+      Comment=What programs told you, kept in a list; they are said aloud when they come
+      Exec=sona-notify
+      Icon=preferences-system-notifications
+      Terminal=false
+      Categories=Utility;
+      EOF
       mkdir -p $out/etc/xdg/autostart
       cat > $out/etc/xdg/autostart/sona-clock.desktop <<EOF
       [Desktop Entry]
@@ -66,7 +148,7 @@ let
       Name=Talking Clock chimes and alarms
       Exec=sona-clock daemon
       NoDisplay=true
-      X-MATE-AutoRestart=true
+      X-Sona-AutoRestart=true
       EOF
       # Sona Main Menu: kept ready from login on, so it opens at once, and
       # xcape, which turns a tap of the Super (Windows) key into
@@ -78,7 +160,7 @@ let
       Name=Sona Main Menu, ready in the background
       Exec=sona-menu --background
       NoDisplay=true
-      X-MATE-AutoRestart=true
+      X-Sona-AutoRestart=true
       EOF
       # On a computer with more than one sound output, the first log in
       # (and every start of the live ISO) goes through them one at a time,
@@ -91,6 +173,29 @@ let
       Name=Choose a sound card, if there is more than one
       Exec=sona-sound pick --once
       NoDisplay=true
+      EOF
+      # Watches for Wi-Fi that keeps dropping while trying a 6 GHz band the
+      # computer can't use, and offers to stay on another band (sona-wifi).
+      cat > $out/etc/xdg/autostart/sona-wifi-watch.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Offer a fix when Wi-Fi keeps dropping
+      Exec=sona-wifi watch
+      NoDisplay=true
+      X-Sona-AutoRestart=true
+      EOF
+      # With automatic login no password is typed, so a keyring with a
+      # password would ask for it at every login. This gives a new login
+      # keyring a blank password, and offers once to blank an old one's
+      # (sona-keyring). Early, before programs open the keyring. Only used
+      # when automatic login is on (below).
+      cat > $out/etc/xdg/autostart/sona-keyring.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Keyring without a password question at automatic login
+      Exec=sona-keyring login
+      NoDisplay=true
+      X-Sona-Autostart-Phase=Initialization
       EOF
       cat > $out/etc/xdg/autostart/sona-menu-key.desktop <<EOF
       [Desktop Entry]
@@ -105,8 +210,7 @@ let
       install -Dm644 ${./installer/sona-hardware.py} $out/share/sona/sona_hardware.py
       install -Dm644 sona-manager.desktop $out/share/applications/sona-manager.desktop
       # Menu entries that open Sona Manager straight on one tab, in the
-      # MATE menu's usual places (System, Preferences and Administration).
-      # home.nix hides MATE's own entries that these replace.
+      # menu's Preferences and Administration groups.
       tab() {
         cat > $out/share/applications/sona-$1.desktop <<EOF
       [Desktop Entry]
@@ -121,31 +225,34 @@ let
       }
       tab sound "Sound" "Speakers, headphones, microphones and volume" audio-volume-high "Settings;HardwareSettings;"
       tab printers "Printers and Scanners" "Add and set up printers and scanners" printer "Settings;HardwareSettings;"
-      tab network "Network and Wi-Fi" "Wi-Fi, wired networks and the internet connection" network-wireless "Settings;X-MATE-NetworkSettings;"
-      tab speech "Speech" "Linda's voice, speed and other speech settings" preferences-desktop-accessibility "Settings;X-MATE-PersonalSettings;"
-      tab startup "Startup Programs" "Programs that start when you log in" system-run "Settings;X-MATE-PersonalSettings;"
+      tab network "Network and Wi-Fi" "Wi-Fi, wired networks and the internet connection" network-wireless "Settings;"
+      tab speech "Speech" "Linda's voice, speed and other speech settings" preferences-desktop-accessibility "Settings;DesktopSettings;"
+      tab startup "Startup Programs" "Programs that start when you log in" system-run "Settings;DesktopSettings;"
       tab accounts "Accounts" "Add and change the people who use this computer" system-users "Settings;System;"
+      tab family "Family" "Sona Kids: a safe, locked, touch-friendly mode for children" applications-education "Settings;System;"
       tab recommended "Services" "Switch services such as Bluetooth, SSH and printing on and off" preferences-system "Settings;System;"
       tab bluetooth "Bluetooth" "Pair and connect headphones, speakers, keyboards and other devices" bluetooth "Settings;HardwareSettings;"
+      tab braille "Braille Display" "Use a braille display over USB or Bluetooth" preferences-desktop-accessibility "Settings;HardwareSettings;"
       tab hardware "Hardware" "Find and fix hardware problems, like graphics or Wi-Fi drivers" computer "Settings;HardwareSettings;"
       tab keyboard "Keyboard and Mouse" "Key repeat, mouse speed, and touchpad settings like tap to click" input-keyboard "Settings;HardwareSettings;"
-      tab menu "Main Menu" "The Sona Main Menu's style, and whether MATE's own menu is shown" start-here "Settings;X-MATE-PersonalSettings;"
+      tab menu "Main Menu" "The Sona Main Menu's style, and how its programs are shown" start-here "Settings;DesktopSettings;"
       tab display "Display" "Screen resolution and the main screen" video-display "Settings;HardwareSettings;"
-      tab defaults "Default Programs" "Which program opens web links, email, music, videos, pictures and documents" preferences-desktop "Settings;X-MATE-PersonalSettings;"
-      tab cloud "Cloud Storage" "Google Drive, OneDrive, Dropbox and others as folders" folder-remote "Settings;X-MATE-NetworkSettings;"
+      tab defaults "Default Programs" "Which program opens web links, email, music, videos, pictures and documents" preferences-desktop "Settings;DesktopSettings;"
+      tab cloud "Cloud Storage" "Google Drive, OneDrive, Dropbox and others as folders" folder-remote "Settings;"
       tab security "Sign-in and Security" "Password, fingerprint and face recognition" security-high "Settings;System;"
       tab power "Power" "Power mode, battery, brightness, and what the lid and power button do" battery "Settings;HardwareSettings;"
       tab system "System Information" "This computer's hardware and the Sona version" computer "Settings;System;"
       tab disk "Disk Space" "See what is using space, and free some" drive-harddisk "Settings;System;"
       tab health "Health Check" "Check the internet, sound, Linda and disk space" utilities-system-monitor "Settings;System;"
-      tab update "Update and Help" "Check for updates, undo an update, and get help" system-software-update "Settings;System;"
+      tab update "Updates" "Check for updates, install them, and undo an update" system-software-update "Settings;System;"
+      tab support "Get Support" "Ask a Sona helper, the developer or a sighted helper for help" help-browser "Settings;System;"
       tab games "Set Up an Audio Game" "Windows audio games, each set up so Linda reads them" applications-games "Game;"
       tab installed "Installed Programs" "Programs you have added, and removing them" system-software-install "Settings;System;"
       install -Dm644 sona-update-check.desktop $out/etc/xdg/autostart/sona-update-check.desktop
       install -Dm644 sona-welcome.desktop $out/etc/xdg/autostart/sona-welcome.desktop
     '';
     postFixup = ''
-      for f in .sona-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped; do
+      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped; do
         [ -e $out/bin/$f ] && sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/$f
       done
     '';
@@ -188,9 +295,27 @@ let
       description = if about.success then about.value else "";
     }) (builtins.attrNames options.${top});
 
+  # The program behind a name someone added with Sona Manager, or null
+  # when it can't be had any more. Three things can happen to a program
+  # after it was added, and each used to stop the whole system building,
+  # so that the computer got no more updates of any kind until the program
+  # was taken out again:
+  #   - NixOS removes or renames it. The old name is kept there, but only
+  #     to stop with a message ("x has been renamed to y").
+  #   - NixOS marks it as unsafe or broken, and then refuses to build it.
+  #   - The name was never a program (a group of programs, for one).
+  # builtins.tryEval catches the first two; lib.isDerivation the third.
+  programFor = name:
+    let
+      found = builtins.tryEval (lib.attrByPath (lib.splitString "." name) null pkgs);
+      p = if found.success then found.value else null;
+    in
+    if p != null && lib.isDerivation p && (builtins.tryEval p.drvPath).success
+    then p else null;
+
   # Every program on the system (Sona's, the ones added with Sona Manager,
   # and the ones in home.nix), for the Installed Programs tab.
-  added = map (name: lib.attrByPath (lib.splitString "." name) null pkgs) config.sona.apps;
+  added = lib.filter (p: p != null) (map programFor config.sona.apps);
   homePackages = lib.optionals (config ? home-manager)
     (lib.concatMap (u: u.home.packages or [ ]) (lib.attrValues config.home-manager.users));
   describe = from: p:
@@ -274,7 +399,7 @@ let
     "services.xserver.xkb.layout" = config.services.xserver.xkb.layout;
     "services.displayManager.autoLogin.enable" = config.services.displayManager.autoLogin.enable;
     "services.displayManager.autoLogin.user" = config.services.displayManager.autoLogin.user;
-    "sona.consoleLogin" = config.sona.consoleLogin;
+    "sona.textConsoleLogin" = config.sona.textConsoleLogin;
     "security.sudo.wheelNeedsPassword" = config.security.sudo.wheelNeedsPassword;
   };
 
@@ -303,15 +428,17 @@ in
         Sona Manager rebuilds the system from here. Empty on the live ISO.
       '';
     };
+    # Sona Manager set this, until December 2026, when it turned automatic
+    # login off, because the login screen didn't talk then. Now it does
+    # (login-screen.nix), so this does nothing, and the people who turned
+    # automatic login off get the talking login screen. It stays so that
+    # settings files that still have it keep working. The text console is
+    # sona.textConsoleLogin now.
     consoleLogin = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = ''
-        Start at the text console, where Fenrir reads the login, instead of
-        the graphical login screen, which doesn't talk. After logging in,
-        "start-sona" starts the desktop. Sona Manager turns this on when
-        automatic login is turned off (Accounts, Automatic login).
-      '';
+      visible = false;
+      description = "No longer used: see sona.textConsoleLogin.";
     };
     apps = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -330,16 +457,31 @@ in
       # pciutils and usbutils name the hardware in the System tab's summary;
       # pactl and paplay (from pulseaudio, which works with PipeWire) run
       # the Sound tab.
+      # Offered ready-built (ready-built.nix).
+      sona.readyBuilt = [ sona-manager ];
       environment.systemPackages = [ sona-manager pkgs.pciutils pkgs.usbutils
         pkgs.pulseaudio ]
-        ++ map (name: lib.attrByPath (lib.splitString "." name)
-          (throw "Sona Manager: there is no program called ${name}") pkgs) config.sona.apps;
+        ++ lib.concatMap (name:
+          let found = programFor name; in
+          # A program that has left NixOS, been renamed there, or that
+          # NixOS won't build any more, is left out with a warning.
+          # Stopping here would stop every update (see programFor).
+          if found == null
+          then lib.warn "Sona Manager: the program ${name} can't be installed any more (NixOS removed it, renamed it, or no longer builds it), so it was left out. Remove it in Installed Programs." [ ]
+          else [ found ]) config.sona.apps;
 
       # AI coding helpers in the terminal read their replies aloud
       # (sona-agent-speech), because scrolling back doesn't work well with a
-      # screen reader. These are settings for everyone on the computer;
+      # screen reader. (The Claude Code Window, sona-claude, runs Claude
+      # Code too, and these hooks run there as well. It reads the replies
+      # aloud itself, so it starts Claude Code with SONA_AGENT_SPEECH_OFF=1
+      # and sona-agent-speech keeps quiet.)
+      # These are settings for everyone on the computer;
       # people's own settings files stay theirs. Claude Code also gets its
-      # screen reader mode.
+      # screen reader mode. Its newer Screen Reader Mode ("axScreenReader"),
+      # no progress bar, and no session name in the terminal's title are set
+      # in each person's own ~/.claude/settings.json instead (sona-home.nix):
+      # Claude Code only takes Screen Reader Mode from there.
       environment.etc."claude-code/managed-settings.json".text = builtins.toJSON {
         env = {
           CLAUDE_CODE_ACCESSIBILITY = "1";
@@ -373,6 +515,10 @@ in
       # day, asking in a window if there are updates).
       environment.etc."xdg/autostart/sona-update-check.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-update-check.desktop";
+      environment.etc."xdg/autostart/sona-keyring.desktop" = lib.mkIf
+        config.services.displayManager.autoLogin.enable {
+          source = "${sona-manager}/etc/xdg/autostart/sona-keyring.desktop";
+        };
       environment.etc."xdg/autostart/sona-clock.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-clock.desktop";
       environment.etc."xdg/autostart/sona-welcome.desktop".source =
@@ -383,6 +529,8 @@ in
         "${sona-manager}/etc/xdg/autostart/sona-menu-key.desktop";
       environment.etc."xdg/autostart/sona-sound-pick.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-sound-pick.desktop";
+      environment.etc."xdg/autostart/sona-wifi-watch.desktop".source =
+        "${sona-manager}/etc/xdg/autostart/sona-wifi-watch.desktop";
 
       environment.etc."sona/flake" = lib.mkIf (config.sona.flake != "") {
         text = config.sona.flake;
@@ -429,7 +577,9 @@ in
     # it without sudo.
     (lib.mkIf on.docker {
       virtualisation.docker.enable = true;
-      users.users.${user}.extraGroups = [ "docker" ];
+      users.users = lib.optionalAttrs (user != null) {
+        ${user}.extraGroups = [ "docker" ];
+      };
     })
 
     # File sharing: the folder Shared in your home folder (really
@@ -457,10 +607,13 @@ in
         enable = true;
         openFirewall = true;
       };
-      systemd.tmpfiles.rules = [
-        "d /srv/shared 0755 ${user} users -"
-        "L+ /home/${user}/Shared - - - - /srv/shared"
-      ];
+      # With nobody logging in automatically, the folder belongs to root
+      # and no shortcut is made in a home folder.
+      systemd.tmpfiles.rules =
+        if user == null then [ "d /srv/shared 0755 root users -" ] else [
+          "d /srv/shared 0755 ${user} users -"
+          "L+ /home/${user}/Shared - - - - /srv/shared"
+        ];
     })
 
     # Update every night at 3:30 by itself ("sona update"). If the computer

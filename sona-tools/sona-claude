@@ -1,0 +1,1062 @@
+#!/usr/bin/env python3
+"""Claude Code Window: Claude Code in a window made for screen readers.
+
+    sona-claude             open the window, working in the folder used last
+    sona-claude FOLDER      open it working in that folder
+
+Claude Code is Anthropic's AI helper. In a terminal its replies scroll by,
+and going back over them with a screen reader is hard. This window has two
+parts instead: the conversation, a plain text you read with the arrow keys,
+and a box to type your message in. Each reply is read aloud when it is
+finished. What Claude Code may ask along the way (permission to run a
+command or change a file, a question with choices, a plan to approve)
+comes as a dialog with buttons.
+
+It runs the real Claude Code, the same "claude" program as in the
+terminal, with your own sign-in, settings and CLAUDE.md files. It talks to
+it in Claude Code's own language for programs (claude -p with
+--input-format and --output-format stream-json): one claude program stays
+open for the whole conversation, messages go in and replies, permission
+requests and so on come out as lines of JSON. Conversations are kept by
+Claude Code itself, so one started here can be continued in the terminal
+(claude --resume) and the other way round.
+
+The keys (F1 in the window reads them):
+    Enter               send the message. Shift+Enter starts a new line.
+                        While Claude works, the message is queued and sent
+                        when it finishes, one at a time ("Message queued",
+                        then "Queued message being sent", each said with
+                        the message).
+    Alt+Up, Alt+Down    in the message box: messages you sent before.
+                        Plain Up and Down do the same while the box is
+                        empty or still shows one of them unchanged.
+                        In the conversation: the message before or after,
+                        read aloud.
+    Enter               in the conversation: open the link on that line
+                        in the web browser (with several, choose one)
+    F6                  between the message box and the conversation
+    Escape              stop Claude while it works
+    F2                  say what Claude is doing now
+    Alt+1, 2, 3         send a suggested follow-up
+
+Speech. A reply is handed to the screen reader, which says it in its own
+voice (Linda's agentSpeech add-on, the same way sona-agent-speech does it
+for the terminal; Linda+Alt+A repeats it). Where that add-on isn't
+listening, the window hands it over as an accessibility announcement, and
+where that can't be done either, Speech Dispatcher says it. Claude Code is
+started with SONA_AGENT_SPEECH_OFF=1, so the hooks that read replies in
+the terminal (sona-agent-speech) keep quiet here and nothing is said
+twice.
+
+Suggested follow-ups are made by a second, small request to Claude's
+fastest model after each reply. It gets your last message and the reply,
+nothing else, and is not part of the conversation. "Suggest follow-ups"
+switches it off.
+
+Kept in ~/.config/sona: claude.json (the folder, model, permission mode
+and switches chosen in the window), claude-history.json (the messages you
+sent, for Up and Down; only you can read it) and claude-sessions.json
+(which conversations were started here, so Resume can list them without
+the many that other programs start in the background).
+"""
+
+import collections
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+
+# The common part of Sona's agent windows (sonaagent/__init__.py): beside
+# this program in sona-tools, and in lib/sona-agent where it is installed.
+_here = os.path.dirname(os.path.realpath(__file__))
+for _folder in (_here, os.path.join(_here, "..", "lib", "sona-agent")):
+    if os.path.isdir(os.path.join(_folder, "sonaagent")):
+        sys.path.insert(0, _folder)
+        break
+
+from sonaagent.agent import Agent, Backend  # noqa: E402
+from sonaagent.common import (  # noqa: E402
+    SUGGEST, clip, command_start, command_words, file_words, for_speech, one_line, plain,
+    reap, save_json, short_path, started, suggest_request, suggestions_in, when_words,
+    wanted, Plain)
+from sonaagent import window as agent_window  # noqa: E402
+
+# What other programs (and the checks) use of this one, some of it from
+# the common part.
+__all__ = ["main", "window", "load_settings", "plain", "for_speech", "Plain", "save_json",
+           "request_words", "always_words", "past_sessions", "session_text", "when_words",
+           "tool_words", "command_words", "SETTINGS", "HISTORY", "SESSIONS", "HELP"]
+
+TITLE = "Claude Code Window"
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME")
+                          or os.path.expanduser("~/.config"), "sona")
+SETTINGS = os.path.join(CONFIG_DIR, "claude.json")
+HISTORY = os.path.join(CONFIG_DIR, "claude-history.json")
+# The conversations started in this window (their numbers), for Resume.
+SESSIONS = os.path.join(CONFIG_DIR, "claude-sessions.json")
+
+# Claude Code's permission modes, in plain words. Left out on purpose:
+# bypassPermissions, which lets Claude do anything without asking.
+MODES = [("default", "Ask first", "Ask first: before each change or command"),
+         ("acceptEdits", "Allow file changes",
+          "Allow file changes: Claude changes files without asking, and asks before commands"),
+         ("plan", "Plan only", "Plan only: Claude looks and plans, and changes nothing"),
+         ("auto", "Auto", "Auto: Claude Code decides what is safe, and asks about the rest")]
+
+# The models offered before Claude Code has said which ones it has.
+MODELS = [("default", "Default: the model Claude Code is set to use"),
+          ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
+
+# Slash commands worth a plain description, shown first in Commands.
+# (Tried with Claude Code 2.1.331 in the mode this window uses.)
+COMMANDS = [("compact", "Shorten the conversation so far to a summary, to make room"),
+            ("context", "Say how full Claude's memory of this conversation is"),
+            ("usage", "Say how much of your Claude plan you have used"),
+            ("init", "Have Claude look through this folder and write a CLAUDE.md for it")]
+
+SUGGEST_MODEL = "haiku"
+
+
+# ---------- what Claude does, in words ----------
+
+def tool_words(name, given):
+    """What Claude is doing with a tool, to follow "Claude is ": for the
+    conversation, the status line and F2. None for what needs no line.
+    Files are said by name, then the folder they are in."""
+    given = given if isinstance(given, dict) else {}
+    path = given.get("file_path") or given.get("notebook_path") or given.get("path") or ""
+    if name == "Bash":
+        return command_words(given)
+    if name == "Read":
+        return f"reading {file_words(path)}"
+    if name == "Write":
+        new = not os.path.exists(str(path))
+        return f"{'creating' if new else 'writing over'} {file_words(path)}"
+    if name in ("Edit", "MultiEdit", "NotebookEdit"):
+        return f"editing {file_words(path)}"
+    if name == "Glob":
+        return f"looking for files named {given.get('pattern', '')}"
+    if name == "Grep":
+        return f"searching files for {given.get('pattern', '')}"
+    if name == "WebSearch":
+        return f"searching the web for {given.get('query', '')}"
+    if name == "WebFetch":
+        return f"opening the web page {given.get('url', '')}"
+    if name in ("Task", "Agent"):
+        return "starting a helper: " + one_line(str(given.get("description", "")), 200)
+    if name == "Skill":
+        return f"using the skill {given.get('skill', '')}"
+    if name == "TodoWrite":
+        return "updating its list of things to do"
+    # These come as dialogs, or are Claude Code's own housekeeping.
+    if name in ("AskUserQuestion", "ExitPlanMode", "EnterPlanMode", "ToolSearch"):
+        return None
+    if name.startswith("mcp__") and name.count("__") >= 2:
+        _, server, tool = name.split("__", 2)
+        return f"using the tool {tool} of {server}"
+    return f"using the tool {name}"
+
+
+def answered_words(answers):
+    """What you answered Claude's questions, said back: "You answered
+    Claude's question: Which colour? Blue." (one), or each question and
+    answer in turn (several)."""
+    pairs = [(" ".join(str(q).split()), " ".join(str(a).split())) for q, a in answers.items()]
+    head = "You answered Claude's question" + ("s" if len(pairs) != 1 else "") + ": "
+    return head + " ".join(f"{q.rstrip()}{'' if q.rstrip().endswith(('?', '.', ':')) else ':'} "
+                           f"{a}{'' if a.endswith(('.', '!', '?')) else '.'}"
+                           for q, a in pairs)
+
+
+def request_words(request):
+    """A permission request in words: (what Claude wants, the details)."""
+    name = str(request.get("tool_name") or "a tool")
+    given = request.get("input") if isinstance(request.get("input"), dict) else {}
+    path = given.get("file_path") or given.get("notebook_path") or given.get("path") or ""
+    lines = []
+    if name == "Bash":
+        head = "Claude wants to " + wanted(command_words(given)) + "."
+        lines.append("Command: " + clip(given.get("command", ""), 4000))
+        if given.get("description"):
+            lines.append("What it is for: " + clip(given["description"], 500))
+    elif name == "Write":
+        new = not os.path.exists(str(path))
+        head = f"Claude wants to {'create' if new else 'write over'} {file_words(path)}."
+        lines.append(f"File: {path}")
+        lines.append("It would contain:\n" + clip(given.get("content", ""), 3000))
+    elif name in ("Edit", "MultiEdit"):
+        head = f"Claude wants to edit {file_words(path)}."
+        lines.append(f"File: {path}")
+        edits = given.get("edits") if isinstance(given.get("edits"), list) else [given]
+        for edit in edits[:5]:
+            if isinstance(edit, dict):
+                lines.append("Take out:\n" + clip(edit.get("old_string", ""), 1500))
+                lines.append("Put in:\n" + clip(edit.get("new_string", ""), 1500))
+        if len(edits) > 5:
+            lines.append(f"And {len(edits) - 5} more changes in the same file.")
+    elif name == "NotebookEdit":
+        head = f"Claude wants to edit the notebook {file_words(path)}."
+        lines.append(f"File: {path}")
+        lines.append("Put in:\n" + clip(given.get("new_source", ""), 3000))
+    elif name == "Read":
+        head = f"Claude wants to read {file_words(path)}."
+        lines.append(f"File: {path}")
+    elif name == "WebFetch":
+        head = "Claude wants to open a web page."
+        lines.append(f"Address: {given.get('url', '')}")
+        if given.get("prompt"):
+            lines.append("To find out: " + clip(given["prompt"], 500))
+    elif name == "WebSearch":
+        head = "Claude wants to search the web."
+        lines.append(f"Search for: {given.get('query', '')}")
+    else:
+        if name.startswith("mcp__") and name.count("__") >= 2:
+            _, server, tool = name.split("__", 2)
+            head = f"Claude wants to use the tool {tool} of {server}."
+        else:
+            head = f"Claude wants to use the tool {request.get('display_name') or name}."
+        for key in ("title", "description"):
+            if isinstance(request.get(key), str) and request[key].strip():
+                lines.append(request[key].strip())
+        if given:
+            lines.append("With:\n" + clip(json.dumps(given, indent=2, ensure_ascii=False), 3000))
+    if isinstance(request.get("blocked_path"), str):
+        lines.append("You are asked because of: " + request["blocked_path"])
+    if isinstance(request.get("decision_reason"), str) and request["decision_reason"].strip():
+        lines.append("Why you are asked: " + request["decision_reason"].strip())
+    return head, "\n".join(lines)
+
+
+WHERE = {"session": "for the rest of this conversation",
+         "localSettings": "in this folder, from now on",
+         "projectSettings": "in this folder, from now on, for everyone who works in it",
+         "userSettings": "everywhere, from now on"}
+
+
+def rule_start(what):
+    """The start a Bash rule allows ("git status" for "git status:*" or
+    "git status *"), or None when the rule is for one exact command."""
+    for end in (":*", " *", "*"):
+        if what.endswith(end):
+            return what[:-len(end)].strip()
+    return None
+
+
+def always_words(suggestions):
+    """What "Allow always" would also do, in words. Claude Code sends
+    these with the request; the window hands them back as they are."""
+    parts = []
+    for s in suggestions:
+        if not isinstance(s, dict):
+            continue
+        where = WHERE.get(s.get("destination"), "from now on")
+        kind = s.get("type")
+        if kind in ("addRules", "replaceRules"):
+            rules = []
+            for rule in s.get("rules") or []:
+                tool, what = rule.get("toolName", "a tool"), rule.get("ruleContent")
+                if tool == "Bash" and what:
+                    start = rule_start(what)
+                    if start is None:
+                        # Claude Code often offers only the very command
+                        # it asks about: a slightly different one asks again.
+                        rules.append(f'this exact command, and no other: "{what}"')
+                    else:
+                        rules.append(f'every command that starts with "{start}"')
+                elif what:
+                    rules.append(f'{tool} for "{what}"')
+                else:
+                    rules.append(f"every use of {tool}")
+            verb = {"allow": "allow", "deny": "refuse", "ask": "ask about"}.get(
+                s.get("behavior"), "allow")
+            parts.append(f"{verb} {' and '.join(rules) or 'this'} {where}")
+        elif kind == "setMode":
+            mode = s.get("mode")
+            parts.append(("allow every change to files" if mode == "acceptEdits"
+                          else f"switch to the permission mode {mode}") + f" {where}")
+        elif kind == "addDirectories":
+            folders = " and ".join(str(d) for d in s.get("directories") or [])
+            parts.append(f"let Claude work in {folders} {where}")
+        else:
+            parts.append(f"change a permission setting ({kind}) {where}")
+    return "; ".join(parts)
+
+
+# ---------- earlier conversations ----------
+
+def claude_program():
+    return shutil.which("claude")
+
+
+def claude_env():
+    """Claude Code's surroundings: the hooks that read replies aloud in the
+    terminal (sona-agent-speech) keep quiet, because this window speaks
+    them itself. CLAUDECODE is taken out so a window started from inside
+    Claude Code is not taken for a part of that session."""
+    env = dict(os.environ, SONA_AGENT_SPEECH_OFF="1")
+    env.pop("CLAUDECODE", None)
+    return env
+
+
+def sign_in_state():
+    """(signed in, the folder Claude Code keeps conversations in). Signed
+    in is None when Claude Code can't say (it is missing, or too old to
+    know "auth status"): then the first message will tell."""
+    projects = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR")
+                            or os.path.expanduser("~/.claude"), "projects")
+    program = claude_program()
+    if not program:
+        return None, projects
+    try:
+        r = subprocess.run([program, "auth", "status", "--json"], capture_output=True,
+                           text=True, timeout=30, env=claude_env(),
+                           stdin=subprocess.DEVNULL)
+        # The answer may have signs for the terminal before and after it.
+        data, _ = json.JSONDecoder().raw_decode(r.stdout[max(r.stdout.find("{"), 0):])
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None, projects
+    if not isinstance(data, dict) or not isinstance(data.get("loggedIn"), bool):
+        return None, projects
+    if isinstance(data.get("projectsDirectory"), str):
+        projects = data["projectsDirectory"]
+    return data["loggedIn"], projects
+
+
+SESSION_FILE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jsonl")
+
+
+def content_of(entry):
+    """What a message holds, from a line of a saved conversation or a line
+    from Claude Code; None if the line is not shaped as expected."""
+    message = entry.get("message")
+    return message.get("content") if isinstance(message, dict) else None
+
+
+def prompt_in(entry):
+    """The words a person typed, from one line of a saved conversation, or
+    None when the line is something else (a tool's answer, a note Claude
+    Code wrote for itself, a helper's side conversation)."""
+    if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
+        return None
+    content = content_of(entry)
+    if isinstance(content, list):
+        content = "\n".join(b.get("text", "") for b in content
+                            if isinstance(b, dict) and b.get("type") == "text")
+    if not isinstance(content, str) or not content.strip():
+        return None
+    # Claude Code wraps its own notes in tags: <command-name>, and so on.
+    if content.lstrip().startswith(("<", "[Request interrupted")):
+        return None
+    return content.strip()
+
+
+def session_lines(path, limit=None):
+    """The lines of a saved conversation, each as a dict. Claude Code calls
+    this format its own and may change it, so anything unexpected is
+    skipped, never an error."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(limit) if limit else f.read()
+    except OSError:
+        return
+    lines = data.split(b"\n")
+    if limit and len(data) == limit:
+        lines = lines[:-1]      # the last one was cut off
+    for line in lines:
+        if not line.startswith(b"{"):
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict):
+            yield entry
+
+
+def past_sessions(projects, own=(), most=150):
+    """The newest saved conversations, newest first: dicts with id, path,
+    time, folder and title (the first thing that was asked). They are
+    Claude Code's own files, one per conversation.
+
+    Listed are the ones started in this window (own, their numbers) and
+    the ones from the terminal. Left out are the ones other programs
+    start in the background (claude -p: a program that has Claude write
+    a summary, say), which on a computer that uses such programs are most
+    of them. Claude Code marks each message with where it came from
+    ("entrypoint": "cli" is the terminal); a conversation with no such
+    mark is listed, since nothing says it is not a person's."""
+    found = []
+    try:
+        folders = [d.path for d in os.scandir(projects) if d.is_dir()]
+    except OSError:
+        return []
+    for folder in folders:
+        try:
+            for f in os.scandir(folder):
+                if SESSION_FILE.fullmatch(f.name):
+                    found.append((f.stat().st_mtime, f.path))
+        except OSError:
+            pass
+    out = []
+    # (The newest 1500 files at most: each one is opened.)
+    for when, path in sorted(found, reverse=True)[:1500]:
+        ident = os.path.basename(path)[:-6]
+        cwd = title = source = None
+        # The start of the file is enough for the folder and the first
+        # message, and a long conversation can be many megabytes.
+        for entry in session_lines(path, 400000):
+            if cwd is None and isinstance(entry.get("cwd"), str):
+                cwd = entry["cwd"]
+            if source is None and isinstance(entry.get("entrypoint"), str):
+                source = entry["entrypoint"]
+            if title is None:
+                title = prompt_in(entry)
+            if cwd and title and source:
+                break
+        if title and (ident in own or source in (None, "cli")):
+            out.append({"id": ident, "path": path, "time": when, "folder": cwd,
+                        "title": one_line(title, 100)})
+            if len(out) >= most:
+                break
+    return out
+
+
+def session_text(path, most=400):
+    """What was said in a saved conversation: [("you" or "claude", text)]."""
+    said = []
+    for entry in session_lines(path):
+        mine = prompt_in(entry)
+        if mine:
+            said.append(("you", mine))
+        elif entry.get("type") == "assistant" and not entry.get("isSidechain"):
+            content = content_of(entry)
+            if isinstance(content, list):
+                text = "\n".join(b.get("text", "") for b in content
+                                 if isinstance(b, dict) and b.get("type") == "text").strip()
+                # (Not Claude Code's own words for an error, such as "Not
+                # logged in", which it keeps as if Claude had said them.)
+                if text and not (entry.get("isApiErrorMessage") or entry.get("error")):
+                    said.append(("claude", text))
+    return said[-most:]
+
+
+# ---------- the claude program ----------
+
+class Claude:
+    """One running claude program, for one conversation. Messages go in on
+    its standard input and everything it has to say comes out on its
+    standard output, a line of JSON each (stream-json). Permission requests
+    come the same way, because of --permission-prompt-tool stdio.
+
+    post(function, ...) must run the function in the window's own thread:
+    the lines are read in another one."""
+
+    def __init__(self, post, on_line, on_exit):
+        self.post, self.on_line, self.on_exit = post, on_line, on_exit
+        self.proc = None
+        self.count = 0
+        self.errors = collections.deque(maxlen=30)
+        self.closing = False
+
+    def start(self, folder, model, mode, resume=None):
+        """Starts it. Returns None, or what went wrong in words."""
+        program = claude_program()
+        if not program:
+            return ("Claude Code is not installed on this computer: there is no program "
+                    "called claude.")
+        cmd = [program, "-p", "--input-format", "stream-json", "--output-format",
+               "stream-json", "--verbose", "--include-partial-messages",
+               "--permission-prompt-tool", "stdio"]
+        if model and model != "default":
+            cmd += ["--model", model]
+        if mode and mode != "default":
+            cmd += ["--permission-mode", mode]
+        if resume:
+            cmd += ["--resume", resume]
+        try:
+            # A session of its own, so that stopping it also stops the
+            # commands it started, and nothing else.
+            self.proc = subprocess.Popen(cmd, cwd=folder, env=claude_env(),
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.PIPE, start_new_session=True)
+        except OSError as e:
+            return f"Claude Code could not be started in {short_path(folder)}: {e.strerror or e}."
+        started(self.proc)
+        threading.Thread(target=self.read, args=(self.proc,), daemon=True).start()
+        threading.Thread(target=self.read_errors, args=(self.proc,), daemon=True).start()
+        return None
+
+    def read(self, proc):
+        # Lines of any length: one long reply is one long line.
+        for raw in proc.stdout:
+            if not raw.startswith(b"{"):
+                continue
+            try:
+                message = json.loads(raw.decode("utf-8", errors="replace"))
+            except ValueError:
+                continue
+            if isinstance(message, dict):
+                self.post(self.on_line, self, message)
+        code = proc.wait()
+        self.post(self.on_exit, self, code)
+
+    def read_errors(self, proc):
+        for raw in proc.stderr:
+            line = raw.decode("utf-8", errors="replace").strip()
+            if line:
+                self.errors.append(line)
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def write(self, message):
+        try:
+            self.proc.stdin.write(json.dumps(message).encode() + b"\n")
+            self.proc.stdin.flush()
+            return True
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    def say(self, text):
+        """A message from the person."""
+        return self.write({"type": "user", "message": {"role": "user", "content": text},
+                           "parent_tool_use_id": None})
+
+    def ask(self, body):
+        """A request to Claude Code itself (stop, change the model...).
+        Returns its number, which the answer carries."""
+        self.count += 1
+        number = f"sona_{self.count}"
+        if not self.write({"type": "control_request", "request_id": number, "request": body}):
+            return None
+        return number
+
+    def answer(self, number, response):
+        """The answer to a request Claude Code made (a permission)."""
+        return self.write({"type": "control_response", "response": {
+            "subtype": "success", "request_id": number, "response": response}})
+
+    def refuse(self, number, why):
+        return self.write({"type": "control_response", "response": {
+            "subtype": "error", "request_id": number, "error": why}})
+
+    def stop(self):
+        """Ends it, and the commands it started. Only this program's own
+        process group is signalled, by its number."""
+        self.closing = True
+        proc = self.proc
+        if proc is None:
+            return
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        if proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except OSError:
+                pass
+            threading.Thread(target=self.reap, args=(proc,), daemon=True).start()
+
+    reap = staticmethod(reap)
+
+
+def suggestions_for(prompt, reply, holder):
+    """Asks Claude's fastest model for follow-ups (see SUGGEST). Returns a
+    list of up to three, or [] when it didn't work. It runs apart from the
+    conversation: no tools, nothing saved, none of the person's add-ons,
+    and it is not read aloud. holder[0] is the running program, so the
+    window can stop it."""
+    program = claude_program()
+    if not program:
+        return []
+    asked = suggest_request(prompt, reply)
+    try:
+        proc = subprocess.Popen(
+            [program, "-p", "--model", SUGGEST_MODEL, "--safe-mode", "--tools", "",
+             "--disable-slash-commands", "--strict-mcp-config", "--no-session-persistence",
+             "--system-prompt", SUGGEST, "--output-format", "json"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env=claude_env(), cwd=os.path.expanduser("~"), start_new_session=True)
+        started(proc)
+        holder[0] = proc
+        out, _ = proc.communicate(asked.encode(), timeout=45)
+        data = json.loads(out.decode("utf-8", errors="replace"))
+    except subprocess.TimeoutExpired:
+        Claude.reap(proc, 0)
+        return []
+    except (OSError, ValueError):
+        return []
+    if (not isinstance(data, dict) or data.get("is_error")
+            or not isinstance(data.get("result"), str)):
+        return []
+    return suggestions_in(data["result"])
+
+
+# ---------- the window ----------
+
+class ClaudeBackend(Backend):
+    """Claude Code for the window (sonaagent.agent.Backend): a claude
+    program for each conversation (class Claude), and what it says, turned
+    into what the window shows and says."""
+
+    def __init__(self, ui):
+        self.ui = ui
+        self.claude = None
+        self.waiting = {}          # our requests to Claude Code not yet answered
+        self.commands = []         # Claude Code's commands: (name, what it does)
+        self.slash = []            # their names, as each turn reports them
+        self.terminal_only = set()
+        self.problem = None        # what Claude Code said went wrong, this message
+
+    # ----- what the window asks -----
+    def start(self, folder, resume=None):
+        self.claude = Claude(self.ui.post, self.on_line, self.on_exit)
+        wrong = self.claude.start(folder, self.ui.settings["model"],
+                                  self.ui.settings["mode"], resume)
+        if wrong:
+            self.claude = None
+            return wrong
+        # The first question to it: what it has (models, commands).
+        number = self.claude.ask({"subtype": "initialize", "hooks": None})
+        if number:
+            self.waiting[number] = ("hello", None)
+        return None
+
+    def running(self):
+        return self.claude is not None and self.claude.alive()
+
+    def token(self):
+        return self.claude
+
+    def send(self, text):
+        self.problem = None
+        return self.claude.say(text)
+
+    def interrupt(self):
+        number = self.claude.ask({"subtype": "interrupt"})
+        if number:
+            self.waiting[number] = ("stop", None)
+
+    def end(self):
+        if self.claude is not None:
+            self.claude.stop()
+            self.claude = None
+        self.waiting = {}
+
+    def change(self, kind, value):
+        request = ({"subtype": "set_model", "model": value} if kind == "model"
+                   else {"subtype": "set_permission_mode", "mode": value})
+        number = self.claude.ask(request) if self.claude is not None else None
+        if number:
+            self.waiting[number] = (kind, value)
+            return "asked"
+        return None
+
+    def request_id(self, request):
+        return request.get("request_id")
+
+    def list_conversations(self, done):
+        done(past_sessions(self.ui.agent.projects, set(self.ui.own)))
+
+    def conversation_text(self, conversation, done):
+        threading.Thread(target=lambda: self.ui.post(done, session_text(conversation["path"])),
+                         daemon=True).start()
+
+    def command_rows(self):
+        known = dict(COMMANDS)
+        # What Claude Code said it has when it started, and the names
+        # each turn reports since (skills and add-ons load later).
+        said = dict(self.commands)
+        commands = self.commands + [(name, "") for name in self.slash if name not in said]
+        have = {name for name, _ in commands}
+        rows = [(name, f"{name}: {text}") for name, text in COMMANDS
+                if not commands or name in have]
+        for name, text in sorted(commands):
+            # Left out: ones that need a terminal, and Claude Code's
+            # own inner ones.
+            if name in known or name in self.terminal_only or name.startswith("_"):
+                continue
+            rows.append((name, f"{name}: {one_line(text, 160)}" if text else name))
+        return rows
+
+    def command_chosen(self, name):
+        self.ui.put_command(f"/{name} ", f"Slash {name} is in the message box. Add what it "
+                            "needs, and press Enter.")
+
+    # ----- what Claude Code says -----
+    def on_line(self, claude, m):
+        """One line from Claude Code."""
+        if claude is not self.claude:
+            return
+        ui = self.ui
+        kind = m.get("type")
+        if kind == "stream_event":
+            self.on_stream(m)
+        elif kind == "assistant":
+            self.on_assistant(m)
+        elif kind == "result":
+            self.on_result(m)
+        elif kind == "user":
+            self.on_tool_results(m)
+        elif kind == "system":
+            self.on_system(m)
+        elif kind == "control_request":
+            ui.request(m)
+        elif kind == "control_response":
+            self.on_answer(m.get("response") if isinstance(m.get("response"), dict) else {})
+        elif kind == "control_cancel_request":
+            # Claude Code no longer needs an answer (it was stopped,
+            # say): the dialog for it closes.
+            ui.withdraw(m.get("request_id"))
+        elif kind == "rate_limit_event":
+            info = m.get("rate_limit_info")
+            info = info if isinstance(info, dict) else {}
+            if (info.get("status") == "rejected"
+                    and isinstance(info.get("resetsAt"), (int, float))):
+                ui.note("You have used up your Claude plan for now. It starts again "
+                        f"{when_words(info['resetsAt']).lower()}.")
+        # Anything else (a tool's answer, a kind this window doesn't
+        # know yet) needs nothing done.
+
+    def on_stream(self, m):
+        """A piece of a reply as it is written."""
+        if m.get("parent_tool_use_id"):
+            return      # a helper's own text is not part of the reply
+        event = m.get("event") if isinstance(m.get("event"), dict) else {}
+        delta = event.get("delta") if isinstance(event.get("delta"), dict) else {}
+        if event.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+            self.ui.reply_piece(str(delta.get("text", "")))
+
+    def on_assistant(self, m):
+        if m.get("parent_tool_use_id"):
+            return
+        content = content_of(m)
+        if not isinstance(content, list):
+            return
+        texts = [str(b.get("text", "")) for b in content
+                 if isinstance(b, dict) and b.get("type") == "text"]
+        if m.get("error") or m.get("is_api_error_message"):
+            # Not a reply: Claude Code's words for what went wrong
+            # ("Not logged in"). The end of the turn brings them again.
+            self.problem = "\n".join(texts).strip() or str(m.get("error"))
+            if m.get("error") == "authentication_failed":
+                self.ui.signed_in = False
+            return
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "text" and str(block.get("text", "")).strip():
+                self.ui.finish_reply(str(block["text"]), bool(m.get("aborted")))
+            elif block.get("type") == "tool_use":
+                given = block.get("input") if isinstance(block.get("input"), dict) else {}
+                self.ui.tool_line(tool_words(str(block.get("name", "")), block.get("input")),
+                                  str(block.get("id", "")),
+                                  bool(given.get("run_in_background")))
+
+    def on_tool_results(self, m):
+        """What a tool gave back (the window follows tests by it)."""
+        content = content_of(m)
+        if not isinstance(content, list) or not self.ui.tests:
+            return
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "tool_result":
+                self.ui.tool_finished(str(block.get("tool_use_id", "")),
+                                      bool(block.get("is_error")))
+
+    def on_result(self, m):
+        """The end of the work on one message."""
+        if m.get("is_error") or self.problem:
+            words = self.problem or (m.get("result") if isinstance(m.get("result"), str)
+                                     else None) \
+                or "; ".join(str(e) for e in m.get("errors") or []) or "It did not say what."
+            self.ui.turn_done(words, signed_out=self.ui.signed_in is False or "/login" in words)
+        else:
+            self.ui.turn_done()
+
+    def on_system(self, m):
+        ui = self.ui
+        sub = m.get("subtype")
+        if sub == "init":
+            if isinstance(m.get("session_id"), str):
+                ui.session_started(m["session_id"])
+            if isinstance(m.get("slash_commands"), list):
+                self.slash = [str(c) for c in m["slash_commands"]]
+            if isinstance(m.get("terminal_slash_commands"), list):
+                self.terminal_only = {str(c) for c in m["terminal_slash_commands"]}
+        if sub in ("init", "status"):
+            # Claude Code says which permission mode it is in. It may
+            # have changed it itself (see the window's mode_now).
+            ui.mode_changed(m.get("permissionMode"))
+        if sub == "compact_boundary":
+            ui.note("The conversation so far was shortened to a summary, to make room.",
+                    speak=False)
+        elif sub == "api_retry":
+            ui.set_status("Claude is not answering. Trying again.")
+
+    def on_answer(self, response):
+        """Claude Code's answer to something this window asked it."""
+        kind, extra = self.waiting.pop(response.get("request_id"), (None, None))
+        ok = response.get("subtype") == "success"
+        body = response.get("response") if isinstance(response.get("response"), dict) else {}
+        if kind == "hello" and ok:
+            models = [(str(x["value"]), f"{x.get('displayName') or x['value']}: "
+                       f"{x.get('description') or ''}".rstrip(": "))
+                      for x in body.get("models") or []
+                      if isinstance(x, dict) and isinstance(x.get("value"), str)]
+            if models:
+                self.ui.models = models
+            self.commands = [(str(c["name"]), str(c.get("description") or ""))
+                             for c in body.get("commands") or []
+                             if isinstance(c, dict) and isinstance(c.get("name"), str)]
+            self.ui.relabel()
+        elif kind in ("model", "mode"):
+            self.ui.changed(kind, extra, ok, response.get("error"))
+
+    def on_exit(self, claude, code):
+        """Claude Code ended."""
+        if claude is not self.claude:
+            return
+        self.claude = None
+        self.waiting = {}
+        if claude.closing:
+            return
+        said = " ".join(claude.errors)[-600:]
+        self.ui.exited(code, said, "No conversation found" in said)
+
+    # ----- permission, questions, plans -----
+    def handle_request(self, m):
+        number = m.get("request_id")
+        request = m.get("request") if isinstance(m.get("request"), dict) else {}
+        if request.get("subtype") != "can_use_tool":
+            # Something this window has no part in. An answer must
+            # come all the same, or Claude Code waits for ever.
+            self.claude.refuse(number, "This program can't do that.")
+            return
+        tool = request.get("tool_name")
+        given = request.get("input") if isinstance(request.get("input"), dict) else {}
+        if tool == "AskUserQuestion" and isinstance(given.get("questions"), list):
+            self.ask_questions(number, given)
+        elif tool == "ExitPlanMode":
+            self.ask_permission(number, request, "Claude has a plan, and asks to start on it.",
+                                plain(str(given.get("plan", ""))), "_Approve the plan",
+                                "_Keep planning", "Say what to _change...",
+                                "Claude's plan")
+        else:
+            head, details = request_words(request)
+            self.ask_permission(number, request, head, details, "_Allow", "_Deny",
+                                "Deny and say wh_y...", "Claude asks for permission")
+
+    def told(self, words):
+        """What you answered in one of Claude's dialogs (its questions, a
+        permission, its plan): a line in the conversation, so it can be
+        read back later, and said like "Message sent", as an alert, so a
+        reply being read is cut in on and then carries on."""
+        self.ui.entry(words + "\n")
+        self.ui.say_sent("", words)
+
+    def ask_permission(self, number, request, head, details, yes, no, other, title):
+        ui = self.ui
+        suggestions = [s for s in request.get("permission_suggestions") or []
+                       if isinstance(s, dict)]
+        always = always_words(suggestions)
+        given = request.get("input") if isinstance(request.get("input"), dict) else {}
+        command = given.get("command") if request.get("tool_name") == "Bash" else None
+        command = command if isinstance(command, str) and command.strip() else None
+        claude = self.claude
+        while True:
+            answer = ui.permission_dialog(number, head, details, yes, no, other, title,
+                                          always, command)
+            if claude is not self.claude or claude is None or \
+                    answer == ui.Gtk.ResponseType.NONE:
+                return      # it was stopped or ended meanwhile
+            if answer != 5:
+                break
+            rule = ui.ask_command_start(command, command_start(command))
+            if claude is not self.claude:
+                return
+            if rule:
+                self.told(f"You allowed it, and commands starting with {rule} from now "
+                          f"on: {head}")
+                # Kept where Claude Code itself would have kept it.
+                where = next((s.get("destination") for s in suggestions
+                              if s.get("destination") in WHERE), "localSettings")
+                claude.answer(number, {"behavior": "allow", "updatedInput": given,
+                                       "updatedPermissions": [{
+                                           "type": "addRules", "behavior": "allow",
+                                           "destination": where,
+                                           "rules": [{"toolName": "Bash",
+                                                      "ruleContent": rule + ":*"}]}]})
+                return
+            # Cancelled: the same question again.
+        plan = request.get("tool_name") == "ExitPlanMode"
+        if answer == 1:
+            claude.answer(number, {"behavior": "allow", "updatedInput": given})
+            self.told("You approved Claude's plan." if plan else f"You allowed it: {head}")
+        elif answer == 2:
+            claude.answer(number, {"behavior": "allow", "updatedInput": given,
+                                   "updatedPermissions": suggestions})
+            self.told(f"You allowed it, from now on without asking: {head}")
+        else:
+            why = ""
+            if answer == 4:
+                why = (ui.ask_text(title, "_What should Claude do instead?") or "").strip()
+                if claude is not self.claude:
+                    return
+            claude.answer(number, {"behavior": "deny", "message":
+                                   "The user said no to this." + (
+                                       " They say: " + why if why else "")})
+            if plan:
+                self.told("You kept Claude planning." + (f" You said: {why}" if why else ""))
+            else:
+                self.told(f"You said no: {head}" + (f" You said: {why}" if why else ""))
+
+    def ask_questions(self, number, given):
+        """Claude's own questions with choices (its AskUserQuestion),
+        one dialog each. The answers go back in the form Claude Code
+        asks for: {question: the chosen label, or labels with commas}."""
+        claude = self.claude
+        questions = [q for q in given["questions"] if isinstance(q, dict)]
+        answers = {}
+        for n, q in enumerate(questions):
+            options = [(str(o.get("label", "")), str(o["description"])
+                        if o.get("description") else "")
+                       for o in q.get("options") or [] if isinstance(o, dict)]
+            got = self.ui.ask_question(number, str(q.get("question", "Claude has a question.")),
+                                       options, bool(q.get("multiSelect")), n + 1,
+                                       len(questions), heard=str(q.get("question", "")))
+            if claude is not self.claude or claude is None:
+                return
+            if got is None:
+                claude.answer(number, {"behavior": "deny", "message":
+                                       "The user closed the question without answering."})
+                self.told("You closed Claude's question without answering.")
+                return
+            answers[str(q.get("question", ""))] = got
+        claude.answer(number, {"behavior": "allow", "updatedInput": {
+            "questions": given["questions"], "answers": answers}})
+        self.told(answered_words(answers))
+
+
+class ClaudeAgent(Agent):
+    """The Claude Code Window's words and files (sonaagent.agent.Agent)."""
+
+    title = TITLE
+    prgname = "sona-claude"
+    name = "Claude"
+    program = "Claude Code"
+    command = "claude"
+    source = "Claude"
+    settings_file, history_file, sessions_file = SETTINGS, HISTORY, SESSIONS
+    modes = MODES
+    models = MODELS
+    sign_in_label = "Sign _in to Claude Code"
+    welcome = ("This is the Claude Code Window. Type a message below and press Enter. "
+               "F1 reads the keys.")
+    not_signed_in_words = (
+        "Claude Code is not signed in for your account on this computer, so it cannot "
+        "answer yet. Press Alt+I, the Sign in button: a terminal opens where Claude Code "
+        "asks you to sign in with your Claude account. When that is done, come back to "
+        "this window.")
+    commands_title = "Claude Code's commands"
+    commands_ok = "_Put in the message box"
+    help_does = (
+        "Each thing Claude does is a line in the conversation, such as \"Claude is editing "
+        "sona.nix, in ~/Projects/Sona\", \"Claude is deleting old.txt, in ~/Documents\" or "
+        "\"Claude is running the command: git status\". Files are said by name, then the "
+        "folder they are in. With Read aloud on Everything, each is also said.\n")
+    help_needs = (
+        "Before Claude runs a command or changes a file it asks, in a dialog that says what "
+        "it wants to do. Allow lets it, this once. Allow always lets it and stops asking "
+        "about the same kind of thing; the dialog says what that covers. For a long command "
+        "that is often this exact command and no other, so a slightly different one asks "
+        "again. Allow commands starting with lets it and stops asking about every command "
+        "that starts with the words you choose, such as \"git status\" or \"ssh "
+        "root@example.net\". Deny refuses, and Claude carries on another way or asks you. "
+        "Deny and say why lets you tell Claude what to do instead.\n"
+        "A question from Claude comes as a dialog with the choices. A plan comes as a "
+        "dialog to approve it or keep planning.\n"
+        "After each of these dialogs, what you answered is said, and written in the "
+        "conversation, so you can read it back: \"You answered Claude's question: ...\", "
+        "\"You allowed it: ...\", \"You said no: ...\", \"You approved Claude's plan.\"")
+    help_buttons = (
+        "Send, and Stop.\n"
+        "New conversation starts afresh. The one you leave is kept.\n"
+        "Resume lists earlier conversations, from this window and from the terminal, to "
+        "carry on with one.\n"
+        "My messages lists what you sent before, to put one back in the message box.\n"
+        "Model, Permission mode and Folder show what is chosen, and change it. The folder "
+        "is where Claude works: the files it sees first, and where commands run. Changing "
+        "the folder starts a new conversation.\n"
+        "Commands lists Claude Code's slash commands, such as compact and context.\n"
+        "Copy last reply puts Claude's last reply on the clipboard.\n"
+        "Save conversation writes the conversation to a text file.\n"
+        "Read aloud chooses what is spoken: Claude's replies, also each thing Claude does, "
+        "or nothing.\n"
+        "Suggest follow-ups switches the suggested follow-ups on or off.\n"
+        "Sign in is there when Claude Code is not signed in yet.")
+
+    def __init__(self):
+        self.projects = os.path.expanduser("~/.claude/projects")
+
+    def backend(self, ui):
+        return ClaudeBackend(ui)
+
+    def sign_in_state(self):
+        state, self.projects = sign_in_state()
+        return state
+
+    def sign_in(self, ui):
+        term, program = shutil.which("terminator"), claude_program()
+        if not term or not program:
+            ui.note("Open a terminal and type: claude auth login")
+            return False
+        subprocess.Popen(
+            [term, "--title", "Sign in to Claude Code", "-x", "sh", "-c",
+             'claude auth login; echo; echo "Press Enter to close this window."; '
+             'read -r _'], start_new_session=True, env=claude_env())
+        ui.announce("A terminal opened where Claude Code asks you to sign in.")
+        return True
+
+    def suggest(self, prompt, reply, holder):
+        return suggestions_for(prompt, reply, holder)
+
+    def status_extra(self, ui):
+        return f"Permission mode: {ui.mode_name()}. "
+
+
+CLAUDE = ClaudeAgent()
+HELP = agent_window.help_text(CLAUDE)
+SPEAK = agent_window.speak_choices(CLAUDE.name)
+SPEECH_OFF = agent_window.SPEECH_OFF
+
+
+def load_settings():
+    return agent_window.load_settings(CLAUDE)
+
+
+def window(folder):
+    agent_window.run(CLAUDE, folder)
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (["-h"], ["--help"]) or len(args) > 1:
+        print(__doc__)
+        return 0 if args[:1] in (["-h"], ["--help"]) else 2
+    folder = None
+    if args:
+        folder = os.path.abspath(os.path.expanduser(args[0]))
+        if not os.path.isdir(folder):
+            print(f"{args[0]} is not a folder.", file=sys.stderr)
+            return 2
+    window(folder)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

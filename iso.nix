@@ -1,10 +1,10 @@
 # iso.nix: the Sona live ISO.
 #
-# Boots straight into MATE with Linda talking, as the user "nixos" (no
+# Boots straight into the Sona desktop with Linda talking, as the user "nixos" (no
 # password). It has the normal NixOS graphical installer (Calamares) on it.
 #
-# Build it with:
-#     nix build ~/nixos-setup#sona-iso
+# Build it in the Sona folder with:
+#     nix build .#sona-iso
 # The ISO ends up in the "result/iso" folder, named sona-....iso.
 
 { config, lib, pkgs, modulesPath, ... }:
@@ -12,9 +12,12 @@
 {
   imports = [
     # NixOS's own graphical installer ISO, with Calamares. It has no desktop
-    # of its own; Sona's MATE comes from sona.nix.
+    # of its own; Sona's desktop comes from sona.nix.
     "${modulesPath}/installer/cd-dvd/installation-cd-graphical-calamares.nix"
     ./sona.nix
+    # Broadcom's Wi-Fi driver, for Intel Macs (hold Option at the chime to
+    # start from the disc).
+    ./broadcom-wifi.nix
   ];
 
   networking.hostName = "sona-live";
@@ -24,7 +27,13 @@
   # linuxPackages_latest), so it's left out.
   boot.supportedFilesystems.zfs = lib.mkForce false;
 
-  # Log in to MATE automatically as the live user.
+  # NixOS's installer starts the helper for Xen servers (XenServer and
+  # XCP-ng) on every computer. Anywhere else it stops at startup with an
+  # error, and shows as a failed service. Now it only starts inside Xen.
+  systemd.services.xe-daemon.unitConfig.ConditionVirtualization = "xen";
+  systemd.services.xe-linux-distribution.unitConfig.ConditionVirtualization = "xen";
+
+  # Log in automatically as the live user.
   services.displayManager.autoLogin = {
     enable = true;
     user = "nixos";
@@ -43,6 +52,12 @@
   image.baseName = lib.mkForce "sona-${config.system.nixos.label}-x86_64-linux";
   isoImage.volumeID = lib.mkForce "sona-${config.system.nixos.release}-x86_64";
   isoImage.appendToMenuLabel = lib.mkForce " Sona live";
+
+  # The USB stick's boot menu (GRUB) uses plain text, not pictures. On some
+  # computers, Lenovo laptops among them, GRUB stopped with a blank screen
+  # while it switched to its picture mode, and Sona never started. Text
+  # works on every computer, and nobody here needs the pictures.
+  isoImage.forceTextMode = true;
 
   # Faster to build and still small enough.
   isoImage.squashfsCompression = "zstd -Xcompression-level 6";
@@ -87,25 +102,37 @@
     };
     path = [ pkgs.kmod pkgs.coreutils ];
     script = ''
+      # With more than one NVIDIA card the newest decides, the one with the
+      # highest device id, as newest_nvidia does in
+      # installer/sona-hardware.py. The first card found used to decide, so
+      # an old card in the first slot put a new one beside it on nouveau.
+      newest=
       for card in /sys/bus/pci/devices/*; do
         case "$(cat "$card/class")" in
           0x03*) ;;
           *) continue ;;
         esac
         [ "$(cat "$card/vendor")" = 0x10de ] || continue
-        # The same rule as nvidia_driver in installer/sona-hardware.py:
-        # 0x1E00 and up are GTX 16, RTX and newer.
-        if [ "$(($(cat "$card/device")))" -ge "$((0x1E00))" ]; then
-          echo "NVIDIA card $(cat "$card/device"): NVIDIA's driver."
-          modprobe -a nvidia nvidia_modeset nvidia_uvm nvidia_drm \
-            || echo "NVIDIA's driver didn't load."
-        else
-          echo "NVIDIA card $(cat "$card/device"): the nouveau driver."
-          modprobe nouveau || echo "nouveau didn't load."
+        # A card whose id can't be read counts as the oldest there is, as
+        # it does in sona-hardware.py: alone, it gets nouveau as before.
+        device=$(cat "$card/device") || device=
+        [ -n "$device" ] || device=0
+        if [ -z "$newest" ] || [ "$((device))" -gt "$((newest))" ]; then
+          newest=$device
         fi
-        exit 0
       done
-      echo "No NVIDIA card: the usual drivers."
+      # The same rule as nvidia_driver in installer/sona-hardware.py:
+      # 0x1E00 and up are GTX 16, RTX and newer.
+      if [ -z "$newest" ]; then
+        echo "No NVIDIA card: the usual drivers."
+      elif [ "$((newest))" -ge "$((0x1E00))" ]; then
+        echo "NVIDIA card $newest: NVIDIA's driver."
+        modprobe -a nvidia nvidia_modeset nvidia_uvm nvidia_drm \
+          || echo "NVIDIA's driver didn't load."
+      else
+        echo "NVIDIA card $newest: the nouveau driver."
+        modprobe nouveau || echo "nouveau didn't load."
+      fi
     '';
   };
   # The display server gets no fixed driver. It picks one for each card
