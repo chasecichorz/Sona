@@ -12,6 +12,14 @@ Read and follow ai-rules/on-a-sona-computer.md before anything else. On a
 Sona computer it is already loaded for you. It says how not to break the
 screen reader of the person you work with, and how to fix it if you do.
 
+## Then: what was learned the hard way
+
+LESSONS.md holds what earlier helpers learned while building and testing
+Sona: what went wrong, why, and what to do instead, by area (speech,
+sound, private test displays, hidden virtual machines, made-up hardware,
+Nix and startup, updates, install discs, Wine). Read the sections that
+touch your work before you start, and add new lessons there.
+
 ## Who Sona is for
 
 Sona is a Linux, built on NixOS, for blind people. Its developers use
