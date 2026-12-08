@@ -634,6 +634,17 @@ settings, keys you made) was carried over.
   nothing: type your password and press Enter. A rising tone means it
   is waiting for the password, a falling tone that the password was
   wrong.
+- When a program needs the administrator's permission (installing,
+  changing the time, pkexec), the window "Administrator password needed"
+  comes up and has the keyboard. It says what is asked. Type your
+  password and press Enter, or press Escape to say no. A wrong password
+  is said ("That password was not right. Try again."), and after three
+  wrong ones the window closes and nothing is done. If more than one
+  account may answer, Alt+A goes to the list of them (your own is
+  chosen). Alt+S shows the password as you type it. With a fingerprint
+  reader set up, the window first says "Place your finger on the
+  reader", and your finger is enough. If another program asks while the
+  window is open, its window comes next, after the first one has gone.
 - Your own keys go in the file .config/sona/keys in your home folder
   (make it if it is not there). Write the key on one line and, under
   it, moved in by a few spaces, what it should run. For example:
@@ -2684,7 +2695,11 @@ times. In a terminal: sona fingerprint (and sona fingerprint test, sona
 fingerprint remove).
 
 When sudo asks for your finger and you would rather type your password,
-press Control+C once and it asks for the password instead.
+press Control+C once and it asks for the password instead. In the
+"Administrator password needed" window, the password field is ready to
+type in once the reader stops waiting for a finger (or when it does not
+know the finger); until then the window says "Place your finger on the
+reader".
 
 
 Maker Tuning: your computer's own sound settings from its maker

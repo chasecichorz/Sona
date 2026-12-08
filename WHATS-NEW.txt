@@ -10,6 +10,27 @@ says.
 December 12, 2026
 -----------------
 
+- The window that asks for the administrator's password is Sona's own
+  now, made for screen readers. It comes up when a program needs
+  permission to change the system (installing, changing the time,
+  pkexec), and it has the keyboard at once. Its title is "Administrator
+  password needed"; it says what is asked, in the system's words, and
+  the cursor is in the password field. Enter allows, Escape says no.
+  A wrong password is said: "That password was not right. Try again."
+  After three wrong ones it says so, closes, and nothing is done. With a
+  fingerprint reader set up, it says "Place your finger on the reader",
+  and your finger is enough. If two programs ask at once, the second
+  window comes after the first is done, never one on top of the other.
+  If the program that asked stops asking, the window says so and
+  closes. Alt+S shows the password as you type it; when more than one
+  account may answer, Alt+A goes to the list of them. The old window
+  (from GNOME, last changed in 2011) is gone.
+- Num Lock, sticky keys, slow keys, bounce keys and mouse keys are set
+  by a small program of Sona's own, instead of two old ones (xkbset and
+  numlockx) that nobody looks after any more. Your settings stay as they
+  were and work the same way; nothing to do. How long nobody has typed,
+  for the screen lock and sleep, is now asked of the computer by Sona
+  itself too.
 - Barnard's Manage Certificate menu (barnard-ui) now finds openssl so you
   can generate, view, and import Mumble client certificates without an
   error.

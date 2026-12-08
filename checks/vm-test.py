@@ -353,7 +353,7 @@ with subtest("The Sona desktop's own parts are up"):
     # The Desktop: where the focus lands when no window is open.
     machine.succeed(person("xdotool search --name '^Desktop$'"))
     for part in ("sona-settings", "sona-desktop", "sona-notify", "sxhkd", "xsettingsd",
-                 "polkit-gnome-au"):
+                 "sona-password"):
         machine.succeed(f"pgrep -u sona -f '{part}'")
     # The look reached the programs: the XP theme a new account starts with.
     look = machine.succeed(person("cat $XDG_RUNTIME_DIR/sona/xsettingsd.conf"))

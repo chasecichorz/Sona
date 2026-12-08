@@ -16,6 +16,8 @@
 #                   reader as you go   (sona-tools/sona-switch)
 #   sona-tray       the system tray, with no panel: Super+B lists the
 #                   programs running in the background   (sona-tools/sona-tray)
+#   sona-password   the password window for administrator tasks (polkit's
+#                   agent)   (sona-tools/sona-password)
 #   Thunar          the file manager
 #
 # There is no panel. What the panel showed is said by keys instead: the
@@ -52,8 +54,9 @@ let
       env -0 > "$XDG_RUNTIME_DIR/sona-session-env" 2>/dev/null \
         && export SONA_SESSION_ENV="$XDG_RUNTIME_DIR/sona-session-env"
     fi
-    # The password window for administrator tasks.
-    export SONA_POLKIT_AGENT=${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1
+    # The password window for administrator tasks: Sona's own
+    # (sona-tools/sona-password). polkit-gnome's was used before.
+    export SONA_POLKIT_AGENT=sona-password
     exec /run/current-system/sw/bin/sona-session
   '';
 
@@ -263,14 +266,13 @@ in
     environment.systemPackages = [ metacity ] ++ (with pkgs; [
       sxhkd
       xsettingsd
-      xkbset            # sticky keys and the other typing help
-      xprintidle        # how long since a key or the mouse was used
-      numlockx
+      # (Num Lock, sticky keys and the other typing help, and how long
+      # since a key was used, are Sona's own: sona-keyboard and
+      # sona-settings. xkbset, numlockx and xprintidle did it before.)
       xsecurelock       # the screen lock, for those who switch it on
       playerctl         # the keyboard's music keys
       libnotify         # notify-send
       dconf
-      polkit_gnome
       # The file manager's and other programs' own settings windows.
       desktop-file-utils
       glib

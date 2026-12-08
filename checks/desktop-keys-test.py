@@ -810,35 +810,169 @@ check("A tap of Super while a menu is open chooses nothing in it", super_tap_in_
 to_desktop()
 
 
-def password_window():
-    # The password window for administrator tasks (polkit's agent).
+# ----- the password window for administrator tasks (sona-password) -----
+
+PASSWORD_TITLE = "^Administrator password needed$"
+
+
+def pkexec_from_run(command):
+    """Asks for an administrator task from inside the desktop (the Run
+    window), as a person does: a command started from outside it has no
+    password window to ask."""
     to_desktop()
-    run("rm -f /tmp/pkexec-ok")
-    m = mark()
-    # Started from inside the desktop (the Run window), as a person does:
-    # a command started from outside it has no password window to ask.
     key("alt+F2")
     wait_active("^Run$")
-    run("xdotool type --delay 40 'pkexec /run/current-system/sw/bin/touch /tmp/pkexec-ok "
-        ">/tmp/pkexec.log 2>&1'")
+    run("xdotool type --delay 40 " + "'" + command.replace("'", "'\\''") + "'")
     key("Return")
+
+
+def password_ready():
+    # The password field takes typing once the system has asked for the
+    # password (at once, as a rule); the window says nothing about it.
+    time.sleep(2)
+
+
+def password_window():
+    run("rm -f /tmp/pk-ok /tmp/pk-ok.log")
+    m = mark()
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-ok >/tmp/pk-ok.log 2>&1")
     try:
-        wait_active("Authenticat", timeout=60)
+        wait_active(PASSWORD_TITLE, timeout=60)
     except AssertionError as e:
-        raise AssertionError(f"{e}; pkexec said: "
-                             + machine.execute("cat /tmp/pkexec.log; ls -l /tmp/pkexec-ok; "
-                                               "pgrep -af polkit")[1]) from None
-    got = said(m, "Password", timeout=30)
-    time.sleep(1)
+        raise AssertionError(f"{e}; pkexec said: " + machine.execute(
+            "cat /tmp/pk-ok.log; pgrep -af 'polkit|sona-password'")[1]) from None
+    got = said(m, "Administrator password needed", "Authentication is needed", "password",
+               timeout=30)
+    password_ready()
+    m = mark()
+    run("xdotool type --delay 80 not-the-password")
+    key("Return")
+    got += " / " + said(m, "That password was not right. Try again.", timeout=30)
+    assert count(PASSWORD_TITLE) == 1, "the window went away after a wrong password"
+    assert not ok("test -e /tmp/pk-ok"), "a wrong password was taken"
+    time.sleep(3)
+    wait_active(PASSWORD_TITLE, timeout=10)
     run("xdotool type --delay 80 sona")
     key("Return")
-    machine.wait_until_succeeds("test -e /tmp/pkexec-ok", timeout=60)
+    machine.wait_until_succeeds("test -e /tmp/pk-ok", timeout=60)
+    wait_gone(PASSWORD_TITLE)
     return got
 
 
-check("The password window for administrator tasks is read, and works", password_window,
-      tidy=["Authenticat"])
+check("Password window (polkit): read by Linda, a wrong password said, the right one works",
+      password_window, tidy=[PASSWORD_TITLE])
 to_desktop()
+
+
+def password_escape():
+    run("rm -f /tmp/pk-esc /tmp/pk-esc.log")
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-esc >/tmp/pk-esc.log 2>&1")
+    wait_active(PASSWORD_TITLE, timeout=60)
+    password_ready()
+    key("Escape")
+    wait_gone(PASSWORD_TITLE)
+    machine.wait_until_fails("pgrep -x pkexec", timeout=30)
+    said_by_pkexec = machine.succeed("cat /tmp/pk-esc.log").strip()
+    assert not ok("test -e /tmp/pk-esc"), "the task was done after Escape"
+    return f"pkexec: {said_by_pkexec!r}"
+
+
+check("Password window: Escape cancels, and nothing is done", password_escape,
+      tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_queue():
+    run("rm -f /tmp/pk-q1 /tmp/pk-q2")
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-q1 >/dev/null 2>&1 & "
+                    "sleep 2; pkexec /run/current-system/sw/bin/touch /tmp/pk-q2 >/dev/null 2>&1")
+    wait_active(PASSWORD_TITLE, timeout=60)
+    time.sleep(5)
+    n = count(PASSWORD_TITLE)
+    assert n == 1, f"{n} password windows at once"
+    machine.succeed("test $(pgrep -cx pkexec) = 2")
+    password_ready()
+    run("xdotool type --delay 80 sona")
+    key("Return")
+    machine.wait_until_succeeds("test -e /tmp/pk-q1", timeout=60)
+    assert not ok("test -e /tmp/pk-q2"), "the second task was done without a password"
+    m = mark()
+    # The second request's window comes after the first has gone.
+    time.sleep(2)
+    wait_active(PASSWORD_TITLE, timeout=30)
+    got = said(m, "Administrator password needed", timeout=30)
+    password_ready()
+    run("xdotool type --delay 80 sona")
+    key("Return")
+    machine.wait_until_succeeds("test -e /tmp/pk-q2", timeout=60)
+    wait_gone(PASSWORD_TITLE)
+    return f"one window at a time; the second said {got[:80]!r}"
+
+
+check("Password window: a second request waits its turn", password_queue,
+      tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_caller_gone():
+    run("rm -f /tmp/pk-gone")
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-gone >/dev/null 2>&1")
+    wait_active(PASSWORD_TITLE, timeout=60)
+    password_ready()
+    m = mark()
+    pid = machine.succeed("pgrep -x pkexec").split()[0]
+    machine.succeed(f"kill {pid}")
+    got = said(m, "no longer needs it", timeout=30)
+    wait_gone(PASSWORD_TITLE)
+    return got
+
+
+check("Password window: the program that asked stops asking, said, and it closes",
+      password_caller_gone, tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_three_wrong():
+    run("rm -f /tmp/pk-3 /tmp/pk-3.log")
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-3 >/tmp/pk-3.log 2>&1")
+    wait_active(PASSWORD_TITLE, timeout=60)
+    m = mark()
+    for i in range(3):
+        password_ready()
+        run(f"xdotool type --delay 60 wrong{i}")
+        key("Return")
+        time.sleep(4)
+    got = said(m, "That password was not right three times", timeout=30)
+    wait_gone(PASSWORD_TITLE)
+    machine.wait_until_fails("pgrep -x pkexec", timeout=30)
+    assert not ok("test -e /tmp/pk-3"), "the task was done after three wrong passwords"
+    return got + " / pkexec: " + machine.succeed("cat /tmp/pk-3.log").strip()
+
+
+check("Password window: three wrong passwords, said, and nothing is done",
+      password_three_wrong, tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_journal():
+    journal = machine.succeed("journalctl -b --no-pager -o cat")
+    ours = [line for line in journal.splitlines() if "sona-password" in line]
+    # Polkit 128 no longer logs every agent registration at info level;
+    # sona-password logs "ready for session N" only after RegisterAuthenticationAgent succeeds.
+    registered = [line for line in journal.splitlines()
+                  if ("Registered Authentication Agent" in line and "/org/sona/PasswordAgent" in line)
+                  or "sona-password: ready for session" in line]
+    problems = [line for line in ours
+                if re.search(r"Traceback|Error|error|did not take|not in a login session", line)]
+    problems += [line for line in journal.splitlines()
+                 if re.search(r"No authentication agent|polkit-gnome|Error executing command"
+                              r" as another user: No authentication agent", line)]
+    assert registered, "polkit never registered sona-password"
+    assert not problems, "the journal has: " + " | ".join(problems[:6])
+    return registered[0][:160] + f" / {len(ours)} lines from sona-password, none a problem"
+
+
+check("Password window: registered with polkit, and no problems in the journal", password_journal)
 
 
 def clock():
@@ -1208,6 +1342,47 @@ def num_lock():
 
 
 check("Num Lock switches and is remembered for the next log in", num_lock)
+
+
+def numlock_at_login():
+    # Num Lock as remembered is put back when the desktop's settings
+    # start (at log in): sona-settings, through sona-keyboard. Its
+    # starting again (sona-session does that when it stops) stands in for
+    # a new log in.
+    run("sona-keyboard numlock off")
+    time.sleep(2)
+    run("dconf write /org/sona/desktop/keyboard/numlock-state \"'on'\"")
+    pid = machine.succeed("pgrep -u sona -f 'bin/[.]?sona-settings(-wrapped)? daemon'").split()[0]
+    machine.succeed(f"kill {pid}")
+    machine.wait_until_succeeds(person("xset q | grep -q 'Num Lock: *on'"), timeout=60)
+    back = run("sona-keyboard numlock").strip()
+    run("sona-keyboard numlock off")
+    time.sleep(2)
+    return f"sona-settings {pid} started again; Num Lock {back}"
+
+
+check("Num Lock as remembered is set when the desktop's settings start", numlock_at_login)
+
+
+def typing_help_applies():
+    # Sticky keys and the rest, through sona-keyboard (they were xkbset's).
+    run("dconf write /org/sona/desktop/typing-help/slowkeys-delay 450")
+    run("dconf write /org/sona/desktop/typing-help/stickykeys-enable true")
+    run("dconf write /org/sona/desktop/typing-help/slowkeys-enable true")
+    machine.wait_until_succeeds(person("sona-keyboard show | grep -qx 'slow 450'"), timeout=30)
+    on = run("sona-keyboard show")
+    run("dconf write /org/sona/desktop/typing-help/slowkeys-enable false")
+    run("dconf write /org/sona/desktop/typing-help/stickykeys-enable false")
+    machine.wait_until_succeeds(person("sona-keyboard show | grep -qx 'sticky off'"), timeout=30)
+    off = run("sona-keyboard show")
+    for line in ("sticky on", "sticky-lock on", "slow 450", "shortcuts off", "keep on"):
+        assert line in on.splitlines(), f"{line!r} not set: {on}"
+    for line in ("sticky off", "slow off", "shortcuts off"):
+        assert line in off.splitlines(), f"{line!r} not set: {off}"
+    return on.replace("\n", "; ") + " // then " + off.replace("\n", "; ")
+
+
+check("Sticky keys and slow keys switch on and off from the settings", typing_help_applies)
 
 
 def caps_lock():
