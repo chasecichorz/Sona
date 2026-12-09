@@ -128,6 +128,11 @@ class MidiUI:
                 win.say("A MIDI keyboard is playing, but the song has no track yet. In Song, N makes one to play on.")
             elif not parts.has_instrument(track["sound"]):
                 win.say(self.no_instrument_words(track))
+            else:
+                # A track that was given a sound whose plugin is not on
+                # this computer (sounds.py): the engine has nothing to play.
+                win.say(f"The instrument of {track['name']} is not on this computer, so its notes are not heard. "
+                        f"O gives the track another sound.")
 
     def say_keyboards(self):
         engine = self.engine()

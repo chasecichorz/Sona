@@ -805,6 +805,74 @@ The main ones:
   one, and Control+E makes a sound file (WAV) of the whole song. Songs
   and sound files go in Music, Sona Studio.
 
+Another sound for a track, its settings, and effects
+
+A track starts with the sound of the first loop you paste on it. In Song,
+on a track, these open a window each (and Enter or the Menu key on a
+track opens a menu with all of them, with playing and recording notes,
+and with copy, mute, solo, louder, quieter and delete):
+
+- O: Sounds. On the left are the kinds of sound: Sona Studio's own;
+  then "Real instruments", 128 of them by family (pianos, organs,
+  guitars, basses, strings, brass, reeds, flutes and more); then
+  everything in Surge XT, the synthesizer that comes with Sona Studio
+  (about 3,000 sounds, by kind: basses, keys, leads, pads and so on);
+  then every other instrument plugin on the computer, such as Dexed,
+  the DX7 synthesizer of the 1980s, which comes with Sona Studio too.
+  Tab goes to Search, and again to the sounds of the kind. Up and Down
+  play each
+  sound with the track's own notes, so you hear what your song would
+  sound like; Space stops it or plays it again. Enter takes the sound,
+  Escape leaves the track as it was. The track takes the sound's name.
+  Words typed in Search find sounds in every kind; Down goes to them.
+  A sound you take is made about as loud as the one before it, so your
+  song stays balanced. Loops you paste later on a track whose sound you
+  chose are played by that sound. A drum track is offered drum kits:
+  Sona Studio's own, and five kits of real recorded drums (Black Pearl,
+  Red Zeppelin, Blonde Bop, Blonde Bop HotRod, and Buskman's Holiday
+  percussion). A track of recorded loops has its own sound and none to
+  choose.
+- P: the settings of the track's sound, every one of them as a line,
+  for example "A Filters: A Filter 1 Cutoff: 454.53 Hz". Surge XT has
+  several hundred, so there is a Search field above the list. Left and
+  Right make the setting a little lower or higher and say the new
+  value; Page Down and Page Up change it more; Home and End go to the
+  lowest and the highest; Enter lets you type a value (a number the way
+  the line shows it, a name such as "Saw", or a percentage such as
+  "50%"); Backspace puts it back. Space plays the song and stops it, so
+  you hear the change. Escape closes the window; what you changed is
+  kept with the song, and Control+Z then undoes the whole visit.
+- E: the effects of the track; Shift+E: the effects of the whole song.
+  A adds one: Reverb (the sound of a room), Echo, Tone (bass, middle,
+  treble), Compressor (evens out loud and quiet), Chorus, Phaser,
+  Low-pass filter, and then every effect plugin on the computer. Some
+  come with Sona Studio: the Dragonfly reverbs (a hall, a room, a
+  plate), and Automatic mastering, which belongs on the whole song
+  (Shift+E): it makes a finished song even and loud enough by itself.
+  Effects work one after another. Enter opens an effect's settings,
+  the same kind of list as above. B switches an effect off and on
+  without taking
+  it away, Alt+Up and Alt+Down move it earlier or later, Delete takes
+  it away. Each of these can be undone.
+
+F1 in each of these windows says its keys. Sounds and effects are kept
+in the song file, and they are in the sound file you export. What you
+play on a MIDI keyboard or on the computer's keys, and the parts you
+record, are played by the sound the track has, through its effects.
+While Play notes is on, the letters play notes, E, O and P among them:
+open Sounds, Settings and Effects from the track's menu then (Enter or
+the Menu key), or turn Play notes off with N first.
+
+Plugins: Sona Studio uses instruments and effects in the VST3 and LV2
+formats. It finds those installed with Sona Manager, and those you put in
+the folders .vst3 and .lv2 in your home folder. F5 in the Sounds window
+or the Effects window looks for new ones and says what it found. A
+plugin that crashes, or never answers, while it is being looked at is
+left out and named; the song plays on meanwhile. Shift+F5 also tries
+those again. If a song uses a
+plugin that is not on this computer, Sona Studio says which one when
+the song is opened, and plays the rest.
+
 The loop library: about 8,000 recorded loops
 
 Besides its own loops, Sona Studio can have about 8,000 loops recorded
@@ -926,8 +994,7 @@ playhead, one line for each note, said the way a musician would say it:
 F2 on one of Sona Studio's own loops shows its notes too. If you change
 them, that loop becomes a part of this song, with the notes it has now.
 
-Not there yet: recording sound from a microphone, changing the sounds,
-other instruments, and effects.
+Not there yet: recording sound from a microphone.
 
 
 Radio shows with Virtual Cables

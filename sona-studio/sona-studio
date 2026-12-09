@@ -43,6 +43,11 @@ Keys:
                         list to read, hear and change
     Control+C           copy the loop or part at the playhead on this track
     Control+Up, Control+Down  this track louder, quieter (a decibel a press)
+    O                   another sound for this track: Sona Studio's own,
+                        real instruments, Surge XT's library, other plugins
+    P                   the settings of this track's sound, as a list
+    E, Shift+E          effects of this track; of the whole song
+    Enter, Menu key     a menu of all that for this track
     [ and ]             the loop starts at this bar, the loop ends after this bar
     L                   loop on or off
 
@@ -74,12 +79,30 @@ makes a loop follow the song's tempo.
 Exporting a song that uses recorded loops also writes NAME credits.txt:
 loops under CC BY must be credited when the song is shared.
 
+Sounds, settings and effects, each in a window of its own, opened from a
+track in Song. F1 in each of them says its keys.
+    O   Sounds. Tab moves between Kinds of sound, Search and Sounds. Up and
+        Down hear each sound with the track's own notes, Enter takes it,
+        Escape leaves the track as it was. F5 looks for new plugins.
+    P   Settings of the track's sound, each as "Name: value". Left and
+        Right change it, Page Down and Page Up more, Home and End go to the
+        lowest and the highest, Enter types a value, Backspace puts it
+        back. Escape closes; the settings are kept with the song.
+    E   Effects (Shift+E: of the whole song). A adds one, Enter opens its
+        settings, B switches it off or on, Alt+Up and Alt+Down move it
+        earlier or later, Delete takes it away.
+While Play notes is on, the letters play notes, E, O and P among them:
+open Sounds, Settings and Effects from the track's menu then (Enter or
+the Menu key), or turn Play notes off with N first.
+
 A MIDI keyboard plays the track you are on in Song as soon as it is
 plugged in. While Play notes is on, the middle row of letters (A to K) is
 the white keys from C and W, E, T, Y, U the black keys; Z and X move an
 octave down and up, comma and period play softer and louder. On the drum
 track the middle row hits the drums. What you record is a part: it sits
 on the track like a loop, and can be copied, pasted and deleted like one.
+A MIDI keyboard, the computer's keys and a recorded part all play the
+sound the track has, with its effects.
 
 When the song gets too loud while it plays, so that the sound distorts,
 Sona Studio says so once, a moment later, with the bar and by how much.
@@ -100,7 +123,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import drums, library, loops, parts  # noqa: E402
+from sonastudio import drums, library, loops, parts, sounds  # noqa: E402
 from sonastudio.engine import Engine  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
@@ -175,6 +198,7 @@ def run_gui():
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
     from gi.repository import GLib, Gdk, Gtk
+    from sonastudio import ui_plugins      # the Sounds, Settings and Effects windows
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -238,6 +262,10 @@ def run_gui():
             self.shown = 0           # how many of them are in the list
             self.kind = ("notes", loops.CATEGORIES[0])
             self.search_timer = 0
+            # Sounds, settings and effects (sonastudio/ui_plugins.py).
+            self.loudness = sounds.Loudness(os.path.join(cache_folder(), "loudness.json"))
+            self.plugin_window = None    # the one of those windows that is open
+            self.sounds_once = self.settings_once = self.effects_once = False
 
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             box.set_border_width(8)
@@ -489,6 +517,13 @@ def run_gui():
                 if not self.patches:
                     self.say("Surge XT's sounds were not found, so a plain synthesizer plays instead.")
                 self.say("Sona Studio. F1 says the keys.")
+            elif event == "scanned":
+                # Looking for new plugins has ended (asked for with F5 in
+                # the Sounds or Effects window).
+                if self.plugin_window is not None and hasattr(self.plugin_window, "scanned"):
+                    self.plugin_window.scanned(msg)
+                else:
+                    self.say(ui_plugins.scan_words(msg))
             elif event == "gone":
                 self.engine_ok = False
                 self.playing = self.auditioning = False
@@ -502,7 +537,7 @@ def run_gui():
                 return
             tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve)
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, master_db=self.song.master_db(),
-                             tracks=tracks)
+                             effects=self.song.engine_effects(), tracks=tracks)
             self.midi.retarget()
 
         def on_synced(self, msg):
@@ -1485,6 +1520,21 @@ def run_gui():
                 return True
             if ctrl:
                 return False
+            # Sounds, settings, effects, and the track's menu (ui_plugins.py).
+            shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+            if key in ("Menu", "Return", "KP_Enter") or (key == "F10" and shift):
+                row = self.track_list.get_selected_row()
+                ui_plugins.track_menu(self, row or self.track_list)
+                return True
+            if key in ("o", "O"):
+                ui_plugins.open_sounds(self)
+                return True
+            if key in ("p", "P"):
+                ui_plugins.open_settings(self)
+                return True
+            if key in ("e", "E"):
+                ui_plugins.open_effects(self, whole_song=shift)
+                return True
             if key in ("m", "M"):
                 self.toggle("mute")
                 return True
