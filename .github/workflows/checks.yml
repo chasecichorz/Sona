@@ -10,12 +10,14 @@
 #      (checks/hardware-test.py).
 #   3. That a Sona system and the install disc still "add up" (Nix can
 #      work out what they are made of), and that the installer still takes
-#      Sona's changes.
+#      Sona's changes. The other checks (Sona Studio's, the notifications')
+#      are worked out but not built here: they are too heavy for GitHub's
+#      machine.
 #
-# It takes from ten minutes to over half an hour. It does not block
+# It takes about ten minutes. It does not block
 # merging by itself: a red cross on a pull request means look before you
 # merge. The same checks run
-# on any computer with: nix flake check
+# on any computer with: nix flake check (which builds the heavy ones too)
 #
 # What it can't check is how anything behaves when it runs, above all that
 # the screen reader talks. That still needs a person.
@@ -58,5 +60,14 @@ jobs:
       # First, because it is quick and is where most mistakes are found.
       - name: Read Sona's programs
         run: nix build --no-link --print-build-logs .#checks.x86_64-linux.programs
+      - name: Try the installer's hardware detection and the installer
+        run: nix build --no-link --print-build-logs .#checks.x86_64-linux.hardware .#checks.x86_64-linux.installer
+      # Only worked out, not built: building every check (Sona Studio's
+      # sound engine above all) took GitHub's machine over 55 minutes and
+      # it gave up ("lost communication"). Sona Studio's engine is built
+      # after a merge anyway, by the Ready-built parts job.
       - name: Check that a Sona system and the install disc add up
-        run: nix flake check --print-build-logs
+        run: |
+          nix flake check --no-build
+          nix eval --raw .#sona-system.drvPath
+          nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath
