@@ -10,6 +10,15 @@ says.
 December 10, 2026
 -----------------
 
+- With Orca as your screen reader, notifications are now said by Orca
+  itself, not by a second voice beside it, so Orca's stop key stops
+  them. They wait until Orca has finished what it is saying, as Orca's
+  own notifications do, and they are also kept in Orca's own list of
+  notifications. Sona's list (Super+N) and Do not disturb
+  (Super+Control+N) work as before. To turn it off, disable "Sona: AI
+  helpers and notifications" in Orca's Preferences, under Extensions;
+  notifications are then said by the second voice again.
+
 - With Orca as your screen reader, Orca itself now speaks what Linda's
   AI helper add-on speaks: the replies and alerts of the Claude Code,
   Codex and Antigravity windows, of Claude Code and Codex in a terminal,

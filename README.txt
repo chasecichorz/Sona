@@ -537,6 +537,8 @@ settings, keys you made) was carried over.
   other buttons, Delete removes it, Escape closes the list.
   Super+Control+N (or the Do not disturb box in that window) stops them
   being said; they are still kept. Press it again to hear them again.
+  With Orca, Orca says them in its own voice and also keeps them in its
+  own list of notifications, for those who use Orca's keys for that.
 - A USB stick or drive is ready to use when you plug it in, and Sona
   says so. It is on the Desktop, after the trash, and in Files; it no
   longer opens a window by itself. Before you unplug it, press the Menu
