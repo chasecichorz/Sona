@@ -501,6 +501,25 @@
                 (pkgs.writeShellScriptBin "sona-test-loudness" ''
                   ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
                 '')
+                # Hands a text to the screen reader's agent speech socket,
+                # as Sona's programs do, and prints "ok" if it was taken:
+                # sona-test-agent-speech alert|reply TEXT
+                (pkgs.writers.writePython3Bin "sona-test-agent-speech" { } ''
+                  import json
+                  import os
+                  import socket
+                  import sys
+                  kind, text = sys.argv[1:3]
+                  path = os.path.join(os.environ["XDG_RUNTIME_DIR"],
+                                      "sona-agent-speech.sock")
+                  request = {"kind": kind, "text": text, "source": "Test",
+                             "pids": []}
+                  with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                      s.settimeout(3)
+                      s.connect(path)
+                      s.sendall(json.dumps(request).encode() + b"\n")
+                      print(s.recv(16).decode().strip() or "no answer")
+                '')
                 # (xprop, xset and setxkbmap come with every Sona.)
                 pkgs.xdotool
               ];

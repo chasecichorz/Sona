@@ -40,9 +40,10 @@ The keys (F1 in the window reads them):
     Alt+1, 2, 3         send a suggested follow-up
 
 Speech. A reply is handed to the screen reader, which says it in its own
-voice (Linda's agentSpeech add-on, the same way sona-agent-speech does it
-for the terminal; Linda+Alt+A repeats it). Where that add-on isn't
-listening, the window hands it over as an accessibility announcement, and
+voice (Linda's agentSpeech add-on, or Sona's Orca extension
+orca/extensions/sona_agent_speech.py, the same way sona-agent-speech does
+it for the terminal; Linda+Alt+A or Orca+Alt+A repeats it). Where neither
+is listening, the window hands it over as an accessibility announcement, and
 where that can't be done either, Speech Dispatcher says it. Claude Code is
 started with SONA_AGENT_SPEECH_OFF=1, so the hooks that read replies in
 the terminal (sona-agent-speech) keep quiet here and nothing is said

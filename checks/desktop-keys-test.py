@@ -1304,6 +1304,44 @@ def reader_switch():
 check("Control+Alt+Shift+S switches between Linda and Orca; Control+Alt+N starts the chosen one",
       reader_switch)
 
+
+def orca_agent_speech():
+    """With Orca, the AI helpers and the notifications are spoken by Orca
+    (Sona's Orca extension, orca/extensions/sona_agent_speech.py), not by
+    speech-dispatcher beside it."""
+    to_desktop()
+    key("ctrl+alt+shift+s")
+    machine.wait_until_succeeds("pgrep -u sona -x orca", timeout=120)
+    machine.wait_until_fails(person("linda -k"), timeout=60)
+    time.sleep(8)
+    try:
+        # The socket Sona's programs speak through is Orca's now.
+        machine.wait_until_succeeds("ss -xlp | grep sona-agent-speech.sock | grep -q orca",
+                                    timeout=60)
+        record("orca-alert")
+        answer = run("sona-test-agent-speech alert 'Orca speaks this alert.'").strip()
+        loud = heard("orca-alert")
+        assert answer == "ok", f"Orca did not take the alert (answer: {answer})"
+        assert loud > HEARD, f"Orca took the alert but said nothing ({loud})"
+        # Orca+Alt+A twice: the last reply in a window.
+        answer = run("sona-test-agent-speech reply 'A reply for Orca plus Alt plus A.'").strip()
+        assert answer == "ok", f"Orca did not take the reply (answer: {answer})"
+        time.sleep(5)
+        run("xdotool key --clearmodifiers --delay 120 Insert+alt+a Insert+alt+a")
+        wait_active("^Test's last reply$")
+        key("Escape")
+        machine.wait_until_fails(person("xdotool search --name \"^Test's last reply$\""),
+                                 timeout=30)
+        return f"Orca took an alert and said it ({loud}); Orca+Alt+A twice opened the reply"
+    finally:
+        key("ctrl+alt+shift+s")
+        machine.wait_until_succeeds(person("linda -k"), timeout=120)
+        machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
+
+
+check("With Orca, AI helpers and notifications are spoken by Orca, and Orca+Alt+A repeats",
+      orca_agent_speech)
+
 # ===================================================================
 
 machine.copy_from_machine(LOG)

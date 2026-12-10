@@ -6,7 +6,8 @@ Antigravity Window (sona-antigravity), and more to come. They look, sound
 and are driven the same way, and this package is what they share:
 
     common.py   settings files, Markdown made plain, speech (Linda's
-                agentSpeech add-on, else an accessibility announcement,
+                agentSpeech add-on or Orca's sona_agent_speech
+                extension, else an accessibility announcement,
                 else Speech Dispatcher), a command in words, links, the
                 programs a window started, suggested follow-ups' text
     window.py   the window: the conversation (read with the arrow keys;

@@ -203,7 +203,8 @@ Insert. Most NVDA commands work the same, for example:
 - Linda+1: input help. While it is on, pressing a key tells you what it
   does instead of doing it. Press Linda+1 again to turn it off.
 - Linda+Alt+A: say the last reply of Claude Code or Codex again. Pressed
-  twice, it opens in a window you can read with the arrow keys.
+  twice, it opens in a window you can read with the arrow keys. With
+  Orca it is Orca+Alt+A (Orca's key is Insert).
 
 
 Braille displays
@@ -579,7 +580,8 @@ The window has two parts. The conversation is a plain text that you read
 with the arrow keys, like a document. The message box is where you type.
 
 - Enter sends your message. Shift+Enter starts a new line.
-- Each reply is read aloud when it is finished. Linda+Alt+A repeats it.
+- Each reply is read aloud when it is finished. Linda+Alt+A repeats it
+  (Orca+Alt+A with Orca).
   The "Read aloud" button chooses what is spoken: replies, everything
   Claude does, or nothing.
 - F6 goes between the message box and the conversation. After a new
