@@ -755,6 +755,10 @@
               # How notifications are turned into the words that are
               # spoken and listed (checks/notify-test.py).
               python3 ${./checks/notify-test.py} ${self}
+              # Sona's Orca extension, with stand-ins for Orca: what is
+              # said, what is kept quiet, and its socket
+              # (checks/orca-extension-test.py).
+              python3 ${./checks/orca-extension-test.py} ${self}
               # Changing the Sona Main Menu: renamed, moved, hidden and new
               # entries, own groups and order, Add to Desktop and Restore,
               # in a scratch folder (checks/menu-edit-test.py).
