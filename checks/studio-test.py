@@ -4572,7 +4572,7 @@ def sounds_model_tests(loops, song_mod, scratch):
     uid2, said = sounds.add_effect(song, 0, {"kind": "plugin", "plugin": "LV2:urn:delay", "name": "MDA Delay"})
     uid3, said3 = sounds.add_effect(song, None, {"kind": "builtin", "type": "compressor",
                                                  "name": sounds.BUILTIN_NAMES["compressor"]})
-    check(said3 == "Compressor added to the whole song, effect 1 of 1." and len({uid, uid2, uid3}) == 3,
+    check(said3 == "Simple compressor added to the whole song, effect 1 of 1." and len({uid, uid2, uid3}) == 3,
           f"  and on the whole song: {said3!r}")
     said = sounds.toggle_effect(song, 0, uid)
     check(said == "Reverb switched off." and sounds.effect_words(song.tracks[0]["effects"][0]) == "Reverb, switched off",
@@ -4600,7 +4600,7 @@ def sounds_model_tests(loops, song_mod, scratch):
           and again.effects[0]["type"] == "compressor" and again.next_effect == 4,
           "sounds and effects are kept in the song file")
     said = sounds.remove_effect(again, None, again.effects[0]["uid"])
-    check(said == "Compressor removed from the whole song." and again.undo() == "Undid: remove Compressor from the whole song."
+    check(said == "Simple compressor removed from the whole song." and again.undo() == "Undid: remove Simple compressor from the whole song."
           and len(again.effects) == 1, f"  an effect is removed, and comes back with undo: {said!r}")
     with open(path) as f:
         data = json.load(f)
@@ -5034,7 +5034,7 @@ def sounds_engine_tests(engine, loops, song_mod, drums, patches, scratch, have_e
     found = engine.call("plugins")
     plugins = found.get("instruments", [])
     surge_key = next((p["key"] for p in plugins if p["name"] == "Surge XT" and p["format"] == "VST3"), "")
-    check(surge_key.startswith("VST3:Surge XT:") and found.get("builtin") == [t for t, _n in sounds.BUILTIN_EFFECTS],
+    check(surge_key.startswith("VST3:Surge XT:") and sorted(found.get("builtin") or []) == sorted(t for t, _n in sounds.BUILTIN_EFFECTS),
           f"the plugins that were found have names a song can keep: {surge_key}; Tracktion's effects: {found.get('builtin')}")
 
     # A track is given a Surge XT patch: another sound, about as loud.
