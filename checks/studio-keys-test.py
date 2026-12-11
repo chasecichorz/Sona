@@ -445,6 +445,7 @@ GENRE_KEYS = "Control+Shift+N" in KEYS_HELP      # genre starter kits (sonastudi
 METER_KEYS = "Control+Shift+T" in KEYS_HELP      # time signatures (sonastudio/meter.py)
 TIME_KEYS = "Control+Shift+P" in KEYS_HELP       # tempo changes, markers, quantize (sonastudio/ui_time.py)
 NUDGE_KEYS = "Alt+Comma" in KEYS_HELP            # micro edits by the nudge amount (sonastudio/ui_nudge.py)
+AUDIOEDIT_KEYS = "Alt+Page Down" in KEYS_HELP    # audio editing (sonastudio/ui_audioedit.py)
 MENU_BAR = "Alt+B" in KEYS_HELP and "F3 " in KEYS_HELP     # the menu bar, Find a command (sonastudio/ui_menus.py)
 POWER = "Alt+Shift+V" in KEYS_HELP          # own keys, macros, the undo history, how much is said (ui_power.py)
 LIBRARY = "Library" if MENU_BAR else "Loop kinds"           # (what Loop kinds is called now)
@@ -614,6 +615,41 @@ if part("studio"):
     key_check("D, while Play notes is on, hits the hi-hat", "d", "d", ["hi-hat"])
     key_check("N turns Play notes off", "n", "n", ["Play notes off"])
     key_check("F4 again: notes are not said", "f4", "F4", ["Notes are not said"])
+
+    def touch_pads():
+        """The Touch pads (Control+Shift+D): every letter of the drum pads
+        reaches its pad with Linda running (the window writes "pad on PITCH
+        VELOCITY"), and Slash on the XY pad is said."""
+        ml = mark()
+        machine.send_key("ctrl-shift-d", log=False)
+        wait_active("^Touch pads")
+        said(ml, "Pad 1")
+        wanted = {"z": 36, "x": 38, "c": 42, "v": 46, "a": 39, "s": 37, "d": 45, "f": 48,
+                  "q": 49, "w": 51, "e": 70, "r": 42}
+        lost = []
+        for k, pitch in wanted.items():
+            start = size(STUDIO_LOG)
+            machine.send_key(k, log=False)
+            deadline = time.time() + 6
+            while not re.search(rf"^pad on {pitch} ", since(STUDIO_LOG, start), re.M):
+                if time.time() > deadline:
+                    lost.append(k)
+                    break
+                time.sleep(0.15)
+        assert not lost, f"These pad keys never played their pad: {lost}. Linda got: {linda_keys(ml)}"
+        ml2 = mark()
+        start = size(STUDIO_LOG)
+        machine.send_key("alt-x", log=False)
+        time.sleep(1.5)
+        machine.send_key("slash", log=False)
+        machine.wait_until_succeeds(f"tail -c +{start + 1} {STUDIO_LOG} | grep -q '^say cutoff 100 percent'",
+                                    timeout=secs(20))
+        heard = said(ml2, "cutoff 100 percent")
+        machine.send_key("esc", log=False)
+        wait_active(MAIN)
+        return f"12 pad keys played their pads; Slash on the XY pad: {heard[:120]}"
+
+    check("Touch pads: the drum pads' letters reach their pads with Linda, Slash says the XY pad", touch_pads)
 
     # The windows a letter opens.
     def window(key, name, says, title, shift=False, linda=None, ctrl=False):
@@ -1112,6 +1148,20 @@ if part("studio"):
         key_check("Home goes back to the start", "home", "Home", ["Bar 1"])
     else:
         NOTES.append("Micro edits (Comma, Period, Slash) are not in this Sona Studio, so they were not tried.")
+
+    # Audio editing (sonastudio/ui_audioedit.py): F is a letter of Song,
+    # as L and M are; the Alt keys on a loop of notes say what they are for.
+    if AUDIOEDIT_KEYS:
+        key_check("Alt+Home on a loop of notes: peaks are for recorded sound", "alt-home", "Home",
+                  ["Basic beat is notes, not recorded sound"])
+        key_check("Alt+] at the clip's start: move into it first", "alt-bracket_right", "bracketright",
+                  ["Move the playhead into Basic beat to trim its end there"])
+        key_check("F freezes the track", "f", "f", ["Drum kit is frozen"], wait=10.0, timeout=60)
+        key_check("F again unfreezes it", "f", "f", ["Drum kit is unfrozen"])
+        if MENU_BAR:
+            check("Alt+C opens the Clip menu, on Trim the clip's start", opens_menu("alt-c", "c", "Trim the clip's start"))
+    else:
+        NOTES.append("Audio editing (Alt+Page Down, F) is not in this Sona Studio, so it was not tried.")
 
     # Tempo changes, markers, quantize and humanize (sonastudio/ui_time.py):
     # J and U are letters of Song, as L and M are; the others ask in a

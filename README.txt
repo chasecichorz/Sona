@@ -875,8 +875,8 @@ key by window. Shift+F1 shows the short list of keys in a window instead. What f
 
 The menu bar: F10, or Alt pressed and let go alone, opens it at File.
 Every command of Sona Studio is in it, each line with its key: File,
-Edit, Song, Track, Mix, Tools, View and Help, opened straight away with
-Alt+F, Alt+E, Alt+N, Alt+T, Alt+X, Alt+O, Alt+V and Alt+H. No line is
+Edit, Clip, Song, Track, Mix, Tools, View and Help, opened straight away
+with Alt+F, Alt+E, Alt+C, Alt+N, Alt+T, Alt+X, Alt+O, Alt+V and Alt+H. No line is
 greyed out: one that can't act says why. F3, Find a command: type a few
 letters of what you want ("loud", "marker", "control+x"), Down goes to
 the commands found, each with its menu and its key, and Enter does one.
@@ -1153,6 +1153,22 @@ recording.
   below the top), Fade in and Fade out (from a sixteenth note to 4 bars),
   and As it came. These are kept with the song and go with the clip when
   it is copied. I says them.
+- Audio editing, in the Clip menu (Alt+C) and the clip's menu: Alt+[ and
+  Alt+] trim the clip's start and end to the playhead; the nudge amount
+  goes on past a tick to a grid step, 10 milliseconds and 1 sample; fade
+  shapes (even, slow at first, fast at first, S-curve); a crossfade with
+  the clip just before (10 to 500 milliseconds); the clip's own volume
+  typed in decibels; Reverse; pitch in semitones and cents, its speed
+  kept; Phase invert; Mono; stretch a recording to the song's tempo or to
+  a length in bars; Strip silence (what counts as silence and for how
+  long, as plain choices); Alt+Page Down and Alt+Page Up go from peak to
+  peak in the clip, Alt+Home to its loudest moment. Bring in sound files
+  at the playhead (several at once each on a track of its own, lined
+  up); Bounce this track in place (a recording of it on a new track
+  below, the track muted and kept); F freezes the track you are on, or
+  unfreezes it. After each edit about three seconds from just before it
+  are played, so it is heard; Clip, Hear each edit turns that off. Each
+  is undone with Control+Z and saved with the song.
 - Shift+Space while the song plays stops it and leaves the playhead where
   it stopped, so a place found by ear can be worked on. Space still stops
   and goes back to where playing began.
@@ -1566,6 +1582,41 @@ become a piano for the track you are on.
 F4 turns "say notes" on and off: each note is said as you play it ("C
 4"), and a chord by its name ("C major"). It is off unless you turn it
 on, because speech always comes a moment after the music.
+
+Touch pads: Control+Shift+D (or Tools, Touch pads) opens pads to play
+with your fingers on a touchscreen, several at once, or with the mouse or
+the keys. They play the track you were on in Song. F11 fills the screen
+with them; F1 says the keys; Escape closes. Four pages: Alt+D Drum pads,
+Alt+X the XY pad, Alt+N the notes pad, Alt+B drum pads and XY pad side by
+side.
+
+- Drum pads: 16 pads, pad 1 at the bottom left. On a drum track each is a
+  drum, on another track a note of the song's scale. Struck higher up a
+  pad is louder (or by how hard it is pressed, if the touchscreen tells).
+  Keys: Z X C V pads 1 to 4, A S D F 5 to 8, Q W E R 9 to 12, 1 2 3 4 13
+  to 16, held as long as the key. Comma and period: softer and louder.
+  Each pad is a button the screen reader reads, "Pad 1, kick".
+- The XY pad: one finger on a square moves two settings. At first the
+  filter of the Touch effects (across: how open, up: how much it rings);
+  the Effect drop-down (Alt+E) also has Echo, Beat repeat (a stutter) and
+  Gate, all in time with the song, or Settings you choose (Alt+A for
+  across and Alt+P for up: any setting of the track's sound, its effects
+  or the whole song's effects). On (Alt+O): the whole song, or this track.
+  The first move adds the Touch effects there and says so (Control+Z
+  takes them away); at rest they leave the sound exactly as it was.
+  Lifting the finger (Alt+L) goes back to the start, or holds. Slash, or
+  a tap with a second finger, says where the point is: "cutoff 60
+  percent, resonance 30 percent". From the keys: the arrow keys move the
+  point while held (Shift slower, Control faster); letting go is lifting
+  the finger.
+- The notes pad: two rows of 8 notes of the song's scale, the upper an
+  octave higher. A finger sliding along a row plays each note it comes
+  to. Keys: A to K the lower row, Q to I the upper; Z and X an octave
+  down and up.
+- Control+R records what you play on the pads into the track, as R in
+  Song does, and the XY pad's moves as automation; Space or Control+R
+  stops. With automation recording on (Control+Shift+A), the XY pad's
+  moves are written whenever the song plays.
 
 Recording: R, in Song, records what you play on the track you are on,
 from the bar the playhead is in. You hear four clicks, one bar, and then

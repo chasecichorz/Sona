@@ -26,6 +26,30 @@ December 11, 2026
   Surge XT and Vitalium (Track, MPE). Nothing changes until you use
   them: your keys stay as they were, and everything is said in full as
   before.
+- Sona Studio: audio editing. Recordings, recorded loops and sound files
+  can now be edited as in other studio programs, from a new Clip menu
+  (Alt+C) and the clip's menu (Shift+Enter): trim a clip's start or end
+  to the playhead (Alt+[ and Alt+]), nudge it by 10 milliseconds, a
+  sample or a grid step, shape its fades, crossfade two clips that meet,
+  type its volume in decibels, reverse it, change its pitch in semitones
+  and cents, invert its phase, make it mono, stretch it to the song's
+  tempo or to some bars, strip the silence out of it, and go from peak to
+  peak in it (Alt+Page Down, Alt+Page Up, Alt+Home). Sound files can be
+  brought in at the playhead, several at once on tracks of their own; a
+  track can be bounced in place; F freezes a track so a slow computer
+  keeps up, and F again unfreezes it. Each edit is said in plain words
+  and a moment of the song is played so you hear it; Clip, Hear each
+  edit turns that off. Everything is undone with Control+Z.
+- Sona Studio has Touch pads: Control+Shift+D, or Tools, Touch pads. Drum
+  pads to play beats, an XY pad that sweeps a filter, an echo, a beat
+  repeat (stutter) or a gate as one finger moves around a square, and a
+  notes pad in the song's scale. Several fingers at once on a touchscreen,
+  or the mouse, or the keys (each page says its keys with F1). Each pad is
+  read by the screen reader, and Slash (or a second finger's tap) says
+  where the XY pad's point is. Control+R records what you play into the
+  track, and the XY pad's moves as automation. The XY pad adds a new
+  effect, Touch effects, to the whole song (or the track) the first time
+  it is used; Control+Z takes it away, and at rest it changes nothing.
 - The programs made by the Sona team's own members can now be removed,
   and put back whenever you like. They still come with Sona, and nothing
   is taken away from any computer: they stay until you remove them. By
