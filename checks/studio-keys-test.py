@@ -444,6 +444,7 @@ ARRANGE_KEYS = "Alt+Left" in KEYS_HELP and "Control+Shift+H" in KEYS_HELP
 GENRE_KEYS = "Control+Shift+N" in KEYS_HELP      # genre starter kits (sonastudio/ui_grooves.py)
 METER_KEYS = "Control+Shift+T" in KEYS_HELP      # time signatures (sonastudio/meter.py)
 TIME_KEYS = "Control+Shift+P" in KEYS_HELP       # tempo changes, markers, quantize (sonastudio/ui_time.py)
+MIXER_KEYS = "F7 " in KEYS_HELP and "Control+F8" in KEYS_HELP   # the Mixer and the meters (sonastudio/ui_mixer.py)
 NUDGE_KEYS = "Alt+Comma" in KEYS_HELP            # micro edits by the nudge amount (sonastudio/ui_nudge.py)
 MENU_BAR = "Alt+B" in KEYS_HELP and "F3 " in KEYS_HELP     # the menu bar, Find a command (sonastudio/ui_menus.py)
 LIBRARY = "Library" if MENU_BAR else "Loop kinds"           # (what Loop kinds is called now)
@@ -1362,6 +1363,47 @@ if part("studio"):
     else:
         NOTES.append("Automation, sends and buses (A, B, Shift+B) are not in this Sona Studio, so they were "
                      "not tried.")
+
+    def mixer_window():
+        """F7, then in the Mixer's list: Control+Up, Alt+Left, M, S (its
+        own letters, which Linda must not take), Enter on a line and, in
+        its channel strip, Right and Backspace; F8."""
+        typed("f7", "F7", ["Mixer: 2 tracks"], timeout=30)
+        wait_active("^Mixer$", timeout=20)
+        time.sleep(1.5)
+        out = [in_dialog("ctrl-up", "Drum kit: 1 decibel louder")]
+        out.append(in_dialog("alt-left", "Drum kit: a little left"))
+        out.append(in_dialog("m", "Drum kit muted"))
+        out.append(in_dialog("m", "Drum kit plays again"))
+        out.append(in_dialog("s", "Drum kit solo"))
+        out.append(in_dialog("s", "Drum kit: solo off"))
+        out.append(in_dialog("f8", "Drum kit: "))
+        out.append(in_dialog("ret", "Channel strip of Drum kit"))
+        wait_active("^Channel strip of Drum kit$", timeout=15)
+        time.sleep(1)
+        press("down", "down", "down", "down")
+        out.append(in_dialog("right", "Drum kit: phase left side inverted"))
+        out.append(in_dialog("backspace", "Drum kit: phase normal"))
+        press("esc")
+        wait_active("^Mixer$", timeout=15)
+        time.sleep(0.5)
+        press("esc")
+        wait_active(MAIN, timeout=15)
+        out.append(typed("ctrl-z", "z", ["Undid: phase of Drum kit"], ctrl=True))
+        out.append(typed("ctrl-z", "z", ["Undid: phase of Drum kit"], ctrl=True))
+        out.append(typed("ctrl-z", "z", ["Undid: pan of Drum kit"], ctrl=True))
+        out.append(typed("ctrl-z", "z", ["Undid: volume of Drum kit"], ctrl=True))
+        return " // ".join(out)
+
+    if MIXER_KEYS:
+        check("F7 opens the Mixer; Control+Up, Alt+Left, M, S, F8 and Enter on its lines; Right and Backspace "
+              "in a channel strip", mixer_window)
+        key_check("F8 says the levels now", "f8", "F8", ["The whole song: "])
+        key_check("Shift+F8 says the levels of every line", "shift-f8", "F8", ["The whole song: "], shift=True)
+        key_check("Control+F8 says the song since playing began", "ctrl-f8", "F8", ["since playing began"],
+                  ctrl=True)
+    else:
+        NOTES.append("The Mixer and the meters (F7, F8) are not in this Sona Studio, so they were not tried.")
 
     def notes_window():
         m = mark()
