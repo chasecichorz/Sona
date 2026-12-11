@@ -10,6 +10,22 @@ says.
 December 11, 2026
 -----------------
 
+- Sona Studio for power users. Any command can have another key: Tools,
+  Keys lists them all, Enter and a new key changes one, and keys the
+  screen reader or the Sona desktop use are refused with the reason.
+  Macros: Alt+Shift+M records the commands you do, Alt+Shift+M again
+  names it; Find a command runs it, and one Control+Z takes it all back.
+  Scripts: small Python files in your scripts folder (Tools, Open the
+  scripts folder) change the song; a script that fails changes nothing.
+  Control+Alt+Z lists every step you can undo, and Enter goes back to
+  any of them. Alt+Shift+V says less on each move, then the least, then
+  everything again (View, How much is said). A Mackie Control mixing
+  desk (Tools, Control surface) mixes and plays the song, and says what
+  it changed. Endless knobs on MIDI controllers now turn settings from
+  where they are. MPE controllers play each note with its own bend on
+  Surge XT and Vitalium (Track, MPE). Nothing changes until you use
+  them: your keys stay as they were, and everything is said in full as
+  before.
 - Antigravity's sandbox works on Sona. With Sandbox on (in the Antigravity
   Window, Control+Shift+B, or "agy --sandbox"), every command Antigravity
   ran failed with "not found", because its sandbox could not see where

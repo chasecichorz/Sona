@@ -446,6 +446,7 @@ METER_KEYS = "Control+Shift+T" in KEYS_HELP      # time signatures (sonastudio/m
 TIME_KEYS = "Control+Shift+P" in KEYS_HELP       # tempo changes, markers, quantize (sonastudio/ui_time.py)
 NUDGE_KEYS = "Alt+Comma" in KEYS_HELP            # micro edits by the nudge amount (sonastudio/ui_nudge.py)
 MENU_BAR = "Alt+B" in KEYS_HELP and "F3 " in KEYS_HELP     # the menu bar, Find a command (sonastudio/ui_menus.py)
+POWER = "Alt+Shift+V" in KEYS_HELP          # own keys, macros, the undo history, how much is said (ui_power.py)
 LIBRARY = "Library" if MENU_BAR else "Loop kinds"           # (what Loop kinds is called now)
 
 # ----- how long a key takes, with Linda as Sona starts it, and without -----
@@ -1023,6 +1024,51 @@ if part("studio"):
     else:
         NOTES.append("The menu bar, Find a command and the new access keys are not in this Sona Studio, so they "
                      "were not tried.")
+    # The power user's keys (sonastudio/ui_power.py, December 11, 2026):
+    # how much is said, the undo history, a macro, and the Keys window,
+    # whose list sends typed letters on to its search box.
+    if POWER:
+        key_check("Alt+Shift+V: say less", "alt-shift-v", "V", ["Say less"], shift=True)
+        key_check("Alt+Shift+V: say the least", "alt-shift-v", "V", ["Say the least"], shift=True)
+        key_check("Alt+Shift+V: say everything again", "alt-shift-v", "V", ["Say everything"], shift=True)
+        key_check("Alt+Shift+M starts recording a macro", "alt-shift-m", "M", ["Recording a macro"], shift=True)
+        key_check("Alt+Shift+M again ends it (nothing done: not kept)", "alt-shift-m", "M",
+                  ["The macro was not kept"], shift=True)
+
+        def history():
+            out = typed("ctrl-alt-z", "z", ["Undo history"], ctrl=True)
+            now = wait_active("^Undo history$", timeout=15)
+            press("esc")
+            wait_active(MAIN, timeout=15)
+            return f"{out}; window {now!r}"
+        check("Control+Alt+Z opens the undo history", history)
+
+        def keys_window():
+            m = mark()
+            typed("f3", "F3", ["Find a command"])
+            wait_active("^Find a command$", timeout=15)
+            type_words("keys change")
+            time.sleep(1.0)
+            press("ret")
+            now = wait_active("^Keys$", timeout=15)
+            type_words("sol")
+            time.sleep(1.0)
+            press("down")
+            time.sleep(1.0)
+            on = look("focus", "sona-studio")
+            assert "Solo: S" in on, f"Down should be on Solo and its key: {on}"
+            ms2 = size(STUDIO_LOG)
+            type_words("o")                 # a letter typed in the list goes on in the search box
+            time.sleep(1.5)
+            _, words = studio_since(ms2)
+            assert any("1 command" in w for w in words), f"o typed in the list should search for solo: {words}"
+            heard = spoken(m)
+            press("esc")
+            time.sleep(0.8)
+            press("esc")
+            wait_active(MAIN, timeout=15)
+            return f"window {now!r}; on {on[:60]}; o in the list searched again; Linda: {heard[-160:]}"
+        check("Tools, Keys: its list sends letters to its search box with Linda running", keys_window)
     if OCTAVE_KEYS:
         key_check("Shift+Up on the drum track says it has no octave", "shift-up", "Up",
                   ["Drum kit is a drum track"], shift=True)
