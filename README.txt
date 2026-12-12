@@ -1010,6 +1010,13 @@ to Messages (they shared Alt+M before). The main keys:
   What you record on such a track plays back as you heard it. The Drum
   kit has no octave (its notes are drums), nor has a track of recorded
   loops. It is saved with the song, and Control+Z undoes it.
+- Shift+Page Up and Shift+Page Down put the track in another key: each
+  press goes to the next note of the song's scale (in a song in C: C, D,
+  E, F; in G: G, A, B, C), and Sona Studio says it, for example "Bass:
+  in E, 4 half steps higher". Control+Shift+Page Up and Down move it a
+  half step. The track's menu, Key, picks one of the twelve keys by name,
+  or "As it comes" puts the track back, octaves and all. Like the octave
+  it moves the loops, the parts and what you play on the track.
 - C turns a click on each beat on and off, with a higher click on the
   first beat of each bar. It is heard while the song plays, not while
   you hear a loop in Loops, and it is never in the sound file you
@@ -1550,8 +1557,12 @@ become a piano for the track you are on.
 - The middle row of letters, A S D F G H J K, is the white keys from C.
   W, E, T, Y and U, in the row above, are the black keys between them.
   L and the semicolon go on up, with O and P as their black keys.
-- Z and X move the keys an octave down and up. Comma and period play
-  softer and louder.
+- Z and X move the keys an octave down and up. V and C move where the
+  keys start, up and down by a note name: the A key plays C; press V and
+  it plays D, then E, F, G, A, B and C an octave up. With Shift, a half
+  step (C sharp). The other keys move with it, so every note can be
+  reached; Sona Studio says "The A key is D 4". Only the computer's keys
+  move, not the track. Comma and period play softer and louder.
 - Several keys together make a chord. (Some computer keyboards can't
   tell more than a few keys held down at once.)
 - On the Drum kit track the middle row hits the drums: A kick, S snare,

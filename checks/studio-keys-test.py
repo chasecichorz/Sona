@@ -436,6 +436,7 @@ machine.succeed(f"mkdir -p {WORK} && chmod 777 {WORK}")
 # Keys that newer Sona Studios have: tried where the one under test has them.
 KEYS_HELP = run("sona-studio --help")
 OCTAVE_KEYS = bool(re.search(r"^\s+Shift\+Up", KEYS_HELP, re.M))
+KEY_SHIFT = "Shift+Page Up" in KEYS_HELP
 MIDI_CONTROLS = "Control+Shift+M" in KEYS_HELP
 MIDI_FILES = "Control+Shift+O" in KEYS_HELP
 MICROPHONE = "Control+Shift+R" in KEYS_HELP
@@ -889,6 +890,28 @@ if part("studio"):
     else:
         NOTES.append("Shift+Up and Shift+Down (the track's octave) are not in this Sona Studio, "
                      "so they were not tried.")
+    if KEY_SHIFT:
+        # The track's key (Shift+Page Up and Down, Control+Shift by a half
+        # step), and in Play notes C and V: where the computer's keys start.
+        key_check("Shift+Page Up puts the track in the next key", "shift-pgup", "Page_Up",
+                  ["Electric piano: in", "2 half steps higher"], shift=True)
+        key_check("Control+Shift+Page Up moves it a half step", "ctrl-shift-pgup", "Page_Up",
+                  ["Electric piano: in", "3 half steps higher"], ctrl=True, shift=True)
+        key_check("Control+Shift+Page Down moves it back a half step", "ctrl-shift-pgdn", "Page_Down",
+                  ["Electric piano: in", "2 half steps higher"], ctrl=True, shift=True)
+        key_check("Shift+Page Down puts it back as it comes", "shift-pgdn", "Page_Down",
+                  ["Electric piano: as it comes"], shift=True)
+        key_check("N turns Play notes on (Electric piano)", "n", "n", ["Play notes on", "C and V"])
+        key_check("V, while Play notes is on, moves the keys up a note", "v", "v", ["The A key is D 4"])
+        key_check("V again: E", "v", "v", ["The A key is E 4"])
+        key_check("C moves the keys down a note", "c", "c", ["The A key is D 4"])
+        key_check("C again: C (and the click is not touched)", "c", "c", ["The A key is C 4"])
+        key_check("Shift+V moves the keys up a half step", "shift-v", "V", ["The A key is", "sharp 4"], shift=True)
+        key_check("Shift+C moves them back down a half step", "shift-c", "C", ["The A key is C 4"], shift=True)
+        key_check("N turns Play notes off", "n", "n", ["Play notes off"])
+    else:
+        NOTES.append("Shift+Page Up and Down (the track's key) and C and V in Play notes are not in this "
+                     "Sona Studio, so they were not tried.")
     # Pan, sections and bars of the whole song (sonastudio/ui_arrange.py),
     # on the Electric piano track, with the playhead at bar 1.
     def name_here(name, bar):
