@@ -7,6 +7,20 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 12, 2026
+-----------------
+
+- Popular Software now lists the packages that come with Sona, including
+  ones you removed. Search for a package, press Delete to remove it, or
+  press Enter and then Control+Enter to put it back. TeamTalk 5 is under
+  Chat and calls. Its launcher also works when the desktop asks Qt to
+  use Wayland and an X11 display is available.
+- Made by the Sona team offers more apps, games and learning tools,
+  including Arrow Shooter, Sona Arcade, Spell Buddy, USB Utility,
+  Freight Fate and more. Install the ones you want. The Sona TeamTalk Bot
+  and Audio Vault desktop app each have their own entry.
+
+
 December 11, 2026
 -----------------
 

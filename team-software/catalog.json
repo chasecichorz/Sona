@@ -1,0 +1,221 @@
+{
+  "arrow-shooter": {
+    "name": "Arrow Shooter",
+    "about": "an audio game about shooting bugs by ear",
+    "by": "Carol Weeks and Josh",
+    "version": "1.5.0"
+  },
+  "by-faith-not-by-sight": {
+    "name": "By Faith, Not by Sight",
+    "about": "an accessible frontier role-playing game",
+    "by": "Carol Weeks and Josh",
+    "version": "1.4.1",
+    "repo": "sona-groop/by-faith-not-by-sight",
+    "rev": "bf1c5c0aa43c3b1e81578362e7ccadd621a2a57c",
+    "hash": "sha256-lxo4SU7hzc0LpjJ4HhhHbiGqWtjn7pyUjvsCCf5Ck8U="
+  },
+  "dice-dash-party": {
+    "name": "Dice Dash Party",
+    "about": "an accessible party board game",
+    "by": "Carol Weeks and Josh",
+    "version": "1.1.0",
+    "repo": "sona-groop/dice-dash-party",
+    "rev": "1df2e6a0b4ad8dd43c85941ca166335b4d181d55",
+    "hash": "sha256-bnGTF9pdYGBUtZLzjturBeAcUzqRQNfWDuiRsHtm5Cw="
+  },
+  "freight-fate": {
+    "name": "Freight Fate",
+    "about": "an audio-first freight trucking simulator",
+    "by": "Orinks and contributors",
+    "version": "1.9.7"
+  },
+  "gypsy-princess-rescue": {
+    "name": "Gypsy Princess Rescue",
+    "about": "a story adventure with twenty minigames",
+    "by": "Carol Weeks and Josh",
+    "version": "2.3.0",
+    "repo": "sona-groop/gypsy-princess-rescue",
+    "rev": "0c69b3de6a9bd31fc3c1c6c166a6e9272e9789e7",
+    "hash": "sha256-wsbR5ecjb7zXnHRXJuz07W3cnqngWSECATaCOYTgTmo="
+  },
+  "health-access": {
+    "name": "Health Access",
+    "about": "track daily health goals and record readings",
+    "by": "Carol Weeks",
+    "version": "5433631",
+    "repo": "sona-groop/health-access",
+    "rev": "543363152a31521162bbfcbfe114f5dc3dc5f70d",
+    "hash": "sha256-VTWzgsFqskc+Up7u6cfO1CTsYbrQkoFyV/JTvo4GCDo="
+  },
+  "museum-mystery": {
+    "name": "Museum Mystery",
+    "about": "an accessible deduction board game",
+    "by": "Carol Weeks and Josh",
+    "version": "1.1.0",
+    "repo": "sona-groop/museum-mystery",
+    "rev": "145a2d3dfcfcd0b1b69b13008b0340040b07dea4",
+    "hash": "sha256-WQ8Xbd/YmoOysxMhSf2nbzG5JEi4fZBWqwO/iPP8vcQ="
+  },
+  "open-road-trucker": {
+    "name": "Open Road Trucker",
+    "about": "an accessible truck driving game",
+    "by": "Carol Weeks",
+    "version": "1.1.0",
+    "repo": "carol-weeks/open-road-trucker",
+    "rev": "f9daef68e0e7cc163f6d4befef4d342f1fa753de",
+    "hash": "sha256-mELp8QVftEZ1ukdgO/C0nRDZsCSutrwB+Ri0J7Rhkas="
+  },
+  "orca-bridge": {
+    "name": "Orca Bridge",
+    "about": "an NVDA Remote extension for Orca. Approve it in Orca's User Extensions preferences",
+    "by": "Chase",
+    "version": "1.0.0",
+    "repo": "chasecichorz/orca-bridge",
+    "rev": "fc0879e4aea60ee24862c8dd1682e32430fd7bed",
+    "hash": "sha256-MkshV25vty8xtrUMpy5cYYgrsCCjGoAbyouUNHkZMo8="
+  },
+  "pet-pals": {
+    "name": "Pet Pals",
+    "about": "an accessible pet simulator",
+    "by": "Carol Weeks and Josh",
+    "version": "1.1.0",
+    "repo": "sona-groop/pet-pals",
+    "rev": "3876b73cc29c3873379074e2decefe1558c0f4c5",
+    "hash": "sha256-OopbyrsxZaGJC+H3espG0dYxtzJYUrC56GJOzERz6as="
+  },
+  "pink-rainbows-fantasy": {
+    "name": "Pink Rainbows Fantasy",
+    "about": "an accessible fantasy story with baking, music and minigames",
+    "by": "Carol Weeks and Josh",
+    "version": "1.1.0",
+    "repo": "sona-groop/pink-rainbows-fantasy",
+    "rev": "1e3b7d2289bfee1a8347373e8007fb135e2e0e18",
+    "hash": "sha256-o7IvqAkCYntqTpAFERgV6gjYq7JLFSMIMb1RbPYqRIo="
+  },
+  "sona-arcade": {
+    "name": "Sona Arcade",
+    "about": "five accessible arcade and adventure games",
+    "by": "Carol Weeks and Josh",
+    "version": "1.5.0",
+    "repo": "sona-groop/sona-arcade",
+    "rev": "46e183a20bd15c7308791bd1dcaa609c18dd7142",
+    "hash": "sha256-nFHI2citSP8Kd5WtBszzeqi/cgl6iozSScTW8nOCCoA="
+  },
+  "sona-education": {
+    "name": "Sona Education",
+    "about": "accessible learning games and exercises",
+    "by": "Carol Weeks and Josh",
+    "version": "1.1.1",
+    "repo": "sona-groop/sona-education",
+    "rev": "4950dfa56b8f5379afd2133815c2067e5601a111",
+    "hash": "sha256-dpKqiowNP9FoCO8GndNGUb8vVmC8B9udni2tsA9aI9w="
+  },
+  "sona-education-2": {
+    "name": "Sona Education 2",
+    "about": "ten learning apps and five hundred quiz questions",
+    "by": "Carol Weeks and Josh",
+    "version": "1.3.0",
+    "repo": "sona-groop/sona-education-2",
+    "rev": "1c91dfc015199590d6772ecbdf416a29aaab5388",
+    "hash": "sha256-C1VOKSx9kA5DkEacD+aYBs2dAHXigUSrDI0Odn290Ug="
+  },
+  "sona-education-3": {
+    "name": "Sona Education 3",
+    "about": "ACT and SAT practice",
+    "by": "Carol Weeks and Josh",
+    "version": "1.0.0",
+    "repo": "sona-groop/sona-education-3",
+    "rev": "91addfa412a67d8b9f1f63f1d3f87284418f38ca",
+    "hash": "sha256-QQPgaOtCiRtd/8vA70gQRdf+3qDeK0aHjFLZRgriG+A="
+  },
+  "sona-kids-education": {
+    "name": "Sona Kids Education",
+    "about": "practice letters, numbers and shapes",
+    "by": "Carol Weeks and Josh",
+    "version": "1.9.0",
+    "repo": "sona-groop/sona-kids-education",
+    "rev": "e956aef410cfc2570e8646f04928df4ad91996d1",
+    "hash": "sha256-X0HmtM/MLwsOG7sCak+V8NgJ2Yc96Y3ThTP8FXDIkW4="
+  },
+  "sona-kids-storybook": {
+    "name": "Sona Kids Storybook",
+    "about": "children's books with narration and reading quizzes",
+    "by": "Carol Weeks and Josh",
+    "version": "1.1.0",
+    "repo": "sona-groop/sona-kids-storybook",
+    "rev": "844f37256716b0ea32647a8603972cbe9472a873",
+    "hash": "sha256-CTvWcB/1ejUaxmShFX5nBG6oTi7pxzgXkbXdRBRlaF0="
+  },
+  "sona-kids-tv": {
+    "name": "Sona Kids TV",
+    "about": "a guide to children's TV shows with quizzes and links",
+    "by": "Carol Weeks and Josh",
+    "version": "1.4.0",
+    "repo": "sona-groop/sona-kids-tv",
+    "rev": "d0270c787fbc45c0f4d14f627996dda300b3687b",
+    "hash": "sha256-ZZm/M1hVjrNr4AvG06R0viBZgifaUvQeRjmU1DH6p60="
+  },
+  "sona-quiz": {
+    "name": "Sona Quiz",
+    "about": "a music trivia game",
+    "by": "Carol Weeks and Josh",
+    "version": "1.0",
+    "repo": "sona-groop/sona-quiz",
+    "rev": "24914af3557eabbf232ffa302e9c5249b23e7000",
+    "hash": "sha256-P7uteMA86au6Fxfq8HDlTKajDAasE91OQubvCdH5Gjs="
+  },
+  "spell-buddy": {
+    "name": "Spell Buddy",
+    "about": "an accessible spelling and word practice app",
+    "by": "Carol Weeks",
+    "version": "07e1289",
+    "repo": "sona-groop/spell-buddy",
+    "rev": "07e1289d227bbb5a0cc4c3bd4abf2768a44b15a1",
+    "hash": "sha256-hcuGd2aqHH3Bkrpk1jQwI5BESxSqwf4DxObLLkIpk9g="
+  },
+  "thunder-ridge-heroes": {
+    "name": "Thunder Ridge Heroes",
+    "about": "an accessible hero adventure with twenty-five minigames",
+    "by": "Carol Weeks and Josh",
+    "version": "1.0.0",
+    "repo": "sona-groop/thunder-ridge-heroes",
+    "rev": "30c59a40842a03d9bb4a3848e3e9827f8cbd817d",
+    "hash": "sha256-kHhJ8izaNtz2SjYbj/kav2m+N31kPAKFs5jvpnVBI4M="
+  },
+  "time-for-gold-bible": {
+    "name": "Time For Gold Bible",
+    "about": "a Bible reader with devotionals, quizzes and a dictionary",
+    "by": "Carol Weeks and Josh",
+    "version": "1.4.0",
+    "repo": "sona-groop/time-for-gold-bible",
+    "rev": "2d5603e10e2f506649408bc2034c44a63b2bce27",
+    "hash": "sha256-1T097DhC4qDXJK8x8ToUsqrVu8U27thdt6OxnZ6vlgA="
+  },
+  "treetop-scramble": {
+    "name": "Treetop Scramble",
+    "about": "an accessible climbing game",
+    "by": "Carol Weeks and Josh",
+    "version": "1.1.0",
+    "repo": "sona-groop/treetop-scramble",
+    "rev": "78314762a5ef77125b3f77886f557378d2f0dbfb",
+    "hash": "sha256-OdeAATxzqKw94Z8jfBPqz9f+7LvjOWCZ3zuUGmXBuIY="
+  },
+  "uefi-settings": {
+    "name": "UEFI Settings",
+    "about": "find and change the firmware settings your computer exposes",
+    "by": "Carol Weeks and Josh",
+    "version": "1.0.0",
+    "repo": "sona-groop/uefi-settings",
+    "rev": "4712468b9113d03b562463eb62c2a56ada11c0c7",
+    "hash": "sha256-gQ2Z9u6zJZ7xMcCi67gyYc4BSpF06hg1kQ6hS5T78WE="
+  },
+  "usb-utility": {
+    "name": "USB Utility",
+    "about": "write an image to a USB drive or restore its factory layout",
+    "by": "Carol Weeks and Josh",
+    "version": "1.1.0",
+    "repo": "sona-groop/usb-utility",
+    "rev": "0f8d0f77a2a105141238b4f06d4f96bd894e2732",
+    "hash": "sha256-I8jXjwRXiuLbA8+AdNubKe+p57En64DwRVjpujzZDjU="
+  }
+}

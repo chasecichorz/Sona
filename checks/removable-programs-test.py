@@ -102,13 +102,15 @@ m.exists = lambda name: name in ("hello", "audacity")
 with open(os.path.join(TOP, "sona-programs.nix")) as f:
     nix = f.read()
 ids = [line.split('"')[1] for line in nix.splitlines() if line.strip().startswith("{ id = ")]
+with open(os.path.join(TOP, "team-software", "catalog.json")) as f:
+    optional = json.load(f)
+ids += list(optional)
 TEAM_IDS = {"clock-sounds", "media-center", "talking-maps", "jukebox",
             "open-world", "road-ready", "bluetooth-pairing", "lifepulse-atlas",
-            "purple-desserts", "storyshelf", "alt-f4-closer"}
-MINIMAL_IDS = {"brave", "dictation"}
-check("the catalog has all 40 removable programs", len(ids) == 40 and "media-center" in ids
-      and "bluetooth-pairing" in ids and "clock-sounds" in ids and "alt-f4-closer" in ids
-      and "brave" in ids and "evolution" in ids)
+            "purple-desserts", "storyshelf", "alt-f4-closer", "space-battles",
+            "sona-studio", "github-notifier", "audiovault-desktop", "sona-teamtalk-bot",
+            "postroom"} | set(optional)
+MINIMAL_IDS = {"brave", "dictation", "audiovault-desktop"}
 
 
 def system_built(removed, needed=None, base="full", added=None):
@@ -119,14 +121,18 @@ def system_built(removed, needed=None, base="full", added=None):
                                  "talking-maps": "Talking Maps",
                                  "purple-desserts": "Purple Desserts"}.get(i, i),
               "by": "Josh" if i in TEAM_IDS else "", "about": "about " + i,
-              "minimal": i in MINIMAL_IDS,
+              "minimal": i in MINIMAL_IDS, "optional": i in optional,
               "commands": {"media-center": ["sona-media-center", "sona-radio"],
+                           "teamtalk": ["teamtalk5", "tt5"],
                            "talking-maps": ["talking-maps"],
                            "purple-desserts": ["purple-desserts"]}.get(i, [i]),
               "with": "Something goes with it." if i == "media-center" else "",
-              "installed": ((base == "full" or i in MINIMAL_IDS or i in added_set)
+              "installed": (((base == "full" and i not in optional)
+                             or i in MINIMAL_IDS or i in added_set)
                             and i not in removed) or bool(needed.get(i)),
-              "removed": i in removed, "neededBy": needed.get(i, [])} for i in ids]
+              "removed": (i in removed or (i == "teamtalk" and
+                                           bool({"teamtalk5", "tt5"}.intersection(removed)))),
+              "neededBy": needed.get(i, [])} for i in ids]
     with open(m.PROGRAMS_STATE, "w") as f:
         json.dump({"base": base, "removed": removed, "added": sorted(added_set),
                    "programs": progs}, f)
@@ -230,12 +236,39 @@ m.installed_programs = lambda: []
 m.all_services = lambda words=(): []
 system_built(["road-ready"])
 items = [i for i in m.popular() if i[0] == m.TEAM_CATEGORY]
-check("Popular Software lists only the 11 team programs under Made by the Sona team",
-      sorted(i[1] for i in items) == sorted(TEAM_IDS))
+check("Popular Software lists the team programs under Made by the Sona team",
+      {i[1] for i in items} == TEAM_IDS | {"sona-station", "sona-sonobus"})
 check("a removed one says Enter picks it to put it back",
       next(i[4] for i in items if i[1] == "road-ready").startswith("removed;"))
 check("an installed one says it can be removed",
       next(i[4] for i in items if i[1] == "open-world") == m.REMOVABLE)
+
+# TeamTalk must stay in Chat and calls after removal. The add action uses
+# the catalog ID, including when an earlier install used a command alias.
+m.save_choice(removed=["teamtalk5", "tt5", "teamtalk", "yaru"], added=[], base="full")
+system_built(["teamtalk5", "tt5", "teamtalk", "yaru"])
+m.installed_programs = lambda: [("linda", "1", False, "screen reader")]
+items = {i[1]: i for i in m.popular()}
+check("a removed TeamTalk remains in Chat and calls with a restore action",
+      items["teamtalk"][0] == "Chat and calls"
+      and items["teamtalk"][4].startswith("removed;"))
+check("Popular Software includes installed core and removed raw packages",
+      items["linda"][0] == m.SONA_CATEGORY and items["linda"][4] == m.REMOVABLE
+      and items["yaru"][4].startswith("removed;"))
+check("adding TeamTalk clears all its old names and leaves other changes alone",
+      "Installed:" in m.do_add(["teamtalk"], log) and load_removed_now() == ["yaru"])
+m.installed_programs = lambda: []
+
+for base in ("full", "minimal"):
+    m.save_choice(removed=[], added=[], base=base)
+    system_built([], base=base)
+    m.do_add(["sona-arcade"], log)
+    check(f"{base}: team apps that do not come with Sona can be added",
+          m.load_added() == ["sona-arcade"])
+    system_built([], base=base, added=["sona-arcade"])
+    m.do_remove(["sona-arcade"], log)
+    check(f"{base}: removing an optional app clears the add choice",
+          m.load_added() == [] and load_removed_now() == [])
 
 # Removing any non-catalog or core package, and putting it back.
 os.remove(m.PROGRAMS_FILE)

@@ -341,7 +341,13 @@ in
         Name=Hidden
         NoDisplay=true
       '';
-    });
+    })
+    // lib.optionalAttrs (osConfig.sona.programs.orca-bridge.enable or false) {
+      # Orca discovers the extension here and asks the user to approve it.
+      "orca/extensions/remote".source =
+        let packages = import ./team-software/packages.nix { inherit pkgs; }; in
+        "${packages.orca-bridge}/share/orca-bridge/remote";
+    };
 
   # Older Sona Manager versions linked each cloud account straight to the
   # template's file in /nix/store. Once an update cleaned that file away,

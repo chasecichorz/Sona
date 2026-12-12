@@ -185,9 +185,12 @@ stdenv.mkDerivation {
       --subst-var-by gnugrep ${gnugrep} \
       --subst-var-by out $out
     chmod 755 $out/libexec/teamtalk5-start
+    # This Qt build has the X11 plugin. Use it even when the session
+    # prefers native Wayland for other Qt programs.
     makeWrapper $out/libexec/teamtalk5-start $out/bin/teamtalk5 \
       --set QT_PLUGIN_PATH $out/lib/qt6/plugins \
       --set QT_QPA_PLATFORM_PLUGIN_PATH $out/lib/qt6/plugins/platforms \
+      --set QT_QPA_PLATFORM xcb \
       --set QT_QPA_PLATFORMTHEME generic \
       --unset QML2_IMPORT_PATH \
       --unset NIXPKGS_QT6_QML_IMPORT_PATH

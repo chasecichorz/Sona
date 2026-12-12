@@ -703,6 +703,10 @@
             testScript = builtins.readFile ./checks/kids-test.py;
           };
           teamtalk = pkgs.callPackage ./teamtalk.nix { };
+          team-software = pkgs.linkFarm "sona-team-software"
+            (import ./team-software/packages.nix {
+              pkgs = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
+            });
           rsgames = pkgs.callPackage ./rsgames.nix { };
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage ./coderabbit/package.nix { };
@@ -797,7 +801,21 @@
             sona.programChoice = { base = "minimal"; removed = [ ]; added = [ ]; };
           });
           rawRemovedLeft = namesIn (made ./. {
-            sona.programChoice = { base = "full"; removed = [ "linda" "audiovault" ]; added = [ ]; };
+            sona.programChoice = { base = "full"; removed = [ "linda" "audiovault-desktop" ]; added = [ ]; };
+          });
+          popularChanged = namesIn (made ./. {
+            sona.programChoice = {
+              base = "full";
+              removed = [ "teamtalk5" "sona-teamtalk-bot" ];
+              added = [ "sona-arcade" ];
+            };
+          });
+          popularReinstalled = namesIn (made ./. {
+            sona.programChoice = {
+              base = "minimal";
+              removed = [ ];
+              added = [ "teamtalk" "sona-teamtalk-bot" "sona-arcade" "orca-bridge" ];
+            };
           });
           removableChecked =
             assert lib.assertMsg (lib.all (n: builtins.elem n everything) removableNames)
@@ -816,9 +834,19 @@
                 && !builtins.elem "sona-media-center" minimalLeft)
               "Minimal Sona still includes full-only programs";
             assert lib.assertMsg (!builtins.elem "linda" rawRemovedLeft
-                && !builtins.elem "audiovault" rawRemovedLeft)
+                && !builtins.elem "audiovault-desktop" rawRemovedLeft)
               "Removing raw or core packages left one in systemPackages";
-            "removable programs: nothing removed keeps all, all removed leaves none, minimal and raw removal work";
+            assert lib.assertMsg (builtins.elem "teamtalk" everything
+                && !builtins.elem "sona-arcade" everything
+                && builtins.elem "sona-arcade" popularChanged
+                && builtins.elem "sona-media-center" popularChanged
+                && !builtins.elem "sona-teamtalk-bot" popularChanged
+                && !builtins.elem "teamtalk" popularChanged
+                && lib.all (n: builtins.elem n popularReinstalled)
+                  [ "teamtalk" "sona-arcade" "sona-teamtalk-bot" "orca" "orca-bridge" ]
+                && !builtins.elem "sona-media-center" popularReinstalled)
+              "Popular Software does not add or remove TeamTalk and optional apps independently";
+            "removable programs: full and minimal defaults, popular add and remove, and raw removal work";
         in
         {
           # Every Python program parses and uses no name that isn't there,
