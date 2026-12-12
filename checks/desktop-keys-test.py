@@ -906,6 +906,27 @@ def notifications_twice():
 check("Super+N twice opens one window", notifications_twice, tidy=["^Notifications$"])
 
 
+def system_tray():
+    """Super+B: the System Tray window opens and is read. The tray itself
+    was started at login (sona-session): the window says so if it had to
+    start it."""
+    to_desktop()
+    m = mark()
+    key("super+b")
+    wait_active("^System Tray$", timeout=30)
+    said(m, "system tray")
+    time.sleep(3)
+    got = spoken(m)
+    assert "was not running" not in got, \
+        f"The system tray was not started at login: {got}"
+    key("Escape")
+    wait_gone("^System Tray$")
+    return got
+
+
+check("Super+B opens the System Tray, read", system_tray, tidy=["^System Tray$"])
+
+
 def support():
     to_desktop()
     m = mark()

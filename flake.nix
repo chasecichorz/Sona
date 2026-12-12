@@ -503,6 +503,8 @@
                 users = [ "sona" ];
                 modules = [ testPerson ];
               };
+              # The System Tray is optional; Super+B is tested with it.
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "system-tray" ]; };
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
               virtualisation.diskSize = 8192;
@@ -890,6 +892,9 @@
               # How notifications are turned into the words that are
               # spoken and listed (checks/notify-test.py).
               python3 ${./checks/notify-test.py} ${self}
+              # How the system tray names and reads the programs in it and
+              # their menus (checks/tray-test.py).
+              python3 ${./checks/tray-test.py} ${self}
               # Changing the Sona Main Menu: renamed, moved, hidden and new
               # entries, own groups and order, Add to Desktop and Restore,
               # in a scratch folder (checks/menu-edit-test.py).

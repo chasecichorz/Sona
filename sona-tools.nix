@@ -37,6 +37,38 @@ let
     install -Dm644 -t $out/share/sona-clock/sounds ${./sona-tools/clock-sounds}/*
   '';
 
+  # The System Tray (sona-tools/sona-tray): Super+B lists the programs that
+  # keep running in the background, with their menus. A package of its
+  # own, so that it can be installed and removed in Sona Manager (id
+  # system-tray in sona-programs.nix): sona-session starts its tray only
+  # when it is installed.
+  sona-tray = pkgs.stdenv.mkDerivation {
+    pname = "sona-tray";
+    version = "2026.12.12";
+    dontUnpack = true;
+    nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 ];
+    buildInputs = [ pkgs.gtk3 python ];
+    installPhase = ''
+      install -Dm755 ${./sona-tools/sona-tray} $out/bin/sona-tray
+      mkdir -p $out/share/applications
+      cat > $out/share/applications/sona-tray.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=System Tray
+      Comment=Programs running in the background, and quitting them (Super+B)
+      Exec=sona-tray
+      Icon=preferences-desktop
+      Terminal=false
+      Categories=Utility;
+      Keywords=tray;notification area;background;quit;exit;Zoom;
+      EOF
+    '';
+    postFixup = ''
+      sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/.sona-tray-wrapped
+    '';
+    meta.mainProgram = "sona-tray";
+  };
+
   sona-manager = pkgs.stdenv.mkDerivation {
     pname = "sona-manager";
     version = "2026.11.29";
@@ -489,6 +521,7 @@ in
       environment.systemPackages = [ sona-manager pkgs.pciutils pkgs.usbutils
         pkgs.pulseaudio ]
         ++ lib.optional config.sona.programs.clock-sounds.enable sona-clock-sounds
+        ++ lib.optional config.sona.programs.system-tray.enable sona-tray
         ++ lib.concatMap (name:
           let found = programFor name; in
           # A program that has left NixOS, been renamed there, or that

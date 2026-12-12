@@ -14,10 +14,13 @@
 #                   also makes USB sticks and drives ready when plugged in
 #   sona-switch     Alt+Tab: the list of open windows, read by the screen
 #                   reader as you go   (sona-tools/sona-switch)
+#   sona-tray       the system tray, with no panel: Super+B lists the
+#                   programs running in the background   (sona-tools/sona-tray)
 #   Thunar          the file manager
 #
 # There is no panel. What the panel showed is said by keys instead: the
-# time (Control+Alt+K), notifications (Super+N), the menu (the Super key).
+# time (Control+Alt+K), notifications (Super+N), the menu (the Super key),
+# the system tray (Super+B).
 #
 # The programs that came with MATE are replaced by ones that work the same
 # way: Xed for text (was Pluma), Xreader for PDFs (was Atril), Xviewer for
@@ -154,6 +157,14 @@ let
     super + ctrl + n
         sona-notify quiet toggle
 
+    # Super+B: the System Tray window, as on Windows (when the System Tray
+    # is installed: Sona Manager, Made by the Sona team). The programs that
+    # keep running in the background after their window is closed (Zoom
+    # Workplace, Discord...), each with its own menu, where Quit is, and
+    # "Quit completely" for one that won't (sona-tray).
+    super + b
+        sona-tray
+
     # Control+Alt+E opens email, Control+Alt+W the web browser (the ones
     # chosen in Sona Manager's Default Programs) and Control+Shift+Alt+H
     # your home folder.
@@ -227,19 +238,24 @@ in
     services.displayManager.sessionPackages = [ xsession ];
     services.displayManager.defaultSession = "sona";
 
+    # A program that is removed takes its key with it. (The list above
+    # loses its common indentation: each key starts its line, and what it
+    # runs is moved in four spaces.)
     environment.etc."sona/keys".text =
       let
         off = id: !(config.sona.programs.${id}.enable);
       in
       lib.replaceStrings
-        (lib.optionals (off "terminal") [ "    ctrl + alt + t\n        terminator\n" ]
-          ++ lib.optionals (off "dictation") [ "    alt + shift + d\n        sona-dictate\n" ]
-          ++ lib.optionals (off "talking-clock") [ "    ctrl + alt + k\n        sona-clock now\n" ]
-          ++ lib.optionals (off "calculator") [ "    XF86Calculator\n        gnome-calculator\n" ])
+        (lib.optionals (off "terminal") [ "ctrl + alt + t\n    terminator\n" ]
+          ++ lib.optionals (off "dictation") [ "alt + shift + d\n    sona-dictate\n" ]
+          ++ lib.optionals (off "talking-clock") [ "ctrl + alt + k\n    sona-clock now\n" ]
+          ++ lib.optionals (off "calculator") [ "XF86Calculator\n    gnome-calculator\n" ]
+          ++ lib.optionals (off "system-tray") [ "super + b\n    sona-tray\n" ])
         (lib.optionals (off "terminal") [ "" ]
           ++ lib.optionals (off "dictation") [ "" ]
           ++ lib.optionals (off "talking-clock") [ "" ]
-          ++ lib.optionals (off "calculator") [ "" ])
+          ++ lib.optionals (off "calculator") [ "" ]
+          ++ lib.optionals (off "system-tray") [ "" ])
         keys;
 
     # ===== What the desktop is made of =====
