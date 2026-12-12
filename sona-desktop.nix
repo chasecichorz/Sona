@@ -14,10 +14,13 @@
 #                   also makes USB sticks and drives ready when plugged in
 #   sona-switch     Alt+Tab: the list of open windows, read by the screen
 #                   reader as you go   (sona-tools/sona-switch)
+#   sona-tray       the system tray, with no panel: Super+B lists the
+#                   programs running in the background   (sona-tools/sona-tray)
 #   Thunar          the file manager
 #
 # There is no panel. What the panel showed is said by keys instead: the
-# time (Control+Alt+K), notifications (Super+N), the menu (the Super key).
+# time (Control+Alt+K), notifications (Super+N), the menu (the Super key),
+# the system tray (Super+B).
 #
 # The programs that came with MATE are replaced by ones that work the same
 # way: Xed for text (was Pluma), Xreader for PDFs (was Atril), Xviewer for
@@ -153,6 +156,13 @@ let
         sona-notify last
     super + ctrl + n
         sona-notify quiet toggle
+
+    # Super+B: the System Tray window, as on Windows. The programs that
+    # keep running in the background after their window is closed (Zoom
+    # Workplace, Discord...), each with its own menu, where Quit is, and
+    # "Quit completely" for one that won't (sona-tray).
+    super + b
+        sona-tray
 
     # Control+Alt+E opens email, Control+Alt+W the web browser (the ones
     # chosen in Sona Manager's Default Programs) and Control+Shift+Alt+H

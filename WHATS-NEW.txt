@@ -10,6 +10,20 @@ says.
 December 12, 2026
 -----------------
 
+- Super+B opens the System Tray: a list of the programs that keep running
+  in the background after their window is closed, such as Zoom Workplace,
+  Discord, Slack or Teams. Alt+F4 only hides those, and the Sona desktop
+  has no panel to show their icons, so before this they could not be quit
+  without a terminal. Enter on a program opens its own menu (Open,
+  Settings, Quit and the rest), read like any menu. Its last line, "Quit
+  completely", asks the program to stop even if it has no Quit of its
+  own; chosen again, it makes it stop. The Open button brings the
+  program's window back. A program only shows up here when it is started
+  after this update, so a program that is already open needs to be
+  started again once. Some programs that used to quit on Alt+F4 now hide
+  in the tray instead, because they can see that there is one. To turn
+  the tray off, type "sona-tray off" in a terminal ("sona-tray on" turns
+  it back on), and start those programs again.
 - On the Sona live install disc, the default speaker volume is raised to
   70 percent so speech is easy to hear from the start, and Install Sona
   now begins with a "Choose speech speed" prompt (just before Wi-Fi). It

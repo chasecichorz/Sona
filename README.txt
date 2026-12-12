@@ -170,6 +170,13 @@ These work anywhere on the desktop.
 - Control+Alt+E: email. Control+Alt+W: the web browser.
   Control+Shift+Alt+H: your home folder.
 - Super+D: the Desktop, where the Sona Manual and What's new in Sona are.
+- Super+B: the System Tray. The programs that keep running in the
+  background after their window is closed (Zoom Workplace, Discord,
+  Slack...). Enter opens a program's own menu, where Quit usually is;
+  its last line, "Quit completely", makes a program stop that has no
+  Quit. The Open button brings back its window. A program shows up here
+  only if it was started after the tray was. "sona-tray off" in a
+  terminal turns the tray off, "sona-tray on" back on.
 - Super+N: the list of notifications. Super+Shift+N says the newest one
   again. Super+Control+N switches "do not disturb" on and off.
 - Alt+Tab: go to another window. Hold Alt and press Tab: a list of every
