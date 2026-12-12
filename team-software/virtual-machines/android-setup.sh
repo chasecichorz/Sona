@@ -22,23 +22,8 @@ admin prepare
 echo "Waiting for Android to boot."
 admin wait
 
-install_app() {
-    local check=$1 apk=$2 name=$3
-    if admin "$check"; then
-        return 0
-    fi
-    echo "Installing $name."
-    waydroid app install "$apk"
-    for _ in {1..20}; do
-        admin "$check" && return 0
-        sleep 1
-    done
-    echo "$name did not install. Check the Android window for a prompt, then run Android Setup again." >&2
-    exit 1
-}
-
-install_app has-voice @espeak@ "eSpeak"
-install_app has-reader @backtalk@ "BackTalk"
+admin install-voice
+admin install-reader
 echo "Turning on BackTalk."
 admin configure
 echo "Android is ready. Use Android from the Main Menu to open it again."

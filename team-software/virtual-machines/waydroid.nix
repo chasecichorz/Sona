@@ -32,13 +32,12 @@ let
   admin = pkgs.writeShellApplication {
     name = "sona-android-admin";
     runtimeInputs = with pkgs; [ coreutils gnugrep gnused util-linux waydroid ];
-    text = builtins.readFile ./android-admin.sh;
+    text = withPaths ./android-admin.sh { inherit espeak backtalk; };
   };
   setup = pkgs.writeShellApplication {
     name = "android-setup";
-    runtimeInputs = [ pkgs.coreutils pkgs.speechd pkgs.util-linux waydroid ];
+    runtimeInputs = [ pkgs.coreutils pkgs.speechd pkgs.util-linux ];
     text = withPaths ./android-setup.sh {
-      inherit espeak backtalk;
       start = lib.getExe start;
       admin = lib.getExe admin;
     };

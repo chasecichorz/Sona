@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Only the preparation of the image and Android settings need root. All
-# desktop programs and APK installs themselves run in the signed-in account.
+# The host image and Android package manager use Waydroid's administrator
+# interface. The window itself always runs in the signed-in account.
 if [ "$(id -u)" -ne 0 ] || [[ ! ${SUDO_UID:-} =~ ^[1-9][0-9]*$ ]]; then
     echo "Android Setup asks an administrator for permission."
     exit 1
@@ -10,12 +10,33 @@ session_uid() {
     waydroid status 2>/dev/null | sed -nE 's/^Session user:[[:space:]].*\(([0-9]+)\)$/\1/p'
 }
 
-ashell() {
+container_shell() {
+    local limit=$1; shift
     if [ "$(session_uid)" != "$SUDO_UID" ]; then
         echo "Open Android from your own Sona account first." >&2
         return 1
     fi
-    timeout 15 waydroid shell -- "$@" | tr -d '\r'
+    timeout "$limit" waydroid shell -- "$@" | tr -d '\r'
+}
+
+ashell() { container_shell 15 "$@"; }
+
+install_app() {
+    local package=$1 apk=$2 name=$3 size result
+    if ashell pm path "$package" | grep -q '^package:'; then
+        return 0
+    fi
+    echo "Installing $name."
+    # The Android 17 image's Waydroid app service cannot install APKs.
+    # Stream the pinned APK to Android's own package manager instead.
+    size=$(stat -c '%s' "$apk")
+    result=$(container_shell 90 pm install -r -S "$size" - < "$apk")
+    if ! grep -qx Success <<< "$result" ||
+        ! ashell pm path "$package" | grep -q '^package:'; then
+        echo "$name did not install." >&2
+        echo "$result" >&2
+        return 1
+    fi
 }
 
 images_ready() {
@@ -57,11 +78,8 @@ case "${1:-}" in
         echo "Android is taking too long to start. Check the Android window and the Waydroid log." >&2
         exit 1
         ;;
-    has-voice) ashell pm path com.reecedunn.espeak | grep -q '^package:' ;;
-    has-reader)
-        ashell dumpsys package com.android.talkback |
-            grep -E 'com[.]android[.]talkback/[[:alnum:]_.]*TalkBackService' >/dev/null
-        ;;
+    install-voice) install_app com.reecedunn.espeak @espeak@ eSpeak ;;
+    install-reader) install_app com.android.talkback @backtalk@ BackTalk ;;
     configure)
         service=$(ashell dumpsys package com.android.talkback |
             grep -oE 'com[.]android[.]talkback/[[:alnum:]_.]*TalkBackService' | sed -n '1p' || true)
