@@ -708,6 +708,8 @@ if part("studio"):
           window("e", "e", ["Effects of Drum kit"], "^Effects of Drum kit$"))
     check("Shift+E opens the effects of the whole song",
           window("shift-e", "E", ["Effects of the whole song"], "^Effects of the whole song$", shift=True))
+    check("Shift+O opens hardware MIDI output for the track, Escape closes it",
+          window("shift-o", "O", ["MIDI output for Drum kit"], "^MIDI output for Drum kit$", shift=True))
 
     # The MIDI tools (December 11, 2026): V, Shift+D and the windows D, G,
     # X and Shift+K open.
