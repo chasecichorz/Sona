@@ -635,6 +635,30 @@ in
     Option "AllowEmptyInitialConfiguration"
   '';
 
+  # Intel and AMD graphics with no monitor plugged in: unlike NVIDIA, X starts,
+  # but every output stays "disconnected", so SDL2 games (such as Freight Fate),
+  # Qt apps (such as TeamTalk) and Wine programs see zero displays and refuse
+  # to launch. Before the display manager starts, if no real monitor is
+  # connected on any KMS/DRM card, enable one virtual display output. When a
+  # real monitor is plugged in, this does nothing.
+  systemd.services.sona-headless-display = {
+    description = "Enable a virtual display on headless Intel or AMD graphics";
+    wantedBy = [ "multi-user.target" ];
+    before = [ "display-manager.service" ];
+    after = [ "systemd-udev-settle.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.python3}/bin/python3 ${./sona-tools/sona-headless-display}";
+    };
+  };
+
+  services.xserver.displayManager.setupCommands = lib.mkAfter ''
+    if ${pkgs.xrandr}/bin/xrandr --query 2>/dev/null | ${pkgs.gnugrep}/bin/grep -q ' connected' \
+       && ! ${pkgs.xrandr}/bin/xrandr --query 2>/dev/null | ${pkgs.gnugrep}/bin/grep -q '\*'; then
+      ${pkgs.xrandr}/bin/xrandr --auto 2>/dev/null || true
+    fi
+  '';
+
   # ===== Everyday services =====
 
   # What Enter on a file in the file manager opens it with, for an account
