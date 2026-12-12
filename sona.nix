@@ -1008,8 +1008,15 @@ in
   # Game tools.
   ++ lib.optionals (have "steam") [ pkgs.mangohud pkgs.umu-launcher ];
 
-  # The Sona README, at /etc/sona/README.txt, and how Sona Assist works,
-  # at /etc/sona/sona-assist.txt (the README points there).
+  # The offline Sona Manual (HTML pages built from README.txt) at
+  # /etc/sona/manual, the plain-text source at /etc/sona/README.txt, and
+  # how Sona Assist works at /etc/sona/sona-assist.txt.
+  environment.etc."sona/manual".source = pkgs.runCommand "sona-manual"
+    { nativeBuildInputs = [ pkgs.python3 ]; }
+    ''
+      python3 -I ${./website/make-manual.py} --offline \
+        --style ${./website/how-sona-works.html} ${./README.txt} $out
+    '';
   environment.etc."sona/README.txt".source = ./README.txt;
   # The rules every AI helper on a Sona computer follows (Claude Code,
   # Codex, Gemini, Antigravity): how not to break the screen reader, and how

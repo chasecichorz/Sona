@@ -4,8 +4,21 @@
 { pkgs, ... }:
 
 {
-  # The Sona README on the desktop.
-  home.file."Desktop/Sona README.txt".source = ./README.txt;
+  # The Sona Manual on the desktop: opens the local offline HTML pages
+  # (/etc/sona/manual/index.html) in the web browser.
+  home.file."Desktop/Sona Manual.desktop" = {
+    executable = true;
+    text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Sona Manual
+      Comment=Read the Sona Manual offline in your web browser
+      Exec=sona manual
+      Icon=help-contents
+      Terminal=false
+      Categories=Documentation;
+    '';
+  };
   # What's new in Sona, newest first. Each update that brings something new
   # adds to WHATS-NEW.txt, so this file on the desktop grows with it.
   home.file."Desktop/What's new in Sona.txt".source = ./WHATS-NEW.txt;
