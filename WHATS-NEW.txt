@@ -7,7 +7,7 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
-December 11, 2026
+December 12, 2026
 -----------------
 
 - Sona Studio for power users. Any command can have another key: Tools,
@@ -29,6 +29,36 @@ December 11, 2026
   Surge XT and Vitalium (Track, MPE). Nothing changes until you use
   them: your keys stay as they were, and everything is said in full as
   before.
+- Popular Software now lists the packages that come with Sona, including
+  ones you removed. Search for a package, press Delete to remove it, or
+  press Enter and then Control+Enter to put it back. TeamTalk 5 is under
+  Chat and calls. Its launcher also works when the desktop asks Qt to
+  use Wayland and an X11 display is available.
+- Made by the Sona team offers more apps, games and learning tools,
+  including Arrow Shooter, Sona Arcade, Spell Buddy, USB Utility,
+  Freight Fate and more. Install the ones you want. The Sona TeamTalk Bot
+  and Audio Vault desktop app each have their own entry.
+
+
+December 11, 2026
+-----------------
+
+- Any program on the computer can now be removed in Sona Manager
+  (Installed Programs, Uninstall or Delete, or with "sona remove
+  NAME"), including programs that come with Sona itself. Core parts of
+  Sona (such as Linda, speech, the desktop or Sona Manager) show a clear
+  warning first, because removing one can stop speech or the desktop
+  from starting, and still let you go ahead if you choose to. Removed
+  programs appear in Installed Programs and can be put back with Enter
+  or "sona add NAME". After uninstalling, Sona Manager also asks whether
+  to remove older system versions right away to free disk space.
+- Minimal Sona in the installer: when installing Sona from the USB
+  stick, a new "Programs" step lets you choose Full Sona (everything
+  except Evolution, which can still be added later) or Minimal Sona
+  (just the desktop, Linda, Sona Manager, the file manager, text editor,
+  document and picture viewers, archive manager, Dictation, and the Brave
+  web browser). Existing Sona computers keep all of their installed
+  programs unchanged across updates.
 - Alt+F4 Closer, by Carol Weeks, is now included (under Accessories in
   the Main Menu, or alt-f4-closer). It opens a small window that lets
   Alt+F4 close the window in front on desktops that do not already do

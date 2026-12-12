@@ -703,6 +703,10 @@
             testScript = builtins.readFile ./checks/kids-test.py;
           };
           teamtalk = pkgs.callPackage ./teamtalk.nix { };
+          team-software = pkgs.linkFarm "sona-team-software"
+            (import ./team-software/packages.nix {
+              pkgs = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
+            });
           rsgames = pkgs.callPackage ./rsgames.nix { };
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage ./coderabbit/package.nix { };
@@ -793,6 +797,26 @@
           everything = namesIn (made ./. { });
           noneLeft = namesIn (made ./checks/removed-all { });
           kidsLeft = namesIn (made ./checks/removed-all { sona.kids.users = [ "sona" ]; });
+          minimalLeft = namesIn (made ./. {
+            sona.programChoice = { base = "minimal"; removed = [ ]; added = [ ]; };
+          });
+          rawRemovedLeft = namesIn (made ./. {
+            sona.programChoice = { base = "full"; removed = [ "linda" "audiovault-desktop" ]; added = [ ]; };
+          });
+          popularChanged = namesIn (made ./. {
+            sona.programChoice = {
+              base = "full";
+              removed = [ "teamtalk5" "sona-teamtalk-bot" ];
+              added = [ "sona-arcade" ];
+            };
+          });
+          popularReinstalled = namesIn (made ./. {
+            sona.programChoice = {
+              base = "minimal";
+              removed = [ ];
+              added = [ "teamtalk" "sona-teamtalk-bot" "sona-arcade" "orca-bridge" ];
+            };
+          });
           removableChecked =
             assert lib.assertMsg (lib.all (n: builtins.elem n everything) removableNames)
               "A computer that removed nothing is missing one of: ${toString removableNames}";
@@ -801,7 +825,28 @@
             assert lib.assertMsg (builtins.elem "purple-desserts" kidsLeft
                 && !builtins.elem "talking-maps" kidsLeft)
               "Sona Kids does not keep Purple Desserts, or keeps too much";
-            "removable programs: nothing removed keeps all, all removed leaves none";
+            assert lib.assertMsg (builtins.elem "brave" minimalLeft
+                && builtins.elem "sona-dictate" minimalLeft
+                && builtins.elem "linda" minimalLeft)
+              "Minimal Sona is missing brave, sona-dictate or linda";
+            assert lib.assertMsg (!builtins.elem "thunderbird" minimalLeft
+                && !builtins.elem "orca" minimalLeft
+                && !builtins.elem "sona-media-center" minimalLeft)
+              "Minimal Sona still includes full-only programs";
+            assert lib.assertMsg (!builtins.elem "linda" rawRemovedLeft
+                && !builtins.elem "audiovault-desktop" rawRemovedLeft)
+              "Removing raw or core packages left one in systemPackages";
+            assert lib.assertMsg (builtins.elem "teamtalk" everything
+                && !builtins.elem "sona-arcade" everything
+                && builtins.elem "sona-arcade" popularChanged
+                && builtins.elem "sona-media-center" popularChanged
+                && !builtins.elem "sona-teamtalk-bot" popularChanged
+                && !builtins.elem "teamtalk" popularChanged
+                && lib.all (n: builtins.elem n popularReinstalled)
+                  [ "teamtalk" "sona-arcade" "sona-teamtalk-bot" "orca" "orca-bridge" ]
+                && !builtins.elem "sona-media-center" popularReinstalled)
+              "Popular Software does not add or remove TeamTalk and optional apps independently";
+            "removable programs: full and minimal defaults, popular add and remove, and raw removal work";
         in
         {
           # Every Python program parses and uses no name that isn't there,
