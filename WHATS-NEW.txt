@@ -10,6 +10,20 @@ says.
 December 12, 2026
 -----------------
 
+- Sona Studio: while Play notes is on, V and C move where the computer's
+  keys start, by note name. The A key plays C; press V and it plays D,
+  then E, F, G, A, B and C an octave up. C goes back down, and with
+  Shift it is a half step (C sharp). The other keys move with it, so
+  every note can be reached by typing. Sona Studio says "The A key is
+  D 4". Z and X still move an octave.
+- Sona Studio can also put a whole track in another key, not only
+  another octave. Shift+Page Up and Shift+Page Down go to the next key,
+  along the song's scale: in a song in C, C to D to E to F.
+  Control+Shift+Page Up and Down go a half step. The track's menu has
+  Key, to pick a key by name or put the track back as it comes. Sona
+  Studio says where it is, for example "Bass: in E, 4 half steps
+  higher". It moves the track's loops, its parts and what you play on
+  it, is saved with the song, and Control+Z undoes it.
 - Sona Studio for power users. Any command can have another key: Tools,
   Keys lists them all, Enter and a new key changes one, and keys the
   screen reader or the Sona desktop use are refused with the reason.
