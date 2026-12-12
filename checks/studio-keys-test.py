@@ -1452,7 +1452,7 @@ if part("studio"):
         check("Control+Shift+C opens the chord track; G guesses, H toggles Hear the chords, Escape closes",
               chord_track_keys)
         key_check("Shift+C now names the chord at the playhead", "shift-c", "C",
-                  ["major", "minor", "seventh", "chord"], shift=True)
+                  ["C major"], shift=True)
         key_check("Control+Z undoes the guessed chords", "ctrl-z", "z",
                   ["Undid: guess the chords"], ctrl=True)
     else:
