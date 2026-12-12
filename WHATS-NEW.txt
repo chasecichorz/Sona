@@ -21,6 +21,11 @@ December 12, 2026
   T) says the video time code in hours, minutes, seconds and frames,
   and Song, Markers from the video's chapters turns video chapters into
   markers.
+- Computers with Intel or AMD graphics and no monitor plugged in now get
+  a virtual display automatically when Sona starts, so games and programs
+  that require a screen (such as Freight Fate, TeamTalk, and Wine apps)
+  launch normally instead of failing with "No displays available". When a
+  real monitor is plugged in, nothing changes.
 - Sona Studio now has a sampler, a drum sampler, a beat slicer, and sound
   to notes (in the Tools and Clip menus, in Find a command with F3, and in
   Shift+Enter on any audio clip). You can turn any recording or sound file
