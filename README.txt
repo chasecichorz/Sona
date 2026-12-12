@@ -1761,7 +1761,9 @@ Alt+Shift+V)
 - Tools, Keys lists every command with its key. Type to find one; Enter
   and then the new key changes it (Alt+A adds one, Delete leaves it with
   no key, Alt+R puts back its own, Alt+L every key as it came). A key
-  another command has is asked about first. Keys the screen reader, the
+  another command has is asked about first. Escape keeps both assignments.
+  For example, giving Control+5 to Mute leaves the other eight numbered
+  marker shortcuts working. Keys the screen reader, the
   Sona desktop or the window keep for themselves (Insert, the number
   pad, Control+Alt with the arrows, Super, Alt+F4, Tab, Escape, F10 and
   the like) can't be given, and Sona Studio says why. The menu bar, Find

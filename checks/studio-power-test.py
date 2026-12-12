@@ -100,6 +100,21 @@ k.set(solo, [])
 check(k.keys_of(solo) == () and k.what_to_do("S", "Song", every) == ("free", solo), "no key for Solo: S is free")
 k.reset_all()
 check(not k.any_changed(), "reset all")
+markers = commands.BY_ID["marker-number"]
+marker_keys = keys.canonical_all(markers.keys)
+k.set(markers, [*markers.keys, "F6"])
+check(k.take_from(markers, ["Control+5"]), "take one shortcut from the numbered markers")
+k.set(mute, ["Control+5"])
+k.save()
+again = keys.Keys(k.path)
+check(all(again.command_for(key, "Song", every) == (mute if key == "Control+5" else markers)
+          for key in [*marker_keys, "F6"]), "the other eight markers and the extra shortcut survive a restart")
+check(all(again.what_to_do(key, "Song", every) is None for key in marker_keys if key != "Control+5"),
+      "each remaining number still goes directly to its numbered marker")
+again.set(markers, marker_keys)
+check(not again.changed(markers.id), "restoring all nine markers restores the original range")
+faster = commands.BY_ID["faster"]
+check(k.take_from(faster, ["Equal"]) and not k.keys_of(faster), "taking the equals shortcut also releases Plus")
 with open(k.path, "w") as f:
     f.write("{damaged")
 check(keys.Keys(k.path).mine == {}, "a damaged keys.json is no keys, not an error")
@@ -121,7 +136,7 @@ check(set(keys.sxhkd_keys(keys.DESKTOP_FALLBACK)) <= set(desktop) | {"Control+Al
 cases = {"Insert": "screen reader", "Control+Insert+K": None, "Numpad 5": "screen reader",
          "Control+Alt+Left": "screen reader", "Control+Alt+N": "screen reader", "Alt+Shift+D": "Sona desktop",
          "Alt+F4": "Sona desktop", "Super+K": "Sona desktop", "Tab": "window", "Escape": "window",
-         "F10": "window", "Alt+F": "window", "Down": "window", "Control+Shift+K": "", "Alt+Shift+1": "",
+         "F10": "window", "Alt+F": "window", "Alt+C": "window", "Down": "window", "Control+Shift+K": "", "Alt+Shift+1": "",
          "F6": ""}
 bad = {}
 for key_word, who in cases.items():

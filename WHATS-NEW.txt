@@ -13,6 +13,9 @@ December 11, 2026
 - Sona Studio for power users. Any command can have another key: Tools,
   Keys lists them all, Enter and a new key changes one, and keys the
   screen reader or the Sona desktop use are refused with the reason.
+  If another command uses the shortcut, the question tells you which
+  one. Escape keeps both commands as they are. Taking one numbered
+  marker shortcut leaves the other eight working.
   Macros: Alt+Shift+M records the commands you do, Alt+Shift+M again
   names it; Find a command runs it, and one Control+Z takes it all back.
   Scripts: small Python files in your scripts folder (Tools, Open the
