@@ -1030,6 +1030,13 @@ to Messages (they shared Alt+M before). The main keys:
   What you record on such a track plays back as you heard it. The Drum
   kit has no octave (its notes are drums), nor has a track of recorded
   loops. It is saved with the song, and Control+Z undoes it.
+- Shift+Page Up and Shift+Page Down put the track in another key: each
+  press goes to the next note of the song's scale (in a song in C: C, D,
+  E, F; in G: G, A, B, C), and Sona Studio says it, for example "Bass:
+  in E, 4 half steps higher". Control+Shift+Page Up and Down move it a
+  half step. The track's menu, Key, picks one of the twelve keys by name,
+  or "As it comes" puts the track back, octaves and all. Like the octave
+  it moves the loops, the parts and what you play on the track.
 - C turns a click on each beat on and off, with a higher click on the
   first beat of each bar. It is heard while the song plays, not while
   you hear a loop in Loops, and it is never in the sound file you
@@ -1586,8 +1593,12 @@ become a piano for the track you are on.
 - The middle row of letters, A S D F G H J K, is the white keys from C.
   W, E, T, Y and U, in the row above, are the black keys between them.
   L and the semicolon go on up, with O and P as their black keys.
-- Z and X move the keys an octave down and up. Comma and period play
-  softer and louder.
+- Z and X move the keys an octave down and up. V and C move where the
+  keys start, up and down by a note name: the A key plays C; press V and
+  it plays D, then E, F, G, A, B and C an octave up. With Shift, a half
+  step (C sharp). The other keys move with it, so every note can be
+  reached; Sona Studio says "The A key is D 4". Only the computer's keys
+  move, not the track. Comma and period play softer and louder.
 - Several keys together make a chord. (Some computer keyboards can't
   tell more than a few keys held down at once.)
 - On the Drum kit track the middle row hits the drums: A kick, S snare,
@@ -1747,8 +1758,66 @@ settings of a sound or an effect, and start and stop the song.
 - If your controller has Play, Stop and Record buttons that send the
   standard messages (MIDI Machine Control), they work without learning.
 - A knob or button that has a job no longer plays or changes the
-  instrument itself. Knobs that turn endlessly and send steps instead of
-  a position are not supported yet.
+  instrument itself.
+- Endless knobs (rotary encoders, which send how far they turned, not
+  where they are): turn one a few clicks while it is learned, and Sona
+  Studio tells it from an ordinary knob by what it sends. It says
+  "Endless knob 21 now turns ...", and each click then moves the setting
+  a step from where it is.
+
+A mixing desk (Mackie Control): Tools, Control surface chooses a MIDI
+device that speaks Mackie Control (Behringer X-Touch, Icon Platform,
+PreSonus FaderPort in Mackie mode and others). Its eight strips are
+eight tracks: a fader is the volume (said once it rests; touching it
+says the track), a knob is pan (pressed: the centre), Mute, Solo, Rec
+and Select; the master fader is the whole song. Play, Stop, Record,
+Rewind, Fast forward, Cycle (Loop), Click, the arrows and the jog wheel
+move about the song; Bank and Channel move the strips along the tracks.
+The desk's motor faders, lights and display follow the song. Tools,
+Control surface, None makes it an ordinary MIDI device again. Not yet
+tried with a real desk.
+
+MPE: on a track, Track, MPE (or F3 and "MPE") lets an MPE controller
+(ROLI Seaboard, Osmose, LinnStrument and others) play each note with its
+own bend, pressure and slide, on Surge XT (Sona Studio's own sounds) and
+Vitalium. It is kept with the song and undone with Control+Z. The
+expression is heard while playing; recording keeps the notes only.
+Not yet tried with a real MPE controller.
+
+Your own way of working (Tools, Keys; Alt+Shift+M; Control+Alt+Z;
+Alt+Shift+V)
+
+- Tools, Keys lists every command with its key. Type to find one; Enter
+  and then the new key changes it (Alt+A adds one, Delete leaves it with
+  no key, Alt+R puts back its own, Alt+L every key as it came). A key
+  another command has is asked about first. Escape keeps both assignments.
+  For example, giving Control+5 to Mute leaves the other eight numbered
+  marker shortcuts working. Keys the screen reader, the
+  Sona desktop or the window keep for themselves (Insert, the number
+  pad, Control+Alt with the arrows, Super, Alt+F4, Tab, Escape, F10 and
+  the like) can't be given, and Sona Studio says why. The menu bar, Find
+  a command, Shift+F1 and the guide show your keys.
+- Macros: Alt+Shift+M starts recording; do the commands; Alt+Shift+M
+  again and give it a name (and, if you want, a key). Find a command
+  (F3) and Tools, Run a macro run it; one Control+Z takes back all it
+  changed. Tools, Macros renames, removes, and changes the steps (move,
+  remove, add).
+- Scripts: small Python files in the scripts folder (Tools, Open the
+  scripts folder: .local/share/sona-studio/scripts) change the song:
+  tracks, clips, notes of parts, tempo, markers, where you are, and say
+  something when they end. They are in Find a command and Tools, Run a
+  script, and can be given keys. A script runs apart, on a copy of the
+  song, for at most half a minute: one Control+Z takes it back, and one
+  that fails changes nothing and says the line and what was wrong. Two
+  examples come with Sona Studio; the guide's section 21 lists what a
+  script can do.
+- Control+Alt+Z, the undo history: every step by name, oldest first;
+  Enter on one goes back (or on) to the song as it was after it.
+- Alt+Shift+V: how much is said on each move: everything, less (a
+  track's line is its name and what is at the playhead; the playhead says
+  the bar and a section or marker; mute, solo and volume leave out the
+  track's name), or the least (a track's name; the bar's number). View,
+  How much is said chooses too. Kept for next time.
 
 MIDI files
 
