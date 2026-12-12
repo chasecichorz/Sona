@@ -170,7 +170,8 @@ These work anywhere on the desktop.
 - Control+Alt+E: email. Control+Alt+W: the web browser.
   Control+Shift+Alt+H: your home folder.
 - Super+D: the Desktop, where the Sona Manual and What's new in Sona are.
-- Super+B: the System Tray. The programs that keep running in the
+- Super+B: the System Tray, once it is installed (Sona Manager, Made by
+  the Sona team, or "sona add system-tray"). The programs that keep running in the
   background after their window is closed (Zoom Workplace, Discord,
   Slack...). Enter, the Applications key, Shift+F10 or a right click
   opens a program's own menu, the one its tray icon has on Windows,
@@ -2428,6 +2429,12 @@ Installed Programs, such as linda or yaru):
   Desserts stays installed for it, even if it was removed. Alt+F4 Closer
   lets Alt+F4 close the window in front when a desktop does not handle
   it itself, and sits under Accessories in the Main Menu.
+- system-tray: the System Tray, by Kevin. Optional: it is installed only
+  when added (Popular Software, Made by the Sona team, or "sona add
+  system-tray"), and works from the next log in. Super+B, or System Tray
+  in the Main Menu, lists the programs running in the background (see
+  the Super+B key). Removed, Super+B does nothing and no tray is offered
+  to programs.
 
 Your choices (base, removed, added) are kept in
 /etc/nixos/sona-programs.json.

@@ -10,7 +10,14 @@ says.
 December 12, 2026
 -----------------
 
-- Super+B opens the System Tray: a list of the programs that keep running
+- Removing the Terminal, Dictation, the Talking Clock or the Calculator
+  in Sona Manager now also lets go of its key (Control+Alt+T,
+  Alt+Shift+D, Control+Alt+K, the calculator key). Before, the key stayed
+  taken and did nothing. Put back, the program gets its key back.
+- New in Sona Manager, under Made by the Sona team: the System Tray, by
+  Kevin. It is not installed by itself: install it there (Popular
+  Software), or type "sona add system-tray" in a terminal, and log out
+  and back in. Then Super+B opens the System Tray: a list of the programs that keep running
   in the background after their window is closed, such as Zoom Workplace,
   Discord, Slack or Teams. Alt+F4 only hides those, and the Sona desktop
   has no panel to show their icons, so before this they could not be quit
@@ -26,7 +33,8 @@ December 12, 2026
   started again once. Some programs that used to quit on Alt+F4 now hide
   in the tray instead, because they can see that there is one. To turn
   the tray off, type "sona-tray off" in a terminal ("sona-tray on" turns
-  it back on), and start those programs again.
+  it back on), and start those programs again; or remove the System Tray
+  in Sona Manager ("sona remove system-tray").
 - On the Sona live install disc, the default speaker volume is raised to
   70 percent so speech is easy to hear from the start, and Install Sona
   now begins with a "Choose speech speed" prompt (just before Wi-Fi). It
