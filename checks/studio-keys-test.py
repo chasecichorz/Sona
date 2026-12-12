@@ -1513,6 +1513,11 @@ if part("studio"):
         NOTES.append("Automation, sends and buses (A, B, Shift+B) are not in this Sona Studio, so they were "
                      "not tried.")
 
+    # Song packages (Control+Shift+K) and video time code (Alt+Shift+T).
+    key_check("Alt+Shift+T says no video is in the song yet", "alt-shift-t", "T",
+              ["The song has no video in it"], shift=True)
+    key_check("Control+Shift+K packs the song into a song package", "ctrl-shift-k", "K",
+              ["Packed the song in"], ctrl=True, shift=True)
     def chord_track_keys():
         m = mark()
         typed("ctrl-shift-c", "C", ctrl=True, shift=True)

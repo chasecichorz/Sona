@@ -10,6 +10,17 @@ says.
 December 12, 2026
 -----------------
 
+- Sona Studio: song packages, DAWproject and sound from videos.
+  Control+Shift+K (File, Send a song) packs a song and all its sound
+  files into one .sona-song-package file to send to someone else, and
+  Control+O unpacks and opens one, saying plainly if any plugins or
+  free packs are missing. File, Export as a DAWproject exports a song
+  for Bitwig, Studio One, Cubase, REAPER and other studios, and
+  Control+O opens .dawproject files. File, Bring in the sound of a
+  video extracts a video's audio at the playhead; Alt+Shift+T (and
+  T) says the video time code in hours, minutes, seconds and frames,
+  and Song, Markers from the video's chapters turns video chapters into
+  markers.
 - Computers with Intel or AMD graphics and no monitor plugged in now get
   a virtual display automatically when Sona starts, so games and programs
   that require a screen (such as Freight Fate, TeamTalk, and Wine apps)

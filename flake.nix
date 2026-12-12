@@ -1007,6 +1007,10 @@
               # move written as automation (checks/studio-touch-test.py; the
               # part with the sound engine is in the "studio" check).
               python3 ${./checks/studio-touch-test.py} ${self}
+              # Sona Studio's song packages, DAWproject export/import, and sound
+              # from videos (checks/studio-sharing-test.py; the engine part is
+              # in the "studio" check).
+              python3 ${./checks/studio-sharing-test.py} ${self}
               # Sona Studio's sampler, drum sampler, slicer, sound to notes and
               # My instruments: SFZ with spaces, settings and undo, pad names,
               # slices, hit classification, saving and adopting (checks/studio-sampler-test.py;
@@ -1153,6 +1157,9 @@
               # repeat heard doing what they say; an XY move written as
               # automation heard (checks/studio-touch-test.py).
               python3 ${./checks/studio-touch-test.py} --engine ${studio} ${studio.passthru.surge-xt}
+              # Song packages, DAWproject round-trip, and video audio rendered
+              # through the engine (checks/studio-sharing-test.py).
+              python3 ${./checks/studio-sharing-test.py} --engine ${self} ${studio}
               # Sampler, drum sampler, slicer and sound to notes with real ffmpeg,
               # aubio, sfizz and the engine: root pitch, melody and drum notes,
               # slicing, and sfizz rendering paths with spaces (checks/studio-sampler-test.py).

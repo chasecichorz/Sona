@@ -79,21 +79,21 @@ check(k.command_for("P", "Song", every).id == "sound-settings" and k.command_for
 check(k.command_for("Equal", "", every).id == "faster", "the = key is Plus (tempo faster), as the window takes it")
 check(k.command_for("Control+5", "", every).id == "marker-number", "Control+5 is one of the range Control+1 to 9")
 check(k.what_to_do("M", "Song", every) is None, "nothing changed: the window does with every key what it always did")
-k.set(mute, ["Control+Shift+K"])
-check(k.keys_of(mute) == ("Control+Shift+K",) and k.changed("mute"), "Mute is given Control+Shift+K")
-check(k.what_to_do("Control+Shift+K", "Song", every) == ("run", mute), "  that key now does Mute, in Song")
-check(k.what_to_do("Control+Shift+K", "Loops", every) is None, "  and nothing in Loops (Mute works in Song)")
+k.set(mute, ["Control+Shift+U"])
+check(k.keys_of(mute) == ("Control+Shift+U",) and k.changed("mute"), "Mute is given Control+Shift+U")
+check(k.what_to_do("Control+Shift+U", "Song", every) == ("run", mute), "  that key now does Mute, in Song")
+check(k.what_to_do("Control+Shift+U", "Loops", every) is None, "  and nothing in Loops (Mute works in Song)")
 check(k.what_to_do("M", "Song", every) == ("free", mute), "  M does nothing now: it is said where Mute went")
 check(k.what_to_do("S", "Song", every) is None, "  S is still Solo, as the window always did it")
 solo = commands.BY_ID["solo"]
-check([c.id for c in k.clashes("Control+Shift+K", solo, every)] == ["mute"],
-      "giving Control+Shift+K to Solo clashes with Mute (both in Song)")
-check(not k.clashes("Control+Shift+K", commands.BY_ID["preview"], every),
+check([c.id for c in k.clashes("Control+Shift+U", solo, every)] == ["mute"],
+      "giving Control+Shift+U to Solo clashes with Mute (both in Song)")
+check(not k.clashes("Control+Shift+U", commands.BY_ID["preview"], every),
       "  not with Preview, which works in Loops only")
 check([c.id for c in k.clashes("Control+S", solo, every)] == ["save"], "  Control+S is Save, everywhere: a clash")
 k.save()
 again = keys.Keys(k.path)
-check(again.mine == {"mute": ("Control+Shift+K",)}, f"kept in keys.json and read back: {again.mine}")
+check(again.mine == {"mute": ("Control+Shift+U",)}, f"kept in keys.json and read back: {again.mine}")
 k.set(mute, ["M"])
 check(not k.changed("mute"), "given its own key again, Mute is as it came (nothing kept)")
 k.set(solo, [])
@@ -136,7 +136,7 @@ check(set(keys.sxhkd_keys(keys.DESKTOP_FALLBACK)) <= set(desktop) | {"Control+Al
 cases = {"Insert": "screen reader", "Control+Insert+K": None, "Numpad 5": "screen reader",
          "Control+Alt+Left": "screen reader", "Control+Alt+N": "screen reader", "Alt+Shift+D": "Sona desktop",
          "Alt+F4": "Sona desktop", "Super+K": "Sona desktop", "Tab": "window", "Escape": "window",
-         "F10": "window", "Alt+F": "window", "Alt+C": "window", "Down": "window", "Control+Shift+K": "", "Alt+Shift+1": "",
+         "F10": "window", "Alt+F": "window", "Alt+C": "window", "Down": "window", "Control+Shift+U": "", "Alt+Shift+1": "",
          "F6": ""}
 bad = {}
 for key_word, who in cases.items():
@@ -152,13 +152,13 @@ check(not own, f"no command of Sona Studio has a key it could not be given: {own
 
 # ----- the key list and the guide with the person's keys -----
 k3 = keys.Keys(os.path.join(scratch, "keys3.json"))
-k3.set(commands.BY_ID["split"], ["Control+Shift+K"])
+k3.set(commands.BY_ID["split"], ["Control+Shift+U"])
 listed = commands.key_list(k3.keys_of, extra=[fake_macro])
-check("Split the clip at the playhead: Control+Shift+K in Song" in listed and "Your own keys are shown" in listed
+check("Split the clip at the playhead: Control+Shift+U in Song" in listed and "Your own keys are shown" in listed
       and "Macros (Find a command, F3)" in listed and "Verse (2 steps)" in listed,
       "Shift+F1 lists the person's keys, and their macros")
-check("<kbd>Control+Shift+K</kbd>" in commands.guide_html(k3.keys_of)
-      and "<kbd>Control+Shift+K</kbd>" not in commands.guide_html(), "the guide's copy has them too; the guide not")
+check("<kbd>Control+Shift+U</kbd>" in commands.guide_html(k3.keys_of)
+      and "<kbd>Control+Shift+U</kbd>" not in commands.guide_html(), "the guide's copy has them too; the guide not")
 
 # ----- macros -----
 path = os.path.join(scratch, "macros.json")
