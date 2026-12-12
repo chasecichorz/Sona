@@ -10,6 +10,14 @@ says.
 December 12, 2026
 -----------------
 
+- In Sona Manager's Popular Software and Installed Programs, core system
+  packages (speech, sound, networking, updates and the desktop) are now
+  hidden by default behind a "Show core system packages (advanced)" check
+  box so they are not removed by mistake. When shown, each is labelled as
+  a core part of Sona that is recommended to keep, and trying to remove
+  one explains specifically what that package handles before asking.
+  Any core package that was already removed still appears so it can be
+  put back easily.
 - The Sona Manual replaces the long "Sona README.txt" file on your
   desktop and is also online at https://sonalinux.com/manual/ (linked
   from the home page). Every topic now has its own accessible HTML page,

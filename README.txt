@@ -2352,13 +2352,17 @@ The programs you add are kept in /etc/nixos/sona-apps.json.
 Removing and putting back programs that come with Sona
 ------------------------------------------------------
 
-Any program on a Sona computer can be removed and put back later.
-Removing one asks first and, for core parts of Sona (Linda, speech, the
-desktop or Sona Manager), warns clearly before going ahead. Your choice
-stays through every update until you put the program back. Existing
-computers keep all of their programs until you remove one. New
-installations choose Full Sona (everything except Evolution) or Minimal
-Sona at install time, and can add or remove any program afterwards.
+Any program on a Sona computer can be removed and put back later. Core
+system packages that run speech, sound, networking, updates and the
+desktop are hidden by default in Popular Software and Installed Programs
+so they are not removed by mistake; check "Show core system packages
+(advanced)" to see and manage them. Core packages are clearly labelled as
+recommended to keep, and removing one shows a warning explaining what that
+package handles before going ahead. Your choice stays through every update
+until you put the program back. Existing computers keep all of their
+programs until you remove one. New installations choose Full Sona
+(everything except Evolution) or Minimal Sona at install time, and can add
+or remove any program afterwards.
 
 To remove one, find it in Popular Software or Installed Programs and
 press Delete or Uninstall. After uninstalling, Sona Manager offers to remove older system

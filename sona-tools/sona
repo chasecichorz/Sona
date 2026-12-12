@@ -535,22 +535,114 @@ def need_flake():
                            "you can add programs and update.")
 
 
-CORE_PACKAGES = {
-    "linda", "sona-reader", "speech-dispatcher", "espeak-ng", "pipewire",
-    "wireplumber", "sona-manager", "sona-session", "sona-desktop",
-    "sona-settings", "sona-menu", "sona-switch", "sona-notify", "metacity",
-    "sxhkd", "xsettingsd", "thunar", "thunar-with-plugins", "networkmanager",
-    "systemd", "linux", "glibc", "bash", "coreutils", "sudo", "nixos-rebuild",
-    "nixos-rebuild-ng", "bash-interactive", "coreutils-full", "dbus-broker",
-    "nix", "dconf", "dbus", "at-spi2-core", "xorg-server", "python3",
-}
+CORE_GROUPS = (
+    (
+        {"linda", "sona-reader", "speech-dispatcher", "espeak-ng", "fenrir",
+         "orca-bridge", "at-spi2-core", "brltty"},
+        ("linda", "sona-reader"),
+        "It runs speech, screen reading or braille on your computer. "
+        "Removing it can leave your computer silent.",
+    ),
+    (
+        {"pipewire", "wireplumber", "pulseaudio", "rtkit", "sona-sounds",
+         "sound-theme-freedesktop", "oxygen-sounds"},
+        (),
+        "It runs sound on your computer. "
+        "Removing it can silence the screen reader and all audio.",
+    ),
+    (
+        {"sona-manager", "sona-session", "sona-desktop", "sona-settings",
+         "sona-menu", "sona-switch", "sona-notify", "sona-login",
+         "sona-not-installed", "start-sona", "sona-assist", "metacity",
+         "sxhkd", "xsettingsd", "xkbset", "xprintidle", "numlockx",
+         "xsecurelock", "lightdm", "polkit-gnome", "gnome-keyring",
+         "libnotify", "playerctl", "thunar", "thunar-with-plugins", "gvfs",
+         "dconf", "xfconf", "xdotool", "xdg-utils", "xdg-user-dirs",
+         "xdg-terminal-exec", "desktop-file-utils", "shared-mime-info"},
+        ("sona-session", "sona-desktop", "sona-manager"),
+        "It runs the Sona desktop, menus, keyboard shortcuts or Sona Manager. "
+        "Removing it can stop the desktop from starting or make settings hard to reach.",
+    ),
+    (
+        {"xorg-server", "xauth", "iceauth", "xf86-input-evdev",
+         "xf86-input-libinput", "xinput", "xrandr", "xrdb", "xset",
+         "xsetroot", "setxkbmap", "xlsclients", "xprop", "nvidia-x11",
+         "fontconfig", "glib", "gtk+3", "adwaita-icon-theme",
+         "hicolor-icon-theme", "gnome-themes-extra", "mate-themes",
+         "mate-icon-theme"},
+        ("xf86-input-",),
+        "It runs the screen, keyboard, mouse or window libraries. "
+        "Removing it can stop windows and programs from opening.",
+    ),
+    (
+        {"networkmanager", "wpa_supplicant", "openresolv", "iproute2",
+         "iptables", "iputils", "openssh", "bluez", "blueman", "cups",
+         "cups-pk-helper", "fprintd", "udisks", "upower",
+         "power-profiles-daemon", "modemmanager", "avahi", "colord",
+         "accountsservice", "sane-backends", "sane-airscan", "pciutils",
+         "usbutils", "bind"},
+        (),
+        "It handles Wi-Fi, networking, USB drives, power, Bluetooth, "
+        "printing or hardware. Removing it can cut off internet or devices.",
+    ),
+    (
+        {"nix", "nixos-rebuild", "nixos-rebuild-ng", "nixos-install",
+         "nixos-enter", "nixos-option", "nixos-version",
+         "nixos-firewall-tool", "nixos-generate-config", "nixos-container",
+         "nixos-build-vms", "nixos-help", "nixos-icons", "nixos-manual-html",
+         "nixos-configuration-reference-manpage",
+         "home-configuration-reference-manpage", "nix-info",
+         "nix-bash-completions", "hm-session-vars.sh", "how-sona-works.txt",
+         "sona-wine.desktop", "sona-bt-pair.desktop"},
+        ("nixos-",),
+        "It is part of NixOS and Sona's update and configuration tools. "
+        "Removing it can stop updates or installing and removing programs.",
+    ),
+    (
+        {"systemd", "linux", "glibc", "glibc-locales", "bash",
+         "bash-interactive", "coreutils", "coreutils-full", "sudo", "shadow",
+         "linux-pam", "polkit", "dbus", "dbus-broker", "util-linux",
+         "findutils", "gawk", "gnugrep", "gnused", "gnutar", "diffutils", "gzip",
+         "bzip2", "xz", "zstd", "lz4", "lzip", "lzop", "acl", "attr",
+         "libcap", "libressl", "kmod", "e2fsprogs", "dosfstools", "lvm2",
+         "fuse", "bcache-tools", "kbd", "kexec-tools", "procps", "less",
+         "which", "time", "ncurses", "perl", "python3", "man-db", "curl",
+         "wget", "rsync", "patch", "cpio", "mtools", "mkpasswd",
+         "hostname-debian", "ld-library-path", "net.conf",
+         "texinfo-interactive", "strace"},
+        ("dummy-",),
+        "It is a core Linux system part that the operating system and other "
+        "programs rely on. Removing it can stop the computer from starting "
+        "or working normally.",
+    ),
+)
+
+CORE_PACKAGES = set().union(*(names for names, _, _ in CORE_GROUPS))
+
+
+def core_package_reason(name):
+    n = name.strip().lower()
+    for names, prefixes, reason in CORE_GROUPS:
+        if n in names or (prefixes and n.startswith(prefixes)):
+            return reason
+    return ""
 
 
 def is_core_package(name):
-    n = name.strip().lower()
-    return n in CORE_PACKAGES or n.startswith((
-        "sona-session", "sona-desktop", "sona-manager", "sona-reader", "linda",
-    ))
+    return bool(core_package_reason(name))
+
+
+def core_remove_warning(pkg_id, display_name, where="Popular Software or Installed Programs"):
+    reason = core_package_reason(pkg_id)
+    if not reason:
+        return ""
+    return (
+        f"Warning: {display_name} is a core part of Sona, and it is strongly "
+        f"recommended to keep it.\n\n{reason}\n\n"
+        f"If you remove it and something stops working, you can put it back in "
+        f"{where}, run sona add {pkg_id}, or restart and pick an older system "
+        f"version from the boot menu.\n\nRemove {display_name} anyway?"
+    )
 
 
 def _write_program_choice(choice):
@@ -630,9 +722,9 @@ def do_remove(names, log):
             log(f"{n} is already removed.")
         elif n in installed_names or is_core_package(n):
             raw_out.append(n)
-            if is_core_package(n):
-                log(f"Warning: {n} is a core part of Sona. Removing it can stop "
-                    "speech or the desktop from starting.")
+            reason = core_package_reason(n)
+            if reason:
+                log(f"Warning: {n} is a core part of Sona (recommended to keep). {reason}")
         else:
             log(f"{n} is not installed on this computer.")
     if not gone and not out and not raw_out:
@@ -3681,7 +3773,7 @@ def popular_list():
     return items
 
 
-def popular():
+def popular(include_core=False):
     """(category, action name, label, description, state) for Popular Software."""
     state = load_json(POPULAR_STATE, {})
     apps = set(load_apps())
@@ -3703,7 +3795,8 @@ def popular():
             if p is not None:
                 name, st = p["id"], removable_state(p)
             elif short in installed and not installed[short][2]:
-                name, st = short, REMOVABLE
+                name = short
+                st = CORE_LABEL if is_core_package(short) else REMOVABLE
             else:
                 st = "not installed"
         out.append((category, name, label, desc, st))
@@ -3718,7 +3811,11 @@ def popular():
         shown.update(program_names(p))
     for name, _, added, desc in installed.values():
         if name not in shown and not added:
-            out.append((SONA_CATEGORY, name, name, desc, REMOVABLE))
+            core = is_core_package(name)
+            if core and not include_core:
+                continue
+            out.append((SONA_CATEGORY, name, name, desc,
+                        CORE_LABEL if core else REMOVABLE))
     for name in extra_removed():
         if name not in shown:
             out.append((SONA_CATEGORY, name, name, "part of Sona",
@@ -3727,18 +3824,58 @@ def popular():
 
 
 REMOVABLE = "part of Sona, can be removed"
+CORE_LABEL = "core part of Sona, recommended to keep"
 
 
 def removable_state(p):
     """How Popular Software and Installed Programs describe a program that
     comes with Sona and can be removed."""
     if p.get("installed") and not p.get("removed"):
-        return REMOVABLE
+        return CORE_LABEL if is_core_package(p["id"]) else REMOVABLE
     if p.get("installed"):
         return f"removed, but kept while {' and '.join(p.get('neededBy') or ['Sona'])} uses it"
     if p.get("removed"):
         return "removed; Enter picks it to put it back"
     return "not installed; Enter picks it to install"
+
+
+def installed_rows(words=(), mine_only=False, include_core=False):
+    """Rows [(name, label)] for Installed Programs, hiding core system
+    packages unless include_core is True (removed core packages stay visible
+    so they can always be put back)."""
+    words = [w.lower() for w in words]
+    items = [i for i in installed_programs()
+             if (i[2] or not mine_only)
+             and (i[2] or include_core or not is_core_package(i[0]))
+             and all(w in (i[0] + " " + i[3]).lower() for w in words)]
+
+    def state(name, added):
+        if added:
+            return "added by you"
+        p = removable(name)
+        if p is not None and p.get("removed"):
+            return removable_state(p)
+        if is_core_package(name):
+            return CORE_LABEL
+        return REMOVABLE
+
+    rows = [(name, f"{name}{' ' + version if version else ''}, "
+                   f"{state(name, added)}"
+                   f"{': ' + desc if desc else ''}")
+            for name, version, added, desc in items]
+    if not mine_only:
+        for p in removable_programs():
+            if not p.get("installed"):
+                hay = " ".join([p["id"], p["name"], p.get("about", ""),
+                                *p.get("commands", [])]).lower()
+                if all(w in hay for w in words):
+                    rows.append(
+                        (p["id"],
+                         f"{p['name']}, {removable_state(p)}: {p.get('about', '')}"))
+        for r in extra_removed():
+            if all(w in r.lower() for w in words):
+                rows.append((r, f"{r}, removed; Enter picks it to put it back"))
+    return rows
 
 
 # ---------- Sound ----------
@@ -8462,14 +8599,19 @@ installs everything you picked; No clears your picks.
 Popular Software: type a name and press Enter to search. Use Show to
 choose a category. TeamTalk 5 is under Chat and calls. Team apps are
 under Made by the Sona team. Other built-in packages are under Included
-with Sona. Space or Enter picks a program to install or put back, and
-Control+Enter installs your picks. Delete removes the selected program.
-T tries programs that support a trial.
+with Sona. Core system packages (speech, sound, networking, updates and
+the desktop) are hidden by default so you do not remove them by mistake;
+check "Show core system packages (advanced)" to see them. Space or Enter
+picks a program to install or put back, and Control+Enter installs your
+picks. Delete removes the selected program. T tries programs that
+support a trial.
 
-Installed Programs: every program on the computer. Type in its search
-box and press Enter to narrow the list. Delete uninstalls any program on
-the computer (a warning is shown first if it is a core part of Sona);
-Enter on a removed program puts it back. T tries one.
+Installed Programs: programs on this computer. Core system packages are
+hidden by default; check "Show core system packages (advanced)" to list
+them too. Type in the search box and press Enter to narrow the list.
+Delete uninstalls the selected program (with a specific warning first
+for any core part of Sona); Enter on a removed program puts it back.
+T tries one.
 
 Startup Programs: the programs that start when you log in. Enter or
 Space switches one on or off. Add a program adds one from the menu.
@@ -8783,10 +8925,12 @@ def run_gui(update=False, tab=None):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             note = Gtk.Label(xalign=0, label=(
                 "Find recommended programs, software made by the Sona team, and "
-                "packages included with Sona. Space or Enter picks a program to install. "
-                "Delete uninstalls the selected program, and Try it runs supported programs "
-                "without installing (T). Install picked programs, or Control+Enter, "
-                "installs everything you picked, after asking."))
+                "packages included with Sona. Core system packages that run speech, "
+                "sound, networking, updates and the desktop are hidden by default so "
+                "they are not removed by mistake. Space or Enter picks a program to "
+                "install. Delete uninstalls the selected program, and Try it runs "
+                "supported programs without installing (T). Install picked programs, "
+                "or Control+Enter, installs everything you picked, after asking."))
             note.set_line_wrap(True)
             page.pack_start(note, False, False, 4)
             self.pop_find = self.search_box(page, "_Search popular software:",
@@ -8796,7 +8940,7 @@ def run_gui(update=False, tab=None):
             clabel = Gtk.Label(label=nm("Sho_w:"))
             self.pop_category = Gtk.ComboBoxText()
             self.pop_category.append("", "Everything")
-            for c in dict.fromkeys(i[0] for i in popular()):
+            for c in dict.fromkeys(i[0] for i in popular(include_core=True)):
                 self.pop_category.append(c, c)
             self.pop_category.set_active_id("")
             self.pop_category.connect("changed", lambda w: self.refresh_popular())
@@ -8804,6 +8948,11 @@ def run_gui(update=False, tab=None):
             cbox.pack_start(clabel, False, False, 6)
             cbox.pack_start(self.pop_category, True, True, 0)
             page.pack_start(cbox, False, False, 0)
+            self.pop_show_core = Gtk.CheckButton.new_with_label(nm(
+                "Show _core system packages (advanced)"))
+            self.pop_show_core.connect(
+                "toggled", lambda w: self.refresh_popular(announce_toggle=True))
+            page.pack_start(self.pop_show_core, False, False, 0)
             self.popular = self.make_list("Popular software", self.on_popular_key, letter_keys=True, placeholder=
                                           "Nothing here.")
             page.pack_start(self.titled("Popular software", self.popular), True, True, 0)
@@ -8813,17 +8962,19 @@ def run_gui(update=False, tab=None):
                 ("Try it", self.popular_try)])
             pop_install = self.pick_button(page)
             self.add_tab(page, "_Popular Software",
-                         [self.pop_find, self.pop_category, self.popular]
-                         + pop_btns + [pop_install], "popular")
+                         [self.pop_find, self.pop_category, self.pop_show_core,
+                          self.popular] + pop_btns + [pop_install], "popular")
             page.search_widget = self.pop_find
 
-            # Installed Programs category: everything on the computer.
+            # Installed Programs category: programs on the computer.
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             note = Gtk.Label(xalign=0, label=(
-                "Every program on this computer. The buttons and keys work on the "
-                "selected one: Delete removes any program (with a warning first for "
-                "core parts of Sona), and Enter on a removed program puts it back. "
-                "T tries it."))
+                "Programs on this computer. Core system parts that run speech, "
+                "sound, networking, updates and the desktop are hidden by default "
+                "so you do not remove them by mistake. Check \"Show core system "
+                "packages (advanced)\" to see and manage them. Delete removes the "
+                "selected program (with a warning explaining what core parts do), "
+                "Enter on a removed program puts it back, and T tries it."))
             note.set_line_wrap(True)
             page.pack_start(note, False, False, 4)
             self.inst_find = self.search_box(page, "_Search installed programs:",
@@ -8833,6 +8984,11 @@ def run_gui(update=False, tab=None):
                 "Show only _my programs"))
             self.inst_mine_only.connect("toggled", lambda w: self.refresh_mine())
             page.pack_start(self.inst_mine_only, False, False, 0)
+            self.inst_show_core = Gtk.CheckButton.new_with_label(nm(
+                "Show _core system packages (advanced)"))
+            self.inst_show_core.connect(
+                "toggled", lambda w: self.refresh_mine(announce_toggle=True))
+            page.pack_start(self.inst_show_core, False, False, 0)
             self.inst_count = Gtk.Label(xalign=0)
             page.pack_start(self.inst_count, False, False, 2)
             self.mine = self.make_list("Installed programs", self.on_mine_key, letter_keys=True, placeholder=
@@ -8841,7 +8997,8 @@ def run_gui(update=False, tab=None):
             inst_btns = self.buttons(page, [("Uninstall", self.remove_selected),
                                             ("Try it", self.try_selected)])
             self.add_tab(page, "_Installed Programs",
-                         [self.inst_find, self.inst_mine_only, self.mine] + inst_btns,
+                         [self.inst_find, self.inst_mine_only, self.inst_show_core,
+                          self.mine] + inst_btns,
                          "installed")
             page.search_widget = self.inst_find
 
@@ -9755,14 +9912,10 @@ def run_gui(update=False, tab=None):
                 return
             name = p["name"]
             where = "Popular Software or Installed Programs"
-            question = (f"Remove {name}? You can put it back in {where} "
-                        f"or with sona add {p['id']}.")
-            if is_core_package(p["id"]):
-                question = (
-                    f"Warning: {name} is a core part of Sona. Removing it can stop "
-                    f"speech or the desktop from starting. You can put it back in {where} "
-                    f"or with sona add {p['id']}, or start an older system version "
-                    f"from the boot menu.\n\nRemove {name} anyway?")
+            question = core_remove_warning(p["id"], name, where) or (
+                f"Remove {name}? You can put it back in {where} "
+                f"or with sona add {p['id']}."
+            )
             if p.get("with"):
                 question += "\n\n" + p["with"]
             if self.ask(question):
@@ -9986,45 +10139,31 @@ def run_gui(update=False, tab=None):
                              start_new_session=True)
             self.say("The fingerprint setup opened in a terminal window.")
 
-        def refresh_mine(self, announce=False):
+        def refresh_mine(self, announce=False, announce_toggle=False):
             words = self.inst_find.get_text().lower().split()
-            items = [i for i in installed_programs()
-                     if (i[2] or not self.inst_mine_only.get_active())
-                     and all(w in (i[0] + " " + i[3]).lower() for w in words)]
-            def state(name, added):
-                if added:
-                    return "added by you"
-                p = removable(name)
-                if p is not None and p.get("removed"):
-                    return removable_state(p)
-                return REMOVABLE
-            rows = [(name, f"{name}{' ' + version if version else ''}, "
-                           f"{state(name, added)}"
-                           f"{': ' + desc if desc else ''}")
-                    for name, version, added, desc in items]
-            if not self.inst_mine_only.get_active():
-                for p in removable_programs():
-                    if not p.get("installed"):
-                        hay = " ".join([p["id"], p["name"], p.get("about", ""),
-                                        *p.get("commands", [])]).lower()
-                        if all(w in hay for w in words):
-                            rows.append(
-                                (p["id"],
-                                 f"{p['name']}, {removable_state(p)}: {p.get('about', '')}"))
-                for r in extra_removed():
-                    if all(w in r.lower() for w in words):
-                        rows.append((r, f"{r}, removed; Enter picks it to put it back"))
+            mine_only = self.inst_mine_only.get_active()
+            show_core = self.inst_show_core.get_active()
+            rows = installed_rows(words=words, mine_only=mine_only, include_core=show_core)
             self.fill(self.mine, rows)
             total = len(rows)
             count = "1 program found." if total == 1 else f"{total} programs found."
             self.inst_count.set_text(count)
-            if announce:
+            if announce_toggle:
+                prefix = ("Showing core system packages. " if show_core
+                          else "Hiding core system packages. ")
+                self.say(prefix + count)
+            elif announce:
                 # Enter in the search box: say what happened and go to the
                 # results, as Find New Software does. Otherwise nothing
                 # seems to happen, and a list with nothing in it can't even
                 # be reached to find that out.
                 if not rows:
-                    self.say("No programs match. Try other words.")
+                    if not show_core and not mine_only and words and installed_rows(
+                            words=words, mine_only=False, include_core=True):
+                        self.say("No regular programs match. Check Show core system "
+                                 "packages (advanced) to search core system parts.")
+                    else:
+                        self.say("No programs match. Try other words.")
                 else:
                     self.say(count)
                     self.mine.get_selected_row().grab_focus()
@@ -10627,12 +10766,13 @@ def run_gui(update=False, tab=None):
             self.fill(self.system, rows)
             self.reselect(self.system, keep)
 
-        def refresh_popular(self, announce=False):
+        def refresh_popular(self, announce=False, announce_toggle=False):
             category = self.pop_category.get_active_id() or ""
             words = self.pop_find.get_text().lower().split()
+            show_core = self.pop_show_core.get_active()
             keep = self.selected(self.popular)
             rows = []
-            for cat, name, label, desc, st in popular():
+            for cat, name, label, desc, st in popular(include_core=show_core):
                 if category and cat != category:
                     continue
                 text = " ".join((name, label, desc, cat)).lower()
@@ -10642,7 +10782,12 @@ def run_gui(update=False, tab=None):
                 rows.append((name, f"{label}, {st}: {desc}{where}"))
             self.fill(self.popular, rows)
             self.reselect(self.popular, keep)
-            if announce:
+            if announce_toggle:
+                prefix = ("Showing core system packages. " if show_core
+                          else "Hiding core system packages. ")
+                count = "1 program." if len(rows) == 1 else f"{len(rows)} programs."
+                self.say(prefix + count)
+            elif announce:
                 if rows:
                     self.say("1 matching program." if len(rows) == 1 else
                              f"{len(rows)} matching programs.")
@@ -10650,16 +10795,34 @@ def run_gui(update=False, tab=None):
                     self.popular.select_row(row)
                     row.grab_focus()
                 else:
-                    self.say("No programs match. Try other words or choose Everything.")
+                    hidden_match = False
+                    if not show_core and words:
+                        for cat, name, label, desc, _ in popular(include_core=True):
+                            if category and cat != category:
+                                continue
+                            text = " ".join((name, label, desc, cat)).lower()
+                            if all(word in text for word in words):
+                                hidden_match = True
+                                break
+                    if hidden_match:
+                        self.say("No regular programs match. Check Show core system "
+                                 "packages (advanced) to search core system parts.")
+                    else:
+                        self.say("No programs match. Try other words or choose Everything.")
 
         def popular_selected(self):
             name = self.selected(self.popular)
             if not name:
                 return
-            item = next((i for i in popular() if i[1] == name), None)
+            item = next((i for i in popular(include_core=self.pop_show_core.get_active())
+                         if i[1] == name), None)
             if not item:
                 return
             _, name, label, _, st = item
+            if st == CORE_LABEL:
+                self.say(f"{label} is a core part of Sona and is recommended to keep. "
+                         "Delete removes it after a warning.")
+                return
             if st == REMOVABLE:
                 self.say(f"{label} is installed. Delete removes it.")
                 return
@@ -10680,7 +10843,8 @@ def run_gui(update=False, tab=None):
 
         def popular_uninstall(self):
             name = self.selected(self.popular)
-            item = next((i for i in popular() if i[1] == name), None)
+            item = next((i for i in popular(include_core=self.pop_show_core.get_active())
+                         if i[1] == name), None)
             if not item:
                 return
             _, name, label, _, st = item
@@ -10691,7 +10855,7 @@ def run_gui(update=False, tab=None):
                 self.say(f"{label} is already marked for removal. Press Enter to keep it.")
                 return
             p = removable(name)
-            if st == REMOVABLE:
+            if st in (REMOVABLE, CORE_LABEL):
                 self.remove_part_of_sona(
                     p or {"id": name, "name": label, "installed": True},
                     self.after_remove_part)
@@ -10820,7 +10984,8 @@ def run_gui(update=False, tab=None):
 
         def popular_try(self):
             name = self.selected(self.popular)
-            item = next((i for i in popular() if i[1] == name), None) if name else None
+            item = next((i for i in popular(include_core=self.pop_show_core.get_active())
+                         if i[1] == name), None) if name else None
             if not item:
                 self.say("Pick a program first.")
                 return
