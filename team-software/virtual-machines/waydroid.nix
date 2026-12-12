@@ -11,8 +11,9 @@ let
     hash = "sha256-Cngi/sVNf3rnWf/tya/qp3+AlYexcfshAZmHh4Iex5A=";
   };
   backtalk = pkgs.fetchurl {
-    url = "https://github.com/trypsynth/backtalk/releases/download/latest/backtalk.apk";
-    hash = "sha256-dabYwQJpOTtwV8JwVjTOGRdso5Udatb08yVaiKkY/gs=";
+    # This build includes native x86_64 libraries and runs without Google Play services.
+    url = "https://github.com/trypsynth/backtalk/releases/download/stable/backtalk-nogms.apk";
+    hash = "sha256-Z86AYwaXRBDeHbR2hniIowBLJ03yMYURxMgREdSaOZc=";
   };
   window = pkgs.writeShellApplication {
     name = "sona-android-window";

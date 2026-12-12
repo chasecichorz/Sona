@@ -52,14 +52,25 @@ case "${1:-}" in
         install -d -m 700 /run/sona-waydroid
         exec 9>/run/sona-waydroid/image.lock
         flock 9
+        if images_ready; then
+            echo "Using the Android image already on this computer."
+            exit 0
+        fi
+        case "${2:-}" in
+            android17)
+                ota=https://waydroid-atv.github.io/ota/a17-qpr0
+                echo "Downloading Android 17. This can take several minutes."
+                waydroid init -c "$ota/system" -v "$ota/vendor" -r lineage -s VANILLA
+                ;;
+            standard)
+                echo "Downloading Waydroid's standard Android image. This can take several minutes."
+                waydroid init -s VANILLA
+                ;;
+            *) echo "Choose an image with android-setup." >&2; exit 2 ;;
+        esac
         if ! images_ready; then
-            ota=https://waydroid-atv.github.io/ota/a17-qpr0
-            echo "Downloading Android 17. This can take several minutes."
-            waydroid init -c "$ota/system" -v "$ota/vendor" -r lineage -s VANILLA
-            if ! images_ready; then
-                echo "Android Setup could not find the downloaded image." >&2
-                exit 1
-            fi
+            echo "Android Setup could not find the downloaded image." >&2
+            exit 1
         fi
         ;;
     wait)

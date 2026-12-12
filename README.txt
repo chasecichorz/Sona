@@ -2297,8 +2297,10 @@ Both are optional under Popular Software, Made by the Sona team.
   Menu or run android-setup. It asks for administrator permission,
   downloads about 1.4 GB for the Android system and turns on BackTalk
   with eSpeak in Android. Use Android from the Main Menu after that.
-  Close its window or run android-stop when finished. To read the
-  window's log, run journalctl --user -u sona-waydroid-window.
+  For a first setup on a computer that needs software rendering, you
+  can run android-setup --standard to use Waydroid's standard Android
+  image. Close the window or run android-stop when finished. To read
+  the window's log, run journalctl --user -u sona-waydroid-window.
 - vmctl is Kevin's terminal program for creating and managing Windows
   and Linux virtual machines with QEMU and KVM. An administrator can run
   sudo vmctl check to check the host, then sudo vmctl create to start the
