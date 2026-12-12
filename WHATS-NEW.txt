@@ -10,6 +10,11 @@ says.
 December 12, 2026
 -----------------
 
+- Accessible Waydroid and Kevin's vmctl are in Popular Software under
+  Made by the Sona team. Choose Android Setup in the Main Menu after
+  installing Waydroid to set up Android 17 and its BackTalk screen reader.
+  Run sudo vmctl check and sudo vmctl create to set up a Windows or Linux
+  virtual machine. Delete removes either program and keeps its data.
 - Popular Software now lists the packages that come with Sona, including
   ones you removed. Search for a package, press Delete to remove it, or
   press Enter and then Control+Enter to put it back. TeamTalk 5 is under
