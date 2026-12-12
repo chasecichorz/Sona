@@ -17,10 +17,68 @@ December 12, 2026
   free packs are missing. File, Export as a DAWproject exports a song
   for Bitwig, Studio One, Cubase, REAPER and other studios, and
   Control+O opens .dawproject files. File, Bring in the sound of a
-  video extracts a video's audio at the playhead; Control+Shift+C (and
+  video extracts a video's audio at the playhead; Alt+Shift+T (and
   T) says the video time code in hours, minutes, seconds and frames,
   and Song, Markers from the video's chapters turns video chapters into
   markers.
+- Sona Studio now has a sampler, a drum sampler, a beat slicer, and sound
+  to notes (in the Tools and Clip menus, in Find a command with F3, and in
+  Shift+Enter on any audio clip). You can turn any recording or sound file
+  into an instrument played across the keys (root note found for you, loop,
+  start and end, attack and release; press P on the track to adjust), build
+  a 16-pad drum kit from your own sounds, slice a loop at its hits or into
+  equal parts onto pads with a part to rearrange in F2, and turn a hummed
+  melody or tapped rhythm into notes. Saved instruments go in Music, Sona
+  Studio, My instruments and appear in Sounds (O) and Library, Instruments.
+- Sona Studio: the chord track. Control+Shift+C (or Song, Chord track)
+  opens the song's chords bar by bar as a list. Add chords with A or
+  Insert: type them (C, Am, F7, Bb maj7, G/B, Roman numerals like V7,
+  N.C., or several at once like C Am F G or bars split by commas), or
+  press Down to pick from the chords of the song's key. G guesses chords
+  from the parts already in the song (or the marked bars) and says how
+  sure it is. Shift+C anywhere says the chord at the playhead and the
+  next one. Shift+F on a track of notes in Song makes its loops and parts
+  follow the chord track without changing them; Shift+F again plays them
+  as written. H in the chord track (or Song, Hear the chords while
+  playing) hears them on a Warm pad, Electric piano or Organ while the
+  song plays (off by default, and never in an export); Make a track from
+  the chords writes them onto a track of their own. Note generators (G in
+  Song) follow the chord track when one is there. Chords move with
+  inserted, deleted, copied and pasted bars, follow the chosen word set,
+  and everything is undone with Control+Z.
+- Sona Studio: while Play notes is on, V and C move where the computer's
+  keys start, by note name. The A key plays C; press V and it plays D,
+  then E, F, G, A, B and C an octave up. C goes back down, and with
+  Shift it is a half step (C sharp). The other keys move with it, so
+  every note can be reached by typing. Sona Studio says "The A key is
+  D 4". Z and X still move an octave.
+- Sona Studio can also put a whole track in another key, not only
+  another octave. Shift+Page Up and Shift+Page Down go to the next key,
+  along the song's scale: in a song in C, C to D to E to F.
+  Control+Shift+Page Up and Down go a half step. The track's menu has
+  Key, to pick a key by name or put the track back as it comes. Sona
+  Studio says where it is, for example "Bass: in E, 4 half steps
+  higher". It moves the track's loops, its parts and what you play on
+  it, is saved with the song, and Control+Z undoes it.
+- Sona Studio for power users. Any command can have another key: Tools,
+  Keys lists them all, Enter and a new key changes one, and keys the
+  screen reader or the Sona desktop use are refused with the reason.
+  If another command uses the shortcut, the question tells you which
+  one. Escape keeps both commands as they are. Taking one numbered
+  marker shortcut leaves the other eight working.
+  Macros: Alt+Shift+M records the commands you do, Alt+Shift+M again
+  names it; Find a command runs it, and one Control+Z takes it all back.
+  Scripts: small Python files in your scripts folder (Tools, Open the
+  scripts folder) change the song; a script that fails changes nothing.
+  Control+Alt+Z lists every step you can undo, and Enter goes back to
+  any of them. Alt+Shift+V says less on each move, then the least, then
+  everything again (View, How much is said). A Mackie Control mixing
+  desk (Tools, Control surface) mixes and plays the song, and says what
+  it changed. Endless knobs on MIDI controllers now turn settings from
+  where they are. MPE controllers play each note with its own bend on
+  Surge XT and Vitalium (Track, MPE). Nothing changes until you use
+  them: your keys stay as they were, and everything is said in full as
+  before.
 - Popular Software now lists the packages that come with Sona, including
   ones you removed. Search for a package, press Delete to remove it, or
   press Enter and then Control+Enter to put it back. TeamTalk 5 is under

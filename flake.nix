@@ -980,6 +980,13 @@
               # key once, every command does something; View is kept
               # (checks/studio-menus-test.py).
               python3 ${./checks/studio-menus-test.py} ${self}
+              # Sona Studio's things for power users: the person's own keys
+              # and the keys none can have, macros, the undo history, how
+              # much is said, scripts (run apart, one undo, errors change
+              # nothing), a Mackie Control desk with a made-up host, endless
+              # knobs, MPE on a track (checks/studio-power-test.py; the part
+              # with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-power-test.py} ${self}
               # Sona Studio's recording on several tracks at once: arming,
               # inputs and channels, monitoring, punch, pre-roll, takes from
               # loop recording, comps, notes merged or replaced, undo, the song
@@ -1004,6 +1011,18 @@
               # from videos (checks/studio-sharing-test.py; the engine part is
               # in the "studio" check).
               python3 ${./checks/studio-sharing-test.py} ${self}
+              # Sona Studio's sampler, drum sampler, slicer, sound to notes and
+              # My instruments: SFZ with spaces, settings and undo, pad names,
+              # slices, hit classification, saving and adopting (checks/studio-sampler-test.py;
+              # aubio and sfizz in the engine are in the "studio" check).
+              python3 ${./checks/studio-sampler-test.py} ${self}
+              # Sona Studio's chord track: parsing chords and progressions,
+              # naming in all four word sets, adding/changing/deleting, key
+              # chords, guessing from notes, fitting tracks that follow the
+              # chords, hearing and making a track, bar edits, generators,
+              # song file and undo (checks/studio-chords-test.py; the part
+              # with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-chords-test.py} ${self}
               # The Claude Code Window, the Codex Window and the Antigravity
               # Window: what Codex and Antigravity say, against a stand-in
               # Codex app server and a stand-in agy (ACP), turned into what is
@@ -1086,7 +1105,7 @@
               ];
             in
             pkgs.runCommand "sona-studio-check"
-              { nativeBuildInputs = [ pkgs.python3 studio.passthru.ffmpeg-headless pkgs.stdenv.cc pkgs._7zz ]; } ''
+              { nativeBuildInputs = [ pkgs.python3 studio.passthru.ffmpeg-headless studio.passthru.aubio pkgs.stdenv.cc pkgs._7zz ]; } ''
               export HOME=$TMPDIR
               python3 ${./checks/studio-test.py} ${studio} ${studio.passthru.surge-xt} --plugins ${morePlugins} \
                 --vst2 ${vst2Plugins} --fst ${studio.passthru.fst} --instruments ${newInstruments}
@@ -1137,6 +1156,15 @@
               # Song packages, DAWproject round-trip, and video audio rendered
               # through the engine (checks/studio-sharing-test.py).
               python3 ${./checks/studio-sharing-test.py} --engine ${self} ${studio}
+              # Sampler, drum sampler, slicer and sound to notes with real ffmpeg,
+              # aubio, sfizz and the engine: root pitch, melody and drum notes,
+              # slicing, and sfizz rendering paths with spaces (checks/studio-sampler-test.py).
+              python3 ${./checks/studio-sampler-test.py} --engine ${self} ${studio} --sfizz ${pkgs.sfizz-ui}
+              # The chord track played: a track following the chords sounds
+              # different from as-written, the heard chord pad plays live but
+              # not in an export, and Make a track is heard in an export
+              # (checks/studio-chords-test.py).
+              python3 ${./checks/studio-chords-test.py} --engine ${studio}
               touch $out
             '';
           # Sona Studio's packs of more effects (sona-studio/effect-packs.nix),
