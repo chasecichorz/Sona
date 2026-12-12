@@ -703,6 +703,10 @@
             testScript = builtins.readFile ./checks/kids-test.py;
           };
           teamtalk = pkgs.callPackage ./teamtalk.nix { };
+          team-software = pkgs.linkFarm "sona-team-software"
+            (import ./team-software/packages.nix {
+              pkgs = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
+            });
           rsgames = pkgs.callPackage ./rsgames.nix { };
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage ./coderabbit/package.nix { };
@@ -759,6 +763,7 @@
           lifepulse-atlas = pkgs.callPackage ./carol/lifepulse-atlas/package.nix { };
           storyshelf = pkgs.callPackage ./carol/storyshelf/package.nix { };
           purple-desserts = pkgs.callPackage ./carol/purple-desserts/package.nix { };
+          alt-f4-closer = pkgs.callPackage ./alt-f4-closer/package.nix { };
           # Linda and OpenEVV, so GitHub can check new versions build.
           linda = linda.packages.x86_64-linux.default;
           openevv-speechd = pkgs.callPackage ./openevv-speechd.nix { src = linda.inputs.openevv; };
@@ -779,7 +784,7 @@
           # Desserts while a Sona Kids account uses it.
           removableNames = [ "sona-media-center" "sona-teamtalk-bot" "talking-maps"
             "sona-jukebox" "open-world" "road-ready" "sona-clock-sounds" "sona-bt-pair"
-            "lifepulse-atlas" "storyshelf" "purple-desserts" ];
+            "lifepulse-atlas" "storyshelf" "purple-desserts" "alt-f4-closer" ];
           namesIn = config: map (p: lib.getName p) config.environment.systemPackages;
           made = dir: extra: (sonaSystem {
             inherit dir;
@@ -792,6 +797,26 @@
           everything = namesIn (made ./. { });
           noneLeft = namesIn (made ./checks/removed-all { });
           kidsLeft = namesIn (made ./checks/removed-all { sona.kids.users = [ "sona" ]; });
+          minimalLeft = namesIn (made ./. {
+            sona.programChoice = { base = "minimal"; removed = [ ]; added = [ ]; };
+          });
+          rawRemovedLeft = namesIn (made ./. {
+            sona.programChoice = { base = "full"; removed = [ "linda" "audiovault-desktop" ]; added = [ ]; };
+          });
+          popularChanged = namesIn (made ./. {
+            sona.programChoice = {
+              base = "full";
+              removed = [ "teamtalk5" "sona-teamtalk-bot" ];
+              added = [ "sona-arcade" ];
+            };
+          });
+          popularReinstalled = namesIn (made ./. {
+            sona.programChoice = {
+              base = "minimal";
+              removed = [ ];
+              added = [ "teamtalk" "sona-teamtalk-bot" "sona-arcade" "orca-bridge" ];
+            };
+          });
           removableChecked =
             assert lib.assertMsg (lib.all (n: builtins.elem n everything) removableNames)
               "A computer that removed nothing is missing one of: ${toString removableNames}";
@@ -800,7 +825,28 @@
             assert lib.assertMsg (builtins.elem "purple-desserts" kidsLeft
                 && !builtins.elem "talking-maps" kidsLeft)
               "Sona Kids does not keep Purple Desserts, or keeps too much";
-            "removable programs: nothing removed keeps all, all removed leaves none";
+            assert lib.assertMsg (builtins.elem "brave" minimalLeft
+                && builtins.elem "sona-dictate" minimalLeft
+                && builtins.elem "linda" minimalLeft)
+              "Minimal Sona is missing brave, sona-dictate or linda";
+            assert lib.assertMsg (!builtins.elem "thunderbird" minimalLeft
+                && !builtins.elem "orca" minimalLeft
+                && !builtins.elem "sona-media-center" minimalLeft)
+              "Minimal Sona still includes full-only programs";
+            assert lib.assertMsg (!builtins.elem "linda" rawRemovedLeft
+                && !builtins.elem "audiovault-desktop" rawRemovedLeft)
+              "Removing raw or core packages left one in systemPackages";
+            assert lib.assertMsg (builtins.elem "teamtalk" everything
+                && !builtins.elem "sona-arcade" everything
+                && builtins.elem "sona-arcade" popularChanged
+                && builtins.elem "sona-media-center" popularChanged
+                && !builtins.elem "sona-teamtalk-bot" popularChanged
+                && !builtins.elem "teamtalk" popularChanged
+                && lib.all (n: builtins.elem n popularReinstalled)
+                  [ "teamtalk" "sona-arcade" "sona-teamtalk-bot" "orca" "orca-bridge" ]
+                && !builtins.elem "sona-media-center" popularReinstalled)
+              "Popular Software does not add or remove TeamTalk and optional apps independently";
+            "removable programs: full and minimal defaults, popular add and remove, and raw removal work";
         in
         {
           # Every Python program parses and uses no name that isn't there,
@@ -832,6 +878,10 @@
               # really changed, not when only its store path moved
               # (checks/logout-advice-test.py).
               python3 ${./checks/logout-advice-test.py} ${self}
+              # Turning automatic login off or on, when the old hidden
+              # sona.consoleLogin setting has to be taken out
+              # (checks/autologin-off-test.py).
+              python3 ${./checks/autologin-off-test.py} ${self}
               # Dictation: writing down while the person talks, cut only in
               # pauses, and the graphics card used only when it has shown
               # it works (checks/dictate-test.py).
@@ -936,6 +986,13 @@
               # file (checks/studio-recording-test.py; the part with the sound
               # engine is in the "studio" check).
               python3 ${./checks/studio-recording-test.py} ${self}
+              # Sona Studio's audio editing: trimming to the playhead, nudging
+              # by 10 ms, a sample or a grid step, fade shapes, crossfades,
+              # backwards and forwards again, pitch, phase, mono, stretching,
+              # strip silence, peaks, sound files brought in, bounce, freeze,
+              # the song file and undo (checks/studio-audioedit-test.py; the
+              # part with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-audioedit-test.py} ${self}
               # Sona Studio's Touch pads: the drum pads of a kit and of an
               # instrument, keys and pads, how loud by where a pad is struck,
               # the notes pad in the song's scale, the XY pad's effects and
@@ -1063,6 +1120,11 @@
               # left into the centre, an arpeggio's timing to a millisecond, a
               # part's controller heard (checks/studio-miditools-test.py).
               python3 ${./checks/studio-miditools-test.py} --engine ${studio}
+              # Audio editing heard: backwards sample for sample, phase and
+              # mono, an octave up, twice as long, fade shapes, a crossfade
+              # with no gap or bump, the scan, strip silence, a frozen track
+              # that sounds as before (checks/studio-audioedit-test.py).
+              python3 ${./checks/studio-audioedit-test.py} --engine ${self} ${studio}
               # The Touch effects of the XY pad: at rest the sound is left alone
               # sample for sample; the filter, the gate, the echo and the beat
               # repeat heard doing what they say; an XY move written as

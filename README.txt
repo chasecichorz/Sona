@@ -76,11 +76,13 @@ What you get
   (accessible online games, under Games in the menu), two audio games by
   Josh (Open World and Road Ready, also under Games), Space Battles
   (an audio space combat game in 3D sound, played with a controller or
-  the keyboard, under Games; F1 in the game says its keys), three
+  the keyboard, under Games; F1 in the game says its keys), four
   programs by Carol (LifePulse Atlas, a life simulation game, and
   Purple Desserts, three games for all ages, both under Games; Story Shelf,
   to write, read aloud and publish stories, poems and novels, under
-  Office; see carol/README.txt), VLC, Wine (Windows
+  Office; Alt+F4 Closer, a small window that lets Alt+F4 close the
+  window in front when a desktop does not, under Accessories; see
+  carol/README.txt), VLC, Wine (Windows
   programs talk with Linda), Steam, VMware
   Workstation, Syncthing, the Terminator terminal, the Onboard on-screen
   keyboard, the AI coding helpers Claude Code and Codex for the terminal,
@@ -91,7 +93,7 @@ What you get
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
   Sona Jukebox, Open World, Road Ready and the Talking Clock's sound
   packs; by Carol Weeks, Sona Bluetooth Pairing, LifePulse Atlas, Story
-  Shelf and Purple Desserts.
+  Shelf, Purple Desserts and Alt+F4 Closer.
 - Automatic login, so Linda can start talking straight away. If you turn
   it off, a login screen that talks by itself asks for your password (see
   "Logging in").
@@ -329,7 +331,12 @@ Installing Sona
    a network, or choose it and press Connect. The Wi-Fi network you join
    here is kept for the installed Sona, so it is online from its first
    start.
-2. Choose your location, keyboard and user name.
+2. Choose your location, keyboard, user name, and Programs: Full Sona
+   (recommended, every Sona program except Evolution, which you can add
+   later if you want it) or Minimal Sona (just the desktop, Linda, Sona
+   Manager, file manager, text editor, document and picture viewers,
+   archive manager, Dictation, and the Brave web browser; any other Sona
+   program can be added later in Sona Manager).
 3. Partitions: "Erase disk" removes everything on the chosen disk and
    installs Sona there. Check that it's the right disk: everything on it
    is gone afterwards. The pictures of the disk on this page (Current and
@@ -875,8 +882,8 @@ key by window. Shift+F1 shows the short list of keys in a window instead. What f
 
 The menu bar: F10, or Alt pressed and let go alone, opens it at File.
 Every command of Sona Studio is in it, each line with its key: File,
-Edit, Song, Track, Mix, Tools, View and Help, opened straight away with
-Alt+F, Alt+E, Alt+N, Alt+T, Alt+X, Alt+O, Alt+V and Alt+H. No line is
+Edit, Clip, Song, Track, Mix, Tools, View and Help, opened straight away
+with Alt+F, Alt+E, Alt+C, Alt+N, Alt+T, Alt+X, Alt+O, Alt+V and Alt+H. No line is
 greyed out: one that can't act says why. F3, Find a command: type a few
 letters of what you want ("loud", "marker", "control+x"), Down goes to
 the commands found, each with its menu and its key, and Enter does one.
@@ -1160,6 +1167,22 @@ recording.
   below the top), Fade in and Fade out (from a sixteenth note to 4 bars),
   and As it came. These are kept with the song and go with the clip when
   it is copied. I says them.
+- Audio editing, in the Clip menu (Alt+C) and the clip's menu: Alt+[ and
+  Alt+] trim the clip's start and end to the playhead; the nudge amount
+  goes on past a tick to a grid step, 10 milliseconds and 1 sample; fade
+  shapes (even, slow at first, fast at first, S-curve); a crossfade with
+  the clip just before (10 to 500 milliseconds); the clip's own volume
+  typed in decibels; Reverse; pitch in semitones and cents, its speed
+  kept; Phase invert; Mono; stretch a recording to the song's tempo or to
+  a length in bars; Strip silence (what counts as silence and for how
+  long, as plain choices); Alt+Page Down and Alt+Page Up go from peak to
+  peak in the clip, Alt+Home to its loudest moment. Bring in sound files
+  at the playhead (several at once each on a track of its own, lined
+  up); Bounce this track in place (a recording of it on a new track
+  below, the track muted and kept); F freezes the track you are on, or
+  unfreezes it. After each edit about three seconds from just before it
+  are played, so it is heard; Clip, Hear each edit turns that off. Each
+  is undone with Control+Z and saved with the song.
 - Shift+Space while the song plays stops it and leaves the playhead where
   it stopped, so a place found by ear can be worked on. Space still stops
   and goes back to where playing began.
@@ -1928,7 +1951,7 @@ recording in several formats, and streaming to an AzuraCast or Icecast
 server with song titles.
 
 It is not installed by default. To add it: Sona Manager, Popular
-Software, Music and video, Station. Or in a terminal: sona add
+Software, Made by the Sona team, Station. Or in a terminal: sona add
 sona-station. It then appears in the menu under Sound and Video. Press h
 inside it for every key, one per line, and capital Q to quit. Its guide
 is /run/current-system/sw/share/doc/station/README.txt.
@@ -1947,7 +1970,7 @@ Sona's copy of SonoBus with a control socket
 (github.com/chasecichorz/sonobus).
 
 It is not installed by default. To add it: Sona Manager, Popular
-Software, Music and video, SonoBus. Or in a terminal: sona add
+Software, Made by the Sona team, SonoBus. Or in a terminal: sona add
 sona-sonobus. It then appears in the menu under Sound and Video.
 
 The window has views; Tab moves between them: your saved Groups, the
@@ -2107,20 +2130,20 @@ shortcuts for those same buttons.
   installing it. When you have picked everything you want, Install
   picked programs (Control+Enter in the list, or the button below it)
   asks once and installs them all together; No clears your picks.
-- Popular Software (Alt+P): programs most people want, like Discord,
-  Zoom, Signal, Chrome, LibreOffice, Audacity, OBS and Steam. Show picks
-  a kind: chat and calls, web browsers, music and video, games and so
-  on. Space or Enter picks one to install, the same as in Find New
-  Software (your picks are shared between the two categories). Delete
-  uninstalls one you installed, after asking. T tries it without
-  installing. Under Making audio and video are the packs of more effects
-  for Sona Studio ("Studio effects: LSP" and six more), with their
-  sizes; they can also be installed from Sona Studio's Effects window.
-  Under Made by the Sona team are the programs that come with Sona and
-  can be removed (see below).
+- Popular Software (Alt+P): type a name and press Enter to search.
+  Use Show to choose a category. Chat and calls includes TeamTalk 5. Made by the Sona team
+  has apps, games and learning tools from the team's repositories.
+  Included with Sona lists the other packages that come with Sona,
+  including ones you removed. Space or Enter picks a program to
+  install or put back. Control+Enter installs your picks after asking.
+  Delete removes a program after asking, with a warning for core
+  packages. T tries programs that support a trial. The Making audio
+  and video category offers extra Sona Studio effects and instruments.
+  For Orca Bridge, install it here, then approve it in Orca's User
+  Extensions preferences. It can be uninstalled here like other apps.
 - Installed Programs (Alt+I): every program on the computer. Uninstall
-  (or Delete) removes one you added, or one that is part of Sona and
-  says "can be removed"; the other parts of Sona stay. Try it (or T)
+  (or Delete) removes any program, including core parts of Sona (after a
+  warning first). Enter on a removed program puts it back. Try it (or T)
   runs one.
 - Startup Programs (Alt+O): the programs that start when you log in.
   Enter or Space switches one on or off; Add a program adds one.
@@ -2216,28 +2239,41 @@ The same things work in a terminal:
 
 The programs you add are kept in /etc/nixos/sona-apps.json.
 
-Programs made by the Sona team
-------------------------------
+Removing and putting back programs that come with Sona
+------------------------------------------------------
 
-These programs come with Sona on every computer, and each one can be
-removed and put back. They were made by members of the Sona team: Josh
-and Carol Weeks. Removing one asks first and says what goes with it.
-It stays removed through every update, until you put it back.
+Any program on a Sona computer can be removed and put back later.
+Removing one asks first and, for core parts of Sona (Linda, speech, the
+desktop or Sona Manager), warns clearly before going ahead. Your choice
+stays through every update until you put the program back. Existing
+computers keep all of their programs until you remove one. New
+installations choose Full Sona (everything except Evolution) or Minimal
+Sona at install time, and can add or remove any program afterwards.
 
-To remove one: Sona Manager, Popular Software, Show "Made by the Sona
-team", select it and press Delete. Or Installed Programs, select it and
-Uninstall. To put it back: the same list in Popular Software, Enter
-picks it, then Install picked programs. In a terminal:
+To remove one, find it in Popular Software or Installed Programs and
+press Delete or Uninstall. After uninstalling, Sona Manager offers to remove older system
+versions to free disk space. To put a removed program back: select it in
+Installed Programs and press Enter (or pick it in Popular Software), or
+run in a terminal:
 
     sona remove talking-maps
     sona add talking-maps
-    sona list                   (also says which ones you removed)
+    sona list                   (also says what you removed, or if Minimal Sona is active)
 
-The names to use:
+The programs with their own Sona names (alongside any package name from
+Installed Programs, such as linda or yaru):
 
-- media-center: Sona Media Center, by Josh, with its TeamTalk bot.
-  Without it, music and video files still open in VLC, and your
-  music, recordings and bookmarks stay in your home folder.
+- brave, dictation, orca, talking-clock, terminal, calculator,
+  developer-tools, claude-code, codex, antigravity, postroom,
+  thunderbird, evolution, vlc, spotify, sona-studio, virtual-cables,
+  teamtalk, barnard, rs-games, wine, steam, vmware, appimage,
+  cloud-storage, github-notifier, iphone, onboard, space-battles.
+
+- media-center: Sona Media Center, by Josh. Your music, recordings and
+  bookmarks stay in your home folder when you remove it.
+- sona-teamtalk-bot: Kevin's StreamerBot adapted for Sona. It normally
+  comes with Media Center. You can add or remove it separately.
+- audiovault-desktop: the Audio Vault program for described movies.
 - talking-maps: Talking Maps, by Josh. Its weather and traffic alerts
   stop while it is removed.
 - jukebox: Sona Jukebox, by Josh. The network ports it opens for a
@@ -2253,11 +2289,14 @@ The names to use:
   questions again, and a screen reader may not always reach them. Your
   Phone on This Computer goes with it; in Sona Manager's Bluetooth page,
   its button offers to put it back.
-- lifepulse-atlas, storyshelf and purple-desserts: Carol's programs.
-  While a Sona Kids account shows Memory Match, Purple Desserts stays
-  installed for it, even if it was removed.
+- lifepulse-atlas, storyshelf, purple-desserts and alt-f4-closer:
+  Carol's programs. While a Sona Kids account shows Memory Match, Purple
+  Desserts stays installed for it, even if it was removed. Alt+F4 Closer
+  lets Alt+F4 close the window in front when a desktop does not handle
+  it itself, and sits under Accessories in the Main Menu.
 
-What was removed is kept in /etc/nixos/sona-programs.json.
+Your choices (base, removed, added) are kept in
+/etc/nixos/sona-programs.json.
 
 
 Services
