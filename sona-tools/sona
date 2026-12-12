@@ -5100,6 +5100,297 @@ def set_linda_speech(values, log):
     return "Linda's voice is changed. Linda restarted to use it."
 
 
+INSTALL_SPEECH_RATE = os.path.expanduser("~/.config/sona/install-speech-rate.json")
+SPEECH_RATES = (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
+SPEECH_RATE_ROUNDS = 2
+SPEECH_RATE_PAUSE = 4.0
+SPEECH_RATE_LATE = 0.5
+SPEECH_RATE_INTRO = (
+    "Choose how fast Sona speaks. We will cycle from 10 percent to 100 percent "
+    "in steps of 10. Press Enter to pick the speed you hear, Right arrow or F "
+    "if it is too slow, Left arrow or S if it is too fast, or Escape to keep "
+    "your current speed."
+)
+
+
+def speech_rate_values(percent):
+    """Turn a 10..100 speech speed percentage into (linda_rate, speechd_rate).
+    Linda uses 0..100 directly; Speech Dispatcher uses -100..+100."""
+    pct = int(percent)
+    if not (10 <= pct <= 100):
+        raise ValueError("Speech speed must be between 10 and 100 percent.")
+    return pct, pct * 2 - 100
+
+
+def set_default_speech_rate(percent, log=print):
+    """Apply a speech speed percentage (10..100) to both Speech Dispatcher and
+    Linda, and record it so the live installer carries it over."""
+    linda_rate, speechd_rate = speech_rate_values(percent)
+    set_speechd({"DefaultRate": speechd_rate})
+
+    def change_linda():
+        synth = ini_get(["speech"], "synth", "openevv")
+        for target in dict.fromkeys((synth, "openevv", "espeak")):
+            ini_set(["speech", target], "rate", str(linda_rate))
+
+    if shutil.which("linda"):
+        restart_linda(change_linda, log)
+    elif os.path.exists(LINDA_INI):
+        change_linda()
+
+    os.makedirs(os.path.dirname(INSTALL_SPEECH_RATE), exist_ok=True)
+    with open(INSTALL_SPEECH_RATE, "w") as f:
+        json.dump(
+            {"percent": linda_rate, "linda_rate": linda_rate, "speechd_rate": speechd_rate},
+            f, indent=2)
+        f.write("\n")
+    return f"Speech speed set to {linda_rate} percent for Linda and Speech Dispatcher."
+
+
+def speech_rate_picker():
+    """Interactive window that cycles from 10% to 100% in 10% steps and applies
+    the chosen speed to both Speech Dispatcher and Linda."""
+    import time
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    state = {
+        "index": -1,
+        "last": -1,
+        "round": 0,
+        "since": 0.0,
+        "auto_stepped": False,
+        "timer": 0,
+        "proc": None,
+        "chosen": None,
+        "closed": False,
+    }
+
+    win = Gtk.Window(title="Choose speech speed")
+    win.set_default_size(560, 210)
+    win.set_position(Gtk.WindowPosition.CENTER)
+    win.set_keep_above(True)
+
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.set_margin_start(16)
+    box.set_margin_end(16)
+    box.set_margin_top(16)
+    box.set_margin_bottom(16)
+
+    label = Gtk.Label(
+        label="Choose how fast Sona speaks.\n\n"
+              "Press Enter to pick the speed you hear.\n"
+              "Right arrow or F: too slow (faster). "
+              "Left arrow or S: too fast (slower).\n"
+              "R: repeat. Escape: keep your current speed."
+    )
+    label.set_line_wrap(True)
+    box.pack_start(label, True, True, 0)
+
+    row = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER)
+    slower_btn = Gtk.Button(label="Too fast (slower)", can_focus=False)
+    use_btn = Gtk.Button(label="Use this speed", can_focus=False)
+    faster_btn = Gtk.Button(label="Too slow (faster)", can_focus=False)
+    keep_btn = Gtk.Button(label="Keep current speed", can_focus=False)
+    for b in (slower_btn, use_btn, faster_btn, keep_btn):
+        row.pack_start(b, False, False, 0)
+    box.pack_start(row, False, False, 0)
+    win.add(box)
+
+    def clear_timer():
+        if state["timer"]:
+            GLib.source_remove(state["timer"])
+            state["timer"] = 0
+
+    def stop_speech():
+        proc = state["proc"]
+        state["proc"] = None
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+        try:
+            subprocess.run(["spd-say", "-C"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=3)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    def finish():
+        if state["closed"]:
+            return
+        state["closed"] = True
+        clear_timer()
+        stop_speech()
+        Gtk.main_quit()
+
+    def speak_and_then(text, sd_rate, max_wait, after_fn, pause=SPEECH_RATE_PAUSE):
+        clear_timer()
+        stop_speech()
+        cmd = ["spd-say", "-w", "-P", "important"]
+        if sd_rate is not None:
+            cmd += ["-r", str(sd_rate)]
+        cmd += ["--", text]
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            state["proc"] = proc
+        except OSError:
+            state["timer"] = GLib.timeout_add(int(pause * 1000), after_fn)
+            return
+        deadline = time.monotonic() + max_wait
+
+        def poll():
+            if state["closed"]:
+                state["timer"] = 0
+                return False
+            if proc.poll() is None and time.monotonic() < deadline:
+                return True
+            state["timer"] = 0
+            if after_fn is not None:
+                state["timer"] = GLib.timeout_add(int(pause * 1000), after_fn)
+            return False
+
+        state["timer"] = GLib.timeout_add(150, poll)
+
+    def play_index(idx, auto_stepped=False, prefix=""):
+        if state["closed"]:
+            return False
+        state["last"] = state["index"]
+        state["index"] = idx
+        state["since"] = time.monotonic()
+        state["auto_stepped"] = auto_stepped
+        pct = SPEECH_RATES[idx]
+        _, sd_rate = speech_rate_values(pct)
+        label.set_text(
+            f"Speech speed: {pct} percent\n\n"
+            "Press Enter to use this speed.\n"
+            "Right arrow or F: too slow (faster). "
+            "Left arrow or S: too fast (slower).\n"
+            "R: repeat. Escape: keep your current speed."
+        )
+        sample = (
+            f"Speech rate {pct} percent. Is this too slow, too fast, or just right? "
+            f"Press Enter to choose {pct} percent."
+        )
+        text = (prefix + " " if prefix else "") + sample
+        speak_and_then(text, sd_rate, 15.0, auto_next)
+        return False
+
+    def auto_next():
+        state["timer"] = 0
+        if state["closed"]:
+            return False
+        nxt = state["index"] + 1
+        if nxt >= len(SPEECH_RATES):
+            nxt = 0
+            state["round"] += 1
+            if state["round"] >= SPEECH_RATE_ROUNDS:
+                finish()
+                return False
+        return play_index(nxt, auto_stepped=True)
+
+    def move(delta):
+        if state["closed"]:
+            return
+        if state["index"] < 0:
+            play_index(0, auto_stepped=False)
+            return
+        nxt = max(0, min(len(SPEECH_RATES) - 1, state["index"] + delta))
+        prefix = ""
+        if nxt == state["index"]:
+            pct = SPEECH_RATES[nxt]
+            prefix = (f"{pct} percent is the fastest." if delta > 0
+                      else f"{pct} percent is the slowest.")
+        play_index(nxt, auto_stepped=False, prefix=prefix)
+
+    def choose_current():
+        if state["closed"]:
+            return
+        idx = state["index"]
+        if idx < 0:
+            idx = 0
+        elif (state["auto_stepped"] and state["last"] >= 0
+              and time.monotonic() - state["since"] <= SPEECH_RATE_LATE):
+            idx = state["last"]
+        state["chosen"] = SPEECH_RATES[idx]
+        finish()
+
+    def keep_current():
+        if state["closed"]:
+            return
+        state["chosen"] = None
+        finish()
+
+    def on_key(_w, event):
+        kv = event.keyval
+        if kv in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+            choose_current()
+            return True
+        if kv == Gdk.KEY_Escape:
+            keep_current()
+            return True
+        if kv in (Gdk.KEY_Right, Gdk.KEY_Up, Gdk.KEY_f, Gdk.KEY_F,
+                  Gdk.KEY_plus, Gdk.KEY_KP_Add):
+            move(1)
+            return True
+        if kv in (Gdk.KEY_Left, Gdk.KEY_Down, Gdk.KEY_s, Gdk.KEY_S,
+                  Gdk.KEY_minus, Gdk.KEY_KP_Subtract):
+            move(-1)
+            return True
+        if kv in (Gdk.KEY_r, Gdk.KEY_R):
+            play_index(max(0, state["index"]), auto_stepped=False)
+            return True
+        return False
+
+    slower_btn.connect("clicked", lambda *_: move(-1))
+    use_btn.connect("clicked", lambda *_: choose_current())
+    faster_btn.connect("clicked", lambda *_: move(1))
+    keep_btn.connect("clicked", lambda *_: keep_current())
+    win.connect("key-press-event", on_key)
+    win.connect("delete-event", lambda *_: keep_current() or True)
+
+    def start_intro():
+        if state["closed"]:
+            return False
+        speak_and_then(
+            SPEECH_RATE_INTRO, None, 14.0,
+            lambda: play_index(0, auto_stepped=False),
+            pause=0.8,
+        )
+        return False
+
+    win.show_all()
+    win.present()
+    GLib.timeout_add(300, start_intro)
+    Gtk.main()
+    win.destroy()
+    while Gtk.events_pending():
+        Gtk.main_iteration()
+
+    chosen = state["chosen"]
+    if chosen is not None:
+        _, sd_rate = speech_rate_values(chosen)
+        try:
+            set_default_speech_rate(chosen, lambda _t: None)
+            subprocess.call(
+                ["spd-say", "-w", "-P", "important", "-r", str(sd_rate), "--",
+                 f"Speech speed set to {chosen} percent."],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            subprocess.call(
+                ["spd-say", "-w", "-P", "important", "--",
+                 "Keeping your current speech speed."],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return 0
+
+
 # Files that switch these off (sona-agent-speech and sona-dictate look for them).
 AGENT_SPEECH_OFF = os.path.expanduser("~/.config/sona/agent-speech-off")
 DICTATE_QUIET = os.path.expanduser("~/.config/sona/dictate-quiet")
@@ -8024,6 +8315,18 @@ def cli(argv):
     if argv[0] == "manual":
         if not open_manual():
             print("The Sona Manual isn't on this computer.")
+            return 1
+        return 0
+    if argv[0] == "speech-rate":
+        if len(argv) == 2 and argv[1] == "pick":
+            return speech_rate_picker()
+        if len(argv) != 2 or not argv[1].isdigit():
+            print("Say it like this: sona speech-rate PERCENT (10 to 100) or sona speech-rate pick")
+            return 2
+        try:
+            print(set_default_speech_rate(int(argv[1]), print))
+        except (ValueError, RuntimeError) as e:
+            print(f"Error: {e}")
             return 1
         return 0
     if argv[0] == "welcome":
@@ -14311,11 +14614,22 @@ def run_gui(update=False, tab=None):
             self.keyed(self.speech, {"Return": self.edit_speech, "KP_Enter": self.edit_speech})
             btns = self.buttons(page, [
                 ("Change the selected setting", self.edit_speech),
+                ("Choose speech speed by listening", self.choose_speech_rate),
                 ("Test Speech Dispatcher", lambda: speechd_say(
                     "This is how Speech Dispatcher sounds.")),
             ])
             page.on_show = self.refresh_speech
             self.add_tab(page, "Sp_eech", [self.speech] + btns, "speech")
+
+        def choose_speech_rate(self):
+            me = os.path.realpath(sys.argv[0])
+            proc = subprocess.Popen([me, "speech-rate", "pick"], start_new_session=True)
+
+            def watch():
+                proc.wait()
+                GLib.idle_add(self.refresh_speech)
+
+            threading.Thread(target=watch, daemon=True).start()
 
         def refresh_speech(self):
             linda = linda_speech()

@@ -31,11 +31,68 @@
   # there's no question about it.
   #
   # Linda writes to this file itself, so it is copied in once, the first
-  # time, and after that left alone.
+  # time, and after that left alone. If a speech speed was chosen on the
+  # install disc (/etc/nixos/sona-speech-rate.json), apply it to the fresh
+  # Linda and Speech Dispatcher settings without ever touching an existing
+  # user's saved settings.
   home.activation.lindaSettings = ''
     if [ ! -e "$HOME/.config/linda/nvda.ini" ]; then
       mkdir -p "$HOME/.config/linda"
       install -m 600 ${./linda/nvda.ini} "$HOME/.config/linda/nvda.ini"
+      if [ -f /etc/nixos/sona-speech-rate.json ]; then
+        ${pkgs.python3}/bin/python3 -I - "$HOME" /etc/nixos/sona-speech-rate.json /etc/speech-dispatcher/speechd.conf <<'EOF' || true
+    import json, os, re, sys
+    home, rate_file, sys_speechd = sys.argv[1], sys.argv[2], sys.argv[3]
+    try:
+        data = json.load(open(rate_file))
+        linda_rate = int(data["linda_rate"])
+        speechd_rate = int(data["speechd_rate"])
+    except (OSError, ValueError, KeyError, TypeError):
+        sys.exit(0)
+    if not (10 <= linda_rate <= 100 and -100 <= speechd_rate <= 100):
+        sys.exit(0)
+
+    # Apply to the freshly copied Linda nvda.ini (under openevv and espeak).
+    ini_path = os.path.join(home, ".config", "linda", "nvda.ini")
+    if os.path.isfile(ini_path):
+        lines = open(ini_path, newline="").read().splitlines()
+        section = []
+        out = []
+        for line in lines:
+            m = re.match(r"^\s*(\[+)([^\]]+)(\]+)\s*$", line)
+            if m and len(m.group(1)) == len(m.group(3)):
+                depth = len(m.group(1))
+                section = section[:depth - 1] + [m.group(2).strip()]
+                out.append(line)
+                continue
+            if section in (["speech", "openevv"], ["speech", "espeak"]) and re.match(r"^\s*rate\s*=", line):
+                indent = line[:len(line) - len(line.lstrip())]
+                out.append(f"{indent}rate = {linda_rate}")
+            else:
+                out.append(line)
+        fd = os.open(ini_path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", newline="") as f:
+            f.write("\r\n".join(out) + "\r\n")
+        os.replace(ini_path + ".tmp", ini_path)
+
+    # Apply to Speech Dispatcher if the user has no personal settings yet.
+    choices_path = os.path.join(home, ".config", "sona", "speechd.json")
+    user_conf = os.path.join(home, ".config", "speech-dispatcher", "speechd.conf")
+    if not os.path.exists(choices_path) and not os.path.exists(user_conf):
+        os.makedirs(os.path.dirname(choices_path), exist_ok=True)
+        with open(choices_path, "w") as f:
+            json.dump({"DefaultRate": str(speechd_rate)}, f, indent=2)
+            f.write("\n")
+        if os.path.isfile(sys_speechd):
+            os.makedirs(os.path.dirname(user_conf), exist_ok=True)
+            sys_lines = [ln for ln in open(sys_speechd).read().splitlines()
+                         if not (ln.split(None, 1)[:1] == ["DefaultRate"])]
+            sys_lines.append("# Set by Sona Manager's Speech category")
+            sys_lines.append(f"DefaultRate {speechd_rate}")
+            with open(user_conf, "w") as f:
+                f.write("\n".join(sys_lines) + "\n")
+    EOF
+      fi
     fi
   '';
 

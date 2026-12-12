@@ -10,6 +10,17 @@ says.
 December 12, 2026
 -----------------
 
+- On the Sona live install disc, the default speaker volume is raised to
+  70 percent so speech is easy to hear from the start, and Install Sona
+  now begins with a "Choose speech speed" prompt (just before Wi-Fi). It
+  cycles from 10 percent to 100 percent in steps of 10, speaking a sample
+  at each speed so you can press Enter to pick it, Right arrow or F if it
+  is too slow, Left arrow or S if it is too fast, or Escape to keep the
+  default. Your choice applies to both Linda and Speech Dispatcher right
+  away and is carried over to your newly installed Sona computer. The same
+  "Choose speech speed by listening" option is also available on installed
+  systems in Sona Manager's Speech category (or "sona speech-rate pick" in
+  a terminal). Existing Sona computers keep their current speed.
 - In Sona Manager's Popular Software and Installed Programs, core system
   packages (speech, sound, networking, updates and the desktop) are now
   hidden by default behind a "Show core system packages (advanced)" check
