@@ -3656,12 +3656,16 @@ TEAM_CATEGORY = "Made by the Sona team"
 SONA_CATEGORY = "Included with Sona"
 
 
-def popular():
-    """(category, action name, label, description, state) for Popular Software."""
+def popular_list():
     items = load_json(POPULAR_LIST, None)
     if items is None:
         items = load_json(os.path.join(os.path.dirname(os.path.realpath(__file__)),
                                        "popular.json"), [])
+    return items
+
+
+def popular():
+    """(category, action name, label, description, state) for Popular Software."""
     state = load_json(POPULAR_STATE, {})
     apps = set(load_apps())
     installed = {i[0]: i for i in installed_programs()}
@@ -3669,7 +3673,7 @@ def popular():
     services = {n: on for n, on, _, _ in all_services()}
     out = []
     shown = set()
-    for category, attr, label, desc in items:
+    for category, attr, label, desc in popular_list():
         name = attr
         if attr.startswith("service:"):
             st = "on" if services.get(attr.removeprefix("service:")) else "off"
@@ -10798,20 +10802,24 @@ def run_gui(update=False, tab=None):
         def popular_try(self):
             name = self.selected(self.popular)
             item = next((i for i in popular() if i[1] == name), None) if name else None
-            if item and (removable(name) is not None or item[0] == SONA_CATEGORY
-                         or item[4] == REMOVABLE):
-                self.say(f"{item[2]} is installed. Open it the usual way."
-                         if item[4] == REMOVABLE else
-                         f"{item[2]} has no trial here. Enter picks it to install it.")
-            elif name and name.startswith("service:"):
-                self.say("That one is a service, so it can't be tried.")
-            elif name:
-                self.work(f"Getting {name} ready to try.",
-                          lambda log: do_try(name, log, wait=False) or
-                          f"{name} is starting.",
-                          lambda r, e: self.say(("Error: " if e else "") + r))
-            else:
+            if not item:
                 self.say("Pick a program first.")
+                return
+            category, _, label, _, state = item
+            # Trials use a Nixpkgs attribute. A bundled package's name in
+            # the installed list can differ from that attribute.
+            trial = next((attr for cat, attr, desc_name, _ in popular_list()
+                          if (cat, desc_name) == (category, label)), "")
+            if trial.startswith("service:"):
+                self.say("That one is a service, so it can't be tried.")
+            elif not trial or trial == "teamtalk":
+                self.say(f"{label} is installed. Open it the usual way."
+                         if state == REMOVABLE or state.startswith("removed, but kept") else
+                         f"{label} has no trial here. Enter picks it to install it.")
+            else:
+                self.work(f"Getting {label} ready to try.",
+                          lambda log: do_try(trial, log, wait=False) or f"{label} is starting.",
+                          lambda r, e: self.say(("Error: " if e else "") + r))
 
         def results_pick(self):
             name = self.selected(self.results)
