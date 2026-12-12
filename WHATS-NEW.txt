@@ -10,6 +10,15 @@ says.
 December 12, 2026
 -----------------
 
+- Sona Studio now has a sampler, a drum sampler, a beat slicer, and sound
+  to notes (in the Tools and Clip menus, in Find a command with F3, and in
+  Shift+Enter on any audio clip). You can turn any recording or sound file
+  into an instrument played across the keys (root note found for you, loop,
+  start and end, attack and release; press P on the track to adjust), build
+  a 16-pad drum kit from your own sounds, slice a loop at its hits or into
+  equal parts onto pads with a part to rearrange in F2, and turn a hummed
+  melody or tapped rhythm into notes. Saved instruments go in Music, Sona
+  Studio, My instruments and appear in Sounds (O) and Library, Instruments.
 - Sona Studio: the chord track. Control+Shift+C (or Song, Chord track)
   opens the song's chords bar by bar as a list. Add chords with A or
   Insert: type them (C, Am, F7, Bb maj7, G/B, Roman numerals like V7,
