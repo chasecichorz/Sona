@@ -415,20 +415,19 @@ def engine(studio):
         check(rms(L1) > 0.001 and rms(L2) > 0.001 and diff > 0.001,
               f"following F#m sounds different from C major (rms {rms(L1):.4f}, {rms(L2):.4f}, diff {diff:.4f})")
 
-    # 2. Hear the chords (engine_track) is audible when passed, silent in export (engine_tracks alone).
+    # 2. Hear the chords (engine_track) is audible when passed, not in export (engine_tracks alone).
     s2 = S.Song()
     s2.tempo = 120
     chords.put(s2, 0.0, chords.parse("C Am", s2))
     s2.chords_heard = True
-    r3, p3 = render(s2, "export-no-pad.wav", 0, 2)
-    check(bool(r3.get("ok")), f"rendered empty song with chords_heard (export): {r3.get('error', '')}")
-    if p3:
-        L3, _R3, _rt = read_pcm(p3)
-        check(rms(L3) < 1e-6, f"export does not include heard chord pad (rms {rms(L3):.6f})")
+    check(s2.engine_tracks(drums, "") == [], "export tracks do not include heard chord pad")
+    r3, _p3 = render(s2, "export-no-pad.wav", 0, 2)
+    check(not r3.get("ok") and "nothing to export" in r3.get("error", "").lower(),
+          f"exporting empty song with chords_heard has nothing to export: {r3.get('error', '')}")
     ct = chords.engine_track(s2, drums, "")
     r4, p4 = render(s2, "live-with-pad.wav", 0, 2, extra_tracks=[ct])
     check(bool(r4.get("ok")), f"rendered live playback with heard chord pad: {r4.get('error', '')}")
-    if p4:
+    if r4.get("ok") and p4:
         L4, _R4, _rt = read_pcm(p4)
         check(rms(L4) > 0.001, f"heard chord pad is audible (rms {rms(L4):.4f})")
 
@@ -436,7 +435,7 @@ def engine(studio):
     chords.make_track(s2)
     r5, p5 = render(s2, "made-track.wav", 0, 2)
     check(bool(r5.get("ok")), f"rendered song after make_track: {r5.get('error', '')}")
-    if p5:
+    if r5.get("ok") and p5:
         L5, _R5, _rt = read_pcm(p5)
         check(rms(L5) > 0.001, f"made chord track is audible in export (rms {rms(L5):.4f})")
 
