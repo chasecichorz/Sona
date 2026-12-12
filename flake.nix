@@ -1024,6 +1024,10 @@
               # Codex app server and a stand-in agy (ACP), turned into what is
               # shown, said and asked (checks/agent-windows-test.py).
               python3 ${./checks/agent-windows-test.py} ${self}
+              # Headless Intel and AMD graphics: enables one virtual DRM display
+              # when no real monitor is plugged in, leaves real monitors alone
+              # (checks/headless-display-test.py).
+              python3 ${./checks/headless-display-test.py} ${self}
               # The April 1st sounds: on that day only, each sound effect is
               # a moo; Event sounds off still means silence
               # (checks/april-test.py).
