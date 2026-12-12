@@ -986,6 +986,19 @@ to Messages (they shared Alt+M before). The main keys:
   Control+1 to Control+9 go to the first nine. Control+Shift+J lists
   them: Enter goes to one, F2 renames it, Delete takes it away. A marker
   is said when you land on it and as the song plays past it.
+- Chord track: Control+Shift+C opens the song's chords as a list (also
+  in Song). Type chords (C, Am, F7, Bb maj7, G/B, V7, N.C., or several at
+  once like C Am F G or C, Am, F G), pick from the chords of the song's
+  key (Down from the box), or press G to guess them from the parts in the
+  marked bars or the whole song. Shift+C says the chord at the playhead
+  and the next one. Shift+F on a track of notes in Song makes its loops
+  and parts follow the chord track without changing them; Shift+F again
+  plays them as written. H in the chord track hears the chords on a pad
+  while the song plays (never in an export; Song, Sound for hearing the
+  chords picks Warm pad, Electric piano or Organ), and Make a track from
+  the chords writes them onto a track of their own. Note generators (G in
+  Song) use the chord track too. Chords move with inserted, deleted,
+  copied and pasted bars, and are saved with the song.
 - Space plays from the playhead and stops. Square brackets mark where a
   loop of bars starts and ends ([ at the first bar, ] at the last), and L
   turns that loop on and off. With no bars marked, L loops the whole
@@ -1017,6 +1030,13 @@ to Messages (they shared Alt+M before). The main keys:
   What you record on such a track plays back as you heard it. The Drum
   kit has no octave (its notes are drums), nor has a track of recorded
   loops. It is saved with the song, and Control+Z undoes it.
+- Shift+Page Up and Shift+Page Down put the track in another key: each
+  press goes to the next note of the song's scale (in a song in C: C, D,
+  E, F; in G: G, A, B, C), and Sona Studio says it, for example "Bass:
+  in E, 4 half steps higher". Control+Shift+Page Up and Down move it a
+  half step. The track's menu, Key, picks one of the twelve keys by name,
+  or "As it comes" puts the track back, octaves and all. Like the octave
+  it moves the loops, the parts and what you play on the track.
 - C turns a click on each beat on and off, with a higher click on the
   first beat of each bar. It is heard while the song plays, not while
   you hear a loop in Loops, and it is never in the sound file you
@@ -1238,6 +1258,17 @@ and delete):
   ZynAddSubFX, with 1,150 sounds ("NAME, BANK"); and Vitalium, the free
   version of Vital, which has no sounds of its own: you start from its
   plain sound and shape it with P.
+- Sampler, drum sampler, slicer and sound to notes (Tools and Clip menus,
+  and Shift+Enter on an audio clip): play any recording or sound file
+  across the keys (root note found for you, loop, start and end, attack
+  and release; press P on the track to adjust it), build a 16-pad drum kit
+  from your own sounds (Enter puts a sound on a pad, H hears it, F2 renames
+  it, Delete clears it), slice a recorded loop or drum break at its hits or
+  into equal parts onto drum pads with a part to rearrange in F2, or turn a
+  melody or tapped rhythm into notes. Press K in the Sampler or Drum
+  sampler window to keep an instrument in Music, Sona Studio, My
+  instruments, so it appears in Sounds (O) and Library, Instruments for any
+  song.
   Tab goes to Search, and again to the sounds of the kind. Up and Down
   play each
   sound with the track's own notes, so you hear what your song would
@@ -1353,15 +1384,16 @@ While Play notes is on, the letters play notes, E, O and P among them:
 open Sounds, Settings and Effects from the track's menu then (Enter or
 the Menu key), or turn Play notes off with N first.
 
-Plugins: Sona Studio uses instruments and effects in the VST3, LV2 and
-VST2 formats. It finds those installed with Sona Manager, and those you
-put in these folders in your home folder: .vst3 (VST3), .lv2 (LV2), and
-.vst or .lxvst (VST2 for Linux: files that end in .so). A plugin that is
-there in more than one format is offered once: VST3 first, then LV2,
-then VST2. A VST2 plugin's own programs (its presets) are sounds in the
-Sounds window, as any plugin's are. CLAP plugins can't be used yet: the
-sound engine Sona Studio is built on can't load them; many CLAP plugins
-come as VST3 or LV2 too (Surge XT does). The first time you open
+Plugins: Sona Studio uses instruments and effects in the VST3, CLAP, LV2
+and VST2 formats. It finds those installed with Sona Manager, and those
+you put in these folders in your home folder: .vst3 (VST3), .clap (CLAP,
+files that end in .clap), .lv2 (LV2), and .vst or .lxvst (VST2 for Linux:
+files that end in .so). A plugin that is there in more than one format is
+offered once: VST3 first, then CLAP, then LV2, then VST2. A VST2
+plugin's own programs (its presets) are sounds in the Sounds window, as
+any plugin's are. CLAP plugins run natively with their settings, saved
+state, automation and crash guard, and are scanned in a separate process.
+The first time you open
 the Sounds window or the Effects window, Sona Studio looks for plugins
 by itself, and says "Looking for plugins." if that takes more than a
 moment. F5 in the Sounds window
@@ -1439,6 +1471,15 @@ Sona Studio is opened again. The packs are also in Sona Manager's
 Popular Software, under Making audio and video, or: sona add
 sona-studio-instruments-helm (or obxd-tal, string-machine, jc303,
 synthv1, gm-fluidr3, gm-musescore).
+
+Hardware MIDI output and MIDI clock: Shift+O on a track in Song (also in
+Track and the track's menu) routes that track's notes and live playing to
+a connected hardware synthesizer or drum machine on a chosen MIDI channel
+(1 to 16), with optional program and bank, and a switch to keep or silence
+the track's own software sound. Tools, MIDI clock to hardware sends 24
+pulses per quarter note MIDI clock (following tempo changes) and Start,
+Stop and Continue messages to chosen MIDI outputs. Tools, All notes off
+(hardware MIDI panic) silences stuck notes on every hardware MIDI output.
 
 Windows plugins: instruments and effects made for Windows, in the VST3
 or the VST2 format, can be used too. They run in Wine, through a program called
@@ -1573,8 +1614,12 @@ become a piano for the track you are on.
 - The middle row of letters, A S D F G H J K, is the white keys from C.
   W, E, T, Y and U, in the row above, are the black keys between them.
   L and the semicolon go on up, with O and P as their black keys.
-- Z and X move the keys an octave down and up. Comma and period play
-  softer and louder.
+- Z and X move the keys an octave down and up. V and C move where the
+  keys start, up and down by a note name: the A key plays C; press V and
+  it plays D, then E, F, G, A, B and C an octave up. With Shift, a half
+  step (C sharp). The other keys move with it, so every note can be
+  reached; Sona Studio says "The A key is D 4". Only the computer's keys
+  move, not the track. Comma and period play softer and louder.
 - Several keys together make a chord. (Some computer keyboards can't
   tell more than a few keys held down at once.)
 - On the Drum kit track the middle row hits the drums: A kick, S snare,
@@ -1734,8 +1779,66 @@ settings of a sound or an effect, and start and stop the song.
 - If your controller has Play, Stop and Record buttons that send the
   standard messages (MIDI Machine Control), they work without learning.
 - A knob or button that has a job no longer plays or changes the
-  instrument itself. Knobs that turn endlessly and send steps instead of
-  a position are not supported yet.
+  instrument itself.
+- Endless knobs (rotary encoders, which send how far they turned, not
+  where they are): turn one a few clicks while it is learned, and Sona
+  Studio tells it from an ordinary knob by what it sends. It says
+  "Endless knob 21 now turns ...", and each click then moves the setting
+  a step from where it is.
+
+A mixing desk (Mackie Control): Tools, Control surface chooses a MIDI
+device that speaks Mackie Control (Behringer X-Touch, Icon Platform,
+PreSonus FaderPort in Mackie mode and others). Its eight strips are
+eight tracks: a fader is the volume (said once it rests; touching it
+says the track), a knob is pan (pressed: the centre), Mute, Solo, Rec
+and Select; the master fader is the whole song. Play, Stop, Record,
+Rewind, Fast forward, Cycle (Loop), Click, the arrows and the jog wheel
+move about the song; Bank and Channel move the strips along the tracks.
+The desk's motor faders, lights and display follow the song. Tools,
+Control surface, None makes it an ordinary MIDI device again. Not yet
+tried with a real desk.
+
+MPE: on a track, Track, MPE (or F3 and "MPE") lets an MPE controller
+(ROLI Seaboard, Osmose, LinnStrument and others) play each note with its
+own bend, pressure and slide, on Surge XT (Sona Studio's own sounds) and
+Vitalium. It is kept with the song and undone with Control+Z. The
+expression is heard while playing; recording keeps the notes only.
+Not yet tried with a real MPE controller.
+
+Your own way of working (Tools, Keys; Alt+Shift+M; Control+Alt+Z;
+Alt+Shift+V)
+
+- Tools, Keys lists every command with its key. Type to find one; Enter
+  and then the new key changes it (Alt+A adds one, Delete leaves it with
+  no key, Alt+R puts back its own, Alt+L every key as it came). A key
+  another command has is asked about first. Escape keeps both assignments.
+  For example, giving Control+5 to Mute leaves the other eight numbered
+  marker shortcuts working. Keys the screen reader, the
+  Sona desktop or the window keep for themselves (Insert, the number
+  pad, Control+Alt with the arrows, Super, Alt+F4, Tab, Escape, F10 and
+  the like) can't be given, and Sona Studio says why. The menu bar, Find
+  a command, Shift+F1 and the guide show your keys.
+- Macros: Alt+Shift+M starts recording; do the commands; Alt+Shift+M
+  again and give it a name (and, if you want, a key). Find a command
+  (F3) and Tools, Run a macro run it; one Control+Z takes back all it
+  changed. Tools, Macros renames, removes, and changes the steps (move,
+  remove, add).
+- Scripts: small Python files in the scripts folder (Tools, Open the
+  scripts folder: .local/share/sona-studio/scripts) change the song:
+  tracks, clips, notes of parts, tempo, markers, where you are, and say
+  something when they end. They are in Find a command and Tools, Run a
+  script, and can be given keys. A script runs apart, on a copy of the
+  song, for at most half a minute: one Control+Z takes it back, and one
+  that fails changes nothing and says the line and what was wrong. Two
+  examples come with Sona Studio; the guide's section 21 lists what a
+  script can do.
+- Control+Alt+Z, the undo history: every step by name, oldest first;
+  Enter on one goes back (or on) to the song as it was after it.
+- Alt+Shift+V: how much is said on each move: everything, less (a
+  track's line is its name and what is at the playhead; the playhead says
+  the bar and a section or marker; mute, solo and volume leave out the
+  track's name), or the least (a track's name; the bar's number). View,
+  How much is said chooses too. Kept for next time.
 
 MIDI files
 
@@ -1779,6 +1882,24 @@ for many songs.
   drums are where other programs expect them. Tracks of recorded loops
   hold sound, not notes, and are left out; so are tracks that are
   muted. Sona Studio says which.
+
+Sending a song, DAWproject and sound from videos
+
+- Control+Shift+K (File, Send a song) packs the song and every sound
+  file it uses into one file (NAME.sona-song-package in Music, Sona
+  Studio) to send to someone else. Control+O opens a song package,
+  unpacking its sounds into Recordings and saying plainly if any paid
+  or Windows plugins or free Sona packs are missing on this computer.
+- File, Export as a DAWproject writes NAME.dawproject in Music, Sona
+  Studio to exchange songs with Bitwig, Studio One, Cubase, REAPER and
+  other studios (tracks, buses, volume, pan, mute, solo, sends, tempo
+  changes, time signatures, markers, note clips, audio clips and
+  automation). Control+O opens a .dawproject file.
+- File, Bring in the sound of a video takes the sound out of a video
+  file (MP4, MOV, MKV, WebM and more) and places it at the playhead in
+  step with the picture. Alt+Shift+T (and T) says the video time
+  code at the playhead in hours, minutes, seconds and frames. Song,
+  Markers from the video's chapters adds a marker for each chapter.
 
 Recording from a microphone
 
