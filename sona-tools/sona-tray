@@ -468,7 +468,8 @@ def window_app():
             box.set_border_width(8)
             self.add(box)
             note = Gtk.Label(label="Programs that keep running in the background. "
-                             "Enter opens the selected program's menu, where Quit "
+                             "Enter, the Applications key, Shift+F10 or a right click "
+                             "opens the selected program's menu, where Quit or Exit "
                              "usually is. Escape closes this window.", xalign=0)
             note.set_line_wrap(True)
             box.pack_start(note, False, False, 0)
@@ -505,6 +506,9 @@ def window_app():
             self.connect("key-press-event", self.on_key)
             self.list.connect("key-press-event", self.on_list_key)
             self.list.connect("row-activated", lambda lb, row: self.open_menu())
+            # A right click on a program opens its menu, as a right click
+            # on its tray icon does on Windows.
+            self.list.connect("button-press-event", self.on_list_click)
             self.watches = []
             if self.bus is not None:
                 for name in ("StatusNotifierItemRegistered", "StatusNotifierItemUnregistered"):
@@ -659,6 +663,17 @@ def window_app():
                 self.close()
                 return True
             return False
+
+        def on_list_click(self, _w, e):
+            if e.type != Gdk.EventType.BUTTON_PRESS or e.button != 3:
+                return False
+            row = self.list.get_row_at_y(int(e.y))
+            if row is None or row.key is None:
+                return False
+            self.list.select_row(row)
+            row.grab_focus()
+            self.open_menu()
+            return True
 
         def on_list_key(self, _w, e):
             name = Gdk.keyval_name(e.keyval)

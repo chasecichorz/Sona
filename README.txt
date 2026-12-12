@@ -172,7 +172,9 @@ These work anywhere on the desktop.
 - Super+D: the Desktop, where the Sona Manual and What's new in Sona are.
 - Super+B: the System Tray. The programs that keep running in the
   background after their window is closed (Zoom Workplace, Discord,
-  Slack...). Enter opens a program's own menu, where Quit usually is;
+  Slack...). Enter, the Applications key, Shift+F10 or a right click
+  opens a program's own menu, the one its tray icon has on Windows,
+  where Quit or Exit usually is;
   its last line, "Quit completely", makes a program stop that has no
   Quit. The Open button brings back its window. A program shows up here
   only if it was started after the tray was. "sona-tray off" in a

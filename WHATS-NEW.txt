@@ -14,8 +14,10 @@ December 12, 2026
   in the background after their window is closed, such as Zoom Workplace,
   Discord, Slack or Teams. Alt+F4 only hides those, and the Sona desktop
   has no panel to show their icons, so before this they could not be quit
-  without a terminal. Enter on a program opens its own menu (Open,
-  Settings, Quit and the rest), read like any menu. Its last line, "Quit
+  without a terminal. Enter on a program, the Applications key,
+  Shift+F10 or a right click opens its own menu, the one its tray icon
+  has on Windows (Open, Settings, Quit or Exit and the rest), read like
+  any menu. Its last line, "Quit
   completely", asks the program to stop even if it has no Quit of its
   own; chosen again, it makes it stop. The Open button brings the
   program's window back. A program only shows up here when it is started
