@@ -167,6 +167,34 @@ s = s.replace(old, old + '''        try:
                 libcalamares.utils.debug("Sona: Wi-Fi network {} carried over".format(sona_name))
         except Exception as e:
             libcalamares.utils.warning("Sona: the Wi-Fi networks of the live disc could not be carried over: {!r}".format(e))
+        # 3c. Carry over the speech speed chosen on the live disc, if any, so
+        #     the new computer starts with Linda and Speech Dispatcher at that
+        #     speed from the very first login (sona-home.nix reads it once for
+        #     a new account). A fault here never stops the install.
+        try:
+            import json as sona_rate_json
+            for sona_rate_src in ("/home/nixos/.config/sona/install-speech-rate.json",):
+                if not os.path.isfile(sona_rate_src):
+                    continue
+                with open(sona_rate_src) as sona_rf:
+                    sona_rate_data = sona_rate_json.load(sona_rf)
+                sona_pct = int(sona_rate_data["percent"])
+                sona_lr = int(sona_rate_data["linda_rate"])
+                sona_sr = int(sona_rate_data["speechd_rate"])
+                if not (10 <= sona_pct <= 100 and 10 <= sona_lr <= 100 and -100 <= sona_sr <= 100):
+                    continue
+                sona_rate_dst = os.path.join(root_mount_point, "etc", "nixos", "sona-speech-rate.json")
+                os.makedirs(os.path.dirname(sona_rate_dst), exist_ok=True)
+                sona_rfd = os.open(sona_rate_dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+                with os.fdopen(sona_rfd, "w") as sona_rf:
+                    sona_rate_json.dump(
+                        {"percent": sona_pct, "linda_rate": sona_lr, "speechd_rate": sona_sr},
+                        sona_rf, indent=2)
+                    sona_rf.write("\\n")
+                libcalamares.utils.debug("Sona: speech speed {}% carried over".format(sona_pct))
+                break
+        except Exception as e:
+            libcalamares.utils.warning("Sona: the live disc's speech speed could not be carried over: {!r}".format(e))
 ''', 1)
 
 # 4. Spoken progress while Sona installs. Each 10 percent, and the end,

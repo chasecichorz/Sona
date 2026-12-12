@@ -1079,6 +1079,11 @@
               # stand-in nmcli: no card, Wi-Fi off, a wrong password, a
               # network without internet (checks/installer-wifi-test.py).
               python3 ${./checks/installer-wifi-test.py} ${self}
+              # "Install Sona" on the live disc choosing speech speed first
+              # (10% to 100% in 10% steps across Linda and Speech Dispatcher,
+              # carried over to the installed system) and 70% live disc volume
+              # (checks/installer-speech-rate-test.py).
+              python3 ${./checks/installer-speech-rate-test.py} ${self}
               # Sona Bluetooth Pairing (Carol Weeks's sona-bt-pair): its
               # pairing helper against a made-up Bluetooth service on a
               # private message bus: it registers, says the code aloud, asks,
