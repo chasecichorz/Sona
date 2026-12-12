@@ -24,7 +24,25 @@ December 12, 2026
   Studio says where it is, for example "Bass: in E, 4 half steps
   higher". It moves the track's loops, its parts and what you play on
   it, is saved with the song, and Control+Z undoes it.
-
+- Sona Studio for power users. Any command can have another key: Tools,
+  Keys lists them all, Enter and a new key changes one, and keys the
+  screen reader or the Sona desktop use are refused with the reason.
+  If another command uses the shortcut, the question tells you which
+  one. Escape keeps both commands as they are. Taking one numbered
+  marker shortcut leaves the other eight working.
+  Macros: Alt+Shift+M records the commands you do, Alt+Shift+M again
+  names it; Find a command runs it, and one Control+Z takes it all back.
+  Scripts: small Python files in your scripts folder (Tools, Open the
+  scripts folder) change the song; a script that fails changes nothing.
+  Control+Alt+Z lists every step you can undo, and Enter goes back to
+  any of them. Alt+Shift+V says less on each move, then the least, then
+  everything again (View, How much is said). A Mackie Control mixing
+  desk (Tools, Control surface) mixes and plays the song, and says what
+  it changed. Endless knobs on MIDI controllers now turn settings from
+  where they are. MPE controllers play each note with its own bend on
+  Surge XT and Vitalium (Track, MPE). Nothing changes until you use
+  them: your keys stay as they were, and everything is said in full as
+  before.
 - Popular Software now lists the packages that come with Sona, including
   ones you removed. Search for a package, press Delete to remove it, or
   press Enter and then Control+Enter to put it back. TeamTalk 5 is under

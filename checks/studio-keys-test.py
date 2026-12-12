@@ -43,6 +43,7 @@
 
 import array
 import datetime
+import json
 import os
 import re
 import statistics
@@ -192,6 +193,18 @@ def look(*words):
     quoted = " ".join("'" + w.replace("'", "'\\''") + "'" for w in words)
     status, out = machine.execute(person(f"sona-test-look {quoted}"), timeout=secs(60))
     return out.strip() if status == 0 else ""
+
+
+def wait_focus(words, timeout=10):
+    """GTK releases the menu grab before the accessibility bus reports the row again."""
+    deadline = time.monotonic() + timeout
+    while True:
+        where = look("focus", "sona-studio")
+        if words in where:
+            return where
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"Expected focus on {words!r}, found {where!r}")
+        time.sleep(0.2)
 
 
 def started(command, log, pidfile):
@@ -448,6 +461,7 @@ TIME_KEYS = "Control+Shift+P" in KEYS_HELP       # tempo changes, markers, quant
 NUDGE_KEYS = "Alt+Comma" in KEYS_HELP            # micro edits by the nudge amount (sonastudio/ui_nudge.py)
 AUDIOEDIT_KEYS = "Alt+Page Down" in KEYS_HELP    # audio editing (sonastudio/ui_audioedit.py)
 MENU_BAR = "Alt+B" in KEYS_HELP and "F3 " in KEYS_HELP     # the menu bar, Find a command (sonastudio/ui_menus.py)
+POWER = "Alt+Shift+V" in KEYS_HELP          # own keys, macros, the undo history, how much is said (ui_power.py)
 LIBRARY = "Library" if MENU_BAR else "Loop kinds"           # (what Loop kinds is called now)
 
 # ----- how long a key takes, with Linda as Sona starts it, and without -----
@@ -1026,9 +1040,7 @@ if part("studio"):
             out = typed(key, name, says, linda=())
             got = said(m, *heard)
             press("esc", "esc", pause=0.6)
-            time.sleep(1)
-            where = look("focus", "sona-studio")
-            assert "Drum kit" in where, f"Escape twice should leave the menus, back on the track: {where}"
+            where = wait_focus("Drum kit")
             return f"{out}; Linda: {got[:160]}; back on {where[:60]}"
         return fn
 
@@ -1082,6 +1094,51 @@ if part("studio"):
     else:
         NOTES.append("The menu bar, Find a command and the new access keys are not in this Sona Studio, so they "
                      "were not tried.")
+    # The power user's keys (sonastudio/ui_power.py, December 11, 2026):
+    # how much is said, the undo history, a macro, and the Keys window,
+    # whose list sends typed letters on to its search box.
+    if POWER:
+        key_check("Alt+Shift+V: say less", "alt-shift-v", "V", ["Say less"], shift=True)
+        key_check("Alt+Shift+V: say the least", "alt-shift-v", "V", ["Say the least"], shift=True)
+        key_check("Alt+Shift+V: say everything again", "alt-shift-v", "V", ["Say everything"], shift=True)
+        key_check("Alt+Shift+M starts recording a macro", "alt-shift-m", "M", ["Recording a macro"], shift=True)
+        key_check("Alt+Shift+M again ends it (nothing done: not kept)", "alt-shift-m", "M",
+                  ["The macro was not kept"], shift=True)
+
+        def history():
+            out = typed("ctrl-alt-z", "z", ["Undo history"], ctrl=True)
+            now = wait_active("^Undo history$", timeout=15)
+            press("esc")
+            wait_active(MAIN, timeout=15)
+            return f"{out}; window {now!r}"
+        check("Control+Alt+Z opens the undo history", history)
+
+        def keys_window():
+            m = mark()
+            typed("f3", "F3", ["Find a command"])
+            wait_active("^Find a command$", timeout=15)
+            type_words("keys change")
+            time.sleep(1.0)
+            press("ret")
+            now = wait_active("^Keys$", timeout=15)
+            type_words("sol")
+            time.sleep(1.0)
+            press("down")
+            time.sleep(1.0)
+            on = look("focus", "sona-studio")
+            assert "Solo: S" in on, f"Down should be on Solo and its key: {on}"
+            ms2 = size(STUDIO_LOG)
+            type_words("o")                 # a letter typed in the list goes on in the search box
+            time.sleep(1.5)
+            _, words = studio_since(ms2)
+            assert any("1 command" in w for w in words), f"o typed in the list should search for solo: {words}"
+            heard = spoken(m)
+            press("esc")
+            time.sleep(0.8)
+            press("esc")
+            wait_active(MAIN, timeout=15)
+            return f"window {now!r}; on {on[:60]}; o in the list searched again; Linda: {heard[-160:]}"
+        check("Tools, Keys: its list sends letters to its search box with Linda running", keys_window)
     if OCTAVE_KEYS:
         key_check("Shift+Up on the drum track says it has no octave", "shift-up", "Up",
                   ["Drum kit is a drum track"], shift=True)
@@ -1137,6 +1194,8 @@ if part("studio"):
         key_check("F again unfreezes it", "f", "f", ["Drum kit is unfrozen"])
         if MENU_BAR:
             check("Alt+C opens the Clip menu, on Trim the clip's start", opens_menu("alt-c", "c", "Trim the clip's start"))
+            key_check("M immediately after closing Clip mutes the focused track", "m", "m", ["Drum kit muted"])
+            key_check("M again restores the track after the Clip menu", "m", "m", ["Drum kit plays again"])
     else:
         NOTES.append("Audio editing (Alt+Page Down, F) is not in this Sona Studio, so it was not tried.")
 
@@ -1811,6 +1870,101 @@ if part("manager"):
 
     check("Sona Manager before the fix: T in Search results is lost", manager_before)
     ended(MANAGER_PID)
+
+# Run the same remapping path with both screen readers. Each gets a new
+# Studio profile; restarting Studio must retain the assignment in that profile.
+def remap_with_reader(reader):
+    orca_log = WORK + "/orca-debug.log"
+    if reader == "Orca":
+        run("sona-reader use orca", timeout=90)
+        machine.wait_until_fails(person("linda -k"), timeout=secs(60))
+        background(f"orca --replace --debug-file={orca_log}")
+        machine.wait_until_succeeds(f"grep -q 'SPEECH OUTPUT:' {orca_log}", timeout=secs(60))
+
+    name = reader.lower()
+    path = f"{WORK}/{name}.sona-song"
+    song = {"format": "sona-studio-song", "name": "Key test",
+            "tracks": [{"name": "Drum kit", "sound": "drums", "items": []}],
+            "markers": [{"beat": n * 4, "name": f"Place {n}"} for n in range(1, 10)]}
+    run(f"echo '{json.dumps(song)}' > {path}")
+    command = f"env XDG_CONFIG_HOME={WORK}/{name}-config sona-studio {path}"
+
+    def heard_key(key, words, record=False):
+        log = LOG if reader == "Linda" else orca_log
+        start = size(log)
+        audio = capture(f"custom-keys-{name}.wav") if record else None
+        try:
+            press(key)
+            if reader == "Linda":
+                said(start, words)
+            else:
+                # Exclude accessibility events that Orca received but never spoke.
+                machine.wait_until_succeeds(
+                    f"tail -c +{start + 1} {log} | grep -Fi 'SPEECH OUTPUT:' | grep -Fi '{words}'",
+                    timeout=secs(20))
+        finally:
+            if audio:
+                time.sleep(7)
+                assert captured(audio) > HEARD, f"{reader}'s shortcut warning was silent"
+
+    def key_row():
+        press("f3")
+        wait_active("^Find a command$")
+        type_words("keys change")
+        press("ret")
+        wait_active("^Keys$")
+        type_words("mute")
+        time.sleep(0.4)  # GtkSearchEntry emits search-changed after a short delay.
+        press("down")
+        wait_focus("Mute:")
+
+    def conflict(record=False):
+        press("ret")
+        wait_active("^Press a key$")
+        heard_key("ctrl-5", "is the key of Go to marker", record)
+        wait_active("^Shortcut already in use$")
+
+    def close_keys():
+        press("esc")
+        if active() == "Keys":
+            press("esc")
+        wait_active(MAIN)
+        press("alt-s")
+        wait_focus("Drum kit")
+
+    studio_start(command)
+    try:
+        key_row()
+        conflict(record=True)
+        heard_key("esc", "No key was changed")
+        close_keys()
+        heard_key("ctrl-5", "Place 5")
+        key_row()
+        conflict()
+        heard_key("ret", "no longer has it")
+        close_keys()
+        press("ctrl-q")
+        machine.wait_until_fails(f"kill -0 $(cat {STUDIO_PID})", timeout=secs(30))
+        studio_start(command)
+        press("alt-s")
+        wait_focus("Drum kit")
+        for n in range(1, 10):
+            heard_key(f"ctrl-{n}", "Drum kit muted" if n == 5 else f"Place {n}")
+        heard_key("m", "does nothing now")
+        key_row()
+        press("alt-l")
+        heard_key("ret", "Every key is as it came")
+        close_keys()
+        heard_key("ctrl-5", "Place 5")
+        heard_key("m", "Drum kit plays again")
+        return "Cancelled and accepted the spoken conflict. All nine keys worked after restart and defaults restored."
+    finally:
+        ended(STUDIO_PID)
+
+
+if POWER and part("remap"):
+    for reader in ("Linda", "Orca"):
+        check(f"Change a marker key to Mute and restore it with {reader}", lambda: remap_with_reader(reader))
 
 # ===================================================================
 
