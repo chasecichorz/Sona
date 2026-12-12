@@ -4213,6 +4213,7 @@ def power_engine_tests(engine, peak, wait_event, events, song_mod, drums, patche
     check(abs(value() - before - 0.01) < 0.002, "  one that counts from 64: two on and one back is one on")
     song.tracks[0]["controls"] = []
     send(song)
+    engine.call("param", track=tid, n=volume["n"], value=0.85)
     told("control", 0.5)
 
     # A control surface: everything it sends goes to the window.
