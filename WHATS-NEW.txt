@@ -10,6 +10,17 @@ says.
 December 12, 2026
 -----------------
 
+- Sona Studio now supports MIDI output and MIDI clock to hardware
+  synthesizers and drum machines, and native CLAP plugins. Press Shift+O
+  on a track in Song (or choose Track, MIDI output to hardware) to send
+  its notes and live playing to a hardware MIDI port on any channel with
+  optional program and bank, and choose whether the track's own software
+  sound also plays. Choose Tools, MIDI clock to hardware to send 24 PPQN
+  MIDI clock (following tempo changes) and Start/Stop/Continue to
+  external gear, or Tools, All notes off for MIDI panic. CLAP plugins
+  (.clap files in ~/.clap, CLAP_PATH or installed with Sona Manager) now
+  load natively with their settings, saved state and crash guard; nothing
+  changes for existing songs.
 - Sona Studio: song packages, DAWproject and sound from videos.
   Control+Shift+K (File, Send a song) packs a song and all its sound
   files into one .sona-song-package file to send to someone else, and

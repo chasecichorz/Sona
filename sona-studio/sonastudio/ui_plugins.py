@@ -1478,6 +1478,7 @@ def track_menu(win, widget):
         from . import ui_guard
         item(f"Switch {guard.plugin_name(track['instrument'])} on again (it crashed)", lambda: ui_guard.switch_on(win))
     item("Sound... (O)", lambda: open_sounds(win), notes)
+    item("MIDI output to hardware... (Shift+O)", win.hardware.open_track_midi_out, notes)
     item("Settings of the sound... (P)", lambda: open_settings(win), notes)
     from . import sampler
     if has and sampler.is_sampler(track.get("instrument")) and hasattr(win, "sampler"):

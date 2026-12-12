@@ -1384,15 +1384,16 @@ While Play notes is on, the letters play notes, E, O and P among them:
 open Sounds, Settings and Effects from the track's menu then (Enter or
 the Menu key), or turn Play notes off with N first.
 
-Plugins: Sona Studio uses instruments and effects in the VST3, LV2 and
-VST2 formats. It finds those installed with Sona Manager, and those you
-put in these folders in your home folder: .vst3 (VST3), .lv2 (LV2), and
-.vst or .lxvst (VST2 for Linux: files that end in .so). A plugin that is
-there in more than one format is offered once: VST3 first, then LV2,
-then VST2. A VST2 plugin's own programs (its presets) are sounds in the
-Sounds window, as any plugin's are. CLAP plugins can't be used yet: the
-sound engine Sona Studio is built on can't load them; many CLAP plugins
-come as VST3 or LV2 too (Surge XT does). The first time you open
+Plugins: Sona Studio uses instruments and effects in the VST3, CLAP, LV2
+and VST2 formats. It finds those installed with Sona Manager, and those
+you put in these folders in your home folder: .vst3 (VST3), .clap (CLAP,
+files that end in .clap), .lv2 (LV2), and .vst or .lxvst (VST2 for Linux:
+files that end in .so). A plugin that is there in more than one format is
+offered once: VST3 first, then CLAP, then LV2, then VST2. A VST2
+plugin's own programs (its presets) are sounds in the Sounds window, as
+any plugin's are. CLAP plugins run natively with their settings, saved
+state, automation and crash guard, and are scanned in a separate process.
+The first time you open
 the Sounds window or the Effects window, Sona Studio looks for plugins
 by itself, and says "Looking for plugins." if that takes more than a
 moment. F5 in the Sounds window
@@ -1470,6 +1471,15 @@ Sona Studio is opened again. The packs are also in Sona Manager's
 Popular Software, under Making audio and video, or: sona add
 sona-studio-instruments-helm (or obxd-tal, string-machine, jc303,
 synthv1, gm-fluidr3, gm-musescore).
+
+Hardware MIDI output and MIDI clock: Shift+O on a track in Song (also in
+Track and the track's menu) routes that track's notes and live playing to
+a connected hardware synthesizer or drum machine on a chosen MIDI channel
+(1 to 16), with optional program and bank, and a switch to keep or silence
+the track's own software sound. Tools, MIDI clock to hardware sends 24
+pulses per quarter note MIDI clock (following tempo changes) and Start,
+Stop and Continue messages to chosen MIDI outputs. Tools, All notes off
+(hardware MIDI panic) silences stuck notes on every hardware MIDI output.
 
 Windows plugins: instruments and effects made for Windows, in the VST3
 or the VST2 format, can be used too. They run in Wine, through a program called

@@ -15,7 +15,7 @@ import os
 
 from . import bars, clips, controls, guard, kits, library, loops, markers, meter, octave, pan, recordings, samples, sounds
 from . import automation, mixing
-from . import grid, recsetup, takes, tempo as tempos, ticks
+from . import grid, hardware, recsetup, takes, tempo as tempos, ticks
 from . import words as musical
 
 BEATS_PER_BAR = 4       # in a loop of Sona Studio's own, and in four-four
@@ -145,6 +145,7 @@ class Song:
         self.automation = []        # the whole song's automation: its volume, its effects' settings (automation.py)
         self.export = None          # how the song is exported, as last chosen (exporting.py); None: as always
         self.recording = None       # punch, pre-roll, count-in, loop takes (recsetup.py); None: as they come
+        self.midi_clock = hardware.normalize_clock(None)  # MIDI clock to external gear (hardware.py)
         self.next_effect = 1
         self.tracks = []
         self.next_track = 1
@@ -234,6 +235,9 @@ class Song:
             words += f", {mixing.output_words(self, track)}"
         words += automation.summary(self, track)         # ", volume automated"
         words += recsetup.row_note(track)                # ", armed, monitoring automatic"
+        hw = hardware.track_row_note(track)
+        if hw:
+            words += f", {hw}"
         return words + guard.row_note(track)       # its sound crashed and is switched off
 
     def audible(self, track):
@@ -251,7 +255,8 @@ class Song:
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
                 "sections": copy.deepcopy(self.sections), "meter": list(self.meter.changes),
                 "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track,
-                "automation": copy.deepcopy(self.automation)}
+                "automation": copy.deepcopy(self.automation),
+                "midi_clock": copy.deepcopy(self.midi_clock)}
 
     def _restore(self, snap):
         self.tempos.set(snap.get("tempo_changes") or [], first=snap["tempo"])
@@ -266,6 +271,7 @@ class Song:
         self.meter.set(snap.get("meter") or [])     # (the same Meter: the window keeps following it)
         self.tracks, self.next_track = copy.deepcopy(snap["tracks"]), snap["next_track"]
         self.automation = copy.deepcopy(snap.get("automation", []))
+        self.midi_clock = hardware.normalize_clock(snap.get("midi_clock"))
         self.volume_run = None
 
     def change(self, words):
@@ -803,6 +809,9 @@ class Song:
             if octave.semitones(track):
                 # The notes played live on the track are moved as well.
                 out[-1]["transpose"] = octave.semitones(track)
+            hw_out = hardware.to_engine_midi_out(track)
+            if hw_out:
+                out[-1]["midi_out"] = hw_out                # MIDI output to hardware synth (hardware.py)
             if track.get("mpe"):
                 out[-1]["mpe"] = True       # an MPE controller plays it as MPE (the track's menu)
             mixing.engine_fields(self, track, out[-1])      # a bus, sends, where its sound goes (mixing.py)
@@ -825,6 +834,10 @@ class Song:
     def engine_effects(self):
         """The effects of the whole song, for the engine."""
         return mixing.engine_effect_fields(self, self.effects, sounds.engine_effects(self.effects))
+
+    def engine_midi_clock(self):
+        """MIDI clock settings for the engine (hardware.py)."""
+        return hardware.to_engine_clock(self)
 
     # ----- files -----
     def to_json(self):
@@ -857,6 +870,10 @@ class Song:
             mixing.write_track(self, t, out)        # a bus, sends, output, sidechains (mixing.py)
             if t.get("rec"):
                 out["rec"] = copy.deepcopy(t["rec"])     # armed, its input, monitoring (recsetup.py)
+            if t.get("midi_out"):
+                hw_out = hardware.normalize_midi_out(t["midi_out"])
+                if hw_out:
+                    out["midi_out"] = hw_out             # hardware MIDI output (hardware.py)
             if t.get("follow_chords"):
                 out["follow_chords"] = True              # plays moved to fit the chord track (chords.py)
             if t.get("frozen"):
@@ -893,6 +910,8 @@ class Song:
             data["grid"] = dict(self.grid)                      # grid.py: quantize and humanize
         if self.recording:
             data["recording"] = dict(self.recording)            # recsetup.py: punch, pre-roll, count-in
+        if not hardware.is_default_clock(self.midi_clock):
+            data["midi_clock"] = hardware.normalize_clock(self.midi_clock)
         return data
 
     def save(self, path):
@@ -928,6 +947,7 @@ class Song:
                 song.chords_sound = heard.get("sound") if heard.get("sound") in dict(chords.SOUNDS) else None
             song.grid = grid.read(data.get("grid"))
             song.recording = recsetup.read_options(data.get("recording"))
+            song.midi_clock = hardware.normalize_clock(data.get("midi_clock"))
             key = data.get("key") or {}
             song.root = int(key.get("root", 0)) % 12
             song.mode = "minor" if key.get("mode") == "minor" else "major"
@@ -976,6 +996,9 @@ class Song:
                     track["follow_chords"] = True
                 if recsetup.read_rec(t.get("rec")):
                     track["rec"] = recsetup.read_rec(t.get("rec"))      # armed, its input (recsetup.py)
+                hw_out = hardware.normalize_midi_out(t.get("midi_out"))
+                if hw_out:
+                    track["midi_out"] = hw_out                          # hardware MIDI output (hardware.py)
                 frozen = t.get("frozen")
                 if isinstance(frozen, dict) and isinstance(frozen.get("file"), str):
                     track["frozen"] = {"file": frozen["file"], "start": max(0.0, float(frozen.get("start") or 0)),

@@ -1618,6 +1618,7 @@ def engine_tests(studio, surge, demo, extra="", vst2_extra="", fst="", instrumen
     mic_crash_engine_tests(studio, surge, loops, song_mod, drums, patches, scratch)
     vst2_tests(studio, surge, vst2_extra, fst, scratch)
     more_instruments_engine_tests(studio, surge, instruments, scratch)
+    hardware_clap_engine_tests(studio, surge, loops, song_mod, drums, patches, scratch)
     left = none_left(scratch, 2.0)
     check(not left, f"no second process of a plugin scan is left from this whole run: {len(left)}")
     if failures:
@@ -8916,6 +8917,289 @@ def edit_engine_tests(engine, song_mod, scratch):
     check(abs(diff) < 0.1 and len(split_[0]) == len(left), f"split in two, it sounds the same ({diff:+.3f} dB)")
 
 
+def hardware_clap_model_tests(loops, song_mod, scratch):
+    """Model checks for hardware MIDI output, MIDI clock, and CLAP plugin priority."""
+    from sonastudio import commands, hardware, sounds
+
+    # --- hardware MIDI output model ---
+    check(hardware.normalize_midi_out(None) is None, "normalize_midi_out(None) is None")
+    check(hardware.normalize_midi_out({"port": "  "}) is None, "normalize_midi_out(blank port) is None")
+    spec = hardware.normalize_midi_out({"port": "Prophet-6", "channel": 20, "program": 42, "bank": 5, "mute_internal": False})
+    check(spec == {"port": "Prophet-6", "channel": 16, "program": 42, "bank": 5, "mute_internal": False},
+          f"normalize_midi_out clamps channel and keeps fields: {spec}")
+    check("Prophet-6" in hardware.midi_out_words(spec) and "channel 16" in hardware.midi_out_words(spec)
+          and "program 43" in hardware.midi_out_words(spec) and "with own sound" in hardware.midi_out_words(spec),
+          f"midi_out_words: {hardware.midi_out_words(spec)}")
+    check("43" in hardware.program_words(42), f"program_words(42) is 1-based: {hardware.program_words(42)}")
+
+    s = song_mod.Song("Hardware test")
+    s.paste(loops.LOOPS[0], 0, 0)
+    plain = s.to_json()
+    check("midi_out" not in plain["tracks"][0] and "midi_clock" not in plain,
+          "plain song has neither midi_out nor midi_clock keys")
+
+    words = hardware.set_track_midi_out(s, 0, {"port": "Test Synth", "channel": 3, "program": 10, "mute_internal": True})
+    check("Test Synth" in words and "channel 3" in words and "program 11" in words, f"set_track_midi_out words: {words}")
+    check("MIDI out to Test Synth channel 3" in s.row_words(s.tracks[0]),
+          f"row_words mentions MIDI out: {s.row_words(s.tracks[0])}")
+    check("midi_out" in s.to_json()["tracks"][0], "to_json writes midi_out when set")
+
+    # Undo and redo of track midi_out
+    s.undo()
+    check("midi_out" not in s.tracks[0], "undo removes track midi_out")
+    s.redo()
+    check(s.tracks[0].get("midi_out", {}).get("port") == "Test Synth", "redo restores track midi_out")
+
+    # MIDI clock model + undo/redo
+    check(hardware.is_default_clock(s.midi_clock), "new song has default (off) midi_clock")
+    w_clk = hardware.toggle_clock_port(s, "Test Drum Machine")
+    check("on for Test Drum Machine" in w_clk and s.midi_clock["ports"] == ["Test Drum Machine"],
+          f"toggle_clock_port on: {w_clk}")
+    w_tr = hardware.toggle_clock_transport(s)
+    check("off" in w_tr and not s.midi_clock["transport"], f"toggle_clock_transport off: {w_tr}")
+    s.undo()
+    check(s.midi_clock["transport"] is True, "undo restores clock transport")
+
+    # Song file save/load round-trip
+    path = os.path.join(scratch, "hardware-roundtrip.sona-song")
+    s.save(path)
+    loaded = song_mod.Song.load(path)
+    check(loaded.tracks[0].get("midi_out") == s.tracks[0].get("midi_out"),
+          f"midi_out survives save/load: {loaded.tracks[0].get('midi_out')}")
+    check(loaded.midi_clock == s.midi_clock, f"midi_clock survives save/load: {loaded.midi_clock}")
+
+    # Clearing midi_out removes the key again
+    w_clr = hardware.clear_track_midi_out(loaded, 0)
+    check("off" in w_clr and "midi_out" not in loaded.to_json()["tracks"][0],
+          f"clear_track_midi_out removes key: {w_clr}")
+
+    # --- CLAP format priority in sounds.usable ---
+    fake_plugins = [
+        {"name": "MultiSynth", "format": "VST3", "key": "VST3:MultiSynth:1"},
+        {"name": "MultiSynth", "format": "CLAP", "key": "CLAP:MultiSynth:1"},
+        {"name": "MultiSynth", "format": "LV2", "key": "LV2:urn:multi"},
+        {"name": "ClapAndLv2", "format": "CLAP", "key": "CLAP:ClapAndLv2:2"},
+        {"name": "ClapAndLv2", "format": "LV2", "key": "LV2:urn:cal"},
+        {"name": "ClapOnly", "format": "CLAP", "key": "CLAP:ClapOnly:3"},
+    ]
+    kept = {(p["name"], p["format"]) for p in sounds.usable(fake_plugins)}
+    check(kept == {("MultiSynth", "VST3"), ("ClapAndLv2", "CLAP"), ("ClapOnly", "CLAP")},
+          f"sounds.usable prefers VST3 > CLAP > LV2 > VST2: {kept}")
+
+    # --- Commands & menu wiring ---
+    check("midi-out" in commands.BY_ID and commands.BY_ID["midi-out"].keys == ("Shift+O",),
+          "commands.BY_ID has midi-out on Shift+O")
+    check("midi-clock" in commands.BY_ID and "midi-panic" in commands.BY_ID,
+          "commands.BY_ID has midi-clock and midi-panic")
+    check(any(c.id == "midi-clock" for c in commands.find("clock")), "Find a command finds midi-clock")
+
+
+def hardware_clap_engine_tests(studio, surge, loops, song_mod, drums, patches, scratch):
+    """Engine checks for MIDI out, MIDI clock (24 PPQN) and native CLAP plugins."""
+    from sonastudio import engine as eng_mod, hardware
+
+    hw_scratch = os.path.join(scratch, "hw-clap")
+    os.makedirs(hw_scratch, exist_ok=True)
+    env = {
+        **os.environ,
+        "SONA_STUDIO_AUDIO": "null",
+        "SONA_STUDIO_TEST_MIDI": "1",
+        "HOME": hw_scratch,
+        "XDG_CONFIG_HOME": os.path.join(hw_scratch, "config"),
+        "XDG_DATA_HOME": os.path.join(hw_scratch, "data"),
+        "CLAP_PATH": os.path.join(surge, "lib", "clap"),
+        "SONA_STUDIO_PLUGIN_PATH": "",
+        "VST3_PATH": "",
+        "LV2_PATH": "",
+        "VST_PATH": "",
+        "LXVST_PATH": "",
+    }
+    err_path = os.path.join(hw_scratch, "engine.log")
+    err_f = open(err_path, "w")
+    engine = eng_mod.Engine(os.path.join(studio, "bin", "sona-studio-engine"), env=env, stderr=err_f)
+    try:
+        # --- 1. MIDI outputs listing ---
+        r = engine.call("midi_outputs")
+        outs = r.get("outputs") or []
+        check(r.get("ok") and "Test Synth" in outs and "Test Drum Machine" in outs,
+              f"midi_outputs lists stand-in hardware ports: {outs}")
+
+        # --- 2. Track MIDI out (channel, bank, program, mute_internal, live note, mute) ---
+        s = song_mod.Song("MIDI out test")
+        s.tempo = 120
+        # 4 quarter notes on bar 1 (beats 0, 1, 2, 3)
+        part = {
+            "name": "Lead", "sound": "electric-piano", "bars": 1, "beats": 4, "key": 0, "mode": "major",
+            "notes": [
+                {"beat": 0.0, "length": 0.5, "pitch": 60, "velocity": 100},
+                {"beat": 1.0, "length": 0.5, "pitch": 64, "velocity": 95},
+                {"beat": 2.0, "length": 0.5, "pitch": 67, "velocity": 90},
+                {"beat": 3.0, "length": 0.5, "pitch": 72, "velocity": 110},
+            ],
+        }
+        s.paste(part, 0, 0)
+        hardware.set_track_midi_out(s, 0, {"port": "Test Synth", "channel": 3, "program": 42, "bank": 1, "mute_internal": True})
+
+        def send_song():
+            return engine.call("song", bpm=s.tempo, tempos=s.engine_tempos(), master_db=s.master_db(),
+                               tracks=s.engine_tracks(drums, patches, lambda _l: None),
+                               meter=s.meter.engine(), midi_clock=s.engine_midi_clock())
+
+        check(send_song().get("ok"), "engine accepts song with track midi_out")
+        engine.call("midi_out_log", clear=True)
+        engine.call("play", **{"from": 0.0})
+        time.sleep(0.85)
+        st = engine.call("state")
+        engine.call("stop")
+        time.sleep(0.05)
+        log = engine.call("midi_out_log", clear=True).get("events") or []
+        synth_ev = [e for e in log if e.get("port") == "Test Synth"]
+        progs = [e for e in synth_ev if e.get("kind") == "program"]
+        ccs = [e for e in synth_ev if e.get("kind") == "cc"]
+        notes_on = [e for e in synth_ev if e.get("kind") == "note_on"]
+        notes_off = [e for e in synth_ev if e.get("kind") == "note_off"]
+        check(any(e.get("channel") == 3 and e.get("program") == 42 for e in progs),
+              f"MIDI out sends Program Change 42 on channel 3: {progs}")
+        check(any(e.get("channel") == 3 and e.get("cc") == 32 and e.get("value") == 1 for e in ccs),
+              f"MIDI out sends Bank Select LSB 1 on channel 3: {ccs}")
+        check(len(notes_on) >= 2 and all(e.get("channel") == 3 for e in notes_on)
+              and notes_on[0].get("note") == 60,
+              f"MIDI out sends scheduled notes on channel 3: {notes_on[:4]}")
+        check(len(notes_off) >= 1, f"MIDI out sends note_off on stop/release: {len(notes_off)}")
+        check(float(st.get("null_peak", 0.0)) < 1e-4,
+              f"mute_internal=True keeps internal software synth silent (peak {st.get('null_peak')})")
+
+        # Live note on hardware-routed track
+        tid = s.tracks[0]["id"]
+        r_live = engine.call("live", track=tid)
+        check(r_live.get("ok") and r_live.get("instrument"), f"live accepts hardware-routed track: {r_live}")
+        engine.call("midi_out_log", clear=True)
+        engine.call("note", on=True, pitch=69, velocity=105)
+        time.sleep(0.08)
+        engine.call("note", on=False, pitch=69)
+        time.sleep(0.08)
+        live_ev = [e for e in (engine.call("midi_out_log", clear=True).get("events") or []) if e.get("port") == "Test Synth"]
+        check(any(e.get("kind") == "note_on" and e.get("channel") == 3 and e.get("note") == 69 for e in live_ev),
+              f"live note reaches Test Synth on channel 3: {live_ev}")
+
+        # Muted track sends NO notes to hardware
+        s.tracks[0]["mute"] = True
+        send_song()
+        engine.call("midi_out_log", clear=True)
+        engine.call("play", **{"from": 0.0})
+        time.sleep(0.35)
+        engine.call("stop")
+        time.sleep(0.05)
+        muted_ev = [e for e in (engine.call("midi_out_log", clear=True).get("events") or [])
+                    if e.get("port") == "Test Synth" and e.get("kind") == "note_on"]
+        check(len(muted_ev) == 0, f"muted track sends no notes to hardware: {muted_ev}")
+        s.tracks[0]["mute"] = False
+
+        # MIDI panic sends CC 123 (All Notes Off) and CC 64=0 (Sustain Off)
+        engine.call("midi_out_log", clear=True)
+        check(engine.call("midi_panic").get("ok"), "midi_panic succeeds")
+        time.sleep(0.05)
+        panic_ev = engine.call("midi_out_log", clear=True).get("events") or []
+        check(any(e.get("kind") == "cc" and e.get("cc") == 123 for e in panic_ev)
+              and any(e.get("kind") == "cc" and e.get("cc") == 64 and e.get("value") == 0 for e in panic_ev),
+              f"midi_panic sends CC 123 and CC 64=0 ({len(panic_ev)} events)")
+
+        # --- 3. MIDI Clock (24 PPQN, Start, Stop, SPP + Continue) ---
+        hardware.clear_track_midi_out(s, 0)
+        hardware.set_midi_clock(s, ["Test Drum Machine"], transport=True)
+        send_song()
+        engine.call("midi_out_log", clear=True)
+        engine.call("play", **{"from": 0.0})
+        time.sleep(0.55)
+        engine.call("stop")
+        time.sleep(0.08)
+        clk_ev = [e for e in (engine.call("midi_out_log", clear=True).get("events") or [])
+                  if e.get("port") == "Test Drum Machine"]
+        kinds = [e.get("kind") for e in clk_ev]
+        clocks = [e for e in clk_ev if e.get("kind") == "clock"]
+        check(kinds and kinds[0] == "start" and kinds[-1] == "stop",
+              f"MIDI clock sends Start at bar 1 and Stop on stop: first={kinds[:2]} last={kinds[-2:]}")
+        # At 120 BPM (2 beats/sec), 0.55s is ~1.1 beats -> ~26 clock ticks (24 PPQN)
+        check(14 <= len(clocks) <= 40, f"MIDI clock emits ~24 PPQN pulses at 120 BPM: got {len(clocks)}")
+        if len(clocks) >= 3:
+            step = clocks[2]["beat"] - clocks[1]["beat"]
+            check(abs(step - 1.0 / 24.0) < 1e-4, f"clock beat spacing is exactly 1/24 beat: {step:.6f}")
+
+        # Starting from bar 3 (beat 8) sends SPP (32) + Continue
+        engine.call("midi_out_log", clear=True)
+        engine.call("play", **{"from": 8.0})
+        time.sleep(0.2)
+        engine.call("stop")
+        time.sleep(0.05)
+        cont_ev = [e for e in (engine.call("midi_out_log", clear=True).get("events") or [])
+                   if e.get("port") == "Test Drum Machine"]
+        check(any(e.get("kind") == "spp" and e.get("spp") == 32 for e in cont_ev)
+              and any(e.get("kind") == "continue" for e in cont_ev),
+              f"starting at beat 8 sends SPP=32 and Continue: {cont_ev[:4]}")
+
+        # --- 4. Native CLAP plugins (Surge XT.clap & Surge XT Effects.clap) ---
+        scan_r = engine.call("scan", fresh=True)
+        clap_insts = [p for p in (scan_r.get("instruments") or []) if p.get("format") == "CLAP"]
+        clap_fxs = [p for p in (scan_r.get("effects") or []) if p.get("format") == "CLAP"]
+        check(any("Surge XT" in p.get("name", "") for p in clap_insts),
+              f"CLAP scan finds Surge XT instrument: {[p.get('name') for p in clap_insts]}")
+        check(any("Surge XT" in p.get("name", "") for p in clap_fxs),
+              f"CLAP scan finds Surge XT Effects: {[p.get('name') for p in clap_fxs]}")
+
+        if clap_insts:
+            clap_synth = next(p for p in clap_insts if "Surge XT" in p.get("name", ""))
+            cs = song_mod.Song("CLAP test")
+            cs.tempo = 120
+            cs.paste(part, 0, 0)
+            cs.tracks[0]["instrument"] = {"kind": "plugin", "plugin": clap_synth["key"], "name": clap_synth["name"]}
+            r_song = engine.call("song", bpm=cs.tempo, tempos=cs.engine_tempos(), master_db=cs.master_db(),
+                                 tracks=cs.engine_tracks(drums, patches, lambda _l: None),
+                                 meter=cs.meter.engine())
+            check(r_song.get("ok") and not r_song.get("problems"),
+                  f"CLAP instrument loads cleanly: {r_song}")
+
+            # Render audio from the CLAP instrument!
+            wav_path = os.path.join(hw_scratch, "clap-synth.wav")
+            r_ren = engine.call("render", path=wav_path, start=0.0, end=4.0)
+            check(r_ren.get("ok") and float(r_ren.get("peak", 0.0)) > 0.005,
+                  f"CLAP instrument renders audible sound (peak {r_ren.get('peak')}): {r_ren}")
+
+            # Parameters & state on the CLAP instrument
+            tid_c = cs.tracks[0]["id"]
+            r_params = engine.call("params", track=tid_c)
+            plist = r_params.get("params") or []
+            check(r_params.get("ok") and len(plist) > 10,
+                  f"CLAP instrument exposes parameters ({len(plist)} params)")
+            if plist:
+                p0 = plist[0]
+                new_v = 0.75 if float(p0.get("value", 0.0)) < 0.5 else 0.25
+                r_set = engine.call("param", track=tid_c, n=p0["n"], value=new_v)
+                check(r_set.get("ok"), f"CLAP parameter change succeeds: {r_set}")
+
+            r_state = engine.call("plugin_state", track=tid_c)
+            check(r_state.get("ok") and len(str(r_state.get("state") or "")) > 20,
+                  f"CLAP plugin saves non-empty state ({len(str(r_state.get('state') or ''))} chars)")
+
+        if clap_fxs:
+            clap_fx = next(p for p in clap_fxs if "Surge XT" in p.get("name", ""))
+            fs = song_mod.Song("CLAP effect test")
+            fs.tempo = 120
+            fs.paste(part, 0, 0)
+            fs.tracks[0]["effects"] = [{"uid": "e1", "kind": "plugin", "plugin": clap_fx["key"], "name": clap_fx["name"], "on": True}]
+            r_fsong = engine.call("song", bpm=fs.tempo, tempos=fs.engine_tempos(), master_db=fs.master_db(),
+                                  tracks=fs.engine_tracks(drums, patches, lambda _l: None),
+                                  meter=fs.meter.engine())
+            check(r_fsong.get("ok") and not r_fsong.get("problems"),
+                  f"CLAP effect loads cleanly: {r_fsong}")
+            wav_fx = os.path.join(hw_scratch, "clap-fx.wav")
+            r_fxren = engine.call("render", path=wav_fx, start=0.0, end=4.0)
+            check(r_fxren.get("ok") and float(r_fxren.get("peak", 0.0)) > 0.005,
+                  f"CLAP effect processes audio cleanly (peak {r_fxren.get('peak')}): {r_fxren}")
+    finally:
+        engine.close(timeout=15)
+        err_f.close()
+
+
 def main():
     args = [a for a in sys.argv[1:]]
     if args[:1] == ["--model"] and len(args) == 2:
@@ -8925,6 +9209,7 @@ def main():
         model_tests(loops, song, scratch)
         library_model_tests(library, song, scratch)
         library_lock_test(library, scratch)
+        hardware_clap_model_tests(loops, song, scratch)
         return finish()
     if args[:1] == ["--library"]:
         return library_report(args[1:])
