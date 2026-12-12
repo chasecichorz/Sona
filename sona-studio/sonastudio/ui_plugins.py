@@ -1496,6 +1496,7 @@ def track_menu(win, widget):
     pitched = has and sounds.family(track["sound"]) == "notes"
     item("An octave higher (Shift+Up)", lambda: win.step_octave(1), pitched)
     item("An octave lower (Shift+Down)", lambda: win.step_octave(-1), pitched)
+    win.chords.add_to_track_menu(item, pitched)     # follow the chord track (ui_chords.py)
     item("Up to the next key (Shift+Page Up)", lambda: win.step_key(True), pitched)
     item("Down to the next key (Shift+Page Down)", lambda: win.step_key(False), pitched)
     item("A half step higher (Control+Shift+Page Up)", lambda: win.step_key(True, half=True), pitched)
