@@ -860,10 +860,10 @@ in
   # Sona Media Center: radio, podcasts, music, audiobooks and CDs in one
   # window, laid out like Sona Manager (the sona-media-center folder).
   # Its sona-radio command still works. Its TeamTalk Bot page runs
-  # sona-teamtalk-bot (teamtalk-bot/package.nix), which goes with it.
-  ++ lib.optionals (have "media-center") [ sona-media-center-app ]
-  ++ [ audiovault-desktop ]
-  ++ lib.optionals (have "media-center") [ sona-teamtalk-bot ]
+  # sona-teamtalk-bot (teamtalk-bot/package.nix), when installed.
+  ++ lib.optional (have "media-center") sona-media-center-app
+  ++ lib.optional (have "audiovault-desktop") audiovault-desktop
+  ++ lib.optional (have "sona-teamtalk-bot") sona-teamtalk-bot
   # Talking Maps: weather, maps, nearby places, directions, and alerts for
   # rain, sunny days, severe weather and traffic (the talking-maps folder).
   ++ lib.optional (have "talking-maps") talking-maps-app

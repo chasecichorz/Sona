@@ -430,16 +430,16 @@ let
     "security.sudo.wheelNeedsPassword" = config.security.sudo.wheelNeedsPassword;
   };
 
-  # Which programs in the Popular Software list are on this computer.
+  # Map Popular Software's Nix attributes to their installed package names.
+  # These may differ (for example, a program from a nested package set).
   popular = builtins.fromJSON (builtins.readFile ./sona-tools/popular.json);
   popularState = builtins.listToAttrs (lib.concatMap (entry:
     let
       attr = builtins.elemAt entry 1;
       p = lib.attrByPath (lib.splitString "." attr) null pkgs;
-      r = builtins.tryEval (p != null && builtins.elem p
-        (config.environment.systemPackages ++ homePackages));
+      r = builtins.tryEval (if p == null then null else p.pname or (lib.getName p));
     in lib.optional (!lib.hasPrefix "service:" attr)
-      (lib.nameValuePair attr (r.success && r.value))) popular);
+      (lib.nameValuePair attr (if r.success then r.value else null))) popular);
 
   installed = lib.concatMap (describe "system") config.environment.systemPackages
     ++ lib.concatMap (describe "home") homePackages;

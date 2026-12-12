@@ -12,10 +12,10 @@
 #
 #     { "base": "full", "removed": [ "sona-studio", "wine" ], "added": [ ] }
 #
-#   base     "full" (everything in the catalog) or "minimal" (only what
-#            has minimal = true below: Brave and Dictation)
+#   base     "full" (the normal selection) or "minimal" (the entries
+#            marked minimal). Optional entries must be added on either base.
 #   removed  programs or package names taken out on top of the base
-#   added    catalog programs put back on top of a minimal base
+#   added    optional programs, or programs put back on a minimal base
 #
 # No file means base full and nothing removed: every Sona computer that
 # was set up before this file existed stays exactly as it was. Updates
@@ -87,7 +87,7 @@ let
       about = "Google's AI helper, in the terminal and in the Antigravity Window";
       commands = [ "antigravity-cli" "agy" "sona-antigravity" ]; minimal = false; mb = 270;
       "with" = "The Antigravity Window goes too."; }
-    { id = "postroom"; name = "Postroom"; by = "";
+    { id = "postroom"; name = "Postroom"; by = "Chase";
       about = "the email program made for screen readers";
       commands = [ "postroom" ]; minimal = false; mb = 1; }
     { id = "thunderbird"; name = "Thunderbird"; by = "";
@@ -96,10 +96,17 @@ let
     { id = "evolution"; name = "Evolution"; by = "";
       about = "email, contacts and calendar";
       commands = [ "evolution" "evolution-with-plugins" ]; minimal = false; mb = 480; }
+    { id = "audiovault-desktop"; name = "Audio Vault"; by = "Chase";
+      about = "browse and play described movies";
+      commands = [ ]; minimal = true; mb = 0; }
     { id = "media-center"; name = "Sona Media Center"; by = "Josh";
       about = "radio, podcasts, music, audiobooks, films, Audio Vault and the TeamTalk bot in one window";
-      commands = [ "sona-media-center" "sona-radio" "sona-teamtalk-bot" ]; minimal = false; mb = 290;
-      "with" = "Its TeamTalk bot goes with it. Music and video files still open in VLC. Your music, recordings and bookmarks stay in your home folder."; }
+      commands = [ "sona-media-center" "sona-radio" ]; minimal = false; mb = 290;
+      "with" = "Music and video files can still open in VLC if it is installed. Your music, recordings and bookmarks stay in your home folder."; }
+    { id = "sona-teamtalk-bot"; name = "Sona TeamTalk Bot"; by = "Kevin and Chase";
+      about = "stream media into TeamTalk, from Sona Media Center or the terminal";
+      commands = [ ]; minimal = false; mb = 0;
+      follows = "media-center"; }
     { id = "vlc"; name = "VLC"; by = "";
       about = "plays music and video files";
       commands = [ "vlc" ]; minimal = false; mb = 310;
@@ -107,7 +114,7 @@ let
     { id = "spotify"; name = "Spotify"; by = "";
       about = "Spotify's own program";
       commands = [ "spotify" ]; minimal = false; mb = 420; }
-    { id = "sona-studio"; name = "Sona Studio"; by = "";
+    { id = "sona-studio"; name = "Sona Studio"; by = "Chase";
       about = "make songs from loops, with its instruments";
       commands = [ "sona-studio" ]; minimal = false; mb = 1120;
       "with" = "Songs you made stay in your Music folder."; }
@@ -124,8 +131,8 @@ let
       commands = [ "sona-jukebox" ]; minimal = false; mb = 1;
       "with" = "The network ports it uses for a room at home are closed too."; }
     { id = "teamtalk"; name = "TeamTalk"; by = "";
-      about = "voice chat";
-      commands = [ "teamtalk" ]; minimal = false; mb = 90; }
+      about = "voice and text chat";
+      commands = [ "teamtalk5" "tt5" ]; minimal = false; mb = 90; }
     { id = "barnard"; name = "Barnard"; by = "";
       about = "Mumble voice chat in the terminal";
       commands = [ "barnard" ]; minimal = false; mb = 16; }
@@ -138,7 +145,7 @@ let
     { id = "road-ready"; name = "Road Ready"; by = "Josh";
       about = "a driving test practice and life game that opens in Firefox";
       commands = [ "road-ready" ]; minimal = false; mb = 660; }
-    { id = "space-battles"; name = "Space Battles"; by = "";
+    { id = "space-battles"; name = "Space Battles"; by = "Chase";
       about = "an audio space combat game";
       commands = [ "space-battles" ]; minimal = false; mb = 10; }
     { id = "bluetooth-pairing"; name = "Sona Bluetooth Pairing"; by = "Carol Weeks";
@@ -178,7 +185,7 @@ let
       about = "Google Drive, OneDrive, Dropbox and others as folders (rclone)";
       commands = [ "rclone" ]; minimal = false; mb = 110;
       "with" = "Your cloud folders stop showing until it is put back; nothing in the cloud is touched."; }
-    { id = "github-notifier"; name = "GitHub Notifier"; by = "";
+    { id = "github-notifier"; name = "GitHub Notifier"; by = "Chase and Kevin";
       about = "tells people who use GitHub what happens in their repositories";
       commands = [ "github-notifier" ]; minimal = false; mb = 1; }
     { id = "iphone"; name = "iPhone and iPad support"; by = "";
@@ -188,7 +195,16 @@ let
       about = "a keyboard on the screen";
       commands = [ "onboard" ]; minimal = false; mb = 30; }
   ];
-  entries = catalog;
+  teamSoftware = builtins.fromJSON (builtins.readFile ./team-software/catalog.json);
+  teamPackages = import ./team-software/packages.nix { inherit pkgs; };
+  entries = catalog ++ lib.mapAttrsToList (id: app: {
+    inherit id;
+    inherit (app) name by about;
+    optional = true;
+    commands = [ ];
+    minimal = false;
+    mb = 0;
+  }) teamSoftware;
   ids = map (e: e.id) entries;
 
   choice = config.sona.programChoice;
@@ -203,7 +219,8 @@ let
   isOn = e:
     if entryRemoved e then false
     else if entryAdded e then true
-    else base != "minimal" || (e.minimal or false);
+    else if e ? follows then on.${e.follows}.enable
+    else !(e.optional or false) && (base != "minimal" || (e.minimal or false));
 
   on = config.sona.programs;
   gone = lib.filter (id: !on.${id}.enable) ids;
@@ -296,6 +313,10 @@ in
 
   config = lib.mkMerge [
     {
+      sona.programs.orca.neededBy = lib.optional on.orca-bridge.enable "Orca Bridge";
+      environment.systemPackages = lib.concatLists (lib.mapAttrsToList
+        (id: package: lib.optional on.${id}.enable package) teamPackages);
+
       # For Sona Manager's Installed Programs and Popular Software: every
       # catalog program (plus any other package name removed by hand),
       # whether it is installed now, whether its person removed it, and
@@ -307,6 +328,8 @@ in
         programs = map (e: {
           inherit (e) id name by about commands minimal mb;
           "with" = e."with" or "";
+          optional = e.optional or false;
+          follows = e.follows or "";
           installed = on.${e.id}.enable;
           removed = entryRemoved e;
           neededBy = on.${e.id}.neededBy;
