@@ -1000,6 +1000,10 @@
               # move written as automation (checks/studio-touch-test.py; the
               # part with the sound engine is in the "studio" check).
               python3 ${./checks/studio-touch-test.py} ${self}
+              # Sona Studio's song packages, DAWproject export/import, and sound
+              # from videos (checks/studio-sharing-test.py; the engine part is
+              # in the "studio" check).
+              python3 ${./checks/studio-sharing-test.py} ${self}
               # The Claude Code Window, the Codex Window and the Antigravity
               # Window: what Codex and Antigravity say, against a stand-in
               # Codex app server and a stand-in agy (ACP), turned into what is
@@ -1130,6 +1134,9 @@
               # repeat heard doing what they say; an XY move written as
               # automation heard (checks/studio-touch-test.py).
               python3 ${./checks/studio-touch-test.py} --engine ${studio} ${studio.passthru.surge-xt}
+              # Song packages, DAWproject round-trip, and video audio rendered
+              # through the engine (checks/studio-sharing-test.py).
+              python3 ${./checks/studio-sharing-test.py} --engine ${self} ${studio}
               touch $out
             '';
           # Sona Studio's packs of more effects (sona-studio/effect-packs.nix),

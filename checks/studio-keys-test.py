@@ -1430,6 +1430,12 @@ if part("studio"):
         NOTES.append("Automation, sends and buses (A, B, Shift+B) are not in this Sona Studio, so they were "
                      "not tried.")
 
+    # Song packages (Control+Shift+K) and video time code (Control+Shift+C).
+    key_check("Control+Shift+C says no video is in the song yet", "ctrl-shift-c", "C",
+              ["The song has no video in it"], ctrl=True, shift=True)
+    key_check("Control+Shift+K packs the song into a song package", "ctrl-shift-k", "K",
+              ["Packed the song in"], ctrl=True, shift=True)
+
     def notes_window():
         m = mark()
         typed("f2", "F2")

@@ -1780,6 +1780,24 @@ for many songs.
   hold sound, not notes, and are left out; so are tracks that are
   muted. Sona Studio says which.
 
+Sending a song, DAWproject and sound from videos
+
+- Control+Shift+K (File, Send a song) packs the song and every sound
+  file it uses into one file (NAME.sona-song-package in Music, Sona
+  Studio) to send to someone else. Control+O opens a song package,
+  unpacking its sounds into Recordings and saying plainly if any paid
+  or Windows plugins or free Sona packs are missing on this computer.
+- File, Export as a DAWproject writes NAME.dawproject in Music, Sona
+  Studio to exchange songs with Bitwig, Studio One, Cubase, REAPER and
+  other studios (tracks, buses, volume, pan, mute, solo, sends, tempo
+  changes, time signatures, markers, note clips, audio clips and
+  automation). Control+O opens a .dawproject file.
+- File, Bring in the sound of a video takes the sound out of a video
+  file (MP4, MOV, MKV, WebM and more) and places it at the playhead in
+  step with the picture. Control+Shift+C (and T) says the video time
+  code at the playhead in hours, minutes, seconds and frames. Song,
+  Markers from the video's chapters adds a marker for each chapter.
+
 Recording from a microphone
 
 Sona Studio records your voice, or an instrument, from a microphone or
