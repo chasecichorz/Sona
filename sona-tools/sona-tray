@@ -540,6 +540,9 @@ def window_app():
             # A right click on a program opens its menu, as a right click
             # on its tray icon does on Windows.
             self.list.connect("button-press-event", self.on_list_click)
+            # Shift+F10 and the Applications key, however they arrive: as
+            # keys (on_list_key), or as GTK's own "context menu" signal.
+            self.list.connect("popup-menu", lambda w: (self.open_menu(), True)[1])
             self.watches = []
             if self.bus is not None:
                 for name in ("StatusNotifierItemRegistered", "StatusNotifierItemUnregistered"):
