@@ -10,6 +10,15 @@ says.
 December 12, 2026
 -----------------
 
+- Sona Studio now has a sampler, a drum sampler, a beat slicer, and sound
+  to notes (in the Tools and Clip menus, in Find a command with F3, and in
+  Shift+Enter on any audio clip). You can turn any recording or sound file
+  into an instrument played across the keys (root note found for you, loop,
+  start and end, attack and release; press P on the track to adjust), build
+  a 16-pad drum kit from your own sounds, slice a loop at its hits or into
+  equal parts onto pads with a part to rearrange in F2, and turn a hummed
+  melody or tapped rhythm into notes. Saved instruments go in Music, Sona
+  Studio, My instruments and appear in Sounds (O) and Library, Instruments.
 - Popular Software now lists the packages that come with Sona, including
   ones you removed. Search for a package, press Delete to remove it, or
   press Enter and then Control+Enter to put it back. TeamTalk 5 is under

@@ -1238,6 +1238,17 @@ and delete):
   ZynAddSubFX, with 1,150 sounds ("NAME, BANK"); and Vitalium, the free
   version of Vital, which has no sounds of its own: you start from its
   plain sound and shape it with P.
+- Sampler, drum sampler, slicer and sound to notes (Tools and Clip menus,
+  and Shift+Enter on an audio clip): play any recording or sound file
+  across the keys (root note found for you, loop, start and end, attack
+  and release; press P on the track to adjust it), build a 16-pad drum kit
+  from your own sounds (Enter puts a sound on a pad, H hears it, F2 renames
+  it, Delete clears it), slice a recorded loop or drum break at its hits or
+  into equal parts onto drum pads with a part to rearrange in F2, or turn a
+  melody or tapped rhythm into notes. Press K in the Sampler or Drum
+  sampler window to keep an instrument in Music, Sona Studio, My
+  instruments, so it appears in Sounds (O) and Library, Instruments for any
+  song.
   Tab goes to Search, and again to the sounds of the kind. Up and Down
   play each
   sound with the track's own notes, so you hear what your song would
