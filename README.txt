@@ -174,7 +174,8 @@ These work anywhere on the desktop.
   background after their window is closed (Zoom Workplace, Discord,
   Slack...). Enter, the Applications key, Shift+F10 or a right click
   opens a program's own menu, the one its tray icon has on Windows,
-  where Quit or Exit usually is;
+  where Quit or Exit usually is. The Exit button chooses that Quit or
+  Exit for you;
   its last line, "Quit completely", makes a program stop that has no
   Quit. The Open button brings back its window. A program shows up here
   only if it was started after the tray was. "sona-tray off" in a

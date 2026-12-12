@@ -17,7 +17,8 @@ December 12, 2026
   without a terminal. Enter on a program, the Applications key,
   Shift+F10 or a right click opens its own menu, the one its tray icon
   has on Windows (Open, Settings, Quit or Exit and the rest), read like
-  any menu. Its last line, "Quit
+  any menu. The Exit button finds the program's own Quit or Exit and
+  chooses it for you. Its last line, "Quit
   completely", asks the program to stop even if it has no Quit of its
   own; chosen again, it makes it stop. The Open button brings the
   program's window back. A program only shows up here when it is started

@@ -86,6 +86,19 @@ check("a check mark", (tree["children"][2]["toggle"], tree["children"][2]["state
 check("hidden", tree["children"][3]["visible"], False)
 check("a submenu", (tree["children"][4]["submenu"], tree["children"][4]["children"][0]["enabled"]),
       (True, False))
+check("no exit", m.find_exit(tree["children"]), None)
+zoom_menu = m.parse_layout((0, {}, [
+    (1, {"label": "Open Zoom"}, []),
+    (2, {"label": "Settings", "children-display": "submenu"}, [
+        (3, {"label": "E_xit Zoom"}, [])]),
+    (4, {"label": "Quit (unavailable)", "enabled": False}, []),
+    (5, {"label": "_Quit Zoom Workplace"}, [])]))
+check("Quit at the top level first", m.find_exit(zoom_menu["children"])["id"], 5)
+check("Exit in a submenu", m.find_exit(m.parse_layout((0, {}, [
+    (1, {"label": "Open"}, []),
+    (2, {"label": "More", "children-display": "submenu"}, [(3, {"label": "E_xit"}, [])])]))["children"])["id"], 3)
+check("Quitter is not Quit", m.find_exit(m.parse_layout((0, {}, [
+    (1, {"label": "Quitters"}, [])]))["children"]), None)
 check("a broken layout", m.parse_layout("nonsense"), None)
 
 # ----- The setting -----

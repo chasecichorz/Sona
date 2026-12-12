@@ -194,6 +194,31 @@ def item_line(props, program=""):
     return ", ".join(parts)
 
 
+EXIT_WORDS = ("quit", "exit")
+
+
+def find_exit(nodes, depth=0):
+    """The line of a program's menu that quits it: the first that can be
+    chosen whose words begin with Quit or Exit ("Quit Zoom", "Exit"),
+    looked for in submenus too. None if there is none."""
+    later = []
+    for node in nodes:
+        if not node["visible"] or node["type"] == "separator":
+            continue
+        if node["children"]:
+            later.append(node["children"])
+            continue
+        words = menu_label(node["label"]).lower()
+        if node["enabled"] and words.split(" ", 1)[0].rstrip(".") in EXIT_WORDS:
+            return node
+    if depth < 8:
+        for children in later:
+            found = find_exit(children, depth + 1)
+            if found is not None:
+                return found
+    return None
+
+
 def parse_layout(node):
     """A dbusmenu layout, (id, properties, children), as plain dicts:
     {"id", "label", "type", "enabled", "visible", "toggle", "state",
@@ -470,7 +495,8 @@ def window_app():
             note = Gtk.Label(label="Programs that keep running in the background. "
                              "Enter, the Applications key, Shift+F10 or a right click "
                              "opens the selected program's menu, where Quit or Exit "
-                             "usually is. Escape closes this window.", xalign=0)
+                             "usually is. The Exit button chooses it for you. Escape "
+                             "closes this window.", xalign=0)
             note.set_line_wrap(True)
             box.pack_start(note, False, False, 0)
             frame = Gtk.Frame(label="Programs in the system tray")
@@ -485,17 +511,22 @@ def window_app():
             box.pack_start(frame, True, True, 0)
 
             bar = Gtk.Box(spacing=6)
-            self.menu_button = Gtk.Button.new_with_mnemonic("_Menu")
+            self.menu_button = Gtk.Button.new_with_mnemonic("Context _menu")
             self.menu_button.connect("clicked", lambda w: self.open_menu())
+            self.exit_button = Gtk.Button.new_with_mnemonic("E_xit")
+            self.exit_button.connect("clicked", lambda w: self.exit_program())
             self.open_button = Gtk.Button.new_with_mnemonic("_Open")
             self.open_button.connect("clicked", lambda w: self.activate())
             self.quit_button = Gtk.Button.new_with_mnemonic("_Quit completely")
             self.quit_button.connect("clicked", lambda w: self.quit_completely())
             self.close_button = Gtk.Button.new_with_mnemonic("_Close")
             self.close_button.connect("clicked", lambda w: self.close())
-            for b in (self.menu_button, self.open_button, self.quit_button, self.close_button):
+            for b in (self.menu_button, self.exit_button, self.open_button,
+                      self.quit_button, self.close_button):
                 bar.pack_start(b, True, True, 0)
             box.pack_start(bar, False, False, 0)
+            self.exit_button.get_accessible().set_description(
+                "Chooses Quit or Exit in the selected program's own menu.")
             self.menu_button.get_accessible().set_description(
                 "The selected program's own menu.")
             self.open_button.get_accessible().set_description(
@@ -648,7 +679,7 @@ def window_app():
             self.list.select_row(target)
             if had_focus:
                 target.grab_focus()
-            for b in (self.menu_button, self.open_button, self.quit_button):
+            for b in (self.menu_button, self.exit_button, self.open_button, self.quit_button):
                 b.set_sensitive(bool(rows))
             return False
 
@@ -793,6 +824,21 @@ def window_app():
                 menu.append(entry)
                 count += 1
             return count
+
+        def exit_program(self):
+            """The Exit button: the program's own Quit or Exit, chosen for
+            the person, so the menu need not be looked through."""
+            item = self.pick()
+            if item is None:
+                return
+            layout = self.read_menu(item)
+            node = find_exit(layout["children"]) if layout else None
+            if node is None:
+                self.say(f"{item.name} has no Quit or Exit in its menu. Quit completely "
+                         "makes it stop.")
+                return
+            self.say(f"{menu_label(node['label'])}.")
+            self.click(item, node)
 
         def click(self, item, node):
             """A line of the program's own menu was chosen. The program is
