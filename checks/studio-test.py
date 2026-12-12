@@ -2388,6 +2388,8 @@ def midi_engine_tests(studio, base_env, loops, song_mod, drums, patches, scratch
     joined_tests(engine, peak, loops, song_mod, drums, patches, scratch)
     octave_engine_tests(engine, peak, loops, song_mod, drums, patches, scratch)
     controls_engine_tests(engine, peak, wait_event, events, loops, song_mod, drums, patches, scratch)
+    power_engine_tests(engine, peak, wait_event, events, song_mod, drums, patches,
+                       base_env.get("SONA_STUDIO_TEST_CAPTURE"))
 
     code = engine.close(timeout=30)
     check(code == 0, f"the engine quits cleanly after the MIDI tests (exit {code})")
@@ -3973,7 +3975,8 @@ def controls_engine_tests(engine, peak, wait_event, events, loops, song_mod, dru
     early = [ev for ev in events if ev.get("event") == "learned"]
     cc(74, 9)
     ev = wait_event("learned")
-    check(not early and ev == {"event": "learned", "kind": "cc", "channel": 1, "number": 74, "value": 9, "device": "Made-up keys"},
+    check(not early and ev == {"event": "learned", "kind": "cc", "channel": 1, "number": 74, "value": 9, "values": [9],
+                               "device": "Made-up keys"},
           f"learning: a key and bank select are passed over, the first knob moved is told with the keyboard's name: {ev}")
     cc(74, 80)
     time.sleep(0.2)
@@ -4126,6 +4129,170 @@ def controls_engine_tests(engine, peak, wait_event, events, loops, song_mod, dru
     check(acts == ["play", "stop", "record", "start"], f"the standard Play, Stop, Record and Rewind messages are told: {acts}")
     check(not engine.call("state").get("playing"), "  (the engine leaves the doing to the window)")
     engine.call("controls", bindings=[])
+    send(Song())
+
+
+def power_engine_tests(engine, peak, wait_event, events, song_mod, drums, patches, capture):
+    """The power user's things with the real engine: an endless knob (it
+    says how far it turned, not where it is), what a knob sends while it
+    is learned, a control surface (Mackie Control) whose messages go to
+    the window and not to a track, and MPE (each note's own pitch bend, on
+    Surge XT)."""
+    from sonastudio import controls, surface
+    Song = song_mod.Song
+
+    def send(song):
+        engine.call("song", timeout=240, bpm=song.tempo, master_db=song.master_db(),
+                    effects=song.engine_effects(), tracks=song.engine_tracks(drums, patches))
+        return engine.call("controls", bindings=controls.engine_bindings(song))
+
+    def cc(number, value, channel=1):
+        engine.call("midi_test", message=[0xB0 + channel - 1, number, value])
+
+    def told(name, seconds=0.6):
+        time.sleep(seconds)
+        got = [ev for ev in events if ev.get("event") == name]
+        for ev in got:
+            events.remove(ev)
+        return got
+
+    song = Song()
+    song.tempo = 120
+    song.new_track("lead")
+    tid = song.tracks[0]["id"]
+    send(song)
+    listed = engine.call("params", track=tid).get("params", [])
+    volume = next((q for q in listed if q["name"] == "Global Volume"), None)
+    if volume is None:
+        check(False, "Surge XT's Global Volume is there for the endless knob")
+        return
+
+    def value():
+        return next((q for q in engine.call("params", track=tid).get("params", []) if q["id"] == volume["id"]), {}) \
+            .get("value", -1)
+
+    # What a knob sends while it is learned: an endless knob's clicks.
+    events.clear()
+    engine.call("learn", on=True, what="knob")
+    for v in (1, 1, 2, 1):
+        cc(21, v)
+        time.sleep(0.03)
+    ev = wait_event("learned")
+    check(ev is not None and ev.get("number") == 21 and ev.get("values") == [1, 1, 2, 1]
+          and controls.knob_kind(ev.get("values")) == "endless",
+          f"learning a knob keeps what it sends for a moment: an endless knob's clicks: {ev}")
+    engine.call("learn", on=True, what="knob")
+    for v in (40, 41, 42, 44):
+        cc(22, v)
+        time.sleep(0.03)
+    ev = wait_event("learned")
+    check(ev is not None and controls.knob_kind(ev.get("values")) == "",
+          f"  a knob that turns to a place sends each place once: {ev.get('values') if ev else None}")
+
+    # An endless knob turns the setting from where it is, a step a click.
+    source = {"kind": "cc", "channel": 1, "number": 21, "mode": "endless"}
+    said = controls.bind(song, ("track", 0), volume, source)
+    c = send(song)
+    engine.call("param", track=tid, n=volume["n"], value=0.5)
+    start = value()
+    for _ in range(5):
+        cc(21, 1)                       # five clicks on
+    up = value()
+    cc(21, 127)                         # one back, two's complement
+    cc(21, 66)                          # two back, the sign bit
+    back = value()
+    check(c.get("bound") == 1 and said.startswith("Endless knob 21 now turns Global Volume")
+          and abs(up - start - 0.05) < 0.002 and abs(back - up + 0.03) < 0.002,
+          f"an endless knob moves the setting from where it is: {start:.3f}, five clicks on {up:.3f}, "
+          f"three back {back:.3f} ({said!r})")
+    song.tracks[0]["controls"][0]["mode"] = "endless-64"
+    send(song)
+    before = value()
+    cc(21, 66)                          # 64 is still: two on
+    cc(21, 63)                          # one back
+    check(abs(value() - before - 0.01) < 0.002, "  one that counts from 64: two on and one back is one on")
+    song.tracks[0]["controls"] = []
+    send(song)
+    engine.call("param", track=tid, n=volume["n"], value=0.85)
+    told("control", 0.5)
+
+    # A control surface: everything it sends goes to the window.
+    engine.call("midi_test", connect="Test desk")
+    wait_event("midi_connected")
+    r = engine.call("surface", device="Test desk")
+    check(r.get("ok") and r.get("device") == "Test desk", f"a control surface is chosen: {r}")
+    engine.call("live", track=tid)
+    time.sleep(0.5)
+    events.clear()
+    peak(0.2)
+    engine.call("midi_test", message=[0xE0, 0x7F, 0x7F], **{"from": "Test desk"})
+    engine.call("midi_test", message=[0x90, 60, 100], **{"from": "Test desk"})
+    heard = peak(0.4)
+    engine.call("midi_test", message=[0x80, 60, 0], **{"from": "Test desk"})
+    got = [ev.get("data") for ev in told("surface", 0.3)]
+    check(got[:2] == [[0xE0, 0x7F, 0x7F], [0x90, 60, 100]] and heard < 0.001,
+          f"  what it sends is told to the window, and its notes are not played ({heard:.4f}): {got[:3]}")
+    check(surface.decode(got[0]) == {"what": "fader", "strip": 0, "value": 1.0} if got else False,
+          "  and the window reads its first fader at the top")
+    r = engine.call("surface_send", messages=[surface.light(surface.MUTE, True), surface.display(0, "Lead   ")])
+    sent = engine.call("surface", sent=True).get("sent")
+    check(r.get("sent") == 2 and sent == [[0x90, 16, 127], [0xF0, 0, 0, 0x66, 0x14, 0x12, 0] + [ord(c) for c in "Lead   "]
+                                          + [0xF7]],
+          f"  lights and its display are sent to it: {sent}")
+    engine.call("surface", device="")
+    engine.call("midi_test", message=[0x90, 60, 100], **{"from": "Test desk"})
+    again = peak(0.4)
+    engine.call("midi_test", message=[0x80, 60, 0], **{"from": "Test desk"})
+    check(again > 0.01, f"  no control surface: its keys play the track again ({again:.3f})")
+    engine.call("midi_test", disconnect="Test desk")
+    time.sleep(0.8)
+
+    # MPE: each note on its own channel, with its own bend (48 semitones).
+    if not capture:
+        return
+
+    def pitch_now(seconds=0.6):
+        a = os.path.getsize(capture) // 8
+        time.sleep(seconds)
+        b = os.path.getsize(capture) // 8
+        with open(capture, "rb") as f:
+            f.seek(a * 8)
+            data = f.read((b - a) * 8)
+        both = struct.unpack(f"<{len(data) // 4}f", data)
+        return pitch_of({"rate": 44100, "x": [both[i] + both[i + 1] for i in range(0, len(both) - 1, 2)]}, 0.1, 0.3)
+
+    heard = {}
+    for mpe in (True, False):
+        song = Song()
+        song.tempo = 120
+        song.new_track("lead")
+        if mpe:
+            song.tracks[0]["mpe"] = True
+        send(Song())
+        time.sleep(0.3)
+        send(song)
+        engine.call("live", track=song.tracks[0]["id"])
+        time.sleep(1.0)
+        open(capture, "wb").close()
+        bend = 8192 + 8192 * 12 // 48            # 12 semitones up, of MPE's 48
+        engine.call("midi_test", message=[0xE1, bend & 0x7F, bend >> 7])
+        engine.call("midi_test", message=[0x91, 60, 100])
+        bent = pitch_now()
+        engine.call("midi_test", message=[0x81, 60, 0])
+        time.sleep(0.6)
+        engine.call("midi_test", message=[0x92, 60, 100])
+        other = pitch_now()
+        engine.call("midi_test", message=[0x82, 60, 0])
+        engine.call("midi_test", message=[0xE1, 0, 64])
+        time.sleep(0.6)
+        os.remove(capture)
+        heard[mpe] = (round(bent, 1), round(other, 1))
+    middle_c = 261.63
+    check(abs(heard[True][0] / (2 * middle_c) - 1) < 0.02 and abs(heard[True][1] / middle_c - 1) < 0.02,
+          f"MPE on: a note bent 12 semitones on its own channel is an octave up, and a note on another channel is "
+          f"not bent at all: {heard[True]} Hz")
+    check(abs(heard[False][0] / middle_c - 1) < 0.05 and abs(heard[False][0] - heard[False][1]) < 2,
+          f"  MPE off: every note on one channel, so the bend (of 2 semitones) is on both: {heard[False]} Hz")
     send(Song())
 
 
