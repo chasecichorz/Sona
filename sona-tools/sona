@@ -4,9 +4,8 @@
 Terminal:
     sona find WORDS      search for programs
     sona add NAME...     install programs
-    sona remove NAME...  uninstall programs added with sona add
-    sona list            show the programs added with sona add, and the
-                         programs that come with Sona and were removed
+    sona remove NAME...  uninstall programs, including ones that come with Sona
+    sona list            show programs added or removed in Sona Manager
     sona try NAME        run a program once without installing it
     sona check           see whether updates are available
     sona update          update everything
@@ -56,11 +55,9 @@ Terminal:
                          remove NAME, teamtalk-sounds folder)
     sona gui             open the Sona Manager window (also: no command)
 
-Programs added here are kept in /etc/nixos/sona-apps.json, so nobody has
-to edit Nix files by hand. Some programs that come with Sona can be removed
-too, and put back: "sona remove talking-maps", "sona add talking-maps"
-(the list is in /etc/sona/programs.json; what was removed is kept in
-/etc/nixos/sona-programs.json, so it stays removed through updates).
+Sona keeps your choices across updates in /etc/nixos/sona-apps.json and
+/etc/nixos/sona-programs.json. For example, use "sona remove talking-maps"
+to remove Talking Maps and "sona add talking-maps" to put it back.
 """
 
 import json
@@ -7941,7 +7938,8 @@ def cli(argv):
         elif cmd in ("info", "summary"):
             print(summary_text())
         elif cmd == "list":
-            apps = load_apps() + [name for name, _ in flatpak_installed()]
+            apps = sorted(set(load_apps()) | set(load_added()))
+            apps += [name for name, _ in flatpak_installed()]
             print("\n".join(apps) if apps else "No programs added with Sona Manager yet.")
             if program_base() == "minimal":
                 print("Minimal Sona is active (sona add NAME installs any Sona program).")
@@ -8437,12 +8435,12 @@ results, Space or Enter picks a program and T tries it once without
 installing it. Install picked programs (Control+Enter in the list) asks once, then
 installs everything you picked; No clears your picks.
 
-Popular Software: programs most people want, like Discord, Zoom, Chrome
-and LibreOffice. Show picks a kind (chat, music, games and so on). Space
-or Enter picks one to install (picks are shared with Find New Software).
-Delete uninstalls one you installed. T tries it without installing.
-Under Made by the Sona team are programs that come with Sona and can be
-removed: Delete removes one, and Enter picks a removed one to put back.
+Popular Software: type a name and press Enter to search. Use Show to
+choose a category. TeamTalk 5 is under Chat and calls. Team apps are
+under Made by the Sona team. Other built-in packages are under Included
+with Sona. Space or Enter picks a program to install or put back, and
+Control+Enter installs your picks. Delete removes the selected program.
+T tries programs that support a trial.
 
 Installed Programs: every program on the computer. Type in its search
 box and press Enter to narrow the list. Delete uninstalls any program on
