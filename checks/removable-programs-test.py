@@ -247,14 +247,41 @@ check("an installed one says it can be removed",
 # the catalog ID, including when an earlier install used a command alias.
 m.save_choice(removed=["teamtalk5", "tt5", "teamtalk", "yaru"], added=[], base="full")
 system_built(["teamtalk5", "tt5", "teamtalk", "yaru"])
-m.installed_programs = lambda: [("linda", "1", False, "screen reader")]
-items = {i[1]: i for i in m.popular()}
+m.installed_programs = lambda: [
+    ("linda", "1", False, "screen reader"),
+    ("pipewire", "1", False, "sound server"),
+    ("vlc", "1", False, "media player"),
+]
+items_default = {i[1]: i for i in m.popular()}
+items_all = {i[1]: i for i in m.popular(include_core=True)}
 check("a removed TeamTalk remains in Chat and calls with a restore action",
-      items["teamtalk"][0] == "Chat and calls"
-      and items["teamtalk"][4].startswith("removed;"))
-check("Popular Software includes installed core and removed raw packages",
-      items["linda"][0] == m.SONA_CATEGORY and items["linda"][4] == m.REMOVABLE
-      and items["yaru"][4].startswith("removed;"))
+      items_default["teamtalk"][0] == "Chat and calls"
+      and items_default["teamtalk"][4].startswith("removed;"))
+check("Popular Software hides installed core packages by default, keeps removed raw packages",
+      "linda" not in items_default and "pipewire" not in items_default
+      and items_default["yaru"][4].startswith("removed;"))
+check("Popular Software with include_core shows core packages with CORE_LABEL",
+      items_all["linda"][0] == m.SONA_CATEGORY and items_all["linda"][4] == m.CORE_LABEL
+      and items_all["pipewire"][4] == m.CORE_LABEL)
+rows_default = dict(m.installed_rows(include_core=False))
+rows_all = dict(m.installed_rows(include_core=True))
+check("Installed Programs hides installed core packages by default",
+      "linda" not in rows_default and "pipewire" not in rows_default
+      and "vlc" in rows_default and "yaru" in rows_default)
+check("Installed Programs with include_core shows core packages with CORE_LABEL",
+      m.CORE_LABEL in rows_all.get("linda", "")
+      and m.CORE_LABEL in rows_all.get("pipewire", ""))
+check("core_package_reason gives specific explanations by role",
+      "silent" in m.core_package_reason("linda")
+      and "sound" in m.core_package_reason("pipewire").lower()
+      and "Wi-Fi" in m.core_package_reason("networkmanager")
+      and "update" in m.core_package_reason("nix").lower()
+      and m.core_package_reason("talking-maps") == ""
+      and m.core_package_reason("yaru") == "")
+check("core_remove_warning explains why to keep the package and how to recover",
+      "recommended to keep" in m.core_remove_warning("pipewire", "PipeWire")
+      and "sound" in m.core_remove_warning("pipewire", "PipeWire").lower()
+      and "boot menu" in m.core_remove_warning("pipewire", "PipeWire"))
 check("adding TeamTalk clears all its old names and leaves other changes alone",
       "Installed:" in m.do_add(["teamtalk"], log) and load_removed_now() == ["yaru"])
 m.installed_programs = lambda: []
@@ -285,10 +312,12 @@ said.clear()
 out = m.do_remove(["linda", "yaru"], log)
 check("removing raw and core packages warns on core and writes both to removed",
       load_removed_now() == ["linda", "yaru"]
-      and any("Warning:" in s for s in said)
+      and any("Warning:" in s and "silent" in s for s in said)
       and "sona add linda yaru" in out)
 check("extra_removed lists non-catalog removed packages",
       m.extra_removed() == ["linda", "yaru"])
+check("a removed core package still appears in Installed Programs even when core is hidden",
+      "linda" in dict(m.installed_rows(include_core=False)))
 check("putting back raw and core packages removes them from removed",
       "linda" in m.do_add(["linda", "yaru"], log) and load_removed_now() == [])
 
