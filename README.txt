@@ -2408,6 +2408,32 @@ Installed Programs, such as linda or yaru):
 Your choices (base, removed, added) are kept in
 /etc/nixos/sona-programs.json.
 
+Android and virtual machines
+----------------------------
+
+Both are optional under Popular Software, Made by the Sona team.
+
+- Accessible Waydroid runs Android 17 on Sona with Carol Weeks's desktop
+  integration. After installing it, open Android Setup from the Main
+  Menu or run android-setup. It asks for administrator permission,
+  downloads about 1.4 GB for the Android system and turns on BackTalk
+  with eSpeak in Android. Use Android from the Main Menu after that.
+  For a first setup on a computer that needs software rendering, you
+  can run android-setup --standard to use Waydroid's standard Android
+  image. Close the window or run android-stop when finished. To read
+  the window's log, run journalctl --user -u sona-waydroid-window.
+- vmctl is Kevin's terminal program for creating and managing Windows
+  and Linux virtual machines with QEMU and KVM. An administrator can run
+  sudo vmctl check to check the host, then sudo vmctl create to start the
+  numbered prompts. For the command list, run vmctl --help. Windows
+  setup can install NVDA so that the guest speaks at sign-in. Run
+  vmctl-view NAME from your desktop to open the guest in remote-viewer.
+  New connections default to this computer. Administrators can specify
+  other allowed addresses as needed. The host CPU must support KVM.
+
+Removing either through Popular Software leaves its saved Android data
+or virtual machine disks available for a later reinstall.
+
 
 Services
 --------

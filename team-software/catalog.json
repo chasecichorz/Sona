@@ -1,4 +1,17 @@
 {
+  "accessible-waydroid": {
+    "name": "Accessible Waydroid",
+    "about": "Android with the BackTalk screen reader and eSpeak. Run Android Setup from the menu after installing.",
+    "by": "Carol Weeks",
+    "version": "2026.12.05",
+    "commands": [
+      "android-start",
+      "android-stop",
+      "android-setup",
+      "waydroid"
+    ],
+    "with": "The Android window and container stop. Your Android apps and data stay on this computer."
+  },
   "arrow-shooter": {
     "name": "Arrow Shooter",
     "about": "an audio game about shooting bugs by ear",
@@ -217,5 +230,18 @@
     "repo": "sona-groop/usb-utility",
     "rev": "0f8d0f77a2a105141238b4f06d4f96bd894e2732",
     "hash": "sha256-I8jXjwRXiuLbA8+AdNubKe+p57En64DwRVjpujzZDjU="
+  },
+  "vmctl": {
+    "name": "vmctl Accessible Virtual Machines",
+    "about": "create and manage Linux or Windows virtual machines from the terminal, with numbered menus and spoken Windows setup through NVDA",
+    "by": "Kevin",
+    "version": "1.2",
+    "repo": "kcrpine/vmctl-accessible-vms",
+    "rev": "f03a404a23d07925de90295a9df759662a8fb5c5",
+    "hash": "sha256-dg/nysg5iadPvBN01UkhzvIB2BNhrwPoHR+bXaAPQ8c=",
+    "with": "Sona removes vmctl and its services. Your virtual machine disks and settings stay on this computer.",
+    "commands": [
+      "vmctl-view"
+    ]
   }
 }

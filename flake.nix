@@ -817,6 +817,15 @@
               added = [ "teamtalk" "sona-teamtalk-bot" "sona-arcade" "orca-bridge" ];
             };
           });
+          vmApps = base: added: removed: made ./. {
+            sona.programChoice = { inherit base added removed; };
+          };
+          vmAppsFull = vmApps "full" [ ] [ ];
+          vmAppsOn = vmApps "minimal" [ "accessible-waydroid" "vmctl" ] [ ];
+          vmAppsRemoved = vmApps "minimal" [ "accessible-waydroid" "vmctl" ] [ "waydroid" "vmctl" ];
+          vmAppsOff = cfg:
+            !cfg.virtualisation.waydroid.enable && !cfg.virtualisation.libvirtd.enable
+            && !lib.any (n: builtins.elem n (namesIn cfg)) [ "accessible-waydroid" "vmctl" ];
           removableChecked =
             assert lib.assertMsg (lib.all (n: builtins.elem n everything) removableNames)
               "A computer that removed nothing is missing one of: ${toString removableNames}";
@@ -846,6 +855,14 @@
                   [ "teamtalk" "sona-arcade" "sona-teamtalk-bot" "orca" "orca-bridge" ]
                 && !builtins.elem "sona-media-center" popularReinstalled)
               "Popular Software does not add or remove TeamTalk and optional apps independently";
+            assert lib.assertMsg (vmAppsOff vmAppsFull && vmAppsOff vmAppsRemoved
+                && vmAppsOn.virtualisation.waydroid.enable
+                && vmAppsOn.virtualisation.libvirtd.enable == true
+                && vmAppsOn.virtualisation.libvirtd.qemu.swtpm.enable
+                && vmAppsOn.systemd.services ? vmctl-forwards
+                && vmAppsOn.systemd.timers ? vmctl-snapshots
+                && lib.all (n: builtins.elem n (namesIn vmAppsOn)) [ "accessible-waydroid" "vmctl" ])
+              "Installing or removing the optional Android and virtual machine apps did not switch their services";
             "removable programs: full and minimal defaults, popular add and remove, and raw removal work";
         in
         {

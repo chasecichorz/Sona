@@ -180,4 +180,13 @@ in
     meta.license = lib.licenses.lgpl21Plus;
   };
   freight-fate = pkgs.callPackage ./freight-fate.nix { };
+  accessible-waydroid = import ./virtual-machines/waydroid.nix {
+    inherit pkgs;
+    app = catalog.accessible-waydroid;
+  };
+  vmctl = import ./virtual-machines/vmctl.nix {
+    inherit pkgs;
+    app = catalog.vmctl;
+    src = srcFor catalog.vmctl;
+  };
 }

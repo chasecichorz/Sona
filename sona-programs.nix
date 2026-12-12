@@ -201,7 +201,8 @@ let
     inherit id;
     inherit (app) name by about;
     optional = true;
-    commands = [ ];
+    commands = app.commands or [ ];
+    "with" = app."with" or "";
     minimal = false;
     mb = 0;
   }) teamSoftware;

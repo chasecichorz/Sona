@@ -10,6 +10,11 @@ says.
 December 12, 2026
 -----------------
 
+- Accessible Waydroid and Kevin's vmctl are in Popular Software under
+  Made by the Sona team. Choose Android Setup in the Main Menu after
+  installing Waydroid to set up Android 17 and its BackTalk screen reader.
+  Run sudo vmctl check and sudo vmctl create to set up a Windows or Linux
+  virtual machine. Delete removes either program and keeps its data.
 - Sona Studio now supports MIDI output and MIDI clock to hardware
   synthesizers and drum machines, and native CLAP plugins. Press Shift+O
   on a track in Song (or choose Track, MIDI output to hardware) to send
