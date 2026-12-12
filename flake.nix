@@ -1092,6 +1092,10 @@
               # (checks/apple-web-test.py; needs Python's websockets), and
               # its smooth endings in Node (checks/apple-mix-test.js).
               PATH=${pkgs.nodejs}/bin:$PATH ${pkgs.python3.withPackages (ps: [ ps.websockets ])}/bin/python3 ${./checks/apple-web-test.py} ${self}
+              # The online Sona Manual built from README.txt: every section gets
+              # its own accessible HTML page, indexed on manual/index.html, with
+              # no lost words and no broken internal links (checks/manual-test.py).
+              python3 ${./checks/manual-test.py} ${self}
               touch $out
             '';
           # Sona Studio with its real sound engine and Surge XT, and no sound

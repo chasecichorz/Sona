@@ -10,6 +10,15 @@ says.
 December 12, 2026
 -----------------
 
+- The Sona Manual replaces the long "Sona README.txt" file on your
+  desktop and is also online at https://sonalinux.com/manual/ (linked
+  from the home page). Every topic now has its own accessible HTML page,
+  grouped by subject with a topic filter, next and previous topic links,
+  and a local offline copy stored on your computer (/etc/sona/manual)
+  that opens in your web browser from Sona Manual on the desktop, Sona
+  Manager's Help menu, or "sona manual" in a terminal. The online and
+  offline manuals stay up to date automatically whenever the guide
+  changes.
 - Open World is now in the Games group of the Main Menu, next to the
   other games, instead of in Universal Access.
 - Accessible Waydroid and Kevin's vmctl are in Popular Software under

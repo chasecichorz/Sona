@@ -77,7 +77,27 @@ PREVIOUS_FILE = "/etc/nixos/.sona-apps-previous.json"
 # that says which ones this computer's person removed.
 PROGRAMS_STATE = "/etc/sona/programs.json"
 PROGRAMS_FILE = "/etc/nixos/sona-programs.json"
+MANUAL = "/etc/sona/manual/index.html"
 README = "/etc/sona/README.txt"
+
+
+def open_manual():
+    """Open the local offline Sona Manual in the web browser, falling back to
+    README.txt if the HTML pages or xdg-open are not present."""
+    if os.path.exists(MANUAL):
+        opener = shutil.which("xdg-open")
+        if opener:
+            subprocess.Popen([opener, MANUAL], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            return True
+    if os.path.exists(README):
+        viewer = shutil.which("xed") or shutil.which("xdg-open") or "xdg-open"
+        subprocess.Popen([viewer, README], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        return True
+    return False
 
 
 # ---------- the system ----------
@@ -6375,7 +6395,7 @@ TOUR = [
      "chooses, Escape closes. Alt+F1 opens it too. Hold Alt and press Tab "
      "to go to another window: each Tab reads the next one, and letting go "
      "of Alt goes there. Super+D (the Windows key and D) shows the desktop, where "
-     "the Sona README and What's new in Sona are. Control+Alt+T opens a "
+     "the Sona Manual and What's new in Sona are. Control+Alt+T opens a "
      "terminal."),
     ("Sona Manager",
      "Sona Manager is the control panel: System, Administration, Sona "
@@ -6405,7 +6425,7 @@ TOUR = [
      "talks. Log in there, and type sona help to see what Sona can do. "
      "Control+Alt+F1 goes back to the desktop."),
     ("That's the tour",
-     "You're ready. The Sona README on your desktop explains everything in "
+     "You're ready. The Sona Manual on your desktop explains everything in "
      "more detail. Enjoy Sona!"),
 ]
 
@@ -6428,7 +6448,7 @@ def tour():
             d.add_button("_Back", 1)
         last = i == len(TOUR) - 1
         if last:
-            d.add_button("Read the _README", 3)
+            d.add_button("Read the Sona _Manual", 3)
             d.add_button("Open Sona _Manager", 4)
             d.add_button("_Close", Gtk.ResponseType.CLOSE)
         else:
@@ -6445,9 +6465,8 @@ def tour():
         elif answer == 2:
             i += 1
         else:
-            if answer == 3 and os.path.exists(README):
-                subprocess.Popen([shutil.which("xed") or "xdg-open", README],
-                                 start_new_session=True)
+            if answer == 3:
+                open_manual()
             elif answer == 4:
                 subprocess.Popen([me, "gui"], start_new_session=True)
             break
@@ -7865,6 +7884,11 @@ def cli(argv):
         return 0
     if argv[0] == "tour":
         return tour()
+    if argv[0] == "manual":
+        if not open_manual():
+            print("The Sona Manual isn't on this computer.")
+            return 1
+        return 0
     if argv[0] == "welcome":
         return welcome()
     cmd, args = argv[0], argv[1:]
@@ -8697,7 +8721,7 @@ def run_gui(update=False, tab=None):
             ]))
             menubar.append(self.make_menu("_Help", [
                 ("_Keyboard Help", self.show_help, "F1", accel),
-                ("Read the Sona _README", self.open_readme, None, None),
+                ("Read the Sona _Manual", self.open_readme, None, None),
                 ("Take the Sona _tour", lambda *a: subprocess.Popen(
                     [os.path.realpath(sys.argv[0]), "tour"], start_new_session=True),
                  None, None),
@@ -10212,11 +10236,8 @@ def run_gui(update=False, tab=None):
             d.destroy()
 
         def open_readme(self):
-            if not os.path.exists(README):
-                self.say("The README isn't on this computer.")
-                return
-            viewer = shutil.which("xed") or "xdg-open"
-            subprocess.Popen([viewer, README], start_new_session=True)
+            if not open_manual():
+                self.say("The Sona Manual isn't on this computer.")
 
         # ----- accounts -----
         def refresh_people(self):

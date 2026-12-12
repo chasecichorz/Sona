@@ -86,7 +86,9 @@ with subtest("Sona reaches the desktop by itself"):
 
 with subtest("The person's own settings were put in place"):
     machine.wait_for_unit("home-manager-sona.service")
-    machine.succeed("test -e '/home/sona/Desktop/Sona README.txt'")
+    machine.succeed("test -e '/home/sona/Desktop/Sona Manual.desktop'")
+    machine.fail("test -e '/home/sona/Desktop/Sona README.txt'")
+    machine.succeed("test -f /etc/sona/manual/index.html")
     machine.succeed("test -e \"/home/sona/Desktop/What's new in Sona.txt\"")
     machine.succeed("test -e /home/sona/.config/linda/nvda.ini")
     machine.succeed("test -d /home/sona/.config/linda/addons/agentSpeech")
@@ -161,14 +163,14 @@ with subtest("A file in the way does not stop the settings being put in place"):
     # Restore My Files once put an ordinary copy of this document where
     # Sona keeps a link. Home Manager then stopped at it, at every start
     # and every update. Now the file is moved aside and the link goes in.
-    readme = "/home/sona/Desktop/Sona README.txt"
-    machine.succeed(person(f"rm '{readme}' && echo An old copy. > '{readme}'"))
+    manual = "/home/sona/Desktop/Sona Manual.desktop"
+    machine.succeed(person(f"rm '{manual}' && echo An old copy. > '{manual}'"))
     machine.succeed("systemctl reset-failed home-manager-sona.service; "
                     "timeout 60 systemctl restart home-manager-sona.service", timeout=120)
-    machine.succeed(f"test -L '{readme}'")
-    kept = machine.succeed(f"cat '{readme}.kept-by-sona'").strip()
+    machine.succeed(f"test -L '{manual}'")
+    kept = machine.succeed(f"cat '{manual}.kept-by-sona'").strip()
     assert kept == "An old copy.", kept
-    machine.succeed(f"rm '{readme}.kept-by-sona'")
+    machine.succeed(f"rm '{manual}.kept-by-sona'")
 
 with subtest("Sound works"):
     machine.wait_until_succeeds(person("pactl info"), timeout=120)
@@ -240,8 +242,8 @@ with subtest("The voice everything uses by default is OpenEVV"):
 with subtest("The screen reader speaks when a window opens"):
     machine.sleep(3)
     record("screen-reader")
-    machine.execute(person("xed '/home/sona/Desktop/Sona README.txt'") + " >/dev/null 2>&1 &")
-    machine.wait_for_window("Sona README", timeout=120)
+    machine.execute(person("xed \"/home/sona/Desktop/What's new in Sona.txt\"") + " >/dev/null 2>&1 &")
+    machine.wait_for_window("What's new in Sona", timeout=120)
     machine.sleep(10)
     loud = heard("screen-reader")
     streams = machine.succeed(person("pactl list sink-inputs"))

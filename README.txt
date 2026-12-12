@@ -169,7 +169,7 @@ These work anywhere on the desktop.
 - Control+Alt+T: a terminal.
 - Control+Alt+E: email. Control+Alt+W: the web browser.
   Control+Shift+Alt+H: your home folder.
-- Super+D: the Desktop, where this README and What's new in Sona are.
+- Super+D: the Desktop, where the Sona Manual and What's new in Sona are.
 - Super+N: the list of notifications. Super+Shift+N says the newest one
   again. Super+Control+N switches "do not disturb" on and off.
 - Alt+Tab: go to another window. Hold Alt and press Tab: a list of every
