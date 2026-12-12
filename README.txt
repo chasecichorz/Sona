@@ -979,6 +979,19 @@ to Messages (they shared Alt+M before). The main keys:
   Control+1 to Control+9 go to the first nine. Control+Shift+J lists
   them: Enter goes to one, F2 renames it, Delete takes it away. A marker
   is said when you land on it and as the song plays past it.
+- Chord track: Control+Shift+C opens the song's chords as a list (also
+  in Song). Type chords (C, Am, F7, Bb maj7, G/B, V7, N.C., or several at
+  once like C Am F G or C, Am, F G), pick from the chords of the song's
+  key (Down from the box), or press G to guess them from the parts in the
+  marked bars or the whole song. Shift+C says the chord at the playhead
+  and the next one. Shift+F on a track of notes in Song makes its loops
+  and parts follow the chord track without changing them; Shift+F again
+  plays them as written. H in the chord track hears the chords on a pad
+  while the song plays (never in an export; Song, Sound for hearing the
+  chords picks Warm pad, Electric piano or Organ), and Make a track from
+  the chords writes them onto a track of their own. Note generators (G in
+  Song) use the chord track too. Chords move with inserted, deleted,
+  copied and pasted bars, and are saved with the song.
 - Space plays from the playhead and stops. Square brackets mark where a
   loop of bars starts and ends ([ at the first bar, ] at the last), and L
   turns that loop on and off. With no bars marked, L loops the whole

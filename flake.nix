@@ -950,6 +950,13 @@
               # move written as automation (checks/studio-touch-test.py; the
               # part with the sound engine is in the "studio" check).
               python3 ${./checks/studio-touch-test.py} ${self}
+              # Sona Studio's chord track: parsing chords and progressions,
+              # naming in all four word sets, adding/changing/deleting, key
+              # chords, guessing from notes, fitting tracks that follow the
+              # chords, hearing and making a track, bar edits, generators,
+              # song file and undo (checks/studio-chords-test.py; the part
+              # with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-chords-test.py} ${self}
               # The Claude Code Window, the Codex Window and the Antigravity
               # Window: what Codex and Antigravity say, against a stand-in
               # Codex app server and a stand-in agy (ACP), turned into what is
@@ -1080,6 +1087,11 @@
               # repeat heard doing what they say; an XY move written as
               # automation heard (checks/studio-touch-test.py).
               python3 ${./checks/studio-touch-test.py} --engine ${studio} ${studio.passthru.surge-xt}
+              # The chord track played: a track following the chords sounds
+              # different from as-written, the heard chord pad plays live but
+              # not in an export, and Make a track is heard in an export
+              # (checks/studio-chords-test.py).
+              python3 ${./checks/studio-chords-test.py} --engine ${studio}
               touch $out
             '';
           # Sona Studio's packs of more effects (sona-studio/effect-packs.nix),

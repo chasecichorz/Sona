@@ -7,6 +7,27 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 12, 2026
+-----------------
+
+- Sona Studio: the chord track. Control+Shift+C (or Song, Chord track)
+  opens the song's chords bar by bar as a list. Add chords with A or
+  Insert: type them (C, Am, F7, Bb maj7, G/B, Roman numerals like V7,
+  N.C., or several at once like C Am F G or bars split by commas), or
+  press Down to pick from the chords of the song's key. G guesses chords
+  from the parts already in the song (or the marked bars) and says how
+  sure it is. Shift+C anywhere says the chord at the playhead and the
+  next one. Shift+F on a track of notes in Song makes its loops and parts
+  follow the chord track without changing them; Shift+F again plays them
+  as written. H in the chord track (or Song, Hear the chords while
+  playing) hears them on a Warm pad, Electric piano or Organ while the
+  song plays (off by default, and never in an export); Make a track from
+  the chords writes them onto a track of their own. Note generators (G in
+  Song) follow the chord track when one is there. Chords move with
+  inserted, deleted, copied and pasted bars, follow the chosen word set,
+  and everything is undone with Control+Z.
+
+
 December 11, 2026
 -----------------
 

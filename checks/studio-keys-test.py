@@ -440,6 +440,7 @@ MIDI_CONTROLS = "Control+Shift+M" in KEYS_HELP
 MIDI_FILES = "Control+Shift+O" in KEYS_HELP
 MICROPHONE = "Control+Shift+R" in KEYS_HELP
 MIXING = "Shift+B" in KEYS_HELP and "Control+Shift+F" in KEYS_HELP
+CHORDS = "Control+Shift+C" in KEYS_HELP and "Shift+F" in KEYS_HELP
 ARRANGE_KEYS = "Alt+Left" in KEYS_HELP and "Control+Shift+H" in KEYS_HELP
 GENRE_KEYS = "Control+Shift+N" in KEYS_HELP      # genre starter kits (sonastudio/ui_grooves.py)
 METER_KEYS = "Control+Shift+T" in KEYS_HELP      # time signatures (sonastudio/meter.py)
@@ -1429,6 +1430,34 @@ if part("studio"):
     else:
         NOTES.append("Automation, sends and buses (A, B, Shift+B) are not in this Sona Studio, so they were "
                      "not tried.")
+
+    def chord_track_keys():
+        m = mark()
+        typed("ctrl-shift-c", "C", ctrl=True, shift=True)
+        now = wait_active("^Chord track$", timeout=15)
+        heard = [said(m, "Chord track")]
+        time.sleep(1.0)
+        heard.append(in_dialog("g", "Guessed the chords"))
+        heard.append(in_dialog("h", "Hear the chords: on"))
+        heard.append(in_dialog("h", "Hear the chords: off"))
+        press("esc")
+        wait_active("Sona Studio$", timeout=10)
+        return f"window {now!r}; " + "; ".join(heard)
+
+    if CHORDS:
+        key_check("Shift+C says there are no chords yet", "shift-c", "C",
+                  ["No chords yet"], shift=True)
+        key_check("Shift+F on drums says drums have no chords to follow", "shift-f", "F",
+                  ["drums have no chords to follow"], shift=True)
+        check("Control+Shift+C opens the chord track; G guesses, H toggles Hear the chords, Escape closes",
+              chord_track_keys)
+        key_check("Shift+C now names the chord at the playhead", "shift-c", "C",
+                  ["major", "minor", "seventh", "chord"], shift=True)
+        key_check("Control+Z undoes the guessed chords", "ctrl-z", "z",
+                  ["Undid: guess the chords"], ctrl=True)
+    else:
+        NOTES.append("The chord track (Control+Shift+C, Shift+C, Shift+F) is not in this Sona Studio, so it "
+                     "was not tried.")
 
     def notes_window():
         m = mark()
