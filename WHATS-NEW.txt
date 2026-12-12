@@ -10,6 +10,8 @@ says.
 December 12, 2026
 -----------------
 
+- Open World is now in the Games group of the Main Menu, next to the
+  other games, instead of in Universal Access.
 - Accessible Waydroid and Kevin's vmctl are in Popular Software under
   Made by the Sona team. Choose Android Setup in the Main Menu after
   installing Waydroid to set up Android 17 and its BackTalk screen reader.

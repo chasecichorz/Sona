@@ -743,9 +743,16 @@
           audiovault-desktop = pkgs.callPackage ./audiovault-desktop/package.nix { };
           github-notifier = pkgs.callPackage "${github-notifier}/package.nix" { };
           open-world =
-            if builtins.pathExists "${open-world}/package.nix"
-            then pkgs.callPackage "${open-world}/package.nix" { }
-            else import "${open-world}/default.nix" { inherit pkgs; };
+            (if builtins.pathExists "${open-world}/package.nix"
+             then pkgs.callPackage "${open-world}/package.nix" { }
+             else import "${open-world}/default.nix" { inherit pkgs; }).overrideAttrs (old: {
+              # Universal Access is checked before Games in sona-menu. Keep
+              # Open World in Games by removing its accessibility category.
+              postFixup = (old.postFixup or "") + ''
+                sed -i 's/^Categories=.*/Categories=Game;Simulation;GTK;/' \
+                  $out/share/applications/open-world.desktop
+              '';
+            });
           road-ready = pkgs.callPackage "${road-ready}/sona/package.nix" { };
           space-battles = pkgs.callPackage "${space-battles}/sona/package.nix" { };
           talking-maps = pkgs.callPackage ./talking-maps/package.nix { };
