@@ -10,6 +10,15 @@ says.
 December 12, 2026
 -----------------
 
+- Sona Manager's Sound category now includes five new sound helpers:
+  testing a microphone analyzes your recording and tells you if it was
+  silent, too quiet, clear, or distorting; a new Apps playing sound list
+  lets you raise, lower, or mute individual programs; a Speaker
+  left-right balance button shifts or centers stereo balance; a
+  Bluetooth headset mode button switches connected Bluetooth headsets
+  between music mode (high quality stereo) and call mode (microphone
+  on); and a Mono audio switch in the Sounds list combines left and
+  right channels into both ears.
 - Added the talking Sona Repair Menu (sona-repair, or "sona repair") for
   the text consoles (Control+Alt+F2 with Fenrir) and terminals. Logging
   in on a text console now announces it right after start-sona. From one

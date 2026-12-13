@@ -1112,6 +1112,8 @@
                 python3 ${./checks/shell-completion-test.py} ${self}
               # Talking text-console repair menu (checks/repair-menu-test.py).
               python3 ${./checks/repair-menu-test.py} ${self}
+              # Sound helpers in Sona Manager (checks/sound-helpers-test.py).
+              python3 ${./checks/sound-helpers-test.py} ${self}
               touch $out
             '';
           # Sona Studio with its real sound engine and Surge XT, and no sound
