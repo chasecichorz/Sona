@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Optional
@@ -18,6 +19,11 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from sonamud.audio import AudioEngine
+from sonamud.catalog import (
+    OFFICIAL_SOUNDPACKS,
+    download_official_soundpack,
+    get_official_soundpack,
+)
 from sonamud.mush_compat import HistoryManager, MushRuntime
 from sonamud.soundpack import import_soundpack
 from sonamud.speech import SpeechBridge
@@ -37,7 +43,8 @@ F4: Mute or unmute soundpack audio
 F5 / F6: Lower or raise soundpack volume
 F7: Stop all playing soundpack sounds
 Ctrl+O: Open World Manager (connect, add, edit, or delete worlds)
-Ctrl+I: Import a MUSHclient or MUSH-Z soundpack (.zip or folder)
+Ctrl+G: Download and set up the official soundpack for the current world
+Ctrl+I: Import a MUSHclient or MUSH-Z soundpack (.zip, .exe installer, or folder)
 Ctrl+H: Load a custom SOFA HRTF file (or reset to Steam Audio default)
 Ctrl+D: Disconnect from current world
 Ctrl+R: Reconnect to current world
@@ -309,7 +316,8 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 ("_Worlds... (Ctrl+O)", lambda _m: self._open_world_manager()),
                 ("_Reconnect (Ctrl+R)", lambda _m: self._reconnect()),
                 ("_Disconnect (Ctrl+D)", lambda _m: self._disconnect()),
-                ("_Import MUSHclient Soundpack... (Ctrl+I)", lambda _m: self._import_soundpack_dialog()),
+                ("Download _Official Soundpack... (Ctrl+G)", lambda _m: self._download_official_soundpack_dialog()),
+                ("_Import Soundpack (.zip or .exe)... (Ctrl+I)", lambda _m: self._import_soundpack_dialog()),
                 ("_Quit", lambda _m: self.close()),
             ):
                 mi = Gtk.MenuItem.new_with_mnemonic(label)
@@ -514,6 +522,8 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 self._set_status(status)
                 self._append_log(f"[Sona MUD] {status}")
                 self._announce(status)
+                if status.startswith("Connected to "):
+                    self.runtime.fire_connect()
                 return False
 
             GLib.idle_add(_do)
@@ -521,6 +531,7 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
         def _on_network_disconnect(self, reason: str) -> None:
             def _do() -> bool:
                 self.cmd_entry.set_visibility(True)
+                self.runtime.fire_disconnect()
                 self._set_status(reason)
                 self._append_log(f"[Sona MUD] {reason}")
                 self._announce(reason)
@@ -528,7 +539,148 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
 
             GLib.idle_add(_do)
 
+        def _start_official_download(self, world: WorldConfig, connect_after: bool = False) -> None:
+            spec = get_official_soundpack(world.id)
+            if spec is None:
+                self._announce("No automatic soundpack download is registered for this world. Use Control+I to import a soundpack zip or installer.")
+                if connect_after:
+                    self._finish_connect_world(world)
+                return
+
+            self._append_log(f"[Sona MUD] Downloading {spec.title} ({spec.size_hint})...")
+            self._announce(f"Downloading {spec.title}, {spec.size_hint}. I will tell you when it finishes.")
+
+            def _progress(stage: str, _pct: int, msg: str) -> None:
+                def _ui() -> bool:
+                    self._set_status(msg)
+                    if stage in ("extract", "done"):
+                        self._append_log(f"[Sona MUD] {msg}")
+                        self._announce(msg, interrupt=False)
+                    return False
+
+                GLib.idle_add(_ui)
+
+            def _worker() -> None:
+                try:
+                    info = download_official_soundpack(world.id, on_progress=_progress)
+                except Exception as exc:
+                    err = f"Could not download {spec.title}: {exc}"
+
+                    def _fail() -> bool:
+                        self._set_status(err)
+                        self._append_log(f"[Sona MUD] {err}")
+                        self._announce(err)
+                        if connect_after:
+                            self._finish_connect_world(world)
+                        return False
+
+                    GLib.idle_add(_fail)
+                    return
+
+                def _done() -> bool:
+                    world.soundpack_path = str(info.root)
+                    self.store.upsert(world)
+                    self.runtime.reset_plugins()
+                    self.runtime.set_world_id(world.id)
+                    self.runtime.load_soundpack(info.root)
+                    msg = (
+                        f"Soundpack ready for {world.name}: {info.sound_count} sounds, "
+                        f"{len(self.runtime.triggers)} triggers, {len(self.runtime.aliases)} aliases."
+                    )
+                    self._append_log(f"[Sona MUD] {msg}")
+                    self._announce(msg)
+                    if connect_after:
+                        self._finish_connect_world(world)
+                    return False
+
+                GLib.idle_add(_done)
+
+            threading.Thread(target=_worker, daemon=True).start()
+
+        def _download_official_soundpack_dialog(self) -> None:
+            world = self.current_world
+            if world is None or get_official_soundpack(world.id) is None:
+                # Let user pick one of the three built-in games
+                dlg = Gtk.Dialog(title="Download Official Soundpack", transient_for=self, flags=0)
+                dlg.add_buttons(
+                    Gtk.STOCK_CANCEL,
+                    Gtk.ResponseType.CANCEL,
+                    Gtk.STOCK_OK,
+                    Gtk.ResponseType.OK,
+                )
+                dlg.set_default_size(520, 260)
+                box = dlg.get_content_area()
+                box.set_spacing(8)
+                box.set_margin_start(12)
+                box.set_margin_end(12)
+                box.set_margin_top(12)
+                box.set_margin_bottom(12)
+                lbl = Gtk.Label(
+                    label="Choose an official game soundpack to download and unpack automatically:",
+                    xalign=0,
+                )
+                box.pack_start(lbl, False, False, 0)
+                ls = Gtk.ListStore(str, str, str)
+                for wid, spec in OFFICIAL_SOUNDPACKS.items():
+                    ls.append([wid, spec.title, spec.size_hint])
+                tv = Gtk.TreeView(model=ls)
+                tv.get_accessible().set_name("Official game soundpacks")
+                for ci, title in enumerate(("Soundpack", "Size")):
+                    col = Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=ci + 1)
+                    col.set_expand(ci == 0)
+                    tv.append_column(col)
+                tv.set_cursor(Gtk.TreePath.new_first())
+                box.pack_start(tv, True, True, 0)
+                dlg.show_all()
+                tv.grab_focus()
+                resp = dlg.run()
+                chosen_id = None
+                if resp == Gtk.ResponseType.OK:
+                    model, it = tv.get_selection().get_selected()
+                    if it is not None:
+                        chosen_id = model.get_value(it, 0)
+                dlg.destroy()
+                if not chosen_id:
+                    return
+                world = self.store.get(chosen_id)
+                if world is None:
+                    return
+            self._start_official_download(world, connect_after=False)
+
         def _connect_world(self, world: WorldConfig) -> bool:
+            spec = get_official_soundpack(world.id)
+            has_pack = bool(world.soundpack_path and os.path.isdir(world.soundpack_path))
+            if spec is not None and not has_pack:
+                dlg = Gtk.MessageDialog(
+                    transient_for=self,
+                    flags=0,
+                    message_type=Gtk.MessageType.QUESTION,
+                    buttons=Gtk.ButtonsType.NONE,
+                    text=f"Download official soundpack for {world.name}?",
+                )
+                extra = (
+                    " Cosmic Rage can also download sounds on demand as you play if you skip the full download."
+                    if world.id == "cosmic-rage"
+                    else ""
+                )
+                dlg.format_secondary_text(
+                    f"{spec.description} Download size is {spec.size_hint}.{extra}"
+                )
+                dlg.add_button("Download and Set Up Now", Gtk.ResponseType.YES)
+                dlg.add_button("Connect Without Downloading", Gtk.ResponseType.NO)
+                dlg.set_default_response(Gtk.ResponseType.YES)
+                resp = dlg.run()
+                dlg.destroy()
+                if resp == Gtk.ResponseType.YES:
+                    self.current_world = world
+                    self.set_title(f"{world.name} - Sona MUD")
+                    self._start_official_download(world, connect_after=True)
+                    return False
+
+            self._finish_connect_world(world)
+            return False
+
+        def _finish_connect_world(self, world: WorldConfig) -> None:
             self.current_world = world
             self.set_title(f"{world.name} - Sona MUD")
             self.audio.stop_all()
@@ -541,16 +693,21 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             self.speech.set_auto_read(world.auto_read)
             self.autoread_menu_item.set_active(world.auto_read)
 
+            self.runtime.reset_plugins()
+            self.runtime.set_world_id(world.id)
             if world.soundpack_path and os.path.isdir(world.soundpack_path):
                 info = self.runtime.load_soundpack(world.soundpack_path)
                 self._append_log(
                     f"[Sona MUD] Loaded soundpack {info.name}: {info.sound_count} sounds, "
                     f"{len(self.runtime.triggers)} triggers."
                 )
+            elif world.id == "cosmic-rage":
+                self._append_log(
+                    "[Sona MUD] Cosmic Rage Soundpack Hook enabled with automatic on-demand sound caching."
+                )
 
             self.conn.connect(world.host, world.port, use_tls=world.use_tls)
             self.cmd_entry.grab_focus()
-            return False
 
         def _reconnect(self) -> None:
             if self.current_world is not None:
@@ -586,9 +743,11 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 Gtk.ResponseType.OK,
             )
             flt = Gtk.FileFilter()
-            flt.set_name("Soundpack archives (*.zip)")
+            flt.set_name("Soundpack archives and installers (*.zip, *.exe)")
             flt.add_pattern("*.zip")
             flt.add_pattern("*.ZIP")
+            flt.add_pattern("*.exe")
+            flt.add_pattern("*.EXE")
             dlg.add_filter(flt)
             all_flt = Gtk.FileFilter()
             all_flt.set_name("All files")
@@ -808,6 +967,9 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 if kv in (Gdk.KEY_o, Gdk.KEY_O):
                     self._open_world_manager()
                     return True
+                if kv in (Gdk.KEY_g, Gdk.KEY_G):
+                    self._download_official_soundpack_dialog()
+                    return True
                 if kv in (Gdk.KEY_i, Gdk.KEY_I):
                     self._import_soundpack_dialog()
                     return True
@@ -839,12 +1001,31 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Sona MUD: accessible MUD/MOO client with Steam Audio HRTF")
     parser.add_argument("--world", help="Saved world ID to connect to on startup (e.g. prometheus)")
     parser.add_argument("--list-worlds", action="store_true", help="Print saved worlds and exit")
+    parser.add_argument(
+        "--install-soundpack",
+        choices=sorted(OFFICIAL_SOUNDPACKS.keys()),
+        help="Download and set up the official soundpack for a built-in world, then exit",
+    )
     args = parser.parse_args(argv)
 
     if args.list_worlds:
         store = WorldStore()
         for w in store.worlds:
             print(f"{w.id}\t{w.name}\t{w.host}:{w.port}")
+        return 0
+
+    if args.install_soundpack:
+        wid = args.install_soundpack
+        info = download_official_soundpack(
+            wid,
+            on_progress=lambda _stage, _pct, msg: print(msg, flush=True),
+        )
+        store = WorldStore()
+        w = store.get(wid)
+        if w is not None:
+            w.soundpack_path = str(info.root)
+            store.upsert(w)
+        print(f"Installed {wid} soundpack to {info.root} ({info.sound_count} sounds).")
         return 0
 
     return _run_gui(initial_world_id=args.world)

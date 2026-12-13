@@ -1,7 +1,8 @@
-"""MUSHclient / MUSH-Z compatibility runtime (XML plugins, Lua 5.1, MushReader, LuaAudio)."""
+"""MUSHclient / MUSH-Z / Cosmic Rage compatibility runtime (XML, Lua 5.1, MushReader, LuaAudio)."""
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import shlex
@@ -18,11 +19,12 @@ except ImportError:
     import lupa as _lupa  # type: ignore[no-redef]
 
 from .audio import AudioEngine
-from .soundpack import SoundpackInfo, discover_soundpack
+from .catalog import OnDemandSoundFetcher
+from .soundpack import SoundpackInfo, discover_soundpack, soundpacks_dir
 from .speech import SpeechBridge
 from .worlds import state_dir
 
-# MUSHclient trigger / alias flags (subset used by soundpacks)
+# MUSHclient trigger / alias flags
 TRIGGER_ENABLED = 1
 TRIGGER_KEEP_EVALUATING = 8
 TRIGGER_IGNORE_CASE = 16
@@ -39,9 +41,28 @@ SEND_TO_COMMAND = 1
 SEND_TO_OUTPUT = 2
 SEND_TO_SCRIPT = 12
 
-# Common MUSHclient error codes
 E_OK = 0
 E_NOT_FOUND = 30016
+
+# Windows-only DLL wrapper plugins replaced natively by Sona MUD
+_SKIP_PLUGIN_NAMES = {
+    "luaaudio.xml",
+    "lua_audio.xml",
+    "mushreader.xml",
+    "universal_text_to_speech.xml",
+    "tolk.xml",
+}
+
+_COSMIC_RAGE_SPHOOK_RE = re.compile(
+    r"^\$sphook\s+(\w+):([^:]+):([^:]+):([^:]+):([^:]+):(\w+)$"
+)
+_COSMIC_RAGE_BUFFER_RE = re.compile(r"^\$buffer\s+(.+)$")
+_COSMIC_RAGE_WELCOME_RE = re.compile(r"^Welcome to:\s+[Cc]osmic\s+[Rr]age!$")
+_COSMIC_RAGE_LOGIN_MARKERS = (
+    "New synaptic signal verified. Prepare yourself... For Cosmic Rage!",
+    "synaptic signal verified. Sleep mode disengaged. Welcome back to Cosmic Rage!",
+    "Your synaptic signal wavers for a moment, then returns with a snap!",
+)
 
 
 def _wildcard_to_regex(pattern: str) -> str:
@@ -54,6 +75,53 @@ def _parse_bool(val: Optional[str], default: bool = False) -> bool:
     if val is None:
         return default
     return val.strip().lower() in ("y", "yes", "1", "true", "on")
+
+
+def _lua_truthy_loop(val: Any) -> bool:
+    """In Lua 0 is truthy, but MUSHclient LuaAudio passes 0/1 for loop."""
+    if val is None or val is False:
+        return False
+    if isinstance(val, (int, float)):
+        return val != 0
+    if isinstance(val, str):
+        return val.strip().lower() not in ("", "0", "false", "no", "n")
+    return bool(val)
+
+
+def _resolve_case_insensitive_file(base_dir: Path, rel_path: str) -> Optional[Path]:
+    """Resolve a relative path inside base_dir case-insensitively."""
+    cleaned = rel_path.replace("\\", "/").lstrip("/")
+    if not cleaned:
+        return None
+    direct = base_dir / cleaned
+    if direct.is_file():
+        return direct
+    cur = base_dir
+    for part in cleaned.split("/"):
+        if not part or part == ".":
+            continue
+        if part == "..":
+            cur = cur.parent
+            continue
+        cand = cur / part
+        if cand.exists():
+            cur = cand
+            continue
+        if not cur.is_dir():
+            return None
+        low = part.lower()
+        found = None
+        try:
+            for entry in cur.iterdir():
+                if entry.name.lower() == low:
+                    found = entry
+                    break
+        except OSError:
+            return None
+        if found is None:
+            return None
+        cur = found
+    return cur if cur.is_file() else None
 
 
 @dataclass
@@ -171,7 +239,6 @@ class HistoryManager:
         return items[cur]
 
     def get_recent(self, one_based_from_end: int, buffer_name: str = "All") -> Optional[str]:
-        """Alt+1..0 review: 1 is newest line, 10 is 10th newest."""
         items = self.buffers.get(buffer_name, [])
         idx = len(items) - int(one_based_from_end)
         if 0 <= idx < len(items):
@@ -180,7 +247,7 @@ class HistoryManager:
 
 
 class MushRuntime:
-    """Executes MUSHclient XML/MCL plugins, Lua 5.1 scripts, triggers, and soundpacks."""
+    """Executes MUSHclient XML/MCL plugins, Lua 5.1 scripts, triggers, and Cosmic Rage $sphook."""
 
     def __init__(
         self,
@@ -190,6 +257,7 @@ class MushRuntime:
         on_send: Optional[Callable[[str], None]] = None,
         on_note: Optional[Callable[[str], None]] = None,
         compat_log_path: Optional[Path] = None,
+        world_id: str = "",
     ):
         self.audio = audio
         self.speech = speech
@@ -197,6 +265,7 @@ class MushRuntime:
         self._on_send = on_send or (lambda _s: None)
         self._on_note = on_note or (lambda _s: None)
         self._compat_log_path = compat_log_path or (state_dir() / "compat.log")
+        self.world_id = world_id
 
         self.soundpack: Optional[SoundpackInfo] = None
         self.variables: dict[str, str] = {}
@@ -206,15 +275,45 @@ class MushRuntime:
         self.aliases: list[Alias] = []
         self.timers: dict[str, MudTimer] = {}
         self.accelerators: dict[str, tuple[str, int]] = {}
+        self._loaded_xml_paths: set[Path] = set()
+        self._lua_search_dirs: list[Path] = []
         self._one_shot_timers: list[threading.Timer] = []
+        self._sphook_voices: dict[str, int] = {}
+        self._on_demand_fetcher: Optional[OnDemandSoundFetcher] = None
         self._lock = threading.RLock()
         self._start_time = time.monotonic()
 
         self._lua = _lupa.LuaRuntime(unpack_returned_tuples=True)
         self._install_lua_environment()
 
+    def set_world_id(self, world_id: str, enable_on_demand: bool = True) -> None:
+        self.world_id = (world_id or "").strip().lower()
+        if self.world_id == "cosmic-rage" and enable_on_demand:
+            cache_dir = soundpacks_dir() / "cosmic-rage" / "sounds"
+            self._on_demand_fetcher = OnDemandSoundFetcher(cache_dir)
+            self.audio.sound_index.add_root(cache_dir)
+        else:
+            self._on_demand_fetcher = None
+
+    def set_on_demand_fetcher(self, fetcher: Optional[OnDemandSoundFetcher]) -> None:
+        self._on_demand_fetcher = fetcher
+        if fetcher is not None:
+            self.audio.sound_index.add_root(fetcher.cache_root)
+
+    def reset_plugins(self) -> None:
+        with self._lock:
+            self.close()
+            self.triggers.clear()
+            self.aliases.clear()
+            self.plugins.clear()
+            self.plugin_vars.clear()
+            self._loaded_xml_paths.clear()
+            self._lua_search_dirs.clear()
+            self._sphook_voices.clear()
+
     def close(self) -> None:
         with self._lock:
+            self._lua_call("OnPluginClose")
             for t in list(self.timers.values()):
                 if t._timer:
                     t._timer.cancel()
@@ -223,6 +322,14 @@ class MushRuntime:
             for ot in self._one_shot_timers:
                 ot.cancel()
             self._one_shot_timers.clear()
+            self._sphook_voices.clear()
+
+    def fire_connect(self) -> None:
+        self._lua_call("OnPluginConnect")
+
+    def fire_disconnect(self) -> None:
+        self._sphook_voices.clear()
+        self._lua_call("OnPluginDisconnect")
 
     def _log_compat(self, message: str) -> None:
         try:
@@ -260,6 +367,17 @@ class MushRuntime:
                 self._log_compat(f"Lua call error in {func_name}: {exc}")
         return None
 
+    def _find_lua_module(self, mod_name: str) -> Optional[str]:
+        """Case-insensitive Lua module resolver across soundpack lua/ and worlds/ folders."""
+        rel_base = str(mod_name).replace(".", "/")
+        candidates = (rel_base + ".lua", rel_base + "/init.lua")
+        for base in self._lua_search_dirs:
+            for rel in candidates:
+                found = _resolve_case_insensitive_file(base, rel)
+                if found is not None:
+                    return str(found)
+        return None
+
     def _install_lua_environment(self) -> None:
         rt = self
 
@@ -273,7 +391,6 @@ class MushRuntime:
             return E_OK
 
         def w_colour_note(*args: Any) -> int:
-            # ColourNote(fg, bg, text, fg2, bg2, text2, ...)
             parts = [str(args[i]) for i in range(2, len(args), 3)]
             if not parts and args:
                 parts = [str(args[-1])]
@@ -281,7 +398,18 @@ class MushRuntime:
             return E_OK
 
         def w_execute(cmd: Any = "") -> int:
-            rt.process_user_command(str(cmd))
+            text = str(cmd or "").strip()
+            low = text.lower()
+            if low.startswith("tts_interrupt "):
+                rt.speech.say(text[len("tts_interrupt "):], interrupt=True)
+                return E_OK
+            if low.startswith("tts_note "):
+                rt.speech.say(text[len("tts_note "):], interrupt=False)
+                return E_OK
+            if low in ("tts_stop", "tts_silence"):
+                rt.speech.stop()
+                return E_OK
+            rt.process_user_command(text)
             return E_OK
 
         def w_simulate(text: Any = "") -> int:
@@ -310,14 +438,21 @@ class MushRuntime:
         def w_get_info(info_type: Any) -> Any:
             code = int(info_type)
             root = str(rt.soundpack.root) if rt.soundpack else str(Path.home())
-            if code in (56, 57, 58, 59, 60, 66, 67, 68, 74):
-                return root + os.sep
+            sdir = (
+                str(rt.soundpack.sounds_dir)
+                if (rt.soundpack and rt.soundpack.sounds_dir)
+                else str(Path(root) / "sounds")
+            )
+            if code == 74:
+                return sdir + "/"
+            if code in (56, 57, 58, 59, 60, 66, 67, 68):
+                return root + "/"
             if code == 2:
                 return "Sona MUD"
             if code == 61:
                 return "127.0.0.1"
             if code == 72:
-                return "1.0"
+                return "5.06"
             if code == 232:
                 return time.monotonic() - rt._start_time
             return ""
@@ -446,14 +581,19 @@ class MushRuntime:
 
         def w_is_plugin_installed(pid: Any) -> bool:
             p = str(pid).lower()
-            if p in ("925cdd0331023d9f0b8f05a7", "mushreader", "luaaudio", "output_functions"):
+            if p in (
+                "925cdd0331023d9f0b8f05a7",
+                "aedf0cb0be5bf045860d54b7",
+                "mushreader",
+                "luaaudio",
+                "output_functions",
+            ):
                 return True
             return str(pid) in rt.plugins
 
         def w_call_plugin(pid: Any, routine: Any, *args: Any) -> tuple[int, Any]:
             r = str(routine)
             r_low = r.lower()
-            # Built-in MushReader / TTS plugin routing
             if r_low in ("say", "speak", "tts_say", "mushreader_say"):
                 msg = str(args[0]) if args else ""
                 interrupt = bool(args[1]) if len(args) > 1 else False
@@ -468,7 +608,6 @@ class MushRuntime:
                 elif len(args) == 1:
                     rt.history.add("All", str(args[0]))
                 return (E_OK, True)
-            # Fall back to calling global Lua routine
             res = rt._lua_call(r, *args)
             return (E_OK, res)
 
@@ -480,6 +619,20 @@ class MushRuntime:
 
         def w_trim(src: Any) -> str:
             return str(src).strip()
+
+        def w_sound(arg: Any = "") -> int:
+            s = str(arg or "").strip()
+            if not s:
+                return E_OK
+            if s.lower().startswith("volume="):
+                try:
+                    v = float(s.split("=", 1)[1])
+                    rt.audio.set_master_vol(v / 100.0 if v > 2.0 else v)
+                except ValueError:
+                    pass
+                return E_OK
+            rt.audio.play(s)
+            return E_OK
 
         def w_log_missing(name: Any) -> None:
             rt._log_compat(f"Unimplemented world.{name} called")
@@ -493,10 +646,10 @@ class MushRuntime:
             rt.speech.stop()
             return True
 
-        # Built-in LuaAudio / sound bridge (backed by Steam Audio HRTF)
+        # Built-in LuaAudio / Audio bridge (Steam Audio HRTF, LuaAudio.xml ABI)
         def la_play(
             file_path: Any,
-            loop: Any = False,
+            loop: Any = 0,
             pan: Any = 0.0,
             vol: Any = 100.0,
             pitch: Any = 1.0,
@@ -504,11 +657,19 @@ class MushRuntime:
         ) -> int:
             return rt.audio.play(
                 str(file_path),
-                loop=bool(loop),
+                loop=_lua_truthy_loop(loop),
                 pan=float(pan or 0.0),
                 vol=float(100.0 if vol is None else vol),
                 pitch=float(1.0 if pitch is None else pitch),
-                is_ambience=bool(is_ambience),
+                is_ambience=_lua_truthy_loop(is_ambience),
+            )
+
+        def la_play_looped(file_path: Any, pan: Any = 0.0, vol: Any = 100.0) -> int:
+            return rt.audio.play(
+                str(file_path),
+                loop=True,
+                pan=float(pan or 0.0),
+                vol=float(100.0 if vol is None else vol),
             )
 
         def la_play_3d(
@@ -526,63 +687,105 @@ class MushRuntime:
                 x=float(x or 0.0),
                 y=float(y or 0.0),
                 z=float(-1.0 if z is None else z),
-                loop=bool(loop),
+                loop=_lua_truthy_loop(loop),
                 vol=float(100.0 if vol is None else vol),
                 pitch=float(1.0 if pitch is None else pitch),
-                is_ambience=bool(is_ambience),
+                is_ambience=_lua_truthy_loop(is_ambience),
             )
 
         def la_play_delay(
             file_path: Any,
             delay: Any = 0.0,
-            loop: Any = False,
             pan: Any = 0.0,
             vol: Any = 100.0,
-            pitch: Any = 1.0,
+            loop: Any = False,
         ) -> int:
             rt.audio.play_delay(
                 str(file_path),
                 delay_seconds=float(delay or 0.0),
-                loop=bool(loop),
+                loop=_lua_truthy_loop(loop),
                 pan=float(pan or 0.0),
                 vol=float(100.0 if vol is None else vol),
-                pitch=float(1.0 if pitch is None else pitch),
             )
             return E_OK
 
-        def la_stop(handle: Any = 0) -> bool:
+        def la_stop(handle: Any = 0) -> int:
             if not handle:
                 rt.audio.stop_all()
-                return True
-            return rt.audio.stop(int(handle))
+                return 1
+            return 1 if rt.audio.stop(int(handle)) else 0
 
-        def la_stop_all() -> bool:
+        def la_stop_all() -> int:
             rt.audio.stop_all()
-            return True
+            return 1
 
-        def la_pause(handle: Any, paused: Any = True) -> bool:
-            return rt.audio.pause(int(handle), bool(paused))
+        def la_pause(handle: Any, paused: Any = True) -> int:
+            return 1 if rt.audio.pause(int(handle), bool(paused)) else 0
 
-        def la_set_vol(handle: Any, vol: Any) -> bool:
-            return rt.audio.set_vol(int(handle), float(vol))
+        def la_set_vol(a: Any, b: Any = None) -> int:
+            # LuaAudio.xml calls setVol(vol, id); support setVol(vol) for master too
+            if b is None:
+                v = float(a)
+                rt.audio.set_master_vol(v / 100.0 if v > 2.0 else v)
+                return 1
+            # If first arg looks like a valid active handle and second is volume, handle both orders!
+            if isinstance(a, (int, float)) and rt.audio.is_playing(int(a)) and not rt.audio.is_playing(int(b)):
+                return 1 if rt.audio.set_vol(int(a), float(b)) else 0
+            return 1 if rt.audio.set_vol(int(b), float(a)) else 0
 
-        def la_set_pan(handle: Any, pan: Any) -> bool:
-            return rt.audio.set_pan(int(handle), float(pan))
+        def la_get_vol() -> float:
+            return round(rt.audio.master_vol * 100.0, 2)
 
-        def la_set_pos(handle: Any, x: Any, y: Any, z: Any) -> bool:
-            return rt.audio.set_pos(int(handle), float(x), float(y), float(z))
+        def la_set_pan(a: Any, b: Any) -> int:
+            if isinstance(a, (int, float)) and rt.audio.is_playing(int(a)) and not rt.audio.is_playing(int(b)):
+                return 1 if rt.audio.set_pan(int(a), float(b)) else 0
+            return 1 if rt.audio.set_pan(int(b), float(a)) else 0
 
-        def la_set_pitch(handle: Any, pitch: Any) -> bool:
-            return rt.audio.set_pitch(int(handle), float(pitch))
+        def la_set_pos(handle: Any, x: Any, y: Any, z: Any) -> int:
+            return 1 if rt.audio.set_pos(int(handle), float(x), float(y), float(z)) else 0
 
-        def la_slide_vol(handle: Any, target: Any, secs: Any) -> bool:
-            return rt.audio.slide_vol(int(handle), float(target), float(secs))
+        def la_set_pitch(a: Any, b: Any) -> int:
+            if isinstance(a, (int, float)) and rt.audio.is_playing(int(a)) and not rt.audio.is_playing(int(b)):
+                return 1 if rt.audio.set_pitch(int(a), float(b)) else 0
+            return 1 if rt.audio.set_pitch(int(b), float(a)) else 0
 
-        def la_slide_pan(handle: Any, target: Any, secs: Any) -> bool:
-            return rt.audio.slide_pan(int(handle), float(target), float(secs))
+        def la_slide_vol(a: Any, b: Any, secs: Any = 1.0) -> int:
+            dur = float(secs or 1.0)
+            if dur > 30.0:
+                dur = dur / 1000.0  # handle ms values
+            if isinstance(a, (int, float)) and rt.audio.is_playing(int(a)) and not rt.audio.is_playing(int(b)):
+                return 1 if rt.audio.slide_vol(int(a), float(b), dur) else 0
+            return 1 if rt.audio.slide_vol(int(b), float(a), dur) else 0
 
-        def la_is_playing(handle: Any) -> bool:
-            return rt.audio.is_playing(int(handle))
+        def la_slide_pan(a: Any, b: Any, secs: Any = 1.0) -> int:
+            dur = float(secs or 1.0)
+            if dur > 30.0:
+                dur = dur / 1000.0
+            if isinstance(a, (int, float)) and rt.audio.is_playing(int(a)) and not rt.audio.is_playing(int(b)):
+                return 1 if rt.audio.slide_pan(int(a), float(b), dur) else 0
+            return 1 if rt.audio.slide_pan(int(b), float(a), dur) else 0
+
+        def la_fadeout(handle: Any, secs: Any = 1.0) -> int:
+            h = int(handle or 0)
+            if h <= 0:
+                return 0
+            dur = float(secs or 1.0)
+            if dur > 30.0:
+                dur = dur / 1000.0
+            rt.audio.slide_vol(h, 0.0, max(0.05, dur))
+
+            def _stop_later() -> None:
+                rt.audio.stop(h)
+
+            t = threading.Timer(max(0.06, dur + 0.02), _stop_later)
+            t.daemon = True
+            with rt._lock:
+                rt._one_shot_timers.append(t)
+            t.start()
+            return 1
+
+        def la_is_playing(handle: Any) -> int:
+            return 1 if rt.audio.is_playing(int(handle or 0)) else 0
 
         def la_set_hrtf(enabled: Any) -> bool:
             return rt.audio.set_hrtf(bool(enabled))
@@ -591,13 +794,63 @@ class MushRuntime:
             p = str(path).strip() if path else None
             return rt.audio.load_sofa(p)
 
-        # History helper for Lua plugins
         def hist_add(buf: Any, text: Any = None) -> bool:
             if text is None:
                 rt.history.add("All", str(buf))
             else:
                 rt.history.add(str(buf), str(text))
             return True
+
+        # Path / FS helpers for Lua plugins (pl.path, lfs, utils, case-insensitive require)
+        def py_find_lua_module(mod_name: Any) -> Optional[str]:
+            return rt._find_lua_module(str(mod_name))
+
+        def py_path_exists(p: Any) -> bool:
+            s = str(p or "").replace("\\", "/")
+            if os.path.exists(s):
+                return True
+            if rt.soundpack:
+                return _resolve_case_insensitive_file(rt.soundpack.root, s) is not None
+            return False
+
+        def py_path_isfile(p: Any) -> bool:
+            s = str(p or "").replace("\\", "/")
+            if os.path.isfile(s):
+                return True
+            if rt.soundpack:
+                return _resolve_case_insensitive_file(rt.soundpack.root, s) is not None
+            return False
+
+        def py_path_isdir(p: Any) -> bool:
+            return os.path.isdir(str(p or "").replace("\\", "/"))
+
+        def py_path_isabs(p: Any) -> bool:
+            s = str(p or "").replace("\\", "/")
+            if s.startswith("/"):
+                return True
+            return len(s) >= 2 and s[1] == ":" and s[0].isalpha()
+
+        def py_mkdir(p: Any) -> bool:
+            try:
+                os.makedirs(str(p).replace("\\", "/"), exist_ok=True)
+                return True
+            except OSError:
+                return False
+
+        def py_b64enc(s: Any) -> str:
+            return base64.b64encode(str(s).encode("utf-8")).decode("ascii")
+
+        def py_b64dec(s: Any) -> str:
+            try:
+                return base64.b64decode(str(s)).decode("utf-8", errors="replace")
+            except Exception:
+                return ""
+
+        def py_utils_msgbox(msg: Any = "", _title: Any = "", *_rest: Any) -> str:
+            text = str(msg or "").strip()
+            if text:
+                rt._on_note(text)
+            return "ok"
 
         g = self._lua.globals()
         g._py_send = w_send
@@ -624,29 +877,43 @@ class MushRuntime:
         g._py_call_plugin = w_call_plugin
         g._py_replace = w_replace
         g._py_trim = w_trim
+        g._py_sound = w_sound
         g._py_log_missing = w_log_missing
 
         g._py_mr_say = mr_say
         g._py_mr_stop = mr_stop
         g._py_la_play = la_play
+        g._py_la_play_looped = la_play_looped
         g._py_la_play_3d = la_play_3d
         g._py_la_play_delay = la_play_delay
         g._py_la_stop = la_stop
         g._py_la_stop_all = la_stop_all
         g._py_la_pause = la_pause
         g._py_la_set_vol = la_set_vol
+        g._py_la_get_vol = la_get_vol
         g._py_la_set_pan = la_set_pan
         g._py_la_set_pos = la_set_pos
         g._py_la_set_pitch = la_set_pitch
         g._py_la_slide_vol = la_slide_vol
         g._py_la_slide_pan = la_slide_pan
+        g._py_la_fadeout = la_fadeout
         g._py_la_is_playing = la_is_playing
         g._py_la_set_hrtf = la_set_hrtf
         g._py_la_load_sofa = la_load_sofa
         g._py_hist_add = hist_add
 
+        g._py_find_lua_module = py_find_lua_module
+        g._py_path_exists = py_path_exists
+        g._py_path_isfile = py_path_isfile
+        g._py_path_isdir = py_path_isdir
+        g._py_path_isabs = py_path_isabs
+        g._py_mkdir = py_mkdir
+        g._py_b64enc = py_b64enc
+        g._py_b64dec = py_b64dec
+        g._py_utils_msgbox = py_utils_msgbox
+
         self._lua.execute(
-            """
+            r"""
             trigger_flag = {
               Enabled = 1, KeepEvaluating = 8, IgnoreCase = 16,
               RegularExpression = 32, OmitFromOutput = 128, Temporary = 16384
@@ -672,6 +939,7 @@ class MushRuntime:
               AnsiNote = function(...) return _py_note(...) end,
               Execute = function(s) return _py_execute(s or "") end,
               Simulate = function(s) return _py_simulate(s or "") end,
+              Sound = function(s) return _py_sound(s or "") end,
               GetVariable = function(k) return _py_get_var(k) end,
               SetVariable = function(k, v) return _py_set_var(k, v) end,
               DeleteVariable = function(k) return _py_del_var(k) end,
@@ -721,10 +989,27 @@ class MushRuntime:
               end
             })
 
-            -- Expose MUSHclient globals directly
             for k, v in pairs(world) do
               _G[k] = v
             end
+
+            utils = {
+              msgbox = function(m, t, ...) return _py_utils_msgbox(m, t) end,
+              shellexecute = function() return false end,
+              timer = function() return _py_get_info(232) end,
+              base64encode = function(s) return _py_b64enc(s or "") end,
+              base64decode = function(s) return _py_b64dec(s or "") end,
+              utf8valid = function() return true end,
+              split = function(s, sep, count)
+                local out = {}
+                local pat = "([^" .. (sep or ",") .. "]+)"
+                for part in string.gmatch(tostring(s or ""), pat) do
+                  table.insert(out, part)
+                  if count and #out >= count then break end
+                end
+                return out
+              end,
+            }
 
             -- Built-in MushReader / Tolk replacement
             MushReader = {
@@ -737,39 +1022,49 @@ class MushRuntime:
             }
             Tolk = MushReader
 
-            -- Built-in LuaAudio / sound replacement (Steam Audio HRTF)
+            -- Built-in LuaAudio / Audio replacement (Steam Audio HRTF, LuaAudio.xml ABI)
             LuaAudio = {
               play = function(f, loop, pan, vol, pitch, amb)
-                return _py_la_play(f, loop or false, pan or 0, vol, pitch, amb or false)
+                return _py_la_play(f, loop == nil and 0 or loop, pan or 0, vol, pitch, amb or false)
+              end,
+              playLooped = function(f, pan, vol)
+                return _py_la_play_looped(f, pan or 0, vol)
               end,
               play3D = function(f, x, y, z, loop, vol, pitch, amb)
                 return _py_la_play_3d(f, x or 0, y or 0, z, loop or false, vol, pitch, amb or false)
               end,
-              playDelay = function(f, d, loop, pan, vol, pitch)
-                return _py_la_play_delay(f, d or 0, loop or false, pan or 0, vol, pitch)
+              playDelay = function(f, d, pan, vol)
+                return _py_la_play_delay(f, d or 0, pan or 0, vol, false)
+              end,
+              playDelayLooped = function(f, d, pan, vol)
+                return _py_la_play_delay(f, d or 0, pan or 0, vol, true)
               end,
               stop = function(h) return _py_la_stop(h or 0) end,
               stopAll = function() return _py_la_stop_all() end,
               pause = function(h, p) return _py_la_pause(h, p == nil and true or p) end,
-              setVol = function(h, v) return _py_la_set_vol(h, v) end,
-              setPan = function(h, p) return _py_la_set_pan(h, p) end,
+              setVol = function(a, b) return _py_la_set_vol(a, b) end,
+              volume = function(a, b) return _py_la_set_vol(a, b) end,
+              getVolume = function() return _py_la_get_vol() end,
+              setPan = function(a, b) return _py_la_set_pan(a, b) end,
               setPos = function(h, x, y, z) return _py_la_set_pos(h, x, y, z) end,
-              setPitch = function(h, p) return _py_la_set_pitch(h, p) end,
-              slideVol = function(h, t, s) return _py_la_slide_vol(h, t, s) end,
-              slidePan = function(h, t, s) return _py_la_slide_pan(h, t, s) end,
+              setPitch = function(a, b) return _py_la_set_pitch(a, b) end,
+              slideVol = function(a, b, s) return _py_la_slide_vol(a, b, s or 1.0) end,
+              slidePan = function(a, b, s) return _py_la_slide_pan(a, b, s or 1.0) end,
+              slidePitch = function() return 1 end,
+              fadeout = function(h, s) return _py_la_fadeout(h, s or 1.0) end,
               isPlaying = function(h) return _py_la_is_playing(h) end,
               setHRTF = function(e) return _py_la_set_hrtf(e) end,
               loadSOFA = function(p) return _py_la_load_sofa(p or "") end,
             }
             sound = LuaAudio
             audio = LuaAudio
+            Audio = LuaAudio
 
             History = {
               add = function(buf, txt) return _py_hist_add(buf, txt) end,
               add_to_buffer = function(buf, txt) return _py_hist_add(buf, txt) end,
             }
 
-            -- Minimal bitwise library shim for Lua 5.1 MUSHclient plugins
             bit = bit or {
               band = function(a, b)
                 local r, p = 0, 1
@@ -791,6 +1086,7 @@ class MushRuntime:
               end,
             }
 
+            -- Preloaded native replacements for Windows DLL plugins and common libraries
             package.preload["audio"] = function() return LuaAudio end
             package.preload["sound"] = function() return LuaAudio end
             package.preload["luaaudio"] = function() return LuaAudio end
@@ -799,17 +1095,109 @@ class MushRuntime:
             package.preload["ppi"] = function()
               return {
                 Load = function(pid)
+                  local p = tostring(pid or ""):lower()
+                  if p == "aedf0cb0be5bf045860d54b7" or p == "luaaudio" then
+                    return LuaAudio
+                  end
                   return {
                     say = MushReader.say,
                     speak = MushReader.say,
                     stop = MushReader.stop,
                     add = History.add,
+                    play = LuaAudio.play,
+                    playLooped = LuaAudio.playLooped,
+                    isPlaying = LuaAudio.isPlaying,
+                    setVol = LuaAudio.setVol,
+                    setPan = LuaAudio.setPan,
+                    setPitch = LuaAudio.setPitch,
+                    slideVol = LuaAudio.slideVol,
+                    slidePan = LuaAudio.slidePan,
+                    fadeout = LuaAudio.fadeout,
+                    getVolume = LuaAudio.getVolume,
                   }
                 end,
                 Expose = function() end,
                 Refresh = function() end,
               }
             end
+            package.preload["pl.path"] = function()
+              return {
+                isabs = function(p) return _py_path_isabs(p) end,
+                exists = function(p) return _py_path_exists(p) end,
+                isfile = function(p) return _py_path_isfile(p) end,
+                isdir = function(p) return _py_path_isdir(p) end,
+                join = function(a, b)
+                  a = tostring(a or ""):gsub("[\\/]+$", "")
+                  b = tostring(b or ""):gsub("^[\\/]+", "")
+                  return a .. "/" .. b
+                end,
+                normpath = function(p) return tostring(p or ""):gsub("\\", "/") end,
+              }
+            end
+            package.preload["lfs"] = function()
+              return {
+                attributes = function(p, attr)
+                  local exists = _py_path_exists(p)
+                  if not exists then return nil end
+                  local mode = _py_path_isdir(p) and "directory" or "file"
+                  if attr == "mode" then return mode end
+                  return { mode = mode }
+                end,
+                mkdir = function(p) return _py_mkdir(p) end,
+                currentdir = function() return _py_get_info(66) end,
+              }
+            end
+            package.preload["ini"] = function()
+              return {
+                load = function(path)
+                  local out = {}
+                  local f = io.open(tostring(path or ""):gsub("\\", "/"), "r")
+                  if not f then return out end
+                  local sec = nil
+                  for line in f:lines() do
+                    local s = line:match("^%s*%[([^%]]+)%]%s*$")
+                    if s then
+                      sec = s
+                      out[sec] = out[sec] or {}
+                    else
+                      local k, v = line:match("^%s*([^=;#]+)%s*=%s*(.-)%s*$")
+                      if k and v then
+                        local num = tonumber(v)
+                        local val = (num ~= nil) and num or v
+                        if sec then out[sec][k] = val else out[k] = val end
+                      end
+                    end
+                  end
+                  f:close()
+                  return out
+                end,
+                save = function(path, tbl)
+                  local f = io.open(tostring(path or ""):gsub("\\", "/"), "w")
+                  if not f then return false end
+                  for sec, entries in pairs(tbl or {}) do
+                    if type(entries) == "table" then
+                      f:write("[" .. tostring(sec) .. "]\n")
+                      for k, v in pairs(entries) do
+                        f:write(tostring(k) .. "=" .. tostring(v) .. "\n")
+                      end
+                    end
+                  end
+                  f:close()
+                  return true
+                end,
+              }
+            end
+
+            -- Case-insensitive Lua module loader for Windows soundpacks on Linux
+            table.insert(package.loaders, function(modname)
+              local found = _py_find_lua_module(modname)
+              if found then
+                local fn, err = loadfile(found)
+                if fn then return fn end
+                return "\n\terror loading " .. found .. ": " .. tostring(err)
+              end
+              return "\n\tno case-insensitive file for " .. tostring(modname)
+            end)
             """
         )
 
@@ -832,13 +1220,19 @@ class MushRuntime:
         info = discover_soundpack(folder)
         self.soundpack = info
         self.audio.sound_index = info.sound_index
+        if self._on_demand_fetcher is not None:
+            self.audio.sound_index.add_root(self._on_demand_fetcher.cache_root)
 
-        # Add soundpack lua folders to Lua package.path
+        self._lua_search_dirs = []
         lua_paths: list[str] = []
-        for sub in ("", "lua", "worlds", "worlds/plugins", "Worlds/plugins"):
-            cand = info.root / sub if sub else info.root
+        for sub in ("lua", "worlds/plugins", "Worlds/plugins", "worlds", "Worlds", ""):
+            cand = (info.root / sub) if sub else info.root
             if cand.is_dir():
-                lua_paths.append(str(cand / "?.lua"))
+                resolved = cand.resolve()
+                if resolved not in self._lua_search_dirs:
+                    self._lua_search_dirs.append(resolved)
+                lua_paths.append(str(resolved / "?.lua"))
+                lua_paths.append(str(resolved / "?" / "init.lua"))
         if lua_paths:
             joined = ";".join(lua_paths)
             self._lua_exec(
@@ -850,25 +1244,46 @@ class MushRuntime:
             self.load_xml_file(mcl)
         for xml_file in info.xml_plugins:
             self.load_xml_file(xml_file)
+
+        self._lua_call("OnPluginInstall")
         return info
 
-    def load_xml_file(self, xml_path: str | Path) -> bool:
-        """Load a MUSHclient .mcl or .xml plugin file."""
-        p = Path(xml_path)
+    def _should_skip_xml(self, xml_path: Path, raw_text: str) -> bool:
+        if xml_path.name.lower() in _SKIP_PLUGIN_NAMES:
+            return True
+        # Skip Windows DLL audio/TTS bridge plugins that conflict with Sona MUD's native bridges
+        if re.search(r'package\.loadlib\s*\(\s*["\'](?:audio|MushReader|Tolk)[^"\']*\.dll', raw_text, re.I):
+            return True
+        return False
+
+    def load_xml_file(self, xml_path: str | Path, is_include: bool = False) -> bool:
+        """Load a MUSHclient .mcl or .xml plugin file, resolving <include> tags recursively."""
+        p = Path(xml_path).resolve()
         if not p.is_file():
             return False
+        if p in self._loaded_xml_paths:
+            return True
+        self._loaded_xml_paths.add(p)
+
         raw = p.read_bytes()
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError:
             text = raw.decode("cp1252", errors="replace")
 
-        # Strip DOCTYPE if present (common in MUSHclient .xml files)
+        if not is_include and self._should_skip_xml(p, text):
+            self._log_compat(f"Skipped Windows DLL wrapper plugin {p.name} (handled natively).")
+            return True
+
         text = re.sub(r"<!DOCTYPE[^>]*>", "", text, flags=re.IGNORECASE)
         try:
             root = ET.fromstring(text)
         except ET.ParseError as exc:
             self._log_compat(f"XML parse error in {p.name}: {exc}")
+            return False
+
+        # Skip non-MUSHclient XML files (e.g. Mudlet packages)
+        if root.tag.lower() not in ("muclient", "world", "triggers", "aliases"):
             return False
 
         plugin_el = root.find("plugin")
@@ -879,6 +1294,25 @@ class MushRuntime:
             plugin_name = plugin_el.attrib.get("name", p.stem)
             self.plugins[plugin_id] = {"id": plugin_id, "name": plugin_name, "path": str(p)}
             self.plugin_vars.setdefault(plugin_id, {})
+
+        # Resolve <include name="..."/> elements first
+        for inc_el in root.findall(".//include"):
+            inc_name = (inc_el.attrib.get("name") or "").strip()
+            if not inc_name:
+                continue
+            inc_path = _resolve_case_insensitive_file(p.parent, inc_name)
+            if inc_path is None and self.soundpack:
+                inc_path = _resolve_case_insensitive_file(self.soundpack.root, inc_name)
+            if inc_path is None:
+                continue
+            if inc_path.suffix.lower() == ".lua":
+                try:
+                    code = inc_path.read_text(encoding="utf-8", errors="replace")
+                    self._lua_exec(code, label=inc_path.name)
+                except OSError:
+                    pass
+            elif inc_path.suffix.lower() in (".xml", ".mcl"):
+                self.load_xml_file(inc_path, is_include=True)
 
         # Variables
         for var_el in root.findall(".//variables/variable"):
@@ -946,7 +1380,15 @@ class MushRuntime:
 
         return True
 
-    def _dispatch_action(self, response: str, script_fn: str, send_to: int, match: Optional[re.Match[str]] = None, line: str = "", item_name: str = "") -> None:
+    def _dispatch_action(
+        self,
+        response: str,
+        script_fn: str,
+        send_to: int,
+        match: Optional[re.Match[str]] = None,
+        line: str = "",
+        item_name: str = "",
+    ) -> None:
         text = self._substitute_wildcards(response, match) if (response and match) else response
         if text:
             if send_to == SEND_TO_SCRIPT:
@@ -965,6 +1407,136 @@ class MushRuntime:
                 for idx, grp in enumerate(match.groups(), start=1):
                     wildcards[idx] = grp or ""
             self._lua_call(script_fn, item_name, line, wildcards)
+
+    def _play_or_fetch_cosmic_rage(
+        self,
+        rel_path: str,
+        loop: bool,
+        pan: float,
+        vol: float,
+        pitch: float,
+        sound_id: str,
+    ) -> int:
+        # Stop any previous voice using the same Cosmic Rage sound ID
+        if sound_id and sound_id in self._sphook_voices:
+            self.audio.stop(self._sphook_voices.pop(sound_id))
+
+        is_amb = loop or rel_path.lower().startswith(("music/", "ambience/", "ambiance/"))
+        handle = self.audio.play(
+            rel_path,
+            loop=loop,
+            pan=pan,
+            vol=vol,
+            pitch=pitch,
+            is_ambience=is_amb,
+        )
+        if handle > 0:
+            if sound_id:
+                self._sphook_voices[sound_id] = handle
+            return handle
+
+        # Not on disk yet: fetch on demand from Nathan Tech's backend if enabled
+        fetcher = self._on_demand_fetcher
+        if fetcher is not None:
+            def _on_ready(downloaded_path: Path) -> None:
+                self.audio.sound_index.add_root(fetcher.cache_root)
+                h = self.audio.play(
+                    str(downloaded_path),
+                    loop=loop,
+                    pan=pan,
+                    vol=vol,
+                    pitch=pitch,
+                    is_ambience=is_amb,
+                )
+                if h > 0 and sound_id:
+                    self._sphook_voices[sound_id] = h
+
+            fetcher.fetch_async(rel_path, _on_ready)
+        return 0
+
+    def _handle_cosmic_rage_protocol(self, line: str) -> Optional[bool]:
+        """Handle Cosmic Rage's native $sphook, $buffer, and login registration lines.
+
+        Returns False to gag the line, True to display the line, or None if not a Cosmic Rage line.
+        """
+        stripped = line.strip()
+
+        m = _COSMIC_RAGE_SPHOOK_RE.match(stripped)
+        if m:
+            action = m.group(1).lower()
+            path = m.group(2).strip()
+            vol_s, pitch_s, pan_s, sid = m.group(3), m.group(4), m.group(5), m.group(6)
+            if sid.lower() == "na":
+                sid = ""
+            if action == "stop":
+                if sid and sid in self._sphook_voices:
+                    self.audio.stop(self._sphook_voices.pop(sid))
+                elif not sid:
+                    self.audio.stop_all()
+                return False
+            if action in ("play", "loop"):
+                try:
+                    vol = float(vol_s)
+                except ValueError:
+                    vol = 50.0
+                try:
+                    raw_pitch = float(pitch_s)
+                    # Cosmic Rage sends pitch as 1.0 or percentage/Hz (100 = normal, 44100 = normal)
+                    if raw_pitch <= 0:
+                        pitch = 1.0
+                    elif raw_pitch > 500.0:
+                        pitch = raw_pitch / 44100.0
+                    elif raw_pitch > 4.0:
+                        pitch = raw_pitch / 100.0
+                    else:
+                        pitch = raw_pitch
+                except ValueError:
+                    pitch = 1.0
+                try:
+                    pan = float(pan_s)
+                except ValueError:
+                    pan = 0.0
+                self._play_or_fetch_cosmic_rage(
+                    path,
+                    loop=(action == "loop"),
+                    pan=pan,
+                    vol=vol,
+                    pitch=pitch,
+                    sound_id=sid,
+                )
+                return False
+            return False
+
+        mb = _COSMIC_RAGE_BUFFER_RE.match(stripped)
+        if mb:
+            msg = mb.group(1).strip()
+            if msg:
+                self.history.add("Buffers", msg)
+                self.speech.say(msg, interrupt=False)
+            return False
+
+        if stripped.startswith("$soundpack mudlet last version:"):
+            return False
+
+        if _COSMIC_RAGE_WELCOME_RE.match(stripped):
+            self._play_or_fetch_cosmic_rage(
+                "music/intromusic/defaultintro",
+                loop=True,
+                pan=0.0,
+                vol=30.0,
+                pitch=1.0,
+                sound_id="__cr_intro__",
+            )
+            return True
+
+        for marker in _COSMIC_RAGE_LOGIN_MARKERS:
+            if marker in stripped:
+                self.audio.stop_all()
+                self._sphook_voices.clear()
+                self._on_send("@sp-register mudlet")
+                return True
+
+        return None
 
     def _handle_msp_protocol(self, line: str) -> bool:
         """Handle MUD Sound Protocol (!!SOUND(...) and !!MUSIC(...)) lines natively."""
@@ -1009,10 +1581,8 @@ class MushRuntime:
         )
         return True
 
-    def _handle_soundpack_protocol(self, line: str) -> bool:
-        """Handle Prometheus/Cosmic Rage/MOO #$#soundpack and MSP lines natively with Steam Audio HRTF."""
-        if self._handle_msp_protocol(line):
-            return True
+    def _handle_soundpack_fallback(self, line: str) -> bool:
+        """Fallback handler for generic #$#soundpack play/loop/stop lines."""
         stripped = line.strip()
         low = stripped.lower()
         if not (low.startswith("#$#soundpack ") or low.startswith("#$#sound ")):
@@ -1060,14 +1630,20 @@ class MushRuntime:
                 self.audio.play(fname, loop=loop, pan=pan, vol=vol, pitch=pitch, is_ambience=is_amb)
             return True
 
+        # Always gag raw #$#soundpack OOB protocol lines from spoken output
         return True
 
     def process_server_line(self, line: str) -> bool:
         """Process one incoming server line. Returns True if line should be displayed/spoken."""
-        if self._handle_soundpack_protocol(line):
+        cr_result = self._handle_cosmic_rage_protocol(line)
+        if cr_result is not None:
+            return cr_result
+
+        if self._handle_msp_protocol(line):
             return False
 
         gagged = False
+        matched_any = False
         with self._lock:
             triggers = list(self.triggers)
 
@@ -1077,6 +1653,7 @@ class MushRuntime:
             m = trig.compiled.search(line)
             if m is None:
                 continue
+            matched_any = True
             if trig.omit_from_output:
                 gagged = True
             self._dispatch_action(
@@ -1090,14 +1667,19 @@ class MushRuntime:
             if not trig.keep_evaluating:
                 break
 
+        if not matched_any and self._handle_soundpack_fallback(line):
+            return False
+
+        # Never speak raw #$#soundpack lines even if a trigger didn't set omit_from_output
+        if line.strip().lower().startswith("#$#soundpack "):
+            return False
+
         return not gagged
 
     def process_gmcp(self, package: str, data: Any) -> None:
-        """Forward GMCP packets to Lua OnPluginBroadcast / OnGMCP if defined."""
         self._lua_call("OnGMCP", package, str(data) if data is not None else "")
 
     def process_user_command(self, raw_cmd: str, stack_char: str = ";") -> None:
-        """Process a user command through aliases and command stacking."""
         if stack_char and stack_char in raw_cmd and not raw_cmd.startswith("/"):
             parts = [p.strip() for p in raw_cmd.split(stack_char)]
             for part in parts:

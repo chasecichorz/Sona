@@ -3,16 +3,25 @@
 
 from __future__ import annotations
 
+import http.server
 import math
 import os
+import socketserver
 import struct
 import tempfile
+import threading
+import time
 import wave
 import zipfile
 import zlib
 from pathlib import Path
 
 from sonamud.audio import AudioEngine, SoundIndex
+from sonamud.catalog import (
+    OFFICIAL_SOUNDPACKS,
+    OnDemandSoundFetcher,
+    download_official_soundpack,
+)
 from sonamud.mush_compat import HistoryManager, MushRuntime
 from sonamud.soundpack import import_soundpack
 from sonamud.speech import SpeechBridge
@@ -322,14 +331,224 @@ def test_worlds_store(tmp: Path) -> None:
     assert WorldStore(path=tmp / "worlds.json").get("test-moo") is None
 
 
+def test_prometheus_real_structure_and_includes(tmp: Path) -> None:
+    """Test real Prometheus soundpack layout: <include>, Sound.lua case mismatch, PPI, integer loop."""
+    pack_zip = tmp / "prometheus-real.zip"
+    wav_sniper = tmp / "sniper.wav"
+    make_sine_wav(wav_sniper, freq=660.0, duration_s=0.5)
+
+    # Mimic GitHub archive root prometheus-main/prometheus/...
+    with zipfile.ZipFile(pack_zip, "w") as zf:
+        zf.write(wav_sniper, "prometheus-main/prometheus/sounds/Combat/Ground/DrawSniper.wav")
+        # Windows DLL wrapper that must be skipped cleanly
+        zf.writestr(
+            "prometheus-main/prometheus/worlds/plugins/LuaAudio.xml",
+            """<?xml version="1.0"?>
+<muclient>
+<plugin name="Lua_Audio" id="aedf0cb0be5bf045860d54b7" language="Lua"></plugin>
+<script><![CDATA[
+function OnPluginInstall()
+  assert(package.loadlib("audio.dll", "luaopen_audio"))()
+end
+]]></script>
+</muclient>""",
+        )
+        zf.writestr(
+            "prometheus-main/prometheus/worlds/plugins/constants.lua",
+            "PROM_CONST_LOADED = 42\n",
+        )
+        zf.writestr(
+            "prometheus-main/prometheus/worlds/plugins/prometheus/combat.xml",
+            """<?xml version="1.0"?>
+<muclient>
+<triggers>
+  <trigger name="prom_oob" match="#$#soundpack *" enabled="y" omit_from_output="y" script="OnOOBmsg" />
+</triggers>
+</muclient>""",
+        )
+        zf.writestr(
+            "prometheus-main/prometheus/worlds/plugins/Prometheus.xml",
+            """<?xml version="1.0"?>
+<muclient>
+<plugin name="Prometheus" id="ad8f25246eb08f268411d690" language="Lua"></plugin>
+<include name="constants.lua"/>
+<include name="prometheus/combat.xml"/>
+<script><![CDATA[
+require("prometheus.core.sound")
+]]></script>
+</muclient>""",
+        )
+        # Deliberately uppercase S in Sound.lua while required as lowercase 'sound'
+        zf.writestr(
+            "prometheus-main/prometheus/lua/prometheus/core/Sound.lua",
+            """
+local Path = require("pl.path")
+local PPI = require("ppi")
+Audio = PPI.Load("aedf0cb0be5bf045860d54b7")
+SoundFolder = string.gsub(GetInfo(74), "\\\\", "/")
+function OnPluginConnect()
+  SetVariable("connected_flag", "yes")
+end
+function OnOOBmsg(name, line, wildcards)
+  if line == "#$#soundpack combat | ground | sniper | draw" then
+    local file = SoundFolder .. "Combat/Ground/DrawSniper.wav"
+    assert(Path.isfile(file), "Expected sound file to exist: " .. file)
+    local h = Audio.play(file, 0, -90, 85)
+    SetVariable("oob_handle", tostring(h))
+    SetVariable("oob_playing", tostring(Audio.isPlaying(h)))
+    Audio.setVol(95, h)
+    Execute("tts_interrupt Sniper drawn!")
+  end
+end
+""",
+        )
+
+    # Serve the zip over a local HTTP server to test download_official_soundpack() end-to-end
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            data = pack_zip.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, _fmt: str, *_args: object) -> None:
+            return
+
+    with socketserver.TCPServer(("127.0.0.1", 0), Handler) as httpd:
+        port = httpd.server_address[1]
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            progress_events: list[str] = []
+            info = download_official_soundpack(
+                "prometheus",
+                dest_base=tmp / "downloaded-packs",
+                on_progress=lambda stage, _pct, _msg: progress_events.append(stage),
+                url_override=f"http://127.0.0.1:{port}/prometheus.zip",
+            )
+        finally:
+            httpd.shutdown()
+
+    assert "done" in progress_events
+    assert info.root.name == "prometheus", f"Should unwrap to prometheus/, got {info.root}"
+    assert info.sounds_dir is not None and info.sounds_dir.is_dir()
+
+    spoken: list[tuple[str, bool]] = []
+    audio = AudioEngine(open_device=False)
+    speech = SpeechBridge(callback=lambda txt, intr: spoken.append((txt, intr)), use_spd_say=False)
+    runtime = MushRuntime(
+        audio=audio,
+        speech=speech,
+        compat_log_path=tmp / "prom-compat.log",
+        world_id="prometheus",
+    )
+    try:
+        runtime.load_soundpack(info.root)
+        runtime.fire_connect()
+        assert runtime.variables.get("connected_flag") == "yes"
+        assert runtime._lua.eval("PROM_CONST_LOADED") == 42
+
+        # Real Prometheus #$#soundpack line handled by Lua OnOOBmsg, gagged from text output
+        show = runtime.process_server_line("#$#soundpack combat | ground | sniper | draw")
+        assert show is False
+        assert int(runtime.variables.get("oob_handle", "0")) > 0
+        assert runtime.variables.get("oob_playing") == "1"
+        assert any("Sniper drawn!" in s and intr for s, intr in spoken), spoken
+
+        # Verify Steam Audio HRTF rendered the left-panned sniper sound
+        l_rms, r_rms = stereo_rms(audio.render_frames(4096))
+        assert l_rms > r_rms * 1.4, f"Prometheus sniper pan=-90 should favor left ear: L={l_rms:.4f}, R={r_rms:.4f}"
+    finally:
+        runtime.close()
+        audio.close()
+
+
+def test_cosmic_rage_sphook_and_on_demand(tmp: Path) -> None:
+    """Test Cosmic Rage $sphook play/loop/stop, $buffer, @sp-register mudlet, and on-demand fetch."""
+    wav_laser = tmp / "laser.wav"
+    make_sine_wav(wav_laser, freq=1200.0, duration_s=0.5)
+
+    # Serve laser audio via local HTTP server mimicking Nathan Tech sp_backend.php
+    class CRHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            data = wav_laser.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, _fmt: str, *_args: object) -> None:
+            return
+
+    spoken: list[tuple[str, bool]] = []
+    sent: list[str] = []
+    audio = AudioEngine(open_device=False)
+    speech = SpeechBridge(callback=lambda txt, intr: spoken.append((txt, intr)), use_spd_say=False)
+    history = HistoryManager()
+    runtime = MushRuntime(
+        audio=audio,
+        speech=speech,
+        history=history,
+        on_send=sent.append,
+        compat_log_path=tmp / "cr-compat.log",
+        world_id="cosmic-rage",
+    )
+
+    with socketserver.TCPServer(("127.0.0.1", 0), CRHandler) as httpd:
+        port = httpd.server_address[1]
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            fetcher = OnDemandSoundFetcher(
+                cache_root=tmp / "cr-cache",
+                base_url=f"http://127.0.0.1:{port}/sp_backend.php?format=wav&file=",
+                extension=".wav",
+            )
+            runtime.set_on_demand_fetcher(fetcher)
+
+            # Cosmic Rage login line automatically registers soundpack hook
+            assert runtime.process_server_line(
+                "New synaptic signal verified. Prepare yourself... For Cosmic Rage!"
+            ) is True
+            assert "@sp-register mudlet" in sent, sent
+
+            # $buffer line is gagged from main output, added to Buffers, and spoken
+            assert runtime.process_server_line("$buffer [OOC] Welcome aboard!") is False
+            assert any("[OOC] Welcome aboard!" in s for s, _i in spoken), spoken
+
+            # $sphook loop with missing file triggers on-demand fetch & plays on right ear (pan=+90)
+            assert runtime.process_server_line("$sphook loop:ship/laser:90:100:90:laser1") is False
+            deadline = time.monotonic() + 3.0
+            while "laser1" not in runtime._sphook_voices and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert "laser1" in runtime._sphook_voices, "On-demand Cosmic Rage sound did not start"
+
+            l_rms, r_rms = stereo_rms(audio.render_frames(4096))
+            assert r_rms > l_rms * 1.25, f"Cosmic Rage $sphook pan=+90 should favor right ear: L={l_rms:.4f}, R={r_rms:.4f}"
+
+            # $sphook stop by keyed ID silences that exact voice
+            assert runtime.process_server_line("$sphook stop:ship/laser:0:0:0:laser1") is False
+            sil_l, sil_r = stereo_rms(audio.render_frames(1024))
+            assert sil_l < 1e-4 and sil_r < 1e-4, "Cosmic Rage $sphook stop did not stop voice"
+        finally:
+            httpd.shutdown()
+            runtime.close()
+            audio.close()
+
+    assert set(OFFICIAL_SOUNDPACKS.keys()) == {"prometheus", "cosmic-rage", "alter-aeon"}
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="sona-mud-test-") as td:
         tmp = Path(td)
         test_steam_audio_hrtf(tmp)
         test_telnet_protocol()
         test_soundpack_and_mush_compat(tmp)
+        test_prometheus_real_structure_and_includes(tmp)
+        test_cosmic_rage_sphook_and_on_demand(tmp)
         test_worlds_store(tmp)
-    print("sona-mud checks passed: Steam Audio HRTF, Telnet/MCCP2/GMCP, MUSHclient XML/Lua 5.1, soundpacks, worlds.")
+    print("sona-mud checks passed: Steam Audio HRTF, Telnet/MCCP2/GMCP, Prometheus/Cosmic Rage/Alter Aeon soundpacks, worlds.")
     return 0
 
 

@@ -1,7 +1,7 @@
 # Sona MUD: native Linux accessible MUD and MOO client with Valve Steam Audio
 # 3D HRTF spatial audio (libphonon) and MUSHclient / MUSH-Z soundpack support.
 { lib, stdenv, python3, gtk3, gobject-introspection, wrapGAppsHook3
-, steam-audio, libsndfile, libpulseaudio, speechd }:
+, steam-audio, libsndfile, libpulseaudio, speechd, innoextract }:
 
 let
   python = python3.withPackages (ps: [ ps.pygobject3 ps.lupa ]);
@@ -41,7 +41,7 @@ stdenv.mkDerivation {
     wrapProgram $out/bin/sona-mud "''${gappsWrapperArgs[@]}" \
       --prefix PYTHONPATH : "$out/lib/sona-mud" \
       --set SONA_MUD_AUDIO_LIB "$out/lib/libsonamudaudio.so" \
-      --suffix PATH : "${lib.makeBinPath [ speechd ]}"
+      --suffix PATH : "${lib.makeBinPath [ speechd innoextract ]}"
   '';
 
   passthru = {

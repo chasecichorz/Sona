@@ -10,6 +10,15 @@ says.
 December 12, 2026
 -----------------
 
+- Sona MUD now automatically downloads and sets up the official
+  soundpacks, triggers, and scripts for all three built-in games
+  (Prometheus: The Eternal Wars, Cosmic Rage, and Alter Aeon MUSH-Z) on
+  first connect, through World -> Download Official Soundpack (Ctrl+G),
+  or with "sona-mud --install-soundpack NAME". It unpacks .zip archives
+  and Windows Inno Setup .exe installers natively on Linux, resolves
+  MUSHclient <include> files and case-insensitive Lua modules, and
+  supports Cosmic Rage's $sphook protocol with automatic on-demand sound
+  caching and Steam Audio 3D HRTF panning and pitch.
 - Added Sona MUD under Games, a native Linux accessible MUD and MOO
   client built for screen readers and MUSHclient or MUSH-Z soundpacks.
   It comes with built-in world presets for Prometheus: The Eternal Wars,
