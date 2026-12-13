@@ -20,6 +20,7 @@
   rnnoise,
   libogg,
   makeWrapper,
+  openssl,
   sox,
   coreutils,
   runtimeShell,
@@ -65,6 +66,9 @@ buildGoModule {
       --replace-fail "#!/bin/bash" "#!${runtimeShell}"
     wrapProgram $out/share/barnard/barnard-sound.sh \
       --prefix PATH : ${lib.makeBinPath [ sox coreutils ]}
+    # barnard-ui runs openssl to generate, view and import client certificates.
+    wrapProgram $out/bin/barnard-ui \
+      --prefix PATH : ${lib.makeBinPath [ openssl ]}
   '';
 
   # Its tests need a sound card and a Mumble server.

@@ -10,6 +10,9 @@ says.
 December 12, 2026
 -----------------
 
+- Barnard's Manage Certificate menu (barnard-ui) now finds openssl so you
+  can generate, view, and import Mumble client certificates without an
+  error.
 - Sona Studio now supports grouped (additive) time signatures, wider
   standard time signatures, and irrational (tuplet) time signatures.
   The top number can be 1 to 32, and the bottom number can be any power
