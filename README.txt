@@ -485,7 +485,14 @@ hear, the computer seems dead.
 - At any time, Control+Alt+S goes to the next sound output and says its
   name through it. Press it until you hear speech.
 - Sona Manager's Sound category has the same outputs in a list, with
-  volume, mute and test buttons.
+  volume, mute, left-right balance, and test buttons. Testing a
+  microphone records four seconds and tells you if your microphone
+  sounded silent, too quiet, clear, or distorting before playing it
+  back. The Sound category also includes an Apps playing sound list for
+  per-app volume and mute, a Bluetooth headset mode button to switch
+  between music mode (high quality stereo) and call mode (headset
+  microphone on), and a Mono audio switch in the Sounds list to combine
+  left and right channels into both ears.
 - Sona Manager's Headset category (in the Devices group) is for USB and
   wireless gaming headsets from Logitech, SteelSeries, HyperX, Corsair,
   Sony, Audeze and others. It tells you the battery level and changes

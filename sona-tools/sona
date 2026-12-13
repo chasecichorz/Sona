@@ -3969,15 +3969,268 @@ def sound_test(name):
     subprocess.run(["paplay", f"--device={name}", test_tone_file()])
 
 
+def analyze_mic_wav(path):
+    """Inspect a recorded WAV file and return (kind, plain_message) where kind
+    is 'silent', 'quiet', 'distorting', or 'good'."""
+    import math
+    import struct
+    import wave
+    try:
+        with wave.open(path, "rb") as w:
+            sw = w.getsampwidth()
+            nframes = w.getnframes()
+            raw = w.readframes(nframes)
+    except (OSError, wave.Error):
+        return ("silent", "Your microphone recording could not be read. Check that a microphone is connected.")
+    if not raw or sw != 2:
+        return ("silent", "Your microphone sounded completely silent. Check that it is not muted or unplugged, or pick another microphone.")
+    count = len(raw) // 2
+    if count == 0:
+        return ("silent", "Your microphone sounded completely silent. Check that it is not muted or unplugged, or pick another microphone.")
+    samples = struct.unpack(f"<{count}h", raw[:count * 2])
+    peak = 0
+    clipped = 0
+    sq_sum = 0.0
+    for s in samples:
+        a = -s if s < 0 else s
+        if a > peak:
+            peak = a
+        if a >= 32000:
+            clipped += 1
+        sq_sum += a * a
+    peak_f = peak / 32767.0
+    rms_f = math.sqrt(sq_sum / count) / 32767.0
+    clip_ratio = clipped / count
+    if peak_f < 0.008:
+        return ("silent", "Your microphone sounded completely silent. Check that it is not muted or unplugged, or pick another microphone.")
+    if clip_ratio > 0.005 or (peak_f >= 0.98 and rms_f > 0.25):
+        return ("distorting", "Your microphone is too loud and distorting. Turn the microphone volume down with Minus.")
+    if peak_f < 0.08 or rms_f < 0.01:
+        return ("quiet", "Your microphone worked, but it sounded very quiet. Turn the microphone volume up with Plus or move closer.")
+    return ("good", "Your microphone sounds clear and at a good level.")
+
+
 def mic_test(name, seconds=4):
     path = os.path.join(own_temp_folder(), f"sona-mic-{os.getuid()}.wav")
     subprocess.run(["timeout", str(seconds), "parecord", f"--device={name}",
-                    "--file-format=wav", path])
-    subprocess.run(["paplay", path])
+                    "--file-format=wav", "--format=s16le", "--channels=1", path])
+    kind, msg = analyze_mic_wav(path)
+    if kind != "silent" and os.path.isfile(path):
+        subprocess.run(["paplay", path])
     try:
         os.remove(path)
     except OSError:
         pass
+    return kind, msg
+
+
+def sink_channels(dev):
+    """Return (left_pct, right_pct) for a stereo sink, or None if not stereo."""
+    vol = dev.get("volume") or {}
+    if "front-left" in vol and "front-right" in vol:
+        pair = (vol["front-left"], vol["front-right"])
+    elif len(vol) >= 2:
+        vals = list(vol.values())
+        pair = (vals[0], vals[1])
+    else:
+        return None
+    try:
+        return (int(pair[0].get("value_percent", "0%").rstrip("%")),
+                int(pair[1].get("value_percent", "0%").rstrip("%")))
+    except ValueError:
+        return None
+
+
+def sink_balance_words(dev):
+    """Describe left-right balance if uneven, or '' when centered."""
+    ch = sink_channels(dev)
+    if not ch or ch[0] == ch[1]:
+        return ""
+    return f"balance left {ch[0]}% right {ch[1]}%"
+
+
+def sound_sink_balances():
+    """Map sink name -> balance description (only for sinks that are not centered)."""
+    out = {}
+    for dev in pactl_json("list", "sinks"):
+        w = sink_balance_words(dev)
+        if w:
+            out[dev["name"]] = w
+    return out
+
+
+def set_sink_balance(name, direction):
+    """Shift stereo balance ('left', 'right', or 'center') on sink 'name'.
+    Returns plain-English result."""
+    sinks = pactl_json("list", "sinks")
+    dev = next((d for d in sinks if d.get("name") == name), None)
+    if not dev:
+        return "That speaker or headphone output was not found."
+    ch = sink_channels(dev)
+    if not ch:
+        return "This output does not have separate left and right channels."
+    left, right = ch
+    base = max(left, right)
+    if direction == "center":
+        new_l, new_r = base, base
+    elif direction == "left":
+        if right > left:
+            new_l, new_r = min(100, left + 10), right
+        else:
+            new_l, new_r = left, max(0, right - 10)
+    elif direction == "right":
+        if left > right:
+            new_l, new_r = left, min(100, right + 10)
+        else:
+            new_l, new_r = max(0, left - 10), right
+    else:
+        return "Unknown balance direction."
+    run_quick(["pactl", "set-sink-volume", name, f"{new_l}%", f"{new_r}%"])
+    if new_l == new_r:
+        return f"Balance centered at {new_l} percent."
+    return f"Balance set to left {new_l} percent, right {new_r} percent."
+
+
+def sound_app_streams():
+    """Active per-application playback streams:
+    [(index_str, display_name, volume_pct, muted)]."""
+    out = []
+    for st in pactl_json("list", "sink-inputs"):
+        idx = st.get("index")
+        if idx is None:
+            continue
+        props = st.get("properties") or {}
+        app = props.get("application.name") or props.get("node.name") or "Program"
+        media = props.get("media.name") or ""
+        label = f"{app}: {media}" if media and media.lower() != app.lower() else app
+        out.append((str(idx), label, volume_of(st), bool(st.get("mute", False))))
+    return out
+
+
+def sound_app_volume(index, change):
+    """Change volume ('+5%', '-5%') or mute ('toggle') of one app stream."""
+    if change == "toggle":
+        run_quick(["pactl", "set-sink-input-mute", str(index), "toggle"])
+    else:
+        run_quick(["pactl", "set-sink-input-volume", str(index), change])
+
+
+def bluetooth_audio_cards():
+    """Return list of dicts for connected Bluetooth audio cards:
+    {name, description, active, mode, music_profile, call_profile}."""
+    cards = []
+    for card in pactl_json("list", "cards"):
+        cname = card.get("name") or ""
+        props = card.get("properties") or {}
+        if not cname.startswith("bluez_card.") and "api.bluez5.address" not in props:
+            continue
+        desc = props.get("device.description") or props.get("device.alias") or cname
+        active = card.get("active_profile") or ""
+        profiles = card.get("profiles") or {}
+        avail = {k: v for k, v in profiles.items() if v.get("available", True) is not False}
+        music = next((p for p in ("a2dp-sink", "a2dp-sink-aac", "a2dp-sink-sbc_xq", "a2dp-sink-sbc")
+                      if p in avail), None)
+        if not music:
+            music = next((p for p in avail if p.startswith("a2dp-sink")), None)
+        call = next((p for p in ("headset-head-unit-msbc", "headset-head-unit", "headset-head-unit-cvsd")
+                     if p in avail), None)
+        if not call:
+            call = next((p for p in avail if p.startswith("headset-head-unit") or p.startswith("handsfree")), None)
+        if active.startswith("a2dp"):
+            mode = "music"
+        elif active.startswith("headset") or active.startswith("handsfree"):
+            mode = "call"
+        else:
+            mode = active or "off"
+        cards.append({
+            "name": cname,
+            "description": desc,
+            "active": active,
+            "mode": mode,
+            "music_profile": music,
+            "call_profile": call,
+        })
+    return cards
+
+
+def set_bluetooth_audio_mode(card_name, mode):
+    """Switch a Bluetooth card to 'music' (A2DP) or 'call' (HFP/HSP)."""
+    cards = bluetooth_audio_cards()
+    card = next((c for c in cards if c["name"] == card_name), None)
+    if not card:
+        return "That Bluetooth headset is no longer connected."
+    profile = card["music_profile"] if mode == "music" else card["call_profile"]
+    if not profile:
+        return f"{card['description']} does not offer {mode} mode right now."
+    if not run_quick(["pactl", "set-card-profile", card_name, profile]):
+        return f"Could not switch {card['description']} to {mode} mode."
+    if mode == "music":
+        return f"Switched {card['description']} to music mode: high quality stereo, headset microphone off."
+    return f"Switched {card['description']} to call mode: headset microphone on, lower playback quality."
+
+
+SOUND_HELPERS_STATE = os.path.expanduser("~/.config/sona/sound-helpers.json")
+
+
+def mono_audio_module_id():
+    """Return the PipeWire/PulseAudio module index for sona_mono, or None."""
+    for mod in pactl_json("list", "modules"):
+        arg = mod.get("argument") or ""
+        if "sink_name=sona_mono" in arg:
+            return str(mod.get("index"))
+    short = run_text(["pactl", "list", "short", "modules"])
+    for line in short.splitlines():
+        if "sink_name=sona_mono" in line:
+            parts = line.split("\t")
+            if parts and parts[0].strip().isdigit():
+                return parts[0].strip()
+    return None
+
+
+def mono_audio_on():
+    return mono_audio_module_id() is not None
+
+
+def set_mono_audio(on):
+    """Turn mono audio (both channels combined into each ear) on or off.
+    Returns plain-English status message."""
+    if on:
+        if mono_audio_on():
+            return "Mono audio is already on."
+        master = run_text(["pactl", "get-default-sink"]).strip()
+        if not master or master == "sona_mono":
+            sinks = [d["name"] for d in pactl_json("list", "sinks") if d.get("name") != "sona_mono"]
+            master = sinks[0] if sinks else ""
+        if not master:
+            return "No speaker or headphone output was found for mono audio."
+        out = run_text([
+            "pactl", "load-module", "module-remap-sink",
+            "sink_name=sona_mono", f"master={master}",
+            "channels=2", "channel_map=mono,mono",
+            "sink_properties=device.description=Mono_Audio",
+        ]).strip()
+        if not out.isdigit():
+            return "Could not turn mono audio on."
+        os.makedirs(os.path.dirname(SOUND_HELPERS_STATE), exist_ok=True)
+        with open(SOUND_HELPERS_STATE, "w") as f:
+            json.dump({"mono": True, "master": master}, f, indent=2)
+            f.write("\n")
+        sound_set_default("output", "sona_mono")
+        return "Mono audio is on: both left and right channels now play in each ear."
+    mod_id = mono_audio_module_id()
+    saved = load_json(SOUND_HELPERS_STATE, {})
+    master = saved.get("master") or ""
+    if mod_id:
+        run_quick(["pactl", "unload-module", mod_id])
+    if master:
+        sinks = {d.get("name") for d in pactl_json("list", "sinks")}
+        if master in sinks:
+            sound_set_default("output", master)
+    os.makedirs(os.path.dirname(SOUND_HELPERS_STATE), exist_ok=True)
+    with open(SOUND_HELPERS_STATE, "w") as f:
+        json.dump({"mono": False, "master": master}, f, indent=2)
+        f.write("\n")
+    return "Mono audio is off: back to stereo."
 
 
 # ---------- Network ----------
@@ -12062,6 +12315,7 @@ def run_gui(update=False, tab=None):
                 ("Speaker quieter", lambda: self.sound_vol("output", self.outputs, "-5%")),
                 ("Mute or unmute the speaker",
                  lambda: self.sound_vol("output", self.outputs, "toggle")),
+                ("Speaker left-right balance", self.sound_balance),
                 ("Play a test sound", lambda: self.sound_test_selected("output", self.outputs)),
             ])
             self.inputs = self.make_list("Microphones", None, "None found.")
@@ -12074,6 +12328,23 @@ def run_gui(update=False, tab=None):
                  lambda: self.sound_vol("input", self.inputs, "toggle")),
                 ("Test the microphone", lambda: self.sound_test_selected("input", self.inputs)),
             ])
+            self.app_streams = self.make_list("Apps playing sound", None,
+                                              "No programs are playing sound right now.")
+            page.pack_start(self.titled("Apps playing sound", self.app_streams), True, True, 0)
+            app_btns = self.buttons(page, [
+                ("App louder", lambda: self.sound_app_vol("+5%")),
+                ("App quieter", lambda: self.sound_app_vol("-5%")),
+                ("Mute or unmute app", lambda: self.sound_app_vol("toggle")),
+                ("Refresh apps", self.refresh_app_streams),
+            ])
+            self.keyed(self.app_streams, {
+                "plus": lambda: self.sound_app_vol("+5%"),
+                "equal": lambda: self.sound_app_vol("+5%"),
+                "KP_Add": lambda: self.sound_app_vol("+5%"),
+                "minus": lambda: self.sound_app_vol("-5%"),
+                "KP_Subtract": lambda: self.sound_app_vol("-5%"),
+                "m": lambda: self.sound_app_vol("toggle"),
+            })
             for lb, kind in ((self.outputs, "output"), (self.inputs, "input")):
                 self.keyed(lb, {
                     "Return": lambda k=kind, l=lb: self.sound_use(k, l),
@@ -12095,14 +12366,15 @@ def run_gui(update=False, tab=None):
             btns = self.buttons(page, [
                 ("Change the selected sound setting", self.sounds_change),
                 ("Play the selected sound", self.sounds_test),
+                ("Bluetooth headset mode (music or call)", self.sound_bt_mode),
                 ("Choose a sound card by listening", lambda: subprocess.Popen(
                     ["sona-sound", "pick"], start_new_session=True)),
                 ("Sound settings with more choices", lambda: subprocess.Popen(
                     ["pavucontrol"], start_new_session=True)),
             ])
-            page.on_show = lambda: (self.refresh_sound(), self.refresh_sounds())
+            page.on_show = lambda: (self.refresh_sound(), self.refresh_sounds(), self.refresh_app_streams())
             self.add_tab(page, "_Sound", [self.outputs] + out_btns + [self.inputs] + in_btns
-                         + [self.sounds] + btns, "sound")
+                         + [self.app_streams] + app_btns + [self.sounds] + btns, "sound")
 
         def desktop_sound(self):
             """The sound pack and the Event sounds switches
@@ -12139,6 +12411,8 @@ def run_gui(update=False, tab=None):
             ask = load_json(SOUND_CHOOSER, {}).get("ask") is not False
             rows.append(("ask-card", "Ask which sound card to use when a new one is "
                                      f"found: {'on' if ask else 'off'}"))
+            rows.append(("mono", f"Mono audio (combine left and right in both ears): "
+                                 f"{'on' if mono_audio_on() else 'off'}"))
             keep = self.selected(self.sounds)
             self.fill(self.sounds, rows)
             if keep:
@@ -12160,6 +12434,12 @@ def run_gui(update=False, tab=None):
                     st.set_string("theme-name", got)
                     Gio.Settings.sync()
                     self.say(f"Sound pack: {dict(packs)[got]}. T plays its log in sound.")
+            elif key == "mono":
+                msg = set_mono_audio(not mono_audio_on())
+                self.refresh_sound()
+                self.refresh_sounds()
+                self.say(msg)
+                return
             elif key == "ask-card":
                 ask = load_json(SOUND_CHOOSER, {}).get("ask") is not False
                 try:
@@ -12199,15 +12479,20 @@ def run_gui(update=False, tab=None):
         def refresh_sound(self, then=None):
             """Read the speakers and microphones again. then(devices) is
             called once the lists are filled."""
-            def done(devices, error):
+            def done(res, error):
                 if error:
-                    self.say("Couldn't read the sound devices: " + devices)
+                    self.say("Couldn't read the sound devices: " + res)
                     return
+                devices, balances = res
                 for lb, kind in ((self.outputs, "output"), (self.inputs, "input")):
                     keep = self.selected(lb)
-                    rows = [(name, f"{desc}{', in use' if default else ''}, "
-                                   f"{'muted' if muted else f'volume {vol}%'}")
-                            for k, name, desc, vol, muted, default in devices if k == kind]
+                    rows = []
+                    for k, name, desc, vol, muted, default in devices:
+                        if k != kind:
+                            continue
+                        bal = f", {balances[name]}" if kind == "output" and name in balances else ""
+                        rows.append((name, f"{desc}{', in use' if default else ''}, "
+                                           f"{'muted' if muted else f'volume {vol}%'}{bal}"))
                     focus = lb.get_focus_child() is not None
                     # An empty list gets one line that says why, here and in
                     # the lists below: Tab skips a list with no lines, so
@@ -12223,7 +12508,87 @@ def run_gui(update=False, tab=None):
                         lb.get_selected_row().grab_focus()
                 if then:
                     then(devices)
-            self.background(sound_devices, done)
+            self.background(lambda: (sound_devices(), sound_sink_balances()), done)
+
+        def refresh_app_streams(self, then=None):
+            def done(streams, error):
+                if error:
+                    self.say("Couldn't read apps playing sound: " + streams)
+                    return
+                keep = self.selected(self.app_streams)
+                rows = [(idx, f"{label}, {'muted' if muted else f'volume {vol}%'}")
+                        for idx, label, vol, muted in streams]
+                focus = self.app_streams.get_focus_child() is not None
+                self.fill(self.app_streams, rows or [("", "No programs are playing sound right now.")])
+                if keep:
+                    self.reselect(self.app_streams, keep)
+                if focus and self.app_streams.get_selected_row():
+                    self.app_streams.get_selected_row().grab_focus()
+                if then:
+                    then(streams)
+            self.background(sound_app_streams, done)
+
+        def sound_app_vol(self, change):
+            idx = self.need(self.app_streams, "No programs are playing sound right now.")
+            if not idx:
+                return
+            sound_app_volume(idx, change)
+            def tell_app(streams):
+                for sidx, label, vol, muted in streams:
+                    if sidx == idx:
+                        self.say(f"{label} muted, volume {vol}%" if muted else f"{label} volume {vol}%")
+                        return
+            self.refresh_app_streams(tell_app)
+
+        def sound_balance(self):
+            name = self.need(self.outputs, "No speakers or headphones found.")
+            if not name:
+                return
+            got = self.choose_from(
+                "Speaker left-right balance",
+                ["left", "center", "right"],
+                {"left": "Shift balance left by 10 percent",
+                 "center": "Center balance (equal left and right)",
+                 "right": "Shift balance right by 10 percent"},
+                current="center",
+            )
+            if not got:
+                return
+            msg = set_sink_balance(name, got)
+            self.refresh_sound()
+            self.say(msg)
+
+        def sound_bt_mode(self):
+            cards = bluetooth_audio_cards()
+            if not cards:
+                self.say("No Bluetooth audio headset is connected right now.")
+                return
+            if len(cards) == 1:
+                card = cards[0]
+            else:
+                labels = {c["name"]: f"{c['description']} (now in {c['mode']} mode)" for c in cards}
+                picked = self.choose_from("Bluetooth headset", [c["name"] for c in cards], labels)
+                if not picked:
+                    return
+                card = next((c for c in cards if c["name"] == picked), None)
+                if not card:
+                    return
+            mode_labels = {
+                "music": "Music mode (high quality stereo, headset microphone off)",
+                "call": "Call mode (headset microphone on, lower playback quality)",
+            }
+            cur = card["mode"] if card["mode"] in mode_labels else "music"
+            chosen = self.choose_from(
+                f"{card['description']} audio mode",
+                ["music", "call"],
+                mode_labels,
+                current=cur,
+            )
+            if not chosen:
+                return
+            msg = set_bluetooth_audio_mode(card["name"], chosen)
+            self.refresh_sound()
+            self.say(msg)
 
         def sound_use(self, kind, lb):
             name = self.need(lb, "No speakers or headphones found." if kind == "output"
@@ -12260,11 +12625,11 @@ def run_gui(update=False, tab=None):
                 self.background(lambda: sound_test(name), lambda r, e: e and self.say(
                     "The test sound couldn't be played: " + r))
             else:
-                self.tell("After you press OK, say something for four seconds. Then "
-                          "you will hear it played back.")
+                self.tell("After you press OK, say something for four seconds. Sona will "
+                          "check whether your microphone is silent, quiet, clear, or "
+                          "distorting, and play it back.")
                 self.background(lambda: mic_test(name), lambda r, e: self.say(
-                    "The microphone test didn't work: " + r if e
-                    else "That was the microphone test."))
+                    "The microphone test didn't work: " + r if e else r[1]))
 
         def on_speak_toggled(self, w):
             prefs = manager_prefs()
