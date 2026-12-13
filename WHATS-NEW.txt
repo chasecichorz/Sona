@@ -10,6 +10,17 @@ says.
 December 12, 2026
 -----------------
 
+- Sona Studio now supports grouped (additive) time signatures, wider
+  standard time signatures, and irrational (tuplet) time signatures.
+  The top number can be 1 to 32, and the bottom number can be any power
+  of two from 1 to 64 (such as 1/1, 11/32 or 32/64) or any tuplet
+  bottom that divides a whole note into exact ticks (3, 5, 6, 10, 12,
+  15, 20, 24, 30, 40, 48 and 60, such as 4/3, 5/6 or 7/12). You can
+  also pick a grouped time like 2+2+3/8, 3+3+2/8 or 3+2/4 from
+  "Grouped..." in the Time signature box or Song, "Grouped time
+  signature from this bar...", or type one with Control+Shift+T. The
+  click accents the first note of each group, and Control+Left and
+  Right step by group.
 - Removing the Terminal, Dictation, the Talking Clock or the Calculator
   in Sona Manager now also lets go of its key (Control+Alt+T,
   Alt+Shift+D, Control+Alt+K, the calculator key). Before, the key stayed

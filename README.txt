@@ -975,18 +975,23 @@ to Messages (they shared Alt+M before). The main keys:
   part at the playhead: it is copied, and taken away.
 - Time signatures. A new song is in four-four. The Time signature box,
   after Key, sets the whole song's time (4/4, 3/4, 2/4, 6/8, 12/8, 9/8,
-  2/2, 5/4, 7/8 and more, or Other). Control+Shift+T sets the time from
-  the playhead's bar on: type it like 3/4 or 6/8, and Sona Studio says,
-  for example, "Now in three-four time from bar 9". It is in the Song
-  menu too, and Control+Z undoes it. Six-eight, nine-eight and
-  twelve-eight are counted in dotted quarters, each three eighths; two-two
-  in half notes; seven-eight in eighths. Bars, beats, Control+Left and
-  Right, the loop marks, inserting and copying bars, the count-in before
-  recording, the click (a higher click on each bar's first beat; in
-  six-eight every eighth, the dotted beats louder) and MIDI files all
-  follow it. Sona Studio's own loops and the loop library's are in
-  four-four: pasted into a song in another time, Sona Studio says so and
-  how many times to paste one so it ends on a bar line.
+  2/2, 5/4, 7/8 and more, Grouped for additive rhythms like 2+2+3/8 or
+  3+2/4, or Other). Control+Shift+T sets the time from the playhead's
+  bar on: type 1 to 32 over 1 to 64 (like 3/4, 11/32, or tuplet bottoms
+  like 4/3, 5/6 and 7/12), or a grouped time like 2+2+3/8, and Sona
+  Studio says, for example, "Now in three-four time from bar 9" or
+  "seven-eight time as two plus two plus three". Both standard and
+  grouped time signatures are in the Song menu too, and Control+Z undoes
+  them. Six-eight, nine-eight and twelve-eight are counted in dotted
+  quarters, each three eighths; grouped times are counted by their
+  groups; two-two in half notes; ungrouped seven-eight in eighths. Bars,
+  beats, Control+Left and Right, the loop marks, inserting and copying
+  bars, the count-in before recording, the click (a higher click on each
+  bar's first beat, and the first note of each dotted beat or group
+  louder) and MIDI files all follow it. Sona Studio's own loops and the
+  loop library's are in four-four: pasted into a song in another time,
+  Sona Studio says so and how many times to paste one so it ends on a
+  bar line.
 - W says what is at the playhead on every track, for example "Bar 9:
   Drum kit, Basic beat; Electric bass, Pop bass". T says the tempo where
   you are (and the next tempo change), the key, the time signature and
