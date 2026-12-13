@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import http.server
+import json
 import math
 import os
 import socketserver
@@ -21,6 +22,9 @@ from sonamud.catalog import (
     OFFICIAL_SOUNDPACKS,
     OnDemandSoundFetcher,
     download_official_soundpack,
+    download_soundpack_candidate,
+    match_official_soundpack,
+    search_soundpacks_online,
 )
 from sonamud.mush_compat import HistoryManager, MushRuntime
 from sonamud.soundpack import import_soundpack
@@ -312,22 +316,68 @@ end
 
 def test_worlds_store(tmp: Path) -> None:
     store = WorldStore(path=tmp / "worlds.json")
-    prom = store.get("prometheus")
-    assert prom is not None
-    assert prom.host == "prometheus-enterprises.com" and prom.port == 2223
-    cr = store.get("cosmic-rage")
-    assert cr is not None
-    assert cr.host == "cosmicrage.nathantech.net" and cr.port == 7777
-    aa = store.get("alter-aeon")
-    assert aa is not None
-    assert aa.host == "alteraeon.com" and aa.port == 3010
+    assert len(store.worlds) >= 20, f"Expected full blind-accessible MUD preset directory, got {len(store.worlds)}"
+    for wid, host, port in (
+        ("prometheus", "prometheus-enterprises.com", 2223),
+        ("cosmic-rage", "cosmicrage.nathantech.net", 7777),
+        ("alter-aeon", "alteraeon.com", 3010),
+        ("miriani", "toastsoft.net", 1234),
+        ("star-conquest", "moo.squidsoft.net", 7777),
+        ("chatmud", "chatmud.com", 7777),
+        ("procedural-realms", "proceduralrealms.com", 3000),
+        ("dungeon-smartmonsters", "dungeon.smartmonsters.com", 9294),
+        ("erion", "erionmud.com", 1234),
+        ("materia-magica", "materiamagica.com", 4000),
+        ("aardwolf", "aardmud.org", 4000),
+        ("empiremud", "empiremud.net", 4000),
+        ("discworld", "discworld.starturtle.net", 4242),
+        ("sindome", "moo.sindome.org", 5555),
+        ("achaea", "achaea.com", 23),
+        ("cleft-of-dimensions", "cleftofdimensions.net", 4354),
+        ("legends-of-the-jedi", "legendsofthejedi.com", 5656),
+        ("batmud", "batmud.bat.org", 23),
+        ("3kingdoms", "3k.org", 3000),
+        ("coffee-mud", "coffeemud.net", 2323),
+    ):
+        w = store.get(wid)
+        assert w is not None, f"Missing built-in world {wid}"
+        assert w.host == host and w.port == port, f"Unexpected {wid}: {w.host}:{w.port}"
+
+    # Deleting a built-in preset keeps it deleted across reloads (never restored on update)
+    assert store.delete("batmud") is True
+    reloaded = WorldStore(path=tmp / "worlds.json")
+    assert reloaded.get("batmud") is None
+
+    # Upgrading an older 3-world worlds.json preserves custom settings and merges new presets
+    old_path = tmp / "old-worlds.json"
+    old_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "worlds": [
+                    {
+                        "id": "prometheus",
+                        "name": "My Prometheus",
+                        "host": "prometheus-enterprises.com",
+                        "port": 2223,
+                        "hrtf": False,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    upgraded = WorldStore(path=old_path)
+    assert upgraded.get("prometheus").name == "My Prometheus"
+    assert upgraded.get("prometheus").hrtf is False
+    assert upgraded.get("miriani") is not None and upgraded.get("procedural-realms") is not None
 
     custom = WorldConfig(id="test-moo", name="Test MOO", host="example.org", port=4000, use_tls=True)
     store.upsert(custom)
-    reloaded = WorldStore(path=tmp / "worlds.json")
-    assert reloaded.get("test-moo") is not None
-    assert reloaded.get("test-moo").use_tls is True
-    assert reloaded.delete("test-moo") is True
+    reloaded2 = WorldStore(path=tmp / "worlds.json")
+    assert reloaded2.get("test-moo") is not None
+    assert reloaded2.get("test-moo").use_tls is True
+    assert reloaded2.delete("test-moo") is True
     assert WorldStore(path=tmp / "worlds.json").get("test-moo") is None
 
 
@@ -536,7 +586,133 @@ def test_cosmic_rage_sphook_and_on_demand(tmp: Path) -> None:
             runtime.close()
             audio.close()
 
-    assert set(OFFICIAL_SOUNDPACKS.keys()) == {"prometheus", "cosmic-rage", "alter-aeon"}
+    assert {"prometheus", "cosmic-rage", "alter-aeon", "miriani", "star-conquest"}.issubset(
+        set(OFFICIAL_SOUNDPACKS.keys())
+    )
+
+
+def test_autodiscover_and_online_search(tmp: Path) -> None:
+    """Test auto-detection by hostname/name, ranked GitHub search, rate-limit handling, and candidate install."""
+    # 1. Hostname and name auto-detection for newly added custom worlds
+    m_cr = match_official_soundpack(world_id="my-space-moo", name="Space Game", host="cosmicrage.earth")
+    assert m_cr is not None and m_cr.world_id == "cosmic-rage"
+    m_mir = match_official_soundpack(world_id="custom-mir", name="Miriani", host="toastsoft.net")
+    assert m_mir is not None and m_mir.world_id == "miriani"
+    m_sc = match_official_soundpack(world_id="custom-sc", name="Star Conquest", host="squidsoft.net")
+    assert m_sc is not None and m_sc.world_id == "star-conquest"
+    assert match_official_soundpack(world_id="brand-new", name="Unknown Realm", host="unknownrealm.example") is None
+
+    # 2. Mock GitHub Search API + downloadable candidate archive
+    wav_sample = tmp / "nova.wav"
+    make_sine_wav(wav_sample, freq=500.0, duration_s=0.3)
+    cand_zip = tmp / "nova-pack.zip"
+    with zipfile.ZipFile(cand_zip, "w") as zf:
+        zf.write(wav_sample, "nova-pack-main/sounds/alarm.wav")
+        zf.writestr(
+            "nova-pack-main/worlds/plugins/nova.xml",
+            '<muclient><triggers><trigger name="t1" match="Alarm!" enabled="y"/></triggers></muclient>',
+        )
+
+    rate_limit_mode = {"on": False}
+
+    class MockGitHub(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path.startswith("/search/repositories"):
+                if rate_limit_mode["on"]:
+                    self.send_response(403)
+                    self.end_headers()
+                    self.wfile.write(b'{"message":"API rate limit exceeded"}')
+                    return
+                payload = {
+                    "total_count": 3,
+                    "items": [
+                        {
+                            "full_name": "someone/novamud-tintin",
+                            "name": "novamud-tintin",
+                            "default_branch": "main",
+                            "description": "NovaMUD soundpack for TinTin++",
+                            "stargazers_count": 1,
+                            "size": 1200,
+                            "owner": {"login": "someone"},
+                            "html_url": "https://github.com/someone/novamud-tintin",
+                        },
+                        {
+                            "full_name": "blinddev/novamud-mushclient",
+                            "name": "novamud-mushclient",
+                            "default_branch": "main",
+                            "description": "NovaMUD MUSHclient soundpack with Lua triggers",
+                            "stargazers_count": 5,
+                            "size": 4500,
+                            "owner": {"login": "blinddev"},
+                            "html_url": "https://github.com/blinddev/novamud-mushclient",
+                        },
+                        {
+                            "full_name": "random/unrelated-notes",
+                            "name": "unrelated-notes",
+                            "default_branch": "main",
+                            "description": "Unrelated repo",
+                            "stargazers_count": 0,
+                            "size": 10,
+                            "owner": {"login": "random"},
+                        },
+                    ],
+                }
+                raw = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            if self.path == "/nova.zip":
+                raw = cand_zip.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+        def log_message(self, _fmt: str, *_args: object) -> None:
+            return
+
+    with socketserver.TCPServer(("127.0.0.1", 0), MockGitHub) as httpd:
+        port = httpd.server_address[1]
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            found, warn = search_soundpacks_online(
+                "NovaMUD",
+                host="play.novamud.org",
+                api_base=f"http://127.0.0.1:{port}",
+            )
+            assert warn is None, warn
+            assert len(found) == 2, f"Unrelated repo should be filtered out, got {[c.title for c in found]}"
+            assert found[0].title == "blinddev/novamud-mushclient", "MUSHclient pack must rank first"
+            assert "MUSHclient" in found[0].client_hint
+
+            # Download and install top candidate via local mock zip URL
+            info = download_soundpack_candidate(
+                found[0],
+                world_slug="novamud",
+                dest_base=tmp / "searched-packs",
+                url_override=f"http://127.0.0.1:{port}/nova.zip",
+            )
+            assert info.sound_count >= 1
+            assert len(info.xml_plugins) == 1
+
+            # Rate-limit warning returns plain-English message without crashing
+            rate_limit_mode["on"] = True
+            found_rl, warn_rl = search_soundpacks_online(
+                "Miriani",
+                host="toastsoft.net",
+                api_base=f"http://127.0.0.1:{port}",
+            )
+            assert warn_rl and "hourly search limit" in warn_rl.lower(), warn_rl
+            assert any(c.world_id == "miriani" for c in found_rl), "Curated match must still be returned when rate-limited"
+        finally:
+            httpd.shutdown()
 
 
 def main() -> int:
@@ -547,8 +723,9 @@ def main() -> int:
         test_soundpack_and_mush_compat(tmp)
         test_prometheus_real_structure_and_includes(tmp)
         test_cosmic_rage_sphook_and_on_demand(tmp)
+        test_autodiscover_and_online_search(tmp)
         test_worlds_store(tmp)
-    print("sona-mud checks passed: Steam Audio HRTF, Telnet/MCCP2/GMCP, Prometheus/Cosmic Rage/Alter Aeon soundpacks, worlds.")
+    print("sona-mud checks passed: Steam Audio HRTF, Telnet/MCCP2/GMCP, soundpacks, auto-detect/search, worlds.")
     return 0
 
 
