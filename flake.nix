@@ -1110,6 +1110,8 @@
               # both Zsh and Bash (checks/shell-completion-test.py).
               PATH=${pkgs.zsh}/bin:${pkgs.bashInteractive}/bin:$PATH \
                 python3 ${./checks/shell-completion-test.py} ${self}
+              # Talking text-console repair menu (checks/repair-menu-test.py).
+              python3 ${./checks/repair-menu-test.py} ${self}
               touch $out
             '';
           # Sona Studio with its real sound engine and Surge XT, and no sound

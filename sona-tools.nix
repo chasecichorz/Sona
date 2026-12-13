@@ -125,6 +125,7 @@ let
       install -Dm755 sona-menu $out/bin/sona-menu
       install -Dm755 sona-sound $out/bin/sona-sound
       install -Dm755 sona-wifi $out/bin/sona-wifi
+      install -Dm755 sona-repair $out/bin/sona-repair
       # Maker Tuning: what this computer's maker put in its Windows sound
       # driver for this model, for Linux (sona-tune; Sona Manager's Maker
       # Tuning page reads it from share/sona).
@@ -322,7 +323,7 @@ let
       install -Dm644 sona-welcome.desktop $out/etc/xdg/autostart/sona-welcome.desktop
     '';
     postFixup = ''
-      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
+      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
         [ -e $out/bin/$f ] && sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/$f
       done
     '';
