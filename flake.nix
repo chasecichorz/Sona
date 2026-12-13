@@ -769,6 +769,8 @@
           sona-kids = pkgs.callPackage ./sona-kids.nix { };
           # Sona Studio, the music program (sona-studio/README.md).
           sona-studio = pkgs.callPackage ./sona-studio/package.nix { };
+          steam-audio = pkgs.callPackage ./steam-audio.nix { };
+          sona-mud = pkgs.callPackage ./sona-mud/package.nix { steam-audio = self.packages.x86_64-linux.steam-audio; };
           lifepulse-atlas = pkgs.callPackage ./carol/lifepulse-atlas/package.nix { };
           storyshelf = pkgs.callPackage ./carol/storyshelf/package.nix { };
           purple-desserts = pkgs.callPackage ./carol/purple-desserts/package.nix { };
@@ -1117,6 +1119,13 @@
               # 'What changed' tracker and plain-language Sona Manager search
               # (checks/whats-changed-search-test.py).
               python3 ${./checks/whats-changed-search-test.py} ${self}
+              # Sona MUD: real Steam Audio HRTF 3D binaural rendering, Telnet
+              # with MCCP2/GMCP/ECHO, MUSHclient XML + Lua 5.1 soundpacks, and
+              # saved world presets (checks/sona-mud-test.py).
+              SONA_MUD_AUDIO_LIB=${self.packages.x86_64-linux.sona-mud}/lib/libsonamudaudio.so \
+              PYTHONPATH=${self.packages.x86_64-linux.sona-mud}/lib/sona-mud \
+                ${self.packages.x86_64-linux.sona-mud.passthru.python}/bin/python3 \
+                ${./checks/sona-mud-test.py}
               touch $out
             '';
           # Sona Studio with its real sound engine and Surge XT, and no sound

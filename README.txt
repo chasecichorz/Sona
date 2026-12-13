@@ -73,7 +73,12 @@ What you get
   (help from a person, see below).
 - More programs: Brave (web browser), Evolution (email, contacts and
   calendar), Thunderbird (email), Spotify, TeamTalk 5, RS Games
-  (accessible online games, under Games in the menu), two audio games by
+  (accessible online games, under Games in the menu), Sona MUD (an
+  accessible Linux-native MUD and MOO client under Games, built for
+  games like Prometheus, Cosmic Rage and Alter Aeon, with Valve Steam
+  Audio 3D HRTF binaural sound for headphones, custom SOFA HRTF support,
+  and MUSHclient and MUSH-Z soundpack importing; press F1 inside Sona
+  MUD for its keyboard shortcuts), two audio games by
   Josh (Open World and Road Ready, also under Games), Space Battles
   (an audio space combat game in 3D sound, played with a controller or
   the keyboard, under Games; F1 in the game says its keys), four

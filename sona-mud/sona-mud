@@ -1,0 +1,854 @@
+#!/usr/bin/env python3
+"""Sona MUD: accessible Linux-native MUD/MOO client with Steam Audio HRTF."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Optional
+
+# Ensure local package directory is importable when run from source
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+from sonamud.audio import AudioEngine
+from sonamud.mush_compat import HistoryManager, MushRuntime
+from sonamud.soundpack import import_soundpack
+from sonamud.speech import SpeechBridge
+from sonamud.telnet import MudConnection
+from sonamud.worlds import WorldConfig, WorldStore
+
+HELP_TEXT = """Sona MUD Keyboard Shortcuts:
+Enter: Send command in the command box (use semicolon to send multiple commands)
+Up / Down (in command box): Previous and next sent command
+Alt+1 through Alt+0: Speak the last 10 lines (press twice quickly to copy to clipboard)
+Ctrl+Left / Ctrl+Right: Switch channel history buffer (All, Tells, Chat, etc.)
+Ctrl+Up / Ctrl+Down: Read older and newer messages in the active history buffer
+Ctrl or F8: Stop speech
+F2: Toggle automatic speech of incoming lines
+F3: Toggle Steam Audio 3D HRTF (headphones) versus stereo panning (speakers)
+F4: Mute or unmute soundpack audio
+F5 / F6: Lower or raise soundpack volume
+F7: Stop all playing soundpack sounds
+Ctrl+O: Open World Manager (connect, add, edit, or delete worlds)
+Ctrl+I: Import a MUSHclient or MUSH-Z soundpack (.zip or folder)
+Ctrl+H: Load a custom SOFA HRTF file (or reset to Steam Audio default)
+Ctrl+D: Disconnect from current world
+Ctrl+R: Reconnect to current world
+F1: Speak this shortcut help
+"""
+
+
+def _can_atk_announce() -> bool:
+    try:
+        import gi
+
+        gi.require_version("Atk", "1.0")
+        from gi.repository import Atk, GObject
+
+        return "announcement" in GObject.signal_list_names(Atk.Object)
+    except Exception:
+        return False
+
+
+def _run_gui(initial_world_id: Optional[str] = None) -> int:
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    class WorldEditDialog(Gtk.Dialog):
+        def __init__(self, parent: Gtk.Window, world: Optional[WorldConfig] = None):
+            title = "Edit World" if world else "Add World"
+            super().__init__(title=title, transient_for=parent, flags=0)
+            self.add_buttons(
+                Gtk.STOCK_CANCEL,
+                Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_OK,
+                Gtk.ResponseType.OK,
+            )
+            self.set_default_response(Gtk.ResponseType.OK)
+            self.set_default_size(460, 280)
+
+            box = self.get_content_area()
+            grid = Gtk.Grid(column_spacing=10, row_spacing=8, margin=12)
+            box.pack_start(grid, True, True, 0)
+
+            def add_row(row: int, label_text: str, widget: Gtk.Widget) -> None:
+                lbl = Gtk.Label(label=label_text, xalign=0)
+                lbl.set_mnemonic_widget(widget)
+                widget.get_accessible().set_name(label_text.replace("_", ""))
+                grid.attach(lbl, 0, row, 1, 1)
+                grid.attach(widget, 1, row, 1, 1)
+
+            self.name_entry = Gtk.Entry()
+            self.name_entry.set_hexpand(True)
+            self.name_entry.set_text(world.name if world else "")
+            add_row(0, "_Name:", self.name_entry)
+
+            self.host_entry = Gtk.Entry()
+            self.host_entry.set_text(world.host if world else "")
+            add_row(1, "_Host:", self.host_entry)
+
+            self.port_entry = Gtk.Entry()
+            self.port_entry.set_text(str(world.port if world else 2223))
+            add_row(2, "_Port:", self.port_entry)
+
+            self.tls_check = Gtk.CheckButton.new_with_mnemonic("Use _TLS encryption")
+            self.tls_check.set_active(bool(world.use_tls) if world else False)
+            grid.attach(self.tls_check, 1, 3, 1, 1)
+
+            self.hrtf_check = Gtk.CheckButton.new_with_mnemonic("Use Steam Audio 3D _HRTF (headphones)")
+            self.hrtf_check.set_active(bool(world.hrtf) if world else True)
+            grid.attach(self.hrtf_check, 1, 4, 1, 1)
+
+            self.pack_entry = Gtk.Entry()
+            self.pack_entry.set_text(world.soundpack_path if world else "")
+            add_row(5, "_Soundpack folder:", self.pack_entry)
+
+            self.show_all()
+
+        def build_config(self, existing_id: Optional[str] = None) -> Optional[WorldConfig]:
+            name = self.name_entry.get_text().strip()
+            host = self.host_entry.get_text().strip()
+            try:
+                port = int(self.port_entry.get_text().strip())
+            except ValueError:
+                return None
+            if not name or not host or not (1 <= port <= 65535):
+                return None
+            wid = existing_id or re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-") or f"world-{int(time.time())}"
+            return WorldConfig(
+                id=wid,
+                name=name,
+                host=host,
+                port=port,
+                use_tls=self.tls_check.get_active(),
+                hrtf=self.hrtf_check.get_active(),
+                soundpack_path=self.pack_entry.get_text().strip(),
+            )
+
+    class WorldManagerDialog(Gtk.Dialog):
+        def __init__(self, parent: Gtk.Window, store: WorldStore):
+            super().__init__(title="Sona MUD Worlds", transient_for=parent, flags=0)
+            self.store = store
+            self.selected_world: Optional[WorldConfig] = None
+            self.set_default_size(560, 380)
+
+            box = self.get_content_area()
+            box.set_spacing(8)
+            box.set_margin_start(12)
+            box.set_margin_end(12)
+            box.set_margin_top(12)
+            box.set_margin_bottom(12)
+
+            intro = Gtk.Label(
+                label="Choose a world and press Enter or Connect. You can also add, edit, or delete worlds.",
+                xalign=0,
+            )
+            intro.set_line_wrap(True)
+            box.pack_start(intro, False, False, 0)
+
+            self.liststore = Gtk.ListStore(str, str, str)
+            self.treeview = Gtk.TreeView(model=self.liststore)
+            self.treeview.get_accessible().set_name("Saved MUD worlds")
+            for col_idx, col_title in enumerate(("World", "Address")):
+                renderer = Gtk.CellRendererText()
+                col = Gtk.TreeViewColumn(col_title, renderer, text=col_idx + 1)
+                col.set_expand(col_idx == 0)
+                self.treeview.append_column(col)
+            self.treeview.connect("row-activated", self._on_row_activated)
+
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_vexpand(True)
+            scroll.add(self.treeview)
+            box.pack_start(scroll, True, True, 0)
+
+            btn_box = Gtk.Box(spacing=8)
+            box.pack_start(btn_box, False, False, 0)
+
+            btn_connect = Gtk.Button.new_with_mnemonic("_Connect")
+            btn_connect.connect("clicked", self._on_connect_clicked)
+            btn_box.pack_start(btn_connect, False, False, 0)
+
+            btn_add = Gtk.Button.new_with_mnemonic("_Add")
+            btn_add.connect("clicked", self._on_add_clicked)
+            btn_box.pack_start(btn_add, False, False, 0)
+
+            btn_edit = Gtk.Button.new_with_mnemonic("_Edit")
+            btn_edit.connect("clicked", self._on_edit_clicked)
+            btn_box.pack_start(btn_edit, False, False, 0)
+
+            btn_del = Gtk.Button.new_with_mnemonic("_Delete")
+            btn_del.connect("clicked", self._on_delete_clicked)
+            btn_box.pack_start(btn_del, False, False, 0)
+
+            btn_close = Gtk.Button.new_with_mnemonic("Cl_ose")
+            btn_close.connect("clicked", lambda _b: self.response(Gtk.ResponseType.CANCEL))
+            btn_box.pack_end(btn_close, False, False, 0)
+
+            self._refresh()
+            self.show_all()
+            self.treeview.grab_focus()
+
+        def _refresh(self) -> None:
+            self.liststore.clear()
+            for w in self.store.worlds:
+                addr = f"{w.host}:{w.port}" + (" (TLS)" if w.use_tls else "")
+                self.liststore.append([w.id, w.name, addr])
+            if len(self.liststore) > 0:
+                self.treeview.set_cursor(Gtk.TreePath.new_first())
+
+        def _current_world(self) -> Optional[WorldConfig]:
+            sel = self.treeview.get_selection()
+            model, it = sel.get_selected()
+            if it is None:
+                return None
+            wid = model.get_value(it, 0)
+            return self.store.get(wid)
+
+        def _on_row_activated(self, _tv, _path, _col) -> None:
+            self._on_connect_clicked(None)
+
+        def _on_connect_clicked(self, _btn) -> None:
+            w = self._current_world()
+            if w is not None:
+                self.selected_world = w
+                self.response(Gtk.ResponseType.OK)
+
+        def _on_add_clicked(self, _btn) -> None:
+            dlg = WorldEditDialog(self)
+            if dlg.run() == Gtk.ResponseType.OK:
+                cfg = dlg.build_config()
+                if cfg is not None:
+                    self.store.upsert(cfg)
+                    self._refresh()
+            dlg.destroy()
+
+        def _on_edit_clicked(self, _btn) -> None:
+            w = self._current_world()
+            if w is None:
+                return
+            dlg = WorldEditDialog(self, world=w)
+            if dlg.run() == Gtk.ResponseType.OK:
+                cfg = dlg.build_config(existing_id=w.id)
+                if cfg is not None:
+                    self.store.upsert(cfg)
+                    self._refresh()
+            dlg.destroy()
+
+        def _on_delete_clicked(self, _btn) -> None:
+            w = self._current_world()
+            if w is None:
+                return
+            self.store.delete(w.id)
+            self._refresh()
+
+    class SonaMudWindow(Gtk.Window):
+        def __init__(self, start_world_id: Optional[str] = None):
+            super().__init__(title="Sona MUD")
+            self.set_default_size(900, 620)
+            self.announce_ok = _can_atk_announce()
+
+            self.store = WorldStore()
+            self.current_world: Optional[WorldConfig] = None
+            self.history = HistoryManager(max_items=500)
+            self.cmd_history: list[str] = []
+            self.cmd_pos: int = 0
+            self._last_alt_key: tuple[int, float] = (-1, 0.0)
+
+            self.speech = SpeechBridge(callback=self._on_speech_request)
+            self.audio = AudioEngine(open_device=True)
+            self.runtime = MushRuntime(
+                audio=self.audio,
+                speech=self.speech,
+                history=self.history,
+                on_send=self._send_to_server,
+                on_note=self._append_system_line,
+            )
+            self.conn = MudConnection(
+                on_line=self._on_network_line,
+                on_gmcp=self._on_network_gmcp,
+                on_echo_change=self._on_echo_change,
+                on_status=self._on_network_status,
+                on_disconnect=self._on_network_disconnect,
+            )
+
+            self._build_ui()
+            self.connect("key-press-event", self._on_key_press)
+            self.connect("destroy", self._on_destroy)
+
+            if start_world_id:
+                w = self.store.get(start_world_id)
+                if w is not None:
+                    GLib.idle_add(self._connect_world, w)
+            else:
+                GLib.idle_add(self._open_world_manager)
+
+        def _build_ui(self) -> None:
+            vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.add(vbox)
+
+            # Menu bar
+            menubar = Gtk.MenuBar()
+            vbox.pack_start(menubar, False, False, 0)
+
+            # World menu
+            world_menu = Gtk.Menu()
+            world_item = Gtk.MenuItem.new_with_mnemonic("_World")
+            world_item.set_submenu(world_menu)
+            menubar.append(world_item)
+
+            for label, cb in (
+                ("_Worlds... (Ctrl+O)", lambda _m: self._open_world_manager()),
+                ("_Reconnect (Ctrl+R)", lambda _m: self._reconnect()),
+                ("_Disconnect (Ctrl+D)", lambda _m: self._disconnect()),
+                ("_Import MUSHclient Soundpack... (Ctrl+I)", lambda _m: self._import_soundpack_dialog()),
+                ("_Quit", lambda _m: self.close()),
+            ):
+                mi = Gtk.MenuItem.new_with_mnemonic(label)
+                mi.connect("activate", cb)
+                world_menu.append(mi)
+
+            # Audio menu
+            audio_menu = Gtk.Menu()
+            audio_item = Gtk.MenuItem.new_with_mnemonic("_Audio")
+            audio_item.set_submenu(audio_menu)
+            menubar.append(audio_item)
+
+            self.hrtf_menu_item = Gtk.CheckMenuItem.new_with_mnemonic(
+                "Steam Audio 3D _HRTF (Headphones) (F3)"
+            )
+            self.hrtf_menu_item.set_active(self.audio.hrtf_enabled)
+            self.hrtf_menu_item.connect("toggled", self._on_hrtf_toggled)
+            audio_menu.append(self.hrtf_menu_item)
+
+            sofa_item = Gtk.MenuItem.new_with_mnemonic("Load Custom _SOFA HRTF File... (Ctrl+H)")
+            sofa_item.connect("activate", lambda _m: self._load_sofa_dialog())
+            audio_menu.append(sofa_item)
+
+            reset_sofa = Gtk.MenuItem.new_with_mnemonic("_Reset to Built-in Steam Audio HRTF")
+            reset_sofa.connect("activate", lambda _m: self._reset_sofa())
+            audio_menu.append(reset_sofa)
+
+            self.mute_menu_item = Gtk.CheckMenuItem.new_with_mnemonic("_Mute Soundpack Audio (F4)")
+            self.mute_menu_item.connect("toggled", self._on_mute_toggled)
+            audio_menu.append(self.mute_menu_item)
+
+            stop_audio = Gtk.MenuItem.new_with_mnemonic("Stop All _Sounds (F7)")
+            stop_audio.connect("activate", lambda _m: self._stop_all_sounds())
+            audio_menu.append(stop_audio)
+
+            # Speech menu
+            speech_menu = Gtk.Menu()
+            speech_item = Gtk.MenuItem.new_with_mnemonic("_Speech")
+            speech_item.set_submenu(speech_menu)
+            menubar.append(speech_item)
+
+            self.autoread_menu_item = Gtk.CheckMenuItem.new_with_mnemonic(
+                "_Auto-read Incoming Lines (F2)"
+            )
+            self.autoread_menu_item.set_active(True)
+            self.autoread_menu_item.connect("toggled", self._on_autoread_toggled)
+            speech_menu.append(self.autoread_menu_item)
+
+            stop_speech = Gtk.MenuItem.new_with_mnemonic("_Stop Speech (F8)")
+            stop_speech.connect("activate", lambda _m: self.speech.stop())
+            speech_menu.append(stop_speech)
+
+            # Help menu
+            help_menu = Gtk.Menu()
+            help_item = Gtk.MenuItem.new_with_mnemonic("_Help")
+            help_item.set_submenu(help_menu)
+            menubar.append(help_item)
+
+            keys_item = Gtk.MenuItem.new_with_mnemonic("_Keyboard Shortcuts (F1)")
+            keys_item.connect("activate", lambda _m: self._show_help())
+            help_menu.append(keys_item)
+
+            # Output view
+            self.output_buf = Gtk.TextBuffer()
+            self.output_view = Gtk.TextView(buffer=self.output_buf)
+            self.output_view.set_editable(False)
+            self.output_view.set_cursor_visible(True)
+            self.output_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            self.output_view.get_accessible().set_name("Game output log")
+
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_vexpand(True)
+            scroll.add(self.output_view)
+            vbox.pack_start(scroll, True, True, 0)
+
+            # Command entry row
+            entry_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            entry_row.set_margin_start(6)
+            entry_row.set_margin_end(6)
+            entry_row.set_margin_bottom(4)
+            vbox.pack_start(entry_row, False, False, 0)
+
+            cmd_label = Gtk.Label(label="Command:")
+            entry_row.pack_start(cmd_label, False, False, 0)
+
+            self.cmd_entry = Gtk.Entry()
+            self.cmd_entry.set_hexpand(True)
+            self.cmd_entry.get_accessible().set_name("Command input")
+            self.cmd_entry.connect("activate", self._on_command_activate)
+            self.cmd_entry.connect("key-press-event", self._on_entry_key_press)
+            cmd_label.set_mnemonic_widget(self.cmd_entry)
+            entry_row.pack_start(self.cmd_entry, True, True, 0)
+
+            # Status bar
+            self.status_label = Gtk.Label(label="Not connected. Press Ctrl+O to choose a world.", xalign=0)
+            self.status_label.set_margin_start(8)
+            self.status_label.set_margin_bottom(4)
+            self.status_label.get_accessible().set_name("Status")
+            vbox.pack_start(self.status_label, False, False, 0)
+
+            self.show_all()
+            self.cmd_entry.grab_focus()
+
+        def _speak_gtk(self, text: str, interrupt: bool) -> None:
+            if not text:
+                if interrupt:
+                    try:
+                        subprocess.Popen(
+                            ["spd-say", "-C"],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
+                    except OSError:
+                        pass
+                return
+            if self.announce_ok:
+                try:
+                    self.get_accessible().emit("announcement", text)
+                    return
+                except Exception:
+                    pass
+            try:
+                if interrupt:
+                    subprocess.run(
+                        ["spd-say", "-C"],
+                        check=False,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                subprocess.Popen(
+                    ["spd-say", "-P", "message", "--", text],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                pass
+
+        def _on_speech_request(self, text: str, interrupt: bool) -> None:
+            GLib.idle_add(self._speak_gtk, text, interrupt)
+
+        def _announce(self, text: str, interrupt: bool = True) -> None:
+            self.speech.say(text, interrupt=interrupt, force=True)
+
+        def _set_status(self, text: str) -> None:
+            mode = "HRTF 3D" if self.audio.hrtf_enabled else "Stereo"
+            world = self.current_world.name if self.current_world else "No world"
+            vol = int(round(self.audio.master_vol * 100))
+            self.status_label.set_text(f"{world} | {mode} | Volume {vol}% | {text}")
+
+        def _append_log(self, text: str) -> None:
+            buf = self.output_buf
+            follow = (
+                not self.output_view.is_focus()
+                or buf.get_iter_at_mark(buf.get_insert()).is_end()
+            )
+            if buf.get_char_count() > 0:
+                buf.insert(buf.get_end_iter(), "\n")
+            buf.insert(buf.get_end_iter(), text)
+            if follow:
+                end_mark = buf.create_mark(None, buf.get_end_iter(), False)
+                self.output_view.scroll_mark_onscreen(end_mark)
+                buf.delete_mark(end_mark)
+
+        def _append_system_line(self, text: str) -> None:
+            def _do() -> bool:
+                self._append_log(text)
+                self.history.add("All", text)
+                self.speech.say(text, interrupt=False)
+                return False
+
+            GLib.idle_add(_do)
+
+        def _send_to_server(self, cmd: str) -> None:
+            if self.conn.connected:
+                self.conn.send_line(cmd)
+
+        def _on_network_line(self, line: str, _is_prompt: bool) -> None:
+            def _handle() -> bool:
+                show = self.runtime.process_server_line(line)
+                if show and line.strip():
+                    self._append_log(line)
+                    self.history.add("All", line)
+                    self.speech.say(line, interrupt=False)
+                return False
+
+            GLib.idle_add(_handle)
+
+        def _on_network_gmcp(self, package: str, data) -> None:
+            GLib.idle_add(self.runtime.process_gmcp, package, data)
+
+        def _on_echo_change(self, mask_password: bool) -> None:
+            def _do() -> bool:
+                self.cmd_entry.set_visibility(not mask_password)
+                if mask_password:
+                    self._announce("Password input hidden.")
+                return False
+
+            GLib.idle_add(_do)
+
+        def _on_network_status(self, status: str) -> None:
+            def _do() -> bool:
+                self._set_status(status)
+                self._append_log(f"[Sona MUD] {status}")
+                self._announce(status)
+                return False
+
+            GLib.idle_add(_do)
+
+        def _on_network_disconnect(self, reason: str) -> None:
+            def _do() -> bool:
+                self.cmd_entry.set_visibility(True)
+                self._set_status(reason)
+                self._append_log(f"[Sona MUD] {reason}")
+                self._announce(reason)
+                return False
+
+            GLib.idle_add(_do)
+
+        def _connect_world(self, world: WorldConfig) -> bool:
+            self.current_world = world
+            self.set_title(f"{world.name} - Sona MUD")
+            self.audio.stop_all()
+            self.audio.set_hrtf(world.hrtf)
+            self.hrtf_menu_item.set_active(world.hrtf)
+            self.audio.set_master_vol(world.master_vol)
+            self.audio.set_ambience_vol(world.ambience_vol)
+            if world.sofa_path and os.path.isfile(world.sofa_path):
+                self.audio.load_sofa(world.sofa_path)
+            self.speech.set_auto_read(world.auto_read)
+            self.autoread_menu_item.set_active(world.auto_read)
+
+            if world.soundpack_path and os.path.isdir(world.soundpack_path):
+                info = self.runtime.load_soundpack(world.soundpack_path)
+                self._append_log(
+                    f"[Sona MUD] Loaded soundpack {info.name}: {info.sound_count} sounds, "
+                    f"{len(self.runtime.triggers)} triggers."
+                )
+
+            self.conn.connect(world.host, world.port, use_tls=world.use_tls)
+            self.cmd_entry.grab_focus()
+            return False
+
+        def _reconnect(self) -> None:
+            if self.current_world is not None:
+                self._connect_world(self.current_world)
+            else:
+                self._open_world_manager()
+
+        def _disconnect(self) -> None:
+            self.audio.stop_all()
+            self.conn.disconnect()
+
+        def _open_world_manager(self) -> bool:
+            dlg = WorldManagerDialog(self, self.store)
+            if dlg.run() == Gtk.ResponseType.OK and dlg.selected_world is not None:
+                w = dlg.selected_world
+                dlg.destroy()
+                self._connect_world(w)
+                return False
+            dlg.destroy()
+            self.cmd_entry.grab_focus()
+            return False
+
+        def _import_soundpack_dialog(self) -> None:
+            dlg = Gtk.FileChooserDialog(
+                title="Import MUSHclient or MUSH-Z Soundpack (.zip or folder)",
+                parent=self,
+                action=Gtk.FileChooserAction.OPEN,
+            )
+            dlg.add_buttons(
+                Gtk.STOCK_CANCEL,
+                Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_OPEN,
+                Gtk.ResponseType.OK,
+            )
+            flt = Gtk.FileFilter()
+            flt.set_name("Soundpack archives (*.zip)")
+            flt.add_pattern("*.zip")
+            flt.add_pattern("*.ZIP")
+            dlg.add_filter(flt)
+            all_flt = Gtk.FileFilter()
+            all_flt.set_name("All files")
+            all_flt.add_pattern("*")
+            dlg.add_filter(all_flt)
+
+            if dlg.run() == Gtk.ResponseType.OK:
+                chosen = dlg.get_filename()
+                dlg.destroy()
+                if chosen:
+                    try:
+                        info = import_soundpack(chosen)
+                        self.runtime.load_soundpack(info.root)
+                        if self.current_world is not None:
+                            self.current_world.soundpack_path = str(info.root)
+                            self.store.upsert(self.current_world)
+                        msg = (
+                            f"Imported soundpack {info.name}: {info.sound_count} sounds, "
+                            f"{len(self.runtime.triggers)} triggers, {len(self.runtime.aliases)} aliases."
+                        )
+                        self._append_log(f"[Sona MUD] {msg}")
+                        self._announce(msg)
+                    except Exception as exc:
+                        err = f"Could not import soundpack: {exc}"
+                        self._append_log(f"[Sona MUD] {err}")
+                        self._announce(err)
+                return
+            dlg.destroy()
+
+        def _load_sofa_dialog(self) -> None:
+            dlg = Gtk.FileChooserDialog(
+                title="Load Custom SOFA HRTF File",
+                parent=self,
+                action=Gtk.FileChooserAction.OPEN,
+            )
+            dlg.add_buttons(
+                Gtk.STOCK_CANCEL,
+                Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_OPEN,
+                Gtk.ResponseType.OK,
+            )
+            flt = Gtk.FileFilter()
+            flt.set_name("SOFA HRTF files (*.sofa)")
+            flt.add_pattern("*.sofa")
+            flt.add_pattern("*.SOFA")
+            dlg.add_filter(flt)
+
+            if dlg.run() == Gtk.ResponseType.OK:
+                chosen = dlg.get_filename()
+                dlg.destroy()
+                if chosen:
+                    if self.audio.load_sofa(chosen):
+                        if self.current_world is not None:
+                            self.current_world.sofa_path = chosen
+                            self.store.upsert(self.current_world)
+                        self._announce(f"Loaded custom SOFA HRTF {Path(chosen).name}.")
+                    else:
+                        self._announce("Could not load that SOFA HRTF file.")
+                return
+            dlg.destroy()
+
+        def _reset_sofa(self) -> None:
+            self.audio.load_sofa(None)
+            if self.current_world is not None:
+                self.current_world.sofa_path = ""
+                self.store.upsert(self.current_world)
+            self._announce("Using Steam Audio built-in default HRTF.")
+
+        def _on_hrtf_toggled(self, item: Gtk.CheckMenuItem) -> None:
+            enabled = item.get_active()
+            self.audio.set_hrtf(enabled)
+            if self.current_world is not None:
+                self.current_world.hrtf = enabled
+                self.store.upsert(self.current_world)
+            mode = "Steam Audio 3D HRTF on for headphones." if enabled else "Stereo speaker panning on."
+            self._set_status(mode)
+            self._announce(mode)
+
+        def _on_mute_toggled(self, item: Gtk.CheckMenuItem) -> None:
+            muted = item.get_active()
+            self.audio.set_muted(muted)
+            self._announce("Soundpack audio muted." if muted else "Soundpack audio unmuted.")
+
+        def _on_autoread_toggled(self, item: Gtk.CheckMenuItem) -> None:
+            on = item.get_active()
+            self.speech.set_auto_read(on)
+            if self.current_world is not None:
+                self.current_world.auto_read = on
+                self.store.upsert(self.current_world)
+            self._announce("Automatic speech on." if on else "Automatic speech off.")
+
+        def _stop_all_sounds(self) -> None:
+            self.audio.stop_all()
+            self._announce("All sounds stopped.")
+
+        def _adjust_volume(self, delta: float) -> None:
+            vol = self.audio.set_master_vol(self.audio.master_vol + delta)
+            if self.current_world is not None:
+                self.current_world.master_vol = vol
+                self.store.upsert(self.current_world)
+            pct = int(round(vol * 100))
+            self._set_status(f"Volume {pct}%")
+            self._announce(f"Soundpack volume {pct} percent.")
+
+        def _show_help(self) -> None:
+            self._append_log(HELP_TEXT.strip())
+            self._announce(HELP_TEXT)
+
+        def _on_command_activate(self, entry: Gtk.Entry) -> None:
+            raw = entry.get_text()
+            is_secret = not entry.get_visibility()
+            entry.set_text("")
+            if raw and not is_secret:
+                if not self.cmd_history or self.cmd_history[-1] != raw:
+                    self.cmd_history.append(raw)
+                    if len(self.cmd_history) > 200:
+                        self.cmd_history = self.cmd_history[-200:]
+                self.cmd_pos = len(self.cmd_history)
+            if not self.conn.connected:
+                self._announce("Not connected to a world. Press Control+O to connect.")
+                return
+            if is_secret:
+                self.conn.send_line(raw)
+            else:
+                stack = self.current_world.command_stack if self.current_world else ";"
+                self.runtime.process_user_command(raw, stack_char=stack)
+
+        def _on_entry_key_press(self, _widget, event: Gdk.EventKey) -> bool:
+            state = event.state & Gtk.accelerator_get_default_mod_mask()
+            if state == 0 and event.keyval == Gdk.KEY_Up:
+                if self.cmd_history:
+                    self.cmd_pos = max(0, self.cmd_pos - 1)
+                    self.cmd_entry.set_text(self.cmd_history[self.cmd_pos])
+                    self.cmd_entry.set_position(-1)
+                return True
+            if state == 0 and event.keyval == Gdk.KEY_Down:
+                if self.cmd_history:
+                    self.cmd_pos = min(len(self.cmd_history), self.cmd_pos + 1)
+                    text = self.cmd_history[self.cmd_pos] if self.cmd_pos < len(self.cmd_history) else ""
+                    self.cmd_entry.set_text(text)
+                    self.cmd_entry.set_position(-1)
+                return True
+            return False
+
+        def _on_key_press(self, _widget, event: Gdk.EventKey) -> bool:
+            state = event.state & Gtk.accelerator_get_default_mod_mask()
+            kv = event.keyval
+
+            # Standalone Control stops speech cleanly
+            if kv in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
+                self.speech.stop()
+                return False
+
+            # Function keys
+            if state == 0:
+                if kv == Gdk.KEY_F1:
+                    self._show_help()
+                    return True
+                if kv == Gdk.KEY_F2:
+                    self.autoread_menu_item.set_active(not self.autoread_menu_item.get_active())
+                    return True
+                if kv == Gdk.KEY_F3:
+                    self.hrtf_menu_item.set_active(not self.hrtf_menu_item.get_active())
+                    return True
+                if kv == Gdk.KEY_F4:
+                    self.mute_menu_item.set_active(not self.mute_menu_item.get_active())
+                    return True
+                if kv == Gdk.KEY_F5:
+                    self._adjust_volume(-0.1)
+                    return True
+                if kv == Gdk.KEY_F6:
+                    self._adjust_volume(0.1)
+                    return True
+                if kv == Gdk.KEY_F7:
+                    self._stop_all_sounds()
+                    return True
+                if kv == Gdk.KEY_F8:
+                    self.speech.stop()
+                    return True
+
+            # Alt+1..0 review last 10 lines (double-press copies to clipboard)
+            if state == Gdk.ModifierType.MOD1_MASK and Gdk.KEY_0 <= kv <= Gdk.KEY_9:
+                num = 10 if kv == Gdk.KEY_0 else (kv - Gdk.KEY_0)
+                line = self.history.get_recent(num, "All")
+                if not line:
+                    self._announce("No line.")
+                    return True
+                now = time.monotonic()
+                prev_num, prev_t = self._last_alt_key
+                self._last_alt_key = (num, now)
+                if prev_num == num and (now - prev_t) < 0.7:
+                    cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+                    cb.set_text(line, -1)
+                    self._announce(f"Copied: {line}")
+                else:
+                    self._announce(line)
+                return True
+
+            # Ctrl+Left / Ctrl+Right / Ctrl+Up / Ctrl+Down channel history review
+            if state == Gdk.ModifierType.CONTROL_MASK:
+                if kv == Gdk.KEY_Left:
+                    name, count = self.history.switch_buffer(-1)
+                    self._announce(f"{name}, {count} items.")
+                    return True
+                if kv == Gdk.KEY_Right:
+                    name, count = self.history.switch_buffer(1)
+                    self._announce(f"{name}, {count} items.")
+                    return True
+                if kv == Gdk.KEY_Up:
+                    item = self.history.step_item(-1)
+                    self._announce(item if item else "Start of buffer.")
+                    return True
+                if kv == Gdk.KEY_Down:
+                    item = self.history.step_item(1)
+                    self._announce(item if item else "End of buffer.")
+                    return True
+                if kv in (Gdk.KEY_o, Gdk.KEY_O):
+                    self._open_world_manager()
+                    return True
+                if kv in (Gdk.KEY_i, Gdk.KEY_I):
+                    self._import_soundpack_dialog()
+                    return True
+                if kv in (Gdk.KEY_h, Gdk.KEY_H):
+                    self._load_sofa_dialog()
+                    return True
+                if kv in (Gdk.KEY_d, Gdk.KEY_D):
+                    self._disconnect()
+                    return True
+                if kv in (Gdk.KEY_r, Gdk.KEY_R):
+                    self._reconnect()
+                    return True
+
+            return False
+
+        def _on_destroy(self, _widget) -> None:
+            self.conn.disconnect(quiet=True)
+            self.runtime.close()
+            self.audio.close()
+            Gtk.main_quit()
+
+    win = SonaMudWindow(start_world_id=initial_world_id)
+    win.show_all()
+    Gtk.main()
+    return 0
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Sona MUD: accessible MUD/MOO client with Steam Audio HRTF")
+    parser.add_argument("--world", help="Saved world ID to connect to on startup (e.g. prometheus)")
+    parser.add_argument("--list-worlds", action="store_true", help="Print saved worlds and exit")
+    args = parser.parse_args(argv)
+
+    if args.list_worlds:
+        store = WorldStore()
+        for w in store.worlds:
+            print(f"{w.id}\t{w.name}\t{w.host}:{w.port}")
+        return 0
+
+    return _run_gui(initial_world_id=args.world)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

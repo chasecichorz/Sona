@@ -238,6 +238,11 @@ let
   # Sona Studio: make songs from loops, by ear and with the keyboard (an
   # early first version). Its code is in the sona-studio folder.
   sona-studio-app = pkgs.callPackage ./sona-studio/package.nix { };
+  # Valve Steam Audio C SDK (Apache 2.0, libphonon) and Sona MUD: native Linux
+  # accessible MUD/MOO client with Steam Audio 3D HRTF and MUSHclient / MUSH-Z
+  # soundpack support (the sona-mud folder).
+  steam-audio = pkgs.callPackage ./steam-audio.nix { };
+  sona-mud-app = pkgs.callPackage ./sona-mud/package.nix { inherit steam-audio; };
   # Carol's programs (the carol folder): LifePulse Atlas, a life simulation
   # game; Story Shelf, to write, read aloud and publish stories; and Purple
   # Desserts, three games in one window.
@@ -934,6 +939,8 @@ in
     talking-maps-app
     sona-jukebox-app
     sona-studio-app
+    steam-audio
+    sona-mud-app
     # (Carol's programs are left out until she has given them a license;
     # see carol/LICENSE-PENDING.txt. They are quick to make on each
     # computer.)
@@ -995,6 +1002,9 @@ in
   # Sona Studio: copy a loop, go to a bar, paste; songs from loops that
   # follow the song's tempo and key (the sona-studio folder).
   ++ lib.optional (have "sona-studio") sona-studio-app
+  # Sona MUD: native Linux accessible MUD/MOO client with Steam Audio 3D HRTF
+  # and MUSHclient / MUSH-Z soundpack support (the sona-mud folder).
+  ++ lib.optional (have "sona-mud") sona-mud-app
   # GitHub Notifier, in the background, for people who use GitHub.
   ++ lib.optional (have "github-notifier") github-notifier-app
   # Josh's audio games: Open World and Road Ready (removable).

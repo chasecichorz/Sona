@@ -10,6 +10,18 @@ says.
 December 12, 2026
 -----------------
 
+- Added Sona MUD under Games, a native Linux accessible MUD and MOO
+  client built for screen readers and MUSHclient or MUSH-Z soundpacks.
+  It comes with built-in world presets for Prometheus: The Eternal Wars,
+  Cosmic Rage, and Alter Aeon, runs MUSHclient XML plugins and Lua 5.1
+  scripts natively (with built-in replacements for MushReader and
+  LuaAudio, case-insensitive Windows path matching, MSP !!SOUND/!!MUSIC,
+  and #$#soundpack lines), and renders spatial game audio through Valve's open-source
+  Steam Audio 3D HRTF engine for headphones (press F3 to switch between
+  3D HRTF and stereo speaker panning, Ctrl+H to load a custom SOFA HRTF
+  file, Ctrl+I to import a soundpack zip or folder, Alt+1 through Alt+0
+  to review or double-press to copy recent lines, Ctrl+Arrows to browse
+  channel history buffers, and F1 for all keyboard shortcuts).
 - Sona now shows a "What changed in Sona" window at login after an
   update, reading only the new What's new entries you have not seen yet
   (without flooding you with old history on first run). You can also
