@@ -10,14 +10,23 @@ says.
 December 12, 2026
 -----------------
 
+- Sona MUD now comes pre-loaded with twenty active, blind-accessible
+  MUDs and MOOs (Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star
+  Conquest, ChatMUD, Procedural Realms, Dungeon on SmartMonsters,
+  Erion, Materia Magica, Aardwolf, EmpireMUD, Discworld, Sindome,
+  Achaea, Cleft of Dimensions, Legends of the Jedi, BatMUD, 3Kingdoms,
+  and CoffeeMUD), each with a plain description of its genre and
+  screen-reader tips in the Worlds list. Worlds you delete stay deleted
+  across updates, and any edits you made are kept.
 - Sona MUD now automatically detects newly added MUDs and MOOs and
   searches online for their soundpacks. When you add a new world (or
   press Control+F for World -> Search Online for Soundpack), Sona MUD
   matches known games by name or hostname (including Prometheus, Cosmic
-  Rage, Alter Aeon, Miriani, and Star Conquest) and searches GitHub for
-  MUSHclient and MUD soundpacks for any other game, ranking MUSHclient
-  packs first so you can install one with a single press of Enter (or
-  search from a terminal with "sona-mud --search-soundpacks NAME").
+  Rage, Alter Aeon, Miriani, Star Conquest, and Aardwolf) and searches
+  GitHub for MUSHclient and MUD soundpacks for any other game, ranking
+  MUSHclient packs first so you can install one with a single press of
+  Enter (or search from a terminal with "sona-mud --search-soundpacks
+  NAME").
 - Sona MUD now automatically downloads and sets up the official
   soundpacks, triggers, and scripts for all three built-in games
   (Prometheus: The Eternal Wars, Cosmic Rage, and Alter Aeon MUSH-Z) on

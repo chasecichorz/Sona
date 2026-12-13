@@ -74,14 +74,16 @@ What you get
 - More programs: Brave (web browser), Evolution (email, contacts and
   calendar), Thunderbird (email), Spotify, TeamTalk 5, RS Games
   (accessible online games, under Games in the menu), Sona MUD (an
-  accessible Linux-native MUD and MOO client under Games, built for
-  games like Prometheus, Cosmic Rage and Alter Aeon, with Valve Steam
-  Audio 3D HRTF binaural sound for headphones, custom SOFA HRTF support,
-  one-click automatic official soundpack setup for Prometheus, Cosmic
-  Rage and Alter Aeon MUSH-Z via Control+G, automatic soundpack
-  detection and online soundpack search for newly added MUDs via
-  Control+F, and .zip or .exe soundpack importing; press F1 inside Sona MUD for its keyboard shortcuts), two
-  audio games by
+  accessible Linux-native MUD and MOO client under Games, pre-loaded
+  with twenty active blind-accessible MUDs and MOOs including
+  Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, ChatMUD,
+  Procedural Realms, Dungeon, Erion, Materia Magica, Aardwolf, and
+  more, with Valve Steam Audio 3D HRTF binaural sound for headphones,
+  custom SOFA HRTF support, one-click automatic official soundpack
+  setup via Control+G, automatic soundpack detection and online
+  soundpack search for newly added MUDs via Control+F, and .zip or .exe
+  soundpack importing; press F1 inside Sona MUD for its keyboard
+  shortcuts), two audio games by
   Josh (Open World and Road Ready, also under Games), Space Battles
   (an audio space combat game in 3D sound, played with a controller or
   the keyboard, under Games; F1 in the game says its keys), four

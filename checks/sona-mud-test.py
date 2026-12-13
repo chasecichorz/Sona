@@ -316,22 +316,68 @@ end
 
 def test_worlds_store(tmp: Path) -> None:
     store = WorldStore(path=tmp / "worlds.json")
-    prom = store.get("prometheus")
-    assert prom is not None
-    assert prom.host == "prometheus-enterprises.com" and prom.port == 2223
-    cr = store.get("cosmic-rage")
-    assert cr is not None
-    assert cr.host == "cosmicrage.nathantech.net" and cr.port == 7777
-    aa = store.get("alter-aeon")
-    assert aa is not None
-    assert aa.host == "alteraeon.com" and aa.port == 3010
+    assert len(store.worlds) >= 20, f"Expected full blind-accessible MUD preset directory, got {len(store.worlds)}"
+    for wid, host, port in (
+        ("prometheus", "prometheus-enterprises.com", 2223),
+        ("cosmic-rage", "cosmicrage.nathantech.net", 7777),
+        ("alter-aeon", "alteraeon.com", 3010),
+        ("miriani", "toastsoft.net", 1234),
+        ("star-conquest", "moo.squidsoft.net", 7777),
+        ("chatmud", "chatmud.com", 7777),
+        ("procedural-realms", "proceduralrealms.com", 3000),
+        ("dungeon-smartmonsters", "dungeon.smartmonsters.com", 9294),
+        ("erion", "erionmud.com", 1234),
+        ("materia-magica", "materiamagica.com", 4000),
+        ("aardwolf", "aardmud.org", 4000),
+        ("empiremud", "empiremud.net", 4000),
+        ("discworld", "discworld.starturtle.net", 4242),
+        ("sindome", "moo.sindome.org", 5555),
+        ("achaea", "achaea.com", 23),
+        ("cleft-of-dimensions", "cleftofdimensions.net", 4354),
+        ("legends-of-the-jedi", "legendsofthejedi.com", 5656),
+        ("batmud", "batmud.bat.org", 23),
+        ("3kingdoms", "3k.org", 3000),
+        ("coffee-mud", "coffeemud.net", 2323),
+    ):
+        w = store.get(wid)
+        assert w is not None, f"Missing built-in world {wid}"
+        assert w.host == host and w.port == port, f"Unexpected {wid}: {w.host}:{w.port}"
+
+    # Deleting a built-in preset keeps it deleted across reloads (never restored on update)
+    assert store.delete("batmud") is True
+    reloaded = WorldStore(path=tmp / "worlds.json")
+    assert reloaded.get("batmud") is None
+
+    # Upgrading an older 3-world worlds.json preserves custom settings and merges new presets
+    old_path = tmp / "old-worlds.json"
+    old_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "worlds": [
+                    {
+                        "id": "prometheus",
+                        "name": "My Prometheus",
+                        "host": "prometheus-enterprises.com",
+                        "port": 2223,
+                        "hrtf": False,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    upgraded = WorldStore(path=old_path)
+    assert upgraded.get("prometheus").name == "My Prometheus"
+    assert upgraded.get("prometheus").hrtf is False
+    assert upgraded.get("miriani") is not None and upgraded.get("procedural-realms") is not None
 
     custom = WorldConfig(id="test-moo", name="Test MOO", host="example.org", port=4000, use_tls=True)
     store.upsert(custom)
-    reloaded = WorldStore(path=tmp / "worlds.json")
-    assert reloaded.get("test-moo") is not None
-    assert reloaded.get("test-moo").use_tls is True
-    assert reloaded.delete("test-moo") is True
+    reloaded2 = WorldStore(path=tmp / "worlds.json")
+    assert reloaded2.get("test-moo") is not None
+    assert reloaded2.get("test-moo").use_tls is True
+    assert reloaded2.delete("test-moo") is True
     assert WorldStore(path=tmp / "worlds.json").get("test-moo") is None
 
 

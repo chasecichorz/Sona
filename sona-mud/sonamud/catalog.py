@@ -110,6 +110,17 @@ OFFICIAL_SOUNDPACKS: dict[str, OfficialSoundpack] = {
         keywords=("star conquest", "starcon"),
         client_hint="MUSHclient",
     ),
+    "aardwolf": OfficialSoundpack(
+        world_id="aardwolf",
+        title="Aardwolf (Community MUSHclient Soundpack)",
+        url="https://github.com/hudmond/aard_soundpack/archive/refs/heads/master.zip",
+        archive_name="aardwolf-soundpack.zip",
+        size_hint="GitHub archive",
+        description="Community soundpack for Aardwolf MUD (aardmud.org).",
+        hosts=("aardmud.org",),
+        keywords=("aardwolf",),
+        client_hint="MUSHclient",
+    ),
 }
 
 

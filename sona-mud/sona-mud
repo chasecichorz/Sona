@@ -303,13 +303,13 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             intro.set_line_wrap(True)
             box.pack_start(intro, False, False, 0)
 
-            self.liststore = Gtk.ListStore(str, str, str)
+            self.liststore = Gtk.ListStore(str, str, str, str)
             self.treeview = Gtk.TreeView(model=self.liststore)
             self.treeview.get_accessible().set_name("Saved MUD worlds")
-            for col_idx, col_title in enumerate(("World", "Address")):
+            for col_idx, col_title in enumerate(("World", "Address", "About")):
                 renderer = Gtk.CellRendererText()
                 col = Gtk.TreeViewColumn(col_title, renderer, text=col_idx + 1)
-                col.set_expand(col_idx == 0)
+                col.set_expand(col_idx in (0, 2))
                 self.treeview.append_column(col)
             self.treeview.connect("row-activated", self._on_row_activated)
 
@@ -349,7 +349,7 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             self.liststore.clear()
             for w in self.store.worlds:
                 addr = f"{w.host}:{w.port}" + (" (TLS)" if w.use_tls else "")
-                self.liststore.append([w.id, w.name, addr])
+                self.liststore.append([w.id, w.name, addr, w.notes])
             if len(self.liststore) > 0:
                 self.treeview.set_cursor(Gtk.TreePath.new_first())
 
