@@ -79,6 +79,200 @@ PROGRAMS_STATE = "/etc/sona/programs.json"
 PROGRAMS_FILE = "/etc/nixos/sona-programs.json"
 MANUAL = "/etc/sona/manual/index.html"
 README = "/etc/sona/README.txt"
+WHATS_NEW_FILE = "/etc/sona/WHATS-NEW.txt"
+WHATS_NEW_SEEN = os.path.expanduser("~/.config/sona/whats-new-seen.json")
+
+
+def read_whats_new_text(path=None):
+    """Read WHATS-NEW.txt from /etc/sona/WHATS-NEW.txt (or Desktop fallback)."""
+    candidates = [path] if path else [
+        WHATS_NEW_FILE,
+        os.path.expanduser("~/Desktop/What's new in Sona.txt"),
+    ]
+    for p in candidates:
+        if p and os.path.isfile(p):
+            try:
+                with open(p, encoding="utf-8") as f:
+                    return f.read()
+            except OSError:
+                continue
+    return ""
+
+
+def news_entries_dated(text):
+    """Parse WHATS-NEW.txt into [(date_heading, entry_text)], newest first."""
+    items = []
+    cur_date = ""
+    cur_entry = None
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if (stripped and i + 1 < len(lines)
+                and lines[i + 1].strip()
+                and set(lines[i + 1].strip()) == {"-"}):
+            cur_date = stripped
+            cur_entry = None
+            continue
+        if line.startswith("- "):
+            cur_entry = [line[2:].strip()]
+            items.append([cur_date, cur_entry])
+        elif line.startswith("  ") and stripped and cur_entry is not None:
+            cur_entry.append(stripped)
+        elif not stripped:
+            cur_entry = None
+    return [(d, " ".join(parts)) for d, parts in items]
+
+
+def _entry_id(entry):
+    import hashlib
+    return hashlib.sha256(entry.encode("utf-8")).hexdigest()[:16]
+
+
+def unseen_whats_new(text=None, seen_path=None, init_if_missing=True):
+    """Return [(date, entry)] that have not been shown to this user yet.
+    On first run (no seen file yet), initialize seen to the current entries
+    so existing users are not flooded with old history, and return []."""
+    text = read_whats_new_text() if text is None else text
+    items = news_entries_dated(text)
+    if not items:
+        return []
+    sp = seen_path or WHATS_NEW_SEEN
+    if not os.path.exists(sp):
+        if init_if_missing:
+            mark_whats_new_seen(text=text, seen_path=sp)
+        return []
+    data = load_json(sp, {})
+    seen = set(data.get("seen") or []) if isinstance(data, dict) else set()
+    return [(d, e) for d, e in items if _entry_id(e) not in seen]
+
+
+def mark_whats_new_seen(text=None, seen_path=None):
+    """Record all current WHATS-NEW.txt entries as seen by this user."""
+    text = read_whats_new_text() if text is None else text
+    items = news_entries_dated(text)
+    sp = seen_path or WHATS_NEW_SEEN
+    try:
+        os.makedirs(os.path.dirname(sp), exist_ok=True)
+        save_json(sp, {"seen": [_entry_id(e) for _, e in items]})
+    except OSError:
+        pass
+
+
+def format_whats_new_items(items, heading="What changed in Sona"):
+    """Format [(date, entry)] as plain screen-reader-friendly text."""
+    if not items:
+        return "You are all caught up. There are no new changes since you last checked."
+    out = [heading, ""]
+    last_date = None
+    for date, entry in items:
+        if date and date != last_date:
+            if last_date is not None:
+                out.append("")
+            out.append(date)
+            last_date = date
+        out.append("- " + entry)
+    return "\n".join(out)
+
+
+# Plain-language and Windows-style search index for Sona Manager categories:
+# (tab_id, category_title, everyday_keywords_and_phrases)
+MANAGER_TOPICS = [
+    ("find", "Find New Software",
+     "find software search programs install app store packages download"),
+    ("popular", "Popular Software",
+     "popular software recommended apps programs catalog install made by sona team"),
+    ("installed", "Installed Programs",
+     "add or remove programs uninstall remove apps installed software programs"),
+    ("defaults", "Default Programs",
+     "default apps default browser default email file associations open with"),
+    ("games", "Audio Games",
+     "audio games windows games wine games play games"),
+    ("teamtalk", "TeamTalk Sounds",
+     "teamtalk sound packs chat sounds"),
+    ("sound", "Sound",
+     "sound volume speaker speakers headphones microphone mic audio mute unmute balance left right mono bluetooth music call mode sound card per app volume apps playing sound"),
+    ("speech", "Speech",
+     "speech voice linda orca screen reader speech rate speech speed talking eloquence tts openevv speech dispatcher"),
+    ("keyboard", "Keyboard",
+     "keyboard typing sticky keys slow keys bounce keys mouse keys num lock shortcuts hotkeys key repeat layout"),
+    ("display", "Display",
+     "display monitor screen resolution font size scaling zoom magnifier dark mode light mode high contrast theme look"),
+    ("bluetooth", "Bluetooth",
+     "bluetooth pair device earbuds headphones speaker phone iphone android"),
+    ("braille", "Braille",
+     "braille display brltty usb bluetooth braille"),
+    ("headset", "Headset",
+     "headset gaming headset sidetone battery logitech steelseries hyperx corsair"),
+    ("printers", "Printers",
+     "printer printers print scanner scan paper"),
+    ("hardware", "Hardware",
+     "hardware drivers graphics gpu nvidia amd intel network card cpu device manager"),
+    ("tuning", "Maker Tuning",
+     "maker tuning laptop speakers audio pins sound driver fix"),
+    ("network", "Network",
+     "network wifi wi-fi internet ethernet wired connection hotspot vpn tailscale ip address"),
+    ("cloud", "Cloud Folders",
+     "cloud folders google drive dropbox onedrive nextcloud rclone sync"),
+    ("accounts", "Accounts",
+     "accounts users user password change password add user admin administrator auto login autologin"),
+    ("security", "Security",
+     "security fingerprint face login firewall ssh password sudo"),
+    ("system", "System",
+     "system control panel preferences timezone time zone language hostname computer name theme look"),
+    ("power", "Power",
+     "power battery sleep suspend lid close screen lock lock screen idle timeout"),
+    ("startup", "Startup",
+     "startup apps autostart run at login task manager background programs"),
+    ("disk", "Disk Space",
+     "disk space storage hard drive ssd free space disk cleanup clean old versions"),
+    ("menu", "Main Menu",
+     "main menu start menu applications menu hide show rename"),
+    ("all", "Services",
+     "services task manager background services daemon systemd running services ssh syncthing flatpak"),
+    ("vmware", "VMware",
+     "vmware virtual machine vm guest tools"),
+    ("update", "Updates",
+     "updates windows update upgrade check for updates undo roll back linda updates whats new what changed"),
+    ("changes", "Recent Changes",
+     "recent changes history generations roll back revert undo update"),
+    ("health", "Health Check",
+     "health check diagnostics troubleshoot fix problem check computer"),
+    ("support", "Get Support",
+     "get support help sona assist remote help sighted helper aira teamviewer"),
+    ("settings", "Settings",
+     "settings advanced settings configuration nixos options preferences"),
+    ("log", "Log",
+     "log messages output history what happened"),
+]
+
+
+def search_manager_topics(query):
+    """Search Sona Manager categories by plain-language or Windows names.
+    Returns [(tab_id, title, hint)] ranked best match first."""
+    q = " ".join(query.lower().strip().split())
+    if not q:
+        return [(tid, title, "") for tid, title, _ in MANAGER_TOPICS]
+    words = q.split()
+    scored = []
+    for tid, title, kw in MANAGER_TOPICS:
+        hay = (title + " " + kw).lower()
+        tlow = title.lower()
+        score = 0
+        if q == tlow:
+            score += 100
+        elif q in tlow:
+            score += 70
+        if q in hay:
+            score += 50
+        matched = [w for w in words if w in hay]
+        if len(matched) == len(words):
+            score += 30 + 5 * len(words)
+        elif matched:
+            score += 8 * len(matched)
+        if score > 0:
+            scored.append((-score, title, tid))
+    scored.sort()
+    return [(tid, title, "") for _neg, title, tid in scored]
 
 
 def open_manual():
@@ -7392,6 +7586,93 @@ def google_notice_once(accounts):
     open(told, "w").close()
 
 
+def show_whats_new_after_update():
+    """If Sona updated and there are unseen entries in WHATS-NEW.txt, show a
+    plain accessible window with only those new entries."""
+    unseen = unseen_whats_new(init_if_missing=True)
+    if not unseen or not os.environ.get("DISPLAY"):
+        return
+    subprocess.Popen(
+        [os.path.realpath(sys.argv[0]), "whats-new", "--window", "--unseen"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+
+
+def whats_new_window(unseen_only=False):
+    """Accessible GTK 3 window reading What's new entries (only unseen ones
+    after an update, or the newest day's entries when opened manually)."""
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, Gdk
+
+    text = read_whats_new_text()
+    unseen = unseen_whats_new(text=text, init_if_missing=False)
+    if unseen:
+        items = unseen
+        heading = f"What changed in Sona since your last update ({len(items)} new):"
+    elif unseen_only:
+        return 0
+    else:
+        all_items = news_entries_dated(text)
+        if all_items:
+            newest_date = all_items[0][0]
+            items = [(d, e) for d, e in all_items if d == newest_date]
+            heading = f"Newest changes in Sona ({newest_date}):"
+        else:
+            items = []
+            heading = "What changed in Sona"
+
+    body = format_whats_new_items(items, heading=heading)
+    win = Gtk.Window(title="What changed in Sona")
+    win.set_default_size(760, 520)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    box.set_border_width(10)
+    win.add(box)
+
+    sw = Gtk.ScrolledWindow()
+    sw.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+    tv = Gtk.TextView()
+    tv.set_editable(False)
+    tv.set_cursor_visible(True)
+    tv.set_wrap_mode(Gtk.WrapMode.WORD)
+    tv.get_buffer().set_text(body)
+    tv.get_accessible().set_name("What changed in Sona")
+    sw.add(tv)
+    box.pack_start(sw, True, True, 0)
+
+    btn_row = Gtk.Box(spacing=8)
+    close_btn = Gtk.Button.new_with_label("Close (mark as read)")
+    full_btn = Gtk.Button.new_with_label("Open full What's new file")
+    btn_row.pack_start(close_btn, False, False, 0)
+    btn_row.pack_start(full_btn, False, False, 0)
+    box.pack_start(btn_row, False, False, 0)
+
+    def finish(*_a):
+        mark_whats_new_seen(text=text)
+        win.destroy()
+
+    def open_full(*_a):
+        mark_whats_new_seen(text=text)
+        path = WHATS_NEW_FILE if os.path.isfile(WHATS_NEW_FILE) else os.path.expanduser("~/Desktop/What's new in Sona.txt")
+        viewer = shutil.which("xed") or shutil.which("xdg-open")
+        if viewer and os.path.isfile(path):
+            subprocess.Popen([viewer, path], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+
+    close_btn.connect("clicked", finish)
+    full_btn.connect("clicked", open_full)
+    win.connect("delete-event", lambda *a: (mark_whats_new_seen(text=text), False)[1])
+    win.connect("destroy", Gtk.main_quit)
+    win.connect("key-press-event", lambda w, ev: (finish(), True)[1]
+                if Gdk.keyval_name(ev.keyval) == "Escape" else False)
+    win.show_all()
+    tv.grab_focus()
+    Gtk.main()
+    return 0
+
+
 def notify_at_login():
     """Run at login and stay running: wait a minute for the network, then
     check for updates, and say in a notification whether there are any. If
@@ -7417,6 +7698,10 @@ def notify_at_login():
     try:
         google_notice_once(accounts)
     except Exception:  # noqa: BLE001  (a notice must never stop the update check)
+        pass
+    try:
+        show_whats_new_after_update()
+    except Exception:  # noqa: BLE001
         pass
 
     def check(at_login=False):
@@ -8577,6 +8862,27 @@ def cli(argv):
             print("sona-repair isn't installed.")
             return 1
         return subprocess.run([repair] + argv[1:]).returncode
+    if argv[0] in ("whats-new", "whatsnew", "what-changed"):
+        if "--window" in argv[1:]:
+            return whats_new_window(unseen_only="--unseen" in argv[1:])
+        text = read_whats_new_text()
+        if "--mark-read" in argv[1:]:
+            mark_whats_new_seen(text=text)
+            print("Marked all What's new entries as read.")
+            return 0
+        if "--all" in argv[1:]:
+            items = news_entries_dated(text)[:15]
+            print(format_whats_new_items(items, heading="Newest changes in Sona:"))
+            return 0
+        unseen = unseen_whats_new(text=text, init_if_missing=False)
+        if unseen:
+            print(format_whats_new_items(unseen, heading=f"What changed since your last update ({len(unseen)} new):"))
+            mark_whats_new_seen(text=text)
+            return 0
+        all_items = news_entries_dated(text)
+        newest = [(d, e) for d, e in all_items if all_items and d == all_items[0][0]]
+        print(format_whats_new_items(newest, heading="You are caught up. Newest changes in Sona:"))
+        return 0
     if argv[0] == "speech-rate":
         if len(argv) == 2 and argv[1] == "pick":
             return speech_rate_picker()
@@ -9396,6 +9702,7 @@ def run_gui(update=False, tab=None):
             # from one to the other and neither was chosen.
             menubar.append(self.make_menu("_Actions", [
                 ("_Find Programs", self.focus_find, "<Control>f", accel),
+                ("_Jump to a Setting or Category...", self.jump_to_topic, "<Control>j", accel),
                 # The same as the Install picked programs button, which
                 # asks first. (This used to install the selected search
                 # result at once, picked or not, whatever page was open.)
@@ -9427,6 +9734,7 @@ def run_gui(update=False, tab=None):
             menubar.append(self.make_menu("_Help", [
                 ("_Keyboard Help", self.show_help, "F1", accel),
                 ("Read the Sona _Manual", self.open_readme, None, None),
+                ("_What Changed Since Last Update...", self.show_whats_changed, None, None),
                 ("Take the Sona _tour", lambda *a: subprocess.Popen(
                     [os.path.realpath(sys.argv[0]), "tour"], start_new_session=True),
                  None, None),
@@ -9719,7 +10027,8 @@ def run_gui(update=False, tab=None):
             for label, cb in (("_Check for updates", self.check),
                               (None, self.pending_btn),
                               ("Und_o last change", self.undo),
-                              ("_Linda updates...", self.linda_updates)):
+                              ("_Linda updates...", self.linda_updates),
+                              ("What changed since last update...", self.show_whats_changed)):
                 if label is None:
                     b = cb
                 else:
@@ -10022,6 +10331,99 @@ def run_gui(update=False, tab=None):
                 self.cat_sync = True
                 self.cats.select_row(row)
                 self.cat_sync = False
+
+        def show_whats_changed(self, *_a):
+            subprocess.Popen(
+                [os.path.realpath(sys.argv[0]), "whats-new", "--window"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+
+        def jump_to_topic(self, *_a):
+            """Plain-language search dialog: type everyday or Windows names
+            like 'task manager', 'wifi', or 'default browser' to jump straight
+            to that Sona Manager category."""
+            dlg = Gtk.Dialog(title="Find a setting or category", transient_for=self, modal=True)
+            dlg.set_default_size(520, 400)
+            dlg.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            ok_btn = dlg.add_button("Open", Gtk.ResponseType.OK)
+            dlg.set_default_response(Gtk.ResponseType.OK)
+            area = dlg.get_content_area()
+            area.set_spacing(6)
+            area.set_border_width(8)
+
+            lbl = Gtk.Label.new_with_mnemonic("_What are you looking for? (for example: task manager, wifi, speech speed, uninstall):")
+            lbl.set_xalign(0)
+            lbl.set_line_wrap(True)
+            entry = Gtk.Entry()
+            lbl.set_mnemonic_widget(entry)
+            entry.get_accessible().set_name("What are you looking for")
+            area.pack_start(lbl, False, False, 0)
+            area.pack_start(entry, False, False, 0)
+
+            lb = Gtk.ListBox()
+            lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
+            lb.get_accessible().set_name("Matching categories")
+            sw = self.scrolled(lb)
+            area.pack_start(sw, True, True, 0)
+
+            chosen = {"tab": None}
+
+            def refill(*_args):
+                for child in lb.get_children():
+                    lb.remove(child)
+                matches = [m for m in search_manager_topics(entry.get_text()) if m[0] in self.page_of]
+                for tid, title, _ in matches:
+                    row = Gtk.ListBoxRow()
+                    row.tab_id = tid
+                    lab = Gtk.Label(label=title, xalign=0)
+                    lab.set_margin_start(6)
+                    lab.set_margin_top(3)
+                    lab.set_margin_bottom(3)
+                    row.add(lab)
+                    row.get_accessible().set_name(title)
+                    lb.add(row)
+                lb.show_all()
+                first = lb.get_row_at_index(0)
+                if first:
+                    lb.select_row(first)
+                    chosen["tab"] = first.tab_id
+                else:
+                    chosen["tab"] = None
+                ok_btn.set_sensitive(chosen["tab"] is not None)
+
+            def on_select(_box, row):
+                chosen["tab"] = row.tab_id if row else None
+                ok_btn.set_sensitive(chosen["tab"] is not None)
+
+            def on_activate(_box, row):
+                if row:
+                    chosen["tab"] = row.tab_id
+                    dlg.response(Gtk.ResponseType.OK)
+
+            def on_entry_key(_w, ev):
+                k = Gdk.keyval_name(ev.keyval)
+                if k == "Down":
+                    r = lb.get_selected_row() or lb.get_row_at_index(0)
+                    if r:
+                        r.grab_focus()
+                    return True
+                return False
+
+            entry.connect("changed", refill)
+            entry.connect("activate", lambda _w: dlg.response(Gtk.ResponseType.OK) if chosen["tab"] else None)
+            entry.connect("key-press-event", on_entry_key)
+            lb.connect("row-selected", on_select)
+            lb.connect("row-activated", on_activate)
+
+            refill()
+            dlg.show_all()
+            entry.grab_focus()
+            resp = dlg.run()
+            dlg.destroy()
+            if resp == Gtk.ResponseType.OK and chosen["tab"]:
+                self.go_to_category(chosen["tab"])
+                self.say("Opened " + self.page_of[chosen["tab"]].tab_title)
 
         def fill(self, lb, items):
             # Taking the rows out takes the keyboard focus away with them.

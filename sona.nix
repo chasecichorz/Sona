@@ -1117,6 +1117,7 @@ in
         --style ${./website/how-sona-works.html} ${./README.txt} $out
     '';
   environment.etc."sona/README.txt".source = ./README.txt;
+  environment.etc."sona/WHATS-NEW.txt".source = ./WHATS-NEW.txt;
   # The rules every AI helper on a Sona computer follows (Claude Code,
   # Codex, Gemini, Antigravity): how not to break the screen reader, and how
   # to fix it. Claude Code reads /etc/claude-code/CLAUDE.md by itself; for

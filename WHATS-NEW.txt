@@ -10,6 +10,16 @@ says.
 December 12, 2026
 -----------------
 
+- Sona now shows a "What changed in Sona" window at login after an
+  update, reading only the new What's new entries you have not seen yet
+  (without flooding you with old history on first run). You can also
+  open it anytime from Sona Manager's Help menu, Updates category, or
+  "sona whats-new" in a terminal.
+- Sona Manager now has plain-language search: press Control+J (or
+  Actions, Jump to a Setting or Category) and type everyday or Windows
+  names like "task manager", "wifi", "default browser", "speech speed",
+  "disk cleanup", or "add or remove programs" to jump straight to the
+  right category.
 - Sona Manager's Sound category now includes five new sound helpers:
   testing a microphone analyzes your recording and tells you if it was
   silent, too quiet, clear, or distorting; a new Apps playing sound list
