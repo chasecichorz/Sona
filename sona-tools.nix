@@ -75,11 +75,14 @@ let
     src = ./sona-tools;
     nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 pkgs.glib ];
     # libwnck: the list of windows, for the window switcher (sona-switch).
-    buildInputs = [ pkgs.gtk3 pkgs.libwnck python pkgs.libX11 pkgs.libXi ];
-    # The one part in C: the tap of the Super key (sona-super-tap.c).
+    # polkit: its agent library, for the password window (sona-password).
+    buildInputs = [ pkgs.gtk3 pkgs.libwnck pkgs.polkit python pkgs.libX11 pkgs.libXi ];
+    # The parts in C: the tap of the Super key (sona-super-tap.c), and Num
+    # Lock and the typing help (sona-keyboard.c).
     buildPhase = ''
       runHook preBuild
       $CC -O2 -Wall -Werror -o sona-super-tap sona-super-tap.c -lXi -lX11
+      $CC -O2 -Wall -Wextra -Werror -o sona-keyboard sona-keyboard.c -lX11
       runHook postBuild
     '';
     # The Sona desktop's own settings (org.sona.desktop.gschema.xml), so
@@ -99,6 +102,11 @@ let
       # The Sona desktop (sona-desktop.nix says what each part is).
       install -Dm755 sona-session $out/bin/sona-session
       install -Dm755 sona-settings $out/bin/sona-settings
+      # (How long nobody typed is asked of the X server directly.)
+      substituteInPlace $out/bin/sona-settings \
+        --replace-fail "@libX11@" "${pkgs.libX11}/lib/libX11.so.6" \
+        --replace-fail "@libXss@" "${pkgs.libXScrnSaver}/lib/libXss.so.1"
+      install -Dm755 sona-password $out/bin/sona-password
       install -Dm755 sona-desktop $out/bin/sona-desktop
       install -Dm755 sona-notify $out/bin/sona-notify
       install -Dm755 sona-switch $out/bin/sona-switch
@@ -124,6 +132,7 @@ let
       install -Dm644 sona-tune $out/share/sona/sona_tune.py
       install -Dm755 sona-keyring $out/bin/sona-keyring
       install -Dm755 sona-super-tap $out/bin/sona-super-tap
+      install -Dm755 sona-keyboard $out/bin/sona-keyboard
       # (The Talking Clock's sound packs are a package of their own,
       # sona-clock-sounds below, so that they can be removed.)
       # Talking Clock: its window in the menu, and its background part
@@ -310,7 +319,7 @@ let
       install -Dm644 sona-welcome.desktop $out/etc/xdg/autostart/sona-welcome.desktop
     '';
     postFixup = ''
-      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped; do
+      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
         [ -e $out/bin/$f ] && sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/$f
       done
     '';
