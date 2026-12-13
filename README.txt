@@ -2837,6 +2837,14 @@ Good to know
 ------------
 
 - sudo asks for your password.
+- Zsh is the default terminal shell on Sona, with full tab completion
+  (including the sona command, Nix commands, and standard tools),
+  case-insensitive matching, matches shown on the first Tab press,
+  shared history, and Up/Down history search by prefix. Bash stays
+  installed with the same single-Tab and case-insensitive completion
+  fixes. To switch your account back to Bash (or back to Zsh), run
+  "chsh -s /run/current-system/sw/bin/bash" (or ".../zsh"), or set
+  users.users.YOURNAME.shell in /etc/nixos/configuration.nix.
 - Sona's own programs (Linda, the voices, Sona Manager and the others)
   are downloaded ready-built from Sona's own server, so an update does
   not have to build them on your computer. Each one is signed, and a

@@ -341,6 +341,7 @@ in
     programs.dconf.enable = true;
     # Shell integration for VTE terminals (Terminator).
     programs.bash.vteIntegration = lib.mkDefault true;
+    programs.zsh.vteIntegration = lib.mkDefault true;
     programs.system-config-printer.enable = lib.mkIf config.services.printing.enable (lib.mkDefault true);
     services.gnome.glib-networking.enable = true;
     services.gnome.gnome-keyring.enable = true;

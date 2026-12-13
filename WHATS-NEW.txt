@@ -10,6 +10,16 @@ says.
 December 12, 2026
 -----------------
 
+- Zsh is now the default terminal shell on Sona, set up for screen
+  readers with full tab completion (including the sona command, Nix
+  commands, and standard tools), case-insensitive matching, all matches
+  shown on the very first Tab press, shared history, and Up/Down prefix
+  history search (with no noisy ghost text and no first-run wizard).
+  Bash stays installed and now has the same single-Tab listing,
+  case-insensitive completion, and sona command completion so Tab
+  completion works cleanly in both shells. Anyone who already set a
+  specific shell in /etc/nixos/configuration.nix keeps their choice, and
+  you can switch shells anytime with chsh.
 - The window that asks for the administrator's password is Sona's own
   now, made for screen readers. It comes up when a program needs
   permission to change the system (installing, changing the time,
