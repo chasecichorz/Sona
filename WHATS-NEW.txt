@@ -10,6 +10,14 @@ says.
 December 12, 2026
 -----------------
 
+- Sona MUD now automatically detects newly added MUDs and MOOs and
+  searches online for their soundpacks. When you add a new world (or
+  press Control+F for World -> Search Online for Soundpack), Sona MUD
+  matches known games by name or hostname (including Prometheus, Cosmic
+  Rage, Alter Aeon, Miriani, and Star Conquest) and searches GitHub for
+  MUSHclient and MUD soundpacks for any other game, ranking MUSHclient
+  packs first so you can install one with a single press of Enter (or
+  search from a terminal with "sona-mud --search-soundpacks NAME").
 - Sona MUD now automatically downloads and sets up the official
   soundpacks, triggers, and scripts for all three built-in games
   (Prometheus: The Eternal Wars, Cosmic Rage, and Alter Aeon MUSH-Z) on

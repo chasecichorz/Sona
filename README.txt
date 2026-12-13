@@ -78,8 +78,9 @@ What you get
   games like Prometheus, Cosmic Rage and Alter Aeon, with Valve Steam
   Audio 3D HRTF binaural sound for headphones, custom SOFA HRTF support,
   one-click automatic official soundpack setup for Prometheus, Cosmic
-  Rage and Alter Aeon MUSH-Z via Control+G, and .zip or .exe soundpack
-  importing; press F1 inside Sona MUD for its keyboard shortcuts), two
+  Rage and Alter Aeon MUSH-Z via Control+G, automatic soundpack
+  detection and online soundpack search for newly added MUDs via
+  Control+F, and .zip or .exe soundpack importing; press F1 inside Sona MUD for its keyboard shortcuts), two
   audio games by
   Josh (Open World and Road Ready, also under Games), Space Battles
   (an audio space combat game in 3D sound, played with a controller or

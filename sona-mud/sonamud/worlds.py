@@ -40,6 +40,7 @@ class WorldConfig:
     ambience_vol: float = 0.8
     command_stack: str = ";"
     notes: str = ""
+    soundpack_checked: bool = False
 
 
 DEFAULT_WORLDS: list[WorldConfig] = [
@@ -113,6 +114,7 @@ class WorldStore:
                         ambience_vol=float(raw.get("ambience_vol", 0.8)),
                         command_stack=str(raw.get("command_stack", ";")),
                         notes=str(raw.get("notes", "")),
+                        soundpack_checked=bool(raw.get("soundpack_checked", False)),
                     )
                 )
             except (TypeError, ValueError):
