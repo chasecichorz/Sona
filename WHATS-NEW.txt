@@ -10,6 +10,14 @@ says.
 December 12, 2026
 -----------------
 
+- Added the talking Sona Repair Menu (sona-repair, or "sona repair") for
+  the text consoles (Control+Alt+F2 with Fenrir) and terminals. Logging
+  in on a text console now announces it right after start-sona. From one
+  plain numbered menu you can restart desktop speech and the
+  accessibility bus, pick a sound card and unmute volume, scan and join
+  a Wi-Fi network, roll back to an earlier Sona version, start or stop
+  Sona Assist remote help, check speech, sound, network and disk status,
+  start the desktop, or reboot.
 - Zsh is now the default terminal shell on Sona, set up for screen
   readers with full tab completion (including the sona command, Nix
   commands, and standard tools), case-insensitive matching, all matches

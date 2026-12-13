@@ -535,7 +535,13 @@ Fenrir does on the text consoles. Its sounds follow that person's sound
 pack, and Event sounds switched off in Sona Manager means no sounds.
 
 The text consoles are still there: Control+Alt+F2 to F6, where Fenrir
-talks. If you would rather the computer started at a text console when
+talks. After logging in at a text console, type sona-repair (or sona
+repair) and press Enter for the Sona Repair Menu: a plain numbered menu
+that lets you restart desktop speech and the accessibility bus, pick a
+sound card and unmute volume, join a Wi-Fi network, roll back to an
+earlier Sona version, start or stop Sona Assist remote help, check
+speech, sound, network and disk status, start the desktop, or reboot.
+If you would rather the computer started at a text console when
 automatic login is off, as Sona did before December 2026, turn on the
 setting sona.textConsoleLogin (Sona Manager, Settings) and restart. After
 logging in there, type start-sona to start the desktop.

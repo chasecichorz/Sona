@@ -432,6 +432,7 @@ in
       /dev/tty[0-9]*)
         if [ -z "$DISPLAY" ]; then
           echo "To start the Sona desktop, type start-sona and press Enter."
+          echo "For the Sona repair menu, type sona-repair and press Enter."
         fi ;;
     esac
   '';
