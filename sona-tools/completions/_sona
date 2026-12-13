@@ -1,0 +1,89 @@
+#compdef sona
+
+# Zsh tab completion for the "sona" command (Sona Manager).
+_sona_program_ids() {
+  local -a ids
+  if [[ -r /etc/sona/programs.json ]]; then
+    ids=(${(f)"$(python3 -c 'import json; d = json.load(open("/etc/sona/programs.json")); print("\n".join(p["id"] for p in d.get("programs", []) if p.get("id")))' 2>/dev/null)"})
+  fi
+  if (( ${#ids} )); then
+    compadd -a ids
+  fi
+}
+
+_sona() {
+  local -a commands
+  commands=(
+    'add:Install a program'
+    'install:Install a program'
+    'remove:Remove a program'
+    'uninstall:Remove a program'
+    'update:Update Sona and installed programs'
+    'check:Check whether updates are available'
+    'undo:Undo the last system change'
+    'revert:Revert to a numbered system generation'
+    'clean:Clean old system versions to free disk space'
+    'find:Search for programs to install'
+    'search:Search for programs to install'
+    'list:List installed programs'
+    'info:Show information about this Sona computer'
+    'manual:Open the offline Sona Manual in your browser'
+    'speech-rate:Set or pick the default speech speed (10 to 100)'
+    'wifi:Open the Wi-Fi connection helper'
+    'braille:Manage Braille display support'
+    'fingerprint:Manage fingerprint login'
+    'face:Manage face login'
+    'game:Set up or run an audio game'
+    'gethelp:Start a Sona Assist remote help session'
+    'stophelp:Stop a Sona Assist remote help session'
+    'sighted-help:Start or stop sighted helper screen sharing'
+    'backup:Back up personal files'
+    'restore-files:Restore personal files from backup'
+    'save-setup:Save this computer setup to a folder'
+    'restore-setup:Restore a saved setup from a folder'
+    'service:Start, stop, or inspect a system service'
+    'hardware:Show hardware details'
+    'linda-updates:Choose Linda update source'
+    'teamtalk-sounds:Manage TeamTalk sound packs'
+    'kids:Manage Sona Kids mode'
+    'gui:Open the Sona Manager window'
+    'tour:Start the Sona welcome tour'
+    'help:Show Sona command help'
+  )
+
+  if (( CURRENT == 2 )); then
+    _describe -t commands 'sona command' commands
+    return
+  fi
+
+  case "${words[2]}" in
+    add|install|remove|uninstall)
+      _sona_program_ids
+      ;;
+    speech-rate)
+      if (( CURRENT == 3 )); then
+        compadd pick 10 20 30 40 50 60 70 80 90 100
+      fi
+      ;;
+    braille)
+      if (( CURRENT == 3 )); then
+        compadd on off status
+      fi
+      ;;
+    linda-updates)
+      if (( CURRENT == 3 )); then
+        compadd direct sona status
+      fi
+      ;;
+    gui|window)
+      if (( CURRENT == 3 )); then
+        compadd -- --tab --update
+      fi
+      ;;
+    backup|restore-files|save-setup|restore-setup)
+      _files -/
+      ;;
+  esac
+}
+
+_sona "$@"

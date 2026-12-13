@@ -600,7 +600,8 @@ CORE_GROUPS = (
     ),
     (
         {"systemd", "linux", "glibc", "glibc-locales", "bash",
-         "bash-interactive", "coreutils", "coreutils-full", "sudo", "shadow",
+         "bash-interactive", "zsh", "zsh-completions", "nix-zsh-completions",
+         "coreutils", "coreutils-full", "sudo", "shadow",
          "linux-pam", "polkit", "dbus", "dbus-broker", "util-linux",
          "findutils", "gawk", "gnugrep", "gnused", "gnutar", "diffutils", "gzip",
          "bzip2", "xz", "zstd", "lz4", "lzip", "lzop", "acl", "attr",

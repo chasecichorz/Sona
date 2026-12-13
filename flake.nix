@@ -1106,6 +1106,10 @@
               # its own accessible HTML page, indexed on manual/index.html, with
               # no lost words and no broken internal links (checks/manual-test.py).
               python3 ${./checks/manual-test.py} ${self}
+              # Zsh default shell and screen-reader-friendly tab completion in
+              # both Zsh and Bash (checks/shell-completion-test.py).
+              PATH=${pkgs.zsh}/bin:${pkgs.bashInteractive}/bin:$PATH \
+                python3 ${./checks/shell-completion-test.py} ${self}
               touch $out
             '';
           # Sona Studio with its real sound engine and Surge XT, and no sound

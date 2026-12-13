@@ -133,6 +133,9 @@ let
       install -Dm755 sona-keyring $out/bin/sona-keyring
       install -Dm755 sona-super-tap $out/bin/sona-super-tap
       install -Dm755 sona-keyboard $out/bin/sona-keyboard
+      # Tab completion for the "sona" command in both Zsh and Bash.
+      install -Dm644 completions/_sona $out/share/zsh/site-functions/_sona
+      install -Dm644 completions/sona.bash $out/share/bash-completion/completions/sona
       # (The Talking Clock's sound packs are a package of their own,
       # sona-clock-sounds below, so that they can be removed.)
       # Talking Clock: its window in the menu, and its background part

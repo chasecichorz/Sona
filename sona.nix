@@ -435,6 +435,103 @@ in
         fi ;;
     esac
   '';
+
+  # ===== Shell and tab completion =====
+
+  # Zsh is the default shell on Sona, with full tab completion and usability
+  # defaults tailored for screen reader users (plain prompt, no ghost text,
+  # case-insensitive completion, matches listed on the first Tab, and Up/Down
+  # prefix history search). Using lib.mkDefault keeps any shell someone
+  # explicitly chose in /etc/nixos/configuration.nix.
+  programs.zsh = {
+    enable = true;
+    enableCompletion = true;
+    enableBashCompletion = true;
+    enableLsColors = true;
+    histSize = 10000;
+    setOptions = [
+      "HIST_IGNORE_DUPS"
+      "HIST_IGNORE_SPACE"
+      "HIST_REDUCE_BLANKS"
+      "SHARE_HISTORY"
+      "APPEND_HISTORY"
+      "INC_APPEND_HISTORY"
+      "AUTO_CD"
+      "INTERACTIVE_COMMENTS"
+      "AUTO_MENU"
+      "AUTO_LIST"
+      "NO_LIST_AMBIGUOUS"
+      "COMPLETE_IN_WORD"
+      "ALWAYS_TO_END"
+      "NO_BEEP"
+      "NO_LIST_BEEP"
+    ];
+    promptInit = lib.mkDefault ''
+      PS1='%n@%m:%~%# '
+      unset RPS1 RPROMPT
+    '';
+    loginShellInit = ''
+      if [ -r "$HOME/.profile" ] && [ ! -e "$HOME/.zprofile" ]; then
+        emulate sh -c '. "$HOME/.profile"'
+      fi
+      if [ -d "$HOME/.local/bin" ]; then
+        case ":$PATH:" in
+          *":$HOME/.local/bin:"*) ;;
+          *) export PATH="$HOME/.local/bin:$PATH" ;;
+        esac
+      fi
+    '';
+    interactiveShellInit = ''
+      # Do not ambush brand-new accounts with zsh's interactive first-run wizard.
+      zsh-newuser-install() { :; }
+
+      # Ensure ~/.local/bin is on PATH in non-login interactive terminals too.
+      if [ -d "$HOME/.local/bin" ]; then
+        case ":$PATH:" in
+          *":$HOME/.local/bin:"*) ;;
+          *) export PATH="$HOME/.local/bin:$PATH" ;;
+        esac
+      fi
+
+      # Case-insensitive and partial-word tab completion, and automatic command
+      # rehash so newly installed programs complete right away.
+      zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'
+      zstyle ':completion:*' rehash true
+      zstyle ':completion:*' squeeze-slashes true
+      zstyle ':completion:*' special-dirs true
+
+      # Up and Down arrows search history by what has been typed so far.
+      autoload -U up-line-or-beginning-search down-line-or-beginning-search
+      zle -N up-line-or-beginning-search
+      zle -N down-line-or-beginning-search
+      bindkey '^[[A' up-line-or-beginning-search
+      bindkey '^[[B' down-line-or-beginning-search
+      bindkey '^[OA' up-line-or-beginning-search
+      bindkey '^[OB' down-line-or-beginning-search
+      [[ -n "''${terminfo[kcuu1]:-}" ]] && bindkey "''${terminfo[kcuu1]}" up-line-or-beginning-search
+      [[ -n "''${terminfo[kcud1]:-}" ]] && bindkey "''${terminfo[kcud1]}" down-line-or-beginning-search
+    '';
+  };
+  # Priority 900 overrides NixOS bash.nix's mkDefault (1000) while still letting
+  # a plain users.defaultUserShell or users.users.<name>.shell in
+  # /etc/nixos/configuration.nix (priority 100) take precedence.
+  users.defaultUserShell = lib.mkOverride 900 pkgs.zsh;
+
+  # Bash stays installed with working, screen-reader-friendly tab completion
+  # for anyone who uses Bash: list all matches on the first Tab (instead of
+  # sitting silent when bell-style is none), match case-insensitively, and
+  # search history by prefix with Up and Down.
+  programs.bash.completion.enable = true;
+  programs.bash.interactiveShellInit = ''
+    bind 'set completion-ignore-case on' 2>/dev/null || true
+    bind 'set completion-map-case on' 2>/dev/null || true
+    bind 'set show-all-if-ambiguous on' 2>/dev/null || true
+    bind 'set show-all-if-unmodified on' 2>/dev/null || true
+    bind 'set mark-symlinked-directories on' 2>/dev/null || true
+    bind 'set skip-completed-text on' 2>/dev/null || true
+    bind '"\e[A": history-search-backward' 2>/dev/null || true
+    bind '"\e[B": history-search-forward' 2>/dev/null || true
+  '';
   # Fenrir speaks through the first user's sound server (see Fenrir below).
   # "linger" starts that sound server when the computer starts, so there is
   # speech before anyone has logged in.
@@ -952,6 +1049,7 @@ in
   ++ lib.optional (have "terminal") pkgs.terminator
   ++ lib.optionals (have "developer-tools") [ pkgs.git pkgs.vim ]
   ++ (with pkgs; [
+    zsh-completions
     nano
     wget
     curl
