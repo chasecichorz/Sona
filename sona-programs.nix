@@ -139,6 +139,10 @@ let
     { id = "rs-games"; name = "RS Games"; by = "";
       about = "accessible games to play online";
       commands = [ "rsgames" "rs-games" ]; minimal = false; mb = 530; }
+    { id = "sona-mud"; name = "Sona MUD"; by = "Chase";
+      about = "accessible MUD and MOO client with Steam Audio 3D HRTF and MUSHclient soundpack support (Prometheus, Cosmic Rage, Alter Aeon and more)";
+      commands = [ "sona-mud" ]; minimal = false; mb = 25;
+      "with" = "Your saved worlds and imported soundpacks stay in your home folder."; }
     { id = "open-world"; name = "Open World"; by = "Josh";
       about = "an accessible open-world driving and life audio game";
       commands = [ "open-world" ]; minimal = false; mb = 35; }
