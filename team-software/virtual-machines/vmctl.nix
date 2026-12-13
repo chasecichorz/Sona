@@ -6,7 +6,9 @@ let
     acl bash coreutils cdrkit curl diffutils findutils gawk gnugrep gnused gzip
     iproute2 iptables kmod libvirt nftables openssl procps qemu swtpm systemd
     tesseract util-linux virt-manager virtiofsd wimlib xorriso jq
-    (python3.withPackages (p: [ p.pillow ]))
+    # vmctl import: look inside disk images, convert them, unpack archives
+    virt-v2v guestfs-tools gnutar unzip xz zstd bzip2
+    (python3.withPackages (p: [ p.pillow p.guestfs ]))
   ];
 in
 pkgs.stdenvNoCC.mkDerivation {
@@ -25,7 +27,8 @@ pkgs.stdenvNoCC.mkDerivation {
       --replace-fail '@virtiofsd@' '${lib.getExe pkgs.virtiofsd}' \
       --replace-fail '@sharePath@' '${lib.makeBinPath (with pkgs; [ coreutils util-linux ])}'
     makeWrapper "$out/libexec/vmctl" "$out/bin/vmctl" \
-      --set PATH "${lib.makeBinPath runtime}"
+      --set PATH "${lib.makeBinPath runtime}" \
+      --set LIBGUESTFS_PATH "${pkgs.libguestfs-appliance}"
     install -Dm755 ${./vmctl-view.sh} "$out/libexec/vmctl-view"
     patchShebangs "$out/libexec/vmctl-view"
     substituteInPlace "$out/libexec/vmctl-view" \
@@ -41,6 +44,7 @@ pkgs.stdenvNoCC.mkDerivation {
     bash -n "$out/libexec/vmctl"
     "$out/bin/vmctl" --help | grep -F 'create a VM'
     "$out/bin/vmctl" create --help | grep -F -- '--iso'
+    "$out/bin/vmctl" import --help | grep -F -- '--data-image'
   '';
   meta = {
     description = app.about;
