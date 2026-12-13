@@ -1114,6 +1114,9 @@
               python3 ${./checks/repair-menu-test.py} ${self}
               # Sound helpers in Sona Manager (checks/sound-helpers-test.py).
               python3 ${./checks/sound-helpers-test.py} ${self}
+              # 'What changed' tracker and plain-language Sona Manager search
+              # (checks/whats-changed-search-test.py).
+              python3 ${./checks/whats-changed-search-test.py} ${self}
               touch $out
             '';
           # Sona Studio with its real sound engine and Surge XT, and no sound

@@ -2836,8 +2836,8 @@ Updating
 --------
 
 Check for updates in Sona Manager, and saying yes when it asks, gets the
-newest Sona: new Sona Manager features, and the newest fixes for NixOS, Linda and your programs. In a
-terminal, the same thing is:
+newest Sona: new Sona Manager features, and the newest fixes for NixOS, Linda and your programs. After an update adds new entries to What's new in Sona, a "What changed in Sona" window opens at login reading only the new entries you have not seen yet (you can also open it anytime from Sona Manager's Help menu, Updates category, or "sona whats-new" in a terminal). Inside Sona Manager, press Control+J (Actions, Jump to a Setting or Category) and type everyday or Windows names like "task manager", "wifi", "default browser", "speech speed", or "uninstall" to jump straight to the right page. In a
+terminal, updating is:
 
     sona update
 
