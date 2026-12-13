@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sona MUD
+GenericName=Accessible MUD Client
+Comment=Play accessible MUDs and MOOs like Prometheus, Cosmic Rage, and Alter Aeon with Steam Audio 3D HRTF and MUSHclient soundpacks
+Exec=sona-mud
+Terminal=false
+Categories=Game;
+Icon=applications-games
+Keywords=mud;moo;mush;mushclient;mush-z;prometheus;cosmic rage;alter aeon;soundpack;hrtf;

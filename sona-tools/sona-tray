@@ -1,0 +1,945 @@
+#!/usr/bin/env python3
+"""The system tray, by keyboard: programs that keep running in the
+background (Zoom Workplace, Discord, Slack...) and how to quit them.
+
+    sona-tray               the System Tray window (also: sona-tray show).
+                            Super+B opens it, as on Windows.
+    sona-tray daemon        runs from login: the tray that programs put
+                            their icons in. Nothing is shown on the screen.
+    sona-tray off           programs are no longer offered a tray (for
+                            this account). Those that were open keep
+                            theirs until they are next started.
+    sona-tray on            programs are offered the tray again.
+
+Many programs do not quit when their window is closed with Alt+F4: they
+hide, and keep running "in the system tray", where on Windows a click on
+their icon brings back a menu with Quit in it. The Sona desktop has no
+panel to show those icons, so before this, such a program could not be
+quit at all without a terminal.
+
+Sona's tray is the one programs find on the session bus: the
+StatusNotifierItem specification, which Qt (Zoom), Electron (Discord,
+Slack, Teams), KDE and libappindicator programs use. Each program tells
+it about its icon, its name and its menu (the com.canonical.dbusmenu
+specification), and this window lists them. Enter opens the program's own
+menu (Open, Settings, Quit...), read by the screen reader like any menu.
+"Quit completely" asks the program itself to stop (SIGTERM), for one that
+offers no Quit, and asked a second time, makes it stop.
+
+The older X11 tray (GtkStatusIcon, wxWidgets programs, Linda's own icon)
+is not taken: those programs carry on as they did.
+
+A program only puts its icon in a tray that is there when it starts (most
+programs). One that was already open before the tray came needs to be
+started again once.
+
+The setting is in ~/.config/sona/tray.json: {"tray": true}
+"""
+
+import contextlib
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+CONFIG = os.path.expanduser("~/.config/sona/tray.json")
+
+WATCHER = "org.kde.StatusNotifierWatcher"
+# A few programs ask for it under the name the specification was meant
+# to get at freedesktop.org. The same tray answers to both.
+WATCHER_FD = "org.freedesktop.StatusNotifierWatcher"
+WATCHER_PATH = "/StatusNotifierWatcher"
+ITEM = "org.kde.StatusNotifierItem"
+ITEM_FD = "org.freedesktop.StatusNotifierItem"
+ITEM_PATH = "/StatusNotifierItem"
+MENU = "com.canonical.dbusmenu"
+PROPS = "org.freedesktop.DBus.Properties"
+WINDOW_ID = "org.sona.TrayWindow"
+
+ITEM_TIMEOUT = 1500     # milliseconds a program has to answer the window
+TERM_WAIT = 5.0         # seconds a program has to quit before it is said
+FORCE_WITHIN = 120.0    # a second "Quit completely" in this time forces it
+# Programs that only stand between a program and the bus (Flatpak's
+# proxy). Ending one of them would end the wrong thing.
+NOT_THE_PROGRAM = ("xdg-dbus-proxy", "dbus-daemon", "dbus-broker", "bwrap")
+
+WATCHER_XML = """
+<node>
+  <interface name="{name}">
+    <method name="RegisterStatusNotifierItem">
+      <arg name="service" type="s" direction="in"/>
+    </method>
+    <method name="RegisterStatusNotifierHost">
+      <arg name="service" type="s" direction="in"/>
+    </method>
+    <property name="RegisteredStatusNotifierItems" type="as" access="read"/>
+    <property name="IsStatusNotifierHostRegistered" type="b" access="read"/>
+    <property name="ProtocolVersion" type="i" access="read"/>
+    <signal name="StatusNotifierItemRegistered"><arg type="s"/></signal>
+    <signal name="StatusNotifierItemUnregistered"><arg type="s"/></signal>
+    <signal name="StatusNotifierHostRegistered"/>
+    <signal name="StatusNotifierHostUnregistered"/>
+  </interface>
+</node>
+"""
+
+
+# ---------- the setting ----------
+
+def tray_wanted():
+    try:
+        with open(CONFIG, encoding="utf-8") as f:
+            data = json.load(f)
+        return not (isinstance(data, dict) and data.get("tray") is False)
+    except (OSError, ValueError):
+        return True
+
+
+def set_tray_wanted(want):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    temp = CONFIG + ".new"
+    with open(temp, "w", encoding="utf-8") as f:
+        json.dump({"tray": bool(want)}, f)
+        f.write("\n")
+    os.replace(temp, CONFIG)
+
+
+# ---------- the parts that need no bus (checks/tray-test.py) ----------
+
+def item_key(service, sender):
+    """The name an icon is kept under: its program's bus name and the path
+    of its object, as KDE writes it (":1.42/StatusNotifierItem"). A
+    program registers either a bus name (its object then has the usual
+    path) or only a path (on its own connection)."""
+    if not isinstance(service, str) or not service:
+        return None
+    if service.startswith("/"):
+        return sender + service if sender else None
+    if "/" in service:
+        return service
+    return service + ITEM_PATH
+
+
+def split_key(key):
+    """The bus name and the object path of a key."""
+    at = key.find("/")
+    if at <= 0:
+        return key, ITEM_PATH
+    return key[:at], key[at:]
+
+
+def one_line(text):
+    return " ".join(str(text or "").split())
+
+
+def menu_label(text):
+    """A menu line's words as they are said: the underscore before a
+    letter that marks its key is not said, and a doubled one is one."""
+    out, i, text = [], 0, str(text or "")
+    while i < len(text):
+        if text[i] == "_":
+            if i + 1 < len(text) and text[i + 1] == "_":
+                out.append("_")
+                i += 2
+                continue
+            i += 1
+            continue
+        out.append(text[i])
+        i += 1
+    return one_line("".join(out))
+
+
+def tooltip_parts(tooltip):
+    """The title and the words of an icon's tooltip, (icon name, icon
+    pictures, title, text) in the specification. The text may be markup."""
+    if not isinstance(tooltip, (tuple, list)) or len(tooltip) < 4:
+        return "", ""
+    try:
+        title, text = one_line(tooltip[2]), str(tooltip[3] or "")
+    except (IndexError, TypeError):
+        return "", ""
+    import html
+    import re
+    text = one_line(html.unescape(re.sub(r"<[^>]{0,200}>", " ", text)))
+    return title, text
+
+
+def item_name(props, program=""):
+    """What an icon is called in the list: the title of its tooltip, else
+    its title, else its id, else the name of its program. The tooltip
+    first: Qt programs give their short internal name as the title
+    ("zoom") and the name people know in the tooltip ("Zoom Workplace")."""
+    title = one_line(props.get("Title"))
+    tip_title, _ = tooltip_parts(props.get("ToolTip"))
+    for name in (tip_title, title, one_line(props.get("Id")), program):
+        if name:
+            return name
+    return "A program with no name"
+
+
+def item_line(props, program=""):
+    """The line the screen reader reads for an icon."""
+    name = item_name(props, program)
+    parts = [name]
+    tip_title, tip_text = tooltip_parts(props.get("ToolTip"))
+    for extra in (tip_title, tip_text):
+        if extra and extra.lower() not in " ".join(parts).lower():
+            parts.append(extra[:200])
+    if props.get("Status") == "NeedsAttention":
+        parts.append("needs attention")
+    return ", ".join(parts)
+
+
+EXIT_WORDS = ("quit", "exit")
+
+
+def find_exit(nodes, depth=0):
+    """The line of a program's menu that quits it: the first that can be
+    chosen whose words begin with Quit or Exit ("Quit Zoom", "Exit"),
+    looked for in submenus too. None if there is none."""
+    later = []
+    for node in nodes:
+        if not node["visible"] or node["type"] == "separator":
+            continue
+        if node["children"]:
+            later.append(node["children"])
+            continue
+        words = menu_label(node["label"]).lower()
+        if node["enabled"] and words.split(" ", 1)[0].rstrip(".") in EXIT_WORDS:
+            return node
+    if depth < 8:
+        for children in later:
+            found = find_exit(children, depth + 1)
+            if found is not None:
+                return found
+    return None
+
+
+def parse_layout(node):
+    """A dbusmenu layout, (id, properties, children), as plain dicts:
+    {"id", "label", "type", "enabled", "visible", "toggle", "state",
+    "submenu", "children"}."""
+    try:
+        ident, props, children = node
+    except (TypeError, ValueError):
+        return None
+    props = props if isinstance(props, dict) else {}
+    kids = []
+    for child in children or []:
+        # (Each child comes wrapped in a variant; unpacked, it is a tuple.)
+        got = parse_layout(child)
+        if got is not None:
+            kids.append(got)
+    return {
+        "id": int(ident),
+        "label": str(props.get("label", "")),
+        "type": str(props.get("type", "standard")),
+        "enabled": bool(props.get("enabled", True)),
+        "visible": bool(props.get("visible", True)),
+        "toggle": str(props.get("toggle-type", "")),
+        "state": int(props.get("toggle-state", -1)),
+        "submenu": props.get("children-display") == "submenu" or bool(kids),
+        "children": kids,
+    }
+
+
+def proc_name(pid):
+    """The name of the program with this process number ("zoom")."""
+    try:
+        with open(f"/proc/{pid}/comm", encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    # A program that has ended but whose parent has not noticed yet.
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return True
+
+
+# ---------- speech ----------
+
+def to_reader(text):
+    """Hands the text to the screen reader to speak in its own voice
+    (Linda's agentSpeech add-on, as sona-notify does). False if no screen
+    reader took it."""
+    folder = os.environ.get("XDG_RUNTIME_DIR")
+    if not folder:
+        return False
+    request = json.dumps({"kind": "alert", "text": text, "source": "System tray",
+                          "pids": []}).encode() + b"\n"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1.0)
+            s.connect(os.path.join(folder, "sona-agent-speech.sock"))
+            s.sendall(request)
+            return s.recv(16) == b"ok\n"
+    except OSError:
+        return False
+
+
+def speak(text):
+    try:
+        if not text or to_reader(text):
+            return
+        subprocess.run(["spd-say", "-P", "message", "--", text], timeout=10,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def gio():
+    from gi.repository import Gio, GLib
+    return Gio, GLib
+
+
+# ---------- the tray, from login ----------
+
+def daemon():
+    Gio, GLib = gio()
+
+    class Tray:
+        def __init__(self):
+            self.items = {}         # key -> the unique bus name that owns it
+            self.hosts = set()
+            self.bus = None
+            self.owned = set()
+            self.name_ids = []
+            self.regs = []
+            self.loop = GLib.MainLoop()
+            self.status = 0
+
+        def run(self):
+            Gio.bus_get(Gio.BusType.SESSION, None, self.on_bus)
+            for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                try:
+                    import gi
+                    gi.require_version("GLibUnix", "2.0")
+                    from gi.repository import GLibUnix
+                    GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, number, self.stop)
+                except (ValueError, ImportError, AttributeError):
+                    # An older GLib, where it has its old name.
+                    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, self.stop)
+            self.loop.run()
+            return self.status
+
+        def stop(self, *_):
+            self.loop.quit()
+            return True
+
+        def on_bus(self, _source, result):
+            try:
+                self.bus = Gio.bus_get_finish(result)
+            except GLib.Error:
+                print("sona-tray: there is no session bus.", file=sys.stderr)
+                self.status = 1
+                self.loop.quit()
+                return
+            for name in (WATCHER, WATCHER_FD):
+                node = Gio.DBusNodeInfo.new_for_xml(WATCHER_XML.format(name=name))
+                self.regs.append(self.bus.register_object(
+                    WATCHER_PATH, node.interfaces[0], self.on_call, self.on_get, None))
+            self.bus.signal_subscribe("org.freedesktop.DBus", "org.freedesktop.DBus",
+                                      "NameOwnerChanged", "/org/freedesktop/DBus", None,
+                                      Gio.DBusSignalFlags.NONE, self.on_owner)
+            # "tray": false in the setting lets go of the names, and true
+            # takes them again, while this keeps running (sona-session
+            # starts it again whenever it stops).
+            self.monitor = Gio.File.new_for_path(CONFIG).monitor_file(
+                Gio.FileMonitorFlags.NONE, None)
+            self.monitor.connect("changed", lambda *_: self.follow_setting())
+            self.follow_setting()
+
+        def follow_setting(self):
+            want = tray_wanted()
+            if want and not self.name_ids:
+                # Never fought over: a tray already there (a panel still
+                # running from before) is left to do the job.
+                flags = Gio.BusNameOwnerFlags.DO_NOT_QUEUE
+                for name in (WATCHER, WATCHER_FD, f"org.kde.StatusNotifierHost-{os.getpid()}"):
+                    self.name_ids.append(Gio.bus_own_name_on_connection(
+                        self.bus, name, flags, self.on_name, self.on_lost))
+            elif not want and self.name_ids:
+                for ident in self.name_ids:
+                    Gio.bus_unown_name(ident)
+                self.name_ids = []
+                self.owned.clear()
+                for key in list(self.items):
+                    self.drop(key)
+
+        def on_name(self, _bus, name):
+            self.owned.add(name)
+            if name == WATCHER:
+                self.emit("StatusNotifierHostRegistered", None)
+
+        def on_lost(self, _bus, name):
+            if name == WATCHER and WATCHER not in self.owned:
+                print("sona-tray: another program already is the system tray. "
+                      "It is left to do that.", file=sys.stderr)
+            self.owned.discard(name)
+
+        def emit(self, signal_name, args):
+            for name in (WATCHER, WATCHER_FD):
+                with contextlib.suppress(GLib.Error):
+                    self.bus.emit_signal(None, WATCHER_PATH, name, signal_name, args)
+
+        def on_get(self, _bus, _sender, _path, _interface, prop):
+            if prop == "RegisteredStatusNotifierItems":
+                return GLib.Variant("as", list(self.items))
+            if prop == "IsStatusNotifierHostRegistered":
+                return GLib.Variant("b", True)
+            if prop == "ProtocolVersion":
+                return GLib.Variant("i", 0)
+            return None
+
+        def on_call(self, _bus, sender, _path, _interface, method, params, invocation):
+            (service,) = params.unpack()
+            if method == "RegisterStatusNotifierItem":
+                key = item_key(service, sender)
+                if key is None:
+                    invocation.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs",
+                                                 "No such item.")
+                    return
+                if key not in self.items:
+                    self.items[key] = sender
+                    self.emit("StatusNotifierItemRegistered", GLib.Variant("(s)", (key,)))
+            elif method == "RegisterStatusNotifierHost":
+                self.hosts.add(sender)
+            invocation.return_value(None)
+
+        def drop(self, key):
+            if self.items.pop(key, None) is not None:
+                self.emit("StatusNotifierItemUnregistered", GLib.Variant("(s)", (key,)))
+
+        def on_owner(self, _bus, _sender, _path, _interface, _signal, params):
+            name, _old, new = params.unpack()
+            if new:
+                return
+            # A program that has gone takes its icons with it.
+            for key, owner in list(self.items.items()):
+                if owner == name or split_key(key)[0] == name:
+                    self.drop(key)
+            self.hosts.discard(name)
+
+    return Tray().run()
+
+
+# ---------- the window ----------
+
+def gtk():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gtk, Gdk, GLib, Gio
+    return Gtk, Gdk, GLib, Gio
+
+
+class Item:
+    """One icon in the tray, as read from its program."""
+
+    def __init__(self, key, props, pid, interface):
+        self.key = key
+        self.bus_name, self.path = split_key(key)
+        self.props = props
+        self.pid = pid
+        self.interface = interface
+        self.program = proc_name(pid) if pid else ""
+        self.name = item_name(props, self.program)
+        self.line = item_line(props, self.program)
+        menu = props.get("Menu")
+        self.menu = menu if isinstance(menu, str) and menu not in ("", "/") else None
+        self.is_menu = bool(props.get("ItemIsMenu", False))
+
+
+def window_app():
+    Gtk, Gdk, GLib, Gio = gtk()
+
+    def call(bus, name, path, interface, method, args, reply=None, timeout=ITEM_TIMEOUT):
+        result = bus.call_sync(name, path, interface, method, args,
+                               GLib.VariantType.new(reply) if reply else None,
+                               Gio.DBusCallFlags.NONE, timeout, None)
+        return result.unpack() if result is not None else None
+
+    class Window(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title="System Tray")
+            self.set_default_size(560, 400)
+            self.items = []
+            self.shown = None
+            self.asked_to_quit = {}     # pid -> when it was asked
+            self.refresh_timer = 0
+            self.menu = None
+            try:
+                self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            except GLib.Error:
+                self.bus = None
+
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            box.set_border_width(8)
+            self.add(box)
+            note = Gtk.Label(label="Programs that keep running in the background. "
+                             "Enter, the Applications key, Shift+F10 or a right click "
+                             "opens the selected program's menu, where Quit or Exit "
+                             "usually is. The Exit button chooses it for you. Escape "
+                             "closes this window.", xalign=0)
+            note.set_line_wrap(True)
+            box.pack_start(note, False, False, 0)
+            frame = Gtk.Frame(label="Programs in the system tray")
+            self.list = Gtk.ListBox()
+            self.list.set_selection_mode(Gtk.SelectionMode.BROWSE)
+            self.list.set_activate_on_single_click(False)
+            self.list.get_accessible().set_name("Programs in the system tray")
+            sw = Gtk.ScrolledWindow()
+            sw.add(self.list)
+            sw.set_min_content_height(160)
+            frame.add(sw)
+            box.pack_start(frame, True, True, 0)
+
+            bar = Gtk.Box(spacing=6)
+            self.menu_button = Gtk.Button.new_with_mnemonic("Context _menu")
+            self.menu_button.connect("clicked", lambda w: self.open_menu())
+            self.exit_button = Gtk.Button.new_with_mnemonic("E_xit")
+            self.exit_button.connect("clicked", lambda w: self.exit_program())
+            self.open_button = Gtk.Button.new_with_mnemonic("_Open")
+            self.open_button.connect("clicked", lambda w: self.activate())
+            self.quit_button = Gtk.Button.new_with_mnemonic("_Quit completely")
+            self.quit_button.connect("clicked", lambda w: self.quit_completely())
+            self.close_button = Gtk.Button.new_with_mnemonic("_Close")
+            self.close_button.connect("clicked", lambda w: self.close())
+            for b in (self.menu_button, self.exit_button, self.open_button,
+                      self.quit_button, self.close_button):
+                bar.pack_start(b, True, True, 0)
+            box.pack_start(bar, False, False, 0)
+            self.exit_button.get_accessible().set_description(
+                "Chooses Quit or Exit in the selected program's own menu.")
+            self.menu_button.get_accessible().set_description(
+                "The selected program's own menu.")
+            self.open_button.get_accessible().set_description(
+                "Brings back the selected program's window.")
+            self.quit_button.get_accessible().set_description(
+                "Asks the selected program to stop. Pressed again, makes it stop.")
+
+            self.connect("key-press-event", self.on_key)
+            self.list.connect("key-press-event", self.on_list_key)
+            self.list.connect("row-activated", lambda lb, row: self.open_menu())
+            # A right click on a program opens its menu, as a right click
+            # on its tray icon does on Windows.
+            self.list.connect("button-press-event", self.on_list_click)
+            # Shift+F10 and the Applications key, however they arrive: as
+            # keys (on_list_key), or as GTK's own "context menu" signal.
+            self.list.connect("popup-menu", lambda w: (self.open_menu(), True)[1])
+            self.watches = []
+            if self.bus is not None:
+                for name in ("StatusNotifierItemRegistered", "StatusNotifierItemUnregistered"):
+                    self.watches.append(self.bus.signal_subscribe(
+                        None, WATCHER, name, WATCHER_PATH, None,
+                        Gio.DBusSignalFlags.NONE, self.soon))
+                self.watches.append(self.bus.signal_subscribe(
+                    "org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged",
+                    "/org/freedesktop/DBus", WATCHER, Gio.DBusSignalFlags.NONE, self.soon))
+            self.connect("destroy", self.on_destroy)
+            self.started_tray = self.start_daemon()
+            self.refresh()
+            self.show_all()
+            row = self.list.get_selected_row()
+            if row is not None:
+                row.grab_focus()
+            if self.started_tray:
+                self.say("The system tray was not running, and now is. Programs that "
+                         "were already open show up here once they are started again.")
+
+        def on_destroy(self, _w):
+            if self.refresh_timer:
+                GLib.source_remove(self.refresh_timer)
+            for watch in self.watches:
+                self.bus.signal_unsubscribe(watch)
+
+        def front(self):
+            stamp = Gdk.CURRENT_TIME
+            try:
+                import gi
+                gi.require_version("GdkX11", "3.0")
+                from gi.repository import GdkX11
+                stamp = GdkX11.x11_get_server_time(self.get_window())
+            except (ValueError, ImportError, TypeError):
+                pass
+            self.present_with_time(stamp)
+            self.refresh()
+
+        def say(self, text):
+            threading.Thread(target=speak, args=(text,), daemon=True).start()
+
+        # --- the tray itself ---
+
+        def watcher_running(self):
+            try:
+                return call(self.bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                            "org.freedesktop.DBus", "NameHasOwner",
+                            GLib.Variant("(s)", (WATCHER,)), "(b)", 2000)[0]
+            except GLib.Error:
+                return False
+
+        def start_daemon(self):
+            """When no tray is running (it stopped, or this is not the Sona
+            desktop) and the person has not switched it off, Sona's is
+            started, so that programs started from now on are listed."""
+            if self.bus is None or self.watcher_running() or not tray_wanted():
+                return False
+            try:
+                subprocess.Popen([os.path.realpath(__file__), "daemon"],
+                                 start_new_session=True, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                return False
+            end = time.monotonic() + 3
+            while time.monotonic() < end and not self.watcher_running():
+                time.sleep(0.1)
+            return True
+
+        def read_items(self):
+            if self.bus is None:
+                return []
+            try:
+                keys = call(self.bus, WATCHER, WATCHER_PATH, PROPS, "Get",
+                            GLib.Variant("(ss)", (WATCHER, "RegisteredStatusNotifierItems")),
+                            "(v)", 2000)[0]
+            except GLib.Error:
+                return []
+            items = []
+            for key in keys if isinstance(keys, list) else []:
+                item = self.read_item(str(key))
+                if item is not None:
+                    items.append(item)
+            return items
+
+        def read_item(self, key):
+            name, path = split_key(key)
+            props = None
+            for interface in (ITEM, ITEM_FD):
+                try:
+                    props = call(self.bus, name, path, PROPS, "GetAll",
+                                 GLib.Variant("(s)", (interface,)), "(a{sv})")[0]
+                    break
+                except GLib.Error:
+                    continue
+            if props is None:
+                return None     # gone, or not answering
+            try:
+                pid = call(self.bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                           "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+                           GLib.Variant("(s)", (name,)), "(u)", 2000)[0]
+            except GLib.Error:
+                pid = 0
+            return Item(key, props, pid, interface)
+
+        # --- the list ---
+
+        def soon(self, *_):
+            if not self.refresh_timer:
+                self.refresh_timer = GLib.timeout_add(300, self.refresh)
+
+        def refresh(self):
+            if self.refresh_timer:
+                GLib.source_remove(self.refresh_timer)
+                self.refresh_timer = 0
+            self.items = self.read_items()
+            rows = [(item.key, item.line) for item in self.items]
+            if rows == self.shown:
+                return False
+            self.shown = rows
+            selected = self.selected()
+            had_focus = any(r.is_focus() for r in self.list.get_children())
+            for row in self.list.get_children():
+                self.list.remove(row)
+            for key, text in rows or [(None, "No programs are in the system tray.")]:
+                row = Gtk.ListBoxRow()
+                row.key = key
+                label = Gtk.Label(label=text, xalign=0)
+                label.set_line_wrap(True)
+                label.set_margin_start(6)
+                row.add(label)
+                row.get_accessible().set_name(text)
+                self.list.add(row)
+            self.list.show_all()
+            target = next((r for r in self.list.get_children()
+                           if selected is not None and r.key == selected.key),
+                          self.list.get_row_at_index(0))
+            self.list.select_row(target)
+            if had_focus:
+                target.grab_focus()
+            for b in (self.menu_button, self.exit_button, self.open_button, self.quit_button):
+                b.set_sensitive(bool(rows))
+            return False
+
+        def selected(self):
+            row = self.list.get_selected_row()
+            if row is None or row.key is None:
+                return None
+            return next((i for i in self.items if i.key == row.key), None)
+
+        def on_key(self, _w, e):
+            if Gdk.keyval_name(e.keyval) == "Escape":
+                self.close()
+                return True
+            return False
+
+        def on_list_click(self, _w, e):
+            if e.type != Gdk.EventType.BUTTON_PRESS or e.button != 3:
+                return False
+            row = self.list.get_row_at_y(int(e.y))
+            if row is None or row.key is None:
+                return False
+            self.list.select_row(row)
+            row.grab_focus()
+            self.open_menu()
+            return True
+
+        def on_list_key(self, _w, e):
+            name = Gdk.keyval_name(e.keyval)
+            # The Applications key and Shift+F10 open the menu too.
+            if name == "Menu" or (name == "F10" and e.state & Gdk.ModifierType.SHIFT_MASK):
+                self.open_menu()
+                return True
+            if name in ("Tab", "KP_Tab", "ISO_Left_Tab") and not e.state & (
+                    Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
+                if name == "ISO_Left_Tab" or e.state & Gdk.ModifierType.SHIFT_MASK:
+                    self.close_button.grab_focus()
+                else:
+                    (self.menu_button if self.menu_button.get_sensitive()
+                     else self.close_button).grab_focus()
+                return True
+            return False
+
+        # --- what can be done ---
+
+        def pick(self):
+            item = self.selected()
+            if item is None:
+                self.say("No programs are in the system tray.")
+            return item
+
+        def activate(self, item=None):
+            """Open: what a click on the icon does, as a rule bringing back
+            the program's window. This window gets out of its way."""
+            item = item or self.pick()
+            if item is None:
+                return
+            try:
+                call(self.bus, item.bus_name, item.path, item.interface, "Activate",
+                     GLib.Variant("(ii)", (0, 0)))
+            except GLib.Error:
+                if item.menu:
+                    self.say(f"{item.name} has no window to open. Its menu opens instead.")
+                    self.open_menu(item)
+                else:
+                    self.say(f"{item.name} did not open anything.")
+                return
+            self.close()
+
+        def open_menu(self, item=None):
+            item = item or self.pick()
+            if item is None:
+                return
+            layout = self.read_menu(item)
+            menu = Gtk.Menu()
+            menu.get_accessible().set_name(f"{item.name} menu")
+            if not item.is_menu:
+                entry = Gtk.MenuItem(label=f"Open {item.name}")
+                entry.connect("activate", lambda w: self.activate(item))
+                menu.append(entry)
+            count = 0
+            if layout is not None:
+                count = self.fill_menu(menu, layout["children"], item)
+            if count == 0 and item.menu:
+                entry = Gtk.MenuItem(label=f"{item.name} gave no menu")
+                entry.set_sensitive(False)
+                menu.append(entry)
+            menu.append(Gtk.SeparatorMenuItem())
+            entry = Gtk.MenuItem(label=f"Quit {item.name} completely")
+            entry.connect("activate", lambda w: self.quit_completely(item))
+            menu.append(entry)
+            menu.show_all()
+            menu.attach_to_widget(self, None)
+            self.menu = menu
+            row = self.list.get_selected_row() or self.list
+            menu.popup_at_widget(row, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+            # The first line chosen, so the screen reader reads it at once.
+            menu.select_first(True)
+
+        def read_menu(self, item, parent=0):
+            if not item.menu:
+                return None
+            with contextlib.suppress(GLib.Error):
+                call(self.bus, item.bus_name, item.menu, MENU, "AboutToShow",
+                     GLib.Variant("(i)", (parent,)), "(b)")
+            try:
+                _revision, layout = call(self.bus, item.bus_name, item.menu, MENU, "GetLayout",
+                                         GLib.Variant("(iias)", (parent, -1, [])),
+                                         "(u(ia{sv}av))")
+            except GLib.Error:
+                return None
+            return parse_layout(layout)
+
+        def fill_menu(self, menu, nodes, item, depth=0):
+            """Puts the program's menu lines in a menu of this window.
+            Returns how many lines it has."""
+            count = 0
+            for node in nodes:
+                if not node["visible"]:
+                    continue
+                if node["type"] == "separator":
+                    if count:
+                        menu.append(Gtk.SeparatorMenuItem())
+                    continue
+                label = node["label"] or "No name"
+                if node["toggle"] in ("checkmark", "radio"):
+                    entry = Gtk.CheckMenuItem.new_with_mnemonic(label)
+                    entry.set_draw_as_radio(node["toggle"] == "radio")
+                    entry.set_active(node["state"] == 1)
+                else:
+                    entry = Gtk.MenuItem.new_with_mnemonic(label)
+                entry.set_sensitive(node["enabled"])
+                if node["submenu"] and depth < 8:
+                    children = node["children"]
+                    if not children:
+                        got = self.read_menu(item, node["id"])
+                        children = got["children"] if got else []
+                    sub = Gtk.Menu()
+                    if self.fill_menu(sub, children, item, depth + 1):
+                        entry.set_submenu(sub)
+                else:
+                    entry.connect("activate", lambda w, n=node: self.click(item, n))
+                menu.append(entry)
+                count += 1
+            return count
+
+        def exit_program(self):
+            """The Exit button: the program's own Quit or Exit, chosen for
+            the person, so the menu need not be looked through."""
+            item = self.pick()
+            if item is None:
+                return
+            layout = self.read_menu(item)
+            node = find_exit(layout["children"]) if layout else None
+            if node is None:
+                self.say(f"{item.name} has no Quit or Exit in its menu. Quit completely "
+                         "makes it stop.")
+                return
+            self.say(f"{menu_label(node['label'])}.")
+            self.click(item, node)
+
+        def click(self, item, node):
+            """A line of the program's own menu was chosen. The program is
+            told, as if it had been clicked, and this window closes, as a
+            tray menu does on Windows."""
+            stamp = Gtk.get_current_event_time() or 0
+            try:
+                call(self.bus, item.bus_name, item.menu, MENU, "Event",
+                     GLib.Variant("(isvu)", (node["id"], "clicked", GLib.Variant("i", 0),
+                                             stamp)))
+            except GLib.Error:
+                self.say(f"{item.name} did not answer. It may have stopped.")
+                self.refresh()
+                return
+            self.close()
+
+        def quit_completely(self, item=None):
+            item = item or self.pick()
+            if item is None:
+                return
+            pid = item.pid
+            if not pid or pid == os.getpid() or os.path.basename(
+                    os.path.realpath(f"/proc/{pid}/exe") if pid else "") in NOT_THE_PROGRAM:
+                self.say(f"Sona can't tell which program {item.name} is. Use Quit in "
+                         "its menu instead.")
+                return
+            asked = self.asked_to_quit.get(pid)
+            force = asked is not None and time.monotonic() - asked < FORCE_WITHIN
+            try:
+                os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
+            except ProcessLookupError:
+                self.say(f"{item.name} has already quit.")
+                self.refresh()
+                return
+            except PermissionError:
+                self.say(f"{item.name} belongs to another account, and can't be quit here.")
+                return
+            if force:
+                self.asked_to_quit.pop(pid, None)
+                self.say(f"{item.name} was made to stop.")
+                GLib.timeout_add(500, self.refresh)
+                return
+            self.asked_to_quit[pid] = time.monotonic()
+            self.say(f"Asking {item.name} to quit.")
+            started = time.monotonic()
+
+            def check():
+                if not alive(pid):
+                    self.asked_to_quit.pop(pid, None)
+                    self.say(f"{item.name} has quit.")
+                    self.refresh()
+                    return False
+                if time.monotonic() - started < TERM_WAIT:
+                    return True
+                self.say(f"{item.name} has not quit. Choose Quit completely again to "
+                         "make it stop. Anything not saved in it is lost.")
+                return False
+            GLib.timeout_add(250, check)
+
+    class App(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id=WINDOW_ID)
+            self.win = None
+
+        def do_activate(self):
+            if self.win is None:
+                self.win = Window(self)
+                self.win.connect("destroy", lambda w: setattr(self, "win", None))
+            self.win.front()
+
+    return App()
+
+
+def switch(want):
+    try:
+        set_tray_wanted(want)
+    except OSError as e:
+        print(f"sona-tray: the setting could not be saved: {e}", file=sys.stderr)
+        return 1
+    print("Programs are offered the system tray." if want else
+          "Programs are no longer offered the system tray. Programs that are open keep "
+          "their icons until they are next started.")
+    return 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args in ([], ["show"]):
+        return window_app().run([])
+    if args == ["daemon"]:
+        return daemon()
+    if args == ["on"]:
+        return switch(True)
+    if args == ["off"]:
+        return switch(False)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

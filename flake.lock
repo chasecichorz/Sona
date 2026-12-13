@@ -23,11 +23,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796789813,
-        "narHash": "sha256-xM7h7yqLkcKaEeRxS8BCQp1h+CJFV/e7UpSgYVuA8jc=",
+        "lastModified": 1797052598,
+        "narHash": "sha256-zybrwawu3muLEEEariE7Jb8cQQV/UyjmL5q3OzTJVmU=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "2020811f261f0a8257e5da64fcff740fb11e6b2e",
+        "rev": "3be7d9ff828ecc71ea5f1228ccaa235e59c510a0",
         "type": "github"
       },
       "original": {
@@ -46,11 +46,11 @@
         "openevv": "openevv"
       },
       "locked": {
-        "lastModified": 1796849421,
-        "narHash": "sha256-GUmGCu8EDmU+IBgINlKVB2iDoY2hce6hH7xYg6zGxsU=",
+        "lastModified": 1797099288,
+        "narHash": "sha256-JkYg5ZnI4M+JmPaZPsiP1EWNfKS7PWT4I15fNpyAKBw=",
         "owner": "getlinda",
         "repo": "linda",
-        "rev": "e00bd5b6d9d3683625bfd5d3b0cc90a684021c44",
+        "rev": "e0499e00b8c0e21b4eb339c46fe1fd393c849057",
         "type": "github"
       },
       "original": {
@@ -125,11 +125,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1796759870,
-        "narHash": "sha256-VOpY2+ZkjM73wWLzA8h/wH6K6oCNd0xkPz/pTEQ4uPE=",
+        "lastModified": 1797089183,
+        "narHash": "sha256-8pBgmprtVWV3hA7J31K7NwHl9W8G9B27mjrBEAHa/yM=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "4d32be5ef474bfdd57d7074c70e61e1f029b62af",
+        "rev": "ff8c1669a92f2e940794464130164ea73ed8c9a6",
         "type": "github"
       },
       "original": {
@@ -142,11 +142,11 @@
     "open-world": {
       "flake": false,
       "locked": {
-        "lastModified": 1796941443,
-        "narHash": "sha256-RWXMLjfmxNHBelaWNEEvBFyzSL3Rtyn1q4SMbebvBzY=",
+        "lastModified": 1797038057,
+        "narHash": "sha256-/m4zmBO1wOGcyawdbFZKoUEBzEO6LGc4FTZ3aPKPaUQ=",
         "owner": "sona-groop",
         "repo": "open-world",
-        "rev": "53c787482b15ddca8784846041cc59d9de0db61f",
+        "rev": "40195843d1dc0ddd6da92058674ccc5f79814e17",
         "type": "github"
       },
       "original": {
@@ -213,10 +213,27 @@
         "open-world": "open-world",
         "postroom": "postroom",
         "road-ready": "road-ready",
+        "sona-bt-pair": "sona-bt-pair",
         "sona-linux-installer": "sona-linux-installer",
         "sonobus": "sonobus",
         "space-battles": "space-battles",
         "station": "station"
+      }
+    },
+    "sona-bt-pair": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796969111,
+        "narHash": "sha256-pw5yF/KXDj9WmyXsKKDYER7skHhhIi78/ZFN9bhYPGg=",
+        "owner": "carol-weeks",
+        "repo": "sona-bt-pair",
+        "rev": "0f5bbd607c5a94a081bd1e79ae6c66abbbc1f1d2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "carol-weeks",
+        "repo": "sona-bt-pair",
+        "type": "github"
       }
     },
     "sona-linux-installer": {

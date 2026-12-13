@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""checks/installer-speech-rate-test.py SONA-FOLDER
+
+Checks the live install disc's initial speech speed prompt, rate mapping
+between Linda and Speech Dispatcher, carry-over into a fresh home directory,
+and the live disc's default 70% speaker volume setting. Runs entirely in a
+scratch folder with stand-ins; never touches the running desktop's Linda,
+Speech Dispatcher, or real home folder.
+"""
+
+import atexit
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+TOP = os.path.abspath(
+    sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..")
+)
+scratch = tempfile.mkdtemp(prefix="sona-speech-rate-test-")
+atexit.register(shutil.rmtree, scratch, ignore_errors=True)
+
+failures = []
+
+
+def check(what, ok, detail=""):
+    print(("ok    " if ok else "FAIL  ") + what + (f" ({detail})" if not ok and detail else ""))
+    if not ok:
+        failures.append(what)
+
+
+def load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    spec = importlib.util.spec_from_loader(name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+# 1. installer/sona-start-installer.py speech rate cycle logic.
+home1 = os.path.join(scratch, "home1")
+os.makedirs(home1)
+os.environ["HOME"] = home1
+os.environ.pop("SONA_SKIP_SPEECH_RATE", None)
+
+inst = load("sona_start_installer", os.path.join(TOP, "installer", "sona-start-installer.py"))
+
+check("cycle starts at 10% and increments by 10% up to 100% (never 0%)",
+      inst.SPEECH_RATES == (10, 20, 30, 40, 50, 60, 70, 80, 90, 100),
+      repr(inst.SPEECH_RATES))
+check("10% maps to Linda 10 and Speech Dispatcher -80",
+      inst.speech_rate_values(10) == (10, -80))
+check("50% maps to Linda 50 and Speech Dispatcher 0",
+      inst.speech_rate_values(50) == (50, 0))
+check("100% maps to Linda 100 and Speech Dispatcher 100",
+      inst.speech_rate_values(100) == (100, 100))
+
+bad_rejected = True
+for bad in (0, 5, -10, 101):
+    try:
+        inst.speech_rate_values(bad)
+        bad_rejected = False
+    except ValueError:
+        pass
+check("0% and out-of-range percentages are rejected", bad_rejected)
+
+check("step faster advances and clamps at 100%",
+      inst.step_speech_rate(0, 1) == 1 and inst.step_speech_rate(9, 1) == 9)
+check("step slower decreases and clamps at 10%",
+      inst.step_speech_rate(5, -1) == 4 and inst.step_speech_rate(0, -1) == 0)
+check("sample asks if speed is too slow or too fast",
+      "30 percent" in inst.speech_rate_sample(30)
+      and "too slow" in inst.speech_rate_sample(30).lower()
+      and "too fast" in inst.speech_rate_sample(30).lower())
+
+check("prompt runs once on a fresh live session", inst.should_ask_speech_rate())
+inst.mark_speech_rate_asked()
+check("prompt does not ask again once answered", not inst.should_ask_speech_rate())
+os.remove(inst.speech_rate_asked_path())
+os.environ["SONA_SKIP_SPEECH_RATE"] = "1"
+check("SONA_SKIP_SPEECH_RATE=1 skips prompt", not inst.should_ask_speech_rate())
+os.environ.pop("SONA_SKIP_SPEECH_RATE", None)
+
+# 2. sona-tools/sona set_default_speech_rate writes Linda, Speech Dispatcher,
+#    and install-speech-rate.json cleanly in a scratch folder.
+home2 = os.path.join(scratch, "home2")
+os.makedirs(os.path.join(home2, ".config", "linda"))
+shutil.copy(os.path.join(TOP, "linda", "nvda.ini"),
+            os.path.join(home2, ".config", "linda", "nvda.ini"))
+sys_speechd = os.path.join(scratch, "sys-speechd.conf")
+with open(sys_speechd, "w", encoding="utf-8") as f:
+    f.write('DefaultModule openevv\nDefaultLanguage "en"\nDefaultRate 50\n')
+
+os.environ["HOME"] = home2
+sm = load("sona_manager", os.path.join(TOP, "sona-tools", "sona"))
+sm.LINDA_INI = os.path.join(home2, ".config", "linda", "nvda.ini")
+sm.SPEECHD_SYSTEM = sys_speechd
+sm.SPEECHD_USER = os.path.join(home2, ".config", "speech-dispatcher", "speechd.conf")
+sm.SPEECHD_CHOICES = os.path.join(home2, ".config", "sona", "speechd.json")
+sm.INSTALL_SPEECH_RATE = os.path.join(home2, ".config", "sona", "install-speech-rate.json")
+# Never touch real Linda or real Speech Dispatcher on the host.
+sm.shutil.which = lambda cmd: None if cmd == "linda" else shutil.which(cmd)
+orig_subproc_run = sm.subprocess.run
+sm.subprocess.run = lambda *a, **kw: subprocess.CompletedProcess(a[0], 0, "", "")
+try:
+    msg = sm.set_default_speech_rate(40, lambda _t: None)
+finally:
+    sm.subprocess.run = orig_subproc_run
+
+check("set_default_speech_rate reports 40 percent", "40 percent" in msg, msg)
+check("Linda openevv rate updated to 40",
+      sm.ini_get(["speech", "openevv"], "rate") == "40",
+      repr(sm.ini_get(["speech", "openevv"], "rate")))
+check("Linda espeak rate updated to 40",
+      sm.ini_get(["speech", "espeak"], "rate") == "40",
+      repr(sm.ini_get(["speech", "espeak"], "rate")))
+with open(sm.SPEECHD_CHOICES, encoding="utf-8") as f:
+    sd_choices = json.load(f)
+check("speechd.json sets DefaultRate to -20 for 40%",
+      sd_choices.get("DefaultRate") == "-20", repr(sd_choices))
+with open(sm.SPEECHD_USER, encoding="utf-8") as f:
+    sd_conf = f.read()
+check("user speechd.conf has DefaultRate -20 and Sona marker",
+      "DefaultRate -20" in sd_conf and sm.SPEECHD_MARK in sd_conf)
+with open(sm.INSTALL_SPEECH_RATE, encoding="utf-8") as f:
+    carried = json.load(f)
+check("install-speech-rate.json records percent, linda_rate, and speechd_rate",
+      carried == {"percent": 40, "linda_rate": 40, "speechd_rate": -20}, repr(carried))
+
+# 3. Verify sona-home.nix carry-over snippet works on a fresh home folder and
+#    never touches an existing user's files.
+with open(os.path.join(TOP, "sona-home.nix"), encoding="utf-8") as f:
+    home_nix = f.read()
+check("sona-home.nix reads /etc/nixos/sona-speech-rate.json only when nvda.ini is new",
+      "/etc/nixos/sona-speech-rate.json" in home_nix
+      and 'if [ ! -e "$HOME/.config/linda/nvda.ini" ]; then' in home_nix)
+
+# 4. Verify patch-calamares.py carries over install-speech-rate.json.
+with open(os.path.join(TOP, "installer", "patch-calamares.py"), encoding="utf-8") as f:
+    patch_py = f.read()
+check("patch-calamares.py carries over install-speech-rate.json to /etc/nixos/sona-speech-rate.json",
+      "install-speech-rate.json" in patch_py and "sona-speech-rate.json" in patch_py)
+
+# 5. Verify iso.nix raises live disc default volume to 70% (0.343 cubic).
+with open(os.path.join(TOP, "iso.nix"), encoding="utf-8") as f:
+    iso_nix = f.read()
+check("iso.nix raises WirePlumber default sink volume to 70% (0.343)",
+      '"device.routes.default-sink-volume" = 0.343;' in iso_nix
+      and "sona-iso-volume" in iso_nix)
+
+# 6. Verify Sona Manager Speech category exposes the listening picker too.
+with open(os.path.join(TOP, "sona-tools", "sona"), encoding="utf-8") as f:
+    sona_src = f.read()
+check("Sona Manager Speech category has Choose speech speed by listening",
+      "Choose speech speed by listening" in sona_src
+      and "def speech_rate_picker():" in sona_src
+      and 'argv[1] == "pick"' in sona_src)
+
+if failures:
+    print(f"{len(failures)} failed.")
+    sys.exit(1)
+print("All installer speech rate and live volume checks passed.")

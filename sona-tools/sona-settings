@@ -73,6 +73,59 @@ def ok(argv, limit=10):
         return False
 
 
+class _ScreenSaverInfo(ctypes.Structure):
+    _fields_ = [("window", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int),
+                ("til_or_since", ctypes.c_ulong), ("idle", ctypes.c_ulong),
+                ("event_mask", ctypes.c_ulong)]
+
+
+_idle = {}
+
+
+def idle_ms():
+    """How long, in milliseconds, since a key or the mouse was last used,
+    as the X server's screen saver extension counts it (0 if it can't be
+    told). Asked over a connection of its own, kept open: xprintidle,
+    which Sona ran every ten seconds for this before December 2026,
+    opened one each time."""
+    if "lib" not in _idle:
+        _idle["lib"] = None
+        try:
+            # (sona-tools.nix writes the libraries' full paths in here.)
+            x11 = ctypes.CDLL(_library("@libX11@", "libX11.so.6"))
+            xss = ctypes.CDLL(_library("@libXss@", "libXss.so.1"))
+            x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XDefaultRootWindow.restype = ctypes.c_ulong
+            x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+            xss.XScreenSaverQueryInfo.restype = ctypes.c_int
+            xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                                                  ctypes.POINTER(_ScreenSaverInfo)]
+            xss.XScreenSaverQueryExtension.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
+            dpy = x11.XOpenDisplay(None)
+            event, error = ctypes.c_int(), ctypes.c_int()
+            if not dpy or not xss.XScreenSaverQueryExtension(dpy, ctypes.byref(event),
+                                                             ctypes.byref(error)):
+                log("the idle time can't be read: no display, or no screen saver extension")
+            else:
+                _idle["lib"] = (xss, dpy, x11.XDefaultRootWindow(dpy))
+        except (OSError, AttributeError) as e:
+            log(f"the idle time can't be read: {e}")
+    if not _idle["lib"]:
+        return 0
+    xss, dpy, root = _idle["lib"]
+    info = _ScreenSaverInfo()
+    if not xss.XScreenSaverQueryInfo(dpy, root, ctypes.byref(info)):
+        return 0
+    return int(info.idle)
+
+
+def _library(path, name):
+    """The full path sona-tools.nix wrote in, or else the plain name."""
+    return name if path.startswith("@") else path
+
+
 def start(argv):
     try:
         subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -567,34 +620,33 @@ class Daemon:
     def numlock_at_login(self):
         state = self.get("keyboard", "numlock-state")
         if state in ("on", "off"):
-            ok(["numlockx", state])
+            ok(["sona-keyboard", "numlock", state])
 
     def typing_help(self):
         g = lambda key: self.get("typing-help", key)  # noqa: E731
-        # The keyboard's own shortcuts for these (Shift five times) stay
-        # off: a screen reader's keys set them off by accident.
-        ok(["xkbset", "-accessx"])
+        # (sona-keyboard, sona-tools/sona-keyboard.c: all of it in one change.)
+        cmd = ["sona-keyboard", "typing-help",
+               # The keyboard's own shortcuts for these (Shift five times)
+               # stay off: a screen reader's keys set them off by accident.
+               "shortcuts", "off",
+               "sticky", "on" if g("stickykeys-enable") else "off"]
         if g("stickykeys-enable"):
-            ok(["xkbset", "sticky", "-twokey", "latchlock" if g("stickykeys-latch-to-lock")
-                else "-latchlock"])
-        else:
-            ok(["xkbset", "-sticky"])
-        ok(["xkbset", "slowkeys", str(g("slowkeys-delay"))] if g("slowkeys-enable")
-           else ["xkbset", "-slowkeys"])
-        ok(["xkbset", "bouncekeys", str(g("bouncekeys-delay"))] if g("bouncekeys-enable")
-           else ["xkbset", "-bouncekeys"])
+            cmd += ["sticky-two-keys", "off",
+                    "sticky-lock", "on" if g("stickykeys-latch-to-lock") else "off"]
+        cmd += ["slow", str(g("slowkeys-delay")) if g("slowkeys-enable") else "off",
+                "bounce", str(g("bouncekeys-delay")) if g("bouncekeys-enable") else "off",
+                "mouse", "on" if g("mousekeys-enable") else "off"]
         if g("mousekeys-enable"):
-            ok(["xkbset", "mousekeys"])
             # (wait before moving, 100 ms between steps, steps until full
             # speed, dots a step, the curve MATE used)
-            ok(["xkbset", "mousekeysaccel", str(g("mousekeys-init-delay")), "100",
-                str(max(1, g("mousekeys-accel-time") // 100)),
-                str(max(1, g("mousekeys-max-speed") * 100 // 1000)), "50"])
-        else:
-            ok(["xkbset", "-mousekeys"])
+            cmd += ["mouse-speed", str(g("mousekeys-init-delay")), "100",
+                    str(max(1, g("mousekeys-accel-time") // 100)),
+                    str(max(1, g("mousekeys-max-speed") * 100 // 1000)), "50"]
         # Left alone, the keyboard switches all of these off again after a
         # while without typing.
-        ok(["xkbset", "exp", "=sticky", "=slowkeys", "=bouncekeys", "=mousekeys", "=accessx"])
+        cmd += ["keep"]
+        if not ok(cmd):
+            log("the typing help could not be set: " + " ".join(cmd[2:]))
 
     def lock_keys_changed(self, keymap):
         """Num Lock is remembered for the next log in, and Caps Lock and
@@ -813,8 +865,7 @@ class Daemon:
     # ----- "not in use": the screen, sleep and the lock -----
 
     def idle_seconds(self):
-        out = run(["xprintidle"], 5).strip()
-        return int(out) // 1000 if out.isdigit() else 0
+        return idle_ms() // 1000
 
     def kept_awake(self):
         """True while a program asks for the screen to stay on (a film, a

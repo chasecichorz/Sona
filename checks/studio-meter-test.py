@@ -95,8 +95,8 @@ def maths(meter):
     e.set_from(7, (6, 8))
     e.set_from(5, (2, 4))
     same(e.changes, [(1, (4, 4)), (5, (2, 4)), (7, (6, 8))], "  a change replaced keeps the one after it")
-    same([meter.parse(t) for t in ("3/4", "six eight", "12-8", "7 / 8", "17/4", "3/5", "abc")],
-         [(3, 4), (6, 8), (12, 8), (7, 8), None, None, None], "typed time signatures")
+    same([meter.parse(t) for t in ("3/4", "six eight", "12-8", "7 / 8", "17/4", "3/5", "33/4", "3/7", "abc")],
+         [(3, 4), (6, 8), (12, 8), (7, 8), (17, 4), (3, 5), None, None, None], "typed time signatures")
     same(M.from_json(M([(1, (3, 4)), (5, (6, 8))]).to_json()).changes, [(1, (3, 4)), (5, (6, 8))],
          "kept in a song file and read back")
     same(M.from_json("damaged").changes, [(1, (4, 4))], "  a damaged one is four-four")
@@ -165,7 +165,7 @@ def song_tests(song_mod, loops, bars, parts, meter, scratch):
          "to four-four time.", "  and back")
     same(s.undo(), "Undid: time signature from bar 5, six-eight time to three-four time.", "undo says what it undid")
     same(s.meter.changes, [(1, (3, 4)), (5, (6, 8)), (9, (4, 4))], "  and the time signatures are as they were")
-    same(s.set_meter(3, (17, 4)).split(".")[0], "That is not a time signature", "a time signature that can't be")
+    same(s.set_meter(3, (33, 4)).split(".")[0], "That is not a time signature", "a time signature that can't be")
     path = os.path.join(scratch, "meter.sona-song")
     s.sections = [{"beat": 24.0, "name": "Chorus"}]
     s.save(path)
@@ -245,6 +245,110 @@ def midi_tests(song_mod, loops, midifile, meter):
     same(got, [(1, (4, 4)), (3, (3, 4))], "a file's change in the middle of a bar begins with the next bar")
 
 
+def extended_tests(meter, ticks, words, notes, song_mod, loops, bars, midifile, scratch):
+    M = meter.Meter
+    # Wider numerators (1..32) and power-of-two bottoms (1..64).
+    for text, length, count in (("1/1", 4.0, 1), ("17/4", 17.0, 17), ("11/32", 1.375, 11), ("32/64", 2.0, 32)):
+        sig = meter.parse(text)
+        check(sig is not None and abs(meter.bar_length(sig) - length) < 1e-9 and meter.pulses(sig) == count,
+              f"wider standard time {text}: bar {length}, {count} beats")
+    # Grouped (additive) time signatures.
+    sig7, why = meter.parse_why("2+2+3/8")
+    check((sig7[0], sig7[1]) == (7, 8) and meter.grouped(sig7) == (2, 2, 3) and not why,
+          f"2+2+3/8 parsed with groups (2, 2, 3): {sig7!r}")
+    same(meter.written(sig7), "2+2+3/8", "2+2+3/8 written")
+    same(meter.name(sig7), "seven-eight as two plus two plus three", "2+2+3/8 spoken name")
+    same(meter.time_words(sig7), "seven-eight time as two plus two plus three", "2+2+3/8 time words")
+    same(meter.pulses(sig7), 3, "2+2+3/8 has 3 counted groups")
+    same(meter.pulse_starts(sig7), [0.0, 1.0, 2.0], "2+2+3/8 group starts")
+    same(meter.pulse_sizes(sig7), [1.0, 1.0, 1.5], "2+2+3/8 group sizes")
+    same(meter.clicks(sig7), [(0.0, 2), (0.5, 0), (1.0, 1), (1.5, 0), (2.0, 1), (2.5, 0), (3.0, 0)],
+         "2+2+3/8 clicks accent first of each group")
+    check("3 groups a bar, of 2, 2 and 3 eighths" in meter.about(sig7), f"2+2+3/8 about: {meter.about(sig7)}")
+    # Equal groups of 3 over 8 collapse to compound 6/8; unequal groups differ from plain 7/8.
+    same(meter.grouped(meter.parse("3+3/8")), None, "3+3/8 is compound 6/8 (no separate groups)")
+    check(meter.parse("2+2+3/8") != meter.parse("7/8") and meter.parse("2+2+3/8") != meter.parse("3+2+2/8"),
+          "grouped 2+2+3/8 is distinct from plain 7/8 and from 3+2+2/8")
+    check(len(meter.grouped_choices()) == len(meter.GROUPED_COMMON) and meter.grouped_choices()[0][0] == sig7,
+          "grouped_choices includes the standard additive rhythms")
+    # Locate, beat_at, pulse_line, ticks, notes and words on grouped times (including 3+2/4 and 5+4/8).
+    mg = M([(1, sig7), (3, meter.parse("3+2/4")), (4, meter.parse("5+4/8"))])
+    same([mg.locate(b)[:3] for b in (0.0, 0.5, 1.0, 2.0, 2.5, 3.0)],
+         [(1, 1, 0), (1, 1, 1), (1, 2, 0), (1, 3, 0), (1, 3, 1), (1, 3, 2)],
+         "2+2+3/8 locate across unequal groups")
+    same([mg.beat_at(1, 1), mg.beat_at(1, 2), mg.beat_at(1, 3), mg.beat_at(1, 3, 2)], [0.0, 1.0, 2.0, 3.0],
+         "2+2+3/8 beat_at jumps to each group and eighth")
+    same([mg.pulse_line(0.0, 1), mg.pulse_line(1.0, 1), mg.pulse_line(2.0, 1), mg.pulse_line(3.5, -1)],
+         [1.0, 2.0, 3.5, 2.0], "2+2+3/8 Control+Right/Left step by group")
+    same(ticks.fine_words(2.5, m=mg), "bar 1, beat 3, plus 480 ticks", "2+2+3/8 fine_words uses group beats")
+    meter.use(mg)
+    try:
+        words.set_mode(words.PRODUCER)
+        same([notes.place_words(b) for b in (2.5, 3.0, 8.0, 14.0)],
+             ["bar 1 beat 3, second eighth", "bar 1 beat 3, third eighth",
+              "bar 3 beat 1, second quarter", "bar 4 beat 1, 5th eighth"],
+             "producer note places in 2+2+3/8, 3+2/4 and 5+4/8")
+        words.set_mode(words.CLASSICAL)
+        same([notes.place_words(2.5), notes.place_words(14.0)],
+             ["measure 1, the and of beat 3", "measure 4, beat 1, part 5"],
+             "classical note places in 2+2+3/8 and 5+4/8")
+        words.set_mode(words.JAZZ)
+        same([notes.place_words(0.0), notes.place_words(14.0)],
+             ["bar 1, on the one", "bar 4, beat one, part 5"],
+             "jazz note places in 2+2+3/8 and 5+4/8")
+    finally:
+        words.set_mode(words.PRODUCER)
+        meter.use(None)
+    # Save/load and bars copy/paste preserve groups.
+    sg = song_mod.Song()
+    said = sg.set_meter(1, sig7)
+    check("seven-eight time as two plus two plus three" in said, f"Song.set_meter speaks grouped time: {said}")
+    sg.paste(loops.BY_ID["drums-basic"], 0, 0, times=2)
+    sg.set_meter(3, meter.parse("3+2/4"))
+    p = os.path.join(scratch, "grouped.sona-song")
+    sg.save(p)
+    back = song_mod.Song.load(p)
+    check(back.meter.changes == sg.meter.changes
+          and meter.grouped(back.meter.sig_at_bar(1)) == (2, 2, 3)
+          and meter.grouped(back.meter.sig_at_bar(3)) == (3, 2),
+          f"grouped time signatures saved and restored: {back.meter.to_json()}")
+    clip, _ = bars.copy_bars(sg, 0, 2)
+    same(clip["meter"], [[7, 8, [2, 2, 3]], [7, 8, [2, 2, 3]]], "copy_bars keeps groups in clip")
+    bars.paste_bars(sg, clip, sg.meter.bar_start(4))
+    check(meter.grouped(sg.meter.sig_at_bar(4)) == (2, 2, 3) and meter.grouped(sg.meter.sig_at_bar(6)) == (3, 2),
+          f"paste_bars restores grouped time and what follows: {sg.meter.changes}")
+    # Irrational (tuplet) denominators: exact ticks, unit names, why_not rejections.
+    for text, unit_w, length in (("4/3", "triplet half note", 16.0 / 3),
+                                 ("5/6", "triplet quarter note", 10.0 / 3),
+                                 ("7/12", "triplet eighth note", 7.0 / 3),
+                                 ("3/5", "quintuplet quarter note", 12.0 / 5)):
+        sig, why = meter.parse_why(text)
+        check(sig is not None and not why and meter.irrational(sig)
+              and meter.unit_name(sig) == unit_w and abs(meter.bar_length(sig) - length) < 1e-9,
+              f"irrational {text}: {unit_w}, bar {length:.4f} quarters")
+        mi = M([(1, sig)])
+        # Exact integer ticks for every beat of bars 1..3.
+        b2 = mi.bar_start(2)
+        same(ticks.bbt(b2, mi), (2, 1, 0), f"  {text} bar 2 is exact (2, 1, 0) in ticks")
+        same(ticks.parse("2.2.0", mi), ticks.snap(b2 + meter.unit(sig)),
+             f"  {text} ticks.parse('2.2.0') matches beat 2 exactly")
+    # Invalid bottoms explain why clearly.
+    for bad in ("4/7", "4/9", "33/4", "0/4", "2+3/7", ""):
+        sig, why = meter.parse_why(bad)
+        check(sig is None and bool(why), f"rejected {bad!r} with reason: {why}")
+    # MIDI export succeeds cleanly on wide, grouped and irrational signatures.
+    sm = song_mod.Song()
+    sm.set_meter(1, meter.parse("2+2+3/8"))
+    sm.set_meter(2, meter.parse("4/3"))
+    sm.set_meter(3, meter.parse("11/32"))
+    sm.set_meter(4, meter.parse("1/1"))
+    sm.paste(loops.BY_ID["bass-pop-eighths"], 0, 0, times=2)
+    midi_bytes, _ = midifile.from_song(sm)
+    parsed = midifile.parse(midi_bytes)
+    check(len(midi_bytes) > 20 and parsed["meter"][0][1] == (7, 8) and parsed["meter"][-1][1] == (1, 1),
+          f"MIDI export handles grouped, irrational and 1/1..32/64 without crashing: {parsed['meter']}")
+
+
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
@@ -253,13 +357,14 @@ def main():
     sys.path.insert(0, os.path.join(sona, "sona-studio"))
     scratch = tempfile.mkdtemp(prefix="studio-meter-")
     os.environ["XDG_CONFIG_HOME"] = os.path.join(scratch, "config")
-    from sonastudio import bars, loops, meter, midifile, notes, parts, song as song_mod
+    from sonastudio import bars, loops, meter, midifile, notes, parts, song as song_mod, ticks
     from sonastudio import words
     words.set_mode(words.PRODUCER)
     maths(meter)
     words_tests(words, notes, song_mod, meter)
     song_tests(song_mod, loops, bars, parts, meter, scratch)
     midi_tests(song_mod, loops, midifile, meter)
+    extended_tests(meter, ticks, words, notes, song_mod, loops, bars, midifile, scratch)
     if failures:
         print(f"\n{len(failures)} failed")
         return 1

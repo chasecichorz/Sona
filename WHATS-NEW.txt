@@ -7,7 +7,7 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
-December 11, 2026
+December 13, 2026
 -----------------
 
 - Sona Studio: a Mixer, meters, and better effects of its own. F7 opens
@@ -29,6 +29,386 @@ December 11, 2026
   the rule they always had. Tracktion's simple compressor and low-pass
   filter are still there, now called "Simple compressor" and "Simple
   low-pass filter".
+
+
+December 12, 2026
+-----------------
+
+- Sona MUD now comes pre-loaded with twenty active, blind-accessible
+  MUDs and MOOs (Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star
+  Conquest, ChatMUD, Procedural Realms, Dungeon on SmartMonsters,
+  Erion, Materia Magica, Aardwolf, EmpireMUD, Discworld, Sindome,
+  Achaea, Cleft of Dimensions, Legends of the Jedi, BatMUD, 3Kingdoms,
+  and CoffeeMUD), each with a plain description of its genre and
+  screen-reader tips in the Worlds list. Worlds you delete stay deleted
+  across updates, and any edits you made are kept.
+- Sona MUD now automatically detects newly added MUDs and MOOs and
+  searches online for their soundpacks. When you add a new world (or
+  press Control+F for World -> Search Online for Soundpack), Sona MUD
+  matches known games by name or hostname (including Prometheus, Cosmic
+  Rage, Alter Aeon, Miriani, Star Conquest, and Aardwolf) and searches
+  GitHub for MUSHclient and MUD soundpacks for any other game, ranking
+  MUSHclient packs first so you can install one with a single press of
+  Enter (or search from a terminal with "sona-mud --search-soundpacks
+  NAME").
+- Sona MUD now automatically downloads and sets up the official
+  soundpacks, triggers, and scripts for all three built-in games
+  (Prometheus: The Eternal Wars, Cosmic Rage, and Alter Aeon MUSH-Z) on
+  first connect, through World -> Download Official Soundpack (Ctrl+G),
+  or with "sona-mud --install-soundpack NAME". It unpacks .zip archives
+  and Windows Inno Setup .exe installers natively on Linux, resolves
+  MUSHclient <include> files and case-insensitive Lua modules, and
+  supports Cosmic Rage's $sphook protocol with automatic on-demand sound
+  caching and Steam Audio 3D HRTF panning and pitch.
+- Added Sona MUD under Games, a native Linux accessible MUD and MOO
+  client built for screen readers and MUSHclient or MUSH-Z soundpacks.
+  It comes with built-in world presets for Prometheus: The Eternal Wars,
+  Cosmic Rage, and Alter Aeon, runs MUSHclient XML plugins and Lua 5.1
+  scripts natively (with built-in replacements for MushReader and
+  LuaAudio, case-insensitive Windows path matching, MSP !!SOUND/!!MUSIC,
+  and #$#soundpack lines), and renders spatial game audio through Valve's open-source
+  Steam Audio 3D HRTF engine for headphones (press F3 to switch between
+  3D HRTF and stereo speaker panning, Ctrl+H to load a custom SOFA HRTF
+  file, Ctrl+I to import a soundpack zip or folder, Alt+1 through Alt+0
+  to review or double-press to copy recent lines, Ctrl+Arrows to browse
+  channel history buffers, and F1 for all keyboard shortcuts).
+- Sona now shows a "What changed in Sona" window at login after an
+  update, reading only the new What's new entries you have not seen yet
+  (without flooding you with old history on first run). You can also
+  open it anytime from Sona Manager's Help menu, Updates category, or
+  "sona whats-new" in a terminal.
+- Sona Manager now has plain-language search: press Control+J (or
+  Actions, Jump to a Setting or Category) and type everyday or Windows
+  names like "task manager", "wifi", "default browser", "speech speed",
+  "disk cleanup", or "add or remove programs" to jump straight to the
+  right category.
+- Sona Manager's Sound category now includes five new sound helpers:
+  testing a microphone analyzes your recording and tells you if it was
+  silent, too quiet, clear, or distorting; a new Apps playing sound list
+  lets you raise, lower, or mute individual programs; a Speaker
+  left-right balance button shifts or centers stereo balance; a
+  Bluetooth headset mode button switches connected Bluetooth headsets
+  between music mode (high quality stereo) and call mode (microphone
+  on); and a Mono audio switch in the Sounds list combines left and
+  right channels into both ears.
+- Added the talking Sona Repair Menu (sona-repair, or "sona repair") for
+  the text consoles (Control+Alt+F2 with Fenrir) and terminals. Logging
+  in on a text console now announces it right after start-sona. From one
+  plain numbered menu you can restart desktop speech and the
+  accessibility bus, pick a sound card and unmute volume, scan and join
+  a Wi-Fi network, roll back to an earlier Sona version, start or stop
+  Sona Assist remote help, check speech, sound, network and disk status,
+  start the desktop, or reboot.
+- Zsh is now the default terminal shell on Sona, set up for screen
+  readers with full tab completion (including the sona command, Nix
+  commands, and standard tools), case-insensitive matching, all matches
+  shown on the very first Tab press, shared history, and Up/Down prefix
+  history search (with no noisy ghost text and no first-run wizard).
+  Bash stays installed and now has the same single-Tab listing,
+  case-insensitive completion, and sona command completion so Tab
+  completion works cleanly in both shells. Anyone who already set a
+  specific shell in /etc/nixos/configuration.nix keeps their choice, and
+  you can switch shells anytime with chsh.
+- The window that asks for the administrator's password is Sona's own
+  now, made for screen readers. It comes up when a program needs
+  permission to change the system (installing, changing the time,
+  pkexec), and it has the keyboard at once. Its title is "Administrator
+  password needed"; it says what is asked, in the system's words, and
+  the cursor is in the password field. Enter allows, Escape says no.
+  A wrong password is said: "That password was not right. Try again."
+  After three wrong ones it says so, closes, and nothing is done. With a
+  fingerprint reader set up, it says "Place your finger on the reader",
+  and your finger is enough. If two programs ask at once, the second
+  window comes after the first is done, never one on top of the other.
+  If the program that asked stops asking, the window says so and
+  closes. Alt+S shows the password as you type it; when more than one
+  account may answer, Alt+A goes to the list of them. The old window
+  (from GNOME, last changed in 2011) is gone.
+- Num Lock, sticky keys, slow keys, bounce keys and mouse keys are set
+  by a small program of Sona's own, instead of two old ones (xkbset and
+  numlockx) that nobody looks after any more. Your settings stay as they
+  were and work the same way; nothing to do. How long nobody has typed,
+  for the screen lock and sleep, is now asked of the computer by Sona
+  itself too.
+- Barnard's Manage Certificate menu (barnard-ui) now finds openssl so you
+  can generate, view, and import Mumble client certificates without an
+  error.
+- Sona Studio now supports grouped (additive) time signatures, wider
+  standard time signatures, and irrational (tuplet) time signatures.
+  The top number can be 1 to 32, and the bottom number can be any power
+  of two from 1 to 64 (such as 1/1, 11/32 or 32/64) or any tuplet
+  bottom that divides a whole note into exact ticks (3, 5, 6, 10, 12,
+  15, 20, 24, 30, 40, 48 and 60, such as 4/3, 5/6 or 7/12). You can
+  also pick a grouped time like 2+2+3/8, 3+3+2/8 or 3+2/4 from
+  "Grouped..." in the Time signature box or Song, "Grouped time
+  signature from this bar...", or type one with Control+Shift+T. The
+  click accents the first note of each group, and Control+Left and
+  Right step by group.
+- Removing the Terminal, Dictation, the Talking Clock or the Calculator
+  in Sona Manager now also lets go of its key (Control+Alt+T,
+  Alt+Shift+D, Control+Alt+K, the calculator key). Before, the key stayed
+  taken and did nothing. Put back, the program gets its key back.
+- New in Sona Manager, under Made by the Sona team: the System Tray, by
+  Kevin. It is not installed by itself: install it there (Popular
+  Software), or type "sona add system-tray" in a terminal, and log out
+  and back in. Then Super+B opens the System Tray: a list of the programs that keep running
+  in the background after their window is closed, such as Zoom Workplace,
+  Discord, Slack or Teams. Alt+F4 only hides those, and the Sona desktop
+  has no panel to show their icons, so before this they could not be quit
+  without a terminal. Enter on a program, the Applications key,
+  Shift+F10 or a right click opens its own menu, the one its tray icon
+  has on Windows (Open, Settings, Quit or Exit and the rest), read like
+  any menu. The Exit button finds the program's own Quit or Exit and
+  chooses it for you. Its last line, "Quit
+  completely", asks the program to stop even if it has no Quit of its
+  own; chosen again, it makes it stop. The Open button brings the
+  program's window back. A program only shows up here when it is started
+  after this update, so a program that is already open needs to be
+  started again once. Some programs that used to quit on Alt+F4 now hide
+  in the tray instead, because they can see that there is one. To turn
+  the tray off, type "sona-tray off" in a terminal ("sona-tray on" turns
+  it back on), and start those programs again; or remove the System Tray
+  in Sona Manager ("sona remove system-tray").
+- On the Sona live install disc, the default speaker volume is raised to
+  70 percent so speech is easy to hear from the start, and Install Sona
+  now begins with a "Choose speech speed" prompt (just before Wi-Fi). It
+  cycles from 10 percent to 100 percent in steps of 10, speaking a sample
+  at each speed so you can press Enter to pick it, Right arrow or F if it
+  is too slow, Left arrow or S if it is too fast, or Escape to keep the
+  default. Your choice applies to both Linda and Speech Dispatcher right
+  away and is carried over to your newly installed Sona computer. The same
+  "Choose speech speed by listening" option is also available on installed
+  systems in Sona Manager's Speech category (or "sona speech-rate pick" in
+  a terminal). Existing Sona computers keep their current speed.
+- In Sona Manager's Popular Software and Installed Programs, core system
+  packages (speech, sound, networking, updates and the desktop) are now
+  hidden by default behind a "Show core system packages (advanced)" check
+  box so they are not removed by mistake. When shown, each is labelled as
+  a core part of Sona that is recommended to keep, and trying to remove
+  one explains specifically what that package handles before asking.
+  Any core package that was already removed still appears so it can be
+  put back easily.
+- The Sona Manual replaces the long "Sona README.txt" file on your
+  desktop and is also online at https://sonalinux.com/manual/ (linked
+  from the home page). Every topic now has its own accessible HTML page,
+  grouped by subject with a topic filter, next and previous topic links,
+  and a local offline copy stored on your computer (/etc/sona/manual)
+  that opens in your web browser from Sona Manual on the desktop, Sona
+  Manager's Help menu, or "sona manual" in a terminal. The online and
+  offline manuals stay up to date automatically whenever the guide
+  changes.
+- Open World is now in the Games group of the Main Menu, next to the
+  other games, instead of in Universal Access.
+- Accessible Waydroid and Kevin's vmctl are in Popular Software under
+  Made by the Sona team. Choose Android Setup in the Main Menu after
+  installing Waydroid to set up Android 17 and its BackTalk screen reader.
+  Run sudo vmctl check and sudo vmctl create to set up a Windows or Linux
+  virtual machine. Delete removes either program and keeps its data.
+- Sona Studio now supports MIDI output and MIDI clock to hardware
+  synthesizers and drum machines, and native CLAP plugins. Press Shift+O
+  on a track in Song (or choose Track, MIDI output to hardware) to send
+  its notes and live playing to a hardware MIDI port on any channel with
+  optional program and bank, and choose whether the track's own software
+  sound also plays. Choose Tools, MIDI clock to hardware to send 24 PPQN
+  MIDI clock (following tempo changes) and Start/Stop/Continue to
+  external gear, or Tools, All notes off for MIDI panic. CLAP plugins
+  (.clap files in ~/.clap, CLAP_PATH or installed with Sona Manager) now
+  load natively with their settings, saved state and crash guard; nothing
+  changes for existing songs.
+- Sona Studio: song packages, DAWproject and sound from videos.
+  Control+Shift+K (File, Send a song) packs a song and all its sound
+  files into one .sona-song-package file to send to someone else, and
+  Control+O unpacks and opens one, saying plainly if any plugins or
+  free packs are missing. File, Export as a DAWproject exports a song
+  for Bitwig, Studio One, Cubase, REAPER and other studios, and
+  Control+O opens .dawproject files. File, Bring in the sound of a
+  video extracts a video's audio at the playhead; Alt+Shift+T (and
+  T) says the video time code in hours, minutes, seconds and frames,
+  and Song, Markers from the video's chapters turns video chapters into
+  markers.
+- Computers with Intel or AMD graphics and no monitor plugged in now get
+  a virtual display automatically when Sona starts, so games and programs
+  that require a screen (such as Freight Fate, TeamTalk, and Wine apps)
+  launch normally instead of failing with "No displays available". When a
+  real monitor is plugged in, nothing changes.
+- Sona Studio now has a sampler, a drum sampler, a beat slicer, and sound
+  to notes (in the Tools and Clip menus, in Find a command with F3, and in
+  Shift+Enter on any audio clip). You can turn any recording or sound file
+  into an instrument played across the keys (root note found for you, loop,
+  start and end, attack and release; press P on the track to adjust), build
+  a 16-pad drum kit from your own sounds, slice a loop at its hits or into
+  equal parts onto pads with a part to rearrange in F2, and turn a hummed
+  melody or tapped rhythm into notes. Saved instruments go in Music, Sona
+  Studio, My instruments and appear in Sounds (O) and Library, Instruments.
+- Sona Studio: the chord track. Control+Shift+C (or Song, Chord track)
+  opens the song's chords bar by bar as a list. Add chords with A or
+  Insert: type them (C, Am, F7, Bb maj7, G/B, Roman numerals like V7,
+  N.C., or several at once like C Am F G or bars split by commas), or
+  press Down to pick from the chords of the song's key. G guesses chords
+  from the parts already in the song (or the marked bars) and says how
+  sure it is. Shift+C anywhere says the chord at the playhead and the
+  next one. Shift+F on a track of notes in Song makes its loops and parts
+  follow the chord track without changing them; Shift+F again plays them
+  as written. H in the chord track (or Song, Hear the chords while
+  playing) hears them on a Warm pad, Electric piano or Organ while the
+  song plays (off by default, and never in an export); Make a track from
+  the chords writes them onto a track of their own. Note generators (G in
+  Song) follow the chord track when one is there. Chords move with
+  inserted, deleted, copied and pasted bars, follow the chosen word set,
+  and everything is undone with Control+Z.
+- Sona Studio: while Play notes is on, V and C move where the computer's
+  keys start, by note name. The A key plays C; press V and it plays D,
+  then E, F, G, A, B and C an octave up. C goes back down, and with
+  Shift it is a half step (C sharp). The other keys move with it, so
+  every note can be reached by typing. Sona Studio says "The A key is
+  D 4". Z and X still move an octave.
+- Sona Studio can also put a whole track in another key, not only
+  another octave. Shift+Page Up and Shift+Page Down go to the next key,
+  along the song's scale: in a song in C, C to D to E to F.
+  Control+Shift+Page Up and Down go a half step. The track's menu has
+  Key, to pick a key by name or put the track back as it comes. Sona
+  Studio says where it is, for example "Bass: in E, 4 half steps
+  higher". It moves the track's loops, its parts and what you play on
+  it, is saved with the song, and Control+Z undoes it.
+- Sona Studio for power users. Any command can have another key: Tools,
+  Keys lists them all, Enter and a new key changes one, and keys the
+  screen reader or the Sona desktop use are refused with the reason.
+  If another command uses the shortcut, the question tells you which
+  one. Escape keeps both commands as they are. Taking one numbered
+  marker shortcut leaves the other eight working.
+  Macros: Alt+Shift+M records the commands you do, Alt+Shift+M again
+  names it; Find a command runs it, and one Control+Z takes it all back.
+  Scripts: small Python files in your scripts folder (Tools, Open the
+  scripts folder) change the song; a script that fails changes nothing.
+  Control+Alt+Z lists every step you can undo, and Enter goes back to
+  any of them. Alt+Shift+V says less on each move, then the least, then
+  everything again (View, How much is said). A Mackie Control mixing
+  desk (Tools, Control surface) mixes and plays the song, and says what
+  it changed. Endless knobs on MIDI controllers now turn settings from
+  where they are. MPE controllers play each note with its own bend on
+  Surge XT and Vitalium (Track, MPE). Nothing changes until you use
+  them: your keys stay as they were, and everything is said in full as
+  before.
+- Popular Software now lists the packages that come with Sona, including
+  ones you removed. Search for a package, press Delete to remove it, or
+  press Enter and then Control+Enter to put it back. TeamTalk 5 is under
+  Chat and calls. Its launcher also works when the desktop asks Qt to
+  use Wayland and an X11 display is available.
+- Made by the Sona team offers more apps, games and learning tools,
+  including Arrow Shooter, Sona Arcade, Spell Buddy, USB Utility,
+  Freight Fate and more. Install the ones you want. The Sona TeamTalk Bot
+  and Audio Vault desktop app each have their own entry.
+
+
+December 11, 2026
+-----------------
+
+- Any program on the computer can now be removed in Sona Manager
+  (Installed Programs, Uninstall or Delete, or with "sona remove
+  NAME"), including programs that come with Sona itself. Core parts of
+  Sona (such as Linda, speech, the desktop or Sona Manager) show a clear
+  warning first, because removing one can stop speech or the desktop
+  from starting, and still let you go ahead if you choose to. Removed
+  programs appear in Installed Programs and can be put back with Enter
+  or "sona add NAME". After uninstalling, Sona Manager also asks whether
+  to remove older system versions right away to free disk space.
+- Minimal Sona in the installer: when installing Sona from the USB
+  stick, a new "Programs" step lets you choose Full Sona (everything
+  except Evolution, which can still be added later) or Minimal Sona
+  (just the desktop, Linda, Sona Manager, the file manager, text editor,
+  document and picture viewers, archive manager, Dictation, and the Brave
+  web browser). Existing Sona computers keep all of their installed
+  programs unchanged across updates.
+- Alt+F4 Closer, by Carol Weeks, is now included (under Accessories in
+  the Main Menu, or alt-f4-closer). It opens a small window that lets
+  Alt+F4 close the window in front on desktops that do not already do
+  that; on Sona's own desktop it says that Alt+F4 is already handled.
+  Like the other programs made by the Sona team, it can be removed and
+  put back in Sona Manager (Popular Software, Show "Made by the Sona
+  team", or Installed Programs) or with "sona remove alt-f4-closer" and
+  "sona add alt-f4-closer".
+- Sona Studio: audio editing. Recordings, recorded loops and sound files
+  can now be edited as in other studio programs, from a new Clip menu
+  (Alt+C) and the clip's menu (Shift+Enter): trim a clip's start or end
+  to the playhead (Alt+[ and Alt+]), nudge it by 10 milliseconds, a
+  sample or a grid step, shape its fades, crossfade two clips that meet,
+  type its volume in decibels, reverse it, change its pitch in semitones
+  and cents, invert its phase, make it mono, stretch it to the song's
+  tempo or to some bars, strip the silence out of it, and go from peak to
+  peak in it (Alt+Page Down, Alt+Page Up, Alt+Home). Sound files can be
+  brought in at the playhead, several at once on tracks of their own; a
+  track can be bounced in place; F freezes a track so a slow computer
+  keeps up, and F again unfreezes it. Each edit is said in plain words
+  and a moment of the song is played so you hear it; Clip, Hear each
+  edit turns that off. Everything is undone with Control+Z.
+- When your account doesn't need a password for system changes, Sona
+  Manager now says so when an update starts: "Passwordless mode is on for
+  your account, so starting the updates now." Before, it always said you
+  might be asked for your password. Progress and the finished message are
+  the same as before.
+- Sona Studio has Touch pads: Control+Shift+D, or Tools, Touch pads. Drum
+  pads to play beats, an XY pad that sweeps a filter, an echo, a beat
+  repeat (stutter) or a gate as one finger moves around a square, and a
+  notes pad in the song's scale. Several fingers at once on a touchscreen,
+  or the mouse, or the keys (each page says its keys with F1). Each pad is
+  read by the screen reader, and Slash (or a second finger's tap) says
+  where the XY pad's point is. Control+R records what you play into the
+  track, and the XY pad's moves as automation. The XY pad adds a new
+  effect, Touch effects, to the whole song (or the track) the first time
+  it is used; Control+Z takes it away, and at rest it changes nothing.
+- The programs made by the Sona team's own members can now be removed,
+  and put back whenever you like. They still come with Sona, and nothing
+  is taken away from any computer: they stay until you remove them. By
+  Josh: Sona Media Center, Talking Maps, Sona Jukebox, Open World, Road
+  Ready and the Talking Clock's sound packs. By Carol Weeks: Sona
+  Bluetooth Pairing, LifePulse Atlas, Story Shelf and Purple Desserts.
+  To remove one: Sona Manager, Popular Software, Show "Made by the Sona
+  team", select it and press Delete (or Installed Programs, Uninstall).
+  To put it back: Enter on it in the same list, then Install picked
+  programs. In a terminal: "sona remove talking-maps" and "sona add
+  talking-maps"; "sona list" says what you removed. A removed program
+  stays removed through updates. Without the sound packs the Talking
+  Clock keeps its Standard sounds. Without Sona Bluetooth Pairing,
+  Blueman's own pairing windows ask again. Purple Desserts stays while a
+  Sona Kids account uses its Memory Match. The README's "Programs made by
+  the Sona team" has the names and what goes with each one.
+- Antigravity's sandbox works on Sona. With Sandbox on (in the Antigravity
+  Window, Control+Shift+B, or "agy --sandbox"), every command Antigravity
+  ran failed with "not found", because its sandbox could not see where
+  Sona keeps its programs. Sona now adds two lines to your Antigravity
+  settings (~/.gemini/antigravity-cli/settings.json) that let the sandbox
+  read, not change, those folders. Your own settings in that file stay as
+  they are. To undo it, remove the two read_file lines from the file; Sona adds
+  them only once.
+- Bluetooth pairing you can hear. When a phone, headset or keyboard asks
+  to pair, its name and code are said aloud and a normal window asks:
+  Enter for yes, Escape for no. Blueman's pop-ups, which a screen reader
+  often couldn't reach, no longer ask. Sona Manager's Bluetooth page
+  pairs this way, and Let other devices find this computer gets
+  everything ready for 3 minutes. New on the same page: Your phone on
+  this computer, to use this keyboard as your iPhone's or Android phone's
+  keyboard, and to see and hear the phone here (also in the Main Menu as
+  Your Phone on This Computer). An iPhone's screen needs Let an iPhone
+  show its screen here switched on first; that opens the network ports
+  AirPlay uses, so it stays off until you choose it. This is Sona
+  Bluetooth Pairing, written by Carol Weeks, a Sona user. Not yet tried
+  with a real phone. To have Blueman's pop-ups back, add AuthAgent again
+  in Blueman's plugins.
+
+- Sona Studio: recording a band. Arm tracks with Shift+R and Control+R
+  records all of them at once, each from its own input or channels of a
+  sound interface (Shift+I chooses), together on the beat, with keyboard
+  parts too. Shift+M lets you hear an input through its track's effects
+  (off, on, or automatic), and says how late it is heard. Shift+P punches
+  in and out between the marked bars, with pre-roll, post-roll and the
+  count-in set in Recording options (Control+Shift+I). With Loop on, each
+  time round is a take. Recording again over a recording makes a take of
+  it: Y and Shift+Y choose one, and Control+Shift+Y opens its Takes
+  window to build a comp from the best parts, bar by bar, with
+  crossfades, and flatten it. Notes can be merged into a part or replace
+  it. Nothing changes until you arm a track or record over a recording:
+  Control+R with nothing armed still records the microphone as before.
+  Not yet tried with a real sound interface.
 
 - Sona Studio: MIDI tools, and the hi-hat roll. In Song, on the track
   you are on: D makes a hi-hat roll, the quick "brrr" of trap and hip
