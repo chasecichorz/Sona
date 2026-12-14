@@ -250,6 +250,15 @@ Keys:
     Control+L           how loud the whole song is: where its loudest moment
                         is, and its loudness as streaming services measure it
     Control+Shift+L     how loud the track you are on is, on its own
+    F7                  the Mixer: a line for each track and bus, then the
+                        whole song (volume, pan, effects, sends, levels);
+                        Enter on a line opens its channel strip (phase,
+                        width, input trim, effects, sends, output)
+    F8                  the levels now of the track you are on and the song
+    Shift+F8            the levels now of every track, bus and the song
+    Control+F8          since playing began: the song's loudness, true peak,
+                        loudest moment and mono check, and each track that
+                        went over
     W                   what is at the playhead, on every track
     Shift+W             what is armed, from which inputs, and how the next
                         recording goes (punch, loop, count-in, pre-roll)
@@ -448,7 +457,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
 
 from sonastudio import a11y, chords, clips, commands, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
 from sonastudio import instrumentpacks  # noqa: E402
-from sonastudio import recsetup, takes, tempo  # noqa: E402
+from sonastudio import mixer, recsetup, takes, tempo  # noqa: E402
 from sonastudio import words as musical  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.ui_mic import MicUI  # noqa: E402
@@ -758,6 +767,8 @@ def run_gui():
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.hardware = ui_hardware.HardwareUI(self)                    # MIDI output and clock to hardware synths
             self.mix = ui_mix.MixUI(self, studio_folder, cache_folder)       # automation, buses, sends, exports, autosave
+            from sonastudio import ui_mixer
+            self.mixer = ui_mixer.MixerUI(self)         # the Mixer window and the meters (F7, F8)
             self.sharing = ui_sharing.SharingUI(self, studio_folder)         # song packages, DAWproject, videos
             self.power = ui_power.PowerUI(self)     # own keys, macros, scripts, history, verbosity, a control surface
             from sonastudio import sampler, ui_audioedit, ui_sampler
@@ -1112,6 +1123,7 @@ def run_gui():
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, tempos=self.song.engine_tempos(),
                              master_db=self.song.master_db(), automation=self.song.engine_automation(held),
                              effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine(),
+                             pan_law=mixer.pan_law(self.song),
                              midi_clock=self.song.engine_midi_clock())
             self.midi.retarget()
             self.controls.sync()        # the knobs and buttons that have a job
@@ -2063,6 +2075,7 @@ def run_gui():
                 self.engine.send("stop")
             if self.playing:
                 self.mix.stopped(self.mix.beat_now())     # recorded automation becomes points
+                self.mixer.stopped()                      # a track that went over is said (ui_mixer.py)
             if self.previewing:
                 self.auditioning = self.previewing = False     # (the engine ends the preview with the song)
             self.playing = False
@@ -2568,6 +2581,8 @@ def run_gui():
             if self.rec.key_press(key, lower, ctrl, shift, alt, typing):     # Shift+R, Shift+I, Y ... (ui_rec.py)
                 return True
             if self.mix.window_key(key, lower, ctrl, shift, alt, typing):    # Control+Shift+A, Control+Shift+F
+                return True
+            if self.mixer.window_key(key, lower, ctrl, shift, alt, typing):  # F7 the Mixer, F8 the meters
                 return True
             if self.sharing.window_key(key, lower, ctrl, shift, alt, typing):  # Control+Shift+K, Alt+Shift+T
                 return True

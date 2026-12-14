@@ -994,6 +994,12 @@
               # the song file and undo (checks/studio-mix-test.py; the part with
               # the sound engine is in the "studio" check).
               python3 ${./checks/studio-mix-test.py} ${self}
+              # Sona Studio's mixing console: the Mixer's lines in every word mode,
+              # channel strips (phase, width, input trim) with undo, the pan
+              # law, channel strip presets, the song file, the meters in words
+              # (checks/studio-mixer-test.py; the part with the sound engine is
+              # in the "studio" check).
+              python3 ${./checks/studio-mixer-test.py} ${self}
               # Sona Studio's previews with the song: settings, what is said,
               # a bar line or a beat to begin on, the level from the song, the
               # key (checks/studio-preview-test.py; the part with the sound
@@ -1189,6 +1195,12 @@
               # send heard on its bus, a sidechain ducking a track, every kind of
               # sound file read back, a loudness target reached.
               python3 ${./checks/studio-mix-test.py} --engine ${studio} ${studio.passthru.surge-xt}
+              # The mixing console with the engine: meters within half a decibel
+              # while playing, overs, true peak, loudness, the mono check; the
+              # equalizer, compressor, limiter, gate and width as set; a copy
+              # with its phase inverted cancels; the pan laws; every own effect
+              # plays; plugin delay compensation to the sample.
+              python3 ${./checks/studio-mixer-test.py} --engine ${studio}
               # Previews with the song, played in real time and captured: on the
               # song's beat at two tempos, across tempo changes, round marked
               # bars and when changing loops; the level next to the song; a loop

@@ -34,6 +34,30 @@ December 14, 2026
   you say yes.
 
 
+December 13, 2026
+-----------------
+
+- Sona Studio: a Mixer, meters, and better effects of its own. F7 opens
+  the Mixer: a line for each track and bus, then the whole song, each
+  saying its volume, pan, effects, sends and whether it is muted. The keys
+  of Song work there (Control+Up and Down, Alt and the arrows, M, S), and
+  Enter opens a line's channel strip with three new settings: phase
+  invert, stereo width and input trim. F8 says how loud the track you are
+  on and the song are right now, Shift+F8 every track; Control+F8 says the
+  whole song since playing began: its loudness as streaming services
+  measure it, its true peak, where its loudest moment was, and whether it
+  holds up in mono. Nothing is said while the song plays unless you ask,
+  but when it stops a track that went over is named. The Effects window
+  now offers Sona Studio's own equalizer, compressor, limiter, gate,
+  de-esser, saturation, stereo width, high-pass and low-pass filters,
+  tremolo, vibrato and flanger, with their settings in plain words, and
+  channel strips for vocals, drums, bass and the whole song. Mix, Pan
+  law chooses how the sides change as a track moves; songs you have keep
+  the rule they always had. Tracktion's simple compressor and low-pass
+  filter are still there, now called "Simple compressor" and "Simple
+  low-pass filter".
+
+
 December 12, 2026
 -----------------
 

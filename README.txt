@@ -1264,6 +1264,24 @@ recording.
   with what streaming services would do with it (they play songs at about
   minus 14). Control+Shift+L says the same of the track you are on,
   alone. Nothing is played aloud: it is measured in a moment.
+- F7 opens the Mixer: one line for each track and bus, then the whole
+  song, each saying its volume, pan, effects, sends, output, mute and
+  solo. Control+Up and Down, Alt and the arrows, M and S work on its lines
+  as in Song; E opens a line's effects, B its sends; Enter its channel
+  strip: phase invert, stereo width (0 mono to 200 percent) and input
+  trim, besides the others. Mix, Pan law chooses how loud the two sides
+  are as a track moves (Sona Studio's own stays the first choice).
+- Meters, said only when asked: F8 the levels now of the track you are on
+  and the whole song (in the Mixer, of its line), Shift+F8 of every line,
+  Control+F8 the whole song since playing began (peak, true peak,
+  integrated loudness, the loudest moment, the mono check, overs). When
+  the song stops, a track that went over is said.
+- Sona Studio's own effects, with no pack: Equalizer (named bands, low and
+  high cut), Compressor (knee, makeup), Limiter, Gate and expander,
+  De-esser, Saturation, Stereo width, High-pass and Low-pass filters (12
+  to 48 decibels an octave), Tremolo, Vibrato, Flanger; and channel strips
+  for vocal, drums, bass and the whole song, several of them at once,
+  already set.
 - The File menu also has: Export the marked bars (the bars marked
   with [ and ], as a sound file of their own); Export each track as a
   sound file of its own (in a folder "SONG tracks", each as long as the
