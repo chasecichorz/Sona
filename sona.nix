@@ -617,6 +617,16 @@ in
         commandLineArgs = "--force-renderer-accessibility";
       };
     })
+    # Telegram checks for ScreenReaderEnabled on the X11 accessibility bus.
+    # The bus on Sona only exposes IsEnabled. Tell Telegram a reader is
+    # present in its own launcher, including when D-Bus starts it for a link.
+    (_: prev: {
+      telegram-desktop = prev.telegram-desktop.overrideAttrs (old: {
+        preFixup = (old.preFixup or "") + ''
+          qtWrapperArgs+=(--set QT_LINUX_ACCESSIBILITY_ALWAYS_ON 1)
+        '';
+      });
+    })
     # Sona's own programs that are not installed by default. Sona Manager
     # adds them by these names (Popular Software, or "sona add NAME"); the
     # names are also in SONA_PROGRAMS in sona-tools/sona.

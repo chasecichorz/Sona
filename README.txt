@@ -2433,6 +2433,11 @@ The same things work in a terminal:
 
 The programs you add are kept in /etc/nixos/sona-apps.json.
 
+Telegram is under Chat and calls in Popular Software. It detects your
+screen reader whether you install it or choose Try. To turn this off,
+open Telegram's Settings, then Advanced, and choose "Disable screen
+reader mode".
+
 Removing and putting back programs that come with Sona
 ------------------------------------------------------
 

@@ -1388,6 +1388,9 @@ def do_try(name, log, wait=True):
         raise RuntimeError(f"{name} has no command called {prog} to start, so it can't "
                            "be tried here. It can still be installed.")
     cmd = ["nix", "shell", "--impure", ref, "-c", prog]
+    # A trial runs the stock nixpkgs package without Sona's Telegram wrapper.
+    if name == "telegram-desktop":
+        env["QT_LINUX_ACCESSIBILITY_ALWAYS_ON"] = "1"
     if wait:
         subprocess.run(cmd, env=env)
     else:
