@@ -10,6 +10,25 @@ says.
 December 14, 2026
 -----------------
 
+- Sona MUD has Starfall Frontier in its list of games: a space
+  roleplaying game where you fly your own starship across twenty-two
+  worlds, work, build, raise a family and run for office
+  (adultlife.chrisduffley.com, port 4000). The first time you connect,
+  Sona MUD offers to download the game's soundpack from GitHub
+  (jlvp1998/frontier-soundpack, about 330 MB, only the game's own
+  sounds and scripts) before it connects. Each time you connect after
+  that, it checks for a newer version of the pack; if there is one, it
+  says what changed and asks whether to update now, and only the new
+  and changed files are downloaded. Typing spupdate or spcheck in the
+  game does the same. If you would rather not update, choose Connect
+  Without Updating.
+- Sona MUD now says plainly when a soundpack can't be downloaded,
+  imported or updated (for example no internet, not found, not enough
+  disk space, or a damaged file), and offers Try Again, or to connect
+  without sounds. A failed update keeps the sounds you already had.
+- Soundpacks written for MUSHclient on Windows work better in Sona MUD:
+  scripts that open their files with Windows-style paths now find them,
+  in any letter case.
 - vmctl can now import an existing system: sudo vmctl import IMAGE
   turns a disk image with Windows or Linux on it into a virtual machine.
   It adds VirtIO drivers and the guest agent when they are missing,

@@ -7,11 +7,14 @@ import http.server
 import json
 import math
 import os
+import socket
 import socketserver
 import struct
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.parse
 import wave
 import zipfile
 import zlib
@@ -22,10 +25,13 @@ from sonamud.catalog import (
     OFFICIAL_SOUNDPACKS,
     OnDemandSoundFetcher,
     download_official_soundpack,
+    describe_update,
     download_soundpack_candidate,
     match_official_soundpack,
     search_soundpacks_online,
 )
+from sonamud import github_pack
+from sonamud.github_pack import GithubPackSource, PackError, explain_error, git_blob_sha
 from sonamud.mush_compat import HistoryManager, MushRuntime
 from sonamud.soundpack import import_soundpack
 from sonamud.speech import SpeechBridge
@@ -715,6 +721,243 @@ def test_autodiscover_and_online_search(tmp: Path) -> None:
             httpd.shutdown()
 
 
+def _blob_sha(data: bytes) -> str:
+    import hashlib
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def test_github_soundpack_install_and_update(tmp: Path) -> None:
+    """A soundpack kept on GitHub (like Starfall Frontier's): only the game's files are
+    installed, each checked by its git fingerprint; on connect an update is found and only
+    what changed is downloaded; files the pack dropped are removed; the pack's own version
+    file is written; a damaged download and GitHub being unreachable are said plainly."""
+    # The Starfall Frontier entry and preset
+    spec = OFFICIAL_SOUNDPACKS["starfall-frontier"]
+    assert spec.github is not None and spec.github.repo == "jlvp1998/frontier-soundpack"
+    m = match_official_soundpack(world_id="custom", name="My Starfall", host="adultlife.chrisduffley.com")
+    assert m is not None and m.world_id == "starfall-frontier"
+    store = WorldStore(tmp / "starfall-worlds.json")
+    sf = next(w for w in store.load() if w.id == "starfall-frontier")
+    assert sf.host == "adultlife.chrisduffley.com" and sf.port == 4000
+
+    wav = tmp / "sf-beep.wav"
+    make_sine_wav(wav, freq=610.0, duration_s=0.4)
+    beep = wav.read_bytes()
+    # Two versions of a repository; only worlds/game/ and one plugin are wanted.
+    v1 = {
+        "worlds/game/sounds/Ship/Launch.wav": beep,
+        "worlds/game/sounds/old/gone.wav": beep,
+        "worlds/game/map.lua": b"-- v1\n",
+        "worlds/plugins/game.xml": b"<muclient/>\n",
+        "MUSHclient.exe": b"MZ windows program, not wanted",
+        "worlds/plugins/other.xml": b"<muclient/>\n",
+    }
+    v2 = dict(v1)
+    del v2["worlds/game/sounds/old/gone.wav"]
+    v2["worlds/game/map.lua"] = b"-- v2, new sounds\n"
+    v2["worlds/game/sounds/Ship/Dock.wav"] = beep[:-200] + b"\0" * 200
+    commits = {"a" * 40: v1, "b" * 40: v2}
+    state = {"head": "a" * 40, "corrupt": "", "down": False, "api_calls": 0}
+
+    class MockGitHub(http.server.BaseHTTPRequestHandler):
+        def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            if state["down"]:
+                self._send(503, b"busy")
+                return
+            path = self.path
+            if path.startswith("/api/"):
+                state["api_calls"] += 1
+            if path == "/api/repos/o/pack/commits/main":
+                self._send(200, state["head"].encode(), "text/plain")
+                return
+            for sha, files in commits.items():
+                if path == f"/api/repos/o/pack/git/trees/{sha}?recursive=1":
+                    tree = [{"path": p, "type": "blob", "sha": _blob_sha(d), "size": len(d)} for p, d in files.items()]
+                    self._send(200, json.dumps({"tree": tree, "truncated": False}).encode())
+                    return
+            if path == f"/api/repos/o/pack/compare/{'a' * 40}...{'b' * 40}":
+                body = {"commits": [{"commit": {"message": "Add docking sounds\n\nlong text"}},
+                                    {"commit": {"message": "New ship map"}}]}
+                self._send(200, json.dumps(body).encode())
+                return
+            if path.startswith("/raw/o/pack/"):
+                sha, _, rel = path[len("/raw/o/pack/"):].partition("/")
+                rel = urllib.parse.unquote(rel)
+                data = commits.get(sha, {}).get(rel)
+                if data is None:
+                    self._send(404, b"no")
+                    return
+                if rel == state["corrupt"]:
+                    data = data[:-1] + b"X"
+                self._send(200, data, "application/octet-stream")
+                return
+            self._send(404, b"{}")
+
+        def log_message(self, _fmt: str, *_args: object) -> None:
+            return
+
+    src = GithubPackSource(repo="o/pack", paths=("worlds/game/", "worlds/plugins/game.xml"),
+                           version_file="updater/installed.txt")
+    root = tmp / "gh-pack"
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), MockGitHub) as httpd:
+        httpd.daemon_threads = True
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        api = f"http://127.0.0.1:{port}/api"
+        raw = f"http://127.0.0.1:{port}/raw"
+        try:
+            # A file that arrives damaged is refused; nothing is recorded as installed.
+            state["corrupt"] = "worlds/game/map.lua"
+            try:
+                github_pack.install(src, root, api_base=api, raw_base=raw)
+                raise AssertionError("a damaged download must fail")
+            except PackError as exc:
+                assert "damaged" in str(exc), exc
+            assert not (root / github_pack.MANIFEST_NAME).exists()
+            state["corrupt"] = ""
+
+            # Install: only the wanted files, then resumed without downloading again
+            progress: list[str] = []
+            commit = github_pack.install(src, root, on_progress=lambda s, p, msg: progress.append(msg),
+                                         api_base=api, raw_base=raw)
+            assert commit == "a" * 40
+            assert (root / "worlds/game/sounds/Ship/Launch.wav").read_bytes() == beep
+            assert not (root / "MUSHclient.exe").exists() and not (root / "worlds/plugins/other.xml").exists()
+            assert (root / "updater/installed.txt").read_text().strip() == "a" * 40
+            assert git_blob_sha(root / "worlds/game/map.lua") == _blob_sha(b"-- v1\n")
+            assert any("installed" in m.lower() for m in progress), progress
+            assert not list(root.rglob("*.part")), "no half-written files may be left"
+            again: list[str] = []
+            github_pack.install(src, root, on_progress=lambda s, p, msg: again.append(msg), api_base=api, raw_base=raw)
+            assert any("already here" in m for m in again), again
+
+            # Connecting with the newest pack: one small request, nothing to do
+            calls = state["api_calls"]
+            assert github_pack.check_for_update(src, root, api_base=api) is None
+            assert state["api_calls"] == calls + 1, "an up-to-date check must cost one GitHub request"
+
+            # A new version: only new and changed files, and the authors' notes
+            state["head"] = "b" * 40
+            upd = github_pack.check_for_update(src, root, api_base=api)
+            assert upd is not None
+            assert upd.changed == ["worlds/game/map.lua", "worlds/game/sounds/Ship/Dock.wav"], upd.changed
+            assert upd.removed == ["worlds/game/sounds/old/gone.wav"], upd.removed
+            assert upd.notes == ["New ship map", "Add docking sounds"], upd.notes
+            text = describe_update(upd)
+            assert "2 new or changed files" in text and "1 files removed" in text and "Add docking sounds" in text, text
+
+            # An update that fails keeps the sounds from before
+            state["down"] = True
+            try:
+                github_pack.apply_update(src, root, upd, api_base=api, raw_base=raw)
+                raise AssertionError("an update with GitHub down must fail")
+            except Exception as exc:
+                assert "problem" in explain_error(exc) or "error 503" in explain_error(exc), explain_error(exc)
+            assert (root / "worlds/game/map.lua").read_bytes() == b"-- v1\n"
+            assert (root / "updater/installed.txt").read_text().strip() == "a" * 40
+            state["down"] = False
+
+            github_pack.apply_update(src, root, upd, api_base=api, raw_base=raw)
+            assert (root / "worlds/game/map.lua").read_bytes() == b"-- v2, new sounds\n"
+            assert (root / "worlds/game/sounds/Ship/Dock.wav").is_file()
+            assert not (root / "worlds/game/sounds/old/gone.wav").exists()
+            assert (root / "worlds/game/sounds/Ship/Launch.wav").read_bytes() == beep
+            assert (root / "updater/installed.txt").read_text().strip() == "b" * 40
+            assert github_pack.check_for_update(src, root, api_base=api) is None
+        finally:
+            httpd.shutdown()
+
+    # Plain words for the usual problems
+    assert "hourly limit" in explain_error(urllib.error.HTTPError("u", 403, "x", {}, None))
+    assert "not found" in explain_error(urllib.error.HTTPError("u", 404, "x", {}, None))
+    assert "internet" in explain_error(urllib.error.URLError(socket.gaierror(-2, "Name or service not known")))
+    assert "disk space" in explain_error(OSError(28, "No space left on device"))
+    assert "damaged" in explain_error(zipfile.BadZipFile("bad"))
+
+
+def test_frontier_style_scripts(tmp: Path) -> None:
+    """Scripts written for MUSHclient on Windows, as Starfall Frontier's are: the plugin runs
+    dofile(GetInfo(56) .. "worlds\\game\\game.lua"), which finds sounds with io.open on
+    backslash paths in any letter case, plays them through PPI and LuaAudio, and asks
+    IsConnected() while it loads."""
+    root = tmp / "frontier-style"
+    (root / "worlds/game/sounds/Footsteps").mkdir(parents=True)
+    (root / "worlds/plugins").mkdir(parents=True)
+    make_sine_wav(root / "worlds/game/sounds/Footsteps/Planet1.wav", freq=700.0, duration_s=0.4)
+    (root / "worlds/game/game.lua").write_text(r"""
+PPI = require("ppi")
+local function packdir() return string.gsub(GetInfo(56), "[\\/]+$", "") .. "\\worlds\\game\\" end
+local function findsound(name)
+  local p = packdir() .. "sounds\\" .. name:gsub("/", "\\") .. ".wav"
+  local f = io.open(p, "rb")
+  if f then f:close() return p end
+  return nil
+end
+function sp_tag(name, line, wc)
+  local f = findsound(wc[2])
+  if f then PPI.Load("aedf0cb0be5bf045860d54b7").play(f, 0, 0, 100) end
+end
+function sp_version()
+  local f = io.open(string.gsub(GetInfo(56), "[\\/]+$", "") .. "\\updater\\installed.txt", "r")
+  if f then SendNoEcho("soundpack version " .. f:read("*l")) f:close() end
+end
+if IsConnected() then Note("connected while loading") end
+SaveState()
+loaded_to_the_end = "yes"
+""")
+    (root / "worlds/plugins/game.xml").write_text(r"""<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE muclient>
+<muclient>
+<plugin name="Game_Soundpack" id="b41ebfa1a04047bd9d50f4f6" language="Lua"></plugin>
+<triggers>
+  <trigger enabled="y" match="^#\$#sp (\w+) ?(.*)$" omit_from_output="y" regexp="y" script="sp_tag" sequence="1"></trigger>
+</triggers>
+<script><![CDATA[
+dofile(GetInfo(56) .. "worlds\\game\\game.lua")
+]]></script>
+</muclient>
+""")
+    (root / "updater").mkdir()
+    (root / "updater/installed.txt").write_text("c0ffee1\n")
+
+    sent: list[str] = []
+    audio = AudioEngine(open_device=False)
+    rt = MushRuntime(
+        audio=audio,
+        speech=SpeechBridge(callback=lambda _t, _i: None, use_spd_say=False),
+        history=HistoryManager(),
+        on_send=sent.append,
+        on_note=lambda _m: None,
+        compat_log_path=tmp / "frontier-compat.log",
+    )
+    try:
+        rt.load_soundpack(root)
+        log = (tmp / "frontier-compat.log").read_text() if (tmp / "frontier-compat.log").exists() else ""
+        assert "Lua error" not in log, log
+        # Lower case, as a game may send it; the file is Footsteps/Planet1.wav
+        assert rt.process_server_line("#$#sp play footsteps/planet1") is False
+        l_rms, r_rms = stereo_rms(audio.render_frames(4096))
+        assert l_rms > 1e-3 and r_rms > 1e-3, f"the sound must play: L={l_rms}, R={r_rms}"
+        audio.stop_all()
+        rt.fire_connect()
+        rt._lua.execute("sp_version()")
+        assert sent == ["soundpack version c0ffee1"], sent
+        assert rt._lua.eval("loaded_to_the_end") == "yes", "the script must run to its end"
+        assert rt._lua.eval("IsConnected()") is True
+        rt.fire_disconnect()
+        assert rt._lua.eval("IsConnected()") is False
+    finally:
+        rt.close()
+        audio.close()
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="sona-mud-test-") as td:
         tmp = Path(td)
@@ -724,8 +967,11 @@ def main() -> int:
         test_prometheus_real_structure_and_includes(tmp)
         test_cosmic_rage_sphook_and_on_demand(tmp)
         test_autodiscover_and_online_search(tmp)
+        test_github_soundpack_install_and_update(tmp)
+        test_frontier_style_scripts(tmp)
         test_worlds_store(tmp)
-    print("sona-mud checks passed: Steam Audio HRTF, Telnet/MCCP2/GMCP, soundpacks, auto-detect/search, worlds.")
+    print("sona-mud checks passed: Steam Audio HRTF, Telnet/MCCP2/GMCP, soundpacks, auto-detect/search, "
+          "GitHub soundpack install and updates, Windows-style soundpack scripts, worlds.")
     return 0
 
 
