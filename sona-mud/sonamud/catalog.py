@@ -14,7 +14,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-from .soundpack import SoundpackInfo, import_soundpack, soundpacks_dir
+from . import github_pack
+from .github_pack import GithubPackSource, PackUpdate
+from .soundpack import SoundpackInfo, discover_soundpack, import_soundpack, soundpacks_dir
 
 USER_AGENT = "Sona-MUD/1.0 (+https://github.com/chasecichorz/Sona)"
 
@@ -33,6 +35,9 @@ class OfficialSoundpack:
     manifest_package: str = ""
     on_demand_base: str = ""
     client_hint: str = "MUSHclient"
+    # Kept in a GitHub repository: installed file by file, and checked for
+    # updates each time the game is connected (github_pack.py).
+    github: Optional[GithubPackSource] = None
 
 
 @dataclass
@@ -109,6 +114,27 @@ OFFICIAL_SOUNDPACKS: dict[str, OfficialSoundpack] = {
         hosts=("squidsoft.net",),
         keywords=("star conquest", "starcon"),
         client_hint="MUSHclient",
+    ),
+    "starfall-frontier": OfficialSoundpack(
+        world_id="starfall-frontier",
+        title="Starfall Frontier (Official Frontier MOO Soundpack)",
+        url="https://github.com/jlvp1998/frontier-soundpack",
+        archive_name="",
+        size_hint="about 330 MB",
+        description=(
+            "Official Starfall Frontier sounds, music and soundpack scripts from "
+            "jlvp1998/frontier-soundpack on GitHub. Sona MUD downloads just the game's "
+            "files, and checks for new sounds each time you connect."
+        ),
+        hosts=("adultlife.chrisduffley.com",),
+        keywords=("starfall", "frontier moo"),
+        client_hint="MUSHclient",
+        github=GithubPackSource(
+            repo="jlvp1998/frontier-soundpack",
+            branch="main",
+            paths=("worlds/frontier/", "worlds/plugins/frontier_soundpack.xml"),
+            version_file="updater/installed.txt",
+        ),
     ),
     "aardwolf": OfficialSoundpack(
         world_id="aardwolf",
@@ -372,6 +398,9 @@ def download_soundpack_candidate(
     url = url_override or candidate.url
     if not url_override and candidate.world_id:
         spec = get_official_soundpack(candidate.world_id)
+        if spec is not None and spec.github is not None:
+            return install_github_soundpack(spec, world_slug=world_slug, dest_base=dest_base,
+                                            on_progress=on_progress)
         if spec is not None:
             url = _resolve_download_url(spec, timeout=min(timeout, 20.0))
 
@@ -416,6 +445,83 @@ def download_soundpack_candidate(
             f"Installed {candidate.title}: {info.sound_count} sounds ready.",
         )
         return info
+
+
+def _github_pack_root(spec: OfficialSoundpack, world_slug: str = "",
+                      dest_base: Optional[Path] = None) -> Path:
+    base = dest_base or soundpacks_dir()
+    slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", (world_slug or spec.world_id).strip()).strip("-._").lower()
+    return Path(base) / (slug or spec.world_id)
+
+
+def install_github_soundpack(
+    spec: OfficialSoundpack,
+    world_slug: str = "",
+    dest_base: Optional[Path] = None,
+    on_progress: Optional[Callable[[str, int, str], None]] = None,
+    api_base: str = github_pack.API_BASE,
+    raw_base: str = github_pack.RAW_BASE,
+) -> SoundpackInfo:
+    """Install a GitHub-kept soundpack (only the files its game needs)."""
+    if spec.github is None:
+        raise ValueError(f"{spec.title} is not kept on GitHub.")
+    root = _github_pack_root(spec, world_slug, dest_base)
+    github_pack.install(spec.github, root, on_progress=on_progress, api_base=api_base, raw_base=raw_base)
+    info = discover_soundpack(root, name=spec.title)
+    if on_progress is not None:
+        try:
+            on_progress("done", 100, f"Installed {spec.title}: {info.sound_count} sounds ready.")
+        except Exception:
+            pass
+    return info
+
+
+def github_source_for(world_id: str = "", name: str = "", host: str = "",
+                      pack_root: str | Path = "") -> Optional[GithubPackSource]:
+    """The GitHub source of the soundpack attached to a world, if it is kept on GitHub
+    and was installed by Sona MUD from there (so its updates can be checked)."""
+    spec = match_official_soundpack(world_id, name, host)
+    if spec is None or spec.github is None or not pack_root:
+        return None
+    root = Path(pack_root)
+    if not root.is_dir() or not github_pack.is_github_pack(root, spec.github):
+        return None
+    return spec.github
+
+
+def check_soundpack_update(src: GithubPackSource, pack_root: str | Path,
+                           api_base: str = github_pack.API_BASE,
+                           timeout: float = 10.0) -> Optional[PackUpdate]:
+    """None if the installed pack is the newest; else what an update would change."""
+    return github_pack.check_for_update(src, Path(pack_root), api_base=api_base, timeout=timeout)
+
+
+def apply_soundpack_update(
+    src: GithubPackSource,
+    pack_root: str | Path,
+    update: PackUpdate,
+    on_progress: Optional[Callable[[str, int, str], None]] = None,
+    api_base: str = github_pack.API_BASE,
+    raw_base: str = github_pack.RAW_BASE,
+) -> SoundpackInfo:
+    github_pack.apply_update(src, Path(pack_root), update, on_progress=on_progress,
+                             api_base=api_base, raw_base=raw_base)
+    return discover_soundpack(Path(pack_root))
+
+
+def describe_update(update: PackUpdate) -> str:
+    """One plain paragraph saying what a soundpack update brings."""
+    parts = []
+    if update.changed:
+        mb = update.download_bytes / 1048576
+        size = f"{mb:.1f} MB" if mb >= 0.1 else "less than 0.1 MB"
+        parts.append(f"{len(update.changed)} new or changed files ({size} to download)")
+    if update.removed:
+        parts.append(f"{len(update.removed)} files removed")
+    text = "This update has " + " and ".join(parts) + "."
+    if update.notes:
+        text += " What changed: " + "; ".join(update.notes) + "."
+    return text
 
 
 def download_official_soundpack(

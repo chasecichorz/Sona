@@ -90,6 +90,20 @@ DEFAULT_WORLDS: list[WorldConfig] = [
         notes="Classic sci-fi roleplay MOO. Community MUSHclient soundpack.",
     ),
     WorldConfig(
+        id="starfall-frontier",
+        name="Starfall Frontier",
+        host="adultlife.chrisduffley.com",
+        port=4000,
+        use_tls=False,
+        hrtf=True,
+        notes=(
+            "Space roleplay MUD: start as a Cadet at Starfall Academy, then fly your own starship "
+            "across twenty-two worlds, mine and salvage, build a home or a business, raise a family "
+            "and run for office. Made to be heard, with screen-reader support and an official "
+            "soundpack from GitHub, downloaded before you connect and checked for updates each time."
+        ),
+    ),
+    WorldConfig(
         id="chatmud",
         name="ChatMUD",
         host="chatmud.com",

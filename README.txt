@@ -76,14 +76,20 @@ What you get
   (accessible online games, under Games in the menu), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
-  Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, ChatMUD,
-  Procedural Realms, Dungeon, Erion, Materia Magica, Aardwolf, and
-  more, with Valve Steam Audio 3D HRTF binaural sound for headphones,
-  custom SOFA HRTF support, one-click automatic official soundpack
-  setup via Control+G, automatic soundpack detection and online
-  soundpack search for newly added MUDs via Control+F, and .zip or .exe
-  soundpack importing; press F1 inside Sona MUD for its keyboard
-  shortcuts), two audio games by
+  Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall
+  Frontier, ChatMUD, Procedural Realms, Dungeon, Erion, Materia Magica,
+  Aardwolf, and more, with Valve Steam Audio 3D HRTF binaural sound for
+  headphones, custom SOFA HRTF support, one-click automatic official
+  soundpack setup via Control+G, automatic soundpack detection and
+  online soundpack search for newly added MUDs via Control+F, and .zip
+  or .exe soundpack importing. Starfall Frontier's soundpack comes from
+  GitHub (jlvp1998/frontier-soundpack): Sona MUD offers to download it
+  before you first connect, checks for a newer version each time you
+  connect and downloads only what changed, and spupdate and spcheck in
+  the game do the same. If a soundpack can't be downloaded, imported
+  or updated, Sona MUD says why and offers to try again or to connect
+  without sounds; a failed update keeps the sounds you had. Press F1
+  inside Sona MUD for its keyboard shortcuts), two audio games by
   Josh (Open World and Road Ready, also under Games), Space Battles
   (an audio space combat game in 3D sound, played with a controller or
   the keyboard, under Games; F1 in the game says its keys), four

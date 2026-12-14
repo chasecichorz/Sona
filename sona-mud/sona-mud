@@ -22,11 +22,16 @@ from sonamud.audio import AudioEngine
 from sonamud.catalog import (
     OFFICIAL_SOUNDPACKS,
     SoundpackCandidate,
+    apply_soundpack_update,
+    check_soundpack_update,
+    describe_update,
     download_official_soundpack,
     download_soundpack_candidate,
+    github_source_for,
     match_official_soundpack,
     search_soundpacks_online,
 )
+from sonamud.github_pack import explain_error
 from sonamud.mush_compat import HistoryManager, MushRuntime
 from sonamud.soundpack import import_soundpack
 from sonamud.speech import SpeechBridge
@@ -715,14 +720,16 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                         on_progress=_progress,
                     )
                 except Exception as exc:
-                    err = f"Could not download {candidate.title}: {exc}"
+                    reason = explain_error(exc)
 
                     def _fail() -> bool:
-                        self._set_status(err)
-                        self._append_log(f"[Sona MUD] {err}")
-                        self._announce(err)
-                        if connect_after:
-                            self._finish_connect_world(world)
+                        self._soundpack_problem(
+                            world,
+                            f"The soundpack for {world.name} could not be downloaded.",
+                            reason,
+                            retry=lambda: self._start_candidate_download(world, candidate, connect_after),
+                            connect_after=connect_after,
+                        )
                         return False
 
                     GLib.idle_add(_fail)
@@ -732,14 +739,18 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                     world.soundpack_path = str(info.root)
                     world.soundpack_checked = True
                     self.store.upsert(world)
-                    if self.current_world is not None and self.current_world.id == world.id:
+                    # Connecting next loads it anyway; loading it twice ran its scripts twice.
+                    if not connect_after and self.current_world is not None and self.current_world.id == world.id:
                         self.runtime.reset_plugins()
                         self.runtime.set_world_id(world.id)
                         self.runtime.load_soundpack(info.root)
-                    msg = (
-                        f"Soundpack ready for {world.name}: {info.sound_count} sounds, "
-                        f"{len(self.runtime.triggers)} triggers, {len(self.runtime.aliases)} aliases."
-                    )
+                    if connect_after:
+                        msg = f"Soundpack ready for {world.name}: {info.sound_count} sounds."
+                    else:
+                        msg = (
+                            f"Soundpack ready for {world.name}: {info.sound_count} sounds, "
+                            f"{len(self.runtime.triggers)} triggers, {len(self.runtime.aliases)} aliases."
+                        )
                     self._append_log(f"[Sona MUD] {msg}")
                     self._announce(msg)
                     if connect_after:
@@ -749,6 +760,189 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 GLib.idle_add(_done)
 
             threading.Thread(target=_worker, daemon=True).start()
+
+        def _soundpack_problem(
+            self,
+            world: Optional[WorldConfig],
+            headline: str,
+            reason: str,
+            retry=None,
+            connect_after: bool = False,
+            kept_note: str = "",
+        ) -> None:
+            """Say plainly that a soundpack download, import or update failed, and why,
+            and offer to try again or go on without it."""
+            self._set_status(headline)
+            self._append_log(f"[Sona MUD] {headline} {reason}")
+            dlg = Gtk.MessageDialog(
+                transient_for=self,
+                flags=0,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.NONE,
+                text=headline,
+            )
+            dlg.format_secondary_text(
+                f"{reason}{(' ' + kept_note) if kept_note else ''} "
+                "You can try again now, or later with World, Download Official Soundpack (Control+G)."
+            )
+            if retry is not None:
+                dlg.add_button("_Try Again", Gtk.ResponseType.YES)
+            if connect_after and world is not None:
+                dlg.add_button("_Connect Without Sounds", Gtk.ResponseType.NO)
+            else:
+                dlg.add_button("_Close", Gtk.ResponseType.CLOSE)
+            dlg.set_default_response(Gtk.ResponseType.YES if retry is not None else Gtk.ResponseType.CLOSE)
+            resp = dlg.run()
+            dlg.destroy()
+            if resp == Gtk.ResponseType.YES and retry is not None:
+                retry()
+                return
+            if connect_after and world is not None:
+                self._finish_connect_world(world)
+
+        def _check_pack_update_then_connect(self, world: WorldConfig, src) -> None:
+            """Before connecting: ask GitHub whether the soundpack has a newer version.
+            Offline or GitHub busy: say so in the log and connect as usual."""
+            self.current_world = world
+            self.set_title(f"{world.name} - Sona MUD")
+            self._set_status(f"Checking for {world.name} soundpack updates...")
+            root = world.soundpack_path
+
+            def _worker() -> None:
+                try:
+                    upd = check_soundpack_update(src, root)
+                    err = None
+                except Exception as exc:
+                    upd, err = None, explain_error(exc)
+
+                def _ui() -> bool:
+                    if err is not None:
+                        self._append_log(f"[Sona MUD] Could not check for soundpack updates: {err}")
+                        self._finish_connect_world(world)
+                    elif upd is None:
+                        self._append_log(f"[Sona MUD] The {world.name} soundpack is up to date.")
+                        self._finish_connect_world(world)
+                    else:
+                        self._offer_pack_update(world, src, upd, connect_after=True)
+                    return False
+
+                GLib.idle_add(_ui)
+
+            threading.Thread(target=_worker, daemon=True).start()
+
+        def _offer_pack_update(self, world: WorldConfig, src, upd, connect_after: bool) -> None:
+            what = describe_update(upd)
+            self._announce(f"A {world.name} soundpack update is ready.", interrupt=False)
+            dlg = Gtk.MessageDialog(
+                transient_for=self,
+                flags=0,
+                message_type=Gtk.MessageType.QUESTION,
+                buttons=Gtk.ButtonsType.NONE,
+                text=f"A {world.name} soundpack update is ready.",
+            )
+            dlg.format_secondary_text(f"{what} Update now?")
+            dlg.add_button("_Update Now", Gtk.ResponseType.YES)
+            dlg.add_button("_Connect Without Updating" if connect_after else "_Not Now", Gtk.ResponseType.NO)
+            dlg.set_default_response(Gtk.ResponseType.YES)
+            resp = dlg.run()
+            dlg.destroy()
+            if resp == Gtk.ResponseType.YES:
+                self._start_pack_update(world, src, upd, connect_after=connect_after)
+                return
+            self._append_log("[Sona MUD] Not updating the soundpack now. Type spupdate to update it later.")
+            if connect_after:
+                self._finish_connect_world(world)
+
+        def _start_pack_update(self, world: WorldConfig, src, upd, connect_after: bool) -> None:
+            self._append_log(f"[Sona MUD] Updating the {world.name} soundpack...")
+            self._announce(f"Updating the {world.name} soundpack. I will tell you when it finishes.")
+            root = world.soundpack_path
+
+            def _progress(stage: str, _pct: int, msg: str) -> None:
+                def _ui() -> bool:
+                    self._set_status(msg)
+                    if stage == "done":
+                        self._append_log(f"[Sona MUD] {msg}")
+                    return False
+
+                GLib.idle_add(_ui)
+
+            def _worker() -> None:
+                try:
+                    apply_soundpack_update(src, root, upd, on_progress=_progress)
+                except Exception as exc:
+                    reason = explain_error(exc)
+
+                    def _fail() -> bool:
+                        self._soundpack_problem(
+                            world,
+                            f"The {world.name} soundpack could not be updated.",
+                            reason,
+                            retry=lambda: self._start_pack_update(world, src, upd, connect_after),
+                            connect_after=connect_after,
+                            kept_note="Your sounds from before are kept and still work.",
+                        )
+                        return False
+
+                    GLib.idle_add(_fail)
+                    return
+
+                def _done() -> bool:
+                    msg = f"The {world.name} soundpack is updated."
+                    self._announce(msg)
+                    if connect_after:
+                        self._finish_connect_world(world)
+                    elif self.current_world is not None and self.current_world.id == world.id:
+                        # Playing already: load the new sounds and scripts now.
+                        self.runtime.reset_plugins()
+                        self.runtime.load_soundpack(root)
+                        self._append_log(f"[Sona MUD] {msg} New sounds are loaded.")
+                    return False
+
+                GLib.idle_add(_done)
+
+            threading.Thread(target=_worker, daemon=True).start()
+
+        def _pack_command(self, raw: str) -> bool:
+            """spupdate and spcheck for soundpacks kept on GitHub: the packs' own
+            updaters are Windows programs, so Sona MUD does it. True if handled."""
+            cmd = raw.strip().lower()
+            if cmd not in ("spupdate", "spcheck"):
+                return False
+            world = self.current_world
+            if world is None:
+                return False
+            src = github_source_for(world.id, world.name, world.host, world.soundpack_path)
+            if src is None:
+                return False
+            self._append_log(f"[Sona MUD] Checking for a {world.name} soundpack update...")
+
+            def _worker() -> None:
+                try:
+                    upd, err = check_soundpack_update(src, world.soundpack_path), None
+                except Exception as exc:
+                    upd, err = None, explain_error(exc)
+
+                def _ui() -> bool:
+                    if err is not None:
+                        self._soundpack_problem(world, "Could not check for a soundpack update.", err,
+                                                retry=lambda: self._pack_command(cmd))
+                    elif upd is None:
+                        msg = f"The {world.name} soundpack is up to date."
+                        self._append_log(f"[Sona MUD] {msg}")
+                        self._announce(msg)
+                    elif cmd == "spcheck":
+                        msg = f"A {world.name} soundpack update is ready. {describe_update(upd)} Type spupdate to get it."
+                        self._append_log(f"[Sona MUD] {msg}")
+                        self._announce(msg)
+                    else:
+                        self._start_pack_update(world, src, upd, connect_after=False)
+                    return False
+
+                GLib.idle_add(_ui)
+
+            threading.Thread(target=_worker, daemon=True).start()
+            return True
 
         def _start_official_download(self, world: WorldConfig, connect_after: bool = False) -> None:
             spec = match_official_soundpack(world.id, world.name, world.host)
@@ -946,6 +1140,11 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                     world.soundpack_checked = True
                     self.store.upsert(world)
 
+            if has_pack:
+                src = github_source_for(world.id, world.name, world.host, world.soundpack_path)
+                if src is not None:
+                    self._check_pack_update_then_connect(world, src)
+                    return False
             self._finish_connect_world(world)
             return False
 
@@ -1046,9 +1245,12 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                         self._append_log(f"[Sona MUD] {msg}")
                         self._announce(msg)
                     except Exception as exc:
-                        err = f"Could not import soundpack: {exc}"
-                        self._append_log(f"[Sona MUD] {err}")
-                        self._announce(err)
+                        self._soundpack_problem(
+                            self.current_world,
+                            f"The soundpack {os.path.basename(chosen)} could not be imported.",
+                            explain_error(exc),
+                            retry=self._import_soundpack_dialog,
+                        )
                 return
             dlg.destroy()
 
@@ -1146,6 +1348,8 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 return
             if is_secret:
                 self.conn.send_line(raw)
+            elif self._pack_command(raw):
+                return
             else:
                 stack = self.current_world.command_stack if self.current_world else ";"
                 self.runtime.process_user_command(raw, stack_char=stack)

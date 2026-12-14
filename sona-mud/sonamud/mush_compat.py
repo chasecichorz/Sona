@@ -6,6 +6,7 @@ import base64
 import os
 import re
 import shlex
+import subprocess
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -282,6 +283,7 @@ class MushRuntime:
         self._on_demand_fetcher: Optional[OnDemandSoundFetcher] = None
         self._lock = threading.RLock()
         self._start_time = time.monotonic()
+        self.connected = False  # IsConnected() in soundpack scripts
 
         self._lua = _lupa.LuaRuntime(unpack_returned_tuples=True)
         self._install_lua_environment()
@@ -325,9 +327,11 @@ class MushRuntime:
             self._sphook_voices.clear()
 
     def fire_connect(self) -> None:
+        self.connected = True
         self._lua_call("OnPluginConnect")
 
     def fire_disconnect(self) -> None:
+        self.connected = False
         self._sphook_voices.clear()
         self._lua_call("OnPluginDisconnect")
 
@@ -821,6 +825,47 @@ class MushRuntime:
                 return _resolve_case_insensitive_file(rt.soundpack.root, s) is not None
             return False
 
+        def py_native_path(p: Any, for_write: Any = False) -> str:
+            """A Windows soundpack path ("C:\\..." style backslashes, any letter
+            case) as the real file on this computer. Paths inside the soundpack
+            are matched case-insensitively, as Windows does; anything else is
+            only given forward slashes."""
+            s = str(p or "")
+            if "\\" not in s and os.path.exists(s):
+                return s
+            s = s.replace("\\", "/")
+            if for_write or os.path.exists(s) or not rt.soundpack:
+                return s
+            root = Path(rt.soundpack.root)
+            root_s = str(root).rstrip("/") + "/"
+            if s.startswith(root_s):
+                rel = s[len(root_s):]
+            elif not s.startswith("/") and not (len(s) >= 2 and s[1] == ":"):
+                rel = s  # relative: MUSHclient reads it from its own folder
+            else:
+                return s
+            found = _resolve_case_insensitive_file(root, rel)
+            if found is not None:
+                return str(found)
+            return str(root / rel) if rel is not s else s
+
+        def py_is_connected() -> bool:
+            return bool(rt.connected)
+
+        def py_open_browser(url: Any) -> int:
+            """OpenBrowser(url): web links only, in the person's own browser."""
+            u = str(url or "").strip()
+            if u.lower().startswith("www."):
+                u = "https://" + u
+            if not re.match(r"^https?://[^\s]+$", u, re.IGNORECASE):
+                return 30009  # eBadParameter
+            try:
+                subprocess.Popen(["xdg-open", u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+            except OSError:
+                return 30009
+            return E_OK
+
         def py_path_isdir(p: Any) -> bool:
             return os.path.isdir(str(p or "").replace("\\", "/"))
 
@@ -906,6 +951,9 @@ class MushRuntime:
         g._py_path_exists = py_path_exists
         g._py_path_isfile = py_path_isfile
         g._py_path_isdir = py_path_isdir
+        g._py_native_path = py_native_path
+        g._py_is_connected = py_is_connected
+        g._py_open_browser = py_open_browser
         g._py_path_isabs = py_path_isabs
         g._py_mkdir = py_mkdir
         g._py_b64enc = py_b64enc
@@ -978,6 +1026,13 @@ class MushRuntime:
               GetGlobalOption = function(k) return "" end,
               GetOption = function(k) return 0 end,
               SetOption = function(k, v) return 0 end,
+              IsConnected = function() return _py_is_connected() end,
+              -- Variables are kept by Sona MUD as they change, so there is nothing to save.
+              SaveState = function() return 0 end,
+              ReloadPlugin = function(id) return 0 end,
+              -- Raw telnet packets (keep-alive NOPs): Sona MUD keeps the connection alive itself.
+              SendPkt = function(s) return 0 end,
+              OpenBrowser = function(url) return _py_open_browser(url) end,
             }
 
             setmetatable(world, {
@@ -1186,6 +1241,33 @@ class MushRuntime:
                   return true
                 end,
               }
+            end
+
+            -- Windows soundpacks build file paths with backslashes and any
+            -- letter case (GetInfo(56) .. "worlds\\pack\\script.lua"). Lua's own
+            -- file functions get the real file on this computer instead.
+            do
+              local _open, _lines, _dofile, _loadfile = io.open, io.lines, dofile, loadfile
+              local function native(p, write)
+                if type(p) ~= "string" then return p end
+                return _py_native_path(p, write and true or false)
+              end
+              io.open = function(p, mode, ...)
+                local write = type(mode) == "string" and mode:find("[wa+]") ~= nil
+                return _open(native(p, write), mode, ...)
+              end
+              io.lines = function(p, ...)
+                if p == nil then return _lines() end
+                return _lines(native(p), ...)
+              end
+              dofile = function(p)
+                if p == nil then return _dofile() end
+                return _dofile(native(p))
+              end
+              loadfile = function(p, ...)
+                if p == nil then return _loadfile() end
+                return _loadfile(native(p), ...)
+              end
             end
 
             -- Case-insensitive Lua module loader for Windows soundpacks on Linux
