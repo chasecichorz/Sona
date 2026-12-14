@@ -7,6 +7,33 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 14, 2026
+-----------------
+
+- vmctl can now import an existing system: sudo vmctl import IMAGE
+  turns a disk image with Windows or Linux on it into a virtual machine.
+  It adds VirtIO drivers and the guest agent when they are missing,
+  turns on Remote Desktop, and installs NVDA only if it is not there.
+  The image you give is never changed. This only matters if you turned
+  vmctl on in Sona Manager.
+  Windows 10 and 11 often keep their system files compressed (Compact
+  OS). Looking inside those images needs the ntfs-3g system-compression
+  plugin by Eric Biggers. On a Debian or Ubuntu server vmctl builds that
+  plugin by itself the first time. Sona's image tools do not have it
+  yet, so on Sona such a Windows image starts in compatibility mode: it
+  runs, but drivers, Remote Desktop and NVDA are not set up for you.
+  Linux images, and Windows images without compressed system files,
+  are set up fully.
+- On Sona, sudo vmctl check (and create, and import) now offers to
+  install Virtual Machine Manager with sona add virt-manager. It is the
+  ordinary desktop way to open, start and stop vmctl's virtual machines,
+  if you would rather not use remote-viewer. Open it from the Main Menu
+  and choose the QEMU/KVM connection; it asks for your administrator
+  password, and a virtual machine's screen asks for the remote-viewer
+  password that sudo vmctl info NAME shows. Nothing is installed unless
+  you say yes.
+
+
 December 13, 2026
 -----------------
 

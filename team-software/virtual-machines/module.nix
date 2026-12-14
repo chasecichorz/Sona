@@ -6,6 +6,11 @@ let
 in
 {
   config = lib.mkMerge [
+    # Built once by GitHub for Sona's store of ready-built parts
+    # (ready-built.nix), even where vmctl is off: its image tools
+    # (libguestfs's appliance, virt-v2v, guestfs-tools) are not in NixOS's
+    # own store, and building them takes a long time on each computer.
+    { sona.readyBuilt = [ vmctl ]; }
     (lib.mkIf config.sona.programs.accessible-waydroid.enable {
       virtualisation.waydroid = {
         enable = true;

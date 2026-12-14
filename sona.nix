@@ -350,8 +350,10 @@ in
     after = [ "systemd-modules-load.service" ];
     path = [ pkgs.iw pkgs.kmod pkgs.coreutils pkgs.gawk ];
     serviceConfig.Type = "oneshot";
-    # Never hold up the network for long if a Wi-Fi driver hangs.
-    serviceConfig.TimeoutStartSec = 10;
+    # It takes about 5 seconds. 10 was too tight on a slow or busy computer
+    # (it failed the test on GitHub's machines on 2026-12-13), so it gets
+    # 60. If a Wi-Fi driver really hangs, the network waits that long once.
+    serviceConfig.TimeoutStartSec = 60;
     script = ''
       zone=$(readlink -f /etc/localtime)
       zone=''${zone#*/zoneinfo/}

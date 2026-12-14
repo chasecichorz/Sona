@@ -9926,7 +9926,23 @@ def run_gui(update=False, tab=None):
                       "use. There is no way from there to the terminal, the web, "
                       "files or another person's account. Its home folder is kept, "
                       "like any account, so drawings and game progress last. "
-                      "Leaving Sona Kids needs a grown-up's password."), False, False, 4)
+                      "Sona Kids is not a program you open: the child's account "
+                      "is Sona Kids. To use it, log out of your account and log "
+                      "in as the child at the login screen, choosing them with "
+                      "the up and down arrows. If automatic login is on, Log Out "
+                      "and restarting both log you straight back in and never "
+                      "show the list of people; save your work first, because "
+                      "this closes every program without asking, and run "
+                      "sona-session logout in the Run window or a terminal "
+                      "instead, or turn automatic login off under Accounts if "
+                      "switching will be routine. To leave Sona Kids, press "
+                      "Control+Alt+Shift+Q, even inside a game, and type a "
+                      "grown-up's password, then choose Log Out and pick "
+                      "yourself at the login screen. The screen reader is off "
+                      "in Sona Kids, because it is made for a sighted child; "
+                      "press Control+Alt+N to turn Linda on while you are in "
+                      "there, or use the screen reader button below to have it "
+                      "on every time."), False, False, 4)
             self.family = self.make_list("Accounts", None, "Nobody found.")
             page.pack_start(self.titled("Accounts and their mode", self.family), True, True, 0)
             fbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
