@@ -2498,6 +2498,21 @@ Both are optional under Popular Software, Made by the Sona team.
   numbered prompts. For the command list, run vmctl --help. Windows
   setup can install NVDA so that the guest speaks at sign-in. Run
   vmctl-view NAME from your desktop to open the guest in remote-viewer.
+  sudo vmctl import IMAGE makes a virtual machine from a disk image that
+  already has Windows or Linux on it, such as a PC copied to an .img
+  file, or a .vmdk, .vdi, .vhdx or .ova file. It adds the VirtIO drivers
+  and the guest agent when they are missing, turns on Remote Desktop,
+  and installs NVDA only if the image does not have it yet. A data disk
+  image can be attached too, as it is. Windows 10 and 11 images whose
+  system files are compressed (Compact OS) start in compatibility mode
+  on Sona for now.
+  On Sona you can also use Virtual Machine Manager instead of
+  remote-viewer. sudo vmctl check (and create, and import) offers to
+  install it with sona add virt-manager if it is not there yet. Open it
+  from the Main Menu and choose the QEMU/KVM connection: vmctl's virtual
+  machines are listed there to open, start and stop. It asks for your
+  administrator password, and the screen asks for the VM's remote-viewer
+  password, which sudo vmctl info NAME shows.
   New connections default to this computer. Administrators can specify
   other allowed addresses as needed. The host CPU must support KVM.
 
