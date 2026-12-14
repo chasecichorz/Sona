@@ -10,6 +10,9 @@ says.
 December 14, 2026
 -----------------
 
+- Telegram now detects your screen reader when it opens, so it can tell
+  the reader which chat is selected. To turn this off, choose "Disable
+  screen reader mode" in Telegram's Advanced settings.
 - Sona MUD has Starfall Frontier in its list of games: a space
   roleplaying game where you fly your own starship across twenty-two
   worlds, work, build, raise a family and run for office
