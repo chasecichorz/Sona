@@ -10,6 +10,12 @@ says.
 December 15, 2026
 -----------------
 
+- Open World 2.21.0: a short, funny greeting when you walk into each
+  tab, like the Store, your Home or the Bank. Each tab has three that
+  take turns. It waits a moment so Linda says the tab first, stays quiet
+  when you move through tabs quickly, and does not repeat in the same
+  tab for two minutes. To turn it off, uncheck "Greetings when you walk
+  into a tab" in Open World's Settings tab.
 - Open World, Josh's game, is updated to version 2.20.0. It adds stores,
   a car dealership, a park, day care, a nursery, a playroom, a School for
   the Blind with guide dogs, a closet, music, Work Day and Children, and a
