@@ -7,6 +7,14 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 15, 2026
+-----------------
+
+- Road Ready, Josh's driving game, has been taken out of Sona for good,
+  at Josh's request. The next update removes it from the Games menu and
+  from "Programs made by the Sona team" in Sona Manager, and frees about
+  660 MB. Open World, Josh's other game, stays. Nothing else changes.
+
 December 14, 2026
 -----------------
 

@@ -94,8 +94,8 @@ What you get
   buffer) and Alt+Up and Alt+Down (older and newer messages), as in
   MUSHclient soundpacks; keys a soundpack sets for itself, such as
   walking on the number pad with Num Lock on, work too. Press F1
-  inside Sona MUD for its keyboard shortcuts), two audio games by
-  Josh (Open World and Road Ready, also under Games), Space Battles
+  inside Sona MUD for its keyboard shortcuts), an audio game by
+  Josh (Open World, also under Games), Space Battles
   (an audio space combat game in 3D sound, played with a controller or
   the keyboard, under Games; F1 in the game says its keys), four
   programs by Carol (LifePulse Atlas, a life simulation game, and
@@ -112,7 +112,7 @@ What you get
 - Programs made by members of the Sona team, which come with Sona and can
   be removed if you don't want them (see "Programs made by the Sona
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
-  Sona Jukebox, Open World, Road Ready and the Talking Clock's sound
+  Sona Jukebox, Open World and the Talking Clock's sound
   packs; by Carol Weeks, Sona Bluetooth Pairing, LifePulse Atlas, Story
   Shelf, Purple Desserts and Alt+F4 Closer.
 - Automatic login, so Linda can start talking straight away. If you turn
@@ -2486,7 +2486,7 @@ Installed Programs, such as linda or yaru):
   stop while it is removed.
 - jukebox: Sona Jukebox, by Josh. The network ports it opens for a
   room at home (TCP 47830 and 47831, UDP 47830 and 47832) close with it.
-- open-world and road-ready: Josh's audio games.
+- open-world: Open World, Josh's audio game.
 - clock-sounds: the Talking Clock's sound packs, by Josh (grandfather
   clock, church bells, cuckoo clock, farmyard, digital and calm). The
   Talking Clock stays, with its Standard sounds: the Westminster chime

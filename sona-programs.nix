@@ -146,9 +146,6 @@ let
     { id = "open-world"; name = "Open World"; by = "Josh";
       about = "an accessible open-world driving and life audio game";
       commands = [ "open-world" ]; minimal = false; mb = 35; }
-    { id = "road-ready"; name = "Road Ready"; by = "Josh";
-      about = "a driving test practice and life game that opens in Firefox";
-      commands = [ "road-ready" ]; minimal = false; mb = 660; }
     { id = "space-battles"; name = "Space Battles"; by = "Chase";
       about = "an audio space combat game";
       commands = [ "space-battles" ]; minimal = false; mb = 10; }

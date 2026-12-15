@@ -106,7 +106,7 @@ with open(os.path.join(TOP, "team-software", "catalog.json")) as f:
     optional = json.load(f)
 ids += list(optional)
 TEAM_IDS = {"clock-sounds", "media-center", "talking-maps", "jukebox",
-            "open-world", "road-ready", "bluetooth-pairing", "lifepulse-atlas",
+            "open-world", "bluetooth-pairing", "lifepulse-atlas",
             "purple-desserts", "storyshelf", "alt-f4-closer", "space-battles",
             "sona-studio", "github-notifier", "audiovault-desktop", "sona-teamtalk-bot",
             "postroom"} | set(optional)
@@ -234,12 +234,12 @@ m.POPULAR_LIST = os.path.join(TOP, "sona-tools", "popular.json")
 m.POPULAR_STATE = os.path.join(STATE, "popular.json")
 m.installed_programs = lambda: []
 m.all_services = lambda words=(): []
-system_built(["road-ready"])
+system_built(["jukebox"])
 items = [i for i in m.popular() if i[0] == m.TEAM_CATEGORY]
 check("Popular Software lists the team programs under Made by the Sona team",
       {i[1] for i in items} == TEAM_IDS | {"sona-station", "sona-sonobus"})
 check("a removed one says Enter picks it to put it back",
-      next(i[4] for i in items if i[1] == "road-ready").startswith("removed;"))
+      next(i[4] for i in items if i[1] == "jukebox").startswith("removed;"))
 check("an installed one says it can be removed",
       next(i[4] for i in items if i[1] == "open-world") == m.REMOVABLE)
 
