@@ -16,6 +16,9 @@
 #
 #     nix build -L .#sona-mud-keys-test
 #
+# Linda's sonaMud add-on (linda/addons/sonaMud) must be what makes Alt+Up
+# and Alt+Down say only the message: without it Linda says "blank" first.
+#
 # Keys are named as QEMU names them: ret is Enter, spc is Space.
 
 import datetime
@@ -227,6 +230,12 @@ def history(key, mud_key, expect):
         words = mud_got(m, mud_key)
         assert words and words[-1] == expect, f"Sona MUD said {words}, not {expect!r}"
         heard = linda_said(l, expect.rstrip("."))
+        if key in ("alt-up", "alt-down"):
+            # Linda's own Alt+Up/Down (by sentence) is left to Sona MUD
+            # there (linda/addons/sonaMud): nothing but the message is said.
+            time.sleep(1)
+            heard = spoken(l)
+            assert "blank" not in heard.lower(), f"Linda read by sentence as well: {heard}"
         return f"Linda said: {heard}"
     return go
 

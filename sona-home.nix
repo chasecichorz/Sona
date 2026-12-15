@@ -154,6 +154,8 @@
   #   own voice (sona-agent-speech hands it the text).
   # - zoomEnhancements speaks what happens in a Zoom meeting: who joins and
   #   leaves, host changes, being muted, chat and so on.
+  # - sonaMud leaves Alt+Up and Alt+Down to Sona MUD's channel history in
+  #   its own text boxes, instead of Linda reading by sentence there too.
   # Linda only looks for add-ons in the user's own folder, and wants to be
   # able to write there, so each is copied in, fresh each time so it follows
   # Sona's updates. Linda picks them up the next time it starts.
@@ -163,5 +165,7 @@
     cp -r --no-preserve=mode,ownership ${./linda/addons/agentSpeech} "$HOME/.config/linda/addons/agentSpeech"
     rm -rf "$HOME/.config/linda/addons/zoomEnhancements"
     cp -r --no-preserve=mode,ownership ${./linda/addons/zoomEnhancements} "$HOME/.config/linda/addons/zoomEnhancements"
+    rm -rf "$HOME/.config/linda/addons/sonaMud"
+    cp -r --no-preserve=mode,ownership ${./linda/addons/sonaMud} "$HOME/.config/linda/addons/sonaMud"
   '';
 }

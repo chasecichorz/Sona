@@ -10,6 +10,12 @@ says.
 December 14, 2026
 -----------------
 
+- From the Sona MUD audit: Linda no longer says "blank" before each
+  channel history message when you press Alt+Up or Alt+Down in Sona
+  MUD. A small Linda add-on that comes with Sona (Sona MUD keys) leaves
+  those two keys to Sona MUD in its own windows. Everywhere else they
+  still read by sentence. Linda picks it up the next time it starts. To
+  turn it off, disable "Sona MUD keys" in Linda's Add-on store.
 - Sona MUD was given a full audit of its code, for accessibility and
   for bugs. The entries below that start with "Sona MUD" are the
   changes the audit found and fixed.
