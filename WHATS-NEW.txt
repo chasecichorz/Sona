@@ -10,6 +10,9 @@ says.
 December 14, 2026
 -----------------
 
+- Sona MUD was given a full audit of its code, for accessibility and
+  for bugs. The entries below that start with "Sona MUD" are the
+  changes the audit found and fixed.
 - Sona MUD: Control+Left and Control+Right move by word in the command
   box again, and the screen reader reads each word. The channel
   history moved to Alt+Left and Alt+Right (which buffer: All, Chat,
