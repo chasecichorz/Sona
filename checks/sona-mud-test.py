@@ -958,6 +958,114 @@ dofile(GetInfo(56) .. "worlds\\game\\game.lua")
         audio.close()
 
 
+def test_soundpack_script_fidelity(tmp: Path) -> None:
+    """What MUSHclient soundpacks rely on: their own ini.lua, files named
+    relative to the pack, XML includes, ImportXML, send-to numbers, quoted
+    wildcards in scripts, keep-evaluating per plugin, and a fresh Lua for
+    each pack."""
+    pack = tmp / "fidelity-pack"
+    (pack / "lua" / "prometheus").mkdir(parents=True)
+    (pack / "worlds" / "plugins").mkdir(parents=True)
+    (pack / "sounds").mkdir()
+    (pack / "Config.txt").write_text("")  # left empty by Sona MUD 1.0
+    (pack / "lua" / "ini.lua").write_text(
+        "return { read = function(f) local h = io.open(f, 'r'); if not h then return nil end "
+        "local t = h:read('*a'); h:close(); return { raw = t } end, "
+        "write = function(f, d) local h = io.open(f, 'w'); h:write('[Settings]\\nVolume=' .. d.Volume .. '\\n'); "
+        "h:close(); return true end }\n"
+    )
+    (pack / "worlds" / "plugins" / "constants.lua").write_text(
+        '<?xml version="1.0"?>\n<!DOCTYPE script>\n<script>\n<![CDATA[\nsendto_from_constants = 12\n]]>\n</script>\n'
+    )
+    plugin_a = """<?xml version="1.0"?>
+<!DOCTYPE muclient>
+<muclient>
+<plugin name="A" id="aaaaaaaaaaaaaaaaaaaaaaaa" language="Lua"></plugin>
+<include name="constants.lua"/>
+<triggers>
+  <trigger name="a1" match="^(.*) says, (.*)$" regexp="y" enabled="y" sequence="10" send_to="12"><send>said_text = "%2"</send></trigger>
+  <trigger name="a2" match="^(.*) says, (.*)$" regexp="y" enabled="y" sequence="20" send_to="12"><send>a2_ran = true</send></trigger>
+  <trigger name="pad" match="^Write this down$" regexp="y" enabled="y" send_to="5"><send>notepad text</send></trigger>
+  <trigger name="exe" match="^Run it$" regexp="y" enabled="y" send_to="10"><send>shortcut</send></trigger>
+</triggers>
+<aliases>
+  <alias name="sc" match="^shortcut$" regexp="y" enabled="y"><send>the long command</send></alias>
+</aliases>
+<script><![CDATA[
+local Ini = require("ini")
+ini_has_read = (Ini.read ~= nil) and (Ini.write ~= nil)
+Ini.write("Config.txt", { Volume = 7 })
+local back = Ini.read("Config.txt")
+ini_roundtrip = back and back.raw or ""
+names = {}
+for n in require("pl.path").dir(GetInfo(66) .. "sounds") do table.insert(names, n) end
+AppendToNotepad("Output", "a line")
+ImportXML([[<aliases><alias name="imported" match="sphelp" enabled="y"><send>help from import</send></alias></aliases>]])
+AddTrigger("t1", "^Bell (.*)$", "", 1 + 32, -1, 0, "", "bell_one")
+AddTrigger("t2", "^Bell (.*)$", "", 1 + 32, -1, 0, "", "bell_two")
+bells = 0
+function bell_one() bells = bells + 1 end
+function bell_two() bells = bells + 10 end
+function only_in_pack_one() return 1 end
+]]></script>
+</muclient>
+"""
+    plugin_b = """<?xml version="1.0"?>
+<!DOCTYPE muclient>
+<muclient>
+<plugin name="B" id="bbbbbbbbbbbbbbbbbbbbbbbb" language="Lua"></plugin>
+<triggers>
+  <trigger name="b1" match="^(.*) says, (.*)$" regexp="y" enabled="y" sequence="5" send_to="12"><send>b1_ran = true</send></trigger>
+</triggers>
+</muclient>
+"""
+    (pack / "worlds" / "plugins" / "a.xml").write_text(plugin_a)
+    (pack / "worlds" / "plugins" / "b.xml").write_text(plugin_b)
+    (pack / "sounds" / "ding.wav").write_bytes(b"")
+
+    sent: list[str] = []
+    audio = AudioEngine(open_device=False)
+    rt = MushRuntime(audio=audio, speech=SpeechBridge(callback=lambda _t, _i: None),
+                     on_send=sent.append, compat_log_path=tmp / "fidelity.log")
+    cwd = os.getcwd()
+    os.chdir(tmp)
+    try:
+        rt.load_soundpack(pack)
+    finally:
+        os.chdir(cwd)
+    lua = rt._lua.eval
+    log = (tmp / "fidelity.log").read_text() if (tmp / "fidelity.log").exists() else ""
+    assert "Lua error" not in log, log
+    assert lua("sendto_from_constants") == 12, "an XML include named .lua must run its <script>"
+    assert lua("ini_has_read") is True, "the pack's own ini.lua (with read and write) must be used"
+    assert "Volume=7" in (pack / "Config.txt").read_text(), "a relative file must be written in the pack"
+    assert not (tmp / "Config.txt").exists(), "nothing may be written where Sona MUD was started"
+    assert "Volume=7" in lua("ini_roundtrip")
+    assert "ding.wav" in list(lua("names").values()), list(lua("names").values())
+
+    rt.process_server_line('Bob says, "hi" and "bye" \\o/')
+    assert lua("said_text") == '"hi" and "bye" \\o/', lua("said_text")
+    assert lua("a2_ran") is None, "a trigger without keep evaluating stops its own plugin's next one"
+    assert lua("b1_ran") is True, "but not another plugin's"
+    rt.process_server_line("Bell rings")
+    assert lua("bells") == 1, f"AddTrigger without the keep-evaluating flag must stop the next: {lua('bells')}"
+
+    rt.process_server_line("Write this down")
+    assert sent == [], f"notepad text must never go to the game: {sent}"
+    rt.process_server_line("Run it")
+    assert sent == ["the long command"], f"send to execute goes through aliases: {sent}"
+    rt.process_user_command("sphelp")
+    assert sent[-1] == "help from import", "ImportXML must add its aliases"
+
+    rt.reset_plugins()
+    assert rt._lua.eval("only_in_pack_one") is None, "the next pack must get a fresh Lua"
+    (pack / "Config.txt").write_text("")
+    rt.load_soundpack(pack)  # lua/prometheus: the empty file is the old bug's
+    assert "Volume=7" in (pack / "Config.txt").read_text()
+    rt.close()
+    audio.close()
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="sona-mud-test-") as td:
         tmp = Path(td)
@@ -970,8 +1078,10 @@ def main() -> int:
         test_github_soundpack_install_and_update(tmp)
         test_frontier_style_scripts(tmp)
         test_worlds_store(tmp)
+        test_soundpack_script_fidelity(tmp)
     print("sona-mud checks passed: Steam Audio HRTF, Telnet/MCCP2/GMCP, soundpacks, auto-detect/search, "
-          "GitHub soundpack install and updates, Windows-style soundpack scripts, worlds.")
+          "GitHub soundpack install and updates, Windows-style soundpack scripts, worlds, "
+          "MUSHclient script fidelity.")
     return 0
 
 
