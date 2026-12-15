@@ -10,6 +10,12 @@ says.
 December 15, 2026
 -----------------
 
+- Talking Clock: you can use your own chimes and alarm sounds. Put a
+  chime_NAME.wav (or .ogg) and an alarm_NAME.ogg (or .wav) in the folder
+  .local/share/sona-clock/sounds in your home folder. They appear in
+  the clock's Chime sound, Alarm sound and Clock sounds lists, after
+  Sona's own. A NAME.json file beside them can give the name the clock
+  says. Your own sounds stay on your computer; nothing is shared.
 - Games are now always in Games in the Main Menu. Before, a game that
   was also marked as accessible, such as Open World, Dice Dash Party or
   Sona Quiz, went in Universal Access instead. Universal Access now has
