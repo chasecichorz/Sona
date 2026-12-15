@@ -10,6 +10,11 @@ says.
 December 15, 2026
 -----------------
 
+- Games are now always in Games in the Main Menu. Before, a game that
+  was also marked as accessible, such as Open World, Dice Dash Party or
+  Sona Quiz, went in Universal Access instead. Universal Access now has
+  only tools such as Linda and Onboard. If you moved a program to a group
+  yourself, it stays where you put it.
 - Road Ready, Josh's driving game, has been taken out of Sona for good,
   at Josh's request. The next update removes it from the Games menu and
   from "Programs made by the Sona team" in Sona Manager, and frees about

@@ -345,6 +345,12 @@ def default_group(categories):
     """Where a program's kind puts it: SETTINGS_KEY or a group in GROUPS."""
     if "Settings" in categories:
         return SETTINGS_KEY
+    # A game always goes in Games, even when it is also marked
+    # Accessibility (many audio games are). Universal Access is kept for
+    # tools such as Linda and Onboard. Josh asked for this in December 2026,
+    # and checks/menu-edit-test.py keeps it so.
+    if "Game" in categories:
+        return "Games"
     for name, cats in GROUPS:
         if set(categories) & cats:
             return name
