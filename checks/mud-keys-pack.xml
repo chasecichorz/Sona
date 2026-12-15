@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE muclient>
+<muclient>
+<!-- checks/mud-keys-pack.xml: a soundpack for checks/mud-keys-test.py that
+     sets keys of its own, as MUSHclient soundpacks do. -->
+<plugin name="KeysTest" id="aaaabbbbccccddddeeeeffff" language="Lua">
+</plugin>
+<triggers>
+  <trigger name="chat" match="^\[Chat\] (.*)$" regexp="y" enabled="y" keep_evaluating="y" send_to="12"><send>History.add("Chat", "%0")</send></trigger>
+</triggers>
+<script><![CDATA[
+Accelerator("Numpad8", "north")
+AcceleratorTo("F9", "Execute('volume down')", sendto.script)
+Accelerator("alt + s", "should never run")
+]]></script>
+</muclient>

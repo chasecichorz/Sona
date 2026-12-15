@@ -88,7 +88,12 @@ What you get
   connect and downloads only what changed, and spupdate and spcheck in
   the game do the same. If a soundpack can't be downloaded, imported
   or updated, Sona MUD says why and offers to try again or to connect
-  without sounds; a failed update keeps the sounds you had. Press F1
+  without sounds; a failed update keeps the sounds you had. In the
+  command box Control+Left and Control+Right move by word as in any
+  text box; the channel history is on Alt+Left and Alt+Right (which
+  buffer) and Alt+Up and Alt+Down (older and newer messages), as in
+  MUSHclient soundpacks; keys a soundpack sets for itself, such as
+  walking on the number pad with Num Lock on, work too. Press F1
   inside Sona MUD for its keyboard shortcuts), two audio games by
   Josh (Open World and Road Ready, also under Games), Space Battles
   (an audio space combat game in 3D sound, played with a controller or
