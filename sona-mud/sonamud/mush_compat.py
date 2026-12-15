@@ -37,10 +37,25 @@ ALIAS_KEEP_EVALUATING = 8
 ALIAS_IGNORE_CASE = 16
 ALIAS_REGULAR_EXPRESSION = 32
 
+# MUSHclient's "send to" numbers (sendto.* in scripts).
 SEND_TO_WORLD = 0
 SEND_TO_COMMAND = 1
 SEND_TO_OUTPUT = 2
+SEND_TO_STATUS = 3
+SEND_TO_NOTEPAD = 4
+SEND_TO_NOTEPAD_APPEND = 5
+SEND_TO_LOG = 6
+SEND_TO_NOTEPAD_REPLACE = 7
+SEND_TO_QUEUE = 8
+SEND_TO_VARIABLE = 9
+SEND_TO_EXECUTE = 10
+SEND_TO_SPEEDWALK = 11
 SEND_TO_SCRIPT = 12
+SEND_TO_IMMEDIATE = 13
+SEND_TO_SCRIPT_AFTER_OMIT = 14
+# Only these go to the game. A notepad, the log or the status line must
+# never be sent to the game as if typed.
+_SEND_TO_GAME = (SEND_TO_WORLD, SEND_TO_QUEUE, SEND_TO_SPEEDWALK, SEND_TO_IMMEDIATE)
 
 E_OK = 0
 E_NOT_FOUND = 30016
@@ -87,6 +102,19 @@ def _lua_truthy_loop(val: Any) -> bool:
     if isinstance(val, str):
         return val.strip().lower() not in ("", "0", "false", "no", "n")
     return bool(val)
+
+
+def _repair_empty_prometheus_config(root: Path) -> None:
+    """Sona MUD 1.0 could not write Prometheus's settings: it left an empty
+    Config.txt, and Prometheus then read "no settings" over its defaults, so
+    its sounds and keys stopped working. An empty file holds no choices;
+    without it Prometheus starts from its defaults and saves them properly."""
+    cfg = root / "Config.txt"
+    try:
+        if (root / "lua" / "prometheus").is_dir() and cfg.is_file() and cfg.stat().st_size == 0:
+            cfg.unlink()
+    except OSError:
+        pass
 
 
 def _resolve_case_insensitive_file(base_dir: Path, rel_path: str) -> Optional[Path]:
@@ -309,6 +337,7 @@ class MushRuntime:
         self._lock = threading.RLock()
         self._start_time = time.monotonic()
         self.connected = False  # IsConnected() in soundpack scripts
+        self._current_plugin = ""  # whose script runs now (AddTrigger belongs to it)
 
         self._lua = _lupa.LuaRuntime(unpack_returned_tuples=True)
         self._install_lua_environment()
@@ -339,6 +368,11 @@ class MushRuntime:
             self._sphook_voices.clear()
             # Keys belong to the soundpack that set them, not to the next world's.
             self.accelerators.clear()
+            # A fresh Lua for the next pack: the old pack's functions
+            # (OnPluginConnect, its timers' scripts) and loaded modules must
+            # not run in another world, nor be found by its require().
+            self._lua = _lupa.LuaRuntime(unpack_returned_tuples=True)
+            self._install_lua_environment()
 
     def close(self) -> None:
         with self._lock:
@@ -370,12 +404,30 @@ class MushRuntime:
         except OSError:
             pass
 
-    def _substitute_wildcards(self, template: str, match: re.Match[str]) -> str:
+    def _substitute_wildcards(self, template: str, match: re.Match[str], for_script: bool = False) -> str:
+        """%0 to %9 in a trigger's or alias's text. Sent to a script, a
+        wildcard has its backslashes and quotes escaped, as MUSHclient does,
+        so Note("%1") works when the game's line has quotes in it."""
+
+        def fix(val: Optional[str]) -> str:
+            val = val or ""
+            if for_script:
+                val = val.replace("\\", "\\\\").replace('"', '\\"').replace("'", "\\'")
+                val = val.replace("\n", "\\n").replace("\r", "\\r")
+            return val
+
         groups = match.groups()
-        out = template.replace("%0", match.group(0))
-        for idx, val in enumerate(groups, start=1):
-            out = out.replace(f"%{idx}", val or "")
-        return out
+
+        def one(m: re.Match[str]) -> str:
+            # In one pass, so a wildcard holding "%1" is not filled in again.
+            n = int(m.group(1))
+            if n == 0:
+                return fix(match.group(0))
+            if n <= len(groups):
+                return fix(groups[n - 1])
+            return ""
+
+        return re.sub(r"%([0-9])", one, template)
 
     def _lua_exec(self, code: str, label: str = "script") -> None:
         if not code or not code.strip():
@@ -511,8 +563,9 @@ class MushRuntime:
                 is_regex=bool(fl & TRIGGER_REGULAR_EXPRESSION),
                 ignore_case=bool(fl & TRIGGER_IGNORE_CASE),
                 omit_from_output=bool(fl & TRIGGER_OMIT_FROM_OUTPUT),
-                keep_evaluating=bool(fl & TRIGGER_KEEP_EVALUATING) or True,
+                keep_evaluating=bool(fl & TRIGGER_KEEP_EVALUATING),
                 sequence=int(sequence or 100),
+                plugin_id=rt._current_plugin,
             )
             trig.compile()
             rt.add_trigger(trig)
@@ -860,26 +913,35 @@ class MushRuntime:
         def py_native_path(p: Any, for_write: Any = False) -> str:
             """A Windows soundpack path ("C:\\..." style backslashes, any letter
             case) as the real file on this computer. Paths inside the soundpack
-            are matched case-insensitively, as Windows does; anything else is
-            only given forward slashes."""
-            s = str(p or "")
-            if "\\" not in s and os.path.exists(s):
-                return s
-            s = s.replace("\\", "/")
-            if for_write or os.path.exists(s) or not rt.soundpack:
+            are matched case-insensitively, as Windows does. A relative path
+            is inside the soundpack, for reading and for writing, as it is in
+            MUSHclient's own folder: not in whatever folder Sona MUD was
+            started from (Prometheus saved its Config.txt in the home folder)."""
+            s = str(p or "").replace("\\", "/")
+            absolute = s.startswith("/") or (len(s) >= 2 and s[1] == ":")
+            if not rt.soundpack:
                 return s
             root = Path(rt.soundpack.root)
             root_s = str(root).rstrip("/") + "/"
             if s.startswith(root_s):
                 rel = s[len(root_s):]
-            elif not s.startswith("/") and not (len(s) >= 2 and s[1] == ":"):
-                rel = s  # relative: MUSHclient reads it from its own folder
+            elif not absolute:
+                rel = s[2:] if s.startswith("./") else s
             else:
                 return s
+            if not rel:
+                return str(root)
             found = _resolve_case_insensitive_file(root, rel)
             if found is not None:
                 return str(found)
-            return str(root / rel) if rel is not s else s
+            if for_write:
+                # A new file: in the folder that is there, whatever its case.
+                parent, _sep, name = rel.rpartition("/")
+                if parent:
+                    pdir = _resolve_case_insensitive_file(root, parent)
+                    if pdir is not None and pdir.is_dir():
+                        return str(pdir / name)
+            return str(root / rel)
 
         def py_is_connected() -> bool:
             return bool(rt.connected)
@@ -900,6 +962,21 @@ class MushRuntime:
 
         def py_path_isdir(p: Any) -> bool:
             return os.path.isdir(str(p or "").replace("\\", "/"))
+
+        def py_list_dir(p: Any) -> Any:
+            """The names in a folder, with "." and "..", as lfs.dir gives them."""
+            d = py_native_path(p)
+            try:
+                names = [".", ".."] + sorted(os.listdir(d))
+            except OSError:
+                names = []
+            return rt._lua.table_from(names)
+
+        def py_getmtime(p: Any) -> Any:
+            try:
+                return os.path.getmtime(py_native_path(p))
+            except OSError:
+                return None
 
         def py_path_isabs(p: Any) -> bool:
             s = str(p or "").replace("\\", "/")
@@ -934,6 +1011,11 @@ class MushRuntime:
         g._py_note = w_note
         g._py_colour_note = w_colour_note
         g._py_execute = w_execute
+
+        def w_import_xml(text: Any) -> int:
+            return rt.import_xml_text(str(text or ""))
+
+        g._py_import_xml = w_import_xml
         g._py_simulate = w_simulate
         g._py_get_var = w_get_var
         g._py_set_var = w_set_var
@@ -983,6 +1065,8 @@ class MushRuntime:
         g._py_path_exists = py_path_exists
         g._py_path_isfile = py_path_isfile
         g._py_path_isdir = py_path_isdir
+        g._py_list_dir = py_list_dir
+        g._py_getmtime = py_getmtime
         g._py_native_path = py_native_path
         g._py_is_connected = py_is_connected
         g._py_open_browser = py_open_browser
@@ -1004,7 +1088,9 @@ class MushRuntime:
             }
             sendto = {
               world = 0, command = 1, output = 2, status = 3, notepad = 4,
-              execute = 10, variable = 11, script = 12, speedwalk = 13
+              notepadappend = 5, logfile = 6, notepadreplace = 7,
+              commandqueue = 8, variable = 9, execute = 10, speedwalk = 11,
+              script = 12, immediate = 13, scriptafteromit = 14
             }
             error_code = { eOK = 0, eTriggerNotFound = 30016 }
 
@@ -1065,6 +1151,19 @@ class MushRuntime:
               -- Raw telnet packets (keep-alive NOPs): Sona MUD keeps the connection alive itself.
               SendPkt = function(s) return 0 end,
               OpenBrowser = function(url) return _py_open_browser(url) end,
+              -- MUSHclient's notepad windows: Sona MUD has none. Taken quietly,
+              -- never sent to the game.
+              AppendToNotepad = function(title, ...) return true end,
+              SendToNotepad = function(title, ...) return true end,
+              ReplaceNotepad = function(title, ...) return true end,
+              ActivateNotepad = function(title) return true end,
+              CloseNotepad = function(title) return 0 end,
+              GetNotepadText = function(title) return "" end,
+              GetNotepadList = function() return {} end,
+              NotepadSaveMethod = function(title, m) return true end,
+              -- Triggers, aliases and variables given as XML text (Prometheus
+              -- adds its sphelp command this way).
+              ImportXML = function(xml) return _py_import_xml(xml or "") end,
             }
 
             setmetatable(world, {
@@ -1207,6 +1306,14 @@ class MushRuntime:
                 Refresh = function() end,
               }
             end
+            -- for name in lfs.dir(folder): the names in a folder, one by one.
+            function _lfs_dir(p)
+              local names, i = _py_list_dir(p), 0
+              return function()
+                i = i + 1
+                return names[i]
+              end
+            end
             package.preload["pl.path"] = function()
               return {
                 isabs = function(p) return _py_path_isabs(p) end,
@@ -1219,6 +1326,8 @@ class MushRuntime:
                   return a .. "/" .. b
                 end,
                 normpath = function(p) return tostring(p or ""):gsub("\\", "/") end,
+                getmtime = function(p) return _py_getmtime(p) end,
+                dir = function(p) return _lfs_dir(p) end,
               }
             end
             package.preload["lfs"] = function()
@@ -1231,11 +1340,20 @@ class MushRuntime:
                   return { mode = mode }
                 end,
                 mkdir = function(p) return _py_mkdir(p) end,
+                dir = function(p) return _lfs_dir(p) end,
                 currentdir = function() return _py_get_info(66) end,
               }
             end
             package.preload["ini"] = function()
-              return {
+              -- A soundpack that brings its own ini.lua (Prometheus) gets that
+              -- one: it has read and write, which its scripts call.
+              local own = _py_find_lua_module("ini")
+              if own then
+                local fn = loadfile(own)
+                if fn then return fn() end
+              end
+              local M
+              M = {
                 load = function(path)
                   local out = {}
                   local f = io.open(tostring(path or ""):gsub("\\", "/"), "r")
@@ -1273,6 +1391,11 @@ class MushRuntime:
                   return true
                 end,
               }
+              M.read = M.load
+              M.read_nested = M.load
+              M.write = M.save
+              M.write_nested = M.save
+              return M
             end
 
             -- Windows soundpacks build file paths with backslashes and any
@@ -1333,6 +1456,7 @@ class MushRuntime:
         """Load a soundpack folder: index sounds and load its .mcl/.xml plugins."""
         info = discover_soundpack(folder)
         self.soundpack = info
+        _repair_empty_prometheus_config(info.root)
         self.audio.sound_index = info.sound_index
         if self._on_demand_fetcher is not None:
             self.audio.sound_index.add_root(self._on_demand_fetcher.cache_root)
@@ -1422,23 +1546,60 @@ class MushRuntime:
             if inc_path.suffix.lower() == ".lua":
                 try:
                     code = inc_path.read_text(encoding="utf-8", errors="replace")
-                    self._lua_exec(code, label=inc_path.name)
                 except OSError:
-                    pass
+                    continue
+                if code.lstrip("\ufeff \t\r\n").startswith("<"):
+                    # MUSHclient always reads an include as XML: its own
+                    # constants.lua is a <script> element, not bare Lua.
+                    try:
+                        inc_root = ET.fromstring(re.sub(r"<!DOCTYPE[^>]*>", "", code, flags=re.IGNORECASE))
+                    except ET.ParseError as exc:
+                        self._log_compat(f"XML parse error in {inc_path.name}: {exc}")
+                        continue
+                    scripts = [inc_root] if inc_root.tag.lower() == "script" else inc_root.findall(".//script")
+                    for sc in scripts:
+                        if (sc.text or "").strip():
+                            self._lua_exec(sc.text or "", label=inc_path.name)
+                else:
+                    self._lua_exec(code, label=inc_path.name)
             elif inc_path.suffix.lower() in (".xml", ".mcl"):
                 self.load_xml_file(inc_path, is_include=True)
 
-        # Variables
-        for var_el in root.findall(".//variables/variable"):
+        self._load_items(root, plugin_id)
+
+        # Embedded Lua scripts
+        before, self._current_plugin = self._current_plugin, plugin_id
+        try:
+            for script_el in root.findall(".//script"):
+                code = script_el.text or ""
+                if code.strip():
+                    self._lua_exec(code, label=plugin_name)
+        finally:
+            self._current_plugin = before
+
+        return True
+
+    def _load_items(self, root: ET.Element, plugin_id: str = "") -> int:
+        """Variables, triggers and aliases from a plugin, a world file, or
+        ImportXML text. Returns how many were added."""
+        added = 0
+
+        def under(group: str, item: str) -> list[ET.Element]:
+            if root.tag.lower() == group:
+                return root.findall(item)
+            return root.findall(f".//{group}/{item}")
+
+        for var_el in under("variables", "variable"):
             vname = var_el.attrib.get("name", "").strip()
             if vname:
                 val = var_el.text or ""
                 self.variables[vname] = val
                 if plugin_id:
-                    self.plugin_vars[plugin_id][vname] = val
+                    self.plugin_vars.setdefault(plugin_id, {})[vname] = val
+                added += 1
 
         # Triggers
-        for trig_el in root.findall(".//triggers/trigger"):
+        for trig_el in under("triggers", "trigger"):
             match = trig_el.attrib.get("match", "")
             if not match:
                 continue
@@ -1454,16 +1615,17 @@ class MushRuntime:
                 is_regex=_parse_bool(trig_el.attrib.get("regexp"), default=False),
                 ignore_case=_parse_bool(trig_el.attrib.get("ignore_case"), default=False),
                 omit_from_output=_parse_bool(trig_el.attrib.get("omit_from_output"), default=False),
-                keep_evaluating=_parse_bool(trig_el.attrib.get("keep_evaluating"), default=True),
+                keep_evaluating=_parse_bool(trig_el.attrib.get("keep_evaluating"), default=False),
                 group=trig_el.attrib.get("group", ""),
                 sequence=int(trig_el.attrib.get("sequence", 100) or 100),
                 plugin_id=plugin_id,
             )
             trig.compile()
             self.add_trigger(trig)
+            added += 1
 
         # Aliases
-        for al_el in root.findall(".//aliases/alias"):
+        for al_el in under("aliases", "alias"):
             match = al_el.attrib.get("match", "")
             if not match:
                 continue
@@ -1485,14 +1647,19 @@ class MushRuntime:
             )
             al.compile()
             self.add_alias(al)
+            added += 1
+        return added
 
-        # Embedded Lua scripts
-        for script_el in root.findall(".//script"):
-            code = script_el.text or ""
-            if code.strip():
-                self._lua_exec(code, label=plugin_name)
-
-        return True
+    def import_xml_text(self, text: str) -> int:
+        """ImportXML(text) in a script: its triggers, aliases and variables.
+        Returns how many were added, as MUSHclient does (-1 if not XML)."""
+        body = re.sub(r"<\?xml[^>]*\?>|<!DOCTYPE[^>]*>", "", text or "", flags=re.IGNORECASE)
+        try:
+            root = ET.fromstring(f"<muclient>{body}</muclient>")
+        except ET.ParseError as exc:
+            self._log_compat(f"ImportXML: not XML ({exc})")
+            return -1
+        return self._load_items(root)
 
     def _dispatch_action(
         self,
@@ -1502,18 +1669,43 @@ class MushRuntime:
         match: Optional[re.Match[str]] = None,
         line: str = "",
         item_name: str = "",
+        plugin_id: str = "",
     ) -> None:
-        text = self._substitute_wildcards(response, match) if (response and match) else response
+        # Triggers a script adds belong to the plugin whose script it is.
+        before, self._current_plugin = self._current_plugin, plugin_id
+        try:
+            self._dispatch_in_plugin(response, script_fn, send_to, match, line, item_name)
+        finally:
+            self._current_plugin = before
+
+    def _dispatch_in_plugin(
+        self,
+        response: str,
+        script_fn: str,
+        send_to: int,
+        match: Optional[re.Match[str]],
+        line: str,
+        item_name: str,
+    ) -> None:
+        to_script = send_to in (SEND_TO_SCRIPT, SEND_TO_SCRIPT_AFTER_OMIT)
+        text = (
+            self._substitute_wildcards(response, match, for_script=to_script)
+            if (response and match)
+            else response
+        )
         if text:
-            if send_to == SEND_TO_SCRIPT:
+            if to_script:
                 self._lua_exec(text, label=item_name or "trigger_script")
             elif send_to == SEND_TO_OUTPUT:
                 self._on_note(text)
-            elif send_to == SEND_TO_COMMAND:
+            elif send_to in (SEND_TO_COMMAND, SEND_TO_EXECUTE):
                 self.process_user_command(text)
-            else:
+            elif send_to in _SEND_TO_GAME:
                 for subline in text.splitlines():
                     self._on_send(subline)
+            else:
+                # Notepad, log file, status line, variable: kept out of the game.
+                pass
         if script_fn:
             wildcards = self._lua.table()
             if match is not None:
@@ -1761,8 +1953,12 @@ class MushRuntime:
         with self._lock:
             triggers = list(self.triggers)
 
+        # As in MUSHclient, the world and each plugin look at the line on
+        # their own: a trigger without "keep evaluating" stops the rest of
+        # its own plugin's triggers, not another plugin's.
+        stopped: set[str] = set()
         for trig in triggers:
-            if not trig.enabled or trig.compiled is None:
+            if not trig.enabled or trig.compiled is None or trig.plugin_id in stopped:
                 continue
             m = trig.compiled.search(line)
             if m is None:
@@ -1777,9 +1973,10 @@ class MushRuntime:
                 match=m,
                 line=line,
                 item_name=trig.name,
+                plugin_id=trig.plugin_id,
             )
             if not trig.keep_evaluating:
-                break
+                stopped.add(trig.plugin_id)
 
         if not matched_any and self._handle_soundpack_fallback(line):
             return False
@@ -1838,6 +2035,7 @@ class MushRuntime:
                 match=m,
                 line=cmd,
                 item_name=al.name,
+                plugin_id=al.plugin_id,
             )
             if not al.keep_evaluating:
                 return

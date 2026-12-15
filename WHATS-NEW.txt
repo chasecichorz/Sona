@@ -33,6 +33,16 @@ December 14, 2026
   connected no longer lets the old connection cut off the new one.
   Importing a soundpack replaces the old pack's scripts instead of
   running both, and says when it starts and finishes.
+- From the Sona MUD audit: Sona MUD runs soundpack scripts more like
+  MUSHclient does, so more of each soundpack works. Prometheus now
+  starts without errors: its settings load and are saved in its own folder (not in your home
+  folder), its sphelp command works, and channel messages are no longer
+  spoken twice. Sona MUD removes the empty settings file an earlier
+  version left in the Prometheus soundpack, so Prometheus starts from
+  its normal settings again. Lines with quotes in them no longer break
+  soundpack scripts, text meant for MUSHclient's notepad is no longer
+  sent to the game, and switching to another world no longer leaves
+  the last world's soundpack scripts running.
 
 - Telegram now detects your screen reader when it opens, so it can tell
   the reader which chat is selected. To turn this off, choose "Disable
