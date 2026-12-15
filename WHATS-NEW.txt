@@ -10,6 +10,10 @@ says.
 December 15, 2026
 -----------------
 
+- Open World, Josh's game, is updated to version 2.20.0. It adds stores,
+  a car dealership, a park, day care, a nursery, a playroom, a School for
+  the Blind with guide dogs, a closet, music, Work Day and Children, and a
+  daily login reward of $40,000.
 - Games are now always in Games in the Main Menu. Before, a game that
   was also marked as accessible, such as Open World, Dice Dash Party or
   Sona Quiz, went in Universal Access instead. Universal Access now has
