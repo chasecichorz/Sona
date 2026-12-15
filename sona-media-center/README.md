@@ -79,7 +79,18 @@ Pandora, YouTube, Google or Apple.
   the best Spotify gives players other than its own apps; Control+I says
   the quality. Spotify's lossless (FLAC) sound is not possible: Spotify
   locks it with a protection (its "PlayPlay" keys) that go-librespot is
-  not allowed to undo.
+  not allowed to undo. Searching goes through go-librespot too (0.10.8
+  or newer, built by Sona until NixOS has it), the way Spotify's own
+  apps search, not through Spotify's public Web API, which turns shared
+  sign ins away with "too many searches".
+  On most accounts Spotify now refuses to unlock songs for go-librespot.
+  When it does, and Spotify's own app is added in Sona Manager, songs
+  play in that app instead: it runs on a display nobody sees (Xvfb),
+  with its own settings and sign in in
+  ~/.config/sona-media-center/spotify-app, and go-librespot steers it
+  through Spotify Connect. The window, the search and the lists stay
+  the same. The first time, sign in to Spotify's app on the web page
+  that opens.
 - SiriusXM (Alt+Z), with your own subscription: sign in with your
   SiriusXM email address and password; the channels are a plain list,
   with Find a channel to narrow it, and each new song is said. SiriusXM

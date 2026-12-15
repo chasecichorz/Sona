@@ -4654,7 +4654,13 @@ def spotify_config(port, device):
             # The names of the songs in an album or a playlist, for the list.
             "metadata:\n"
             "  enabled: true\n"
-            "  max_tracks: 2000\n")
+            "  max_tracks: 2000\n"
+            # Searching the way Spotify's own apps do (go-librespot 0.10.8
+            # and later). The Web API's search is shared by every program
+            # that borrows go-librespot's sign in, and Spotify turns it
+            # away for all of them ("too many searches") most of the time.
+            "search:\n"
+            "  enabled: true\n")
 
 
 def spotify_trouble(text):
@@ -4748,6 +4754,26 @@ def spotify_item(kind, x):
     return {"name": name, "about": about, "kind": kind, "uri": str(x["uri"])}
 
 
+def spotify_found_item(kind, x):
+    """One result of go-librespot's own search, as a row for the list
+    (the same rows spotify_item makes), or None."""
+    if not isinstance(x, dict) or not str(x.get("uri") or "").startswith("spotify:"):
+        return None
+    name = str(x.get("name") or "").strip() or "No name"
+    people = ", ".join(str(n) for n in x.get("artist_names") or [] if n)
+    about = {"track": "song", "album": "album", "artist": "artist"}.get(kind, "playlist")
+    if kind in ("track", "album") and people:
+        about += f", by {people}"
+    if kind == "track" and str(x.get("album_name") or "").strip():
+        about += f", from {str(x['album_name']).strip()}"
+    if kind == "album" and isinstance(x.get("year"), int) and x["year"] > 0:
+        about += f", {x['year']}"
+    if kind == "playlist" and x.get("owner_username"):
+        owner = str(x["owner_username"])
+        about += ", by Spotify" if owner == "spotify" else f", by {owner}"
+    return {"name": name, "about": about, "kind": kind, "uri": str(x["uri"])}
+
+
 def spotify_search_items(data, kind):
     """The rows for a search's answer: songs first, then albums, artists
     and playlists. Spotify leaves empty places (null) in its lists."""
@@ -4808,6 +4834,171 @@ def spotify_library_item(kind, x):
     return {"name": name, "about": about, "kind": kind, "uri": str(x["uri"])}
 
 
+# Spotify's own app for Linux. Spotify has stopped handing the keys that
+# unlock its songs to open players such as go-librespot for most accounts
+# ("failed retrieving aes key with code 1"): only its own apps get them.
+# So once go-librespot is refused (or Spotify's app is already signed in
+# here), the songs play in Spotify's app instead. It runs on a display of
+# its own that nobody sees (Xvfb), signed in as you, with settings of its
+# own in SPOTIFY_APP_DIR, and go-librespot steers it through Spotify
+# Connect, as a phone steers a speaker. The window, the search and the
+# lists stay as they are; go-librespot still does those.
+SPOTIFY_APP = os.environ.get("SONA_MEDIA_SPOTIFY_APP", "spotify").split()
+SPOTIFY_APP_DIR = os.path.join(CONFIG_DIR, "spotify-app")
+# Made when go-librespot is refused: from then on Spotify's app plays.
+SPOTIFY_APP_WANTED = os.path.join(SPOTIFY_APP_DIR, "use-spotify-app")
+# Where a web page the app opens (its sign-in page) is left for us.
+SPOTIFY_APP_PAGE = os.path.join(SPOTIFY_APP_DIR, "page-to-open")
+SPOTIFY_APP_WAIT = 45     # seconds for Spotify's app to start and be seen
+SPOTIFY_APP_SIGN_IN_WAIT = 15 * 60   # seconds to wait for you to sign in
+# What go-librespot's log says when Spotify won't unlock a song for it.
+SPOTIFY_REFUSED = "refused the audio key"
+SPOTIFY_NOT_OURS = (
+    "Spotify won't let open players such as Sona Media Center's play songs on "
+    "your account any more; only Spotify's own app may. Add Spotify in Sona "
+    "Manager, then play this again: Sona Media Center will play through it, "
+    "out of sight.")
+
+
+def spotify_app_installed():
+    return all(shutil.which(p) for p in (SPOTIFY_APP[0], "Xvfb", "xdotool"))
+
+
+def spotify_app_signed_in():
+    try:
+        with open(os.path.join(SPOTIFY_APP_DIR, "spotify", "prefs"), errors="replace") as f:
+            return any(line.startswith(("autologin.username=",
+                                        "autologin.canonical_username=")) for line in f)
+    except OSError:
+        return False
+
+
+def spotify_app_wanted():
+    return spotify_app_installed() and (spotify_app_signed_in()
+                                        or os.path.exists(SPOTIFY_APP_WANTED))
+
+
+def spotify_app_sinks():
+    """The sound streams of Spotify's app, by number."""
+    try:
+        out = subprocess.run(["pactl", "-f", "json", "list", "sink-inputs"],
+                             capture_output=True, text=True, timeout=5).stdout
+        return [str(s["index"]) for s in json.loads(out or "[]")
+                if (s.get("properties") or {}).get("application.name") == "spotify"]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+        return []
+
+
+class SpotifyApp:
+    """Spotify's own app on an Xvfb display of its own, started at once.
+    quit() ends both."""
+
+    def __init__(self):
+        import shlex
+        apps = os.path.join(SPOTIFY_APP_DIR, "share", "applications")
+        os.makedirs(apps, mode=0o700, exist_ok=True)
+        os.chmod(SPOTIFY_APP_DIR, 0o700)
+        # Web pages it opens come here, not to a browser nobody can see.
+        opener = os.path.join(SPOTIFY_APP_DIR, "open-page")
+        with open(opener, "w") as f:
+            f.write(f"#!/bin/sh\nprintf '%s\\n' \"$1\" > {shlex.quote(SPOTIFY_APP_PAGE)}\n")
+        os.chmod(opener, 0o700)
+        with open(os.path.join(apps, "sona-media-center-page.desktop"), "w") as f:
+            f.write("[Desktop Entry]\nType=Application\nName=Sona Media Center\n"
+                    f"Exec=\"{opener}\" %u\nNoDisplay=true\n"
+                    "MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;\n")
+        with open(os.path.join(SPOTIFY_APP_DIR, "mimeapps.list"), "w") as f:
+            f.write("[Default Applications]\n" + "".join(
+                f"{t}=sona-media-center-page.desktop\n"
+                for t in ("x-scheme-handler/http", "x-scheme-handler/https", "text/html")))
+        parent = os.getpid()
+        r, w = os.pipe()
+        try:
+            self.xvfb = subprocess.Popen(
+                ["Xvfb", "-displayfd", str(w), "-nolisten", "tcp", "-screen", "0", "1280x800x24"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                pass_fds=(w,), start_new_session=True, preexec_fn=lambda: die_with_us(parent))
+        finally:
+            os.close(w)
+        with os.fdopen(r, "rb") as f:
+            number = f.readline().strip()
+        if not number.isdigit():
+            end_now(self.xvfb)
+            raise OSError("its hidden display didn't start")
+        self.display = ":" + number.decode()
+        env = dict(os.environ)
+        env.pop("WAYLAND_DISPLAY", None)
+        # NO_AT_BRIDGE: it stays off the accessibility bus, so the screen
+        # reader never finds a window that nobody can see.
+        env.update(DISPLAY=self.display, NO_AT_BRIDGE="1", XDG_CONFIG_HOME=SPOTIFY_APP_DIR,
+                   XDG_DATA_DIRS=os.path.join(SPOTIFY_APP_DIR, "share") + ":"
+                   + (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"))
+        log = os.open(os.path.join(SPOTIFY_APP_DIR, "spotify.log"),
+                      os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            self.proc = subprocess.Popen(
+                SPOTIFY_APP, env=env, stdin=subprocess.DEVNULL, stdout=log,
+                stderr=subprocess.STDOUT, start_new_session=True,
+                preexec_fn=lambda: die_with_us(parent))
+        except OSError:
+            end_now(self.xvfb)
+            raise
+        finally:
+            os.close(log)
+
+    def alive(self):
+        return self.proc.poll() is None and self.xvfb.poll() is None
+
+    def press_log_in(self):
+        """Press Log in on its sign-in screen: in its biggest window, a
+        quarter of the way across and a little past half way down."""
+        env = dict(os.environ, DISPLAY=self.display)
+        try:
+            ids = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "spotify"],
+                                 env=env, capture_output=True, text=True,
+                                 timeout=10).stdout.split()
+            best = None
+            for w in ids:
+                g = subprocess.run(["xdotool", "getwindowgeometry", w], env=env,
+                                   capture_output=True, text=True, timeout=10).stdout
+                m = re.search(r"Position: (-?\d+),(-?\d+).*?Geometry: (\d+)x(\d+)", g, re.S)
+                if m:
+                    box = tuple(map(int, m.groups()))
+                    if best is None or box[2] * box[3] > best[2] * best[3]:
+                        best = box
+            if best is None or best[2] < 300:
+                return False
+            x, y, wd, ht = best
+            subprocess.run(["xdotool", "mousemove", str(x + wd // 4),
+                            str(y + int(ht * 0.545)), "click", "1"], env=env, timeout=10)
+            return True
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+    def quit(self):
+        """End it and its display now; whatever is left is ended by force a
+        few seconds later."""
+        procs = [p for p in (self.proc, self.xvfb) if p.poll() is None]
+        for p in procs:
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+            except OSError:
+                pass
+
+        def finish():
+            time.sleep(3)
+            for p in procs:
+                try:
+                    os.killpg(p.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+                try:
+                    p.wait(timeout=1)
+                except (subprocess.TimeoutExpired, OSError):
+                    pass
+        threading.Thread(target=finish, daemon=True).start()
+
+
 class Librespot:
     """go-librespot, signed in to Spotify as this computer's own speaker.
 
@@ -4851,6 +5042,19 @@ class Librespot:
         self.token = None
         self.token_at = 0.0
         self.token_lock = threading.Lock()
+        # Spotify's own app, when it plays instead of go-librespot (SpotifyApp).
+        self.remote = spotify_app_wanted()
+        self.app = None
+        self.app_lock = threading.Lock()
+        self.app_device = None    # its Spotify Connect device
+        self.app_volume = 65535   # its volume, 0 to 65535
+        self.signing_app = False  # waiting for you to sign in to it
+        self.allowed = None       # the songs of what was asked for: (uris, names)
+        self.known = {}           # song uri: its names, for saying what plays
+        self.skip_to = None
+        self.last_uri = None      # the last song seen playing
+        self.prior = None         # ... when the window last asked for something
+        self.log_at = 0           # go-librespot's log, up to the last play
         os.makedirs(SPOTIFY_DIR, mode=0o700, exist_ok=True)
         os.chmod(SPOTIFY_DIR, 0o700)
         with socket.socket() as s:
@@ -4879,6 +5083,11 @@ class Librespot:
         self.jobs = queue.Queue()
         threading.Thread(target=self.worker, daemon=True).start()
         threading.Thread(target=self.watch, daemon=True).start()
+        self.app_jobs = queue.Queue()
+        threading.Thread(target=self.app_keeper, daemon=True).start()
+        if self.remote and spotify_app_signed_in():
+            # It takes some seconds to start: ready before anything is played.
+            threading.Thread(target=self.app_start, args=(True,), daemon=True).start()
 
     # --- talking to go-librespot (from threads only) ---
     def ask(self, method, path, body=None, timeout=10):
@@ -4914,16 +5123,22 @@ class Librespot:
             job = self.jobs.get()
             if job is None:
                 return
-            method, path, body, problem, gen = job
+            method, path, body, problem, gen, remote = job
             try:
-                self.ask(method, path, body, timeout=20)
+                if remote and path.startswith("/player/"):
+                    self.app_do(path, body or {})
+                else:
+                    self.ask(method, path, body, timeout=20)
+            except SpotifyError as e:
+                if problem and not self.stopping:
+                    self.post("failed", str(e), gen)
             except (OSError, ValueError):
                 if problem and not self.stopping:
                     self.post("failed", problem, gen)
 
     def send(self, method, path, body=None, problem=None):
         self.quiet_until = time.monotonic() + 2
-        self.jobs.put((method, path, body, problem, self.gen))
+        self.jobs.put((method, path, body, problem, self.gen, self.remote))
 
     def watch(self):
         """Once a second: while signing in, is there a code to show, and
@@ -4944,6 +5159,8 @@ class Librespot:
                             self.username = status.get("username") or None
                             self.ready = True
                             self.post("ready", self.username)
+                elif self.remote:
+                    self.post("status", self.app_status())
                 else:
                     self.post("status", self.ask("GET", "/status", timeout=5))
             except (OSError, ValueError):
@@ -4964,6 +5181,8 @@ class Librespot:
         if not isinstance(st, dict):
             return
         track = st.get("track") if isinstance(st.get("track"), dict) else None
+        if track and track.get("uri") and not st.get("stopped"):
+            self.last_uri = track["uri"]
         if time.monotonic() > self.quiet_until and bool(st.get("paused")) != self.paused \
                 and self.active:
             self.paused = bool(st.get("paused"))
@@ -4978,10 +5197,19 @@ class Librespot:
         stopped = bool(st.get("stopped"))
         if not self.seen:
             # Until what was asked for has begun, the status may still be
-            # the one from before.
-            if uri and not stopped and (self.expect is None or uri == self.expect
-                                        or time.monotonic() - self.started_at > 5):
+            # the one from before. (Spotify's app says what it plays from.)
+            if uri and not stopped and (
+                    (not self.remote and (self.expect is None or uri == self.expect
+                                          or time.monotonic() - self.started_at > 5))
+                    # Spotify's app: what it plays from is what was asked for,
+                    # or a song other than the one before has come.
+                    or (self.remote and (st.get("context") == self.asked or uri == self.expect
+                                         or (uri != self.prior and time.monotonic()
+                                             - self.started_at > 3)))):
                 self.seen = True
+            elif not self.remote and self.refused():
+                self.app_switch()
+                return
             elif time.monotonic() - self.started_at > SPOTIFY_START_WAIT:
                 self.active = False
                 self.on_event(self, "failed",
@@ -4990,6 +5218,12 @@ class Librespot:
                 return
             else:
                 return
+        if self.remote and uri and not stopped and not self.app_allows(uri, track):
+            # Spotify's app goes on with songs like the last (its Autoplay);
+            # the window's other players stop at the end, and so does this.
+            self.send("POST", "/player/pause")
+            stopped = True
+            st = dict(st, paused=False)
         if stopped and not st.get("paused"):
             # The end of the song, the album or the playlist.
             if self.tracks is not None and self.index + 1 < len(self.tracks):
@@ -5015,6 +5249,26 @@ class Librespot:
         self.started_at = time.monotonic()
         self.position = self.duration = 0.0
         self.quality = ""
+        self.skip_to = skip_to
+        self.prior = self.last_uri
+        if self.remote:
+            single = uri.startswith(("spotify:track:", "spotify:episode:"))
+            self.allowed = ({uri}, set()) if single else None
+            threading.Thread(target=self.app_learn, args=(uri, self.gen), daemon=True).start()
+            if not spotify_app_signed_in():
+                self.active = False
+                self.app_sign_in()
+                self.on_event(self, "failed",
+                              "Spotify's own app plays the songs here, and you need to "
+                              "sign in to it once. Its sign-in page is opening in your "
+                              "web browser: sign in there with your Spotify account, "
+                              "then play this again.")
+                return
+        else:
+            try:
+                self.log_at = os.path.getsize(SPOTIFY_LOG)
+            except OSError:
+                self.log_at = 0
         self.use_output()
         body = {"uri": uri}
         if skip_to:
@@ -5093,11 +5347,15 @@ class Librespot:
     def quit(self):
         self.stopping = True
         self.jobs.put(None)
+        self.app_jobs.put(None)
         end_now(self.proc)
+        self.app_quit()
 
     def exited(self, pid, status):
         self.gone = True
         self.jobs.put(None)
+        self.app_jobs.put(None)
+        self.app_quit()
         code = exit_code(self.proc, status)
         if self.stopping:
             self.on_event(self, "ended", (None, False))
@@ -5110,6 +5368,232 @@ class Librespot:
         said, forget = spotify_trouble(text)
         self.on_event(self, "ended", (said or f"Spotify's player stopped (code {code}).",
                                       forget))
+
+    # --- Spotify's own app, when it plays instead ---
+    def app_keeper(self):
+        """Spotify's app is started in this thread alone, which lasts as
+        long as go-librespot: the kernel ends a program when the thread
+        that started it ends (die_with_us), not only the whole window."""
+        while True:
+            reply = self.app_jobs.get()
+            if reply is None:
+                return
+            try:
+                with self.app_lock:
+                    if self.stopping:
+                        raise OSError("Sona Media Center is closing")
+                    if self.app is None or not self.app.alive():
+                        if self.app is not None:
+                            self.app.quit()
+                        self.app_device = None
+                        self.app = SpotifyApp()
+                    reply.put(self.app)
+            except OSError as e:
+                reply.put(e)
+
+    def app_start(self, quietly=False):
+        """Spotify's app, started if it isn't running (from threads only).
+        An OSError when it can't be; quietly: say so instead."""
+        reply = queue.Queue()
+        self.app_jobs.put(reply)
+        try:
+            got = reply.get(timeout=30)
+        except queue.Empty:
+            got = OSError("it took too long")
+        if isinstance(got, SpotifyApp):
+            return got
+        if not quietly:
+            raise got
+        self.post("message", f"Spotify's own app couldn't start: {got}.")
+        return None
+
+    def app_quit(self):
+        with self.app_lock:
+            app, self.app = self.app, None
+        if app is not None:
+            app.quit()
+
+    def app_status(self):
+        """What Spotify's app plays, as go-librespot's /status says it."""
+        d = self.ask("GET", "/connect/devices", timeout=5)
+        if not isinstance(d, dict):
+            return None
+        name = socket.gethostname()
+        mine = [x for x in d.get("devices") or [] if isinstance(x, dict)
+                and not x.get("is_self") and not x.get("is_offline") and x.get("name") == name]
+        pick = next((x for x in mine if x.get("id") == d.get("active_device_id")), None) \
+            or (mine[0] if mine else None)
+        if pick is not None:
+            self.app_device = str(pick.get("id"))
+            if isinstance(pick.get("volume"), int):
+                self.app_volume = pick["volume"]
+        n = d.get("now_playing") if isinstance(d.get("now_playing"), dict) else {}
+        if pick is None or d.get("active_device_id") != pick.get("id") or not n.get("track_uri"):
+            return {"stopped": True, "paused": False, "track": None}
+        uri = str(n["track_uri"])
+        known = self.known.get(uri) or {}
+        track = {"uri": uri, "name": n.get("track_name") or known.get("name"),
+                 "artist_names": known.get("artist_names")
+                 or ([n["artist_name"]] if n.get("artist_name") else []),
+                 "album_name": n.get("album_name") or known.get("album_name"),
+                 "position": n.get("position") or 0, "duration": n.get("duration") or 0}
+        return {"track": track, "context": n.get("context_uri"), "paused": bool(n.get("paused")),
+                "stopped": not n.get("playing") and not n.get("paused")}
+
+    def app_find(self):
+        """Spotify's app's device, waited for while it starts."""
+        try:
+            self.app_start()
+        except OSError as e:
+            raise SpotifyError(f"Spotify's own app couldn't start: {e}.") from None
+        end = time.monotonic() + SPOTIFY_APP_WAIT
+        while time.monotonic() < end and not self.stopping:
+            if self.app_device:
+                return self.app_device
+            try:
+                self.app_status()
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.5)
+        raise SpotifyError("Spotify's own app didn't come on. Try again in a moment; if it "
+                           "keeps happening, close Sona Media Center and open it again.")
+
+    def app_do(self, path, body):
+        """A request for go-librespot's player, done by Spotify's app."""
+        if path == "/player/output":
+            sink = body.get("device") or "default"
+            if sink == "default":
+                sink = subprocess.run(["pactl", "get-default-sink"], capture_output=True,
+                                      text=True, timeout=5).stdout.strip()
+            for stream in spotify_app_sinks():
+                subprocess.run(["pactl", "move-sink-input", stream, sink],
+                               capture_output=True, timeout=5)
+            return
+        cmd = {"device_id": self.app_find()}
+        if path == "/player/play":
+            cmd.update(endpoint="play", uri=body["uri"])
+            if body.get("skip_to_uri"):
+                cmd["skip_to_uri"] = body["skip_to_uri"]
+        elif path in ("/player/pause", "/player/resume"):
+            cmd["endpoint"] = path.rsplit("/", 1)[1]
+        elif path == "/player/next":
+            cmd["endpoint"] = "skip_next"
+        elif path == "/player/prev":
+            cmd["endpoint"] = "skip_prev"
+        elif path == "/player/seek":
+            ms = int(body.get("position") or 0)
+            if body.get("relative"):
+                ms += int(self.position * 1000)
+            cmd.update(endpoint="seek_to", position=max(0, ms))
+        elif path == "/player/volume":
+            step = int(body.get("volume") or 0) * 65535 // 100
+            self.app_volume = max(0, min(65535, self.app_volume + step
+                                         if body.get("relative") else step))
+            cmd.update(endpoint="set_volume", volume=self.app_volume)
+        else:
+            return
+        self.ask("POST", "/connect/command", cmd, timeout=20)
+
+    def app_learn(self, uri, gen):
+        """The songs of what was asked for, with their names: which songs
+        belong to it, and who each is by."""
+        try:
+            # Liked Songs play as your collection, and are listed by their own name.
+            rows = self.listing(SPOTIFY_LIKED if uri.endswith(":collection") else uri)
+        except SpotifyError:
+            return
+        if gen != self.gen:
+            return
+        for r in rows:
+            if r.get("uri") and r.get("album") is not None and r.get("by") is not None \
+                    and r.get("about"):
+                self.known[r["uri"]] = {"name": r["name"], "album_name": r["album"],
+                                        "artist_names": [r["by"]] if r["by"] else []}
+        if len(rows) >= 2000:
+            return    # go-librespot lists only so many: where it ends isn't known
+        uris = {r["uri"] for r in rows if r.get("uri")}
+        names = {r["name"] for r in rows if r.get("about")}
+        if uri.startswith(("spotify:track:", "spotify:episode:")):
+            uris.add(uri)
+        self.allowed = (uris, names)
+
+    def app_allows(self, uri, track):
+        if self.allowed is None:
+            return True
+        uris, names = self.allowed
+        return uri in uris or bool(track and track.get("name") in names)
+
+    def refused(self):
+        """Has Spotify refused go-librespot a song's key since the last play?"""
+        try:
+            with open(SPOTIFY_LOG, errors="replace") as f:
+                f.seek(self.log_at)
+                return SPOTIFY_REFUSED in f.read()
+        except OSError:
+            return False
+
+    def app_switch(self):
+        """Spotify refused go-librespot: Spotify's app plays from now on."""
+        self.send("POST", "/player/pause")
+        if not spotify_app_installed():
+            self.active = False
+            self.on_event(self, "failed", SPOTIFY_NOT_OURS)
+            return
+        try:
+            os.makedirs(SPOTIFY_APP_DIR, mode=0o700, exist_ok=True)
+            open(SPOTIFY_APP_WANTED, "w").close()
+        except OSError:
+            pass
+        self.remote = True
+        self.on_event(self, "message", "Spotify won't let Sona Media Center's own player "
+                      "play your songs, so they play through Spotify's own app, out of sight.")
+        self.start(self.asked, self.skip_to)
+
+    def app_sign_in(self):
+        if not self.signing_app:
+            self.signing_app = True
+            threading.Thread(target=self.app_sign_in_run, daemon=True).start()
+
+    def app_sign_in_run(self):
+        """Have Spotify's app open its sign-in page, show it in your web
+        browser, and wait for you to sign in."""
+        try:
+            try:
+                os.unlink(SPOTIFY_APP_PAGE)
+            except OSError:
+                pass
+            app = self.app_start()
+            page, pressed, end = "", 0.0, time.monotonic() + 90
+            while not page and time.monotonic() < end and not self.stopping:
+                time.sleep(1)
+                try:
+                    with open(SPOTIFY_APP_PAGE) as f:
+                        page = f.readline().strip()
+                except OSError:
+                    page = ""
+                if not page and time.monotonic() - pressed > 6 and app.press_log_in():
+                    pressed = time.monotonic()
+            if not page.startswith("https://"):
+                if not self.stopping:
+                    self.post("message", "Spotify's own app didn't show its sign-in page. "
+                              "Close Sona Media Center, open it again, and play something "
+                              "to try again.")
+                return
+            os.unlink(SPOTIFY_APP_PAGE)
+            subprocess.Popen(["xdg-open", page], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            end = time.monotonic() + SPOTIFY_APP_SIGN_IN_WAIT
+            while time.monotonic() < end and not self.stopping:
+                if spotify_app_signed_in():
+                    self.post("message", "Signed in to Spotify's own app. Spotify can play now.")
+                    return
+                time.sleep(2)
+        except OSError as e:
+            if not self.stopping:
+                self.post("message", f"Spotify's own app couldn't start: {e}.")
+        finally:
+            self.signing_app = False
 
     # --- lists (from threads only) ---
     def web_token(self, fresh=False):
@@ -5162,20 +5646,49 @@ class Librespot:
                                    "connection and try again.") from None
         raise SpotifyError("Spotify wouldn't let this sign in search.")
 
+    def found(self, words, kind, limit):
+        """One kind of search result from go-librespot's own search
+        (GET /search/tracks and the like), as rows for the list."""
+        self.wait_ready()
+        path = f"/search/{kind}s?" + urllib.parse.urlencode(
+            {"q": words.strip()[:200], "limit": limit})
+        try:
+            answer = self.ask("GET", path, timeout=30)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                wait = e.headers.get("Retry-After") or ""
+                wait = f" about {how_long(int(wait))}" if wait.isdigit() else " a minute"
+                raise SpotifyError("Spotify says too many searches came from here. "
+                                   f"Wait{wait}, then search again.") from None
+            if e.code == 400:
+                return []
+            if e.code == 404:
+                raise SpotifyError("Spotify's player here can't search. Close Sona Media "
+                                   "Center and open it again; if that doesn't help, Sona "
+                                   "Media Center needs updating.") from None
+            raise SpotifyError(f"Spotify's search had a problem (error {e.code}). "
+                               "Try again later.") from None
+        except ValueError:
+            raise SpotifyError("Spotify's answer wasn't what Sona Media Center "
+                               "expected. Try again later; if it keeps happening, "
+                               "Sona Media Center needs updating.") from None
+        except OSError:
+            raise SpotifyError("Spotify couldn't be reached. Check the internet "
+                               "connection and try again.") from None
+        if not isinstance(answer, dict):
+            raise SpotifyError("Spotify isn't connected. Sign in first.")
+        out, seen = [], set()
+        for x in answer.get("items") or []:
+            item = spotify_found_item(kind, x)
+            if item and item["uri"] not in seen:
+                seen.add(item["uri"])
+                out.append(item)
+        return out
+
     def search(self, words, kind):
         if kind == "all":
-            return spotify_search_items(self.web("search", {
-                "q": words, "type": "track,album,artist,playlist",
-                "limit": SPOTIFY_PAGE}), kind)
-        found = []
-        while len(found) < SPOTIFY_MOST:
-            page = spotify_search_items(self.web("search", {
-                "q": words, "type": kind, "limit": SPOTIFY_PAGE,
-                "offset": len(found)}), kind)
-            found += page
-            if len(page) < SPOTIFY_PAGE:
-                break
-        return found
+            return [i for k, _ in SPOTIFY_KINDS[1:] for i in self.found(words, k, SPOTIFY_PAGE)]
+        return self.found(words, kind, SPOTIFY_MOST)
 
     def library(self, kind):
         """Your playlists, albums or followed artists."""
