@@ -154,22 +154,6 @@
         "type": "github"
       }
     },
-    "road-ready": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796709902,
-        "narHash": "sha256-c8rXDO8Fv+VZ7XOyPN7zoYCOR75PacGdYeBuO9LqoiQ=",
-        "owner": "jhdrummer3",
-        "repo": "road-ready",
-        "rev": "d9818e75e4d3754074b0dae835cdd147af182fce",
-        "type": "github"
-      },
-      "original": {
-        "owner": "jhdrummer3",
-        "repo": "road-ready",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
         "github-notifier": "github-notifier",
@@ -178,7 +162,6 @@
         "nixpkgs": "nixpkgs_2",
         "open-world": "open-world",
         "postroom": "postroom",
-        "road-ready": "road-ready",
         "sona-bt-pair": "sona-bt-pair",
         "sona-linux-installer": "sona-linux-installer",
         "sonobus": "sonobus",
