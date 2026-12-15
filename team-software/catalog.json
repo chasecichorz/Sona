@@ -69,15 +69,6 @@
     "rev": "145a2d3dfcfcd0b1b69b13008b0340040b07dea4",
     "hash": "sha256-WQ8Xbd/YmoOysxMhSf2nbzG5JEi4fZBWqwO/iPP8vcQ="
   },
-  "open-road-trucker": {
-    "name": "Open Road Trucker",
-    "about": "an accessible truck driving game",
-    "by": "Carol Weeks",
-    "version": "1.1.0",
-    "repo": "carol-weeks/open-road-trucker",
-    "rev": "f9daef68e0e7cc163f6d4befef4d342f1fa753de",
-    "hash": "sha256-mELp8QVftEZ1ukdgO/C0nRDZsCSutrwB+Ri0J7Rhkas="
-  },
   "orca-bridge": {
     "name": "Orca Bridge",
     "about": "an NVDA Remote extension for Orca. Approve it in Orca's User Extensions preferences",

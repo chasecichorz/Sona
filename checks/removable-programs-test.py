@@ -105,6 +105,9 @@ ids = [line.split('"')[1] for line in nix.splitlines() if line.strip().startswit
 with open(os.path.join(TOP, "team-software", "catalog.json")) as f:
     optional = json.load(f)
 ids += list(optional)
+# Josh took these games down for good (December 2026). They must never
+# come back into Sona's catalog or its optional team software.
+TAKEN_DOWN = {"open-road-trucker", "road-ready"}
 TEAM_IDS = {"clock-sounds", "media-center", "talking-maps", "jukebox",
             "open-world", "bluetooth-pairing", "lifepulse-atlas",
             "purple-desserts", "storyshelf", "alt-f4-closer", "space-battles",
@@ -143,6 +146,8 @@ log = said.append
 system_built([])
 
 # Nothing removed yet: no file, every program installed.
+check("Open Road Trucker and Road Ready stay out of Sona for good",
+      not (TAKEN_DOWN & set(ids)) and not any("trucker" in i for i in ids))
 check("no file: nothing is removed", m.load_removed() == [])
 check("no file: Talking Maps is installed", m.is_installed("talking-maps"))
 check("an unknown id counts as installed (an older system)", m.is_installed("no-such"))
