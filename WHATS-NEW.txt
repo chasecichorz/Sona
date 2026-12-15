@@ -10,6 +10,12 @@ says.
 December 15, 2026
 -----------------
 
+- Talking Clock: you can use your own chimes and alarm sounds. Put a
+  chime_NAME.wav (or .ogg) and an alarm_NAME.ogg (or .wav) in the folder
+  .local/share/sona-clock/sounds in your home folder. They appear in
+  the clock's Chime sound, Alarm sound and Clock sounds lists, after
+  Sona's own. A NAME.json file beside them can give the name the clock
+  says. Your own sounds stay on your computer; nothing is shared.
 - Open World, Josh's game, is updated to version 2.20.0. It adds stores,
   a car dealership, a park, day care, a nursery, a playroom, a School for
   the Blind with guide dogs, a closet, music, Work Day and Children, and a

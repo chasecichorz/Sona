@@ -406,6 +406,38 @@ clock2 = load("sona_clock2", os.path.join(TOP, "sona-tools", "sona-clock"))
 check("the packs are found in share/sona-clock/sounds on XDG_DATA_DIRS",
       clock2.pack_sound("chime_calm.wav") == os.path.join(share, "chime_calm.wav"))
 
+# A person's own chime and alarm (sona-clock-chime puts them in
+# ~/.local/share/sona-clock/sounds) are offered, by the name they gave.
+own = os.path.join(scratch, "own-sounds")
+os.makedirs(own)
+shutil.copy(os.path.join(TOP, "sona-tools", "clock-sounds", "chime_calm.wav"),
+            os.path.join(own, "chime_my_song.wav"))
+shutil.copy(os.path.join(TOP, "sona-tools", "clock-sounds", "alarm_cuckoo.ogg"),
+            os.path.join(own, "alarm_my_song.ogg"))
+with open(os.path.join(own, "my_song.json"), "w") as f:
+    json.dump({"name": "My Song", "spacing": 0}, f)
+shutil.copy(os.path.join(TOP, "sona-tools", "clock-sounds", "alarm_cuckoo.ogg"),
+            os.path.join(own, "alarm_only_alarm.ogg"))
+clock2.USER_SOUND_DIR = own
+clock2.SOUND_DIRS = [own]
+check("an own chime is offered by its name",
+      ("my_song", "My Song") in clock2.installed_choices(clock2.all_chime_sounds()))
+check("an own alarm is offered",
+      [k for k, _ in clock2.installed_choices(clock2.all_alarm_choices())]
+      == ["desktop", "my_song", "only_alarm"])
+check("an own chime and alarm together make a pack",
+      ("my_song", "My Song") in clock2.installed_choices(clock2.all_packs()))
+check("an own alarm rings",
+      clock2.alarm_path(dict(clock2.DEFAULTS, alarm_sound="my_song"))
+      == os.path.join(own, "alarm_my_song.ogg"))
+check("an own chime plays once, not once for each hour",
+      clock2.struck_file("my_song", 0, 3) == os.path.join(own, "chime_my_song.wav"))
+clock2.CONFIG = os.path.join(scratch, "clock.json")
+with open(clock2.CONFIG, "w") as f:
+    json.dump({"chime_sound": "my_song", "alarm_sound": "my_song"}, f)
+check("chosen own sounds are kept when the settings are read",
+      (clock2.load()["chime_sound"], clock2.load()["alarm_sound"]) == ("my_song", "my_song"))
+
 if failures:
     print(f"{len(failures)} failed.")
     sys.exit(1)
