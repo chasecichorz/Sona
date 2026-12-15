@@ -108,11 +108,11 @@
     "open-world": {
       "flake": false,
       "locked": {
-        "lastModified": 1797368795,
-        "narHash": "sha256-f7/AwosknZNUXbLvvULUE+YCde9qc3F4D3gDd1CAb+k=",
+        "lastModified": 1797377212,
+        "narHash": "sha256-klp8X5XyRTq7cxINmL97dSQDYGlLvWeDn9dz6N+SEjk=",
         "owner": "sona-groop",
         "repo": "open-world",
-        "rev": "ce8c5118cd5e7c436bfb2856340bd781f7d3b8bf",
+        "rev": "f41b8e5e1c02c2b47866ecae61b6da9fdf77e8c9",
         "type": "github"
       },
       "original": {
