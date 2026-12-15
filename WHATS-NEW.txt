@@ -10,8 +10,8 @@ says.
 December 14, 2026
 -----------------
 
-- Sona MUD runs soundpack scripts more like MUSHclient does, so more of
-  each soundpack works. Prometheus now starts without errors: its
+- From the Sona MUD audit: Sona MUD runs soundpack scripts more like
+  MUSHclient does, so more of each soundpack works. Prometheus now starts without errors: its
   settings load and are saved in its own folder (not in your home
   folder), its sphelp command works, and channel messages are no longer
   spoken twice. Sona MUD removes the empty settings file an earlier
