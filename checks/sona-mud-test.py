@@ -958,6 +958,144 @@ dofile(GetInfo(56) .. "worlds\\game\\game.lua")
         audio.close()
 
 
+def test_history_and_soundpack_keys(tmp: Path) -> None:
+    """Channel history reads the newest message first and says where it ends;
+    soundpack keys (MUSHclient Accelerator) are understood and run."""
+    from sonamud.keys import gtk_key, parse_accelerator
+
+    h = HistoryManager(max_items=5)
+    assert h.step_item(-1) is None  # nothing yet
+    for i in range(1, 4):
+        h.add("All", f"line {i}")
+    assert h.step_item(-1) == "line 3", "the first step back must read the newest message"
+    assert h.step_item(-1) == "line 2"
+    h.add("All", "line 4")  # a new message does not pull the reader away
+    assert h.step_item(-1) == "line 1"
+    assert h.step_item(-1) is None, "past the oldest: None, so the window says Top"
+    assert h.step_item(1) == "line 2"
+    assert h.jump(to_end=True) == "line 4"
+    assert h.step_item(1) is None, "past the newest: None, so the window says Bottom"
+    assert h.jump(to_end=False) == "line 1"
+    for i in range(5, 12):
+        h.add("All", f"line {i}")  # older ones drop off; the position follows
+    assert len(h.buffers["All"]) == 5
+    assert h.step_item(0) == "line 7"
+
+    cases = {
+        "alt + up": (("alt",), "up"),
+        "shift+alt + right": (("alt", "shift"), "right"),
+        "Numpad8": ((), "numpad8"),
+        "F9": ((), "f9"),
+        "Ctrl+Shift+L": (("ctrl", "shift"), "l"),
+        "alt+\\": (("alt",), "\\"),
+        "Decimal": ((), "decimal"),
+        "alt + 0": (("alt",), "0"),
+        "ctrl + enter": (("ctrl",), "enter"),
+        "alt + pageup": (("alt",), "pageup"),
+    }
+    for text, want in cases.items():
+        assert parse_accelerator(text) == want, (text, parse_accelerator(text))
+    assert parse_accelerator("hyper+q") is None
+    assert gtk_key("KP_8", False, False, False) == ((), "numpad8")
+    assert gtk_key("Up", False, True, False) == (("alt",), "up")
+    assert gtk_key("backslash", False, True, True) == (("alt", "shift"), "\\")
+    assert gtk_key("Prior", False, True, False) == parse_accelerator("alt + pageup")
+    assert gtk_key("F9", False, False, False) == parse_accelerator("F9")
+
+    sent: list[str] = []
+    audio = AudioEngine(open_device=False)
+    rt = MushRuntime(audio=audio, speech=SpeechBridge(callback=lambda _t, _i: None),
+                     on_send=sent.append, compat_log_path=tmp / "keys-compat.log")
+    rt._lua.execute('''
+        Accelerator("Numpad8", "north")
+        AcceleratorTo("F9", "keyvol = (keyvol or 0) - 5", sendto.script)
+        Accelerator("alt+shift+t", "gone")
+        Accelerator("alt+shift+t", "")
+    ''')
+    act = rt.accelerator_for(gtk_key("KP_8", False, False, False))
+    assert act == ("north", 1), act
+    rt.run_accelerator(*act)
+    assert sent == ["north"], sent
+    rt.run_accelerator(*rt.accelerator_for(parse_accelerator("f9")))
+    assert rt._lua.eval("keyvol") == -5
+    assert rt.accelerator_for(parse_accelerator("alt+shift+t")) is None, "an empty Accelerator removes the key"
+    rt.reset_plugins()
+    assert rt.accelerator_for(parse_accelerator("Numpad8")) is None, "another world must not keep this pack's keys"
+    rt.close()
+    audio.close()
+
+
+def test_reconnect_does_not_close_new_connection() -> None:
+    """Reconnecting (or choosing another world) while connected: the old
+    connection must not close the new one or report it as disconnected."""
+    from sonamud.telnet import MudConnection
+
+    accepted: list[socket.socket] = []
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+    port = srv.getsockname()[1]
+
+    def serve() -> None:
+        while True:
+            try:
+                c, _a = srv.accept()
+            except OSError:
+                return
+            accepted.append(c)
+            n = len(accepted)
+            try:
+                c.sendall(f"Welcome {n}\r\n".encode())
+            except OSError:
+                pass
+
+    threading.Thread(target=serve, daemon=True).start()
+    lines: list[str] = []
+    gone: list[str] = []
+    status: list[str] = []
+    switched = threading.Event()
+
+    def on_line(line: str, _p: bool) -> None:
+        lines.append(line)
+        if line == "Welcome 1":
+            # Keep the first connection's reader busy until the second
+            # connection is made, as a slow game or a busy computer would.
+            switched.wait(3)
+
+    conn = MudConnection(on_line=on_line, on_status=status.append, on_disconnect=gone.append)
+    try:
+        conn.connect("127.0.0.1", port)
+        deadline = time.time() + 5
+        while "Welcome 1" not in lines and time.time() < deadline:
+            time.sleep(0.02)
+        assert "Welcome 1" in lines, lines
+        conn.connect("127.0.0.1", port)  # Control+R while connected
+        switched.set()
+        deadline = time.time() + 5
+        while "Welcome 2" not in lines and time.time() < deadline:
+            time.sleep(0.02)
+        assert "Welcome 2" in lines, lines
+        time.sleep(0.8)  # the old connection's thread has long finished now
+        assert conn.connected, "the old connection closed the new one"
+        assert gone == [], f"the old connection was reported as the new one going away: {gone}"
+        accepted[-1].sendall(b"Still here\r\n")
+        deadline = time.time() + 5
+        while "Still here" not in lines and time.time() < deadline:
+            time.sleep(0.02)
+        assert "Still here" in lines, lines
+        conn.send_line("look")
+        accepted[-1].settimeout(3)
+        assert accepted[-1].recv(100).startswith(b"look"), "commands must go to the new connection"
+        conn.disconnect()
+        assert gone == ["Disconnected."], gone
+    finally:
+        conn.disconnect(quiet=True)
+        srv.close()
+        for c in accepted:
+            c.close()
+
+
 def test_soundpack_script_fidelity(tmp: Path) -> None:
     """What MUSHclient soundpacks rely on: their own ini.lua, files named
     relative to the pack, XML includes, ImportXML, send-to numbers, quoted
@@ -1078,10 +1216,12 @@ def main() -> int:
         test_github_soundpack_install_and_update(tmp)
         test_frontier_style_scripts(tmp)
         test_worlds_store(tmp)
+        test_history_and_soundpack_keys(tmp)
+        test_reconnect_does_not_close_new_connection()
         test_soundpack_script_fidelity(tmp)
     print("sona-mud checks passed: Steam Audio HRTF, Telnet/MCCP2/GMCP, soundpacks, auto-detect/search, "
           "GitHub soundpack install and updates, Windows-style soundpack scripts, worlds, "
-          "MUSHclient script fidelity.")
+          "history and soundpack keys, reconnecting, MUSHclient script fidelity.")
     return 0
 
 

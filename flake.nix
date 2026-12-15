@@ -659,6 +659,59 @@
               };
               testScript = builtins.readFile ./checks/studio-keys-test.py;
             };
+          # Sona MUD's keys, typed on the keyboard of a virtual machine nobody
+          # sees while Linda runs (checks/mud-keys-test.py): Control+Left and
+          # Right move by word in the command box and Linda reads the word,
+          # Alt+arrows read the channel history, and a soundpack's own keys
+          # (numpad, F9) work. A made-up game runs inside the machine, so
+          # nothing goes to the internet. Not run by GitHub; by hand:
+          #     nix build -L .#sona-mud-keys-test
+          sona-mud-keys-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-mud-keys-with-linda";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testPerson ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-duplex,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                # The made-up game, and a soundpack that sets keys of its own.
+                (pkgs.writeShellScriptBin "sona-test-mud-server" ''
+                  exec ${pkgs.python3}/bin/python3 ${./checks/mud-keys-server.py} "$@"
+                '')
+                (pkgs.runCommand "sona-test-mud-pack" { } ''
+                  mkdir -p $out/share/sona-test-mud-pack/worlds/plugins
+                  cp ${./checks/mud-keys-pack.xml} $out/share/sona-test-mud-pack/worlds/plugins/keys.xml
+                '')
+                # (Whether or not the person chose Sona MUD in Sona Manager.)
+                self.packages.x86_64-linux.sona-mud
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/mud-keys-test.py;
+          };
           # Sona Kids, in a virtual machine nobody sees (checks/kids-test.py):
           # it must boot straight into the locked kids launcher, show the
           # tiles, have no way to a terminal, browser or the normal menu,

@@ -304,15 +304,33 @@ class MudConnection:
         self.host = host.strip()
         self.port = int(port)
         self.use_tls = bool(use_tls)
-        self._stop_evt.clear()
+        # Each connection has its own stop flag. A connection being replaced
+        # (another world, Reconnect) must not close, or speak for, the new one.
+        stop = threading.Event()
+        self._stop_evt = stop
         self._thread = threading.Thread(
             target=self._run,
-            args=(self.host, self.port, self.use_tls, timeout),
+            args=(self.host, self.port, self.use_tls, timeout, stop),
             daemon=True,
         )
         self._thread.start()
 
-    def _run(self, host: str, port: int, use_tls: bool, timeout: float) -> None:
+    def _run(self, host: str, port: int, use_tls: bool, timeout: float, stop: threading.Event) -> None:
+        def current() -> bool:
+            return self._stop_evt is stop and not stop.is_set()
+
+        def on_line(line: str, is_prompt: bool) -> None:
+            if current():
+                self._on_line(line, is_prompt)
+
+        def on_gmcp(pkg: str, data: Any) -> None:
+            if current():
+                self._on_gmcp(pkg, data)
+
+        def on_echo(mask: bool) -> None:
+            if current():
+                self._on_echo_change(mask)
+
         self._on_status(f"Connecting to {host} port {port}...")
         sock: Optional[socket.socket] = None
         try:
@@ -323,62 +341,87 @@ class MudConnection:
             else:
                 sock = raw_sock
             sock.settimeout(0.25)
-            self._sock = sock
-            self._parser = TelnetParser(
-                send_raw=self.send_raw,
-                on_line=self._on_line,
-                on_gmcp=self._on_gmcp,
-                on_echo_change=self._on_echo_change,
-            )
-            self.connected = True
-            self._on_status(f"Connected to {host} port {port}.")
         except Exception as exc:
-            self.connected = False
-            self._on_disconnect(f"Could not connect to {host} port {port}: {exc}")
+            if current():
+                self.connected = False
+                self._on_disconnect(f"Could not connect to {host} port {port}: {exc}")
             return
+        if not current():
+            # Disconnected, or another world chosen, while this one was connecting.
+            self._close(sock)
+            return
+        parser = TelnetParser(
+            send_raw=lambda data: self._send_on(sock, data),
+            on_line=on_line,
+            on_gmcp=on_gmcp,
+            on_echo_change=on_echo,
+        )
+        with self._send_lock:
+            self._sock = sock
+            self._parser = parser
+        self.connected = True
+        self._on_status(f"Connected to {host} port {port}.")
 
         reason = "Disconnected."
         idle_ticks = 0
         try:
-            while not self._stop_evt.is_set():
+            while not stop.is_set():
                 try:
                     chunk = sock.recv(4096)
                 except socket.timeout:
                     idle_ticks += 1
-                    if idle_ticks >= 1 and self._parser is not None:
-                        self._parser.flush_prompt()
+                    if idle_ticks >= 1:
+                        parser.flush_prompt()
                     continue
                 except OSError as exc:
-                    if not self._stop_evt.is_set():
+                    if not stop.is_set():
                         reason = f"Connection closed: {exc}"
                     break
                 if not chunk:
                     reason = "The server closed the connection."
                     break
                 idle_ticks = 0
-                if self._parser is not None:
-                    self._parser.feed(chunk)
+                parser.feed(chunk)
         finally:
-            self.connected = False
-            self._close_socket()
-            if not self._stop_evt.is_set():
+            self._close(sock)
+            if current():
+                with self._send_lock:
+                    if self._sock is sock:
+                        self._sock = None
+                self.connected = False
                 self._on_disconnect(reason)
 
-    def _close_socket(self) -> None:
-        s = self._sock
-        self._sock = None
-        if s is not None:
+    def _send_on(self, sock: socket.socket, data: bytes) -> None:
+        with self._send_lock:
             try:
-                s.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            try:
-                s.close()
+                sock.sendall(data)
             except OSError:
                 pass
 
+    @staticmethod
+    def _close(s: Optional[socket.socket]) -> None:
+        if s is None:
+            return
+        try:
+            s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
+            s.close()
+        except OSError:
+            pass
+
+    def _close_socket(self) -> None:
+        with self._send_lock:
+            s = self._sock
+            self._sock = None
+        self._close(s)
+
     def disconnect(self, quiet: bool = False) -> None:
-        was_connected = self.connected
+        # Still connecting counts too: Control+D then must say it stopped.
+        was_connected = self.connected or (
+            self._thread is not None and self._thread.is_alive() and not self._stop_evt.is_set()
+        )
         self._stop_evt.set()
         self.connected = False
         self._close_socket()

@@ -10,6 +10,29 @@ says.
 December 14, 2026
 -----------------
 
+- Sona MUD was given a full audit of its code, for accessibility and
+  for bugs. The entries below that start with "Sona MUD" are the
+  changes the audit found and fixed.
+- Sona MUD: Control+Left and Control+Right move by word in the command
+  box again, and the screen reader reads each word. The channel
+  history moved to Alt+Left and Alt+Right (which buffer: All, Chat,
+  Tells...) and Alt+Up and Alt+Down (older and newer messages), the
+  keys MUSHclient soundpacks use. The first Alt+Up reads the newest
+  message, Alt+Home and Alt+End go to the oldest and newest, and at
+  either end Sona MUD says Top or Bottom. Control+Up and Control+Down
+  no longer take you out of the command box.
+- Sona MUD: keys a soundpack sets for itself now work, such as walking
+  with the number pad (with Num Lock on) and Starfall Frontier's
+  volume keys F9 and F10. Sona MUD's own keys always come first.
+- Sona MUD: editing a world in the World Manager keeps its volume,
+  speech and other settings; Enter in a field saves; a missing name or
+  host or a wrong port is explained instead of the dialog closing
+  without saving; adding a world with a name already in the list no
+  longer replaces that world; and Delete asks first.
+- Sona MUD: Reconnect (Control+R) or choosing another world while
+  connected no longer lets the old connection cut off the new one.
+  Importing a soundpack replaces the old pack's scripts instead of
+  running both, and says when it starts and finishes.
 - From the Sona MUD audit: Sona MUD runs soundpack scripts more like
   MUSHclient does, so more of each soundpack works. Prometheus now
   starts without errors: its settings load and are saved in its own folder (not in your home

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import os
 import re
 import subprocess
@@ -32,6 +33,7 @@ from sonamud.catalog import (
     search_soundpacks_online,
 )
 from sonamud.github_pack import explain_error
+from sonamud.keys import gtk_key
 from sonamud.mush_compat import HistoryManager, MushRuntime
 from sonamud.soundpack import import_soundpack
 from sonamud.speech import SpeechBridge
@@ -41,10 +43,14 @@ from sonamud.worlds import WorldConfig, WorldStore
 HELP_TEXT = """Sona MUD Keyboard Shortcuts:
 Enter: Send command in the command box (use semicolon to send multiple commands)
 Up / Down (in command box): Previous and next sent command
+Control+Left / Control+Right: Move by word in the command box, as in any text box
 Alt+1 through Alt+0: Speak the last 10 lines (press twice quickly to copy to clipboard)
-Ctrl+Left / Ctrl+Right: Switch channel history buffer (All, Tells, Chat, etc.)
-Ctrl+Up / Ctrl+Down: Read older and newer messages in the active history buffer
-Ctrl or F8: Stop speech
+Alt+Left / Alt+Right: Switch channel history buffer (All, Tells, Chat, etc.)
+Alt+Up / Alt+Down: Read older and newer messages in the active history buffer
+Alt+Page Up / Alt+Page Down: Go 10 messages back or on in the history buffer
+Alt+Home / Alt+End: Oldest and newest message in the history buffer
+Soundpack keys: keys a soundpack sets (numpad walking, its own volume keys) work too, unless Sona MUD uses that key
+Control: Stop speech (the screen reader's own key; F8 too when no screen reader runs)
 F2: Toggle automatic speech of incoming lines
 F3: Toggle Steam Audio 3D HRTF (headphones) versus stereo panning (speakers)
 F4: Mute or unmute soundpack audio
@@ -59,6 +65,16 @@ Ctrl+D: Disconnect from current world
 Ctrl+R: Reconnect to current world
 F1: Speak this shortcut help
 """
+
+
+# SONA_MUD_DEBUG=1: write each key the window gets, and what it says, to
+# standard output (for checks that type keys with the screen reader running).
+DEBUG = bool(os.environ.get("SONA_MUD_DEBUG"))
+
+
+def _debug(text: str) -> None:
+    if DEBUG:
+        print(text.replace("\n", " "), flush=True)
 
 
 def _can_atk_announce() -> bool:
@@ -79,10 +95,46 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gdk, GLib, Gtk
 
+    def ask_yes_no(parent: Gtk.Window, text: str, detail: str, yes: str, no: str) -> bool:
+        dlg = Gtk.MessageDialog(
+            transient_for=parent,
+            flags=0,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text=text,
+        )
+        dlg.format_secondary_text(detail)
+        dlg.add_button(no, Gtk.ResponseType.NO)
+        dlg.add_button(yes, Gtk.ResponseType.YES)
+        dlg.set_default_response(Gtk.ResponseType.NO)
+        resp = dlg.run()
+        dlg.destroy()
+        return resp == Gtk.ResponseType.YES
+
+    def show_problem(parent: Gtk.Window, text: str, detail: str = "") -> None:
+        dlg = Gtk.MessageDialog(
+            transient_for=parent,
+            flags=0,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text=text,
+        )
+        if detail:
+            dlg.format_secondary_text(detail)
+        dlg.run()
+        dlg.destroy()
+
     class WorldEditDialog(Gtk.Dialog):
-        def __init__(self, parent: Gtk.Window, world: Optional[WorldConfig] = None):
+        def __init__(
+            self,
+            parent: Gtk.Window,
+            world: Optional[WorldConfig] = None,
+            taken_ids: Optional[set[str]] = None,
+        ):
             title = "Edit World" if world else "Add World"
             super().__init__(title=title, transient_for=parent, flags=0)
+            self._world = world
+            self._taken_ids = set(taken_ids or ())
             self.add_buttons(
                 Gtk.STOCK_CANCEL,
                 Gtk.ResponseType.CANCEL,
@@ -97,8 +149,11 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             box.pack_start(grid, True, True, 0)
 
             def add_row(row: int, label_text: str, widget: Gtk.Widget) -> None:
-                lbl = Gtk.Label(label=label_text, xalign=0)
+                lbl = Gtk.Label(label=label_text, xalign=0, use_underline=True)
                 lbl.set_mnemonic_widget(widget)
+                if isinstance(widget, Gtk.Entry):
+                    # Enter in any field saves, as OK does.
+                    widget.set_activates_default(True)
                 widget.get_accessible().set_name(label_text.replace("_", ""))
                 grid.attach(lbl, 0, row, 1, 1)
                 grid.attach(widget, 1, row, 1, 1)
@@ -128,20 +183,41 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             self.pack_entry.set_text(world.soundpack_path if world else "")
             add_row(5, "_Soundpack folder:", self.pack_entry)
 
+            # OK with a field missing or wrong: say which, and stay open with
+            # what was typed, instead of closing and saving nothing.
+            self.connect("response", self._on_response)
             self.show_all()
 
-        def build_config(self, existing_id: Optional[str] = None) -> Optional[WorldConfig]:
-            name = self.name_entry.get_text().strip()
-            host = self.host_entry.get_text().strip()
+        def _problem(self) -> Optional[tuple[str, Gtk.Entry]]:
+            if not self.name_entry.get_text().strip():
+                return ("Please type a name for the world.", self.name_entry)
+            if not self.host_entry.get_text().strip():
+                return ("Please type the host: the game's address, such as example.com.", self.host_entry)
             try:
                 port = int(self.port_entry.get_text().strip())
             except ValueError:
+                port = 0
+            if not (1 <= port <= 65535):
+                return ("The port must be a number from 1 to 65535.", self.port_entry)
+            return None
+
+        def _on_response(self, _dlg, response: int) -> None:
+            if response != Gtk.ResponseType.OK:
+                return
+            problem = self._problem()
+            if problem is None:
+                return
+            self.stop_emission_by_name("response")
+            show_problem(self, problem[0])
+            problem[1].grab_focus()
+
+        def build_config(self, existing_id: Optional[str] = None) -> Optional[WorldConfig]:
+            if self._problem() is not None:
                 return None
-            if not name or not host or not (1 <= port <= 65535):
-                return None
-            wid = existing_id or re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-") or f"world-{int(time.time())}"
-            return WorldConfig(
-                id=wid,
+            name = self.name_entry.get_text().strip()
+            host = self.host_entry.get_text().strip()
+            port = int(self.port_entry.get_text().strip())
+            fields = dict(
                 name=name,
                 host=host,
                 port=port,
@@ -149,6 +225,15 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 hrtf=self.hrtf_check.get_active(),
                 soundpack_path=self.pack_entry.get_text().strip(),
             )
+            if self._world is not None:
+                # Keep what this dialog does not show: volume, speech, notes, HRTF file.
+                return dataclasses.replace(self._world, **fields)
+            base = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-") or f"world-{int(time.time())}"
+            wid, n = base, 2
+            while wid in self._taken_ids:
+                # A new world with the name of one already saved must not replace it.
+                wid, n = f"{base}-{n}", n + 1
+            return WorldConfig(id=existing_id or wid, **fields)
 
     class SoundpackSearchDialog(Gtk.Dialog):
         def __init__(
@@ -350,13 +435,16 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             self.show_all()
             self.treeview.grab_focus()
 
-        def _refresh(self) -> None:
+        def _refresh(self, select_id: Optional[str] = None) -> None:
             self.liststore.clear()
-            for w in self.store.worlds:
+            path = Gtk.TreePath.new_first()
+            for i, w in enumerate(self.store.worlds):
                 addr = f"{w.host}:{w.port}" + (" (TLS)" if w.use_tls else "")
                 self.liststore.append([w.id, w.name, addr, w.notes])
+                if w.id == select_id:
+                    path = Gtk.TreePath.new_from_indices([i])
             if len(self.liststore) > 0:
-                self.treeview.set_cursor(Gtk.TreePath.new_first())
+                self.treeview.set_cursor(path)
 
         def _current_world(self) -> Optional[WorldConfig]:
             sel = self.treeview.get_selection()
@@ -376,19 +464,20 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 self.response(Gtk.ResponseType.OK)
 
         def _on_add_clicked(self, _btn) -> None:
-            dlg = WorldEditDialog(self)
+            dlg = WorldEditDialog(self, taken_ids={w.id for w in self.store.worlds})
             new_cfg: Optional[WorldConfig] = None
             if dlg.run() == Gtk.ResponseType.OK:
                 cfg = dlg.build_config()
                 if cfg is not None:
                     self.store.upsert(cfg)
-                    self._refresh()
+                    self._refresh(select_id=cfg.id)
                     new_cfg = cfg
             dlg.destroy()
 
             if new_cfg is not None and not new_cfg.soundpack_path and self._on_auto_soundpack is not None:
                 self._on_auto_soundpack(new_cfg, self)
-                self._refresh()
+                self._refresh(select_id=new_cfg.id)
+            self.treeview.grab_focus()
 
         def _on_edit_clicked(self, _btn) -> None:
             w = self._current_world()
@@ -399,15 +488,25 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 cfg = dlg.build_config(existing_id=w.id)
                 if cfg is not None:
                     self.store.upsert(cfg)
-                    self._refresh()
+                    self._refresh(select_id=cfg.id)
             dlg.destroy()
+            self.treeview.grab_focus()
 
         def _on_delete_clicked(self, _btn) -> None:
             w = self._current_world()
             if w is None:
                 return
+            if not ask_yes_no(
+                self,
+                f"Delete {w.name}?",
+                "It is taken off the list of worlds. Its soundpack files are kept.",
+                "_Delete",
+                "_Keep It",
+            ):
+                return
             self.store.delete(w.id)
             self._refresh()
+            self.treeview.grab_focus()
 
     class SonaMudWindow(Gtk.Window):
         def __init__(self, start_world_id: Optional[str] = None):
@@ -421,6 +520,7 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             self.cmd_history: list[str] = []
             self.cmd_pos: int = 0
             self._last_alt_key: tuple[int, float] = (-1, 0.0)
+            self._syncing_menus = False
 
             self.speech = SpeechBridge(callback=self._on_speech_request)
             self.audio = AudioEngine(open_device=True)
@@ -575,8 +675,12 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             self.cmd_entry.grab_focus()
 
         def _speak_gtk(self, text: str, interrupt: bool) -> None:
+            _debug(f"say {text}" if text else "stop speech")
             if not text:
-                if interrupt:
+                # With announcements the screen reader speaks, and Control
+                # already silences it. Cancelling Speech Dispatcher too only
+                # cut off other programs' speech at every Control key.
+                if interrupt and not self.announce_ok:
                     try:
                         subprocess.Popen(
                             ["spd-say", "-C"],
@@ -1004,8 +1108,8 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 dlg.format_secondary_text(
                     f"Matched {spec.title} ({spec.size_hint}). Download and attach it to {world.name} now?"
                 )
-                dlg.add_button("Download and Set Up Now", Gtk.ResponseType.YES)
-                dlg.add_button("Later", Gtk.ResponseType.NO)
+                dlg.add_button("_Download and Set Up Now", Gtk.ResponseType.YES)
+                dlg.add_button("_Later", Gtk.ResponseType.NO)
                 dlg.set_default_response(Gtk.ResponseType.YES)
                 resp = dlg.run()
                 dlg.destroy()
@@ -1023,8 +1127,8 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             dlg.format_secondary_text(
                 f"Sona MUD can automatically search GitHub for MUSHclient and MUD soundpacks for {world.name} ({world.host})."
             )
-            dlg.add_button("Search Online Now", Gtk.ResponseType.YES)
-            dlg.add_button("Skip", Gtk.ResponseType.NO)
+            dlg.add_button("_Search Online Now", Gtk.ResponseType.YES)
+            dlg.add_button("S_kip", Gtk.ResponseType.NO)
             dlg.set_default_response(Gtk.ResponseType.YES)
             resp = dlg.run()
             dlg.destroy()
@@ -1067,6 +1171,9 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                     col.set_expand(ci == 0)
                     tv.append_column(col)
                 tv.set_cursor(Gtk.TreePath.new_first())
+                # Enter on a soundpack chooses it, as OK does.
+                tv.connect("row-activated", lambda _t, _p, _c: dlg.response(Gtk.ResponseType.OK))
+                dlg.set_default_response(Gtk.ResponseType.OK)
                 box.pack_start(tv, True, True, 0)
                 dlg.show_all()
                 tv.grab_focus()
@@ -1104,8 +1211,8 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                     dlg.format_secondary_text(
                         f"{spec.description} Download size is {spec.size_hint}.{extra}"
                     )
-                    dlg.add_button("Download and Set Up Now", Gtk.ResponseType.YES)
-                    dlg.add_button("Connect Without Downloading", Gtk.ResponseType.NO)
+                    dlg.add_button("_Download and Set Up Now", Gtk.ResponseType.YES)
+                    dlg.add_button("_Connect Without Downloading", Gtk.ResponseType.NO)
                     dlg.set_default_response(Gtk.ResponseType.YES)
                     resp = dlg.run()
                     dlg.destroy()
@@ -1127,8 +1234,8 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                     dlg.format_secondary_text(
                         f"No soundpack is attached to {world.name} yet. Would you like Sona MUD to search online for one before connecting?"
                     )
-                    dlg.add_button("Search Online Now", Gtk.ResponseType.YES)
-                    dlg.add_button("Connect Without Soundpack", Gtk.ResponseType.NO)
+                    dlg.add_button("_Search Online Now", Gtk.ResponseType.YES)
+                    dlg.add_button("_Connect Without Soundpack", Gtk.ResponseType.NO)
                     dlg.set_default_response(Gtk.ResponseType.YES)
                     resp = dlg.run()
                     dlg.destroy()
@@ -1153,13 +1260,18 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             self.set_title(f"{world.name} - Sona MUD")
             self.audio.stop_all()
             self.audio.set_hrtf(world.hrtf)
-            self.hrtf_menu_item.set_active(world.hrtf)
+            self._syncing_menus = True
             self.audio.set_master_vol(world.master_vol)
             self.audio.set_ambience_vol(world.ambience_vol)
             if world.sofa_path and os.path.isfile(world.sofa_path):
                 self.audio.load_sofa(world.sofa_path)
             self.speech.set_auto_read(world.auto_read)
-            self.autoread_menu_item.set_active(world.auto_read)
+            try:
+                # The world's own settings: not news, so not spoken.
+                self.hrtf_menu_item.set_active(world.hrtf)
+                self.autoread_menu_item.set_active(world.auto_read)
+            finally:
+                self._syncing_menus = False
 
             self.runtime.reset_plugins()
             matched_spec = match_official_soundpack(world.id, world.name, world.host)
@@ -1195,7 +1307,14 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 self.store,
                 on_auto_soundpack=self._auto_detect_for_new_world,
             )
-            if dlg.run() == Gtk.ResponseType.OK and dlg.selected_world is not None:
+            resp = dlg.run()
+            if self.current_world is not None:
+                # Edited in the manager: use the saved copy, or a later volume
+                # or speech change would save the old one over the edit.
+                saved = self.store.get(self.current_world.id)
+                if saved is not None:
+                    self.current_world = saved
+            if resp == Gtk.ResponseType.OK and dlg.selected_world is not None:
                 w = dlg.selected_world
                 dlg.destroy()
                 self._connect_world(w)
@@ -1232,27 +1351,55 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                 chosen = dlg.get_filename()
                 dlg.destroy()
                 if chosen:
-                    try:
-                        info = import_soundpack(chosen)
-                        self.runtime.load_soundpack(info.root)
-                        if self.current_world is not None:
-                            self.current_world.soundpack_path = str(info.root)
-                            self.store.upsert(self.current_world)
-                        msg = (
-                            f"Imported soundpack {info.name}: {info.sound_count} sounds, "
-                            f"{len(self.runtime.triggers)} triggers, {len(self.runtime.aliases)} aliases."
-                        )
-                        self._append_log(f"[Sona MUD] {msg}")
-                        self._announce(msg)
-                    except Exception as exc:
-                        self._soundpack_problem(
-                            self.current_world,
-                            f"The soundpack {os.path.basename(chosen)} could not be imported.",
-                            explain_error(exc),
-                            retry=self._import_soundpack_dialog,
-                        )
+                    self._start_import(chosen)
                 return
             dlg.destroy()
+
+        def _start_import(self, chosen: str) -> None:
+            """Unpack in the background (an installer can take a minute), saying
+            so first, then load the pack in place of the old one."""
+            name = os.path.basename(chosen)
+            self._announce(f"Importing {name}. I will tell you when it finishes.")
+            self._set_status(f"Importing {name}...")
+            world = self.current_world
+
+            def _worker() -> None:
+                try:
+                    info, err = import_soundpack(chosen), None
+                except Exception as exc:
+                    info, err = None, explain_error(exc)
+
+                def _ui() -> bool:
+                    if info is None:
+                        self._soundpack_problem(
+                            world,
+                            f"The soundpack {name} could not be imported.",
+                            err or "",
+                            retry=self._import_soundpack_dialog,
+                        )
+                        return False
+                    # The new pack replaces the old one: its triggers, keys
+                    # and scripts must not run beside the old pack's.
+                    self.runtime.reset_plugins()
+                    if world is not None:
+                        self.runtime.set_world_id(world.id)
+                    self.runtime.load_soundpack(info.root)
+                    if world is not None:
+                        world.soundpack_path = str(info.root)
+                        world.soundpack_checked = True
+                        self.store.upsert(world)
+                    msg = (
+                        f"Imported soundpack {info.name}: {info.sound_count} sounds, "
+                        f"{len(self.runtime.triggers)} triggers, {len(self.runtime.aliases)} aliases."
+                    )
+                    self._set_status(msg)
+                    self._append_log(f"[Sona MUD] {msg}")
+                    self._announce(msg)
+                    return False
+
+                GLib.idle_add(_ui)
+
+            threading.Thread(target=_worker, daemon=True).start()
 
         def _load_sofa_dialog(self) -> None:
             dlg = Gtk.FileChooserDialog(
@@ -1294,6 +1441,8 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             self._announce("Using Steam Audio built-in default HRTF.")
 
         def _on_hrtf_toggled(self, item: Gtk.CheckMenuItem) -> None:
+            if self._syncing_menus:
+                return
             enabled = item.get_active()
             self.audio.set_hrtf(enabled)
             if self.current_world is not None:
@@ -1309,6 +1458,8 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
             self._announce("Soundpack audio muted." if muted else "Soundpack audio unmuted.")
 
         def _on_autoread_toggled(self, item: Gtk.CheckMenuItem) -> None:
+            if self._syncing_menus:
+                return
             on = item.get_active()
             self.speech.set_auto_read(on)
             if self.current_world is not None:
@@ -1336,6 +1487,7 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
         def _on_command_activate(self, entry: Gtk.Entry) -> None:
             raw = entry.get_text()
             is_secret = not entry.get_visibility()
+            _debug("command (hidden)" if is_secret else f"command {raw}")
             entry.set_text("")
             if raw and not is_secret:
                 if not self.cmd_history or self.cmd_history[-1] != raw:
@@ -1369,11 +1521,23 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                     self.cmd_entry.set_text(text)
                     self.cmd_entry.set_position(-1)
                 return True
+            if event.keyval in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_KP_Up, Gdk.KEY_KP_Down) and not (
+                state & Gdk.ModifierType.MOD1_MASK
+            ):
+                # Control+Up or Down (the screen reader's paragraph keys) and
+                # Shift+Up or Down: a one-line box has nowhere to go, and GTK
+                # would move the keyboard out of the command box instead.
+                return True
             return False
 
         def _on_key_press(self, _widget, event: Gdk.EventKey) -> bool:
             state = event.state & Gtk.accelerator_get_default_mod_mask()
             kv = event.keyval
+            if DEBUG:
+                mods = [n for m, n in ((Gdk.ModifierType.CONTROL_MASK, "control"),
+                                       (Gdk.ModifierType.MOD1_MASK, "alt"),
+                                       (Gdk.ModifierType.SHIFT_MASK, "shift")) if state & m]
+                _debug("key " + " ".join(mods + [Gdk.keyval_name(kv) or str(kv)]))
 
             # Standalone Control stops speech cleanly
             if kv in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
@@ -1425,24 +1589,13 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                     self._announce(line)
                 return True
 
-            # Ctrl+Left / Ctrl+Right / Ctrl+Up / Ctrl+Down channel history review
+            # Alt+arrows: channel history, as in MUSHclient soundpacks.
+            # Control+arrows are left alone: they move by word in the command
+            # box and by paragraph in the output, and the screen reader reads them.
+            if state == Gdk.ModifierType.MOD1_MASK and self._history_key(kv):
+                return True
+
             if state == Gdk.ModifierType.CONTROL_MASK:
-                if kv == Gdk.KEY_Left:
-                    name, count = self.history.switch_buffer(-1)
-                    self._announce(f"{name}, {count} items.")
-                    return True
-                if kv == Gdk.KEY_Right:
-                    name, count = self.history.switch_buffer(1)
-                    self._announce(f"{name}, {count} items.")
-                    return True
-                if kv == Gdk.KEY_Up:
-                    item = self.history.step_item(-1)
-                    self._announce(item if item else "Start of buffer.")
-                    return True
-                if kv == Gdk.KEY_Down:
-                    item = self.history.step_item(1)
-                    self._announce(item if item else "End of buffer.")
-                    return True
                 if kv in (Gdk.KEY_o, Gdk.KEY_O):
                     self._open_world_manager()
                     return True
@@ -1465,7 +1618,68 @@ def _run_gui(initial_world_id: Optional[str] = None) -> int:
                     self._reconnect()
                     return True
 
+            return self._soundpack_key(event)
+
+        def _history_key(self, kv: int) -> bool:
+            """Alt with an arrow, Page Up, Page Down, Home or End: the channel
+            history buffers. True if it was one of those keys."""
+            if kv in (Gdk.KEY_Left, Gdk.KEY_Right):
+                name, count = self.history.switch_buffer(-1 if kv == Gdk.KEY_Left else 1)
+                self._announce(f"{name}, {count} {'message' if count == 1 else 'messages'}.")
+                return True
+            steps = {
+                Gdk.KEY_Up: -1, Gdk.KEY_Down: 1,
+                Gdk.KEY_Page_Up: -10, Gdk.KEY_Page_Down: 10,
+            }
+            if kv in steps:
+                item = self.history.step_item(steps[kv])
+                if item is None:
+                    empty = not self.history.buffers.get(self.history.current_name)
+                    if empty:
+                        item = f"No messages in {self.history.current_name}."
+                    else:
+                        item = "Top." if steps[kv] < 0 else "Bottom."
+                self._announce(item)
+                return True
+            if kv in (Gdk.KEY_Home, Gdk.KEY_End):
+                item = self.history.jump(to_end=(kv == Gdk.KEY_End))
+                self._announce(item if item else f"No messages in {self.history.current_name}.")
+                return True
             return False
+
+        # Alt with these letters opens Sona MUD's menus: a soundpack does not get them.
+        _MENU_KEYS = {("alt",): {"w", "a", "s", "h"}}
+
+        def _soundpack_key(self, event: Gdk.EventKey) -> bool:
+            """A key the soundpack set with Accelerator (numpad walking, its own
+            volume keys...). Sona MUD's own keys come first and are never given away."""
+            if not self.runtime.accelerators:
+                return False
+            mods = event.state & Gtk.accelerator_get_default_mod_mask()
+            kv = event.keyval
+            name = Gdk.keyval_name(kv) or ""
+            if not name.startswith("KP_"):
+                # The key's own symbol, as without Shift ("backslash", not "bar").
+                keymap = Gdk.Keymap.get_for_display(self.get_display())
+                ok, base, _g, _l, _c = keymap.translate_keyboard_state(
+                    event.hardware_keycode, Gdk.ModifierType(0), event.group
+                )
+                if ok:
+                    name = Gdk.keyval_name(Gdk.keyval_to_lower(base)) or name
+            key = gtk_key(
+                name,
+                ctrl=bool(mods & Gdk.ModifierType.CONTROL_MASK),
+                alt=bool(mods & Gdk.ModifierType.MOD1_MASK),
+                shift=bool(mods & Gdk.ModifierType.SHIFT_MASK),
+            )
+            if key is None or key[1] in self._MENU_KEYS.get(key[0], ()):
+                return False
+            action = self.runtime.accelerator_for(key)
+            if action is None:
+                return False
+            _debug(f"soundpack key {'+'.join(key[0] + (key[1],))}: {action[0]}")
+            self.runtime.run_accelerator(*action)
+            return True
 
         def _on_destroy(self, _widget) -> None:
             self.conn.disconnect(quiet=True)

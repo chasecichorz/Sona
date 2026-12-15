@@ -219,13 +219,19 @@ class MudTimer:
 
 
 class HistoryManager:
-    """Blind-MUD channel history buffers (All, Tells, Chat, Combat, Ship, etc.)."""
+    """Blind-MUD channel history buffers (All, Tells, Chat, Combat, Ship, etc.).
+
+    Each buffer keeps a reading position. A position equal to the number of
+    messages means "after the newest", so the first step back reads the
+    newest message. New messages do not move a position that is reading
+    older ones, so a busy channel does not pull you away while you read.
+    """
 
     def __init__(self, max_items: int = 300):
         self.max_items = max_items
         self.buffer_names: list[str] = ["All"]
         self.buffers: dict[str, list[str]] = {"All": []}
-        self.cursors: dict[str, int] = {"All": -1}
+        self.cursors: dict[str, int] = {"All": 0}
         self.current_index: int = 0
 
     @property
@@ -240,12 +246,18 @@ class HistoryManager:
         if name not in self.buffers:
             self.buffer_names.append(name)
             self.buffers[name] = []
-            self.cursors[name] = -1
+            self.cursors[name] = 0
         items = self.buffers[name]
+        at_end = self.cursors.get(name, len(items)) >= len(items)
         items.append(clean)
+        dropped = 0
         if len(items) > self.max_items:
-            del items[: len(items) - self.max_items]
-        self.cursors[name] = len(items) - 1
+            dropped = len(items) - self.max_items
+            del items[:dropped]
+        if at_end:
+            self.cursors[name] = len(items)
+        else:
+            self.cursors[name] = max(0, self.cursors[name] - dropped)
 
     def switch_buffer(self, delta: int) -> tuple[str, int]:
         if not self.buffer_names:
@@ -255,17 +267,30 @@ class HistoryManager:
         return (name, len(self.buffers[name]))
 
     def step_item(self, delta: int) -> Optional[str]:
+        """Move delta messages (negative: older) and return the message there,
+        or None when already at the oldest (going back) or newest (going on)."""
         name = self.current_name
         items = self.buffers.get(name, [])
         if not items:
             return None
-        cur = self.cursors.get(name, len(items) - 1)
-        if cur < 0:
-            cur = len(items) - 1
-        else:
-            cur = max(0, min(len(items) - 1, cur + delta))
+        cur = min(self.cursors.get(name, len(items)), len(items))
+        if delta < 0 and cur <= 0:
+            return None
+        if delta > 0 and cur >= len(items) - 1:
+            self.cursors[name] = len(items) - 1
+            return None
+        cur = max(0, min(len(items) - 1, cur + delta))
         self.cursors[name] = cur
         return items[cur]
+
+    def jump(self, to_end: bool) -> Optional[str]:
+        """The oldest (to_end False) or newest message of the current buffer."""
+        name = self.current_name
+        items = self.buffers.get(name, [])
+        if not items:
+            return None
+        self.cursors[name] = len(items) - 1 if to_end else 0
+        return items[self.cursors[name]]
 
     def get_recent(self, one_based_from_end: int, buffer_name: str = "All") -> Optional[str]:
         items = self.buffers.get(buffer_name, [])
@@ -341,6 +366,8 @@ class MushRuntime:
             self._loaded_xml_paths.clear()
             self._lua_search_dirs.clear()
             self._sphook_voices.clear()
+            # Keys belong to the soundpack that set them, not to the next world's.
+            self.accelerators.clear()
             # A fresh Lua for the next pack: the old pack's functions
             # (OnPluginConnect, its timers' scripts) and loaded modules must
             # not run in another world, nor be found by its require().
@@ -633,7 +660,12 @@ class MushRuntime:
             return E_OK
 
         def w_accelerator(key: Any, send: Any, send_to: Any = SEND_TO_COMMAND) -> int:
-            rt.accelerators[str(key).lower()] = (str(send), int(send_to))
+            k = str(key).lower()
+            with rt._lock:
+                rt.accelerators.pop(k, None)
+                if send is not None and str(send) != "":
+                    # Kept in the order set, so the last one for a key wins.
+                    rt.accelerators[k] = (str(send), SEND_TO_COMMAND if send_to is None else int(send_to))
             return E_OK
 
         def w_is_plugin_installed(pid: Any) -> bool:
@@ -1957,6 +1989,23 @@ class MushRuntime:
 
     def process_gmcp(self, package: str, data: Any) -> None:
         self._lua_call("OnGMCP", package, str(data) if data is not None else "")
+
+    def accelerator_for(self, key: Any) -> Optional[tuple[str, int]]:
+        """What the soundpack set for this key with Accelerator or
+        AcceleratorTo (see keys.py), or None. The last one set wins."""
+        from .keys import parse_accelerator
+
+        with self._lock:
+            items = list(self.accelerators.items())
+        found = None
+        for text, action in items:
+            if parse_accelerator(text) == key:
+                found = action
+        return found
+
+    def run_accelerator(self, send: str, send_to: int) -> None:
+        """Do what a soundpack key is for, as MUSHclient does when it is pressed."""
+        self._dispatch_action(send, "", send_to, item_name="Accelerator")
 
     def process_user_command(self, raw_cmd: str, stack_char: str = ";") -> None:
         if stack_char and stack_char in raw_cmd and not raw_cmd.startswith("/"):
