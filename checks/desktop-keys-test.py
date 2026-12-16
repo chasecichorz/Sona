@@ -540,11 +540,23 @@ def ctrl_alt_t():
     wait_active("terminator", by_class=True, timeout=60)
     got = said(m, timeout=20)
     key("ctrl+d")
-    wait_active("^Desktop$", timeout=20)
+    try:
+        wait_active("^Desktop$", timeout=20)
+    except AssertionError as e:
+        # What still runs in the terminal, to see why Control+D did not
+        # end the shell.
+        inside = machine.execute(
+            "for t in $(pgrep -x terminator); do ps -o pid,stat,args --ppid $t; done; "
+            "for s in $(pgrep -u sona -x zsh); do ps -o pid,stat,args --ppid $s; "
+            "cat /proc/$s/wchan; echo; done")[1]
+        raise AssertionError(f"{e}; in the terminal: {inside!r}") from None
     return got
 
 
-check("Control+Alt+T opens a terminal", ctrl_alt_t, tidy=["@"])
+# Under bash the terminal's title had "@" (sona@machine); under zsh it is
+# the shell's path. A terminal left open took the keyboard from every
+# check after it.
+check("Control+Alt+T opens a terminal", ctrl_alt_t, tidy=["@", "zsh$"])
 
 
 def menu_key(keys, label):
