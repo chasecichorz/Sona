@@ -8,7 +8,7 @@
 # Things that only fit Chase (his account and password-free sudo) are in
 # configuration.nix, not here.
 
-{ config, lib, pkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, open-world, space-battles, ... }:
+{ config, lib, pkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, open-world, space-battles, sonaApps, ... }:
 
 let
   # Which services are on (Sona Manager's Services list, sona-tools.nix).
@@ -47,10 +47,10 @@ let
       { dir = "gecko"; file = wineSources.gecko32; }
       { dir = "gecko"; file = wineSources.gecko64; }
     ]);
-  virtual-cables = pkgs.callPackage ./virtual-cables.nix { };
+  virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
   teamtalk = pkgs.callPackage ./teamtalk.nix { };
   rsgames = pkgs.callPackage ./rsgames.nix { };
-  coderabbit = pkgs.callPackage ./coderabbit/package.nix { };
+  coderabbit = pkgs.callPackage "${sonaApps.coderabbit}/package.nix" { };
   barnard = pkgs.callPackage ./barnard.nix { };
   fenrir = pkgs.callPackage ./fenrir.nix { };
 
@@ -218,8 +218,8 @@ let
   # Sona Media Center (once Sona Radio): radio, podcasts, music,
   # audiobooks and CDs. Its code lives in Sona, in the sona-media-center
   # folder; package.nix there says how it is built.
-  sona-media-center-app = pkgs.callPackage ./sona-media-center/package.nix { };
-  audiovault-desktop = pkgs.callPackage ./audiovault-desktop/package.nix { };
+  sona-media-center-app = pkgs.callPackage "${sonaApps.sona-media-center}/package.nix" { };
+  audiovault-desktop = pkgs.callPackage "${sonaApps.audiovault-desktop}/package.nix" { };
   # The TeamTalk bot that Media Center's TeamTalk Bot page runs: StreamerBot
   # (by kcrpine), made to run on a Sona computer (the teamtalk-bot folder),
   # with BearWare's TeamTalk SDK, which each computer fetches from
@@ -227,29 +227,30 @@ let
   # PATH, so Media Center itself stays in the ready-built store and these
   # never are.
   teamtalk-sdk = pkgs.callPackage ./teamtalk-sdk.nix { };
-  sona-teamtalk-bot = pkgs.callPackage ./teamtalk-bot/package.nix { inherit teamtalk-sdk; };
+  sona-teamtalk-bot = pkgs.callPackage "${sonaApps.teamtalk-bot}/package.nix" { inherit teamtalk-sdk; };
   # Talking Maps: weather, maps, places nearby, directions and alerts. Its
   # code lives in Sona, in the talking-maps folder; package.nix there says
   # how it is built.
-  talking-maps-app = pkgs.callPackage ./talking-maps/package.nix { };
+  talking-maps-app = pkgs.callPackage "${sonaApps.talking-maps}/package.nix" { };
   # Sona Jukebox: a listening room shared by the computers in a home. Its
   # code is in the sona-jukebox folder.
-  sona-jukebox-app = pkgs.callPackage ./sona-jukebox/package.nix { };
+  sona-jukebox-app = pkgs.callPackage "${sonaApps.sona-jukebox}/package.nix" { };
   # Sona Studio: make songs from loops, by ear and with the keyboard (an
   # early first version). Its code is in the sona-studio folder.
-  sona-studio-app = pkgs.callPackage ./sona-studio/package.nix { };
+  sona-studio-app = pkgs.callPackage "${sonaApps.sona-studio}/package.nix" { };
   # Valve Steam Audio C SDK (Apache 2.0, libphonon) and Sona MUD: native Linux
   # accessible MUD/MOO client with Steam Audio 3D HRTF and MUSHclient / MUSH-Z
   # soundpack support (the sona-mud folder).
   steam-audio = pkgs.callPackage ./steam-audio.nix { };
-  sona-mud-app = pkgs.callPackage ./sona-mud/package.nix { inherit steam-audio; };
+  sona-mud-app = pkgs.callPackage "${sonaApps.sona-mud}/package.nix" { inherit steam-audio; };
   # Carol's programs (the carol folder): LifePulse Atlas, a life simulation
   # game; Story Shelf, to write, read aloud and publish stories; and Purple
   # Desserts, three games in one window.
-  lifepulse-atlas-game = pkgs.callPackage ./carol/lifepulse-atlas/package.nix { };
-  storyshelf-app = pkgs.callPackage ./carol/storyshelf/package.nix { };
-  purple-desserts-game = pkgs.callPackage ./carol/purple-desserts/package.nix { };
-  alt-f4-closer-app = pkgs.callPackage ./alt-f4-closer/package.nix { };
+  carolApps = pkgs.callPackage ./carol.nix { inherit sonaApps; };
+  lifepulse-atlas-game = carolApps.lifepulse-atlas;
+  storyshelf-app = carolApps.storyshelf;
+  purple-desserts-game = carolApps.purple-desserts;
+  alt-f4-closer-app = pkgs.callPackage "${sonaApps.alt-f4-closer}/package.nix" { };
 
   # GitHub Notifier (github.com/chasecichorz/github-notifier), a helper
   # that runs in the background from login. For someone signed in to
@@ -314,7 +315,7 @@ let
 in
 {
   # Sona Manager (sona-tools.nix).
-  imports = [ ./sona-tools.nix ./sona-desktop.nix ./login-screen.nix ./ready-built.nix ./braille.nix ./codex-access/module.nix ./kids.nix ./sona-programs.nix ./team-software/virtual-machines/module.nix ];
+  imports = [ ./sona-tools.nix ./sona-desktop.nix ./login-screen.nix ./ready-built.nix ./braille.nix "${sonaApps.codex-access}/module.nix" ./kids.nix ./sona-programs.nix ./team-software/virtual-machines/module.nix ];
 
   sona.codexAccess.enable = lib.mkDefault (have "codex");
 
@@ -637,10 +638,10 @@ in
     # names are also in SONA_PROGRAMS in sona-tools/sona.
     (final: _: {
       sona-station = final.callPackage ./station.nix { src = station; };
-      sona-sonobus = final.callPackage ./sonobus.nix { src = sonobus; };
+      sona-sonobus = final.callPackage ./sonobus.nix { src = sonobus; windowSrc = sonaApps.sonobus-window; };
       # Windows plugins for Sona Studio (yabridge and the Wine it needs,
       # about 1.9 GB: never on the install disc).
-      sona-studio-windows-plugins = final.callPackage ./sona-studio/windows-plugins.nix { };
+      sona-studio-windows-plugins = final.callPackage "${sonaApps.sona-studio}/windows-plugins.nix" { };
     })
     # More effects for Sona Studio, one pack at a time (none on the install
     # disc): sona-studio-effects-lsp, -calf, -x42, -airwindows, -chow, -zam
@@ -648,7 +649,7 @@ in
     # (The names are written out: an overlay's names must not depend on
     # what it makes.)
     (final: _:
-      let packs = final.callPackage ./sona-studio/effect-packs.nix { }; in
+      let packs = final.callPackage "${sonaApps.sona-studio}/effect-packs.nix" { }; in
       lib.genAttrs' [ "lsp" "calf" "x42" "airwindows" "chow" "zam" "guitar" ]
         (id: lib.nameValuePair "sona-studio-effects-${id}" packs.${id}))
     # More instruments for Sona Studio, the same way (none on the install
@@ -656,7 +657,7 @@ in
     # -jc303, -synthv1, -gm-fluidr3 and -gm-musescore
     # (sona-studio/instrument-packs.nix).
     (final: _:
-      let packs = final.callPackage ./sona-studio/instrument-packs.nix { }; in
+      let packs = final.callPackage "${sonaApps.sona-studio}/instrument-packs.nix" { }; in
       lib.genAttrs' [ "obxd-tal" "string-machine" "helm" "jc303" "synthv1" "gm-fluidr3" "gm-musescore" ]
         (id: lib.nameValuePair "sona-studio-instruments-${id}" packs.${id}))
   ];

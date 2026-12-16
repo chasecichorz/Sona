@@ -450,7 +450,7 @@ a virtual machine.
 ## 11. Notes on single programs
 
 - Sona Media Center is one Python file
-  (sona-media-center/sona-media-center). It imports GTK only inside its
+  (sona-media-center in its own repository). It imports GTK only inside its
   window code, so a check file can import it as a module with plain
   python3. Keep it so. Each online source has a check file in checks/
   that runs against a stand-in website on 127.0.0.1 inside the test

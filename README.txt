@@ -31,7 +31,7 @@ What you get
   one key away (see "The Sona desktop" below).
 - Sound packs to choose from: Oxygen (the default), Sona's own five
   (Coffee House, Arcade, Orchestra, Woodland and Country; see
-  sound-packs/README.txt), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
+  https://github.com/chasecichorz/sound-packs), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
   pack. The log in, log out and USB plug-in sounds follow your choice. To
   add your own pack, put a sound theme folder in ~/.local/share/sounds.
 - Linda, the screen reader. Linda is NVDA made to run on Linux, with the
@@ -103,7 +103,7 @@ What you get
   to write, read aloud and publish stories, poems and novels, under
   Office; Alt+F4 Closer, a small window that lets Alt+F4 close the
   window in front when a desktop does not, under Accessories; see
-  carol/README.txt), VLC, Wine (Windows
+  Carol's repositories at https://github.com/sona-groop), VLC, Wine (Windows
   programs talk with Linda), Steam, VMware
   Workstation, Syncthing, the Terminator terminal, the Onboard on-screen
   keyboard, the AI coding helpers Claude Code and Codex for the terminal,
