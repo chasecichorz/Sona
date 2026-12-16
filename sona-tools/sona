@@ -3464,7 +3464,45 @@ def read_password():
     return password
 
 
-def do_user_add(name, full, admin, password, log):
+def reader_at_login(info):
+    """Whether the screen reader starts when this account logs in, from
+    its entry in sona-users.json. A normal account: yes, unless someone
+    turned accessibility off ("readerAtLogin": false). A kids account:
+    no, unless a parent turned it on ("accessibility": true). Two keys,
+    because older Sona Managers wrote "accessibility": false when a kids
+    account became a normal one, and that must not silence anyone."""
+    if info.get("kids"):
+        return bool(info.get("accessibility"))
+    return info.get("readerAtLogin", True) is not False
+
+
+def do_user_accessibility(name, on, log):
+    """Turn accessibility (the screen reader at login) on or off for one
+    account. Control+Alt+N still starts the screen reader when it's off."""
+    if not any(n == name for n, *_ in people()):
+        raise RuntimeError(f"There is nobody called {name}.")
+    users = load_json(USERS_FILE, {})
+    info = dict(users.get(name, {}))
+    if info.get("kids"):
+        return do_kids_reader(name, on, log)
+    if reader_at_login(info) == on:
+        return (f"Accessibility is already on for {name}." if on else
+                f"Accessibility is already off for {name}.")
+    if on:
+        info.pop("readerAtLogin", None)
+    else:
+        info["readerAtLogin"] = False
+    new = {k: v for k, v in users.items() if k != name}
+    if info:
+        new[name] = info
+    done = (f"Accessibility is on for {name}: the screen reader starts the next "
+            "time they log in." if on else
+            f"Accessibility is off for {name}: the screen reader won't start the next "
+            "time they log in. Control+Alt+N still starts it.")
+    return json_change(USERS_FILE, new, log, done)
+
+
+def do_user_add(name, full, admin, password, log, accessibility=True):
     import re
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", name):
         raise RuntimeError("A user name has to start with a small letter and have only "
@@ -3479,7 +3517,12 @@ def do_user_add(name, full, admin, password, log):
     users = load_json(USERS_FILE, {})
     new = dict(users)
     new[name] = {"new": True, "description": full, "admin": admin}
-    result = json_change(USERS_FILE, new, log, f"Added {full} ({name}).")
+    if not accessibility:
+        new[name]["readerAtLogin"] = False
+    result = json_change(USERS_FILE, new, log, f"Added {full} ({name})"
+                         + ("" if accessibility else
+                            ", with accessibility off: the screen reader won't start "
+                            "when they log in") + ".")
     set_password(name, password)
     return result + " They can log in now."
 
@@ -8914,16 +8957,21 @@ def cli(argv):
         "set": (2, "sona set SETTING VALUE"),
         "unset": (1, "sona unset SETTING"),
         "user-add": (3, "sona user-add USERNAME \"FULL NAME\" admin (or normal), "
-                        "then the password on a line by itself"),
+                        "and no-accessibility at the end for someone who doesn't "
+                        "need the screen reader, then the password on a line by itself"),
         "user-remove": (1, "sona user-remove USERNAME"),
         "user-admin": (2, "sona user-admin USERNAME on (or off)"),
+        "user-accessibility": (2, "sona user-accessibility USERNAME on (or off)"),
         "passwd": (1, "sona passwd USERNAME, then the password on a line by itself"),
         "autologin": (1, "sona autologin USERNAME (or off)"),
         "admin-password": (1, "sona admin-password on (or off)"),
         "restore-system": (1, "sona restore-setup FOLDER"),
     }
     if cmd in wants and (len(args) != wants[cmd][0]
-                         or (cmd == "revert" and not args[0].isdigit())):
+                         and not (cmd == "user-add" and len(args) == 4
+                                  and args[3] == "no-accessibility")
+                         or (cmd == "revert" and not args[0].isdigit())
+                         or (cmd == "user-accessibility" and args[1] not in ("on", "off"))):
         print("Say it like this: " + wants[cmd][1])
         return 2
     try:
@@ -9117,7 +9165,7 @@ def cli(argv):
             else:
                 print(printer_remove(args[0]))
         elif cmd in ("set", "unset", "user-add", "user-remove", "user-admin",
-                     "passwd", "autologin", "admin-password"):
+                     "user-accessibility", "passwd", "autologin", "admin-password"):
             code = as_root(argv)
             if code is not None:
                 return code
@@ -9137,11 +9185,14 @@ def cli(argv):
             elif cmd == "unset":
                 result_out(do_set({args[0]: REMOVE}, log))
             elif cmd == "user-add":
-                result_out(do_user_add(args[0], args[1], args[2] == "admin", read_password(), log))
+                result_out(do_user_add(args[0], args[1], args[2] == "admin", read_password(), log,
+                                       accessibility=args[3:] != ["no-accessibility"]))
             elif cmd == "user-remove":
                 result_out(do_user_remove(args[0], log))
             elif cmd == "user-admin":
                 result_out(do_user_admin(args[0], args[1] == "on", log))
+            elif cmd == "user-accessibility":
+                result_out(do_user_accessibility(args[0], args[1] == "on", log))
             elif cmd == "passwd":
                 set_password(args[0], read_password())
                 print(f"Password changed for {args[0]}.")
@@ -9497,8 +9548,12 @@ switches the selected one on or off. Most of these are for servers, so
 only switch on what you know you need.
 
 Accounts: the people who can log in. Add a person, change a password,
-make someone an administrator or not, choose who logs in automatically,
-or remove a person you added (their files stay).
+make someone an administrator or not, turn accessibility on or off,
+choose who logs in automatically, or remove a person you added (their
+files stay). Accessibility on means the screen reader starts when that
+person logs in. It is on for everyone unless you turn it off, for
+someone who doesn't need it. Control+Alt+N still starts the screen
+reader when it's off.
 
 System: computer name, time zone, language and keyboard layout. Enter
 changes the selected one. Below them is a summary of the hardware: the
@@ -9909,6 +9964,7 @@ def run_gui(update=False, tab=None):
             for label, cb in (("A_dd a person...", self.add_person),
                               ("Change pass_word...", self.change_password),
                               ("Ma_ke administrator, or not", self.toggle_admin),
+                              ("Acc_essibility on or off", self.toggle_accessibility),
                               ("Au_tomatic login...", self.autologin),
                               ("Keyring _password question...", self.keyring_blank),
                               ("Password for s_ystem changes...", self.admin_password),
@@ -11389,10 +11445,12 @@ def run_gui(update=False, tab=None):
                     return ", stops logging in automatically after the next restart"
                 return ""
             keep = self.selected(self.people)
+            users = load_json(USERS_FILE, {})
             self.fill(self.people, [
                 (name, f"{full} ({name})"
                        f"{', administrator' if admin else ''}"
-                       f"{auto_words(name)}")
+                       f"{auto_words(name)}"
+                       f", accessibility {'on' if reader_at_login(users.get(name, {})) else 'off'}")
                 for name, full, admin, added in people()])
             self.reselect(self.people, keep)
 
@@ -11530,12 +11588,17 @@ def run_gui(update=False, tab=None):
                 ("_Password:", "password", ""),
                 ("Password a_gain:", "password", ""),
                 ("Ad_ministrator (can change the system)", "check", False),
+                # On unless unchecked: nobody gets a silent computer by
+                # a slip. Off is for someone who doesn't need it.
+                ("Acc_essibility (the screen reader starts when they log in)",
+                 "check", True),
             ], "_Add", check)
             if not v:
                 return
             self.work(f"Adding {v[0]}. You may be asked for your password.",
                       self.as_root(["user-add", v[1], v[0].strip(),
-                                    "admin" if v[4] else "user"], v[2] + "\n"),
+                                    "admin" if v[4] else "user"]
+                                   + ([] if v[5] else ["no-accessibility"]), v[2] + "\n"),
                       self.after_people)
 
         def change_password(self):
@@ -11569,6 +11632,28 @@ def run_gui(update=False, tab=None):
             if self.ask(text):
                 self.work("Changing it. You may be asked for your password.",
                           self.as_root(["user-admin", name, "off" if admin else "on"]),
+                          self.after_people)
+
+        def toggle_accessibility(self):
+            name = self.person()
+            if not name or not self.free() or not self.need_installed():
+                return
+            on = reader_at_login(load_json(USERS_FILE, {}).get(name, {}))
+            import pwd
+            if not on:
+                text = (f"Turn accessibility on for {name}? The screen reader will start "
+                        "when they log in.")
+            elif name == pwd.getpwuid(os.getuid()).pw_name:
+                text = ("Turn accessibility off for yourself? The computer won't talk "
+                        "when you log in until you start the screen reader with "
+                        "Control+Alt+N.")
+            else:
+                text = (f"Turn accessibility off for {name}? The screen reader won't "
+                        "start when they log in. They can still start it with "
+                        "Control+Alt+N.")
+            if self.ask(text):
+                self.work("Changing it. You may be asked for your password.",
+                          self.as_root(["user-accessibility", name, "off" if on else "on"]),
                           self.after_people)
 
         def autologin(self):
