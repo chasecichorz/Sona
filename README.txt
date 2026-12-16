@@ -2373,8 +2373,16 @@ shortcuts for those same buttons.
 - Printers and Scanners (Alt+C): add a printer (most printers on your
   network or plugged in work without a driver), print a test page,
   choose the default, and scan a page into your Documents folder.
-- System (Alt+Y): computer name, time zone, language and keyboard
-  layout. Enter changes the selected one.
+- System (Alt+Y): computer name, language and keyboard layout. Enter
+  changes the selected one.
+- Date and Time, right after System: the date and time now (Enter says
+  them), the time zone, "Set the time from the internet" (on unless you
+  turn it off), whether the time is said in 12- or 24-hour time (the
+  talking clock's own setting, for you alone), and "This computer also
+  starts Windows", which keeps the hardware clock in local time so the
+  clock doesn't jump by hours after using Windows. With the time from
+  the internet off, "Set the date and time by hand" sets them. In a
+  terminal: sona set-time "2026-12-16 16:45".
   Below them is a summary of the computer's hardware, like the summary
   in Windows' System Information: model, processor, memory, graphics,
   screen, sound, network, drives, battery, camera, fingerprint reader
