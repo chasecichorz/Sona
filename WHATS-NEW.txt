@@ -10,6 +10,9 @@ says.
 December 15, 2026
 -----------------
 
+- Open World 2.21.2: the built-in player Carol is now called Amy, at
+  Josh's request. If Carol was your friend or spouse in the game, Amy is
+  now.
 - Open World 2.21.0: a short, funny greeting when you walk into each
   tab, like the Store, your Home or the Bank. Each tab has three that
   take turns. It waits a moment so Linda says the tab first, stays quiet
