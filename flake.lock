@@ -352,11 +352,11 @@
     "sona-mud": {
       "flake": false,
       "locked": {
-        "lastModified": 1797446821,
-        "narHash": "sha256-+Xhn+uGcwNbgfhnXVzswds/UOuZX2WvPOpTkerFpMTg=",
+        "lastModified": 1797461806,
+        "narHash": "sha256-8dzznHqfELSjXgpf7fbRepvOG6eYc8roMgiVdJVC0Yw=",
         "owner": "chasecichorz",
         "repo": "sona-mud",
-        "rev": "a49038911f2d795513b0f07bd94846e97327eda6",
+        "rev": "055a810440cbfc43411691f0978196552a621ea2",
         "type": "github"
       },
       "original": {
