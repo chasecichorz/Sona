@@ -351,9 +351,9 @@
           # (sona-from-windows.nix in the installer's repository).
           sona-from-windows-files = self.nixosConfigurations.sona-iso.config.system.build.sonaFromWindows;
           sona-kids-iso = self.nixosConfigurations.sona-kids-iso.config.system.build.isoImage;
-          # A whole installed Sona system. The daily version refresh on
-          # GitHub builds this before it lets new versions of Linda or
-          # NixOS into main (.github/workflows/refresh-versions.yml).
+          # A whole installed Sona system. Build it before merging new
+          # versions of Linda or NixOS (the "Refresh the system" pull
+          # request from .github/workflows/refresh-versions.yml).
           sona-system = system.config.system.build.toplevel;
           # Sona Manager and the Sona desktop's own programs, by themselves.
           sona-manager = nixpkgs.lib.findFirst (p: (p.pname or "") == "sona-manager") null
