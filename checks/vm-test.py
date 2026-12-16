@@ -33,8 +33,8 @@
 #   - Sona Manager's commands work, and its window opens.
 #
 # Run it with:   nix build -L .#sona-vm-test
-# The daily version refresh on GitHub runs it before it lets a new NixOS
-# or Linda into main (.github/workflows/refresh-versions.yml), because a
+# Run it before merging a new NixOS or Linda (the "Refresh the system"
+# pull request from .github/workflows/refresh-versions.yml), because a
 # system that builds can still be a system that says nothing.
 #
 # This file is the script of a NixOS test: "machine" is the virtual

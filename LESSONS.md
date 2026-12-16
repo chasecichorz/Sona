@@ -371,12 +371,16 @@ a virtual machine.
   The network installer checks this before it starts, and Sona Manager
   says in plain words when the limit is the reason. Do not run several
   installs or "nix flake lock" in a row.
-- The daily refresh (.github/workflows/refresh-versions.yml) merges new
-  versions by itself. The programs part merges once they build. The
-  system part (nixpkgs, Linda, Home Manager) merges only if a whole system
-  builds and then starts and speaks in a virtual machine, because a system
-  that builds can still be silent. Do not weaken that gate. It can be run
-  by hand with: gh workflow run refresh-versions.yml
+- The daily refresh (.github/workflows/refresh-versions.yml): the
+  programs part merges by itself once they build. The system part
+  (nixpkgs, Linda, Home Manager) only opens the pull request "Refresh the
+  system"; since December 16, 2026 GitHub no longer builds or tests it.
+  Merge it only after a whole system builds and then starts and speaks in
+  a virtual machine on a Sona computer, because a system that builds can
+  still be silent:
+      gh pr checkout refresh-system
+      nix build -L .#sona-system .#sona-vm-test .#sona-login-test
+  The job can be run by hand with: gh workflow run refresh-versions.yml
 - Sona keeps a store of ready-built parts (ready-built.nix,
   ready-built.py, .github/workflows/ready-built.yml). Lessons from it:
   - Only free software may go in. ready-built.py has a list of words
