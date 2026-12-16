@@ -10,6 +10,12 @@ says.
 December 16, 2026
 -----------------
 
+- Sona Manager has a Date and Time category, right after System: the
+  date and time now, the time zone (moved here from System), setting the
+  time from the internet or by hand, 12- or 24-hour time for the talking
+  clock, and a setting for computers that also start Windows, so the
+  clock no longer jumps by hours after using Windows.
+
 - Dictation no longer adds "Thank you." at the end of your sentences.
   Whisper, the speech recognizer, writes it when it hears a pause, and it
   had to be deleted by hand each time. Now a "Thank you." (or "Thanks for

@@ -218,7 +218,9 @@ MANAGER_TOPICS = [
     ("security", "Security",
      "security fingerprint face login firewall ssh password sudo"),
     ("system", "System",
-     "system control panel preferences timezone time zone language hostname computer name theme look"),
+     "system control panel preferences language hostname computer name theme look"),
+    ("datetime", "Date and Time",
+     "date time clock timezone time zone ntp internet time set the time 24 hour 12 hour am pm windows hardware clock"),
     ("power", "Power",
      "power battery sleep suspend lid close screen lock lock screen idle timeout"),
     ("startup", "Startup",
@@ -3235,10 +3237,78 @@ KEYBOARDS = "/etc/sona/keyboards.lst"
 ZONES = "/etc/zoneinfo/zone1970.tab"
 SYSTEM_ROWS = [
     ("networking.hostName", "Computer name"),
-    ("time.timeZone", "Time zone"),
     ("i18n.defaultLocale", "Language and formats"),
     ("services.xserver.xkb.layout", "Keyboard layout"),
 ]
+# The Date and Time category: the NixOS settings in it (changed like the System ones, with
+# edit_setting), besides the time now and how the talking clock says the time.
+DATETIME_ROWS = [
+    ("time.timeZone", "Time zone"),
+    ("services.timesyncd.enable", "Set the time from the internet"),
+    ("time.hardwareClockInLocalTime",
+     "This computer also starts Windows (the hardware clock keeps local time)"),
+]
+# The talking clock's own settings (sona-clock): "hour24" is whether it says 14:30 or 2:30 PM.
+CLOCK_CONFIG = os.path.expanduser("~/.config/sona/clock.json")
+
+
+def clock_hour24():
+    return bool(load_json(CLOCK_CONFIG, {}).get("hour24", False))
+
+
+def set_clock_hour24(on):
+    """Changes only "hour24" in the talking clock's settings, keeping the rest."""
+    data = load_json(CLOCK_CONFIG, {})
+    if not isinstance(data, dict):
+        data = {}
+    data["hour24"] = bool(on)
+    os.makedirs(os.path.dirname(CLOCK_CONFIG), exist_ok=True)
+    tmp = CLOCK_CONFIG + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, CLOCK_CONFIG)
+
+
+def time_now_words(hour24=None, when=None):
+    """The date and time as the talking clock says them: "4:45 PM, Wednesday,
+    December 16, 2026"."""
+    import datetime
+    now = when or datetime.datetime.now()
+    if clock_hour24() if hour24 is None else hour24:
+        clock = f"{now.hour}:{now.minute:02d}"
+    else:
+        h = now.hour % 12 or 12
+        clock = f"{h}:{now.minute:02d} {'AM' if now.hour < 12 else 'PM'}"
+    return f"{clock}, {now:%A}, {now:%B} {now.day}, {now.year}"
+
+
+def clock_synced():
+    return run_text(["timedatectl", "show", "-p", "NTPSynchronized", "--value"]).strip() == "yes"
+
+
+def do_set_time(value, log):
+    """Sets the date and time by hand (root), when the time isn't set from the
+    internet: value is "YYYY-MM-DD HH:MM" (or with :SS)."""
+    import datetime
+    import re
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?", value.strip())
+    if not m:
+        raise RuntimeError('Say it like this: sona set-time "2026-12-16 16:45"')
+    try:
+        when = datetime.datetime(*(int(g or 0) for g in m.groups()))
+    except ValueError:
+        raise RuntimeError("There is no such date or time.") from None
+    if run_text(["timedatectl", "show", "-p", "NTP", "--value"]).strip() == "yes":
+        raise RuntimeError("The time is set from the internet, so it can't be set by hand. Turn off "
+                           "\"Set the time from the internet\" first.")
+    r = subprocess.run(["timedatectl", "set-time", when.strftime("%Y-%m-%d %H:%M:%S")],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("The time couldn't be set: " + (r.stderr.strip().splitlines() or ["no reason given"])[-1])
+    return f"The date and time are now {time_now_words(when=when)}."
+
+
 LOCALES = [
     "en_US.UTF-8", "en_GB.UTF-8", "en_CA.UTF-8", "en_AU.UTF-8", "en_NZ.UTF-8",
     "en_IE.UTF-8", "en_IN.UTF-8", "en_ZA.UTF-8", "es_ES.UTF-8", "es_MX.UTF-8",
@@ -8965,6 +9035,7 @@ def cli(argv):
         "passwd": (1, "sona passwd USERNAME, then the password on a line by itself"),
         "autologin": (1, "sona autologin USERNAME (or off)"),
         "admin-password": (1, "sona admin-password on (or off)"),
+        "set-time": (1, 'sona set-time "2026-12-16 16:45", when the time is not set from the internet'),
         "restore-system": (1, "sona restore-setup FOLDER"),
     }
     if cmd in wants and (len(args) != wants[cmd][0]
@@ -9165,7 +9236,7 @@ def cli(argv):
             else:
                 print(printer_remove(args[0]))
         elif cmd in ("set", "unset", "user-add", "user-remove", "user-admin",
-                     "user-accessibility", "passwd", "autologin", "admin-password"):
+                     "user-accessibility", "passwd", "autologin", "admin-password", "set-time"):
             code = as_root(argv)
             if code is not None:
                 return code
@@ -9193,6 +9264,8 @@ def cli(argv):
                 result_out(do_user_admin(args[0], args[1] == "on", log))
             elif cmd == "user-accessibility":
                 result_out(do_user_accessibility(args[0], args[1] == "on", log))
+            elif cmd == "set-time":
+                result_out(do_set_time(args[0], log))
             elif cmd == "passwd":
                 set_password(args[0], read_password())
                 print(f"Password changed for {args[0]}.")
@@ -9555,7 +9628,12 @@ person logs in. It is on for everyone unless you turn it off, for
 someone who doesn't need it. Control+Alt+N still starts the screen
 reader when it's off.
 
-System: computer name, time zone, language and keyboard layout. Enter
+Date and Time: the date and time now, the time zone, whether the time is
+set from the internet (or by hand, with the button for it), whether the
+time is said in 12- or 24-hour time, and the clock setting for a computer
+that also starts Windows. Enter changes the selected line.
+
+System: computer name, language and keyboard layout. Enter
 changes the selected one. Below them is a summary of the hardware: the
 model, processor, memory, graphics, drives, battery and so on. Copy the
 summary puts it on the clipboard, to paste in a message to a helper.
@@ -10039,6 +10117,22 @@ def run_gui(update=False, tab=None):
             self.add_tab(page, "S_ystem", [self.system] + sys_btns + [self.summary, copy],
                          "system")
 
+            # Date and Time category: the time now, the time zone, the time from the
+            # internet or set by hand, 12- or 24-hour time, and the clock for Windows.
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            hint = Gtk.Label(xalign=0, label="Enter, or the Change button, changes the selected "
+                             "line. The first line says the date and time now.")
+            hint.set_line_wrap(True)
+            page.pack_start(hint, False, False, 4)
+            self.datetime = self.make_list("Date and time", self.on_datetime_key, "Nothing here.")
+            page.pack_start(self.titled("Date and time", self.datetime), True, True, 0)
+            dt_btns = self.buttons(page, [
+                ("Change the selected line", self.datetime_edit),
+                ("Set the date and time by hand...", self.set_time_by_hand)])
+            page.on_show = self.refresh_datetime
+            # Every letter of its name is another category's, so it has none of its own.
+            self.add_tab(page, "Date and Time", [self.datetime] + dt_btns, "datetime")
+
             # Settings category: every setting NixOS has.
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             note = Gtk.Label(xalign=0, label=(
@@ -10167,6 +10261,7 @@ def run_gui(update=False, tab=None):
             self.refresh_people()
             self.refresh_family()
             self.refresh_system()
+            self.refresh_datetime()
             self.refill_settings()
             self.refresh_summary()
             self.refresh_popular()
@@ -11468,6 +11563,7 @@ def run_gui(update=False, tab=None):
         def after_people(self, result, error):
             self.refresh_people()
             self.refresh_system()
+            self.refresh_datetime()
             self.tell(result, error)
 
         def ask(self, text):
@@ -12165,7 +12261,7 @@ def run_gui(update=False, tab=None):
             if item is None:
                 self.tell(f"There is no setting called {name}.", True)
                 return
-            label = dict(SYSTEM_ROWS).get(name, name)
+            label = dict(SYSTEM_ROWS + DATETIME_ROWS).get(name, name)
             kind = item["kind"].removeprefix("null-")
             nullable = item["kind"].startswith("null-")
             choices = list(item["choices"])
@@ -12329,6 +12425,7 @@ def run_gui(update=False, tab=None):
 
         def after_setting(self, result, error):
             self.refresh_system()
+            self.refresh_datetime()
             self.refresh_people()
             self.refill_settings()
             self.refill_all()
@@ -12389,6 +12486,81 @@ def run_gui(update=False, tab=None):
             d.destroy()
             return None if current is not None and got == current else got
 
+        def refresh_datetime(self):
+            state = load_json(SYSTEM_STATE, {})
+            changed = changed_settings()
+            keep = self.selected(self.datetime)
+            hour24 = clock_hour24()
+            rows = [("now", f"Now: {time_now_words(hour24)}")]
+            for name, label in DATETIME_ROWS:
+                value = changed[name]["value"] if name in changed else state.get(name)
+                words = show_value(value)
+                if name == "services.timesyncd.enable":
+                    # Not in the state when NixOS's own default (on) is used.
+                    on = value is not False
+                    words = "on" if on else "off"
+                    if on:
+                        words += ", the clock is right" if clock_synced() else \
+                            ", the clock is not set yet (it sets itself once the internet works)"
+                if name == "time.hardwareClockInLocalTime":
+                    words = "on" if value is True else "off"   # NixOS leaves it off
+                rows.append((name, f"{label}: {words}"))
+            rows.append(("hour24", "The time is said in: " + ("24-hour time, 14:30"
+                                                             if hour24 else "12-hour time, 2:30 PM")))
+            self.fill(self.datetime, rows)
+            self.reselect(self.datetime, keep)
+
+        def datetime_edit(self):
+            name = self.selected(self.datetime)
+            if not name:
+                self.say("Select a line first.")
+            elif name == "now":
+                self.refresh_datetime()
+                self.say(time_now_words())
+            elif name == "hour24":
+                on = not clock_hour24()
+                try:
+                    set_clock_hour24(on)
+                except OSError as e:
+                    self.tell(f"That didn't work: {e}", True)
+                    return
+                self.refresh_datetime()
+                self.say("The time is said in 24-hour time now." if on else
+                         "The time is said in 12-hour time now.")
+            else:
+                self.edit_setting(name)
+
+        def on_datetime_key(self, widget, event):
+            if self.plain(event) and Gdk.keyval_name(event.keyval) in ("Return", "KP_Enter"):
+                self.datetime_edit()
+                return True
+            return False
+
+        def set_time_by_hand(self):
+            if not self.free() or not self.need_installed():
+                return
+            if run_text(["timedatectl", "show", "-p", "NTP", "--value"]).strip() == "yes":
+                self.tell("The time is set from the internet. To set it by hand, turn off "
+                          "\"Set the time from the internet\" first.", True)
+                return
+            import datetime
+            now = datetime.datetime.now()
+
+            def check(v):
+                try:
+                    datetime.datetime.strptime(f"{v[0].strip()} {v[1].strip()}", "%Y-%m-%d %H:%M")
+                except ValueError:
+                    return "Type the date as year-month-day, like 2026-12-16, and the time in 24-hour time, like 16:45."
+                return None
+            v = self.form("Set the date and time", [
+                ("_Date (year-month-day):", "text", now.strftime("%Y-%m-%d")),
+                ("_Time (24-hour, hours:minutes):", "text", now.strftime("%H:%M")),
+            ], "_Set", check)
+            if v:
+                self.work("Setting the date and time. You may be asked for your password.",
+                          self.as_root(["set-time", f"{v[0].strip()} {v[1].strip()}"]),
+                          lambda result, error: (self.refresh_datetime(), self.tell(result, error)))
+
         def on_system_key(self, widget, event):
             if self.plain(event) and Gdk.keyval_name(event.keyval) in ("Return", "KP_Enter"):
                 name = self.selected(self.system)
@@ -12416,7 +12588,7 @@ def run_gui(update=False, tab=None):
                                     "headset", "printers", "hardware", "tuning"]),
             ("network", "Network and Accounts", ["network", "cloud", "accounts",
                                                  "security"]),
-            ("system", "System", ["system", "power", "startup", "disk", "menu",
+            ("system", "System", ["system", "datetime", "power", "startup", "disk", "menu",
                                   "recommended", "all", "vmware"]),
             ("help", "Updates and Help", ["update", "changes", "health", "support",
                                           "settings", "log"]),
