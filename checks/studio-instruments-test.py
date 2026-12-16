@@ -93,7 +93,7 @@ def model_tests(sona):
     titles = dict(re.findall(r'id = "([\w-]+)";\n    title = "([^"]+)";', nix))
     check(all(titles.get(p["id"]) == p["title"] for p in ip.PACKS), f"  with the same titles: {titles}")
     overlay = open(os.path.join(sona, "sona.nix")).read()
-    m = re.search(r'instrument-packs\.nix \{ \}; in\n\s+lib\.genAttrs\' \[ ([^\]]+) \]', overlay)
+    m = re.search(r'instrument-packs\.nix"? \{ \}; in\n\s+lib\.genAttrs\' \[ ([^\]]+) \]', overlay)
     check(m is not None and m.group(1).replace('"', "").split() == ids,
           f"sona.nix names each pack sona-studio-instruments-ID: {m.group(1) if m else None}")
     flake = open(os.path.join(sona, "flake.nix")).read()

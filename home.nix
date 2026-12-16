@@ -16,7 +16,7 @@
 # a new account starts), changed in Sona Manager, and no update touches
 # what someone chose.
 
-{ pkgs, lib, osConfig ? { }, ... }:
+{ pkgs, lib, osConfig ? { }, sonaApps, ... }:
 
 let
   xp = pkgs.callPackage ./xp-theme.nix { };
@@ -94,7 +94,7 @@ let
   # sound-packs/README.txt says how they were made.
   sonaSoundPacks = pkgs.runCommand "sona-sound-packs" { } ''
     mkdir -p $out/share/sounds
-    cp -r ${./sound-packs}/sona-* $out/share/sounds/
+    cp -r ${sonaApps.sound-packs}/sona-* $out/share/sounds/
   '';
   # April 1st: on that day only, every desktop sound effect is a cow's moo
   # (sound-packs/april/SOURCES.txt). This is a hidden sound theme,
@@ -105,8 +105,8 @@ let
   aprilSounds = pkgs.runCommand "sona-april-sounds" { } ''
     theme=$out/share/sounds/sona-april
     mkdir -p $theme/moos $theme/stereo
-    cp ${./sound-packs/april}/moo-*.oga $theme/moos/
-    cp ${./sound-packs/april}/index.theme ${./sound-packs/april}/SOURCES.txt $theme/
+    cp ${sonaApps.sound-packs}/april/moo-*.oga $theme/moos/
+    cp ${sonaApps.sound-packs}/april/index.theme ${sonaApps.sound-packs}/april/SOURCES.txt $theme/
     moos=($theme/moos/moo-*.oga)
     i=0
     for f in ${lib.concatMapStringsSep " " (p: "${p}/share/sounds/*/stereo/*") soundPacks}; do

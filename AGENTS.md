@@ -28,6 +28,17 @@ that looks finished but is not read aloud is not finished.
 
 ## How changes go in
 
+- Programs that are not a core part of Sona live in repositories of
+  their own (since December 16, 2026), and Sona builds them from there:
+  Sona Studio, Sona Media Center, Sona MUD, Sona Jukebox, Talking Maps,
+  AudioVault Desktop, Virtual Cables, the SonoBus window, the TeamTalk
+  bot, Codex Access, CodeRabbit, Alt+F4 Closer and the sound packs (all
+  github.com/chasecichorz/NAME), Carol's programs (github.com/sona-groop),
+  Open World and the rest of the team's games. Change a program in its
+  own repository; Sona's daily version refresh brings it in (flake.nix,
+  sonaApps). The checks for them stay here, and get them in their old
+  folders (sonaTestRoot in flake.nix). New programs get a repository of
+  their own too, not a folder here.
 - Never push to main. Work on a branch, in a git worktree of your own
   (git worktree add), not in the person's main checkout.
 - Changes go up as pull requests to main. Never merge one unless the
@@ -114,7 +125,7 @@ box by first letter (as Windows lists do) and takes every letter typed on
 its rows: L, M, S and the other letter keys of Sona Studio's lists never
 arrived, and every window test passed. A list whose rows have letter keys
 of their own gets the plain role "list" (own_letter_keys in
-sona-studio/sonastudio/a11y.py; the same in virtual-cables and in
+sona-studio's sonastudio/a11y.py; the same in virtual-cables and in
 sona-tools/sona's make_list), which Linda reads the same and does not
 search. A key is only proven when it was typed with Linda running:
 checks/studio-keys-test.py does that, and also proves it can tell, by

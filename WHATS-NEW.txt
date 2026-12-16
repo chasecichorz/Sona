@@ -10,6 +10,13 @@ says.
 December 16, 2026
 -----------------
 
+- Carol's programs are her newest versions: Story Shelf 1.5, which comes
+  with Spell Buddy; Purple Desserts 2.0, with recorded sounds; and the
+  newest LifePulse Atlas. Sona now builds them from Carol's
+  own repositories, so her changes reach Sona with its daily updates.
+  The programs that aren't a core part of Sona (Sona Studio, Sona Media
+  Center and the others) moved to repositories of their own too; they
+  work as before.
 - Sona's website is https://sonalinux.com. The Sona Manual and the
   download links now point there instead of SourceForge, which stopped
   taking updates on December 14 and is being retired.

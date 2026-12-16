@@ -25,7 +25,7 @@
 # does).
 
 { lib, stdenv, callPackage, python3, gtk3, gobject-introspection,
-  wrapGAppsHook3, pipewire, xdg-utils, src }:
+  wrapGAppsHook3, pipewire, xdg-utils, src, windowSrc }:
 
 let
   python = python3.withPackages (ps: [ ps.pygobject3 ]);
@@ -35,7 +35,8 @@ stdenv.mkDerivation {
   pname = "sona-sonobus";
   version = "1.0-sonobus-${sonobus.version}";
 
-  src = ./sonobus-window;
+  # Sona's window for it, from its own repository (sonobus-window).
+  src = windowSrc;
 
   nativeBuildInputs = [ gobject-introspection wrapGAppsHook3 ];
   buildInputs = [ gtk3 python ];

@@ -1,5 +1,69 @@
 {
   "nodes": {
+    "alt-f4-closer": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797446822,
+        "narHash": "sha256-1WUpO0TqWXTi3sSshngfJ+XJQvXkvaRNTfI/FqrLb04=",
+        "owner": "chasecichorz",
+        "repo": "alt-f4-closer",
+        "rev": "04597d9099d243f5b5237cc692c50c0a002a6398",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "alt-f4-closer",
+        "type": "github"
+      }
+    },
+    "audiovault-desktop": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797446821,
+        "narHash": "sha256-ZFb3oayxxZEkkFj8WTywUw0KR592eimrLKgmVQd/lVw=",
+        "owner": "chasecichorz",
+        "repo": "audiovault-desktop",
+        "rev": "17a050251a8ae5463c5817bbea57d0c8bdf70677",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "audiovault-desktop",
+        "type": "github"
+      }
+    },
+    "coderabbit": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797447159,
+        "narHash": "sha256-wQQLBqnFG0mDPppunIsOZvmZHQpa/JEv24+DXtXeJr8=",
+        "owner": "chasecichorz",
+        "repo": "coderabbit",
+        "rev": "271bc0e0b3516e63d598067e937743d48a426ed2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "coderabbit",
+        "type": "github"
+      }
+    },
+    "codex-access": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797446822,
+        "narHash": "sha256-FTavbvx94b4ytBU2LS3BVUQ7PzDgVrmzLwitgN7fpCY=",
+        "owner": "chasecichorz",
+        "repo": "codex-access",
+        "rev": "4d23bc9b2764616bff7e998ef5f7cdd986848f20",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "codex-access",
+        "type": "github"
+      }
+    },
     "github-notifier": {
       "flake": false,
       "locked": {
@@ -34,6 +98,22 @@
         "owner": "nix-community",
         "ref": "release-26.11",
         "repo": "home-manager",
+        "type": "github"
+      }
+    },
+    "lifepulse-atlas": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796589216,
+        "narHash": "sha256-aHrCeXdPrufdawxwgGLN+9dvByMHmndpVdrcIsnJsHc=",
+        "owner": "sona-groop",
+        "repo": "lifepulse-atlas",
+        "rev": "7cb609ef132934825707913847ec9b5acb9b50b9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sona-groop",
+        "repo": "lifepulse-atlas",
         "type": "github"
       }
     },
@@ -154,19 +234,51 @@
         "type": "github"
       }
     },
+    "purple-desserts": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796865780,
+        "narHash": "sha256-S67AKDjzbZoIEIoHuqsQGsNTkRJkCd3jvyIY+piG210=",
+        "owner": "sona-groop",
+        "repo": "purple-desserts",
+        "rev": "d6a7df8a9c6bb9efcc51cef206ac45abe34e49b7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sona-groop",
+        "repo": "purple-desserts",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
+        "alt-f4-closer": "alt-f4-closer",
+        "audiovault-desktop": "audiovault-desktop",
+        "coderabbit": "coderabbit",
+        "codex-access": "codex-access",
         "github-notifier": "github-notifier",
         "home-manager": "home-manager",
+        "lifepulse-atlas": "lifepulse-atlas",
         "linda": "linda",
         "nixpkgs": "nixpkgs_2",
         "open-world": "open-world",
         "postroom": "postroom",
+        "purple-desserts": "purple-desserts",
         "sona-bt-pair": "sona-bt-pair",
+        "sona-jukebox": "sona-jukebox",
         "sona-linux-installer": "sona-linux-installer",
+        "sona-media-center": "sona-media-center",
+        "sona-mud": "sona-mud",
+        "sona-studio": "sona-studio",
         "sonobus": "sonobus",
+        "sonobus-window": "sonobus-window",
+        "sound-packs": "sound-packs",
         "space-battles": "space-battles",
-        "station": "station"
+        "station": "station",
+        "storyshelf": "storyshelf",
+        "talking-maps": "talking-maps",
+        "teamtalk-bot": "teamtalk-bot",
+        "virtual-cables": "virtual-cables"
       }
     },
     "sona-bt-pair": {
@@ -182,6 +294,22 @@
       "original": {
         "owner": "carol-weeks",
         "repo": "sona-bt-pair",
+        "type": "github"
+      }
+    },
+    "sona-jukebox": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796569698,
+        "narHash": "sha256-0LHCtwEyPfQ9y2M+8ODQHjDyYEI+aoUPbZEkOR5jhnE=",
+        "owner": "chasecichorz",
+        "repo": "sona-jukebox",
+        "rev": "3846b1e895b2057fb40f9bc3c76f05721a10682d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "sona-jukebox",
         "type": "github"
       }
     },
@@ -205,6 +333,54 @@
         "type": "github"
       }
     },
+    "sona-media-center": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797446787,
+        "narHash": "sha256-xLG8V5npAVx89Xm+zcgFJV6Emmb0zMKDKv9ApUeG/wg=",
+        "owner": "chasecichorz",
+        "repo": "sona-media-center",
+        "rev": "0cee22a460344271f0edb031ae9170f6d7ea5a7c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "sona-media-center",
+        "type": "github"
+      }
+    },
+    "sona-mud": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797446821,
+        "narHash": "sha256-+Xhn+uGcwNbgfhnXVzswds/UOuZX2WvPOpTkerFpMTg=",
+        "owner": "chasecichorz",
+        "repo": "sona-mud",
+        "rev": "a49038911f2d795513b0f07bd94846e97327eda6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "sona-mud",
+        "type": "github"
+      }
+    },
+    "sona-studio": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797446821,
+        "narHash": "sha256-2bBxHkzOfC3KnkXVuVLSdotGR/V/asOkYC7Wc5F5QqM=",
+        "owner": "chasecichorz",
+        "repo": "sona-studio",
+        "rev": "019856a70f0572aeec444e926831b7f57ed5d214",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "sona-studio",
+        "type": "github"
+      }
+    },
     "sonobus": {
       "flake": false,
       "locked": {
@@ -218,6 +394,38 @@
       "original": {
         "owner": "chasecichorz",
         "repo": "sonobus",
+        "type": "github"
+      }
+    },
+    "sonobus-window": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797446821,
+        "narHash": "sha256-MFBqL3chAIOghqV33iEVtrZPJMbSvR8yQAKPkhfNQSU=",
+        "owner": "chasecichorz",
+        "repo": "sonobus-window",
+        "rev": "4acf038cb0d8bd5513baa44d51460bcbbf97ba0a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "sonobus-window",
+        "type": "github"
+      }
+    },
+    "sound-packs": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797446822,
+        "narHash": "sha256-A3PfduF+uLtpDzbw/8D0bzP5bc2SA/oJ3EDruyn0b6E=",
+        "owner": "chasecichorz",
+        "repo": "sound-packs",
+        "rev": "eb51210bc2ada7e7e486e51bf9aba25df6dd0f97",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "sound-packs",
         "type": "github"
       }
     },
@@ -250,6 +458,70 @@
       "original": {
         "owner": "chasecichorz",
         "repo": "station",
+        "type": "github"
+      }
+    },
+    "storyshelf": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797367095,
+        "narHash": "sha256-jqXSzrWJSJP729qw6Hz2f5l7ZiqxmV1YkVuZfJbPLiw=",
+        "owner": "sona-groop",
+        "repo": "storyshelf",
+        "rev": "366cb266f4abafe1cee9862f29384b694b7f1fbc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sona-groop",
+        "repo": "storyshelf",
+        "type": "github"
+      }
+    },
+    "talking-maps": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796570999,
+        "narHash": "sha256-hUN4qSrGlZFFwuU2U6BQ2BG4zrzRCQP97cVQ0li69zQ=",
+        "owner": "chasecichorz",
+        "repo": "talking-maps",
+        "rev": "43cd39e6ad1f27dcbaec16e6f34f045ea2ea12d8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "talking-maps",
+        "type": "github"
+      }
+    },
+    "teamtalk-bot": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796619716,
+        "narHash": "sha256-iLhIP8kqx07Pej9uCR2TzS5Qj0+3ZgjwY/RlEVkq3xU=",
+        "owner": "chasecichorz",
+        "repo": "teamtalk-bot",
+        "rev": "db9697d36d878cc414af27d2bade15ae8cee6d12",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "teamtalk-bot",
+        "type": "github"
+      }
+    },
+    "virtual-cables": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797447087,
+        "narHash": "sha256-RRppo4t11Ylxy6LW3w8QXpPF/2XV8fIEqhnEjjtjjfQ=",
+        "owner": "chasecichorz",
+        "repo": "virtual-cables",
+        "rev": "0c2153a77820fe5eacc8cffbb00e568a6fc5a459",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "virtual-cables",
         "type": "github"
       }
     }
