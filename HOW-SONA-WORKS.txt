@@ -1,6 +1,6 @@
 How Sona works underneath
 Written December 7, 2026. Also on the web at
-https://sona-linux.sourceforge.io/how-sona-works.html
+https://sonalinux.com/how-sona-works.html
 
 Short answer
 

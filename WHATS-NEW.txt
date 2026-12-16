@@ -10,6 +10,10 @@ says.
 December 16, 2026
 -----------------
 
+- Sona's website is https://sonalinux.com. The Sona Manual and the
+  download links now point there instead of SourceForge, which stopped
+  taking updates on December 14 and is being retired.
+
 - The password window for system changes comes up every time again.
   Before, after the first change since you logged in (installing or
   removing a program, say), Sona Manager said "The password was not
