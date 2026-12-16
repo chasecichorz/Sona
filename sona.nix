@@ -488,10 +488,16 @@ in
         esac
       fi
     '';
-    interactiveShellInit = ''
-      # Do not ambush brand-new accounts with zsh's interactive first-run wizard.
+    # Do not ambush brand-new accounts with zsh's interactive first-run
+    # wizard. It must be in /etc/zshenv: zsh starts the wizard right after
+    # that file and before /etc/zshrc, and skips it only if this function
+    # already exists. In interactiveShellInit it came too late, and a new
+    # account's first terminal opened in the wizard, where Control+D does
+    # not close it.
+    shellInit = ''
       zsh-newuser-install() { :; }
-
+    '';
+    interactiveShellInit = ''
       # Ensure ~/.local/bin is on PATH in non-login interactive terminals too.
       if [ -d "$HOME/.local/bin" ]; then
         case ":$PATH:" in

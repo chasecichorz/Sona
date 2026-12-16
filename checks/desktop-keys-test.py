@@ -540,11 +540,23 @@ def ctrl_alt_t():
     wait_active("terminator", by_class=True, timeout=60)
     got = said(m, timeout=20)
     key("ctrl+d")
-    wait_active("^Desktop$", timeout=20)
+    try:
+        wait_active("^Desktop$", timeout=20)
+    except AssertionError as e:
+        # What still runs in the terminal, to see why Control+D did not
+        # end the shell.
+        inside = machine.execute(
+            "for t in $(pgrep -x terminator); do ps -o pid,stat,args --ppid $t; done; "
+            "for s in $(pgrep -u sona -x zsh); do ps -o pid,stat,args --ppid $s; "
+            "cat /proc/$s/wchan; echo; done")[1]
+        raise AssertionError(f"{e}; in the terminal: {inside!r}") from None
     return got
 
 
-check("Control+Alt+T opens a terminal", ctrl_alt_t, tidy=["@"])
+# Under bash the terminal's title had "@" (sona@machine); under zsh it is
+# the shell's path. A terminal left open took the keyboard from every
+# check after it.
+check("Control+Alt+T opens a terminal", ctrl_alt_t, tidy=["@", "zsh$"])
 
 
 def menu_key(keys, label):
@@ -951,6 +963,37 @@ def password_three_wrong():
 
 check("Password window: three wrong passwords, said, and nothing is done",
       password_three_wrong, tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_after_polkit_restart():
+    # NixOS restarts polkit whenever the installed programs change, and a
+    # restarted polkit has forgotten every password window. Before
+    # December 2026 the window registered only at login, so every change
+    # after the first one failed at once with "No authentication agent
+    # found" and the person was never asked.
+    run("rm -f /tmp/pk-again /tmp/pk-again.log")
+    machine.succeed("systemctl restart polkit.service")
+    machine.wait_until_succeeds(
+        "journalctl -b --no-pager -o cat | grep -c 'sona-password: ready for session'"
+        " | grep -qx 2", timeout=60)
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-again "
+                    ">/tmp/pk-again.log 2>&1")
+    try:
+        wait_active(PASSWORD_TITLE, timeout=60)
+    except AssertionError as e:
+        raise AssertionError(f"{e}; pkexec said: " + machine.execute(
+            "cat /tmp/pk-again.log")[1]) from None
+    password_ready()
+    run("xdotool type --delay 80 sona")
+    key("Return")
+    machine.wait_until_succeeds("test -e /tmp/pk-again", timeout=60)
+    wait_gone(PASSWORD_TITLE)
+    return "registered again after polkit restarted, and the password worked"
+
+
+check("Password window: still asks after polkit restarts (as after an install)",
+      password_after_polkit_restart, tidy=[PASSWORD_TITLE])
 to_desktop()
 
 
