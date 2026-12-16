@@ -13,6 +13,14 @@ December 16, 2026
 - Sona's website is https://sonalinux.com. The Sona Manual and the
   download links now point there instead of SourceForge, which stopped
   taking updates on December 14 and is being retired.
+- Accessibility for each account. In Sona Manager, Accounts, "Add a
+  person" now asks whether accessibility is on for the new person: the
+  screen reader starts when they log in. It is checked unless you
+  uncheck it. The new "Accessibility on or off" button (Alt+E) changes
+  it for the selected person, and the list says which is which. Turn
+  it off for a sighted family member who doesn't want the computer to
+  talk. Nothing changes for anyone until you do; Control+Alt+N still
+  starts the screen reader at any time.
 
 - The password window for system changes comes up every time again.
   Before, after the first change since you logged in (installing or
