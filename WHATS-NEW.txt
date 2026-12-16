@@ -10,6 +10,30 @@ says.
 December 16, 2026
 -----------------
 
+- Open World 2.26.0. Everything in it, at Josh's request:
+  - Every drive now drives itself, from where you are to where you are
+    going. The car keeps to the right lane and the speed limit, stops
+    at red lights, slows for traffic, stops for fuel and parks when you
+    arrive. Drive there plays the whole drive; Quick drive takes a few
+    seconds. There is no manual driving any more.
+  - Everyone has a Driver's License, so the Driving School tab is gone.
+  - New Food Delivery, Uber and Lyft tab (Alt+L): order food, book a
+    ride, or drive for Uber, Lyft or Uber Eats as an optional job.
+  - New Electric Vehicles and Marketplace tab (Ctrl+E): buy, drive and
+    sell 8 electric cars, and sell what you own for extra cash.
+  - Free cars for everyone: a Chevy Camaro, Cadillac DeVille, Dodge
+    Viper, 1967 Chevy Impala and Chevy Nova, each with its own real
+    engine sound. Buy a home and a navy blue 1968 Corvette comes with
+    it, which you can convert to electric in the Garage.
+  - The Fighting and Combat sounds are real recordings now, clear
+    instead of muffled, and there are new Brass Knuckles.
+  - New Gas Station tab (Ctrl+G): fill up or charge, buy beer, chips,
+    candy, cigarettes and a lighter, and play scratch-off lotto tickets.
+  - Take a cab to work from the Home Office tab.
+  - Fixed: applying for jobs on the Home Office computer did not work,
+    because "Press O" never reached the game. Every step-by-step task
+    (the mechanic, the kitchen and more) works with the keyboard now.
+
 - Sona Manager has a Date and Time category, right after System: the
   date and time now, the time zone (moved here from System), setting the
   time from the internet or by hand, 12- or 24-hour time for the talking
