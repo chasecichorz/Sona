@@ -10,6 +10,9 @@ says.
 December 16, 2026
 -----------------
 
+- Sona's website is https://sonalinux.com. The Sona Manual and the
+  download links now point there instead of SourceForge, which stopped
+  taking updates on December 14 and is being retired.
 - Accessibility for each account. In Sona Manager, Accounts, "Add a
   person" now asks whether accessibility is on for the new person: the
   screen reader starts when they log in. It is checked unless you

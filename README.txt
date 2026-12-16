@@ -12,8 +12,8 @@ about Sona go to the Sona people, not to NixOS.
 Download
 --------
 
-Website: https://sona-linux.sourceforge.io
-Download the ISO: https://sourceforge.net/projects/sona-linux/files
+Website: https://sonalinux.com
+Download the ISO: https://sonalinux.com/sona.iso
 Contact: support@sonalinux.com
 
 Write the ISO to a USB stick of 16 GB or more (on Windows with Rufus, in
@@ -443,8 +443,7 @@ https://github.com/chasecichorz/sona-linux-installer/releases.
    copy your Documents, Desktop, Music, Pictures, Videos and Downloads to
    a USB drive first). Then your user name, password and computer name.
    If Windows is on Wi-Fi, it offers to carry that network over to Sona.
-3. It downloads Sona's install disc (about 9 GB, from sonalinux.com or
-   SourceForge) and
+3. It downloads Sona's install disc (about 9 GB, from sonalinux.com) and
    checks its fingerprint, reads you a summary, and only then changes
    anything: it shrinks drive C with Windows' own tools, makes a 9 GB
    partition called SONAWIN, copies the disc onto it, deletes the download
@@ -2945,7 +2944,7 @@ For the technically curious: what in Sona is NixOS and what is Sona's
 own, how Sona Manager's choices become NixOS settings, how the Main Menu
 finds programs, and how updates stay current. It is in HOW-SONA-WORKS.txt
 (on a Sona computer: /run/current-system/sw/share/doc/sona/how-sona-works.txt)
-and on the website: https://sona-linux.sourceforge.io/how-sona-works.html
+and on the website: https://sonalinux.com/how-sona-works.html
 
 Licence
 -------
