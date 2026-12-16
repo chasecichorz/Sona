@@ -16,6 +16,9 @@ December 16, 2026
   accepted" and never asked for the password. Logging out and back in
   fixed it until the next change. If the password window ever cannot
   come up, Sona Manager now says so, instead of blaming the password.
+- A new account's first terminal opens at the prompt. Before, it opened
+  in the Z shell's setup questions for new users ("Type one of the keys
+  in parentheses"), which Sona meant to skip.
 
 
 December 15, 2026
