@@ -10,6 +10,12 @@ says.
 December 16, 2026
 -----------------
 
+- Dictation no longer adds "Thank you." at the end of your sentences.
+  Whisper, the speech recognizer, writes it when it hears a pause, and it
+  had to be deleted by hand each time. Now a "Thank you." (or "Thanks for
+  watching.") as a sentence of its own, just before a pause, is left out.
+  "I wanted to thank you." is kept as you said it.
+
 - Carol's programs are her newest versions: Story Shelf 1.5, which comes
   with Spell Buddy; Purple Desserts 2.0, with recorded sounds; and the
   newest LifePulse Atlas. Sona now builds them from Carol's
