@@ -345,8 +345,23 @@ with subtest("The guard brings the accessibility bus back, and the screen reader
     record("after-guard")
     machine.execute(person("gnome-calculator") + " >/dev/null 2>&1 &")
     machine.wait_for_window("[Cc]alculator", timeout=120)
+    # A program started from outside the desktop asks for the keyboard with
+    # no time on its request, and the window manager sometimes doesn't give
+    # it ("Buggy client sent a _NET_ACTIVE_WINDOW message with a timestamp
+    # of 0"). Then nothing is in focus to be read, and this check failed
+    # now and then (December 14 and 16, 2026, in the daily version refresh)
+    # with the same Linda that passed it an hour later. Giving it the
+    # keyboard, as a click would, keeps what this checks: Linda only says
+    # it if it hears the programs on the restarted bus.
+    machine.succeed(person(
+        "w=$(xdotool search --onlyvisible --name '[Cc]alculator' | head -n 1); "
+        "xdotool windowactivate --sync \"$w\""))
     machine.sleep(10)
     loud = heard("after-guard")
+    if loud <= HEARD:
+        print("windows: " + machine.execute(person(
+            "for w in $(xdotool search --onlyvisible --name .); do xdotool getwindowname $w; done; "
+            "echo active: $(xdotool getactivewindow getwindowname)"))[1])
     assert loud > HEARD, f"After the bus came back, a window opened and nothing was said ({loud})."
 
 with subtest("The Sona desktop's own parts are up"):
