@@ -7,6 +7,17 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 16, 2026
+-----------------
+
+- The password window for system changes comes up every time again.
+  Before, after the first change since you logged in (installing or
+  removing a program, say), Sona Manager said "The password was not
+  accepted" and never asked for the password. Logging out and back in
+  fixed it until the next change. If the password window ever cannot
+  come up, Sona Manager now says so, instead of blaming the password.
+
+
 December 15, 2026
 -----------------
 

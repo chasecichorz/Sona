@@ -10774,6 +10774,14 @@ def run_gui(update=False, tab=None):
                                         "There is no", "error:")) or " is already " in line:
                         log(line)
                 code = p.wait()
+                said = "\n".join(lines)
+                if prefix == ["pkexec"] and "No authentication agent" in said:
+                    # No password window was asked at all (polkit lost it,
+                    # say), so "not accepted" would be wrong.
+                    raise RuntimeError("The password window didn't come up, so nothing "
+                                       "changed. Log out and back in, then try again.")
+                if prefix == ["pkexec"] and code == 126:
+                    raise RuntimeError("The password window was closed, so nothing changed.")
                 if code == 126 or code == 127:
                     raise RuntimeError("The password was not accepted, so nothing changed.")
                 if code != 0:

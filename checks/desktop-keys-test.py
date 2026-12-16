@@ -954,6 +954,37 @@ check("Password window: three wrong passwords, said, and nothing is done",
 to_desktop()
 
 
+def password_after_polkit_restart():
+    # NixOS restarts polkit whenever the installed programs change, and a
+    # restarted polkit has forgotten every password window. Before
+    # December 2026 the window registered only at login, so every change
+    # after the first one failed at once with "No authentication agent
+    # found" and the person was never asked.
+    run("rm -f /tmp/pk-again /tmp/pk-again.log")
+    machine.succeed("systemctl restart polkit.service")
+    machine.wait_until_succeeds(
+        "journalctl -b --no-pager -o cat | grep -c 'sona-password: ready for session'"
+        " | grep -qx 2", timeout=60)
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-again "
+                    ">/tmp/pk-again.log 2>&1")
+    try:
+        wait_active(PASSWORD_TITLE, timeout=60)
+    except AssertionError as e:
+        raise AssertionError(f"{e}; pkexec said: " + machine.execute(
+            "cat /tmp/pk-again.log")[1]) from None
+    password_ready()
+    run("xdotool type --delay 80 sona")
+    key("Return")
+    machine.wait_until_succeeds("test -e /tmp/pk-again", timeout=60)
+    wait_gone(PASSWORD_TITLE)
+    return "registered again after polkit restarted, and the password worked"
+
+
+check("Password window: still asks after polkit restarts (as after an install)",
+      password_after_polkit_restart, tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
 def password_journal():
     journal = machine.succeed("journalctl -b --no-pager -o cat")
     ours = [line for line in journal.splitlines() if "sona-password" in line]

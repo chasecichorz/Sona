@@ -216,6 +216,14 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - A command started with "su - sona" has no password window (polkit
   agent) behind it, so pkexec fails. Start such commands from inside the
   desktop, for example through the Run window.
+- NixOS restarts polkit whenever the installed programs change
+  (restartTriggers = system.path), and a restarted polkit forgets every
+  password window. sona-password registered only at login, so after the
+  first install every pkexec failed at once with "No authentication agent
+  found" (exit 127), which Sona Manager called a wrong password. Anything
+  that registers with a system service must watch its bus name and
+  register again when it comes back. A test that does one change and
+  stops will not see this; restart the service in the test.
 - Rare faults need many runs. The keyring program crashed once in about
   sixteen runs of the big test. A loop of sixty first logins, before and
   after a change, was the only way to say anything about it. When a fault
