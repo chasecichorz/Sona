@@ -465,6 +465,16 @@ class Session:
             return False
         return self.who() in kids
 
+    def reader_off(self):
+        """Whether accessibility is off for this (normal) account in Sona
+        Manager's Accounts tab, so the screen reader doesn't start at
+        login. On for everyone else; Control+Alt+N still starts it."""
+        try:
+            with open("/etc/sona/no-reader-users") as f:
+                return self.who() in set(f.read().split())
+        except OSError:
+            return False
+
     def kid_wants_reader(self):
         """Whether this kids account starts the screen reader (so a blind
         parent can use Sona Kids too). Off unless a parent turned it on."""
@@ -546,6 +556,10 @@ class Session:
 
         # 4. Everything else, the screen reader first.
         normal.sort(key=lambda item: 0 if item[0] == "linda.desktop" else 1)
+        if self.reader_off():
+            normal = [(n, e) for n, e in normal if n != "linda.desktop"]
+            log(f"Accessibility is off for {self.who()}: no screen reader at login "
+                "(Control+Alt+N starts it).")
         number = 0
         for name, entry in normal:
             argv = command_of(entry)

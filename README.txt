@@ -2351,6 +2351,12 @@ shortcuts for those same buttons.
 - Accounts (Alt+U): the people who can log in. Add a person, change a
   password, make someone an administrator or not, choose who logs in
   automatically, or remove a person you added (their files stay).
+  Accessibility on or off (Alt+E) chooses whether the screen reader
+  starts when the selected person logs in. Add a person asks the same
+  thing. It is on unless you turn it off, for someone who doesn't need
+  it, and Control+Alt+N still starts the screen reader for them. The
+  list says "accessibility on" or "off" for each person. In a terminal:
+  sona user-accessibility USERNAME on (or off).
   "Password for system changes" chooses whether administrators type
   their password before changing the system; Sona asks for it unless
   you turn that off.
