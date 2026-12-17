@@ -17,6 +17,9 @@
 # the C++ library) and those it opens while running (speech, sound,
 # windows).
 #
+# The download (the-killer/) also has a start script, install.sh and README.txt for any
+# other Linux; Sona uses its own start script below.
+#
 # The game writes its logs where it is started, so it starts in a folder of
 # the player's own (~/.local/share/the-killer), with its sound pack linked
 # there. Its settings go in ~/.local/share/TheKiller, where it puts them.
@@ -27,7 +30,7 @@
   libxcb, libxkbcommon, wayland, libGL, libdecor, zlib, openssl, curl, libdrm, mesa }:
 
 let
-  version = "1.95.0-20261217.3";
+  version = "1.95.0-20261217.4";
   libs = lib.makeLibraryPath [
     stdenv.cc.cc.lib dbus libarchive speechd alsa-lib libpulseaudio pipewire libx11 libxext
     libxcursor libxi libxrandr libxfixes libxrender libxscrnsaver libxcb libxkbcommon
@@ -39,9 +42,9 @@ stdenvNoCC.mkDerivation {
   inherit version;
   src = fetchurl {
     url = "https://sonalinux.com/games/the-killer-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-PgnyJyi7zkvfo7eqeDrTUjnkdgKd3B7IEyCE28J9gU8=";
+    hash = "sha256-87Z80ylVi8pow7abWrBe07i6yXsFUteTF2pF6JwRjTI=";
   };
-  sourceRoot = ".";
+  sourceRoot = "the-killer";
   dontConfigure = true;
   dontBuild = true;
   # The program must stay exactly as NVGT made it.
