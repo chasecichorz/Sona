@@ -7,6 +7,14 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 17, 2026
+-----------------
+
+- LifePulse Atlas, the life simulation game, is no longer part of Sona,
+  at Josh's request. It leaves the Games menu and Sona Manager with
+  this update. Nothing else changes.
+
+
 December 16, 2026
 -----------------
 

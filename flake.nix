@@ -88,8 +88,6 @@
     sona-media-center.url = "github:chasecichorz/sona-media-center";
     sona-media-center.flake = false;
     # Carol Weeks's programs, from her repositories in sona-groop (carol.nix).
-    lifepulse-atlas.url = "github:sona-groop/lifepulse-atlas";
-    lifepulse-atlas.flake = false;
     purple-desserts.url = "github:sona-groop/purple-desserts";
     purple-desserts.flake = false;
     storyshelf.url = "github:sona-groop/storyshelf";
@@ -115,7 +113,7 @@
       lib = nixpkgs.lib;
 
       # The programs above that are not a core part of Sona, by name.
-      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "teamtalk-bot" "codex-access" "coderabbit" "alt-f4-closer" "sound-packs" "sona-media-center" "lifepulse-atlas" "purple-desserts" "storyshelf" ] inputs;
+      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "teamtalk-bot" "codex-access" "coderabbit" "alt-f4-closer" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" ] inputs;
       # Sona's source with each of those programs in the folder it had
       # before it moved out, for the checks that read them from there.
       # (Carol's are left out: no check reads them, and her repositories
@@ -954,7 +952,6 @@
           sona-studio = pkgs.callPackage "${sonaApps.sona-studio}/package.nix" { };
           steam-audio = pkgs.callPackage ./steam-audio.nix { };
           sona-mud = pkgs.callPackage "${sonaApps.sona-mud}/package.nix" { steam-audio = self.packages.x86_64-linux.steam-audio; };
-          lifepulse-atlas = (pkgs.callPackage ./carol.nix { inherit sonaApps; }).lifepulse-atlas;
           storyshelf = (pkgs.callPackage ./carol.nix { inherit sonaApps; }).storyshelf;
           purple-desserts = (pkgs.callPackage ./carol.nix { inherit sonaApps; }).purple-desserts;
           alt-f4-closer = pkgs.callPackage "${sonaApps.alt-f4-closer}/package.nix" { };
@@ -978,7 +975,7 @@
           # Desserts while a Sona Kids account uses it.
           removableNames = [ "sona-media-center" "sona-teamtalk-bot" "talking-maps"
             "sona-jukebox" "open-world" "sona-clock-sounds" "sona-bt-pair"
-            "lifepulse-atlas" "storyshelf" "purple-desserts" "alt-f4-closer" ];
+            "storyshelf" "purple-desserts" "alt-f4-closer" ];
           namesIn = config: map (p: lib.getName p) config.environment.systemPackages;
           made = dir: extra: (sonaSystem {
             inherit dir;

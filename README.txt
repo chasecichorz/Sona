@@ -97,9 +97,8 @@ What you get
   inside Sona MUD for its keyboard shortcuts), an audio game by
   Josh (Open World, also under Games), Space Battles
   (an audio space combat game in 3D sound, played with a controller or
-  the keyboard, under Games; F1 in the game says its keys), four
-  programs by Carol (LifePulse Atlas, a life simulation game, and
-  Purple Desserts, three games for all ages, both under Games; Story Shelf,
+  the keyboard, under Games; F1 in the game says its keys), three
+  programs by Carol (Purple Desserts, three games for all ages, under Games; Story Shelf,
   to write, read aloud and publish stories, poems and novels, under
   Office; Alt+F4 Closer, a small window that lets Alt+F4 close the
   window in front when a desktop does not, under Accessories; see
@@ -113,7 +112,7 @@ What you get
   be removed if you don't want them (see "Programs made by the Sona
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
   Sona Jukebox, Open World and the Talking Clock's sound
-  packs; by Carol Weeks, Sona Bluetooth Pairing, LifePulse Atlas, Story
+  packs; by Carol Weeks, Sona Bluetooth Pairing, Story
   Shelf, Purple Desserts and Alt+F4 Closer.
 - Automatic login, so Linda can start talking straight away. If you turn
   it off, a login screen that talks by itself asks for your password (see
@@ -2514,7 +2513,7 @@ Installed Programs, such as linda or yaru):
   questions again, and a screen reader may not always reach them. Your
   Phone on This Computer goes with it; in Sona Manager's Bluetooth page,
   its button offers to put it back.
-- lifepulse-atlas, storyshelf, purple-desserts and alt-f4-closer:
+- storyshelf, purple-desserts and alt-f4-closer:
   Carol's programs. While a Sona Kids account shows Memory Match, Purple
   Desserts stays installed for it, even if it was removed. Alt+F4 Closer
   lets Alt+F4 close the window in front when a desktop does not handle

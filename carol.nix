@@ -1,5 +1,5 @@
 # carol.nix: Carol Weeks's programs, built from her own repositories in
-# sona-groop (flake.nix: lifepulse-atlas, purple-desserts, storyshelf).
+# sona-groop (flake.nix: purple-desserts, storyshelf).
 #
 # Carol, a Sona user, wrote these programs for people who use a screen
 # reader, and asked for them to come with Sona. They are hers; Sona only
@@ -29,50 +29,6 @@ let
   python = python3.withPackages (ps: [ ps.pygobject3 ]);
 in
 {
-  # LifePulse Atlas, a life simulation game (Python and GTK 3). Her
-  # repository builds it only with a flake of its own, so this is Sona's
-  # recipe for the same files. canberra-gtk-play plays its sound cues; it
-  # follows the desktop's "Event sounds" switch by itself.
-  lifepulse-atlas = withEntry "lifepulse-atlas" ''
-    [Desktop Entry]
-    Type=Application
-    Name=LifePulse Atlas
-    GenericName=Life simulation game
-    Comment=Live a life anywhere in the world: school, jobs, the DMV, marriage and family
-    Exec=lifepulse-atlas
-    Icon=applications-games
-    Terminal=false
-    Categories=Game;Simulation;
-  '' (stdenv.mkDerivation {
-    pname = "lifepulse-atlas";
-    version = "1.0.0";
-    src = sonaApps.lifepulse-atlas;
-
-    nativeBuildInputs = [ gobject-introspection wrapGAppsHook3 makeWrapper ];
-    buildInputs = [ gtk3 python ];
-    dontWrapGApps = true;
-    dontBuild = true;
-
-    installPhase = ''
-      runHook preInstall
-      mkdir -p $out/share/lifepulse-atlas
-      cp -r core ui_gtk3 data main.py $out/share/lifepulse-atlas/
-      runHook postInstall
-    '';
-
-    postFixup = ''
-      makeWrapper ${python}/bin/python3 $out/bin/lifepulse-atlas \
-        "''${gappsWrapperArgs[@]}" \
-        --add-flags $out/share/lifepulse-atlas/main.py \
-        --suffix PATH : ${lib.makeBinPath [ libcanberra-gtk3 ]}
-    '';
-
-    meta = {
-      description = "Accessible life simulation game: jobs, school, the DMV, marriage and family";
-      mainProgram = "lifepulse-atlas";
-    };
-  });
-
   # Purple Desserts, her games in one window, with the recipe from her
   # repository (default.nix), which has no menu entry of its own.
   purple-desserts = withEntry "purple-desserts" ''
