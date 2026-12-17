@@ -125,6 +125,21 @@ class Gateway(http.server.BaseHTTPRequestHandler):
             seen["tunes"] += 1
             if body.get("id") == "not-mine":
                 return self.reply({"streams": [{"urls": []}]})
+            if body.get("type") == "channel-xtra":
+                # An Xtra channel: two tracks at a time, each an ordinary
+                # playlist that ends; the token asks for the next ones.
+                # The second batch starts with one given already.
+                seen["xtra_batches"] = seen.get("xtra_batches", 0) + 1
+                first = body.get("sequenceToken") != "after-2"
+
+                def track(n):
+                    return {"id": f"track-{n}", "urls": [
+                        {"url": self.base() + f"/hls/master.m3u8?track={n}", "isPrimary": True}],
+                        "metadata": {"xtra": {"items": [
+                            {"name": f"Song {n}", "artistName": f"Band {n}"}]}}}
+                return self.reply({"streams": [track(1), track(2)] if first
+                                   else [track(2), track(3)],
+                                   "sequenceToken": "after-2" if first else "after-3"})
             return self.reply({"streams": [{"urls": [
                 {"url": self.base() + "/hls/backup.m3u8", "isPrimary": False},
                 {"url": self.base() + "/hls/master.m3u8", "isPrimary": True}]}]})
@@ -340,6 +355,41 @@ said = raises(mc.SiriusXMError, lambda: mc.sxm_url("favourite:odd"))
 check("a station that isn't a channel is said", isinstance(said, str) and "isn't" in said)
 check("SiriusXM's words are said when a channel won't play (they are an OSError)",
       issubclass(mc.SiriusXMError, OSError))
+
+# ----- an Xtra channel: track after track -----
+url = mc.sxm_url("channel-xtra:xtra-1")
+status, body = get(url)
+text = body.decode()
+check("an Xtra channel plays as one playlist, from the go-between",
+      status == 200 and url.startswith(relay.base + "/xtra.m3u8"))
+check("which has no end, so its next tracks can follow",
+      "#EXT-X-ENDLIST" not in text and "#EXT-X-PLAYLIST-TYPE:EVENT" in text)
+check("and starts at its beginning, not near its end", "#EXT-X-START:TIME-OFFSET=0" in text)
+check("its two tracks are one after the other, each with its key",
+      text.count("#EXT-X-DISCONTINUITY") == 1 and text.count(f"{relay.base}/key/{KEY_ID}") == 2)
+first = [ln for ln in text.splitlines() if ln.startswith(relay.base + "/piece?t=0&")]
+last = [ln for ln in text.splitlines() if ln.startswith(relay.base + "/piece?t=1&")]
+check("each track's pieces say which track they are", len(first) == 2 and len(last) == 2)
+batches = seen["xtra_batches"]
+get(first[0])
+time.sleep(0.5)
+check("playing the first track asks for nothing more", seen["xtra_batches"] == batches)
+status, body = get(last[0])
+check("a piece of the last track comes through", status == 200)
+deadline = time.time() + 5
+while time.time() < deadline and len(relay.xtra_state["tracks"]) < 3:
+    time.sleep(0.1)
+check("reaching the last track asks SiriusXM for the next ones",
+      seen["xtra_batches"] == batches + 1)
+names = [t["name"] for t in relay.xtra_state["tracks"]]
+check("a track handed out again is left out", names == ["Song 1 by Band 1", "Song 2 by Band 2",
+                                                        "Song 3 by Band 3"])
+text = get(url)[1].decode()
+check("and the next track is in the playlist now",
+      text.count("#EXT-X-DISCONTINUITY") == 2 and "#EXT-X-ENDLIST" not in text)
+url = mc.sxm_url(f"channel-linear:{HITS}")
+check("a live channel after an Xtra one plays as before",
+      url.startswith(relay.base + "/live.m3u8") and relay.xtra_state is None)
 
 # ----- a changed SiriusXM -----
 check("a playlist with no key id is said to need an update",
