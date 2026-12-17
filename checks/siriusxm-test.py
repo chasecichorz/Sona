@@ -188,6 +188,11 @@ class Gateway(http.server.BaseHTTPRequestHandler):
                             "texts": {"title": {"default": "A show"}}}},
                 channel("xtra-1", "Pop Rocks Xtra", None, "More pop", kind="channel-xtra"),
                 channel(HITS, "SiriusXM Hits 1", 2, "Today's hits"),
+                # SiriusXM's real list, with every channel's pictures and
+                # colours, is about 6 MB (December 2026): read only up to
+                # 5 MB, it was cut off and no channel was shown.
+                {"entity": {"id": "show-2", "type": "show", "texts": {
+                    "title": {"default": "A show"}}, "images": {"pad": "x" * 6_000_000}}},
             ]}]}})
         if url.path.startswith("/playback/key/v1/"):
             seen["keys"] += 1
@@ -271,6 +276,7 @@ check("signing in again uses the same registration", seen["devices"] == 1)
 
 # ----- the channels -----
 channels = mc.SiriusXM().channels()
+check("a channel list longer than 5 MB is read whole, as SiriusXM's is", len(channels) == 3)
 check("channels only (no shows), each once, by number, those with none last",
       [c["name"] for c in channels] == ["SiriusXM Hits 1", "Howard 100", "Pop Rocks Xtra"])
 check("a channel's row says its number, kind and description",
