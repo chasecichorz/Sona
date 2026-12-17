@@ -556,6 +556,57 @@
           # keys (checks/desktop-keys-test.py). Not run by GitHub; by hand,
           # after a change to the desktop's keys:
           #     nix build -L .#sona-desktop-keys-test
+          # TeamTalk 5 with Linda reading it (checks/teamtalk-test.py): the
+          # server list must be readable, and a server added, chosen and
+          # connected to. Not run by GitHub; by hand:
+          #     nix build -L .#sona-teamtalk-test
+          sona-teamtalk-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-teamtalk";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: let
+              sdk = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage ./teamtalk-sdk.nix { };
+            in {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testPerson ];
+              };
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "teamtalk" ]; };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              # A TeamTalk server in the same machine, from BearWare's SDK.
+              systemd.services.tt5srv-test = {
+                serviceConfig = {
+                  WorkingDirectory = "/var/lib/tt5srv-test";
+                  StateDirectory = "tt5srv-test";
+                  ExecStart = "${sdk}/libexec/teamtalk-sdk/tt5srv -nd -c /var/lib/tt5srv-test/tt5srv.xml";
+                };
+              };
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/teamtalk-test.py;
+          };
           sona-desktop-keys-test = nixpkgs.lib.nixos.runTest {
             name = "sona-desktop-keys";
             hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
