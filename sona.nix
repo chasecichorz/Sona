@@ -648,6 +648,8 @@ in
       let ports = final.callPackage ./audio-game-ports.nix { }; in
       lib.genAttrs [ "sona-papa-sangre" "sona-papa-sangre-2" "sona-the-nightjar" "sona-audio-defence" ]
         (name: ports.${name}))
+    # The Killer, Chase's NVGT game, which plays on sonalinux.com (the-killer.nix).
+    (final: _: { sona-the-killer = final.callPackage ./the-killer.nix { }; })
     # More effects for Sona Studio, one pack at a time (none on the install
     # disc): sona-studio-effects-lsp, -calf, -x42, -airwindows, -chow, -zam
     # and -guitar (sona-studio/effect-packs.nix).
