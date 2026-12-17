@@ -243,11 +243,9 @@ let
   # soundpack support (the sona-mud folder).
   steam-audio = pkgs.callPackage ./steam-audio.nix { };
   sona-mud-app = pkgs.callPackage "${sonaApps.sona-mud}/package.nix" { inherit steam-audio; };
-  # Carol's programs (the carol folder): LifePulse Atlas, a life simulation
-  # game; Story Shelf, to write, read aloud and publish stories; and Purple
+  # Carol's programs (the carol folder): Story Shelf, to write, read aloud and publish stories; and Purple
   # Desserts, three games in one window.
   carolApps = pkgs.callPackage ./carol.nix { inherit sonaApps; };
-  lifepulse-atlas-game = carolApps.lifepulse-atlas;
   storyshelf-app = carolApps.storyshelf;
   purple-desserts-game = carolApps.purple-desserts;
   alt-f4-closer-app = pkgs.callPackage "${sonaApps.alt-f4-closer}/package.nix" { };
@@ -1037,9 +1035,8 @@ in
   ++ lib.optional (have "open-world") open-world-game
   # Chase's audio space combat game, Space Battles.
   ++ lib.optional (have "space-battles") space-battles-game
-  # Carol's programs (the carol folder): LifePulse Atlas and Purple Desserts
+  # Carol's programs (the carol folder): Purple Desserts
   # in Games, Story Shelf in Office (removable).
-  ++ lib.optional (have "lifepulse-atlas") lifepulse-atlas-game
   ++ lib.optional (have "storyshelf") storyshelf-app
   ++ lib.optional (have "purple-desserts") purple-desserts-game
   ++ lib.optional (have "alt-f4-closer") alt-f4-closer-app
