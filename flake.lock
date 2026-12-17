@@ -35,11 +35,11 @@
     "coderabbit": {
       "flake": false,
       "locked": {
-        "lastModified": 1797447159,
-        "narHash": "sha256-wQQLBqnFG0mDPppunIsOZvmZHQpa/JEv24+DXtXeJr8=",
+        "lastModified": 1797527867,
+        "narHash": "sha256-7kBU0nQdtN6zprclqF4P8+LL1uo1d7voJ5DHlZKcTlU=",
         "owner": "chasecichorz",
         "repo": "coderabbit",
-        "rev": "271bc0e0b3516e63d598067e937743d48a426ed2",
+        "rev": "2c03b5afe2bbeed4b5bc5fa93f4cf1a0e9991e41",
         "type": "github"
       },
       "original": {
@@ -221,11 +221,11 @@
     "purple-desserts": {
       "flake": false,
       "locked": {
-        "lastModified": 1796865780,
-        "narHash": "sha256-S67AKDjzbZoIEIoHuqsQGsNTkRJkCd3jvyIY+piG210=",
+        "lastModified": 1797518808,
+        "narHash": "sha256-dxDSaa4v658gG34Lqbi6NW9S3lLx7xZF+/soCRXahpk=",
         "owner": "sona-groop",
         "repo": "purple-desserts",
-        "rev": "d6a7df8a9c6bb9efcc51cef206ac45abe34e49b7",
+        "rev": "346133aee4b302fc0cd5aecbdf033ddc5ebc27db",
         "type": "github"
       },
       "original": {
@@ -303,11 +303,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796940902,
-        "narHash": "sha256-dNhW9tFozG5Try9m4RqXd5R/mlCo0gmuci1DDFaXp/o=",
+        "lastModified": 1797464630,
+        "narHash": "sha256-2oe2ttsKp1hhMUc9cuWXbNoN59gp73+G9S+LbT36iMw=",
         "owner": "chasecichorz",
         "repo": "sona-linux-installer",
-        "rev": "faa7aceed3e6e85efece220c8a9e49cee1a434ea",
+        "rev": "2477df3f885703d458942828f6c1f0fbc15fbc7a",
         "type": "github"
       },
       "original": {
@@ -335,11 +335,11 @@
     "sona-mud": {
       "flake": false,
       "locked": {
-        "lastModified": 1797461806,
-        "narHash": "sha256-8dzznHqfELSjXgpf7fbRepvOG6eYc8roMgiVdJVC0Yw=",
+        "lastModified": 1797462796,
+        "narHash": "sha256-ZxPuVop43FidI01+SKDdAbiJnIkkhbtsuGtrodeWhNg=",
         "owner": "chasecichorz",
         "repo": "sona-mud",
-        "rev": "055a810440cbfc43411691f0978196552a621ea2",
+        "rev": "6d430b8a8618dfbf4072a833ad0a4e7349896037",
         "type": "github"
       },
       "original": {
@@ -447,11 +447,11 @@
     "storyshelf": {
       "flake": false,
       "locked": {
-        "lastModified": 1797367095,
-        "narHash": "sha256-jqXSzrWJSJP729qw6Hz2f5l7ZiqxmV1YkVuZfJbPLiw=",
+        "lastModified": 1797518951,
+        "narHash": "sha256-o9Crl4zCetDcsYeRUp373xe521WI1LXNfl0Zi0rjbZ0=",
         "owner": "sona-groop",
         "repo": "storyshelf",
-        "rev": "366cb266f4abafe1cee9862f29384b694b7f1fbc",
+        "rev": "5c60a1bb218abd79ee5513d53d76e10a555156b8",
         "type": "github"
       },
       "original": {
