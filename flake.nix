@@ -51,9 +51,8 @@
     github-notifier.flake = false;
 
     # Audio game by Josh (jhdrummer3 / sona-groop), from its own GitHub:
-    # Open World (an accessible open-world driving and life game).
-    open-world.url = "github:sona-groop/open-world";
-    open-world.flake = false;
+    # Open World is not an input: its 2 GB of sounds made every update
+    # download it to evaluate Sona. See open-world.nix.
     # Space Battles, Chase's audio space combat game (sona/package.nix in it).
     space-battles.url = "github:chasecichorz/space-battles";
     space-battles.flake = false;
@@ -111,7 +110,7 @@
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = inputs@{ self, nixpkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, open-world, space-battles, sona-linux-installer, home-manager, ... }:
+  outputs = inputs@{ self, nixpkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, space-battles, sona-linux-installer, home-manager, ... }:
     let
       lib = nixpkgs.lib;
 
@@ -147,7 +146,7 @@
       sources = input: [ input.outPath ]
         ++ lib.concatMap sources (builtins.attrValues (input.inputs or { }));
       sonaSources = lib.unique ([ self.outPath ]
-        ++ lib.concatMap sources [ nixpkgs linda postroom sona-bt-pair station sonobus github-notifier open-world space-battles sona-linux-installer home-manager ]
+        ++ lib.concatMap sources [ nixpkgs linda postroom sona-bt-pair station sonobus github-notifier space-battles sona-linux-installer home-manager ]
         ++ lib.concatMap sources (builtins.attrValues sonaApps));
 
       readJSON = dir: name: default:
@@ -170,7 +169,7 @@
       };
       # What Sona's files are handed besides the usual: where Linda and
       # Sona's own programs come from.
-      sonaArgs = { inherit linda postroom sona-bt-pair station sonobus github-notifier open-world space-battles sonaApps; };
+      sonaArgs = { inherit linda postroom sona-bt-pair station sonobus github-notifier space-battles sonaApps; };
       # The files a Sona computer is made of. (The test in a virtual machine
       # further down is made of the same ones.)
       sonaModules = { name ? "sona", dir, users ? [ ], modules ? [ ], homeModules ? { } }:
@@ -273,7 +272,7 @@
       nixosConfigurations.sona-iso = lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {
-          inherit linda postroom sona-bt-pair station sonobus github-notifier open-world space-battles sona-linux-installer sonaApps;
+          inherit linda postroom sona-bt-pair station sonobus github-notifier space-battles sona-linux-installer sonaApps;
           sonaInputs = sonaSources;
           sonaSelf = self;
         };
@@ -301,7 +300,7 @@
       nixosConfigurations.sona-kids-iso = lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {
-          inherit linda postroom sona-bt-pair station sonobus github-notifier open-world space-battles sonaApps;
+          inherit linda postroom sona-bt-pair station sonobus github-notifier space-battles sonaApps;
           sonaInputs = sonaSources;
           sonaSelf = self;
         };
@@ -862,9 +861,7 @@
           audiovault-desktop = pkgs.callPackage "${sonaApps.audiovault-desktop}/package.nix" { };
           github-notifier = pkgs.callPackage "${github-notifier}/package.nix" { };
           open-world =
-            (if builtins.pathExists "${open-world}/package.nix"
-             then pkgs.callPackage "${open-world}/package.nix" { }
-             else import "${open-world}/default.nix" { inherit pkgs; }).overrideAttrs (old: {
+            (pkgs.callPackage ./open-world.nix { }).overrideAttrs (old: {
               # Universal Access is checked before Games in sona-menu. Keep
               # Open World in Games by removing its accessibility category.
               postFixup = (old.postFixup or "") + ''

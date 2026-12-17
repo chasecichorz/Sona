@@ -8,7 +8,7 @@
 # Things that only fit Chase (his account and password-free sudo) are in
 # configuration.nix, not here.
 
-{ config, lib, pkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, open-world, space-battles, sonaApps, ... }:
+{ config, lib, pkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, space-battles, sonaApps, ... }:
 
 let
   # Which services are on (Sona Manager's Services list, sona-tools.nix).
@@ -268,11 +268,8 @@ let
     '';
   });
   # Josh's audio game, from its own GitHub. To bring new versions in:
-  #     nix flake update open-world
-  open-world-game =
-    if builtins.pathExists "${open-world}/package.nix"
-    then pkgs.callPackage "${open-world}/package.nix" { }
-    else import "${open-world}/default.nix" { inherit pkgs; };
+  #     tools/update-open-world.sh (open-world.nix says why it is built here)
+  open-world-game = pkgs.callPackage ./open-world.nix { };
   # Chase's audio space combat game, from its own GitHub:
   #     nix flake update space-battles
   space-battles-game = pkgs.callPackage "${space-battles}/sona/package.nix" { };

@@ -85,11 +85,14 @@ jobs:
           # The programs that are not a core part of Sona have repositories
           # of their own since December 16, 2026 (flake.nix, sonaApps).
           # CodeRabbit's repository keeps its newest version by itself.
-          nix flake update postroom station github-notifier open-world space-battles sona-linux-installer \
+          nix flake update postroom station github-notifier space-battles sona-linux-installer \
             sona-studio sona-mud sona-jukebox talking-maps audiovault-desktop virtual-cables \
             sonobus-window teamtalk-bot codex-access coderabbit alt-f4-closer sound-packs \
             sona-media-center lifepulse-atlas purple-desserts storyshelf 2>&1 | tee update.log
-          if git diff --quiet flake.lock; then
+          # Open World is not a flake input (open-world.nix says why): its
+          # commit and fingerprints are in open-world.json.
+          tools/update-open-world.sh 2>&1 | tee -a update.log
+          if git diff --quiet flake.lock open-world.json; then
             echo "changed=no" >> "$GITHUB_OUTPUT"
             echo "The programs are already the newest versions."
           else
@@ -100,7 +103,7 @@ jobs:
         run: |
           nix build --no-link --print-build-logs .#postroom .#station .#github-notifier .#coderabbit .#space-battles \
             .#sona-studio .#sona-mud .#sona-jukebox .#talking-maps .#audiovault-desktop .#virtual-cables \
-            .#sona-media-center .#alt-f4-closer .#lifepulse-atlas .#purple-desserts .#storyshelf .#sonobus
+            .#sona-media-center .#open-world .#alt-f4-closer .#lifepulse-atlas .#purple-desserts .#storyshelf .#sonobus
           nix eval --raw .#sona-system.drvPath
           # The Sona Linux Installer's part is only on the install disc.
           nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath
@@ -113,14 +116,14 @@ jobs:
           git config user.name "Sona version refresh"
           git config user.email "noreply@github.com"
           git checkout -B refresh-programs
-          git add flake.lock
+          git add flake.lock open-world.json
           git commit -m "Refresh programs: $(date -u +'%B %-d, %Y')"
           git push --force origin refresh-programs
           {
             echo "The daily look for newer versions of Sona's own programs found these:"
             echo
             echo '```'
-            { grep -E "Updated input|→|CodeRabbit command line" update.log || true; } | sed 's/?narHash=[^ ]*//'
+            { grep -E "Updated input|→|CodeRabbit command line|update-open-world: (Open World|the sounds)" update.log || true; } | sed 's/?narHash=[^ ]*//'
             echo '```'
             echo
             echo "They build, and Sona's system evaluates with them, so this is merged by itself."
