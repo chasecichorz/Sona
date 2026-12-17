@@ -539,6 +539,13 @@ def ctrl_alt_t():
     key("ctrl+alt+t")
     wait_active("terminator", by_class=True, timeout=60)
     got = said(m, timeout=20)
+    # Wait until the shell in the terminal is waiting for typing. zsh,
+    # Sona's shell, takes a moment to start (its completion is set up
+    # first), and a Control+D pressed before then was lost, so the
+    # terminal stayed open. A person never types that fast.
+    machine.wait_until_succeeds(
+        "for s in $(ps -u sona -o pid=,tty=,comm= | awk '$2 ~ /^pts/ && $3 == \"zsh\" {print $1}'); do "
+        "grep -qE 'n_tty_read|wait_woken|poll_schedule|do_select|do_sys_poll' /proc/$s/wchan && exit 0; done; exit 1", timeout=30)
     key("ctrl+d")
     try:
         wait_active("^Desktop$", timeout=20)
@@ -1196,7 +1203,10 @@ to_desktop()
 
 
 def screenshot():
-    run("rm -rf ~/Pictures/Screenshot*")
+    # find, not a bare "Screenshot*": under zsh, Sona's shell, a pattern
+    # that matches nothing is an error, and the check failed before the
+    # key was even pressed.
+    run("find ~/Pictures -maxdepth 1 -name 'Screenshot*' -exec rm -rf {} + 2>/dev/null; true")
     m = mark()
     key("Print")
     machine.wait_until_succeeds(person("ls ~/Pictures/Screenshot*.png"), timeout=20)
