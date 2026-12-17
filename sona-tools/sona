@@ -484,6 +484,8 @@ SONA_PROGRAMS = {"sona-station": "station", "sona-sonobus": "sona-sonobus",
 # Players' Linux ports of four iOS audio games (audio-game-ports.nix).
 SONA_PROGRAMS.update({name: name for name in
                       ("sona-papa-sangre", "sona-papa-sangre-2", "sona-the-nightjar", "sona-audio-defence")})
+# The Killer, Chase's NVGT game (the-killer.nix).
+SONA_PROGRAMS["sona-the-killer"] = "sona-the-killer"
 # The packs of more effects for Sona Studio (sona-studio/effect-packs.nix):
 # no program of their own; they are used in Sona Studio.
 SONA_PROGRAMS.update({f"sona-studio-effects-{pack}": "sona-studio" for pack in
