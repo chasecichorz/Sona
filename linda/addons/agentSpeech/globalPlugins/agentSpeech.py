@@ -14,6 +14,9 @@ program, and only the terminal with the focus is read. Alerts ("Action
 required.") are always spoken. The last reply can be heard again, or
 opened in a window.
 
+With Orca, Sona's Orca extension (orca/extensions/sona_agent_speech.py)
+listens at the same place and does the same; keep the two alike.
+
 What comes over the socket, one line of JSON, then the answer "ok":
     {"kind": "alert" or "reply", "text": "...", "source": "Claude",
      "pids": [the sender's parent processes]}

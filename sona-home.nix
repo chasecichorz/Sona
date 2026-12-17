@@ -1,7 +1,7 @@
 # sona-home.nix: home settings for a Sona user (the live ISO's user, and
 # later anyone who installs Sona). Chase's own account doesn't use this.
 
-{ pkgs, ... }:
+{ pkgs, lib, ... }:
 
 {
   # The Sona Manual on the desktop: opens the local offline HTML pages
@@ -167,5 +167,25 @@
     cp -r --no-preserve=mode,ownership ${./linda/addons/zoomEnhancements} "$HOME/.config/linda/addons/zoomEnhancements"
     rm -rf "$HOME/.config/linda/addons/sonaMud"
     cp -r --no-preserve=mode,ownership ${./linda/addons/sonaMud} "$HOME/.config/linda/addons/sonaMud"
+  '';
+
+  # Orca's extension that comes with Sona, for those who chose Orca:
+  # sona_agent_speech.py, the twin of Linda's agentSpeech. It speaks the AI
+  # helpers (the agent windows, Claude Code and Codex in a terminal) and
+  # the notifications with Orca's own voice, where without it they went to
+  # speech-dispatcher. Copied in fresh each time, like Linda's add-ons.
+  # Orca only loads an extension whose SHA-256 it was told to trust, so
+  # this one's is added to Orca's approved list (approve-extension.py says
+  # how, and how a person's "Revoke" in Orca's Preferences is kept). Orca
+  # picks it up the next time it starts.
+  home.activation.orcaExtensions = ''
+    orcaExtensions="''${XDG_DATA_HOME:-$HOME/.local/share}/orca/extensions"
+    mkdir -p "$orcaExtensions"
+    install -m 644 ${./orca/extensions/sona_agent_speech.py} "$orcaExtensions/sona_agent_speech.py"
+    PATH="${lib.makeBinPath [ pkgs.coreutils pkgs.dconf pkgs.dbus ]}:$PATH" \
+      GI_TYPELIB_PATH=${pkgs.glib.out}/lib/girepository-1.0 \
+      ${pkgs.python3.withPackages (p: [ p.pygobject3 ])}/bin/python3 -I ${./orca/approve-extension.py} \
+        sona_agent_speech.py ${builtins.hashFile "sha256" ./orca/extensions/sona_agent_speech.py} \
+        "''${XDG_STATE_HOME:-$HOME/.local/state}/sona/orca-extension-approved" || true
   '';
 }

@@ -10,6 +10,19 @@ says.
 December 16, 2026
 -----------------
 
+- With Orca as your screen reader, Orca itself now speaks what Linda's
+  AI helper add-on speaks: the replies and alerts of the Claude Code,
+  Codex and Antigravity windows, of Claude Code and Codex in a terminal,
+  and of Codex Access. Before, these went to a second voice beside Orca,
+  which Orca's stop key could not stop. As with Linda, a reply you have
+  already heard in the terminal you are in is not read twice, and the
+  spinning circles Claude Code shows while it thinks are not read.
+  Orca+Alt+A says the last reply again; pressed twice, it opens it in a
+  window to read with the arrow keys. It is a Sona extension for Orca,
+  put in place by itself: to turn it off, open Orca's Preferences
+  (Orca+Space), go to Extensions and disable "Sona: AI helpers and
+  notifications". Its settings are there too.
+
 - Zoom meetings: when someone stops sharing their screen, Linda now says
   "NAME has stopped screen sharing, viewing meeting". Zoom for Linux says
   when sharing starts but says nothing when it ends. When Zoom does say

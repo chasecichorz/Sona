@@ -69,7 +69,8 @@ def one_line(text, limit=120):
 
 def to_reader(text, kind, source):
     """Hands the text to the screen reader to speak with its own voice
-    (Linda's agentSpeech add-on), the way sona-agent-speech does; keep the
+    (Linda's agentSpeech add-on, or Orca's sona_agent_speech extension:
+    whichever runs listens), the way sona-agent-speech does; keep the
     two alike. False if no screen reader took it. No parent processes are
     named: they are for telling whether a reply was already read in a
     terminal, and this is no terminal."""

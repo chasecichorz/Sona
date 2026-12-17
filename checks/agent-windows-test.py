@@ -968,7 +968,7 @@ print("== Claude Code Window: unchanged by the move to sonaagent")
 # lines added since. When the help is changed on purpose, put the new
 # one's here.
 check("its help is word for word as before", hashlib.sha256(cl.HELP.encode()).hexdigest() ==
-      "b7928cbb18fab291615079e18c73290df5d0c5bea16bf0806f693781927885fc",
+      "fbd790bc9885f53b5788340e3122150b14d06056a8aea1c384c39e72b4b97b8a",
       hashlib.sha256(cl.HELP.encode()).hexdigest())
 check("the files it keeps are where they were", [os.path.basename(p) for p in (
     cl.SETTINGS, cl.HISTORY, cl.SESSIONS)] == ["claude.json", "claude-history.json",
