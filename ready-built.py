@@ -56,7 +56,7 @@ SONA = "https://sonalinux.com/sona-cache"
 # out, and so is every part that needs it.
 NEVER = ("nvidia", "vmware", "spotify", "steam", "claude", "codex", "teamtalk",
          "rsgames", "windows-xp", "xp-theme", "unrar", "mbrola", "zoom", "discord",
-         "brave", "chrome", "antigravity")
+         "brave", "chrome", "antigravity", "sangre", "nightjar", "audio-defence")
 
 
 def say(text):

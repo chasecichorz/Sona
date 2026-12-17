@@ -643,6 +643,14 @@ in
       # about 1.9 GB: never on the install disc).
       sona-studio-windows-plugins = final.callPackage "${sonaApps.sona-studio}/windows-plugins.nix" { };
     })
+    # Papa Sangre, Papa Sangre II, The Nightjar and Audio Defence: players'
+    # Linux ports, downloaded on each computer (audio-game-ports.nix).
+    # (The names are written out: an overlay's names must not depend on
+    # what it makes.)
+    (final: _:
+      let ports = final.callPackage ./audio-game-ports.nix { }; in
+      lib.genAttrs [ "sona-papa-sangre" "sona-papa-sangre-2" "sona-the-nightjar" "sona-audio-defence" ]
+        (name: ports.${name}))
     # More effects for Sona Studio, one pack at a time (none on the install
     # disc): sona-studio-effects-lsp, -calf, -x42, -airwindows, -chow, -zam
     # and -guitar (sona-studio/effect-packs.nix).
