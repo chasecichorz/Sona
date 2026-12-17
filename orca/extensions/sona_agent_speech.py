@@ -17,7 +17,10 @@ a terminal reply was read as it appeared and then read again.
 
 A reply whose end is on the screen of the terminal that has the focus has
 already been read there, so it is kept quiet here. Alerts ("Action
-required.", a notification) are always spoken, at once. Orca+Alt+A
+required.") are always spoken, at once. A notification is spoken the way
+Orca speaks its own: after what Orca is saying, not cutting it off (Orca,
+unlike Linda, cannot carry on where it was cut off), and it is added to
+Orca's own list of notifications. Orca+Alt+A
 repeats the last reply; pressed twice, it opens it in a window to read
 with the arrow keys.
 
@@ -47,7 +50,13 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from orca import debug, focus_manager, keybindings, presentation_manager  # noqa: E402
+from orca import (  # noqa: E402
+    debug,
+    focus_manager,
+    keybindings,
+    notification_presenter,
+    presentation_manager,
+)
 from orca.ax_object import AXObject  # noqa: E402
 from orca.ax_text import AXText  # noqa: E402
 from orca.ax_utilities_role import AXUtilitiesRole  # noqa: E402
@@ -59,6 +68,8 @@ from orca.extension import (  # noqa: E402
 )
 
 SOCKET_NAME = "sona-agent-speech.sock"
+# What sona-notify calls itself when it hands a notification over.
+NOTIFICATIONS = "Notifications"
 MAX_REQUEST = 1 << 20
 
 # The circles Claude Code turns while it is thinking. Each new one would be
@@ -274,6 +285,11 @@ class SonaAgentSpeech(Extension):
 
     def present_now(self, kind, text, source, pids):
         manager = presentation_manager.get_manager()
+        if kind == "alert" and source == NOTIFICATIONS:
+            log("a notification spoken and added to Orca's list")
+            manager.present_message(text)
+            notification_presenter.get_presenter().save_notification(text)
+            return
         if kind == "alert":
             # Cuts in on whatever is being read.
             log(f"{source or 'helper'}'s alert spoken")

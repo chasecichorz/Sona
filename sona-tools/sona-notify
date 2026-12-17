@@ -16,8 +16,9 @@ session bus (the Desktop Notifications specification, version 1.2). Sona
 shows no pop-up window for them. Each one plays a sound (through
 sona-sounds, so the sound pack and the "Event sounds" switch count), is
 spoken as "Program: summary. body" by the screen reader (Linda's
-agentSpeech add-on; without Linda, speech-dispatcher's spd-say), and is
-kept in the list of the last 100.
+agentSpeech add-on, or with Orca, Sona's Orca extension, which also adds
+it to Orca's own list of notifications; without either,
+speech-dispatcher's spd-say), and is kept in the list of the last 100.
 
 Settings are in ~/.config/sona/notifications.json:
     {"quiet": false, "speak": true, "sound": true}
@@ -406,10 +407,11 @@ def row_text(item, now, limit=None):
 
 def to_reader(text):
     """Hands the text to the screen reader to speak with its own voice
-    (Linda's agentSpeech add-on, the way sona-agent-speech does). False if
-    no screen reader took it.
+    (Linda's agentSpeech add-on, or Orca's sona_agent_speech extension,
+    the way sona-agent-speech does). False if no screen reader took it.
 
-    It goes as an "alert": spoken at once, whatever window has the focus.
+    It goes as an "alert": spoken whatever window has the focus (at once
+    by Linda; by Orca after what it is saying, as Orca's own are).
     As a "reply" it would be taken for an AI helper's answer: kept back
     when its end happens to be on a terminal's screen, and repeated by
     the key for the helper's last reply."""

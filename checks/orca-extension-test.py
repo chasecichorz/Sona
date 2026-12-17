@@ -6,6 +6,8 @@ modules, so that it runs without Orca or a desktop:
   terminal, and only there;
 - a reply whose end is on the screen of the focused terminal it came
   from is kept quiet; any other reply is spoken; an alert cuts in;
+- a notification does not cut in, and goes into Orca's own list of
+  notifications;
 - Orca+Alt+A says the last reply;
 - the socket is the person's alone, answers "ok" to a good request and
   nothing to a bad one, and when Orca stops only its own socket is
@@ -25,6 +27,7 @@ import types
 
 SONA = sys.argv[1] if len(sys.argv) > 1 else "."
 SAID = []
+LISTED = []
 FOCUS = types.SimpleNamespace(terminal=True, pid=42, text="")
 FAILED = []
 
@@ -88,6 +91,8 @@ for name, parts in {
         get_locus_of_focus=lambda: FOCUS)),
     "keybindings": dict(KeyBinding=lambda *a, **k: (a, k), ORCA_ALT_MODIFIER_MASK=1),
     "presentation_manager": dict(get_manager=Manager),
+    "notification_presenter": dict(get_presenter=lambda: types.SimpleNamespace(
+        save_notification=LISTED.append)),
     "ax_object": dict(AXObject=types.SimpleNamespace(get_process_id=lambda o: o.pid)),
     "ax_text": dict(AXText=types.SimpleNamespace(get_all_text=lambda o: o.text)),
     "ax_utilities_role": dict(AXUtilitiesRole=types.SimpleNamespace(
@@ -142,6 +147,9 @@ said = heard(speech.present_now, "reply", "Done.", "Claude", {42})
 check("a reply too short to find is spoken", said == ["Done."], said)
 said = heard(speech.present_now, "alert", "Action required.", "Claude", {42})
 check("an alert cuts in", said == ["(interrupt)", "Action required."], said)
+said = heard(speech.present_now, "alert", "Firefox: Download finished.", "Notifications", set())
+check("a notification does not cut in", said == ["Firefox: Download finished."], said)
+check("a notification goes into Orca's list", LISTED == ["Firefox: Download finished."], LISTED)
 said = heard(speech.repeat_reply)
 check("Orca+Alt+A says the last reply", said == ["(interrupt)", "Done."], said)
 commands = dict(speech._get_commands())
