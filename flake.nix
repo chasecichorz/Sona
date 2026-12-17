@@ -1021,6 +1021,9 @@
               # Cloud Storage, against a stand-in rclone
               # (checks/cloud-key-test.py).
               python3 ${./checks/cloud-key-test.py} ${sonaTestRoot}
+              # Changing a cloud account, and the folder it starts in
+              # (checks/cloud-edit-test.py).
+              python3 ${./checks/cloud-edit-test.py} ${sonaTestRoot}
               # After an update, "log out and back in" only when the desktop
               # really changed, not when only its store path moved
               # (checks/logout-advice-test.py).

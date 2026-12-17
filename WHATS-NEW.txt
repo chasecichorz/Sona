@@ -10,6 +10,15 @@ says.
 December 16, 2026
 -----------------
 
+- Sona Manager, Cloud Storage, has "Change the selected account". It
+  changes an account's address, port, user name, password or key file
+  without removing it and adding it again, and which folder it starts
+  in. Over SFTP an account started in the user's home folder (/root for
+  root) and couldn't go above it: type / in "Start in which folder" to
+  see the whole other computer. "Add a cloud account" asks it too, for
+  SFTP and WebDAV. Leave it empty and nothing changes. New settings are
+  tried first; if they don't work, the account stays as it was.
+
 - Open World 2.26.0. Everything in it, at Josh's request:
   - Every drive now drives itself, from where you are to where you are
     going. The car keeps to the right lane and the speed limit, stops
