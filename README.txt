@@ -2702,6 +2702,32 @@ Each line of the Cloud Storage list says which key a Google Drive
 account uses.
 
 
+Changing a cloud account, and which folder it starts in
+-------------------------------------------------------
+
+In Sona Manager, Cloud Storage, "Change the selected account" opens the
+settings of the account selected in the list. For another computer over
+SFTP (SSH) that is its address, port, user name, password, key file and
+the key file's passphrase; for Nextcloud and other WebDAV servers, the
+address, user name and password. Password boxes start empty: leave one
+empty to keep the password saved. "Forget the saved password and
+passphrase" is for changing to signing in with a key file only.
+
+Every kind of account has "Start in which folder". Over SFTP an account
+starts in the home folder of the user it signs in as (for root that is
+/root), and you can't go above it. Type / to see the whole other
+computer, or a folder such as /home or /var/www to start there. For
+Google Drive, Dropbox and the others, a folder name such as Work shows
+only that folder of the account. Leave it empty to start where it
+started before. "Add a cloud account" asks the same question for SFTP
+and WebDAV accounts.
+
+The new settings are tried before they are saved. If they don't work
+(the password is refused, or the folder isn't there), the account is
+left exactly as it was, and Sona Manager says why. The start folder is
+kept in ~/.config/sona/cloud/NAME.env.
+
+
 Backups and saving your setup
 -----------------------------
 

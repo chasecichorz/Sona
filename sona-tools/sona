@@ -2246,6 +2246,92 @@ CLOUD_KINDS = [
 ]
 CLOUD_DIR = os.path.expanduser("~/Cloud")
 
+# Which folder of an account its folder in Cloud starts in. Each account
+# that doesn't start at the top has a file here, which the program behind
+# its folder (sona-cloud@NAME, in home.nix) reads when it starts.
+CLOUD_FOLDERS = os.path.expanduser("~/.config/sona/cloud")
+
+
+def cloud_folder_question(kind):
+    """The question for the start folder, in the words of each kind."""
+    if kind == "sftp":
+        return ("Start in which folder (leave empty for the user's home folder; "
+                "type / for the whole computer):")
+    return "Start in which folder (leave empty for the top of the account):"
+
+
+def cloud_folder_file(name):
+    return os.path.join(CLOUD_FOLDERS, name + ".env")
+
+
+def cloud_folder(name):
+    """The folder an account starts in: "" for where it starts by itself
+    (the user's home folder, over SFTP), "/" for the very top."""
+    text = read(cloud_folder_file(name)).strip()
+    m = re.fullmatch(r'SONA_CLOUD_FOLDER="((?:[^"\\]|\\.)*)"', text)
+    return re.sub(r"\\(.)", r"\1", m.group(1)) if m else ""
+
+
+def cloud_folder_problem(folder):
+    if "\n" in folder or "\r" in folder:
+        return "A folder name can't go over more than one line."
+    return None
+
+
+def cloud_set_folder(name, folder):
+    """Remember the folder an account starts in ("" for where it starts by
+    itself). It is read by systemd, so \\, ", ` and $ are escaped the way
+    systemd's environment files want them, inside double quotes."""
+    folder = folder.strip()
+    path = cloud_folder_file(name)
+    if not folder:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        return
+    os.makedirs(CLOUD_FOLDERS, exist_ok=True)
+    quoted = re.sub(r'([\\"`$])', r"\\\1", folder)
+    with open(path + ".new", "w") as f:
+        f.write(f'SONA_CLOUD_FOLDER="{quoted}"\n')
+    os.replace(path + ".new", path)
+
+
+def cloud_try(name, folder, timeout=90):
+    """Look into an account's start folder, to know before its folder in
+    Cloud is changed that it can be reached. Returns what went wrong, in
+    plain words, or None."""
+    try:
+        r = subprocess.run(["rclone", "lsf", "--max-depth", "1", f"{name}:{folder}"],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                           timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return "the other computer didn't answer within a minute and a half"
+    except OSError as e:
+        return str(e)
+    if r.returncode == 0:
+        return None
+    err = r.stderr.lower()
+    if "unable to authenticate" in err or "handshake failed" in err \
+            or "401" in err or "unauthorized" in err:
+        kind = cloud_settings().get(name, {}).get("type")
+        if kind == "sftp":
+            return "the user name, password or key file was not accepted"
+        if kind == "webdav":
+            return "the user name or password was not accepted"
+        return ("the account's sign in was not accepted; remove the account and add "
+                "it again to sign in once more")
+    if "no such host" in err or "connection refused" in err or "i/o timeout" in err \
+            or "unreachable" in err or "couldn't connect" in err:
+        return "the computer couldn't be reached at that address and port"
+    if "directory not found" in err or "no such file" in err or "not found" in err:
+        return (f"there is no folder {folder} there" if folder
+                else "the account's folder couldn't be found")
+    if "permission denied" in err:
+        return f"that user may not open {folder or 'that folder'}"
+    lines = [l.strip() for l in r.stderr.splitlines() if l.strip()]
+    return lines[-1] if lines else "it couldn't be reached"
+
 # Google limits how fast programs like the one behind the Cloud folder may
 # ask it things, so the first look into a Google Drive folder takes up to a
 # minute, and the folder looks empty until the answer comes. People took
@@ -2507,7 +2593,10 @@ def cloud_set_hidden(name, values, path=None):
     with open(path) as f:
         conf.read_file(f)
     for k, v in values.items():
-        conf[name][k] = v
+        if v is None:
+            conf.remove_option(name, k)    # None: take the setting away
+        else:
+            conf[name][k] = v
     tmp = path + ".sona-new"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
@@ -2579,10 +2668,12 @@ def cloud_use_google_key(name, client_id, secret, log=print):
     return f"{name} uses rclone's shared key again, and is in the Cloud folder again."
 
 
-def cloud_add(name, kind, settings, log=print, google_key=None):
+def cloud_add(name, kind, settings, log=print, google_key=None, folder=""):
     """Set up an rclone account. With "browser" sign-in, rclone opens the
     web browser and waits for you to sign in there. google_key: (client
-    ID, client secret) of the person's own, for Google Drive."""
+    ID, client secret) of the person's own, for Google Drive. folder: the
+    folder of the account its folder in Cloud starts in ("" for its own
+    start)."""
     if kind == "drive" and google_key:
         return cloud_add_with_google_key(name, *google_key, log=log)
     cmd = ["rclone", "config", "create", name, kind]
@@ -2621,6 +2712,18 @@ def cloud_add(name, kind, settings, log=print, google_key=None):
             subprocess.run(["rclone", "config", "delete", name], capture_output=True)
             raise RuntimeError(f"Couldn't add it: the password couldn't be saved ({e}).") \
                 from None
+    folder = folder.strip()
+    if folder:
+        problem = cloud_try(name, folder)
+        if problem:
+            subprocess.run(["rclone", "config", "delete", name], capture_output=True)
+            raise RuntimeError(f"Couldn't add it: {problem}. Nothing was added.")
+    try:
+        cloud_set_folder(name, folder)
+    except OSError as e:
+        subprocess.run(["rclone", "config", "delete", name], capture_output=True)
+        raise RuntimeError(f"Couldn't add it: the start folder couldn't be saved ({e}).") \
+            from None
     done = cloud_show(name, log)
     if kind == "drive":
         cloud_accounts()  # writes the note into the Cloud folder
@@ -2656,11 +2759,90 @@ def cloud_add_with_google_key(name, client_id, secret, log=print):
     return done + " It uses your own Google key, so it should be quick."
 
 
+def cloud_change(name, settings, folder, log=print):
+    """Change an account's settings (host, port, user, password and so on)
+    and the folder it starts in. settings: {setting: new value}, with None
+    to take a setting away; passwords come as typed and are scrambled here.
+    The new settings are tried before its folder in Cloud is opened again;
+    if they don't work, the account is left exactly as it was."""
+    now = cloud_settings().get(name)
+    if not isinstance(now, dict):
+        raise RuntimeError(f"There is no account called {name} any more.")
+    folder = folder.strip()
+    problem = cloud_folder_problem(folder)
+    if problem:
+        raise RuntimeError(problem)
+    new = {}
+    for k, v in settings.items():
+        if k in CLOUD_SECRETS and v:
+            o = subprocess.run(["rclone", "obscure", "-"], input=v,
+                               capture_output=True, text=True, timeout=30)
+            if o.returncode != 0 or not o.stdout.strip():
+                raise RuntimeError("Nothing was changed: the password couldn't be "
+                                   "prepared.")
+            v = o.stdout.strip()
+        if v != now.get(k):
+            new[k] = v
+    before = {k: now.get(k) for k in new}
+    old_folder = cloud_folder(name)
+    if not new and folder == old_folder:
+        return f"Nothing to change: {name} already has those settings."
+    unit = cloud_unit(name)
+    shown = os.path.ismount(os.path.join(CLOUD_DIR, name))
+    # Its folder is closed while it changes: the program behind it writes
+    # the account back into the same settings file when it renews a sign in.
+    subprocess.run(["systemctl", "--user", "stop", unit], capture_output=True)
+
+    def put_back():
+        try:
+            if before:
+                cloud_set_hidden(name, before)
+            cloud_set_folder(name, old_folder)
+        except (OSError, ValueError, KeyError):
+            pass
+        if shown:
+            try:
+                cloud_show(name, log)
+            except RuntimeError:
+                pass
+    try:
+        if new:
+            cloud_set_hidden(name, new)
+    except (OSError, ValueError, KeyError) as e:
+        put_back()
+        raise RuntimeError(f"Nothing was changed: the settings couldn't be saved ({e}).") \
+            from None
+    problem = cloud_try(name, folder)
+    if problem:
+        put_back()
+        raise RuntimeError(f"Nothing was changed: {problem}. {name} works the way it "
+                           "did before.")
+    try:
+        cloud_set_folder(name, folder)
+    except OSError as e:
+        put_back()
+        raise RuntimeError(f"Nothing was changed: the start folder couldn't be saved "
+                           f"({e}).") from None
+    try:
+        cloud_show(name, log)
+    except RuntimeError as e:
+        put_back()
+        raise RuntimeError(f"Nothing was changed: {str(e).rstrip('.')}. {name} works "
+                           "the way it did before.") from None
+    where = (" It starts at the top of the other computer." if folder == "/"
+             else f" It starts in {folder}." if folder else "")
+    return f"{name} is changed, and is in the Cloud folder again.{where}"
+
+
 def cloud_remove(name):
     subprocess.run(["systemctl", "--user", "stop", cloud_unit(name)], capture_output=True)
     cloud_unlink(name)
     subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
     subprocess.run(["rclone", "config", "delete", name], capture_output=True)
+    try:
+        cloud_set_folder(name, "")
+    except OSError:
+        pass
     try:
         os.rmdir(os.path.join(CLOUD_DIR, name))
     except OSError:
@@ -14919,7 +15101,10 @@ def run_gui(update=False, tab=None):
                       "home folder, like any other folder. The buttons after the list "
                       "open the selected one in the file manager (Enter), and remove "
                       "it from this computer (Delete); the files in the account itself "
-                      "stay. Google Drive is slow at first: a folder can look empty "
+                      "stay. Change the selected account changes its address, port, "
+                      "user name, password or key file, and which of its folders it "
+                      "starts in (over SFTP, / is the whole other computer). Google "
+                      "Drive is slow at first: a folder can look empty "
                       "for up to a minute the first time you open it. Wait, then "
                       "press F5. Use my own Google key makes a Google Drive account "
                       "quick, and says how to make the key.")
@@ -14932,6 +15117,7 @@ def run_gui(update=False, tab=None):
                                          "KP_Delete": self.cloud_delete})
             btns = self.buttons(page, [
                 ("Open the selected account", self.cloud_open),
+                ("Change the selected account", self.cloud_edit),
                 ("Remove the selected account", self.cloud_delete),
                 ("Add a cloud account", self.cloud_new),
                 ("Use my own Google key", self.cloud_key)])
@@ -15036,6 +15222,7 @@ def run_gui(update=False, tab=None):
                        "text", default)]
             if how != "browser":
                 fields += [(q, k, first[0] if first else "") for _, q, k, *first in how]
+                fields.append((cloud_folder_question(kind), "text", ""))
             keys = [] if how == "browser" else [h[0] for h in how]
 
             def account_name(typed):
@@ -15074,11 +15261,14 @@ def run_gui(update=False, tab=None):
                         return problem
                 if typed.get("key_file"):
                     return key_file(typed["key_file"])[1]
+                if how != "browser":
+                    return cloud_folder_problem(values[-1])
                 return None
             got = self.form(f"Add {label}", fields, ok="_Add", check=check)
             if not got:
                 return
             name = account_name(got[0])
+            folder = "" if how == "browser" else got[-1].strip()
             settings = {} if how == "browser" else {
                 key: value for key, value in zip(keys, got[1:]) if value}
             if kind == "sftp":
@@ -15094,7 +15284,105 @@ def run_gui(update=False, tab=None):
                      else f"Adding {label}.")
             if google_key:
                 start = (f"Adding {label}. " + self.GOOGLE_SIGN_IN)
-            self.work(start, lambda log: cloud_add(name, kind, settings, log, google_key),
+            self.work(start, lambda log: cloud_add(name, kind, settings, log, google_key,
+                                                   folder),
+                      lambda r, e: (self.tell(r, e), self.refresh_cloud()))
+
+        def cloud_edit(self):
+            """Change the selected account: its address, port, user name,
+            password or key file (for the kinds that ask for them), and the
+            folder it starts in (for every kind). Passwords are never shown:
+            an empty box keeps the one saved."""
+            name = self.need(self.cloud_list, "No accounts yet. Use Add a cloud account.")
+            if not name or not self.free():
+                return
+            now = cloud_settings().get(name)
+            if not isinstance(now, dict):
+                self.tell(f"Couldn't read the settings of {name}.", True)
+                return
+            kind = now.get("type", "")
+            label, how = next(((l, h) for k, l, h in CLOUD_KINDS if k == kind),
+                              (kind, "browser"))
+            asked = [] if how == "browser" else list(how)
+            fields, keys = [], []
+            for key, question, what, *_ in asked:
+                if what == "password":
+                    if now.get(key):
+                        question = question.split(" (")[0].rstrip(":").replace(
+                            ", if it has one", "") + " (leave empty to keep the one saved):"
+                    fields.append((question, "password", ""))
+                else:
+                    value = now.get(key, "")
+                    if key == "port" and not value:
+                        value = "22"
+                    fields.append((question, what, value))
+                keys.append(key)
+            saved = [k for k, _, what, *_ in asked if what == "password" and now.get(k)]
+            if saved:
+                fields.append(("Forget the saved password and passphrase (for signing "
+                               "in with a key file only)", "check", False))
+            fields.append((cloud_folder_question(kind), "text", cloud_folder(name)))
+
+            def key_path(typed):
+                key = os.path.expanduser(typed.strip())
+                if key.endswith(".pub") and os.path.isfile(key[:-4]):
+                    key = key[:-4]
+                return key
+
+            def check(values):
+                typed = dict(zip(keys, values))
+                if "host" in keys and not typed["host"].strip():
+                    return "Type the computer's name or address."
+                if "url" in keys and not typed["url"].strip():
+                    return "Type the server's address."
+                if "port" in keys:
+                    problem = port_problem(
+                        split_host_port(typed.get("host", ""), typed["port"])[1])
+                    if problem:
+                        return problem
+                if typed.get("key_file"):
+                    key = key_path(typed["key_file"])
+                    try:
+                        with open(key, errors="replace") as f:
+                            if "PRIVATE KEY" not in f.read(4096):
+                                return (f"{key} is not a private SSH key. Choose the "
+                                        "key file whose name does not end in .pub.")
+                    except OSError:
+                        return f"There is no key file at {key}."
+                forget = saved and values[len(keys)]
+                if forget and not typed.get("key_file", "").strip():
+                    return ("Without a password, it needs a key file to sign in. Choose "
+                            "one, or leave the saved password.")
+                return cloud_folder_problem(values[-1])
+            got = self.form(f"Change {name}, {label}", fields, ok="_Save", check=check)
+            if not got:
+                return
+            typed = dict(zip(keys, got))
+            forget = bool(saved) and got[len(keys)]
+            folder = got[-1].strip()
+            settings = {}
+            for key, _, what, *_ in asked:
+                value = typed[key].strip() if what != "password" else typed[key]
+                if what == "password":
+                    if value:
+                        settings[key] = value
+                    elif forget and now.get(key):
+                        settings[key] = None
+                else:
+                    settings[key] = value or None
+            if kind == "sftp":
+                settings["host"], settings["port"] = split_host_port(
+                    settings.get("host") or "", settings.get("port") or "22")
+                if settings["port"] == "22" and not now.get("port"):
+                    settings["port"] = None    # as it was: rclone's own 22
+            if settings.get("key_file"):
+                settings["key_file"] = key_path(settings["key_file"])
+            if kind == "webdav" and settings.get("url"):
+                settings["vendor"] = "nextcloud" if "remote.php" in settings["url"] \
+                    else "other"
+            self.work(f"Changing {name}. Trying the new settings first; this can take "
+                      "a little while.",
+                      lambda log: cloud_change(name, settings, folder, log),
                       lambda r, e: (self.tell(r, e), self.refresh_cloud()))
 
         GOOGLE_SIGN_IN = ("Your web browser opens to sign in. Google says it hasn't "

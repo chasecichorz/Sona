@@ -281,7 +281,12 @@ in
       # elsewhere still show up: rclone asks the service what changed once
       # a minute, for the services that can say (Google Drive, OneDrive,
       # Dropbox, Box, pCloud).
-      ExecStart = "${pkgs.rclone}/bin/rclone mount %i: %h/Cloud/%i --vfs-cache-mode full --dir-cache-time 24h --poll-interval 1m";
+      # The folder of the account to start in, if it isn't its top (over
+      # SFTP: the user's home folder). Sona Manager writes it, when one is
+      # chosen in Add a cloud account or Change the selected account; "/"
+      # is the whole other computer. "-": no file, start at the top.
+      EnvironmentFile = "-%h/.config/sona/cloud/%i.env";
+      ExecStart = "${pkgs.rclone}/bin/rclone mount %i:\${SONA_CLOUD_FOLDER} %h/Cloud/%i --vfs-cache-mode full --dir-cache-time 24h --poll-interval 1m";
       ExecStop = "/run/wrappers/bin/fusermount3 -u %h/Cloud/%i";
       ExecStopPost = "-/run/wrappers/bin/fusermount3 -uzq %h/Cloud/%i";
       Restart = "on-failure";
