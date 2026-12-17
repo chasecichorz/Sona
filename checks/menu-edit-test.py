@@ -55,6 +55,17 @@ def check(name, got, want):
         failures.append(f"{name}: got {got!r}, wanted {want!r}")
 
 
+# Games go in Games, even when they are also marked Accessibility; Linda
+# and other tools stay in Universal Access.
+check("audio game marked Accessibility", m.default_group(["Game", "Simulation", "Accessibility", "GTK"]), "Games")
+check("Accessibility listed first", m.default_group(["Accessibility", "Game"]), "Games")
+check("educational game", m.default_group(["Education", "Game", "Accessibility"]), "Games")
+check("Linda", m.default_group(["Utility", "Accessibility"]), "Universal Access")
+check("Onboard", m.default_group(["Utility", "Accessibility"]), "Universal Access")
+check("accessible tool, not a game", m.default_group(["Education", "Utility", "Accessibility"]), "Universal Access")
+check("settings stay in Settings", m.default_group(["Settings", "Accessibility"]), m.SETTINGS_KEY)
+
+
 def raises(name, fn, *args):
     global count
     count += 1

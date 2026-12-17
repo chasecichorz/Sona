@@ -17,6 +17,8 @@ import time
 
 sona = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..")
 scratch = tempfile.mkdtemp(prefix="sona-instwifi-")
+os.makedirs(os.path.join(scratch, "home"), exist_ok=True)
+os.environ["HOME"] = os.path.join(scratch, "home")
 state_file = os.path.join(scratch, "state.json")
 calls_file = os.path.join(scratch, "calls.log")
 bindir = os.path.join(scratch, "bin")
@@ -233,18 +235,20 @@ def heard(part):
     return any(part in t for t in spoken)
 
 
-# 1. Online already: the installer starts at once, and no window.
+# 1. Online already: the speech speed chooser runs once, then the installer starts.
 setup(online=True)
 started = []
 m.start = lambda argv: started.append(argv) or 0
 m.window_main = lambda installer: started.append(["window"]) or 0
+m.speech_rate_window = lambda: (started.append(["speech-rate"]), m.mark_speech_rate_asked())
 m.main([])
 setup(online=True)
-check("online: installer started at once", started == [["pkexec", "calamares"]], repr(started))
+check("online: speech rate prompt runs once, then installer starts",
+      started == [["speech-rate"], ["pkexec", "calamares"]], repr(started))
 started.clear()
 m.main(["stand-in-installer", "--x"])
-check("online: the installer command given is used", started == [["stand-in-installer", "--x"]],
-      repr(started))
+check("online: second run skips speech rate prompt and runs installer command",
+      started == [["stand-in-installer", "--x"]], repr(started))
 
 # 2. Offline: the window comes.
 setup(online=False)

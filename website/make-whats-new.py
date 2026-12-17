@@ -3,9 +3,9 @@
 
     python3 website/make-whats-new.py WHATS-NEW.txt website/whats-new.html
 
-GitHub runs this each time the website is copied to SourceForge
-(.github/workflows/website.yml), so the page always says what the file in
-main says. The look is taken from how-sona-works.html (its <style>), so the
+sonalinux.com (sona-site-build) runs this each time the website is built,
+and GitHub runs it as a check (.github/workflows/website.yml), so the page
+always says what the file in main says. The look is taken from how-sona-works.html (its <style>), so the
 two pages match. The page also says when the download was made, from
 disc.json, which the upload script puts beside the page; with no disc.json
 (or no JavaScript) that line just isn't there.

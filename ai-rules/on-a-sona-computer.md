@@ -41,18 +41,29 @@ Every rule below comes from something that really went wrong.
   without the person's clear yes. "nix build" and "nix eval" are fine.
 - Never restart or log out the desktop session, and never reboot,
   without asking. Your own terminal may be in that session too.
+- Never make made-up hardware on the person's computer: no uinput
+  touchscreens or keyboards, no mac80211_hwsim Wi-Fi radios. The real
+  desktop takes them as its own. Do that only inside a virtual machine.
+- Never let a test that may speak run with a private XDG_RUNTIME_DIR on
+  the person's desktop unless spd-say is a stand-in. It starts a second
+  speech-dispatcher of its own, which talks over the screen reader.
 - Do not leave backup copies (.bak, .orig, .old) lying around.
 
 ## If the screen reader goes silent because of you
 
 1. Say so at once, aloud: spd-say "The screen reader stopped. I am
    fixing it." (speech-dispatcher works without the screen reader).
-2. If Linda's log (~/.local/state/linda/nvda.log) says "cannot connect
+2. If spd-say is silent too, the sound is likely going to the wrong
+   output (an HDMI monitor, a headset that was off at startup). Check
+   "pactl get-default-sink" and "pactl list short sinks", set the output
+   the person really listens on with "pactl set-default-sink NAME", and
+   move running sounds there with "pactl move-sink-input".
+3. If Linda's log (~/.local/state/linda/nvda.log) says "cannot connect
    to the accessibility bus": systemctl --user restart
    at-spi-dbus-bus.service
-3. Start the screen reader again, detached from your own terminal:
+4. Start the screen reader again, detached from your own terminal:
    setsid -f sona-reader restart
-4. Check with "sona-reader" and say the result aloud. Programs opened
+5. Check with "sona-reader" and say the result aloud. Programs opened
    while the accessibility bus was missing must be closed and opened
    again; tell the person which.
 

@@ -43,6 +43,7 @@
 
 import array
 import datetime
+import json
 import os
 import re
 import statistics
@@ -192,6 +193,18 @@ def look(*words):
     quoted = " ".join("'" + w.replace("'", "'\\''") + "'" for w in words)
     status, out = machine.execute(person(f"sona-test-look {quoted}"), timeout=secs(60))
     return out.strip() if status == 0 else ""
+
+
+def wait_focus(words, timeout=10):
+    """GTK releases the menu grab before the accessibility bus reports the row again."""
+    deadline = time.monotonic() + timeout
+    while True:
+        where = look("focus", "sona-studio")
+        if words in where:
+            return where
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"Expected focus on {words!r}, found {where!r}")
+        time.sleep(0.2)
 
 
 def started(command, log, pidfile):
@@ -436,10 +449,22 @@ machine.succeed(f"mkdir -p {WORK} && chmod 777 {WORK}")
 # Keys that newer Sona Studios have: tried where the one under test has them.
 KEYS_HELP = run("sona-studio --help")
 OCTAVE_KEYS = bool(re.search(r"^\s+Shift\+Up", KEYS_HELP, re.M))
+KEY_SHIFT = "Shift+Page Up" in KEYS_HELP
 MIDI_CONTROLS = "Control+Shift+M" in KEYS_HELP
 MIDI_FILES = "Control+Shift+O" in KEYS_HELP
 MICROPHONE = "Control+Shift+R" in KEYS_HELP
+MIXING = "Shift+B" in KEYS_HELP and "Control+Shift+F" in KEYS_HELP
+CHORDS = "Control+Shift+C" in KEYS_HELP and "Shift+F" in KEYS_HELP
 ARRANGE_KEYS = "Alt+Left" in KEYS_HELP and "Control+Shift+H" in KEYS_HELP
+GENRE_KEYS = "Control+Shift+N" in KEYS_HELP      # genre starter kits (sonastudio/ui_grooves.py)
+METER_KEYS = "Control+Shift+T" in KEYS_HELP      # time signatures (sonastudio/meter.py)
+TIME_KEYS = "Control+Shift+P" in KEYS_HELP       # tempo changes, markers, quantize (sonastudio/ui_time.py)
+MIXER_KEYS = "F7 " in KEYS_HELP and "Control+F8" in KEYS_HELP   # the Mixer and the meters (sonastudio/ui_mixer.py)
+NUDGE_KEYS = "Alt+Comma" in KEYS_HELP            # micro edits by the nudge amount (sonastudio/ui_nudge.py)
+AUDIOEDIT_KEYS = "Alt+Page Down" in KEYS_HELP    # audio editing (sonastudio/ui_audioedit.py)
+MENU_BAR = "Alt+B" in KEYS_HELP and "F3 " in KEYS_HELP     # the menu bar, Find a command (sonastudio/ui_menus.py)
+POWER = "Alt+Shift+V" in KEYS_HELP          # own keys, macros, the undo history, how much is said (ui_power.py)
+LIBRARY = "Library" if MENU_BAR else "Loop kinds"           # (what Loop kinds is called now)
 
 # ----- how long a key takes, with Linda as Sona starts it, and without -----
 
@@ -468,7 +493,38 @@ time.sleep(5)
 if part("studio"):
     studio_start(STUDIO)
 
-    check("Tab goes from Loop kinds to Loops",
+    # Genre starter kits, while the song is still new (so no question
+    # about keeping changes comes first): New song from a genre, and
+    # Grooves in Library, with I typed on its list.
+    if GENRE_KEYS:
+        def genre_question():
+            ms, m = size(STUDIO_LOG), mark()
+            out = typed("ctrl-shift-n", "N", ctrl=True, shift=True)
+            now = wait_active("^New song from a genre$", timeout=15)
+            heard = said(m, "Genre")
+            press("esc")
+            wait_active(MAIN, timeout=15)
+            _, words = studio_since(ms)
+            assert not any("A new song" in w for w in words), words
+            return f"{out}; window {now!r}, closed with Escape, no new song; Linda: {heard[:120]}"
+
+        check("Control+Shift+N asks for a genre, Escape makes nothing", genre_question)
+        key_check(f"End in {LIBRARY}: the last kind", "end", "End")
+        key_check("Up: Grooves", "up", "Up", linda=("Grooves",))
+        key_check("Tab goes to the genres", "tab", "Tab", linda=("Pop",))
+        key_check("Enter goes into Pop", "ret", "Return", ["Pop: 5 players"])
+        key_check("Down: the drums", "down", "Down", linda=("Drums",))
+        key_check("Enter shows the drum grooves", "ret", "Return", ["Drums: 14 patterns"])
+        key_check("I in Grooves says what the groove is", "i", "i", ["Pop, Drums: Pop backbeat: 2 bars"])
+        key_check("Backspace goes back to the players", "backspace", "BackSpace", linda=("Drums",))
+        key_check("Backspace goes back to the genres", "backspace", "BackSpace", linda=("Pop",))
+        key_check(f"Shift+Tab goes back to {LIBRARY}", "shift-tab", ("ISO_Left_Tab", "Tab"), shift=True)
+        key_check("Home: Sona Studio's own drum loops again", "home", "Home", linda=("Drums",))
+    else:
+        NOTES.append("Genre starter kits (Control+Shift+N, Grooves) are not in this Sona Studio, so they were "
+                     "not tried.")
+
+    check(f"Tab goes from {LIBRARY} to Loops",
           lambda: typed("tab", "Tab", linda=("Loops", "Basic beat")))
 
     def loops_list():
@@ -499,6 +555,10 @@ if part("studio"):
     check("Space in Loops plays the loop, and stops it", loops_space)
     key_check("Down in Loops goes to the next loop", "down", "Down", linda=("Four on the floor",))
     key_check("Up in Loops goes back", "up", "Up", linda=("Basic beat",))
+    # Previews with the song (ui_preview.py): P switches them, Control+Up
+    # and Control+Down set their level.
+    key_check("P in Loops switches previews with the song off", "p", "p", ["Preview with the song off"])
+    key_check("P again switches them on", "p", "p", ["Preview with the song on"])
     key_check("Control+C in Loops copies the loop", "ctrl-c", "c", ["Copied Basic beat"], ctrl=True)
     key_check("Tab goes on to Song", "tab", "Tab", linda=("Song",))
     key_check("Control+V pastes the loop on a new track", "ctrl-v", "v",
@@ -572,11 +632,46 @@ if part("studio"):
     key_check("N turns Play notes off", "n", "n", ["Play notes off"])
     key_check("F4 again: notes are not said", "f4", "F4", ["Notes are not said"])
 
+    def touch_pads():
+        """The Touch pads (Control+Shift+D): every letter of the drum pads
+        reaches its pad with Linda running (the window writes "pad on PITCH
+        VELOCITY"), and Slash on the XY pad is said."""
+        ml = mark()
+        machine.send_key("ctrl-shift-d", log=False)
+        wait_active("^Touch pads")
+        said(ml, "Pad 1")
+        wanted = {"z": 36, "x": 38, "c": 42, "v": 46, "a": 39, "s": 37, "d": 45, "f": 48,
+                  "q": 49, "w": 51, "e": 70, "r": 42}
+        lost = []
+        for k, pitch in wanted.items():
+            start = size(STUDIO_LOG)
+            machine.send_key(k, log=False)
+            deadline = time.time() + 6
+            while not re.search(rf"^pad on {pitch} ", since(STUDIO_LOG, start), re.M):
+                if time.time() > deadline:
+                    lost.append(k)
+                    break
+                time.sleep(0.15)
+        assert not lost, f"These pad keys never played their pad: {lost}. Linda got: {linda_keys(ml)}"
+        ml2 = mark()
+        start = size(STUDIO_LOG)
+        machine.send_key("alt-x", log=False)
+        time.sleep(1.5)
+        machine.send_key("slash", log=False)
+        machine.wait_until_succeeds(f"tail -c +{start + 1} {STUDIO_LOG} | grep -q '^say cutoff 100 percent'",
+                                    timeout=secs(20))
+        heard = said(ml2, "cutoff 100 percent")
+        machine.send_key("esc", log=False)
+        wait_active(MAIN)
+        return f"12 pad keys played their pads; Slash on the XY pad: {heard[:120]}"
+
+    check("Touch pads: the drum pads' letters reach their pads with Linda, Slash says the XY pad", touch_pads)
+
     # The windows a letter opens.
-    def window(key, name, says, title, shift=False, linda=None):
+    def window(key, name, says, title, shift=False, linda=None, ctrl=False):
         def fn():
             # (The first of them looks at every plugin once, which takes a while.)
-            out = typed(key, name, says, shift=shift, linda=linda, timeout=120)
+            out = typed(key, name, says, shift=shift, linda=linda, timeout=120, ctrl=ctrl)
             now = wait_active(title, timeout=20)
             press("esc")
             wait_active(MAIN, timeout=20)
@@ -630,6 +725,25 @@ if part("studio"):
           window("e", "e", ["Effects of Drum kit"], "^Effects of Drum kit$"))
     check("Shift+E opens the effects of the whole song",
           window("shift-e", "E", ["Effects of the whole song"], "^Effects of the whole song$", shift=True))
+    check("Shift+O opens hardware MIDI output for the track, Escape closes it",
+          window("shift-o", "O", ["MIDI output for Drum kit"], "^MIDI output for Drum kit$", shift=True))
+
+    # The MIDI tools (December 11, 2026): V, Shift+D and the windows D, G,
+    # X and Shift+K open.
+    key_check("V makes a variation of the loop", "v", "v", ["Variation 1 of Basic beat"])
+    key_check("V again: the next variation", "v", "v", ["Variation 2 of Basic beat"])
+    key_check("Control+Z takes the variation back", "ctrl-z", "z", ["Undid: variation 2"], ctrl=True)
+    key_check("Shift+D makes a trap roll on a track of its own", "shift-d", "D",
+              ["Hi-hat roll: 8 hits", "from the left into the centre"], shift=True)
+    key_check("Control+Z takes the roll back", "ctrl-z", "z", ["Undid: a hi-hat roll"], ctrl=True)
+    check("D opens the hi-hat roll's window, Escape closes it",
+          window("d", "d", [], "^Hi-hat roll$", linda=("Hi-hat roll",)))
+    check("G opens Generate notes, Escape closes it",
+          window("g", "g", [], "^Generate notes$", linda=("Generate notes",)))
+    check("X opens Transform notes, Escape closes it",
+          window("x", "x", [], "^Transform notes$", linda=("Transform notes",)))
+    check("Shift+K opens the song's scale, Escape closes it",
+          window("shift-k", "K", [], "^Scale of the song$", shift=True, linda=("Scale of the song",)))
 
     def effects_a():
         typed("e", "e", ["Effects of Drum kit"], timeout=120)
@@ -639,7 +753,7 @@ if part("studio"):
         m = mark()
         press("a")
         now = wait_active("^Add an effect to Drum kit$", timeout=15)
-        heard = said(m, "Reverb")
+        heard = said(m, "Equalizer")
         press("esc")
         wait_active("^Effects of Drum kit$", timeout=15)
         press("esc")
@@ -656,13 +770,54 @@ if part("studio"):
 
     check("R records from the playhead, Space ends it", record)
 
+    # Recording on armed tracks, punch and takes (December 11, 2026).
+    key_check("Shift+R arms the track for recording", "shift-r", "R", ["Armed: Drum kit", "1 track armed"], shift=True)
+    key_check("Shift+W says what is armed", "shift-w", "W", ["1 track armed", "Count-in"], shift=True)
+    check("Shift+I opens the track's input and monitoring, Escape closes it",
+          window("shift-i", "I", [], "^Input and monitoring of Drum kit$", shift=True,
+                 linda=("Input and monitoring of Drum kit",)))
+    key_check("Shift+R again: not armed", "shift-r", "R", ["Drum kit not armed"], shift=True)
+    key_check("Shift+M on a track of notes says it has no input to hear", "shift-m", "M", ["Drum kit plays notes"],
+              shift=True)
+    key_check("Shift+P: punch in and out", "shift-p", "P", ["Punch"], shift=True)
+    key_check("Shift+P again", "shift-p", "P", ["Punch"], shift=True)
+    key_check("Y on a loop says only recordings have takes", "y", "y", ["not a recording"])
+    key_check("Shift+Y too", "shift-y", "Y", ["not a recording"], shift=True)
+    key_check("Control+Shift+Y too", "ctrl-shift-y", "Y", ["not a recording"], ctrl=True, shift=True)
+    check("Control+Shift+I opens Recording options, Escape closes it",
+          window("ctrl-shift-i", "I", [], "^Recording options$", linda=("Recording options",), ctrl=True, shift=True))
+
     # A second track, of notes, for the windows O and P open: back to Loop
     # kinds, down to Keys, its first loop copied and pasted in Song.
+    def preview_with_song():
+        out = [typed("spc", "space")]           # the song plays (from Song)
+        time.sleep(1.0)
+        out.append(typed("shift-tab", "ISO_Left_Tab", shift=True, linda=("Loops",)))
+        out.append(typed("down", "Down"))
+        time.sleep(2.0)
+        # The next key's line says whether the song plays and a loop is heard.
+        ms = size(STUDIO_LOG)
+        out.append(typed("ctrl-up", "Up", ["Preview 3 decibels louder"], ctrl=True))
+        keys, _ = studio_since(ms)
+        assert keys and keys[0]["playing"] and keys[0]["auditioning"], \
+            f"Down in Loops while the song played did not preview the loop with it: {keys[:1]}"
+        out.append(typed("ctrl-down", "Down", ["Preview level as set by the song"], ctrl=True))
+        out.append(typed("spc", "space"))       # Space in Loops stops both
+        time.sleep(1.0)
+        ms = size(STUDIO_LOG)
+        out.append(typed("tab", "Tab", linda=("Song",)))
+        keys, _ = studio_since(ms)
+        assert keys and not keys[0]["playing"] and not keys[0]["auditioning"], \
+            f"Space in Loops did not stop the song and the preview: {keys[:1]}"
+        return "Down previewed the loop with the song; Space stopped both. " + " // ".join(out)
+
+    check("While the song plays, Down in Loops previews the next loop with it; Control+Up and Control+Down "
+          "its level; Space stops both", preview_with_song)
     key_check("Shift+Tab goes back from Song to Loops", "shift-tab", "ISO_Left_Tab", shift=True,
               linda=("Loops",))
-    key_check("Shift+Tab again goes to Loop kinds", "shift-tab", "ISO_Left_Tab", shift=True,
-              linda=("Loop kinds", "Drums"))
-    key_check("Down in Loop kinds goes to Bass", "down", "Down", linda=("Bass, 12 loops",))
+    key_check(f"Shift+Tab again goes to {LIBRARY}", "shift-tab", "ISO_Left_Tab", shift=True,
+              linda=(LIBRARY, "Drums"))
+    key_check(f"Down in {LIBRARY} goes to Bass", "down", "Down", linda=("Bass, 12 loops",))
     key_check("Down again goes to Keys", "down", "Down", linda=("Keys, 9 loops",))
 
     def search_box():
@@ -754,6 +909,28 @@ if part("studio"):
     else:
         NOTES.append("Shift+Up and Shift+Down (the track's octave) are not in this Sona Studio, "
                      "so they were not tried.")
+    if KEY_SHIFT:
+        # The track's key (Shift+Page Up and Down, Control+Shift by a half
+        # step), and in Play notes C and V: where the computer's keys start.
+        key_check("Shift+Page Up puts the track in the next key", "shift-pgup", "Page_Up",
+                  ["Electric piano: in", "2 half steps higher"], shift=True)
+        key_check("Control+Shift+Page Up moves it a half step", "ctrl-shift-pgup", "Page_Up",
+                  ["Electric piano: in", "3 half steps higher"], ctrl=True, shift=True)
+        key_check("Control+Shift+Page Down moves it back a half step", "ctrl-shift-pgdn", "Page_Down",
+                  ["Electric piano: in", "2 half steps higher"], ctrl=True, shift=True)
+        key_check("Shift+Page Down puts it back as it comes", "shift-pgdn", "Page_Down",
+                  ["Electric piano: as it comes"], shift=True)
+        key_check("N turns Play notes on (Electric piano)", "n", "n", ["Play notes on", "C and V"])
+        key_check("V, while Play notes is on, moves the keys up a note", "v", "v", ["The A key is D 4"])
+        key_check("V again: E", "v", "v", ["The A key is E 4"])
+        key_check("C moves the keys down a note", "c", "c", ["The A key is D 4"])
+        key_check("C again: C (and the click is not touched)", "c", "c", ["The A key is C 4"])
+        key_check("Shift+V moves the keys up a half step", "shift-v", "V", ["The A key is", "sharp 4"], shift=True)
+        key_check("Shift+C moves them back down a half step", "shift-c", "C", ["The A key is C 4"], shift=True)
+        key_check("N turns Play notes off", "n", "n", ["Play notes off"])
+    else:
+        NOTES.append("Shift+Page Up and Down (the track's key) and C and V in Play notes are not in this "
+                     "Sona Studio, so they were not tried.")
     # Pan, sections and bars of the whole song (sonastudio/ui_arrange.py),
     # on the Electric piano track, with the playhead at bar 1.
     def name_here(name, bar):
@@ -827,7 +1004,8 @@ if part("studio"):
         key_check("H goes to the next section", "h", "h", ["Chorus, bar 2"])
         key_check("Shift+H goes to the section before", "shift-h", "H", ["Verse, bar 1"], shift=True)
         check("Control+Shift+H lists the sections, Escape closes the list", sections_window)
-        check("F10 opens the Song menu", song_menu)
+        if not MENU_BAR:
+            check("F10 opens the Song menu", song_menu)
         check("Control+I asks how many bars to insert (Escape: none)",
               answered("ctrl-i", "i", "^Insert bars$", "Insert how many empty bars"))
         check("Control+D asks how many bars to delete (Escape: none)",
@@ -844,10 +1022,127 @@ if part("studio"):
                   ctrl=True)
         key_check("Control+Z takes the name Verse away again", "ctrl-z", "z", ["Undid: name bar 1 Verse"],
                   ctrl=True)
+        if METER_KEYS:
+            check("Control+Shift+T asks for the time signature from this bar (Escape: as it was)",
+                  answered("ctrl-shift-t", "T", "^Time signature$", "Time signature from bar", shift=True))
+            check("Control+Shift+T, Enter on the time offered: it is that time already",
+                  answered("ctrl-shift-t", "T", "^Time signature$", "Time signature from bar",
+                           "in four-four time already", shift=True))
+        else:
+            NOTES.append("Control+Shift+T (time signatures) is not in this Sona Studio, so it was not tried.")
     else:
         NOTES.append("Pan, sections and bars (Alt+arrows, H, Control+H, I, D, B, T, F10) are not in this "
                      "Sona Studio, so they were not tried.")
     key_check("Up in Song goes back to the drum track", "up", "Up", linda=("Drum kit: Basic beat",))
+
+    # The menu bar, Find a command, the access keys (sonastudio/ui_menus.py,
+    # commands.py). A menu has the keyboard while it is open: Escape twice
+    # leaves it and the menu bar, back on the track.
+    def opens_menu(key, name, *heard, says=()):
+        def fn():
+            m = mark()
+            out = typed(key, name, says, linda=())
+            got = said(m, *heard)
+            press("esc", "esc", pause=0.6)
+            where = wait_focus("Drum kit")
+            return f"{out}; Linda: {got[:160]}; back on {where[:60]}"
+        return fn
+
+    def goes_to(key, name, part):
+        def fn():
+            out = typed(key, name, linda=())
+            time.sleep(1)
+            where = look("focus", "sona-studio")
+            assert part in where, f"The keyboard should be in {part}: {where}"
+            return f"{out}; the keyboard is on: {where[:100]}"
+        return fn
+
+    def find_command():
+        ms, m = size(STUDIO_LOG), mark()
+        out = typed("f3", "F3", ["Find a command"])
+        now = wait_active("^Find a command$", timeout=15)
+        type_words("mute")
+        time.sleep(1.5)
+        _, words = studio_since(ms)
+        assert any(w.startswith("1 command") for w in words), f"Typing mute should leave 1 command: {words}"
+        heard = spoken(m)
+        press("ret")
+        wait_active(MAIN, timeout=15)
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            _, words = studio_since(ms)
+            if any("Drum kit muted" in w for w in words):
+                break
+            time.sleep(0.2)
+        assert any("Drum kit muted" in w for w in words), f"Enter on Track > Mute should mute: {words}"
+        return f"{out}; window {now!r}; typed mute; Linda: {heard[-120:]}; Enter: Drum kit muted"
+
+    if MENU_BAR:
+        check("F10 opens the menu bar at File", opens_menu("f10", "F10", "File"))
+        check("Alt+E opens the Edit menu, on Undo", opens_menu("alt-e", "e", "Undo"))
+        check("Alt+F opens the File menu, on New song", opens_menu("alt-f", "f", "New song"))
+        check("Alt+T opens the Track menu", opens_menu("alt-t", "t", "track's menu"))
+        check("Alt pressed and let go alone opens the menu bar", opens_menu("alt", ("Alt_L", "Alt_R"), "File"))
+        check("F3: Find a command; typing mute finds Track > Mute; Enter mutes the track", find_command)
+        key_check("M lets the track play again", "m", "m", ["Drum kit plays again"])
+        check("Alt+P goes to Tempo", goes_to("alt-p", "p", "Tempo"))
+        check("Alt+A goes to Messages", goes_to("alt-a", "a", "Messages"))
+        # (The Time signature box is a button inside a drop-down list, which
+        # the look at the focus does not find: Linda saying it is the proof.)
+        key_check("Alt+M goes to Time signature", "alt-m", "m", linda=("Time signature",))
+        check("Alt+B goes to Library", goes_to("alt-b", "b", "Library"))
+        check("Alt+S goes back to Song", goes_to("alt-s", "s", "Drum kit"))
+        key_check("Control+X cuts the loop at the playhead", "ctrl-x", "x", ["Cut Basic beat from Drum kit"],
+                  ctrl=True)
+        key_check("Control+Z puts it back", "ctrl-z", "z", ["Undid"], ctrl=True)
+    else:
+        NOTES.append("The menu bar, Find a command and the new access keys are not in this Sona Studio, so they "
+                     "were not tried.")
+    # The power user's keys (sonastudio/ui_power.py, December 11, 2026):
+    # how much is said, the undo history, a macro, and the Keys window,
+    # whose list sends typed letters on to its search box.
+    if POWER:
+        key_check("Alt+Shift+V: say less", "alt-shift-v", "V", ["Say less"], shift=True)
+        key_check("Alt+Shift+V: say the least", "alt-shift-v", "V", ["Say the least"], shift=True)
+        key_check("Alt+Shift+V: say everything again", "alt-shift-v", "V", ["Say everything"], shift=True)
+        key_check("Alt+Shift+M starts recording a macro", "alt-shift-m", "M", ["Recording a macro"], shift=True)
+        key_check("Alt+Shift+M again ends it (nothing done: not kept)", "alt-shift-m", "M",
+                  ["The macro was not kept"], shift=True)
+
+        def history():
+            out = typed("ctrl-alt-z", "z", ["Undo history"], ctrl=True)
+            now = wait_active("^Undo history$", timeout=15)
+            press("esc")
+            wait_active(MAIN, timeout=15)
+            return f"{out}; window {now!r}"
+        check("Control+Alt+Z opens the undo history", history)
+
+        def keys_window():
+            m = mark()
+            typed("f3", "F3", ["Find a command"])
+            wait_active("^Find a command$", timeout=15)
+            type_words("keys change")
+            time.sleep(1.0)
+            press("ret")
+            now = wait_active("^Keys$", timeout=15)
+            type_words("sol")
+            time.sleep(1.0)
+            press("down")
+            time.sleep(1.0)
+            on = look("focus", "sona-studio")
+            assert "Solo: S" in on, f"Down should be on Solo and its key: {on}"
+            ms2 = size(STUDIO_LOG)
+            type_words("o")                 # a letter typed in the list goes on in the search box
+            time.sleep(1.5)
+            _, words = studio_since(ms2)
+            assert any("1 command" in w for w in words), f"o typed in the list should search for solo: {words}"
+            heard = spoken(m)
+            press("esc")
+            time.sleep(0.8)
+            press("esc")
+            wait_active(MAIN, timeout=15)
+            return f"window {now!r}; on {on[:60]}; o in the list searched again; Linda: {heard[-160:]}"
+        check("Tools, Keys: its list sends letters to its search box with Linda running", keys_window)
     if OCTAVE_KEYS:
         key_check("Shift+Up on the drum track says it has no octave", "shift-up", "Up",
                   ["Drum kit is a drum track"], shift=True)
@@ -861,6 +1156,101 @@ if part("studio"):
     key_check("Home goes to the start", "home", "Home", ["Bar 1"])
     key_check("Minus makes the song slower", "minus", "minus", ["105 beats a minute"])
     key_check("Plus makes it faster", "shift-equal", "plus", ["110 beats a minute"], shift=True)
+
+    # Micro edits by the nudge amount (sonastudio/ui_nudge.py): Comma,
+    # Period and Slash, with Shift, Control and Alt. Basic beat is at bar 1
+    # and bar 2; the nudge amount is a quarter of a beat at first.
+    if NUDGE_KEYS:
+        key_check("Comma: the clip can't go before the start", "comma", "comma",
+                  ["Basic beat is at the start of the song"])
+        key_check("Period: the next clip is in the way", "dot", "period", ["Basic beat can't go a quarter of a beat later"])
+        key_check("Shift+Period slips what is inside the clip later", "shift-dot", ("greater", "period"),
+                  ["Inside Basic beat: a quarter of a beat later"], shift=True)
+        key_check("Shift+Comma slips it back", "shift-comma", ("less", "comma"),
+                  ["Inside Basic beat: a quarter of a beat earlier"], shift=True)
+        key_check("Control+Period trims the clip's start later", "ctrl-dot", "period",
+                  ["its start a quarter of a beat later"], ctrl=True)
+        key_check("Control+Comma trims it earlier again", "ctrl-comma", "comma",
+                  ["its start a quarter of a beat earlier"], ctrl=True)
+        key_check("Control+Shift+Comma trims the clip's end earlier", "ctrl-shift-comma", ("less", "comma"),
+                  ["its end a quarter of a beat earlier"], ctrl=True, shift=True)
+        for _ in range(5):
+            key_check("Control+Z undoes a micro edit", "ctrl-z", "z", ["Undid: "], ctrl=True)
+        key_check("Alt+Period: a finer nudge amount", "alt-dot", "period", ["Nudge: an eighth of a beat"])
+        key_check("Alt+Comma: a coarser one", "alt-comma", "comma", ["Nudge: a quarter of a beat"])
+        key_check("Slash says the playhead and the clip exactly", "slash", "slash",
+                  ["Playhead at bar 1, beat 1", "Basic beat begins at bar 1, beat 1"])
+        key_check("Alt+Slash: positions as bars, beats and ticks", "alt-slash", "slash",
+                  ["Positions as bars, beats and ticks: on"])
+        key_check("Alt+Slash again: off", "alt-slash", "slash", ["Positions as bars, beats and ticks: off"])
+        key_check("Home goes back to the start", "home", "Home", ["Bar 1"])
+    else:
+        NOTES.append("Micro edits (Comma, Period, Slash) are not in this Sona Studio, so they were not tried.")
+
+    # Audio editing (sonastudio/ui_audioedit.py): F is a letter of Song,
+    # as L and M are; the Alt keys on a loop of notes say what they are for.
+    if AUDIOEDIT_KEYS:
+        key_check("Alt+Home on a loop of notes: peaks are for recorded sound", "alt-home", "Home",
+                  ["Basic beat is notes, not recorded sound"])
+        key_check("Alt+] at the clip's start: move into it first", "alt-bracket_right", "bracketright",
+                  ["Move the playhead into Basic beat to trim its end there"])
+        key_check("F freezes the track", "f", "f", ["Drum kit is frozen"], wait=10.0, timeout=60)
+        key_check("F again unfreezes it", "f", "f", ["Drum kit is unfrozen"])
+        if MENU_BAR:
+            check("Alt+C opens the Clip menu, on Trim the clip's start", opens_menu("alt-c", "c", "Trim the clip's start"))
+            key_check("M immediately after closing Clip mutes the focused track", "m", "m", ["Drum kit muted"])
+            key_check("M again restores the track after the Clip menu", "m", "m", ["Drum kit plays again"])
+    else:
+        NOTES.append("Audio editing (Alt+Page Down, F) is not in this Sona Studio, so it was not tried.")
+
+    # Tempo changes, markers, quantize and humanize (sonastudio/ui_time.py):
+    # J and U are letters of Song, as L and M are; the others ask in a
+    # window of their own, closed here with Escape.
+    def asks(key, name, title, after, ctrl=False, shift=False, says=()):
+        def fn():
+            ms, m = size(STUDIO_LOG), mark()
+            out = typed(key, name, says, ctrl=ctrl, shift=shift)
+            now = wait_active(title, timeout=15)
+            time.sleep(1)
+            where = look("focus", "sona-studio")
+            press("esc")
+            wait_active(MAIN, timeout=15)
+            deadline = time.time() + 10
+            while after and time.time() < deadline:
+                _, words = studio_since(ms)
+                if any(after in w for w in words):
+                    break
+                time.sleep(0.2)
+            heard = said(m, after) if after else spoken(m)[:120]
+            return f"{out}; window {now!r}, keyboard on: {where}; Escape; Linda: {heard[-120:]}"
+        return fn
+
+    if TIME_KEYS:
+        key_check("J with no markers says so", "j", "j", ["No markers yet"])
+        key_check("Control+J adds a marker at the playhead", "ctrl-j", "j", ["Marker 1, Marker 1, at bar 1"],
+                  ctrl=True)
+        key_check("Right goes to bar 2 (for the markers)", "right", "Right", ["Bar 2"])
+        key_check("Shift+J goes to the marker before", "shift-j", "J", ["Marker 1, Marker 1, bar 1"], shift=True)
+        key_check("J: no marker after the last", "j", "j", ["No more markers after this"])
+        key_check("Control+1 goes to marker 1", "ctrl-1", "1", ["Marker 1, Marker 1, bar 1"], ctrl=True)
+        check("Control+Shift+J lists the markers, Escape closes the list",
+              asks("ctrl-shift-j", "J", "^Markers$", "", ctrl=True, shift=True, says=["Markers: 1"]))
+        check("Shift+T asks for a tempo change at the playhead (Escape: as it was)",
+              asks("shift-t", "T", "^Tempo change at bar 1$", "The tempo is as it was", shift=True))
+        check("Control+Shift+P lists the tempo changes, Escape closes the list",
+              asks("ctrl-shift-p", "P", "^Tempo changes$", "", ctrl=True, shift=True, says=["No tempo changes yet"]))
+        key_check("U humanizes the loop at the playhead (it becomes a part)", "u", "u",
+                  ["Humanized Basic beat", "part of this song now"])
+        key_check("Control+Z undoes it", "ctrl-z", "z", ["Undid: humanize Basic beat"], ctrl=True)
+        check("Shift+U asks how much to humanize (Escape: nothing)",
+              asks("shift-u", "U", "^Humanize$", "Nothing was humanized", shift=True))
+        check("Shift+Q asks how to quantize (Escape: nothing)",
+              asks("shift-q", "Q", "^Quantize$", "Nothing was quantized", shift=True))
+        key_check("Control+Z takes the marker away again", "ctrl-z", "z", ["Undid: add the marker Marker 1"],
+                  ctrl=True)
+    else:
+        NOTES.append("Tempo changes, markers, quantize and humanize (Shift+T, J, U) are not in this Sona Studio, "
+                     "so they were not tried.")
 
     def play_stop():
         out = [typed("spc", "space")]
@@ -1027,6 +1417,179 @@ if part("studio"):
         NOTES.append("Control+Shift+O and Control+Shift+E (MIDI files) are not in this Sona Studio, "
                      "so they were not tried.")
 
+    # Mixing (sonastudio/ui_mix.py): automation, sends, buses, renaming
+    # and moving, recording automation, export choices. Each window is
+    # closed again and each change undone, so the song is as it was for
+    # what comes after. A, C and R in the Automation window's points, and
+    # A and P in the Sends window, are letters in lists of their own.
+    def in_dialog(key, words, timeout=15):
+        """A key typed in one of Sona Studio's own windows (they do not
+        write down the keys they get): what it did must be said, by Sona
+        Studio and by Linda."""
+        ms, m = size(STUDIO_LOG), mark()
+        press(key)
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            _, got = studio_since(ms)
+            if any(words in w for w in got):
+                return f"{key}: {said(m, words)[:100]}"
+            time.sleep(0.3)
+        _, got = studio_since(ms)
+        raise AssertionError(f"{key} in the window did not lead to {words!r}; Sona Studio said {got or 'nothing'}; "
+                             f"Linda got: {linda_keys(m) or 'no key'}")
+
+    def mix_automation():
+        typed("a", "a", ["Automation of Drum kit"], timeout=30)
+        wait_active("^Automation of Drum kit$", timeout=20)
+        time.sleep(1.5)
+        m = mark()
+        press("tab")
+        out = [f"Tab: {said(m, 'does not move yet')[:80]}"]
+        out.append(in_dialog("a", "Added a point, 1 of 1"))
+        out.append(in_dialog("c", "it counts once a point comes after this one"))
+        press("r")
+        now = wait_active("^How recording writes$", timeout=15)
+        press("esc")
+        wait_active("^Automation of Drum kit$", timeout=15)
+        press("esc")
+        wait_active(MAIN, timeout=15)
+        out.append(typed("ctrl-z", "z", ["Undid: shape of a point"], ctrl=True))
+        out.append(typed("ctrl-z", "z", ["Undid: add a point to Volume"], ctrl=True))
+        return " // ".join(out) + f"; R opened {now!r}"
+
+    def mix_sends():
+        typed("b", "b", ["Sends of Drum kit"], timeout=30)
+        wait_active("^Sends of Drum kit$", timeout=20)
+        time.sleep(1.5)
+        press("a")
+        now = wait_active("^Send to which bus$", timeout=15)
+        time.sleep(1)
+        press("ret")
+        wait_active("^New bus$", timeout=15)
+        time.sleep(1)
+        out = [f"A opened {now!r}", in_dialog("ret", "sends to Reverb bus")]
+        wait_active("^Sends of Drum kit$", timeout=15)
+        time.sleep(0.5)
+        out.append(in_dialog("p", "taken before the track's volume"))
+        press("esc")
+        wait_active(MAIN, timeout=15)
+        out.append(typed("ctrl-z", "z", ["Undid: send of Drum kit to Reverb bus before the volume"], ctrl=True))
+        out.append(typed("ctrl-z", "z", ["Undid: send Drum kit to Reverb bus"], ctrl=True))
+        out.append(typed("ctrl-z", "z", ["Undid: add the bus Reverb bus"], ctrl=True))
+        return " // ".join(out)
+
+    def mix_asks(key, name, title, after, ctrl=False, shift=False):
+        def fn():
+            ms = size(STUDIO_LOG)
+            out = typed(key, name, ctrl=ctrl, shift=shift, linda=())
+            now = wait_active(title, timeout=15)
+            time.sleep(1)
+            press("esc")
+            wait_active(MAIN, timeout=15)
+            deadline = time.time() + 10
+            while time.time() < deadline and not any(after in w for w in studio_since(ms)[1]):
+                time.sleep(0.3)
+            _, words = studio_since(ms)
+            assert any(after in w for w in words), f"After Escape, {after!r} was not said: {words}"
+            return f"{out}; window {now!r}; Escape: {after}"
+        return fn
+
+    if MIXING:
+        check("A opens the track's automation; A, C and R in its points add a point, shape it, choose how "
+              "recording writes", mix_automation)
+        check("B opens the track's sends; A adds a send (and a bus), P takes it before the volume", mix_sends)
+        check("Shift+B asks for a new bus's name (Escape: none)",
+              mix_asks("shift-b", "B", "^New bus$", "No bus was made", shift=True))
+        check("Shift+F2 asks for a new name (Escape: as it was)",
+              mix_asks("shift-f2", "F2", "^Rename$", "Drum kit keeps its name", shift=True))
+        key_check("Alt+Shift+Down moves the track down", "alt-shift-down", "Down",
+                  ["Drum kit moved down, after Electric piano: track 2 of 2"], shift=True)
+        key_check("Alt+Shift+Up moves it back up", "alt-shift-up", "Up",
+                  ["Drum kit moved up, before Electric piano: track 1 of 2"], shift=True)
+        key_check("Control+Shift+A turns recording automation on", "ctrl-shift-a", "A",
+                  ["Recording automation on, in touch"], ctrl=True, shift=True)
+        key_check("Control+Shift+A again turns it off", "ctrl-shift-a", "A", ["Recording automation off"],
+                  ctrl=True, shift=True)
+        check("Control+Shift+F shows the export choices (Escape: nothing exported)",
+              mix_asks("ctrl-shift-f", "F", "^Export$", "Nothing was exported", ctrl=True, shift=True))
+    else:
+        NOTES.append("Automation, sends and buses (A, B, Shift+B) are not in this Sona Studio, so they were "
+                     "not tried.")
+
+    def mixer_window():
+        """F7, then in the Mixer's list: Control+Up, Alt+Left, M, S (its
+        own letters, which Linda must not take), Enter on a line and, in
+        its channel strip, Right and Backspace; F8."""
+        typed("f7", "F7", ["Mixer: 2 tracks"], timeout=30)
+        wait_active("^Mixer$", timeout=20)
+        time.sleep(1.5)
+        out = [in_dialog("ctrl-up", "Drum kit: 1 decibel louder")]
+        out.append(in_dialog("alt-left", "Drum kit: a little left"))
+        out.append(in_dialog("m", "Drum kit muted"))
+        out.append(in_dialog("m", "Drum kit plays again"))
+        out.append(in_dialog("s", "Drum kit solo"))
+        out.append(in_dialog("s", "Drum kit: solo off"))
+        out.append(in_dialog("f8", "Drum kit: "))
+        out.append(in_dialog("ret", "Channel strip of Drum kit"))
+        wait_active("^Channel strip of Drum kit$", timeout=15)
+        time.sleep(1)
+        press("down", "down", "down", "down")
+        out.append(in_dialog("right", "Drum kit: phase left side inverted"))
+        out.append(in_dialog("backspace", "Drum kit: phase normal"))
+        press("esc")
+        wait_active("^Mixer$", timeout=15)
+        time.sleep(0.5)
+        press("esc")
+        wait_active(MAIN, timeout=15)
+        out.append(typed("ctrl-z", "z", ["Undid: phase of Drum kit"], ctrl=True))
+        out.append(typed("ctrl-z", "z", ["Undid: phase of Drum kit"], ctrl=True))
+        out.append(typed("ctrl-z", "z", ["Undid: pan of Drum kit"], ctrl=True))
+        out.append(typed("ctrl-z", "z", ["Undid: volume of Drum kit"], ctrl=True))
+        return " // ".join(out)
+
+    if MIXER_KEYS:
+        check("F7 opens the Mixer; Control+Up, Alt+Left, M, S, F8 and Enter on its lines; Right and Backspace "
+              "in a channel strip", mixer_window)
+        key_check("F8 says the levels now", "f8", "F8", ["The whole song: "])
+        key_check("Shift+F8 says the levels of every line", "shift-f8", "F8", ["The whole song: "], shift=True)
+        key_check("Control+F8 says the song since playing began", "ctrl-f8", "F8", ["since playing began"],
+                  ctrl=True)
+    else:
+        NOTES.append("The Mixer and the meters (F7, F8) are not in this Sona Studio, so they were not tried.")
+
+    # Song packages (Control+Shift+K) and video time code (Alt+Shift+T).
+    key_check("Alt+Shift+T says no video is in the song yet", "alt-shift-t", "T",
+              ["The song has no video in it"], shift=True)
+    key_check("Control+Shift+K packs the song into a song package", "ctrl-shift-k", "K",
+              ["Packed the song in"], ctrl=True, shift=True)
+    def chord_track_keys():
+        m = mark()
+        typed("ctrl-shift-c", "C", ctrl=True, shift=True)
+        now = wait_active("^Chord track$", timeout=15)
+        heard = [said(m, "Chord track")]
+        time.sleep(1.0)
+        heard.append(in_dialog("g", "Guessed the chords"))
+        heard.append(in_dialog("h", "Hear the chords: on"))
+        heard.append(in_dialog("h", "Hear the chords: off"))
+        press("esc")
+        wait_active("Sona Studio$", timeout=10)
+        return f"window {now!r}; " + "; ".join(heard)
+
+    if CHORDS:
+        key_check("Shift+C says there are no chords yet", "shift-c", "C",
+                  ["No chords yet"], shift=True)
+        key_check("Shift+F on drums says drums have no chords to follow", "shift-f", "F",
+                  ["drums have no chords to follow"], shift=True)
+        check("Control+Shift+C opens the chord track; G guesses, H toggles Hear the chords, Escape closes",
+              chord_track_keys)
+        key_check("Shift+C now names the chord at the playhead", "shift-c", "C",
+                  ["C major"], shift=True)
+        key_check("Control+Z undoes the guessed chords", "ctrl-z", "z",
+                  ["Undid: guess the chords"], ctrl=True)
+    else:
+        NOTES.append("The chord track (Control+Shift+C, Shift+C, Shift+F) is not in this Sona Studio, so it "
+                     "was not tried.")
+
     def notes_window():
         m = mark()
         typed("f2", "F2")
@@ -1046,15 +1609,36 @@ if part("studio"):
         m = mark()
         press("s")
         heard.append(said(m, "sixteenth note"))
+        if NUDGE_KEYS:
+            # By the nudge amount (a quarter of a beat), and G: a place typed.
+            m = mark()
+            press("shift-right")
+            heard.append(said(m, "quarter of a beat later"))
+            m = mark()
+            press("g")
+            wait_active("^Put the note at$", timeout=15)
+            press("esc")
+            wait_active("^Notes of Basic beat$", timeout=15)
+            heard.append(said(m, "Not moved"))
+        # K: scale degrees said; E: a controller, pitch bend or program change.
+        m = mark()
+        press("k")
+        heard.append(said(m, "Scale degrees"))
+        m = mark()
+        press("e")
+        wait_active("^Add an event$", timeout=15)
+        press("esc")
+        wait_active("^Notes of Basic beat$", timeout=15)
+        heard.append(said(m, "No event was added"))
         ms = size(STUDIO_LOG)
         press("esc")
         wait_active(MAIN, timeout=15)
         time.sleep(1)
         _, words = studio_since(ms)
-        return (f"window {now!r}, keyboard on: {where}; U, D, L and S each changed the note; Linda: "
+        return (f"window {now!r}, keyboard on: {where}; U, D, L, S, K and E each answered; Linda: "
                 + " / ".join(h[-60:] for h in heard) + f"; closing said: {' / '.join(words)[:120]}")
 
-    check("F2 opens the notes; U, D, L and S in that list change a note", notes_window)
+    check("F2 opens the notes; U, D, L and S in that list change a note; K and E answer", notes_window)
     key_check("Control+Z undoes what the Notes window did", "ctrl-z", "z", ["Undid"], ctrl=True)
     key_check("Delete removes the loop at the playhead", "delete", "Delete",
               ["Deleted Basic beat from Drum kit, bar 1"])
@@ -1105,7 +1689,7 @@ if part("studio"):
 
 LETTERS = [("l", "l", False), ("shift-l", "L", True), ("m", "m", False), ("s", "s", False),
            ("c", "c", False), ("t", "t", False), ("w", "w", False), ("k", "k", False), ("i", "i", False),
-           ("n", "n", False), ("q", "q", False)]
+           ("n", "n", False), ("q", "q", False), ("a", "a", False), ("b", "b", False)]
 
 if part("before"):
     LABEL[0] = "before the fix (keys that arrived)"
@@ -1156,7 +1740,7 @@ if part("before"):
         return (f"{where}; {len(LETTERS)} letters typed ({' '.join(k for k, _, _ in LETTERS)}), none "
                 f"arrived, Sona Studio said nothing; Linda got: {got}")
 
-    check("Before the fix: every letter in Song is lost (L, Shift+L, M, S, C, T, W, K, I, N, Q)", before_song)
+    check("Before the fix: every letter in Song is lost (L, Shift+L, M, S, C, T, W, K, I, N, Q, A, B)", before_song)
 
     def before_others():
         # Not letters, but keys that type a character: told, not judged.
@@ -1364,6 +1948,101 @@ if part("manager"):
 
     check("Sona Manager before the fix: T in Search results is lost", manager_before)
     ended(MANAGER_PID)
+
+# Run the same remapping path with both screen readers. Each gets a new
+# Studio profile; restarting Studio must retain the assignment in that profile.
+def remap_with_reader(reader):
+    orca_log = WORK + "/orca-debug.log"
+    if reader == "Orca":
+        run("sona-reader use orca", timeout=90)
+        machine.wait_until_fails(person("linda -k"), timeout=secs(60))
+        background(f"orca --replace --debug-file={orca_log}")
+        machine.wait_until_succeeds(f"grep -q 'SPEECH OUTPUT:' {orca_log}", timeout=secs(60))
+
+    name = reader.lower()
+    path = f"{WORK}/{name}.sona-song"
+    song = {"format": "sona-studio-song", "name": "Key test",
+            "tracks": [{"name": "Drum kit", "sound": "drums", "items": []}],
+            "markers": [{"beat": n * 4, "name": f"Place {n}"} for n in range(1, 10)]}
+    run(f"echo '{json.dumps(song)}' > {path}")
+    command = f"env XDG_CONFIG_HOME={WORK}/{name}-config sona-studio {path}"
+
+    def heard_key(key, words, record=False):
+        log = LOG if reader == "Linda" else orca_log
+        start = size(log)
+        audio = capture(f"custom-keys-{name}.wav") if record else None
+        try:
+            press(key)
+            if reader == "Linda":
+                said(start, words)
+            else:
+                # Exclude accessibility events that Orca received but never spoke.
+                machine.wait_until_succeeds(
+                    f"tail -c +{start + 1} {log} | grep -Fi 'SPEECH OUTPUT:' | grep -Fi '{words}'",
+                    timeout=secs(20))
+        finally:
+            if audio:
+                time.sleep(7)
+                assert captured(audio) > HEARD, f"{reader}'s shortcut warning was silent"
+
+    def key_row():
+        press("f3")
+        wait_active("^Find a command$")
+        type_words("keys change")
+        press("ret")
+        wait_active("^Keys$")
+        type_words("mute")
+        time.sleep(0.4)  # GtkSearchEntry emits search-changed after a short delay.
+        press("down")
+        wait_focus("Mute:")
+
+    def conflict(record=False):
+        press("ret")
+        wait_active("^Press a key$")
+        heard_key("ctrl-5", "is the key of Go to marker", record)
+        wait_active("^Shortcut already in use$")
+
+    def close_keys():
+        press("esc")
+        if active() == "Keys":
+            press("esc")
+        wait_active(MAIN)
+        press("alt-s")
+        wait_focus("Drum kit")
+
+    studio_start(command)
+    try:
+        key_row()
+        conflict(record=True)
+        heard_key("esc", "No key was changed")
+        close_keys()
+        heard_key("ctrl-5", "Place 5")
+        key_row()
+        conflict()
+        heard_key("ret", "no longer has it")
+        close_keys()
+        press("ctrl-q")
+        machine.wait_until_fails(f"kill -0 $(cat {STUDIO_PID})", timeout=secs(30))
+        studio_start(command)
+        press("alt-s")
+        wait_focus("Drum kit")
+        for n in range(1, 10):
+            heard_key(f"ctrl-{n}", "Drum kit muted" if n == 5 else f"Place {n}")
+        heard_key("m", "does nothing now")
+        key_row()
+        press("alt-l")
+        heard_key("ret", "Every key is as it came")
+        close_keys()
+        heard_key("ctrl-5", "Place 5")
+        heard_key("m", "Drum kit plays again")
+        return "Cancelled and accepted the spoken conflict. All nine keys worked after restart and defaults restored."
+    finally:
+        ended(STUDIO_PID)
+
+
+if POWER and part("remap"):
+    for reader in ("Linda", "Orca"):
+        check(f"Change a marker key to Mute and restore it with {reader}", lambda: remap_with_reader(reader))
 
 # ===================================================================
 

@@ -69,13 +69,30 @@ def log(msg):
 
 # ----- Whisper ---------------------------------------------------------
 
+# Whisper writes "Thank you." (or "Thanks for watching.") when a piece ends
+# in a pause or silence: words nobody said, learned from the endings of
+# videos. Every piece is cut at a pause, so it came at the end of nearly
+# every sentence, and had to be deleted by hand each time. Only a sentence
+# of its own at the very end of a piece is taken away; "I wanted to thank
+# you." stays. A real "Thank you." said as its own sentence just before a
+# pause goes too; that is the price.
+INVENTED_THANKS = re.compile(
+    r"(?:^|(?<=[.!?]))\s*(?:thank you(?: (?:so|very) much)?|thanks(?: a lot)?)"
+    r"(?: for (?:watching|listening))?[.!]?\s*$", re.I)
+
+
 def clean(text):
-    """The same clean-up dictate.nix does: no [BLANK_AUDIO], no (noise)."""
+    """No [BLANK_AUDIO], no (noise), and no "Thank you." Whisper adds at
+    the end of a piece."""
     text = text.replace("\n", " ")
     text = re.sub(r"\[[^]]*\]", "", text)
     text = re.sub(r"\([^)]*\)", "", text)
-    text = re.sub(r"  +", " ", text)
-    return text.strip()
+    text = re.sub(r"  +", " ", text).strip()
+    while True:
+        shorter = INVENTED_THANKS.sub("", text).strip()
+        if shorter == text:
+            return text
+        text = shorter
 
 
 def wav_bytes(samples):

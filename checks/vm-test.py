@@ -86,7 +86,9 @@ with subtest("Sona reaches the desktop by itself"):
 
 with subtest("The person's own settings were put in place"):
     machine.wait_for_unit("home-manager-sona.service")
-    machine.succeed("test -e '/home/sona/Desktop/Sona README.txt'")
+    machine.succeed("test -e '/home/sona/Desktop/Sona Manual.desktop'")
+    machine.fail("test -e '/home/sona/Desktop/Sona README.txt'")
+    machine.succeed("test -f /etc/sona/manual/index.html")
     machine.succeed("test -e \"/home/sona/Desktop/What's new in Sona.txt\"")
     machine.succeed("test -e /home/sona/.config/linda/nvda.ini")
     machine.succeed("test -d /home/sona/.config/linda/addons/agentSpeech")
@@ -161,14 +163,14 @@ with subtest("A file in the way does not stop the settings being put in place"):
     # Restore My Files once put an ordinary copy of this document where
     # Sona keeps a link. Home Manager then stopped at it, at every start
     # and every update. Now the file is moved aside and the link goes in.
-    readme = "/home/sona/Desktop/Sona README.txt"
-    machine.succeed(person(f"rm '{readme}' && echo An old copy. > '{readme}'"))
+    manual = "/home/sona/Desktop/Sona Manual.desktop"
+    machine.succeed(person(f"rm '{manual}' && echo An old copy. > '{manual}'"))
     machine.succeed("systemctl reset-failed home-manager-sona.service; "
                     "timeout 60 systemctl restart home-manager-sona.service", timeout=120)
-    machine.succeed(f"test -L '{readme}'")
-    kept = machine.succeed(f"cat '{readme}.kept-by-sona'").strip()
+    machine.succeed(f"test -L '{manual}'")
+    kept = machine.succeed(f"cat '{manual}.kept-by-sona'").strip()
     assert kept == "An old copy.", kept
-    machine.succeed(f"rm '{readme}.kept-by-sona'")
+    machine.succeed(f"rm '{manual}.kept-by-sona'")
 
 with subtest("Sound works"):
     machine.wait_until_succeeds(person("pactl info"), timeout=120)
@@ -240,8 +242,8 @@ with subtest("The voice everything uses by default is OpenEVV"):
 with subtest("The screen reader speaks when a window opens"):
     machine.sleep(3)
     record("screen-reader")
-    machine.execute(person("xed '/home/sona/Desktop/Sona README.txt'") + " >/dev/null 2>&1 &")
-    machine.wait_for_window("Sona README", timeout=120)
+    machine.execute(person("xed \"/home/sona/Desktop/What's new in Sona.txt\"") + " >/dev/null 2>&1 &")
+    machine.wait_for_window("What's new in Sona", timeout=120)
     machine.sleep(10)
     loud = heard("screen-reader")
     streams = machine.succeed(person("pactl list sink-inputs"))
@@ -343,15 +345,30 @@ with subtest("The guard brings the accessibility bus back, and the screen reader
     record("after-guard")
     machine.execute(person("gnome-calculator") + " >/dev/null 2>&1 &")
     machine.wait_for_window("[Cc]alculator", timeout=120)
+    # A program started from outside the desktop asks for the keyboard with
+    # no time on its request, and the window manager sometimes doesn't give
+    # it ("Buggy client sent a _NET_ACTIVE_WINDOW message with a timestamp
+    # of 0"). Then nothing is in focus to be read, and this check failed
+    # now and then (December 14 and 16, 2026, in the daily version refresh)
+    # with the same Linda that passed it an hour later. Giving it the
+    # keyboard, as a click would, keeps what this checks: Linda only says
+    # it if it hears the programs on the restarted bus.
+    machine.succeed(person(
+        "w=$(xdotool search --onlyvisible --name '[Cc]alculator' | head -n 1); "
+        "xdotool windowactivate --sync \"$w\""))
     machine.sleep(10)
     loud = heard("after-guard")
+    if loud <= HEARD:
+        print("windows: " + machine.execute(person(
+            "for w in $(xdotool search --onlyvisible --name .); do xdotool getwindowname $w; done; "
+            "echo active: $(xdotool getactivewindow getwindowname)"))[1])
     assert loud > HEARD, f"After the bus came back, a window opened and nothing was said ({loud})."
 
 with subtest("The Sona desktop's own parts are up"):
     # The Desktop: where the focus lands when no window is open.
     machine.succeed(person("xdotool search --name '^Desktop$'"))
     for part in ("sona-settings", "sona-desktop", "sona-notify", "sxhkd", "xsettingsd",
-                 "polkit-gnome-au"):
+                 "sona-password"):
         machine.succeed(f"pgrep -u sona -f '{part}'")
     # The look reached the programs: the XP theme a new account starts with.
     look = machine.succeed(person("cat $XDG_RUNTIME_DIR/sona/xsettingsd.conf"))
