@@ -304,9 +304,14 @@ writeShellApplication {
       fi
       # Read back what was typed, so you can check it. To switch this off,
       # create the file ~/.config/sona/dictate-quiet.
+      # It waits until the reading is done (-w), but never for ever:
+      # if speech is stuck, spd-say -w would never end (December 16, 2026,
+      # on Arch with speech that could not play). Half a minute and a
+      # second for every five letters is far longer than any reading.
       if [ ! -e "$HOME/.config/sona/dictate-quiet" ]; then
         sleep 0.3
-        spd-say -P important -C -w -- "Typed: $text" >/dev/null 2>&1 || true
+        timeout $(( 30 + ''${#text} / 5 )) \
+          spd-say -P important -C -w -- "Typed: $text" >/dev/null 2>&1 || true
       fi
     else
       # First press: start listening.
