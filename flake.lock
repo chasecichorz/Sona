@@ -185,22 +185,6 @@
         "type": "github"
       }
     },
-    "open-world": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797461636,
-        "narHash": "sha256-Fat43WxSGn1S38AHQxGJWJbKnZZ+Sxi9Eq6eVHHnbPE=",
-        "owner": "sona-groop",
-        "repo": "open-world",
-        "rev": "d24cb9a54098b9cee6c9fd5b7da171df9da871f8",
-        "type": "github"
-      },
-      "original": {
-        "owner": "sona-groop",
-        "repo": "open-world",
-        "type": "github"
-      }
-    },
     "openevv": {
       "flake": false,
       "locked": {
@@ -261,7 +245,6 @@
         "lifepulse-atlas": "lifepulse-atlas",
         "linda": "linda",
         "nixpkgs": "nixpkgs_2",
-        "open-world": "open-world",
         "postroom": "postroom",
         "purple-desserts": "purple-desserts",
         "sona-bt-pair": "sona-bt-pair",
