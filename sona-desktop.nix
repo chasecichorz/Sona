@@ -14,10 +14,15 @@
 #                   also makes USB sticks and drives ready when plugged in
 #   sona-switch     Alt+Tab: the list of open windows, read by the screen
 #                   reader as you go   (sona-tools/sona-switch)
+#   sona-tray       the system tray, with no panel: Super+B lists the
+#                   programs running in the background   (sona-tools/sona-tray)
+#   sona-password   the password window for administrator tasks (polkit's
+#                   agent)   (sona-tools/sona-password)
 #   Thunar          the file manager
 #
 # There is no panel. What the panel showed is said by keys instead: the
-# time (Control+Alt+K), notifications (Super+N), the menu (the Super key).
+# time (Control+Alt+K), notifications (Super+N), the menu (the Super key),
+# the system tray (Super+B).
 #
 # The programs that came with MATE are replaced by ones that work the same
 # way: Xed for text (was Pluma), Xreader for PDFs (was Atril), Xviewer for
@@ -49,8 +54,9 @@ let
       env -0 > "$XDG_RUNTIME_DIR/sona-session-env" 2>/dev/null \
         && export SONA_SESSION_ENV="$XDG_RUNTIME_DIR/sona-session-env"
     fi
-    # The password window for administrator tasks.
-    export SONA_POLKIT_AGENT=${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1
+    # The password window for administrator tasks: Sona's own
+    # (sona-tools/sona-password). polkit-gnome's was used before.
+    export SONA_POLKIT_AGENT=sona-password
     exec /run/current-system/sw/bin/sona-session
   '';
 
@@ -154,6 +160,14 @@ let
     super + ctrl + n
         sona-notify quiet toggle
 
+    # Super+B: the System Tray window, as on Windows (when the System Tray
+    # is installed: Sona Manager, Made by the Sona team). The programs that
+    # keep running in the background after their window is closed (Zoom
+    # Workplace, Discord...), each with its own menu, where Quit is, and
+    # "Quit completely" for one that won't (sona-tray).
+    super + b
+        sona-tray
+
     # Control+Alt+E opens email, Control+Alt+W the web browser (the ones
     # chosen in Sona Manager's Default Programs) and Control+Shift+Alt+H
     # your home folder.
@@ -227,21 +241,38 @@ in
     services.displayManager.sessionPackages = [ xsession ];
     services.displayManager.defaultSession = "sona";
 
-    environment.etc."sona/keys".text = keys;
+    # A program that is removed takes its key with it. (The list above
+    # loses its common indentation: each key starts its line, and what it
+    # runs is moved in four spaces.)
+    environment.etc."sona/keys".text =
+      let
+        off = id: !(config.sona.programs.${id}.enable);
+      in
+      lib.replaceStrings
+        (lib.optionals (off "terminal") [ "ctrl + alt + t\n    terminator\n" ]
+          ++ lib.optionals (off "dictation") [ "alt + shift + d\n    sona-dictate\n" ]
+          ++ lib.optionals (off "talking-clock") [ "ctrl + alt + k\n    sona-clock now\n" ]
+          ++ lib.optionals (off "calculator") [ "XF86Calculator\n    gnome-calculator\n" ]
+          ++ lib.optionals (off "system-tray") [ "super + b\n    sona-tray\n" ])
+        (lib.optionals (off "terminal") [ "" ]
+          ++ lib.optionals (off "dictation") [ "" ]
+          ++ lib.optionals (off "talking-clock") [ "" ]
+          ++ lib.optionals (off "calculator") [ "" ]
+          ++ lib.optionals (off "system-tray") [ "" ])
+        keys;
 
     # ===== What the desktop is made of =====
 
     environment.systemPackages = [ metacity ] ++ (with pkgs; [
       sxhkd
       xsettingsd
-      xkbset            # sticky keys and the other typing help
-      xprintidle        # how long since a key or the mouse was used
-      numlockx
+      # (Num Lock, sticky keys and the other typing help, and how long
+      # since a key was used, are Sona's own: sona-keyboard and
+      # sona-settings. xkbset, numlockx and xprintidle did it before.)
       xsecurelock       # the screen lock, for those who switch it on
       playerctl         # the keyboard's music keys
       libnotify         # notify-send
       dconf
-      polkit_gnome
       # The file manager's and other programs' own settings windows.
       desktop-file-utils
       glib
@@ -263,8 +294,7 @@ in
       xreader           # PDFs and other documents
       xviewer           # pictures
       xarchiver         # archives (.zip, .tar.gz, .7z...)
-      gnome-calculator
-    ]);
+    ]) ++ lib.optional config.sona.programs.calculator.enable pkgs.gnome-calculator;
 
     # Thunar, the file manager, with its archive menu entries. xfconf is
     # where it keeps its own settings.
@@ -288,27 +318,30 @@ in
     };
     programs.xfconf.enable = true;
     # "Open Terminal Here" in Thunar opens Terminator.
-    environment.etc."xdg/Thunar/uca.xml".text = ''
-      <?xml version="1.0" encoding="UTF-8"?>
-      <actions>
-      <action>
-        <icon>utilities-terminal</icon>
-        <name>Open Terminal Here</name>
-        <unique-id>sona-terminal-here</unique-id>
-        <command>terminator --working-directory=%f</command>
-        <description>Open a terminal in this folder</description>
-        <patterns>*</patterns>
-        <startup-notify/>
-        <directories/>
-      </action>
-      </actions>
-    '';
+    environment.etc."xdg/Thunar/uca.xml" = lib.mkIf config.sona.programs.terminal.enable {
+      text = ''
+        <?xml version="1.0" encoding="UTF-8"?>
+        <actions>
+        <action>
+          <icon>utilities-terminal</icon>
+          <name>Open Terminal Here</name>
+          <unique-id>sona-terminal-here</unique-id>
+          <command>terminator --working-directory=%f</command>
+          <description>Open a terminal in this folder</description>
+          <patterns>*</patterns>
+          <startup-notify/>
+          <directories/>
+        </action>
+        </actions>
+      '';
+    };
 
     # ===== The services a desktop needs (MATE used to ask for these) =====
 
     programs.dconf.enable = true;
     # Shell integration for VTE terminals (Terminator).
     programs.bash.vteIntegration = lib.mkDefault true;
+    programs.zsh.vteIntegration = lib.mkDefault true;
     programs.system-config-printer.enable = lib.mkIf config.services.printing.enable (lib.mkDefault true);
     services.gnome.glib-networking.enable = true;
     services.gnome.gnome-keyring.enable = true;

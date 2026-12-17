@@ -152,6 +152,26 @@ def be_go_librespot(args):
                         "paused": s["paused"] and s["playing"], "buffering": False,
                         "volume": s["volume"], "volume_steps": 100,
                         "context_uri": s["context"], "track": track})
+                if url.path.startswith("/search/"):
+                    # go-librespot 0.10.8's own search, as Spotify's apps search.
+                    words = q.get("q", [""])[0]
+                    log("GET", url.path, {"q": words})
+                    if words == "offline":
+                        # No answer at all: the line drops.
+                        self.close_connection = True
+                        return
+                    if words == "busy":
+                        self.send_response(429)
+                        self.send_header("Retry-After", "30")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    kind = url.path[len("/search/"):].rstrip("s")
+                    found = found_answer(words, kind)
+                    if found is None:
+                        return self.answer({}, 404)
+                    limit = int(q.get("limit", ["10"])[0])
+                    return self.answer({"total": len(found), "items": found[:limit]})
                 if url.path == "/library/playlists":
                     return self.answer({"total": 2, "offset": 0, "limit": 500, "items": [
                         {"uri": "spotify:playlist:p1", "name": "Road trip", "length": 2,
@@ -234,6 +254,28 @@ def be_go_librespot(args):
 # ---------- the stand-in for Spotify's Web API ----------
 
 WEB = {"searches": 0}
+
+
+def found_answer(words, kind):
+    """What go-librespot's own search (GET /search/tracks and the like)
+    finds, or None for a kind it doesn't search."""
+    fillers = [{"uri": f"spotify:track:f{n}", "name": f"Song f{n}",
+                "artist_names": ["The Band"], "album_name": "Fillers"} for n in range(22)]
+    tracks = [{"uri": u, "name": SONGS[u][0], "artist_names": SONGS[u][1],
+               "album_name": SONGS[u][2]} for u in SONGS] + fillers
+    everything = {
+        # The same song twice is listed once; rows that aren't Spotify's
+        # are dropped.
+        "track": tracks + [tracks[0], {"uri": "file:///etc/passwd", "name": "x"}],
+        "album": [{"uri": "spotify:album:a1", "name": "Arrival",
+                   "artist_names": ["ABBA"], "year": 1976}],
+        "artist": [{"uri": "spotify:artist:r1", "name": "ABBA"}],
+        "playlist": [None, {"uri": "spotify:playlist:p1", "name": "Road trip",
+                            "owner_username": "Someone"}],
+    }
+    if kind not in everything:
+        return None
+    return [] if words == "nothing" else everything[kind]
 
 
 def web_answer(words, kinds, limit, offset):
@@ -488,15 +530,25 @@ check("its settings and its messages are yours alone",
           for f in ("config.yml", "go-librespot.log")))
 
 # ----- searching -----
+# go-librespot's own search, not Spotify's public Web API: that one is
+# shared by every program and says "too many searches" most of the time.
+web_before = WEB["searches"]
 rows = lib.search("abba", "all")
-check("a search with a token that ran out gets a new one by itself",
-      len(rows) == 13 and lib.token == "token-2")
+check("searching everything gives ten songs, then albums, artists and playlists",
+      len(rows) == 13 and [r["kind"] for r in rows[9:]] == ["track", "album", "artist", "playlist"])
+check("a found row says what it is",
+      rows[0] == {"name": "Dancing Queen", "about": "song, by ABBA, from Arrival",
+                  "kind": "track", "uri": "spotify:track:t1"}
+      and rows[10]["about"] == "album, by ABBA, 1976"
+      and rows[12]["about"] == "playlist, by Someone")
 rows = lib.search("abba", "track")
-check("songs only: up to thirty, ten at a time",
-      len(rows) == 25 and all(r["kind"] == "track" for r in rows))
+check("songs only: up to thirty, each once, none that aren't Spotify's",
+      len(rows) == 25 and all(r["kind"] == "track" for r in rows)
+      and len({r["uri"] for r in rows}) == 25)
 check("a search with no answers is an empty list", lib.search("nothing", "all") == [])
 msg = raises(mc.SpotifyError, lambda: lib.search("busy", "all"))
 check("too many searches says how long to wait", msg and "Wait about 30 seconds" in msg)
+check("searching never uses Spotify's public Web API", WEB["searches"] == web_before)
 
 # ----- your own lists -----
 pl = lib.library("playlist")
@@ -575,7 +627,7 @@ check("a song that never starts is said, not waited for for ever",
 events.clear()
 web.shutdown()
 web.server_close()
-msg = raises(mc.SpotifyError, lambda: lib.search("abba", "all"))
+msg = raises(mc.SpotifyError, lambda: lib.search("offline", "all"))
 check("no answer from Spotify is said in plain words",
       msg == "Spotify couldn't be reached. Check the internet connection and try again.")
 

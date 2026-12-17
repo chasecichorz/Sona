@@ -12,6 +12,14 @@ Read and follow ai-rules/on-a-sona-computer.md before anything else. On a
 Sona computer it is already loaded for you. It says how not to break the
 screen reader of the person you work with, and how to fix it if you do.
 
+## Then: what was learned the hard way
+
+LESSONS.md holds what earlier helpers learned while building and testing
+Sona: what went wrong, why, and what to do instead, by area (speech,
+sound, private test displays, hidden virtual machines, made-up hardware,
+Nix and startup, updates, install discs, Wine). Read the sections that
+touch your work before you start, and add new lessons there.
+
 ## Who Sona is for
 
 Sona is a Linux, built on NixOS, for blind people. Its developers use
@@ -20,6 +28,17 @@ that looks finished but is not read aloud is not finished.
 
 ## How changes go in
 
+- Programs that are not a core part of Sona live in repositories of
+  their own (since December 16, 2026), and Sona builds them from there:
+  Sona Studio, Sona Media Center, Sona MUD, Sona Jukebox, Talking Maps,
+  AudioVault Desktop, Virtual Cables, the SonoBus window, the TeamTalk
+  bot, Codex Access, CodeRabbit, Alt+F4 Closer and the sound packs (all
+  github.com/chasecichorz/NAME), Carol's programs (github.com/sona-groop),
+  Open World and the rest of the team's games. Change a program in its
+  own repository; Sona's daily version refresh brings it in (flake.nix,
+  sonaApps). The checks for them stay here, and get them in their old
+  folders (sonaTestRoot in flake.nix). New programs get a repository of
+  their own too, not a folder here.
 - Never push to main. Work on a branch, in a git worktree of your own
   (git worktree add), not in the person's main checkout.
 - Changes go up as pull requests to main. Never merge one unless the
@@ -41,6 +60,17 @@ that looks finished but is not read aloud is not finished.
   download servers belong to other people). Never run assist/server-setup
   anywhere real. Never upload install discs unless asked.
 - Never commit secrets, keys or personal details.
+- Before you take away a server, an address, a store of ready-built
+  parts or a download that Sona computers use, find out what still
+  uses it. Computers that have not updated yet still use the old one.
+  Put a redirect in place first, or keep the old one working for some
+  weeks. On December 8, 2026 the old store of ready-built parts was
+  removed the night everything moved to sonalinux.com. Computers that
+  had not updated then had to build everything themselves, and the
+  updates failed on the weaker ones until a redirect was added.
+- When you report a change, say how far it has got: merged, on the
+  install disc, or really on the person's computer. A fix that is
+  merged does nothing on a computer until it updates.
 
 ## Before you call something done
 
@@ -95,7 +125,7 @@ box by first letter (as Windows lists do) and takes every letter typed on
 its rows: L, M, S and the other letter keys of Sona Studio's lists never
 arrived, and every window test passed. A list whose rows have letter keys
 of their own gets the plain role "list" (own_letter_keys in
-sona-studio/sonastudio/a11y.py; the same in virtual-cables and in
+sona-studio's sonastudio/a11y.py; the same in virtual-cables and in
 sona-tools/sona's make_list), which Linda reads the same and does not
 search. A key is only proven when it was typed with Linda running:
 checks/studio-keys-test.py does that, and also proves it can tell, by

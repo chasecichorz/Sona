@@ -28,17 +28,61 @@ let
     installPhase = "install -Dm644 winmm.dll $out/winmm.dll";
   };
 
+  # The Talking Clock's sound packs, by Josh (clock-sounds/SOURCES.txt
+  # says where each sound comes from; all are CC0). Installed unless their
+  # person removed them (sona-programs.nix, id clock-sounds); the clock
+  # (sona-tools/sona-clock) finds them in share/sona-clock/sounds and keeps
+  # its Standard sounds without them.
+  sona-clock-sounds = pkgs.runCommand "sona-clock-sounds" { } ''
+    install -Dm644 -t $out/share/sona-clock/sounds ${./sona-tools/clock-sounds}/*
+  '';
+
+  # The System Tray (sona-tools/sona-tray): Super+B lists the programs that
+  # keep running in the background, with their menus. A package of its
+  # own, so that it can be installed and removed in Sona Manager (id
+  # system-tray in sona-programs.nix): sona-session starts its tray only
+  # when it is installed.
+  sona-tray = pkgs.stdenv.mkDerivation {
+    pname = "sona-tray";
+    version = "2026.12.12";
+    dontUnpack = true;
+    nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 ];
+    buildInputs = [ pkgs.gtk3 python ];
+    installPhase = ''
+      install -Dm755 ${./sona-tools/sona-tray} $out/bin/sona-tray
+      mkdir -p $out/share/applications
+      cat > $out/share/applications/sona-tray.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=System Tray
+      Comment=Programs running in the background, and quitting them (Super+B)
+      Exec=sona-tray
+      Icon=preferences-desktop
+      Terminal=false
+      Categories=Utility;
+      Keywords=tray;notification area;background;quit;exit;Zoom;
+      EOF
+    '';
+    postFixup = ''
+      sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/.sona-tray-wrapped
+    '';
+    meta.mainProgram = "sona-tray";
+  };
+
   sona-manager = pkgs.stdenv.mkDerivation {
     pname = "sona-manager";
     version = "2026.11.29";
     src = ./sona-tools;
     nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 pkgs.glib ];
     # libwnck: the list of windows, for the window switcher (sona-switch).
-    buildInputs = [ pkgs.gtk3 pkgs.libwnck python pkgs.libX11 pkgs.libXi ];
-    # The one part in C: the tap of the Super key (sona-super-tap.c).
+    # polkit: its agent library, for the password window (sona-password).
+    buildInputs = [ pkgs.gtk3 pkgs.libwnck pkgs.polkit python pkgs.libX11 pkgs.libXi ];
+    # The parts in C: the tap of the Super key (sona-super-tap.c), and Num
+    # Lock and the typing help (sona-keyboard.c).
     buildPhase = ''
       runHook preBuild
       $CC -O2 -Wall -Werror -o sona-super-tap sona-super-tap.c -lXi -lX11
+      $CC -O2 -Wall -Wextra -Werror -o sona-keyboard sona-keyboard.c -lX11
       runHook postBuild
     '';
     # The Sona desktop's own settings (org.sona.desktop.gschema.xml), so
@@ -58,6 +102,11 @@ let
       # The Sona desktop (sona-desktop.nix says what each part is).
       install -Dm755 sona-session $out/bin/sona-session
       install -Dm755 sona-settings $out/bin/sona-settings
+      # (How long nobody typed is asked of the X server directly.)
+      substituteInPlace $out/bin/sona-settings \
+        --replace-fail "@libX11@" "${pkgs.libX11}/lib/libX11.so.6" \
+        --replace-fail "@libXss@" "${pkgs.libXScrnSaver}/lib/libXss.so.1"
+      install -Dm755 sona-password $out/bin/sona-password
       install -Dm755 sona-desktop $out/bin/sona-desktop
       install -Dm755 sona-notify $out/bin/sona-notify
       install -Dm755 sona-switch $out/bin/sona-switch
@@ -76,6 +125,7 @@ let
       install -Dm755 sona-menu $out/bin/sona-menu
       install -Dm755 sona-sound $out/bin/sona-sound
       install -Dm755 sona-wifi $out/bin/sona-wifi
+      install -Dm755 sona-repair $out/bin/sona-repair
       # Maker Tuning: what this computer's maker put in its Windows sound
       # driver for this model, for Linux (sona-tune; Sona Manager's Maker
       # Tuning page reads it from share/sona).
@@ -83,9 +133,12 @@ let
       install -Dm644 sona-tune $out/share/sona/sona_tune.py
       install -Dm755 sona-keyring $out/bin/sona-keyring
       install -Dm755 sona-super-tap $out/bin/sona-super-tap
-      # Talking Clock's sound packs (clock-sounds/SOURCES.txt says where
-      # each sound comes from; all are CC0).
-      install -Dm644 -t $out/share/sona-clock/sounds clock-sounds/*
+      install -Dm755 sona-keyboard $out/bin/sona-keyboard
+      # Tab completion for the "sona" command in both Zsh and Bash.
+      install -Dm644 completions/_sona $out/share/zsh/site-functions/_sona
+      install -Dm644 completions/sona.bash $out/share/bash-completion/completions/sona
+      # (The Talking Clock's sound packs are a package of their own,
+      # sona-clock-sounds below, so that they can be removed.)
       # Talking Clock: its window in the menu, and its background part
       # (chimes, alarms, timers) from login on.
       mkdir -p $out/share/applications
@@ -270,7 +323,7 @@ let
       install -Dm644 sona-welcome.desktop $out/etc/xdg/autostart/sona-welcome.desktop
     '';
     postFixup = ''
-      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped; do
+      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
         [ -e $out/bin/$f ] && sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/$f
       done
     '';
@@ -293,6 +346,7 @@ let
     tailscale = false;   # reach your computers from anywhere
     docker = false;      # containers
     filesharing = false; # share a folder with Windows and Mac computers
+    airplay = false;     # an iPhone shows its screen here (AirPlay, UxPlay)
     autoupdate = false;  # update every night by itself
   };
   on = config.sona.services;
@@ -421,16 +475,16 @@ let
     "security.sudo.wheelNeedsPassword" = config.security.sudo.wheelNeedsPassword;
   };
 
-  # Which programs in the Popular Software list are on this computer.
+  # Map Popular Software's Nix attributes to their installed package names.
+  # These may differ (for example, a program from a nested package set).
   popular = builtins.fromJSON (builtins.readFile ./sona-tools/popular.json);
   popularState = builtins.listToAttrs (lib.concatMap (entry:
     let
       attr = builtins.elemAt entry 1;
       p = lib.attrByPath (lib.splitString "." attr) null pkgs;
-      r = builtins.tryEval (p != null && builtins.elem p
-        (config.environment.systemPackages ++ homePackages));
+      r = builtins.tryEval (if p == null then null else p.pname or (lib.getName p));
     in lib.optional (!lib.hasPrefix "service:" attr)
-      (lib.nameValuePair attr (r.success && r.value))) popular);
+      (lib.nameValuePair attr (if r.success then r.value else null))) popular);
 
   installed = lib.concatMap (describe "system") config.environment.systemPackages
     ++ lib.concatMap (describe "home") homePackages;
@@ -479,6 +533,8 @@ in
       sona.readyBuilt = [ sona-manager ];
       environment.systemPackages = [ sona-manager pkgs.pciutils pkgs.usbutils
         pkgs.pulseaudio ]
+        ++ lib.optional config.sona.programs.clock-sounds.enable sona-clock-sounds
+        ++ lib.optional config.sona.programs.system-tray.enable sona-tray
         ++ lib.concatMap (name:
           let found = programFor name; in
           # A program that has left NixOS, been renamed there, or that
@@ -537,8 +593,10 @@ in
         config.services.displayManager.autoLogin.enable {
           source = "${sona-manager}/etc/xdg/autostart/sona-keyring.desktop";
         };
-      environment.etc."xdg/autostart/sona-clock.desktop".source =
-        "${sona-manager}/etc/xdg/autostart/sona-clock.desktop";
+      environment.etc."xdg/autostart/sona-clock.desktop" =
+        lib.mkIf config.sona.programs.talking-clock.enable {
+          source = "${sona-manager}/etc/xdg/autostart/sona-clock.desktop";
+        };
       environment.etc."xdg/autostart/sona-welcome.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-welcome.desktop";
       environment.etc."xdg/autostart/sona-menu.desktop".source =
@@ -632,6 +690,33 @@ in
           "d /srv/shared 0755 ${user} users -"
           "L+ /home/${user}/Shared - - - - /srv/shared"
         ];
+    })
+
+    # iPhone screen mirroring: an iPhone shows its screen and plays its
+    # sound (VoiceOver too) on this computer, through UxPlay, an AirPlay
+    # receiver, from "Your phone on this computer" (Sona Bluetooth Pairing,
+    # bt-pair.nix). Off until someone switches it on in Sona Manager
+    # (Bluetooth page, or Services). It needs:
+    # - Avahi to announce the computer on the home network and to let
+    #   UxPlay announce "Sona Computer" there (also the computer's address,
+    #   so the phone can find it);
+    # - these ports open: TCP 7000, 7001 and 7100, UDP 6000, 6001 and 7011
+    #   (UxPlay's fixed ports, uxplay -p), and UDP 5353 (Avahi).
+    # Nothing listens on the TCP and UDP ports above until the person
+    # chooses "Start phone screen and sound", and it stops when they choose
+    # Stop or close the window.
+    (lib.mkIf on.airplay {
+      services.avahi = {
+        enable = true;
+        openFirewall = true;
+        settings.publish = {
+          disable-publishing = false;
+          disable-user-service-publishing = false;
+          publish-addresses = true;
+        };
+      };
+      networking.firewall.allowedTCPPorts = [ 7000 7001 7100 ];
+      networking.firewall.allowedUDPPorts = [ 6000 6001 7011 ];
     })
 
     # Update every night at 3:30 by itself ("sona update"). If the computer

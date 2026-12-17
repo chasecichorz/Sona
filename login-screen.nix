@@ -44,6 +44,48 @@ let
     '';
   };
 
+  # The login screen speaks through the person's sound server, which runs
+  # from the start of the computer ("linger"). A sound server keeps the
+  # sound card while it runs, so when someone else logged in, their own
+  # sound server found no card and played into a dummy output: their screen
+  # reader started, and nothing was heard (December 16, 2026). So LightDM
+  # runs this, as root, when a desktop starts ("setup") and when it ends
+  # ("cleanup"): for anyone but the person, the person's sound server and
+  # the login screen's voice stop first, and start again after the log out,
+  # once the leaving person's sound server has let go of the card. While
+  # someone else is logged in, Fenrir on the text consoles, which speaks
+  # through the person's sound server too, is silent.
+  handOver = step: pkgs.writeShellScript "sona-login-${step}" ''
+    PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.procps pkgs.util-linux pkgs.systemd ]}
+    person=${lib.escapeShellArg person}
+    [ -n "''${USER:-}" ] && [ "$USER" != "$person" ] || exit 0
+    uid=$(id -u "$person") || exit 0
+    theirs() {
+      runuser -u "$person" -- env XDG_RUNTIME_DIR=/run/user/$uid \
+        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus systemctl --user "$@"
+    }
+    ${if step == "setup" then ''
+      echo "sona-login: $USER logs in; the sound card goes to them"
+      systemctl stop sona-login-voice.service
+      theirs stop pipewire-pulse.socket pipewire.socket \
+        pipewire-pulse.service wireplumber.service pipewire.service
+    '' else ''
+      # LightDM runs this after a wrong password too: then nothing was
+      # handed over, and the voice still runs.
+      systemctl -q is-active sona-login-voice.service && exit 0
+      # Wait (up to 20 seconds) until the leaving person's sound server
+      # has let go of the card.
+      for _ in $(seq 40); do
+        pgrep -u "$USER" -x 'pipewire|wireplumber|pipewire-pulse' >/dev/null || break
+        sleep 0.5
+      done
+      echo "sona-login: $USER logged out; the sound card goes back to the login screen"
+      theirs start pipewire.socket pipewire-pulse.socket wireplumber.service
+      systemctl start sona-login-voice.service
+    ''}
+    exit 0
+  '';
+
   # What LightDM looks in for its login screen: a folder with one entry.
   greeter = pkgs.writeTextDir "sona-login.desktop" ''
     [Desktop Entry]
@@ -85,7 +127,12 @@ in
       services.xserver.displayManager.lightdm.greeters.gtk.enable = false;
       # The desktop the login screen starts: Sona's.
       services.xserver.displayManager.lightdm.extraSeatDefaults =
-        lib.optionalString (dm.defaultSession != null) "user-session = ${dm.defaultSession}";
+        lib.optionalString (dm.defaultSession != null) "user-session = ${dm.defaultSession}\n"
+        # Someone else logging in gets the sound card (see handOver below).
+        + lib.optionalString (person != null) ''
+          session-setup-script = ${handOver "setup"}
+          session-cleanup-script = ${handOver "cleanup"}
+        '';
 
       # The login screen's voice (see "Its voice" in sona-tools/sona-login).
       # Only the lightdm account (the login screen) and the person can open

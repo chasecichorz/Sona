@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Ensure headless Intel, AMD, and other KMS/DRM computers have an active display.
+
+Many blind Sona users run computers with no monitor plugged in. Unlike NVIDIA
+(which refused to start X at all without AllowEmptyInitialConfiguration), Intel
+and AMD KMS/DRM drivers start Xorg with every output marked "disconnected".
+SDL2 games (such as Freight Fate), Qt apps (such as TeamTalk), and Wine/Electron
+programs then see zero displays and refuse to launch.
+
+Run as a systemd oneshot before display-manager.service:
+- If any real monitor is already connected, do nothing.
+- Otherwise, force one KMS/DRM connector (preferring HDMI-A, DP, DVI, VGA)
+  online by writing "on" to its sysfs status file.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+PREFERRED_PREFIXES = ("HDMI-A-", "DP-", "DVI-", "VGA-", "eDP-", "LVDS-")
+
+
+def connector_name(entry: Path) -> str:
+    # "card1-HDMI-A-1" -> "HDMI-A-1"
+    name = entry.name
+    if "-" in name:
+        return name.split("-", 1)[1]
+    return name
+
+
+def driver_name(entry: Path) -> str:
+    # Check connector/device/driver or cardN/device/driver
+    for base in (entry, entry.parent / entry.name.split("-", 1)[0]):
+        drv = base / "device" / "driver"
+        try:
+            if drv.is_symlink():
+                return drv.resolve().name
+        except OSError:
+            pass
+    return ""
+
+
+def rank_connector(entry: Path) -> tuple[int, str]:
+    cname = connector_name(entry)
+    for idx, prefix in enumerate(PREFERRED_PREFIXES):
+        if cname.startswith(prefix):
+            return (idx, entry.name)
+    return (len(PREFERRED_PREFIXES), entry.name)
+
+
+def ensure_display(drm_dir: Path) -> int:
+    if not drm_dir.is_dir():
+        return 0
+
+    connectors = []
+    for entry in sorted(drm_dir.iterdir()):
+        if not entry.name.startswith("card") or "-" not in entry.name:
+            continue
+        cname = connector_name(entry)
+        if cname.startswith("Writeback"):
+            continue
+        status_file = entry / "status"
+        if not status_file.is_file():
+            continue
+        try:
+            status = status_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if status == "connected":
+            print(f"sona-headless-display: display already connected ({entry.name}); leaving unchanged.")
+            return 0
+        connectors.append(entry)
+
+    if not connectors:
+        return 0
+
+    # Skip proprietary NVIDIA connectors (handled by Xorg AllowEmptyInitialConfiguration).
+    kms_connectors = [c for c in connectors if driver_name(c) != "nvidia"]
+    kms_connectors.sort(key=rank_connector)
+
+    for entry in kms_connectors:
+        status_file = entry / "status"
+        try:
+            status_file.write_text("on\n", encoding="utf-8")
+            print(f"sona-headless-display: no monitor plugged in; enabled virtual display on {entry.name}.")
+            return 0
+        except OSError as exc:
+            print(f"sona-headless-display: could not enable {entry.name}: {exc}", file=sys.stderr)
+
+    return 0
+
+
+def main() -> int:
+    drm_dir = Path(os.environ.get("SONA_DRM_DIR", "/sys/class/drm"))
+    return ensure_display(drm_dir)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

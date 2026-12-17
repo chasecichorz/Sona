@@ -32,6 +32,14 @@
     station.url = "github:chasecichorz/station";
     station.flake = false;
 
+    # Sona Bluetooth Pairing, by Carol Weeks, from her own GitHub
+    # (bt-pair.nix): the pairing helper that says the code aloud and asks
+    # in a window the screen reader reads, and "Your phone on this
+    # computer". It is under the AGPL-3.0, so it stays in its own
+    # repository and Sona only builds it.
+    sona-bt-pair.url = "github:carol-weeks/sona-bt-pair";
+    sona-bt-pair.flake = false;
+
     # SonoBus, for playing music and talking together over the internet,
     # from Sona's copy with a control socket (sonobus.nix). Optional.
     sonobus.url = "github:chasecichorz/sonobus";
@@ -42,13 +50,57 @@
     github-notifier.url = "github:chasecichorz/github-notifier";
     github-notifier.flake = false;
 
-    # Audio games by Josh (jhdrummer3 / sona-groop), from their own GitHub:
-    # Open World (an accessible open-world driving and life game), and
-    # Road Ready (a driving test practice and life game that opens in Firefox).
-    open-world.url = "github:sona-groop/open-world";
-    open-world.flake = false;
-    road-ready.url = "github:jhdrummer3/road-ready";
-    road-ready.flake = false;
+    # Audio game by Josh (jhdrummer3 / sona-groop), from its own GitHub:
+    # Open World is not an input: its 2 GB of sounds made every update
+    # download it to evaluate Sona. See open-world.nix.
+    # Space Battles, Chase's audio space combat game (sona/package.nix in it).
+    space-battles.url = "github:chasecichorz/space-battles";
+    space-battles.flake = false;
+
+    # Programs that are not a core part of Sona, each in a repository of
+    # its own since December 16, 2026 (before that they were folders here).
+    # Sona builds each from its package.nix; checks still get them where
+    # they used to be (sonaTestRoot below).
+    sona-studio.url = "github:chasecichorz/sona-studio";
+    sona-studio.flake = false;
+    sona-mud.url = "github:chasecichorz/sona-mud";
+    sona-mud.flake = false;
+    sona-jukebox.url = "github:chasecichorz/sona-jukebox";
+    sona-jukebox.flake = false;
+    talking-maps.url = "github:chasecichorz/talking-maps";
+    talking-maps.flake = false;
+    audiovault-desktop.url = "github:chasecichorz/audiovault-desktop";
+    audiovault-desktop.flake = false;
+    virtual-cables.url = "github:chasecichorz/virtual-cables";
+    virtual-cables.flake = false;
+    sonobus-window.url = "github:chasecichorz/sonobus-window";
+    sonobus-window.flake = false;
+    teamtalk-bot.url = "github:chasecichorz/teamtalk-bot";
+    teamtalk-bot.flake = false;
+    codex-access.url = "github:chasecichorz/codex-access";
+    codex-access.flake = false;
+    coderabbit.url = "github:chasecichorz/coderabbit";
+    coderabbit.flake = false;
+    alt-f4-closer.url = "github:chasecichorz/alt-f4-closer";
+    alt-f4-closer.flake = false;
+    sound-packs.url = "github:chasecichorz/sound-packs";
+    sound-packs.flake = false;
+    sona-media-center.url = "github:chasecichorz/sona-media-center";
+    sona-media-center.flake = false;
+    # Carol Weeks's programs, from her repositories in sona-groop (carol.nix).
+    lifepulse-atlas.url = "github:sona-groop/lifepulse-atlas";
+    lifepulse-atlas.flake = false;
+    purple-desserts.url = "github:sona-groop/purple-desserts";
+    purple-desserts.flake = false;
+    storyshelf.url = "github:sona-groop/storyshelf";
+    storyshelf.flake = false;
+
+    # The Sona Linux Installer: a Windows program that installs Sona with
+    # no USB stick. Its Sona side is a NixOS module that the live disc
+    # imports (iso.nix), so the disc can be started from Windows and install
+    # Sona by itself. Only the live disc uses it.
+    sona-linux-installer.url = "github:chasecichorz/sona-linux-installer";
+    sona-linux-installer.inputs.nixpkgs.follows = "nixpkgs";
 
     # Home Manager looks after the settings in each person's home folder.
     # The release that goes with the NixOS release above. Home Manager's
@@ -58,9 +110,34 @@
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, linda, postroom, station, sonobus, github-notifier, open-world, road-ready, home-manager, ... }:
+  outputs = inputs@{ self, nixpkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, space-battles, sona-linux-installer, home-manager, ... }:
     let
       lib = nixpkgs.lib;
+
+      # The programs above that are not a core part of Sona, by name.
+      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "teamtalk-bot" "codex-access" "coderabbit" "alt-f4-closer" "sound-packs" "sona-media-center" "lifepulse-atlas" "purple-desserts" "storyshelf" ] inputs;
+      # Sona's source with each of those programs in the folder it had
+      # before it moved out, for the checks that read them from there.
+      # (Carol's are left out: no check reads them, and her repositories
+      # hold more than Sona builds, such as her Android versions.)
+      sonaTestRoot = nixpkgs.legacyPackages.x86_64-linux.runCommand "sona-test-root" { } ''
+        cp -r ${self} $out
+        chmod -R u+w $out
+        cp -r ${sonaApps.sona-studio} $out/sona-studio
+        cp -r ${sonaApps.sona-mud} $out/sona-mud
+        cp -r ${sonaApps.sona-jukebox} $out/sona-jukebox
+        cp -r ${sonaApps.talking-maps} $out/talking-maps
+        cp -r ${sonaApps.audiovault-desktop} $out/audiovault-desktop
+        cp -r ${sonaApps.virtual-cables} $out/virtual-cables
+        cp -r ${sonaApps.sonobus-window} $out/sonobus-window
+        cp -r ${sonaApps.teamtalk-bot} $out/teamtalk-bot
+        cp -r ${sonaApps.codex-access} $out/codex-access
+        cp -r ${sonaApps.coderabbit} $out/coderabbit
+        cp -r ${sonaApps.alt-f4-closer} $out/alt-f4-closer
+        cp -r ${sonaApps.sound-packs} $out/sound-packs
+        cp -r ${sonaApps.sona-media-center} $out/sona-media-center
+        chmod -R u+w $out
+      '';
 
       # Every input's source (and their inputs' sources). The live ISO
       # carries them so installing needs no download, and installed
@@ -69,7 +146,8 @@
       sources = input: [ input.outPath ]
         ++ lib.concatMap sources (builtins.attrValues (input.inputs or { }));
       sonaSources = lib.unique ([ self.outPath ]
-        ++ lib.concatMap sources [ nixpkgs linda postroom station sonobus github-notifier open-world road-ready home-manager ]);
+        ++ lib.concatMap sources [ nixpkgs linda postroom sona-bt-pair station sonobus github-notifier space-battles sona-linux-installer home-manager ]
+        ++ lib.concatMap sources (builtins.attrValues sonaApps));
 
       readJSON = dir: name: default:
         if builtins.pathExists (dir + "/${name}")
@@ -91,7 +169,7 @@
       };
       # What Sona's files are handed besides the usual: where Linda and
       # Sona's own programs come from.
-      sonaArgs = { inherit linda postroom station sonobus github-notifier open-world road-ready; };
+      sonaArgs = { inherit linda postroom sona-bt-pair station sonobus github-notifier space-battles sonaApps; };
       # The files a Sona computer is made of. (The test in a virtual machine
       # further down is made of the same ones.)
       sonaModules = { name ? "sona", dir, users ? [ ], modules ? [ ], homeModules ? { } }:
@@ -108,11 +186,15 @@
             sona.flake = "/etc/nixos#${name}";
             sona.apps = readJSON dir "sona-apps.json" [ ];
             sona.services = readJSON dir "sona-services.json" { };
+            # Programs that come with Sona and were removed by this
+            # computer's person (sona-programs.nix). No file: everything.
+            sona.programChoice = readJSON dir "sona-programs.json" { };
             system.extraDependencies = sonaSources;
           }
           home-manager.nixosModules.home-manager
           {
             home-manager.useGlobalPkgs = true;
+            home-manager.extraSpecialArgs = { inherit sonaApps; };
             home-manager.useUserPackages = true;
             # When a file of the person's own is in the way of one of
             # Sona's (a copy of the README put back from a backup, say,
@@ -177,7 +259,7 @@
           # is listed too.
           { label = "Calculator"; command = "gnome-calculator"; icon = "accessories-calculator";
             color = "#1565c0"; }
-          { label = "Memory Match"; command = "purple-place"; icon = "purple-place";
+          { label = "Memory Match"; command = "purple-desserts"; icon = "applications-games";
             color = "#6a1b9a"; }
         ];
         system.stateVersion = "26.11";
@@ -190,7 +272,7 @@
       nixosConfigurations.sona-iso = lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {
-          inherit linda postroom station sonobus github-notifier open-world road-ready;
+          inherit linda postroom sona-bt-pair station sonobus github-notifier space-battles sona-linux-installer sonaApps;
           sonaInputs = sonaSources;
           sonaSelf = self;
         };
@@ -200,6 +282,7 @@
           home-manager.nixosModules.home-manager
           {
             home-manager.useGlobalPkgs = true;
+            home-manager.extraSpecialArgs = { inherit sonaApps; };
             home-manager.useUserPackages = true;
             # As on an installed computer (sonaModules above).
             home-manager.backupFileExtension = "kept-by-sona";
@@ -217,7 +300,7 @@
       nixosConfigurations.sona-kids-iso = lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {
-          inherit linda postroom station sonobus github-notifier open-world road-ready;
+          inherit linda postroom sona-bt-pair station sonobus github-notifier space-battles sonaApps;
           sonaInputs = sonaSources;
           sonaSelf = self;
         };
@@ -227,6 +310,7 @@
           home-manager.nixosModules.home-manager
           {
             home-manager.useGlobalPkgs = true;
+            home-manager.extraSpecialArgs = { inherit sonaApps; };
             home-manager.useUserPackages = true;
             home-manager.backupFileExtension = "kept-by-sona";
             home-manager.overwriteBackup = true;
@@ -260,6 +344,11 @@
         in
         {
           sona-iso = self.nixosConfigurations.sona-iso.config.system.build.isoImage;
+          # What the Sona Linux Installer for Windows takes from the live
+          # disc besides its store: the kernel, the initrd that finds the
+          # store on the SONAWIN partition, the boot loader and boot.json
+          # (sona-from-windows.nix in the installer's repository).
+          sona-from-windows-files = self.nixosConfigurations.sona-iso.config.system.build.sonaFromWindows;
           sona-kids-iso = self.nixosConfigurations.sona-kids-iso.config.system.build.isoImage;
           # A whole installed Sona system. The daily version refresh on
           # GitHub builds this before it lets new versions of Linda or
@@ -467,6 +556,57 @@
           # keys (checks/desktop-keys-test.py). Not run by GitHub; by hand,
           # after a change to the desktop's keys:
           #     nix build -L .#sona-desktop-keys-test
+          # TeamTalk 5 with Linda reading it (checks/teamtalk-test.py): the
+          # server list must be readable, and a server added, chosen and
+          # connected to. Not run by GitHub; by hand:
+          #     nix build -L .#sona-teamtalk-test
+          sona-teamtalk-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-teamtalk";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: let
+              sdk = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage ./teamtalk-sdk.nix { };
+            in {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testPerson ];
+              };
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "teamtalk" ]; };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              # A TeamTalk server in the same machine, from BearWare's SDK.
+              systemd.services.tt5srv-test = {
+                serviceConfig = {
+                  WorkingDirectory = "/var/lib/tt5srv-test";
+                  StateDirectory = "tt5srv-test";
+                  ExecStart = "${sdk}/libexec/teamtalk-sdk/tt5srv -nd -c /var/lib/tt5srv-test/tt5srv.xml";
+                };
+              };
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/teamtalk-test.py;
+          };
           sona-desktop-keys-test = nixpkgs.lib.nixos.runTest {
             name = "sona-desktop-keys";
             hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
@@ -477,6 +617,8 @@
                 users = [ "sona" ];
                 modules = [ testPerson ];
               };
+              # The System Tray is optional; Super+B is tested with it.
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "system-tray" ]; };
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
               virtualisation.diskSize = 8192;
@@ -650,6 +792,59 @@
               };
               testScript = builtins.readFile ./checks/studio-keys-test.py;
             };
+          # Sona MUD's keys, typed on the keyboard of a virtual machine nobody
+          # sees while Linda runs (checks/mud-keys-test.py): Control+Left and
+          # Right move by word in the command box and Linda reads the word,
+          # Alt+arrows read the channel history, and a soundpack's own keys
+          # (numpad, F9) work. A made-up game runs inside the machine, so
+          # nothing goes to the internet. Not run by GitHub; by hand:
+          #     nix build -L .#sona-mud-keys-test
+          sona-mud-keys-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-mud-keys-with-linda";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testPerson ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-duplex,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                # The made-up game, and a soundpack that sets keys of its own.
+                (pkgs.writeShellScriptBin "sona-test-mud-server" ''
+                  exec ${pkgs.python3}/bin/python3 ${./checks/mud-keys-server.py} "$@"
+                '')
+                (pkgs.runCommand "sona-test-mud-pack" { } ''
+                  mkdir -p $out/share/sona-test-mud-pack/worlds/plugins
+                  cp ${./checks/mud-keys-pack.xml} $out/share/sona-test-mud-pack/worlds/plugins/keys.xml
+                '')
+                # (Whether or not the person chose Sona MUD in Sona Manager.)
+                self.packages.x86_64-linux.sona-mud
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/mud-keys-test.py;
+          };
           # Sona Kids, in a virtual machine nobody sees (checks/kids-test.py):
           # it must boot straight into the locked kids launcher, show the
           # tiles, have no way to a terminal, browser or the normal menu,
@@ -696,28 +891,56 @@
             testScript = builtins.readFile ./checks/kids-test.py;
           };
           teamtalk = pkgs.callPackage ./teamtalk.nix { };
+          team-software = pkgs.linkFarm "sona-team-software"
+            (import ./team-software/packages.nix {
+              pkgs = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
+            });
           rsgames = pkgs.callPackage ./rsgames.nix { };
+          # CodeRabbit's command line (not free software, like Claude Code).
+          coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage "${sonaApps.coderabbit}/package.nix" { };
           barnard = pkgs.callPackage ./barnard.nix { };
           fenrir = pkgs.callPackage ./fenrir.nix { };
           sona-dictate = pkgs.callPackage ./dictate.nix { };
           sona-reader = pkgs.callPackage ./reader.nix { };
           sona-assist = pkgs.callPackage ./assist.nix { };
-          virtual-cables = pkgs.callPackage ./virtual-cables.nix { };
+          virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
           xp-theme = pkgs.callPackage ./xp-theme.nix { };
           postroom = pkgs.callPackage ./postroom.nix { src = postroom; };
+          sona-bt-pair = pkgs.callPackage ./bt-pair.nix { src = sona-bt-pair; };
           station = pkgs.sona-station;
           sonobus = pkgs.sona-sonobus;
           # Windows plugins for Sona Studio (optional; sona-studio/windows-plugins.nix).
           sona-studio-windows-plugins = pkgs.sona-studio-windows-plugins;
-          sona-media-center = pkgs.callPackage ./sona-media-center/package.nix { };
-          audiovault-desktop = pkgs.callPackage ./audiovault-desktop/package.nix { };
+          # More effects for Sona Studio, as packs (optional; sona-studio/effect-packs.nix).
+          sona-studio-effects-lsp = pkgs.sona-studio-effects-lsp;
+          sona-studio-effects-calf = pkgs.sona-studio-effects-calf;
+          sona-studio-effects-x42 = pkgs.sona-studio-effects-x42;
+          sona-studio-effects-airwindows = pkgs.sona-studio-effects-airwindows;
+          sona-studio-effects-chow = pkgs.sona-studio-effects-chow;
+          sona-studio-effects-zam = pkgs.sona-studio-effects-zam;
+          sona-studio-effects-guitar = pkgs.sona-studio-effects-guitar;
+          # More instruments for Sona Studio, as packs (optional; sona-studio/instrument-packs.nix).
+          sona-studio-instruments-obxd-tal = pkgs.sona-studio-instruments-obxd-tal;
+          sona-studio-instruments-string-machine = pkgs.sona-studio-instruments-string-machine;
+          sona-studio-instruments-helm = pkgs.sona-studio-instruments-helm;
+          sona-studio-instruments-jc303 = pkgs.sona-studio-instruments-jc303;
+          sona-studio-instruments-synthv1 = pkgs.sona-studio-instruments-synthv1;
+          sona-studio-instruments-gm-fluidr3 = pkgs.sona-studio-instruments-gm-fluidr3;
+          sona-studio-instruments-gm-musescore = pkgs.sona-studio-instruments-gm-musescore;
+          sona-media-center = pkgs.callPackage "${sonaApps.sona-media-center}/package.nix" { };
+          audiovault-desktop = pkgs.callPackage "${sonaApps.audiovault-desktop}/package.nix" { };
           github-notifier = pkgs.callPackage "${github-notifier}/package.nix" { };
           open-world =
-            if builtins.pathExists "${open-world}/package.nix"
-            then pkgs.callPackage "${open-world}/package.nix" { }
-            else import "${open-world}/default.nix" { inherit pkgs; };
-          road-ready = pkgs.callPackage "${road-ready}/sona/package.nix" { };
-          talking-maps = pkgs.callPackage ./talking-maps/package.nix { };
+            (pkgs.callPackage ./open-world.nix { }).overrideAttrs (old: {
+              # Universal Access is checked before Games in sona-menu. Keep
+              # Open World in Games by removing its accessibility category.
+              postFixup = (old.postFixup or "") + ''
+                sed -i 's/^Categories=.*/Categories=Game;Simulation;GTK;/' \
+                  $out/share/applications/open-world.desktop
+              '';
+            });
+          space-battles = pkgs.callPackage "${space-battles}/sona/package.nix" { };
+          talking-maps = pkgs.callPackage "${sonaApps.talking-maps}/package.nix" { };
           # Sona's own parts that GitHub builds, signs and puts in the store
           # of ready-built parts, one link to each. ready-built.nix says
           # what the store is for; sona.nix and sona-tools.nix say which
@@ -725,13 +948,16 @@
           sona-ready-built = pkgs.linkFarm "sona-ready-built"
             (lib.imap0 (i: p: { name = "${toString i}-${lib.getName p}"; path = p; })
               system.config.sona.readyBuilt);
-          sona-jukebox = pkgs.callPackage ./sona-jukebox/package.nix { };
+          sona-jukebox = pkgs.callPackage "${sonaApps.sona-jukebox}/package.nix" { };
           sona-kids = pkgs.callPackage ./sona-kids.nix { };
           # Sona Studio, the music program (sona-studio/README.md).
-          sona-studio = pkgs.callPackage ./sona-studio/package.nix { };
-          lifepulse-atlas = pkgs.callPackage ./carol/lifepulse-atlas/package.nix { };
-          storyshelf = pkgs.callPackage ./carol/storyshelf/package.nix { };
-          purple-desserts = pkgs.callPackage ./carol/purple-desserts/package.nix { };
+          sona-studio = pkgs.callPackage "${sonaApps.sona-studio}/package.nix" { };
+          steam-audio = pkgs.callPackage ./steam-audio.nix { };
+          sona-mud = pkgs.callPackage "${sonaApps.sona-mud}/package.nix" { steam-audio = self.packages.x86_64-linux.steam-audio; };
+          lifepulse-atlas = (pkgs.callPackage ./carol.nix { inherit sonaApps; }).lifepulse-atlas;
+          storyshelf = (pkgs.callPackage ./carol.nix { inherit sonaApps; }).storyshelf;
+          purple-desserts = (pkgs.callPackage ./carol.nix { inherit sonaApps; }).purple-desserts;
+          alt-f4-closer = pkgs.callPackage "${sonaApps.alt-f4-closer}/package.nix" { };
           # Linda and OpenEVV, so GitHub can check new versions build.
           linda = linda.packages.x86_64-linux.default;
           openevv-speechd = pkgs.callPackage ./openevv-speechd.nix { src = linda.inputs.openevv; };
@@ -743,7 +969,96 @@
       # every Sona computer. They build no system and no install
       # disc, and take a few minutes.
       checks.x86_64-linux =
-        let pkgs = nixpkgs.legacyPackages.x86_64-linux; in
+        let
+          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+          # Programs that come with Sona and can be removed
+          # (sona-programs.nix). A computer whose person removed nothing
+          # has every one of them, and one that removed them all (the made-up
+          # /etc/nixos in checks/removed-all) has none, except Purple
+          # Desserts while a Sona Kids account uses it.
+          removableNames = [ "sona-media-center" "sona-teamtalk-bot" "talking-maps"
+            "sona-jukebox" "open-world" "sona-clock-sounds" "sona-bt-pair"
+            "lifepulse-atlas" "storyshelf" "purple-desserts" "alt-f4-closer" ];
+          namesIn = config: map (p: lib.getName p) config.environment.systemPackages;
+          made = dir: extra: (sonaSystem {
+            inherit dir;
+            users = [ "sona" ];
+            modules = [ testPerson extra {
+              fileSystems."/" = { device = "/dev/disk/by-label/root"; fsType = "ext4"; };
+              boot.loader.grub.enable = false;
+            } ];
+          }).config;
+          everything = namesIn (made ./. { });
+          noneLeft = namesIn (made ./checks/removed-all { });
+          kidsLeft = namesIn (made ./checks/removed-all { sona.kids.users = [ "sona" ]; });
+          minimalLeft = namesIn (made ./. {
+            sona.programChoice = { base = "minimal"; removed = [ ]; added = [ ]; };
+          });
+          rawRemovedLeft = namesIn (made ./. {
+            sona.programChoice = { base = "full"; removed = [ "linda" "audiovault-desktop" ]; added = [ ]; };
+          });
+          popularChanged = namesIn (made ./. {
+            sona.programChoice = {
+              base = "full";
+              removed = [ "teamtalk5" "sona-teamtalk-bot" ];
+              added = [ "sona-arcade" ];
+            };
+          });
+          popularReinstalled = namesIn (made ./. {
+            sona.programChoice = {
+              base = "minimal";
+              removed = [ ];
+              added = [ "teamtalk" "sona-teamtalk-bot" "sona-arcade" "orca-bridge" ];
+            };
+          });
+          vmApps = base: added: removed: made ./. {
+            sona.programChoice = { inherit base added removed; };
+          };
+          vmAppsFull = vmApps "full" [ ] [ ];
+          vmAppsOn = vmApps "minimal" [ "accessible-waydroid" "vmctl" ] [ ];
+          vmAppsRemoved = vmApps "minimal" [ "accessible-waydroid" "vmctl" ] [ "waydroid" "vmctl" ];
+          vmAppsOff = cfg:
+            !cfg.virtualisation.waydroid.enable && !cfg.virtualisation.libvirtd.enable
+            && !lib.any (n: builtins.elem n (namesIn cfg)) [ "accessible-waydroid" "vmctl" ];
+          removableChecked =
+            assert lib.assertMsg (lib.all (n: builtins.elem n everything) removableNames)
+              "A computer that removed nothing is missing one of: ${toString removableNames}";
+            assert lib.assertMsg (!lib.any (n: builtins.elem n noneLeft) removableNames)
+              "A computer that removed everything still has one of: ${toString removableNames}";
+            assert lib.assertMsg (builtins.elem "purple-desserts" kidsLeft
+                && !builtins.elem "talking-maps" kidsLeft)
+              "Sona Kids does not keep Purple Desserts, or keeps too much";
+            assert lib.assertMsg (builtins.elem "brave" minimalLeft
+                && builtins.elem "sona-dictate" minimalLeft
+                && builtins.elem "linda" minimalLeft)
+              "Minimal Sona is missing brave, sona-dictate or linda";
+            assert lib.assertMsg (!builtins.elem "thunderbird" minimalLeft
+                && !builtins.elem "orca" minimalLeft
+                && !builtins.elem "sona-media-center" minimalLeft)
+              "Minimal Sona still includes full-only programs";
+            assert lib.assertMsg (!builtins.elem "linda" rawRemovedLeft
+                && !builtins.elem "audiovault-desktop" rawRemovedLeft)
+              "Removing raw or core packages left one in systemPackages";
+            assert lib.assertMsg (builtins.elem "teamtalk" everything
+                && !builtins.elem "sona-arcade" everything
+                && builtins.elem "sona-arcade" popularChanged
+                && builtins.elem "sona-media-center" popularChanged
+                && !builtins.elem "sona-teamtalk-bot" popularChanged
+                && !builtins.elem "teamtalk" popularChanged
+                && lib.all (n: builtins.elem n popularReinstalled)
+                  [ "teamtalk" "sona-arcade" "sona-teamtalk-bot" "orca" "orca-bridge" ]
+                && !builtins.elem "sona-media-center" popularReinstalled)
+              "Popular Software does not add or remove TeamTalk and optional apps independently";
+            assert lib.assertMsg (vmAppsOff vmAppsFull && vmAppsOff vmAppsRemoved
+                && vmAppsOn.virtualisation.waydroid.enable
+                && vmAppsOn.virtualisation.libvirtd.enable == true
+                && vmAppsOn.virtualisation.libvirtd.qemu.swtpm.enable
+                && vmAppsOn.systemd.services ? vmctl-forwards
+                && vmAppsOn.systemd.timers ? vmctl-snapshots
+                && lib.all (n: builtins.elem n (namesIn vmAppsOn)) [ "accessible-waydroid" "vmctl" ])
+              "Installing or removing the optional Android and virtual machine apps did not switch their services";
+            "removable programs: full and minimal defaults, popular add and remove, and raw removal work";
+        in
         {
           # Every Python program parses and uses no name that isn't there,
           # the shell scripts pass shellcheck, the JSON files are valid,
@@ -751,86 +1066,262 @@
           programs = pkgs.runCommand "sona-programs-check"
             { nativeBuildInputs = [ pkgs.python3 pkgs.python3Packages.pyflakes pkgs.shellcheck ]; }
             ''
-              bash ${./checks/programs.sh} ${self}
+              bash ${./checks/programs.sh} ${sonaTestRoot}
+              # Programs that come with Sona and can be removed and put back
+              # (sona-programs.nix): Sona Manager's side, against a made-up
+              # /etc/nixos, and the Talking Clock without its sound packs
+              # (checks/removable-programs-test.py). The systems themselves
+              # were checked when this was evaluated (removableChecked).
+              echo "${removableChecked}"
+              python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
               # How notifications are turned into the words that are
               # spoken and listed (checks/notify-test.py).
-              python3 ${./checks/notify-test.py} ${self}
+              python3 ${./checks/notify-test.py} ${sonaTestRoot}
+              # How the system tray names and reads the programs in it and
+              # their menus (checks/tray-test.py).
+              python3 ${./checks/tray-test.py} ${sonaTestRoot}
               # Sona's Orca extension, with stand-ins for Orca: what is
               # said, what is kept quiet, and its socket
               # (checks/orca-extension-test.py).
-              python3 ${./checks/orca-extension-test.py} ${self}
+              python3 ${./checks/orca-extension-test.py} ${sonaTestRoot}
               # Changing the Sona Main Menu: renamed, moved, hidden and new
               # entries, own groups and order, Add to Desktop and Restore,
               # in a scratch folder (checks/menu-edit-test.py).
-              python3 ${./checks/menu-edit-test.py} ${self}
+              python3 ${./checks/menu-edit-test.py} ${sonaTestRoot}
               # Google Drive with your own Google key, in Sona Manager's
               # Cloud Storage, against a stand-in rclone
               # (checks/cloud-key-test.py).
-              python3 ${./checks/cloud-key-test.py} ${self}
+              python3 ${./checks/cloud-key-test.py} ${sonaTestRoot}
+              # Changing a cloud account, and the folder it starts in
+              # (checks/cloud-edit-test.py).
+              python3 ${./checks/cloud-edit-test.py} ${sonaTestRoot}
+              # After an update, "log out and back in" only when the desktop
+              # really changed, not when only its store path moved
+              # (checks/logout-advice-test.py).
+              python3 ${./checks/logout-advice-test.py} ${sonaTestRoot}
+              # Turning automatic login off or on, when the old hidden
+              # sona.consoleLogin setting has to be taken out
+              # (checks/autologin-off-test.py).
+              python3 ${./checks/autologin-off-test.py} ${sonaTestRoot}
               # Dictation: writing down while the person talks, cut only in
               # pauses, and the graphics card used only when it has shown
               # it works (checks/dictate-test.py).
-              python3 ${./checks/dictate-test.py} ${self}
+              python3 ${./checks/dictate-test.py} ${sonaTestRoot}
               # Sona Media Center's Audio Vault part, against a stand-in
               # for the website (checks/audiovault-test.py).
-              python3 ${./checks/audiovault-test.py} ${self}
+              python3 ${./checks/audiovault-test.py} ${sonaTestRoot}
               # Films and Videos: choosing the description track
               # (checks/video-test.py; the part with real files needs
               # ffmpeg and skips itself here).
-              python3 ${./checks/video-test.py} ${self}
+              python3 ${./checks/video-test.py} ${sonaTestRoot}
               # LibriVox, World Radio and the Internet Archive, against
               # stand-ins for the three services (checks/free-sources-test.py).
-              python3 ${./checks/free-sources-test.py} ${self}
+              python3 ${./checks/free-sources-test.py} ${sonaTestRoot}
               # Recording the radio, timed recordings and podcasts that
               # download by themselves, against stand-ins
               # (checks/recording-test.py; the part with real recordings
               # needs ffmpeg and skips itself here).
-              python3 ${./checks/recording-test.py} ${self}
+              python3 ${./checks/recording-test.py} ${sonaTestRoot}
               # Spotify, against stand-ins for go-librespot and for Spotify's
               # Web API (checks/spotify-test.py).
-              python3 ${./checks/spotify-test.py} ${self}
+              python3 ${./checks/spotify-test.py} ${sonaTestRoot}
               # SiriusXM with your own subscription, and the go-between mpv
               # plays it through, against a stand-in for SiriusXM's web
               # player gateway (checks/siriusxm-test.py; the part that plays
               # a locked stream right through needs ffmpeg and skips itself
               # here).
-              python3 ${./checks/siriusxm-test.py} ${self}
+              python3 ${./checks/siriusxm-test.py} ${sonaTestRoot}
               # Bandcamp purchases in FLAC, against a stand-in for
               # bandcamp.com and for the web browser (checks/bandcamp-test.py).
-              python3 ${./checks/bandcamp-test.py} ${self}
+              python3 ${./checks/bandcamp-test.py} ${sonaTestRoot}
               # Sona Studio's loops and songs: paste, delete, undo, saving,
               # and every loop in every key (checks/studio-test.py; the
               # part with the sound engine is the "studio" check).
-              python3 ${./checks/studio-test.py} --model ${self}
+              python3 ${./checks/studio-test.py} --model ${sonaTestRoot}
+              # Sona Studio's word modes, producer, classical and jazz: measures,
+              # dynamics, tempo words, chord symbols (checks/studio-words-test.py).
+              python3 ${./checks/studio-words-test.py} ${sonaTestRoot}
+              # Sona Studio's time signatures: bars and beats in 2/4 to 12/8 and
+              # across changes of time, the click, song and MIDI files, bars
+              # inserted and pasted across a change (checks/studio-meter-test.py).
+              python3 ${./checks/studio-meter-test.py} ${sonaTestRoot}
+              # Sona Studio's tempo changes, markers, quantize and humanize: the
+              # tempo maths both ways through changes at once and gradual ones,
+              # the song and MIDI files, bars moved, the words of each mode
+              # (checks/studio-tempo-test.py).
+              python3 ${./checks/studio-tempo-test.py} ${sonaTestRoot}
+              # Sona Studio's packs of more effects: named the same everywhere,
+              # installed or not, how one is installed, the plain names of
+              # their effects (checks/studio-effects-test.py; the part with
+              # the sound engine is the "studio-effects" check).
+              python3 ${./checks/studio-effects-test.py} --model ${sonaTestRoot}
+              # Sona Studio's packs of more instruments and the sound sets of
+              # Real instruments, and every collection of sampled instruments
+              # to download: named the same everywhere, licences, checks
+              # (checks/studio-instruments-test.py; the part with the sound
+              # engine is the "studio-instruments" check).
+              python3 ${./checks/studio-instruments-test.py} --model ${sonaTestRoot}
+              # Sona Studio's genre starter kits: every genre's band and patterns,
+              # written in every key, inside each instrument's range, in whole
+              # bars of the genre's time (checks/studio-genres-test.py).
+              python3 ${./checks/studio-genres-test.py} ${sonaTestRoot}
+              # Sona Studio's played grooves (the Groove MIDI Dataset): a tiny
+              # made-up dataset got through the download job from a local web
+              # server, the index, phrases cut at bar lines, every hit as the
+              # drummer played it, the drum kits' keys, the words, pasting and
+              # the credits (checks/studio-played-grooves-test.py; the part
+              # with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-played-grooves-test.py} ${sonaTestRoot}
+              # Sona Studio's timing check of the loop library and its micro
+              # edits: the shipped table, corrections applied, ticks and bars,
+              # beats and ticks, moving, slipping and trimming clips by the
+              # nudge amount (checks/studio-timing-test.py; the analysis and
+              # the engine are in the "studio" check).
+              python3 ${./checks/studio-timing-test.py} ${sonaTestRoot}
+              # Sona Studio's mixing: automation (points, curves, words, recording
+              # in touch, latch and write), buses, sends, outputs and sidechains,
+              # export choices, autosave and backups, renaming and moving tracks,
+              # the song file and undo (checks/studio-mix-test.py; the part with
+              # the sound engine is in the "studio" check).
+              python3 ${./checks/studio-mix-test.py} ${sonaTestRoot}
+              # Sona Studio's mixing console: the Mixer's lines in every word mode,
+              # channel strips (phase, width, input trim) with undo, the pan
+              # law, channel strip presets, the song file, the meters in words
+              # (checks/studio-mixer-test.py; the part with the sound engine is
+              # in the "studio" check).
+              python3 ${./checks/studio-mixer-test.py} ${sonaTestRoot}
+              # Sona Studio's previews with the song: settings, what is said,
+              # a bar line or a beat to begin on, the level from the song, the
+              # key (checks/studio-preview-test.py; the part with the sound
+              # engine is in the "studio" check).
+              python3 ${./checks/studio-preview-test.py} ${sonaTestRoot}
+              # The MIDI tools: the hi-hat roll's timing, velocities and pan
+              # points, generators in the key and scale and the same for the
+              # same take, transformations that undo each other, variations,
+              # the scale, and controllers, pitch bend and program changes in
+              # parts, the song file and MIDI files (checks/studio-miditools-test.py;
+              # the part with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-miditools-test.py} ${sonaTestRoot}
+              # Sona Studio's one list of commands: the menu bar, Find a
+              # command, the key list and the guide made from it agree, every
+              # key once, every command does something; View is kept
+              # (checks/studio-menus-test.py).
+              python3 ${./checks/studio-menus-test.py} ${sonaTestRoot}
+              # Sona Studio's things for power users: the person's own keys
+              # and the keys none can have, macros, the undo history, how
+              # much is said, scripts (run apart, one undo, errors change
+              # nothing), a Mackie Control desk with a made-up host, endless
+              # knobs, MPE on a track (checks/studio-power-test.py; the part
+              # with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-power-test.py} ${sonaTestRoot}
+              # Sona Studio's recording on several tracks at once: arming,
+              # inputs and channels, monitoring, punch, pre-roll, takes from
+              # loop recording, comps, notes merged or replaced, undo, the song
+              # file (checks/studio-recording-test.py; the part with the sound
+              # engine is in the "studio" check).
+              python3 ${./checks/studio-recording-test.py} ${sonaTestRoot}
+              # Sona Studio's audio editing: trimming to the playhead, nudging
+              # by 10 ms, a sample or a grid step, fade shapes, crossfades,
+              # backwards and forwards again, pitch, phase, mono, stretching,
+              # strip silence, peaks, sound files brought in, bounce, freeze,
+              # the song file and undo (checks/studio-audioedit-test.py; the
+              # part with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-audioedit-test.py} ${sonaTestRoot}
+              # Sona Studio's Touch pads: the drum pads of a kit and of an
+              # instrument, keys and pads, how loud by where a pad is struck,
+              # the notes pad in the song's scale, the XY pad's effects and
+              # words, the Touch effects added as one thing to undo, an XY
+              # move written as automation (checks/studio-touch-test.py; the
+              # part with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-touch-test.py} ${sonaTestRoot}
+              # Sona Studio's song packages, DAWproject export/import, and sound
+              # from videos (checks/studio-sharing-test.py; the engine part is
+              # in the "studio" check).
+              python3 ${./checks/studio-sharing-test.py} ${sonaTestRoot}
+              # Sona Studio's sampler, drum sampler, slicer, sound to notes and
+              # My instruments: SFZ with spaces, settings and undo, pad names,
+              # slices, hit classification, saving and adopting (checks/studio-sampler-test.py;
+              # aubio and sfizz in the engine are in the "studio" check).
+              python3 ${./checks/studio-sampler-test.py} ${sonaTestRoot}
+              # Sona Studio's chord track: parsing chords and progressions,
+              # naming in all four word sets, adding/changing/deleting, key
+              # chords, guessing from notes, fitting tracks that follow the
+              # chords, hearing and making a track, bar edits, generators,
+              # song file and undo (checks/studio-chords-test.py; the part
+              # with the sound engine is in the "studio" check).
+              python3 ${./checks/studio-chords-test.py} ${sonaTestRoot}
               # The Claude Code Window, the Codex Window and the Antigravity
               # Window: what Codex and Antigravity say, against a stand-in
               # Codex app server and a stand-in agy (ACP), turned into what is
               # shown, said and asked (checks/agent-windows-test.py).
-              python3 ${./checks/agent-windows-test.py} ${self}
+              python3 ${./checks/agent-windows-test.py} ${sonaTestRoot}
+              # Headless Intel and AMD graphics: enables one virtual DRM display
+              # when no real monitor is plugged in, leaves real monitors alone
+              # (checks/headless-display-test.py).
+              python3 ${./checks/headless-display-test.py} ${sonaTestRoot}
+              # The April 1st sounds: on that day only, each sound effect is
+              # a moo; Event sounds off still means silence
+              # (checks/april-test.py).
+              python3 ${./checks/april-test.py} ${sonaTestRoot}
               # Play an Address: only web addresses (checks/play-address-test.py).
-              python3 ${./checks/play-address-test.py} ${self}
+              python3 ${./checks/play-address-test.py} ${sonaTestRoot}
               # Sona Media Center's Show Queue and Crossfade: saving and
               # loading a running order (M3U8), the day's play log, and when
               # and how two songs overlap (checks/show-queue-test.py).
-              python3 ${./checks/show-queue-test.py} ${self}
+              python3 ${./checks/show-queue-test.py} ${sonaTestRoot}
               # Maker Tuning (sona-tune): made-up computers, made-up maker
               # lists and driver files written for the test; pins, Dolby's
               # speaker curve, the equalizer made from it, safe downloading
               # and unpacking (checks/maker-tuning-test.py).
-              python3 ${./checks/maker-tuning-test.py} ${self}
+              python3 ${./checks/maker-tuning-test.py} ${sonaTestRoot}
               # Apple Music search against a stand-in for Apple's search,
               # and Convert Music (checks/apple-convert-test.py; the part
               # that converts real files needs ffmpeg and skips itself here).
-              python3 ${./checks/apple-convert-test.py} ${self}
+              python3 ${./checks/apple-convert-test.py} ${sonaTestRoot}
               # "Install Sona" on the live disc joining Wi-Fi first, against a
               # stand-in nmcli: no card, Wi-Fi off, a wrong password, a
               # network without internet (checks/installer-wifi-test.py).
-              python3 ${./checks/installer-wifi-test.py} ${self}
+              python3 ${./checks/installer-wifi-test.py} ${sonaTestRoot}
+              # "Install Sona" on the live disc choosing speech speed first
+              # (10% to 100% in 10% steps across Linda and Speech Dispatcher,
+              # carried over to the installed system) and 70% live disc volume
+              # (checks/installer-speech-rate-test.py).
+              python3 ${./checks/installer-speech-rate-test.py} ${sonaTestRoot}
+              # Sona Bluetooth Pairing (Carol Weeks's sona-bt-pair): its
+              # pairing helper against a made-up Bluetooth service on a
+              # private message bus: it registers, says the code aloud, asks,
+              # refuses on no and trusts on yes (checks/bt-pair-test.py).
+              PATH=${pkgs.dbus}/bin:$PATH \
+              GI_TYPELIB_PATH=${lib.makeSearchPath "lib/girepository-1.0" (map (p: p.out) (with pkgs; [ gtk3 glib gdk-pixbuf pango harfbuzz at-spi2-core gobject-introspection ]))} \
+                ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ])}/bin/python3 ${./checks/bt-pair-test.py} ${sonaTestRoot} \
+                ${pkgs.callPackage ./bt-pair.nix { src = sona-bt-pair; }}
               # Apple Music played in Apple's own web player, driven through
               # Firefox's remote control, against a stand-in Firefox
               # (checks/apple-web-test.py; needs Python's websockets), and
               # its smooth endings in Node (checks/apple-mix-test.js).
-              PATH=${pkgs.nodejs}/bin:$PATH ${pkgs.python3.withPackages (ps: [ ps.websockets ])}/bin/python3 ${./checks/apple-web-test.py} ${self}
+              PATH=${pkgs.nodejs}/bin:$PATH ${pkgs.python3.withPackages (ps: [ ps.websockets ])}/bin/python3 ${./checks/apple-web-test.py} ${sonaTestRoot}
+              # The online Sona Manual built from README.txt: every section gets
+              # its own accessible HTML page, indexed on manual/index.html, with
+              # no lost words and no broken internal links (checks/manual-test.py).
+              python3 ${./checks/manual-test.py} ${sonaTestRoot}
+              # Zsh default shell and screen-reader-friendly tab completion in
+              # both Zsh and Bash (checks/shell-completion-test.py).
+              PATH=${pkgs.zsh}/bin:${pkgs.bashInteractive}/bin:$PATH \
+                python3 ${./checks/shell-completion-test.py} ${sonaTestRoot}
+              # Talking text-console repair menu (checks/repair-menu-test.py).
+              python3 ${./checks/repair-menu-test.py} ${sonaTestRoot}
+              # Sound helpers in Sona Manager (checks/sound-helpers-test.py).
+              python3 ${./checks/sound-helpers-test.py} ${sonaTestRoot}
+              # 'What changed' tracker and plain-language Sona Manager search
+              # (checks/whats-changed-search-test.py).
+              python3 ${./checks/whats-changed-search-test.py} ${sonaTestRoot}
+              # Sona MUD: real Steam Audio HRTF 3D binaural rendering, Telnet
+              # with MCCP2/GMCP/ECHO, MUSHclient XML + Lua 5.1 soundpacks, and
+              # saved world presets (checks/sona-mud-test.py).
+              SONA_MUD_AUDIO_LIB=${self.packages.x86_64-linux.sona-mud}/lib/libsonamudaudio.so \
+              PYTHONPATH=${self.packages.x86_64-linux.sona-mud}/lib/sona-mud \
+                ${self.packages.x86_64-linux.sona-mud.passthru.python}/bin/python3 \
+                ${./checks/sona-mud-test.py}
               touch $out
             '';
           # Sona Studio with its real sound engine and Surge XT, and no sound
@@ -856,18 +1347,133 @@
           # here with FST (programs, a setting), one that crashes while it
           # plays and one that crashes when it is looked at, and the real
           # VST2 plugins of ZynAddSubFX and master_me.
+          # Then Odin 2 (and its own sounds, made into presets), Vitalium,
+          # ZynAddSubFX's programs, DrumGizmo with a made-up recorded kit, and
+          # Geonkick with its kits and kicks.
           studio =
             let
               studio = self.packages.x86_64-linux.sona-studio;
               morePlugins = lib.concatStringsSep ":" [ pkgs.x42-gmsynth pkgs.x42-avldrums pkgs.mda_lv2 pkgs.dexed pkgs.sfizz-ui ];
               # Real VST2 plugins (lib/vst), also there as LV2 or VST3.
               vst2Plugins = lib.concatStringsSep ":" [ pkgs.zynaddsubfx pkgs.master_me ];
+              # The instruments added on December 10, 2026, as Sona Studio has them.
+              newInstruments = lib.concatStringsSep ":" [
+                studio.passthru.odin2-vst3 studio.passthru.vitalium studio.passthru.zynaddsubfx-lv2 pkgs.drumgizmo
+                studio.passthru.geonkick-lv2
+              ];
             in
             pkgs.runCommand "sona-studio-check"
-              { nativeBuildInputs = [ pkgs.python3 studio.passthru.ffmpeg-headless pkgs.stdenv.cc pkgs._7zz ]; } ''
+              { nativeBuildInputs = [ pkgs.python3 studio.passthru.ffmpeg-headless studio.passthru.aubio pkgs.stdenv.cc pkgs._7zz ]; } ''
               export HOME=$TMPDIR
               python3 ${./checks/studio-test.py} ${studio} ${studio.passthru.surge-xt} --plugins ${morePlugins} \
-                --vst2 ${vst2Plugins} --fst ${studio.passthru.fst}
+                --vst2 ${vst2Plugins} --fst ${studio.passthru.fst} --instruments ${newInstruments}
+              # Genre starter kits played by the engine: new songs of ten
+              # genres rendered, not silent, not clipping, every track heard.
+              python3 ${./checks/studio-genres-test.py} --engine ${studio} ${studio.passthru.surge-xt} \
+                --plugins ${morePlugins}
+              # Played grooves played by the engine: a drummer's off-grid hits,
+              # on Sona Studio's own kit and an AVL kit at two tempos, each
+              # within a millisecond of where it was played.
+              python3 ${./checks/studio-played-grooves-test.py} --engine ${studio} --plugins ${morePlugins}
+              # The timing check: the analysis sorts made-up loops of known
+              # tempo and start as they are; corrected loops land on the click
+              # at three tempos, and a slipped clip begins at the sample
+              # expected (checks/studio-timing-test.py).
+              ${pkgs.python3.withPackages (ps: [ ps.numpy ])}/bin/python3 ${./checks/studio-timing-test.py} --analysis ${sonaTestRoot}
+              python3 ${./checks/studio-timing-test.py} --engine ${sonaTestRoot} ${studio}
+              # Mixing with the engine: automation heard changing over time, a
+              # send heard on its bus, a sidechain ducking a track, every kind of
+              # sound file read back, a loudness target reached.
+              python3 ${./checks/studio-mix-test.py} --engine ${studio} ${studio.passthru.surge-xt}
+              # The mixing console with the engine: meters within half a decibel
+              # while playing, overs, true peak, loudness, the mono check; the
+              # equalizer, compressor, limiter, gate and width as set; a copy
+              # with its phase inverted cancels; the pan laws; every own effect
+              # plays; plugin delay compensation to the sample.
+              python3 ${./checks/studio-mixer-test.py} --engine ${studio}
+              # Previews with the song, played in real time and captured: on the
+              # song's beat at two tempos, across tempo changes, round marked
+              # bars and when changing loops; the level next to the song; a loop
+              # heard with the song stopped as before; the key's pitch and noise
+              # (checks/studio-preview-test.py).
+              python3 ${./checks/studio-preview-test.py} --engine ${sonaTestRoot} ${studio}
+              # Recording with the engine's made-up inputs: two tracks at once
+              # land together, channels of an interface, a punch changes only
+              # its bars, loop recording makes takes of the right length on the
+              # beats, a comp plays the right takes with crossfades, monitoring
+              # goes through the track (checks/studio-recording-test.py).
+              python3 ${./checks/studio-recording-test.py} --engine ${sonaTestRoot} ${studio} ${studio.passthru.surge-xt}
+              # The MIDI tools played: a roll's hits and its pan sweep from the
+              # left into the centre, an arpeggio's timing to a millisecond, a
+              # part's controller heard (checks/studio-miditools-test.py).
+              python3 ${./checks/studio-miditools-test.py} --engine ${studio}
+              # Audio editing heard: backwards sample for sample, phase and
+              # mono, an octave up, twice as long, fade shapes, a crossfade
+              # with no gap or bump, the scan, strip silence, a frozen track
+              # that sounds as before (checks/studio-audioedit-test.py).
+              python3 ${./checks/studio-audioedit-test.py} --engine ${sonaTestRoot} ${studio}
+              # The Touch effects of the XY pad: at rest the sound is left alone
+              # sample for sample; the filter, the gate, the echo and the beat
+              # repeat heard doing what they say; an XY move written as
+              # automation heard (checks/studio-touch-test.py).
+              python3 ${./checks/studio-touch-test.py} --engine ${studio} ${studio.passthru.surge-xt}
+              # Song packages, DAWproject round-trip, and video audio rendered
+              # through the engine (checks/studio-sharing-test.py).
+              python3 ${./checks/studio-sharing-test.py} --engine ${sonaTestRoot} ${studio}
+              # Sampler, drum sampler, slicer and sound to notes with real ffmpeg,
+              # aubio, sfizz and the engine: root pitch, melody and drum notes,
+              # slicing, and sfizz rendering paths with spaces (checks/studio-sampler-test.py).
+              python3 ${./checks/studio-sampler-test.py} --engine ${sonaTestRoot} ${studio} --sfizz ${pkgs.sfizz-ui}
+              # The chord track played: a track following the chords sounds
+              # different from as-written, the heard chord pad plays live but
+              # not in an export, and Make a track is heard in an export
+              # (checks/studio-chords-test.py).
+              python3 ${./checks/studio-chords-test.py} --engine ${studio}
+              touch $out
+            '';
+          # Sona Studio's packs of more effects (sona-studio/effect-packs.nix),
+          # with the real sound engine and no sound card: each pack's size,
+          # its plugins found, every effect of every pack played on a drum
+          # loop without a crash, one a pack plainly changing the sound with
+          # its settings named, and installing one played out
+          # (checks/studio-effects-test.py). Builds the engine and the
+          # packs, so it is not part of the quick checks.
+          #     nix build -L .#checks.x86_64-linux.studio-effects
+          studio-effects =
+            let
+              studio = self.packages.x86_64-linux.sona-studio;
+              ids = [ "lsp" "calf" "x42" "airwindows" "chow" "zam" "guitar" ];
+              packArgs = lib.concatMapStringsSep " " (id:
+                let p = self.packages.x86_64-linux."sona-studio-effects-${id}"; in
+                "${id}=${p}=${pkgs.closureInfo { rootPaths = [ p ]; }}") ids;
+            in
+            pkgs.runCommand "sona-studio-effects-check"
+              { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              export HOME=$TMPDIR
+              python3 ${./checks/studio-effects-test.py} --engine ${sonaTestRoot} ${studio} ${studio.passthru.surge-xt} ${packArgs}
+              touch $out
+            '';
+          # Sona Studio's packs of more instruments and its sound sets for
+          # Real instruments (sona-studio/instrument-packs.nix), with the
+          # real sound engine and no sound card: each pack's size, its
+          # instruments found, every one (and the first sound of each of its
+          # kinds) playing a note, all of them different, their settings
+          # named; each sound set playing the Real instruments, not the same
+          # as GeneralUser GS; installing one played out
+          # (checks/studio-instruments-test.py). Builds the packs.
+          #     nix build -L .#checks.x86_64-linux.studio-instruments
+          studio-instruments =
+            let
+              studio = self.packages.x86_64-linux.sona-studio;
+              ids = [ "obxd-tal" "string-machine" "helm" "jc303" "synthv1" "gm-fluidr3" "gm-musescore" ];
+              packArgs = lib.concatMapStringsSep " " (id:
+                let p = self.packages.x86_64-linux."sona-studio-instruments-${id}"; in
+                "${id}=${p}=${pkgs.closureInfo { rootPaths = [ p ]; }}") ids;
+            in
+            pkgs.runCommand "sona-studio-instruments-check"
+              { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              export HOME=$TMPDIR
+              python3 ${./checks/studio-instruments-test.py} --engine ${sonaTestRoot} ${studio} ${studio.passthru.surge-xt} ${pkgs.x42-gmsynth} ${packArgs}
               touch $out
             '';
           # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
@@ -881,17 +1487,17 @@
             let
               unfree = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
               sdk = unfree.callPackage ./teamtalk-sdk.nix { };
-              bot = unfree.callPackage ./teamtalk-bot/package.nix { teamtalk-sdk = sdk; };
+              bot = unfree.callPackage "${sonaApps.teamtalk-bot}/package.nix" { teamtalk-sdk = sdk; };
             in
             unfree.runCommand "sona-teamtalk-bot-check" { } ''
               export HOME=$TMPDIR
               export LD_LIBRARY_PATH=${sdk}/lib
               export SONA_LIBMPV=${unfree.mpv-unwrapped}/lib/libmpv.so
-              cp -r ${./teamtalk-bot} $TMPDIR/teamtalk-bot
+              cp -r ${sonaApps.teamtalk-bot} $TMPDIR/teamtalk-bot
               chmod -R u+w $TMPDIR/teamtalk-bot
               ${bot.passthru.python}/bin/python3 -m compileall -q $TMPDIR/teamtalk-bot > /dev/null
               ${bot.passthru.python}/bin/python3 ${./checks/teamtalk-bot-test.py} \
-                ${bot}/share/sona-teamtalk-bot ${self}
+                ${bot}/share/sona-teamtalk-bot ${sonaTestRoot}
               touch $out
             '';
           # The installer's hardware detection, tried on made-up computers:
@@ -903,7 +1509,7 @@
             ''
               export NIX_STATE_DIR=$TMPDIR/nix-state NIX_STORE_DIR=$TMPDIR/nix-store
               export NIX_LOG_DIR=$TMPDIR/nix-log NIX_CONF_DIR=$TMPDIR/nix-conf HOME=$TMPDIR
-              python3 ${./checks/hardware-test.py} ${self} --nix
+              python3 ${./checks/hardware-test.py} ${sonaTestRoot} --nix
               touch $out
             '';
           # The installer still takes Sona's changes (installer.nix). Each

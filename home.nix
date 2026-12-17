@@ -16,7 +16,7 @@
 # a new account starts), changed in Sona Manager, and no update touches
 # what someone chose.
 
-{ pkgs, lib, ... }:
+{ pkgs, lib, osConfig ? { }, sonaApps, ... }:
 
 let
   xp = pkgs.callPackage ./xp-theme.nix { };
@@ -36,6 +36,9 @@ let
   #
   #   sona-dconf read KEY           prints the value; nothing if it has none
   #   sona-dconf default KEY VALUE  gives KEY this value only if it has none
+  #   sona-dconf undo KEY VALUE     clears KEY only if it has exactly this
+  #                                 value (the one Sona gave it), so a value
+  #                                 someone chose themselves stays
   #
   # Why it exists. The settings tool used to be started with a message bus
   # of its own (dbus-run-session), inside "$( )" to catch what it printed.
@@ -70,6 +73,16 @@ let
           fi
         fi
         ;;
+      undo)
+        if [ "$($limit $dconf read "$2" 2>/dev/null < /dev/null || true)" = "$3" ]; then
+          if [ -n "''${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+            $limit $dconf reset "$2" > /dev/null 2>&1 < /dev/null || true
+          else
+            $limit ${pkgs.dbus}/bin/dbus-run-session --dbus-daemon=${pkgs.dbus}/bin/dbus-daemon \
+              $dconf reset "$2" > /dev/null 2>&1 < /dev/null || true
+          fi
+        fi
+        ;;
     esac
     exit 0
   '';
@@ -81,7 +94,27 @@ let
   # sound-packs/README.txt says how they were made.
   sonaSoundPacks = pkgs.runCommand "sona-sound-packs" { } ''
     mkdir -p $out/share/sounds
-    cp -r ${./sound-packs}/sona-* $out/share/sounds/
+    cp -r ${sonaApps.sound-packs}/sona-* $out/share/sounds/
+  '';
+  # April 1st: on that day only, every desktop sound effect is a cow's moo
+  # (sound-packs/april/SOURCES.txt). This is a hidden sound theme,
+  # sona-april: the moos, and under every sound name any pack here uses a
+  # link to one of them, so programs that play sounds by name through the
+  # desktop (libcanberra) moo too while sona-settings points them at it.
+  # Sona Manager does not offer it as a pack (Hidden=true).
+  aprilSounds = pkgs.runCommand "sona-april-sounds" { } ''
+    theme=$out/share/sounds/sona-april
+    mkdir -p $theme/moos $theme/stereo
+    cp ${sonaApps.sound-packs}/april/moo-*.oga $theme/moos/
+    cp ${sonaApps.sound-packs}/april/index.theme ${sonaApps.sound-packs}/april/SOURCES.txt $theme/
+    moos=($theme/moos/moo-*.oga)
+    i=0
+    for f in ${lib.concatMapStringsSep " " (p: "${p}/share/sounds/*/stereo/*") soundPacks}; do
+      name=$(basename "$f"); name=''${name%%.*}
+      [ -e "$theme/stereo/$name.oga" ] && continue
+      ln -s "../moos/$(basename "''${moos[i % ''${#moos[@]}]}")" "$theme/stereo/$name.oga"
+      i=$((i + 1))
+    done
   '';
   soundPacks = [
     sonaSoundPacks                       # Sona's own five
@@ -91,11 +124,22 @@ let
     pkgs.yaru-theme                      # Yaru, from Ubuntu
     pkgs.sound-theme-freedesktop         # freedesktop, the plain standard set
   ];
+  rawRemoved = osConfig.sona.programChoice.removed or [ ];
+  keptCommands = osConfig.sona.programsKeptCommands or [ ];
 in
 {
+  options.home.packages = lib.mkOption {
+    apply = xs:
+      if rawRemoved == [ ] then
+        xs
+      else
+        lib.filter (p: let n = p.pname or (lib.getName p); in !(builtins.elem n rawRemoved) || builtins.elem n keptCommands) xs;
+  };
+
+  config = {
   # Install the XP theme and icons, the sound packs and sona-sounds into
   # your account.
-  home.packages = [ sona-sounds ] ++ soundPacks;
+  home.packages = [ sona-sounds aprilSounds ] ++ soundPacks;
 
   dconf.settings = {
     # ===== Screen readers =====
@@ -213,7 +257,7 @@ in
   # Each cloud account added in Sona Manager's Cloud Storage category shows
   # up as a folder in ~/Cloud, from login on. sona-cloud@NAME runs
   # "rclone mount" for the account called NAME.
-  systemd.user.services."sona-cloud@" = {
+  systemd.user.services."sona-cloud@" = lib.mkIf (osConfig.sona.programs.cloud-storage.enable or true) {
     Unit = {
       Description = "Cloud storage %i, in the Cloud folder";
       After = [ "network-online.target" ];
@@ -237,14 +281,20 @@ in
       # elsewhere still show up: rclone asks the service what changed once
       # a minute, for the services that can say (Google Drive, OneDrive,
       # Dropbox, Box, pCloud).
-      ExecStart = "${pkgs.rclone}/bin/rclone mount %i: %h/Cloud/%i --vfs-cache-mode full --dir-cache-time 24h --poll-interval 1m";
+      # The folder of the account to start in, if it isn't its top (over
+      # SFTP: the user's home folder). Sona Manager writes it, when one is
+      # chosen in Add a cloud account or Change the selected account; "/"
+      # is the whole other computer. "-": no file, start at the top.
+      EnvironmentFile = "-%h/.config/sona/cloud/%i.env";
+      ExecStart = "${pkgs.rclone}/bin/rclone mount %i:\${SONA_CLOUD_FOLDER} %h/Cloud/%i --vfs-cache-mode full --dir-cache-time 24h --poll-interval 1m";
       ExecStop = "/run/wrappers/bin/fusermount3 -u %h/Cloud/%i";
       ExecStopPost = "-/run/wrappers/bin/fusermount3 -uzq %h/Cloud/%i";
       Restart = "on-failure";
       RestartSec = 15;
     };
     # No [Install] here: Home Manager would try to start the template itself.
-    # Sona Manager adds each account with "systemctl --user add-wants".
+    # Sona Manager starts each account at login with a link of its own in
+    # default.target.wants (cloud_link in sona-tools/sona).
   };
 
   # ===== Scheduled cleaning of the trash and the cache =====
@@ -275,14 +325,20 @@ in
   # entries do the same jobs, so they are hidden from the menu to avoid
   # two of each. They still work if started another way.
   xdg.dataFile = lib.genAttrs
-    (map (id: "applications/${id}.desktop") [
-      "system-config-printer"     # Print Settings: Printers and Scanners
-      "cups"                      # Manage Printing (a web page): the same
-      "blueman-manager"           # Bluetooth Manager: Sona's Bluetooth tab
-      "blueman-adapters"          # Bluetooth Adapters: the same tab
-      "thunar-settings"           # File Manager Settings: in Thunar's Edit menu
-      "thunar-bulk-rename"        # Bulk Rename: in Thunar, on several files
-    ])
+    (map (id: "applications/${id}.desktop") (
+      [
+        "system-config-printer"     # Print Settings: Printers and Scanners
+        "cups"                      # Manage Printing (a web page): the same
+        "blueman-manager"           # Bluetooth Manager: Sona's Bluetooth tab
+        "blueman-adapters"          # Bluetooth Adapters: the same tab
+        "thunar-settings"           # File Manager Settings: in Thunar's Edit menu
+        "thunar-bulk-rename"        # Bulk Rename: in Thunar, on several files
+      ]
+      ++ lib.optional (!(osConfig.sona.programs.claude-code.enable or true)) "sona-claude"
+      ++ lib.optional (!(osConfig.sona.programs.codex.enable or true)) "sona-codex"
+      ++ lib.optional (!(osConfig.sona.programs.antigravity.enable or true)) "sona-antigravity"
+      ++ lib.optional (!(osConfig.sona.programs.talking-clock.enable or true)) "sona-clock"
+    ))
     (path: {
       text = ''
         [Desktop Entry]
@@ -290,7 +346,13 @@ in
         Name=Hidden
         NoDisplay=true
       '';
-    });
+    })
+    // lib.optionalAttrs (osConfig.sona.programs.orca-bridge.enable or false) {
+      # Orca discovers the extension here and asks the user to approve it.
+      "orca/extensions/remote".source =
+        let packages = import ./team-software/packages.nix { inherit pkgs; }; in
+        "${packages.orca-bridge}/share/orca-bridge/remote";
+    };
 
   # Older Sona Manager versions linked each cloud account straight to the
   # template's file in /nix/store. Once an update cleaned that file away,
@@ -309,6 +371,19 @@ in
         */default.target.wants/*) run ln -s "$d/sona-cloud@.service" "$f" ;;
       esac
     done
+    # Sona versions before December 2, 2026 ran "systemctl --user add-wants
+    # default.target", which also left a link named default.target here,
+    # pointing at the copy of systemd of that day. Once an update cleaned that
+    # copy away, the link pointed nowhere and the person's whole session
+    # manager failed at login: no sound, so no speech. The link only ever
+    # repeated systemd's own default.target, so taking it away changes nothing
+    # else. A default.target the person made themselves is left alone.
+    f="$d/default.target"
+    if [ -L "$f" ]; then
+      case "$(readlink "$f")" in
+        /nix/store/*-systemd-*/example/systemd/user/default.target) run rm -f "$f" ;;
+      esac
+    fi
   '';
 
   # Your speech-dispatcher choices from Sona Manager's Speech category sit
@@ -355,6 +430,43 @@ in
     fi
   '';
 
+  # Antigravity's terminal sandbox (agy --sandbox, and Sandbox in the
+  # Antigravity Window) lets commands see only the usual places of a Linux
+  # (/usr, /bin, /etc) and the work folder. Sona's programs, bash and ls
+  # among them, are in /run/current-system and /etc/profiles, so in the
+  # sandbox every command failed with "not found". Two read_file rules (the
+  # way Antigravity's documentation gives for this) let it read, not
+  # change, those two folders. They are added to the person's
+  # ~/.gemini/antigravity-cli/settings.json once each, next to their own
+  # rules; nothing else in the file changes. A file that is a link, or not
+  # valid JSON, is left alone. Only once for an account: someone who takes
+  # the lines out again keeps it that way.
+  home.activation.antigravitySandbox = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    f="$HOME/.gemini/antigravity-cli/settings.json"
+    marker="''${XDG_STATE_HOME:-$HOME/.local/state}/sona/antigravity-sandbox-rules"
+    if [ ! -e "$marker" ] && [ ! -L "$f" ]; then
+      ${pkgs.coreutils}/bin/mkdir -p "''${f%/*}"
+      [ -e "$f" ] || printf '{}\n' > "$f"
+      tmp=$(${pkgs.coreutils}/bin/mktemp "$f.XXXXXX")
+      if ${pkgs.jq}/bin/jq '
+          if type != "object" then error("not an object") else . end
+          | .permissions = (.permissions // {})
+          | .permissions.allow = ((.permissions.allow // [])
+              + (["read_file(/run/current-system)", "read_file(/etc/profiles)"]
+                 - (.permissions.allow // [])))' "$f" > "$tmp" 2>/dev/null \
+          && ! ${pkgs.diffutils}/bin/cmp -s "$tmp" "$f"; then
+        ${pkgs.coreutils}/bin/mv "$tmp" "$f"
+      else
+        ${pkgs.coreutils}/bin/rm -f "$tmp"
+      fi
+      if ${pkgs.jq}/bin/jq -e '.permissions.allow | index("read_file(/run/current-system)")' \
+          "$f" > /dev/null 2>&1; then
+        ${pkgs.coreutils}/bin/mkdir -p "''${marker%/*}"
+        : > "$marker"
+      fi
+    fi
+  '';
+
   # ===== The sound pack, log in and log out sounds, USB sounds =====
 
   # Home Manager's own settings step (dconfSettings) starts the settings
@@ -396,6 +508,25 @@ in
     ${sona-dconf} default /org/gnome/desktop/wm/preferences/button-layout "'menu:minimize,maximize,close'"
     ${sona-dconf} default /org/gnome/desktop/wm/preferences/titlebar-font "'Sans Bold 10'"
   '';
+
+  # Bluetooth pairing questions are asked by Sona Bluetooth Pairing
+  # (sona-bt-pair, see sona.nix), which says the code aloud and asks in an
+  # ordinary window. Blueman's own pairing questions (its AuthAgent part)
+  # come as pop-ups a screen reader often can't reach, and the two would
+  # take the questions from each other. So Blueman's is off where nobody
+  # has chosen Blueman's parts themselves; someone who has keeps their
+  # choice.
+  #
+  # Sona Bluetooth Pairing can be removed (sona-programs.nix). Then
+  # Blueman's own pairing questions are switched back on, or nothing at all
+  # would answer a device that asks to pair: Sona's own setting is taken
+  # away again, and a list someone made themselves is left as it is.
+  home.activation.bluetoothPairingDefaults = lib.hm.dag.entryAfter [ "dconfSettings" ]
+    (if osConfig.sona.programs.bluetooth-pairing.enable or true then ''
+      ${sona-dconf} default /org/blueman/general/plugin-list "['!AuthAgent']"
+    '' else ''
+      ${sona-dconf} undo /org/blueman/general/plugin-list "['!AuthAgent']"
+    '');
 
   # Thunar, the file manager, starts in its list view (one file on a line,
   # which a screen reader reads best) for an account that has not set it
@@ -440,4 +571,5 @@ in
   # The Home Manager release this file was first written for. Like
   # system.stateVersion, leave it alone.
   home.stateVersion = "26.11";
+  };
 }

@@ -82,16 +82,11 @@
 <section aria-labelledby="download">
   <h2 id="download">Download</h2>
   <p>
-    <a class="button" href="https://sonalinux.com/sona.iso">Download Sona (about 8.7 GB)</a>
+    <a class="button" href="https://sonalinux.com/sona.iso">Download Sona (about 9 GB)</a>
   </p>
   <p id="disc-made" hidden></p>
-  <p>See <a href="whats-new.html">what's new in Sona</a>, newest first.</p>
+  <p>Read the <a href="manual/">Sona Manual</a>, one topic per page, or see <a href="whats-new.html">what's new in Sona</a>, newest first.</p>
   <p>This is a disk image (an ISO file) for a 64-bit PC or an Intel Mac. You can try Sona from it before you install. Installing needs an internet connection, by network cable or Wi-Fi; the installer helps you join a Wi-Fi network first. After it downloads, write it to a USB stick that is 16 GB or larger (see the next section).</p>
-  <h3>Other places to download from</h3>
-  <ul>
-    <li>SourceForge, a second copy: <a href="https://sourceforge.net/projects/sona-linux/files/sona.iso/download">sona.iso on SourceForge</a></li>
-    <li>Every file: the <a href="https://sourceforge.net/projects/sona-linux/files/">download page on SourceForge</a></li>
-  </ul>
   <div class="panel">
     <h3>Check the download (optional)</h3>
     <p>If you want to be sure the file arrived whole, compare it with the checksum file, <a href="https://sonalinux.com/sona.iso.sha256">sona.iso.sha256</a>.</p>
@@ -99,21 +94,46 @@
   </div>
 </section>
 
+<section aria-labelledby="windows">
+  <h2 id="windows">Install from Windows, without a USB stick</h2>
+  <p>If your computer runs Windows 10 or 11, the Sona Linux Installer can put Sona on it with no USB stick: next to Windows, or in place of it. It works with NVDA and Narrator, and speaks each step itself when no screen reader is running.</p>
+  <p>
+    <a class="button" href="https://sonalinux.com/SonaLinuxInstaller.exe">Download the Sona Linux Installer for Windows (SonaLinuxInstaller.exe)</a>
+  </p>
+  <ol>
+    <li>Open SonaLinuxInstaller.exe and say yes when Windows asks to let it make changes. Windows may first warn that the program is not recognised; choose More info, then Run anyway.</li>
+    <li>It checks the computer and says plainly what is in the way. It needs a UEFI computer with Secure Boot off (a sighted helper switches it off in the firmware settings), the charger plugged in, the internet, and about 11 GB free on drive C.</li>
+    <li>Choose Next to Windows (and how much space Sona gets, at least 40 GB) or Replace Windows. Then your name, user name, password and computer name. If Windows is on Wi-Fi, it can carry that network over to Sona.</li>
+    <li>It downloads Sona (about 9 GB), checks it, and reads you a summary. Nothing changes until you press Install and say yes.</li>
+    <li>The computer restarts into Sona, with Linda talking. You get 30 seconds to press Escape and stop. Then Sona installs by itself, says how far it is, and restarts into your new Sona.</li>
+  </ol>
+  <p>Before replacing Windows, it offers to copy your documents, music and pictures to a USB drive. If anything goes wrong before the restart, it puts everything back as it was. This installer is new: if it gives you trouble, the USB stick way below always works.</p>
+  <p>Other places: <a href="https://github.com/chasecichorz/sona-linux-installer/releases/latest">the newest release on GitHub</a>, with its checksum, and <a href="https://github.com/chasecichorz/sona-linux-installer">its source code</a>.</p>
+</section>
+
 <section aria-labelledby="usb">
   <h2 id="usb">Put Sona on a USB stick</h2>
   <p>You need a USB stick of 16 GB or more. Writing Sona to it erases everything already on the stick.</p>
   <h3>Windows</h3>
   <ol>
-    <li>Download and open <a href="https://etcher.balena.io/">balenaEtcher</a>, a simple and accessible tool.</li>
-    <li>Choose the Sona ISO file, choose your USB stick, and select Flash.</li>
+    <li>Download Rufus from its website, <a href="https://rufus.ie/">rufus.ie</a>, or straight from <a href="https://github.com/pbatard/rufus/releases/latest">its newest release on GitHub</a> (choose the file that ends in .exe). Open it; it needs no installing.</li>
+    <li>Under Device, choose your USB stick.</li>
+    <li>Select the SELECT button and choose the Sona ISO file.</li>
+    <li>Select START.</li>
+    <li>Rufus asks how to write the image. Choose <strong>Write in DD Image mode</strong>, then OK. Do not choose ISO Image mode: a stick written that way does not start.</li>
+    <li>Rufus warns that everything on the stick will be erased. Select OK, and wait until it says READY.</li>
   </ol>
+  <p>balenaEtcher does not make a working Sona stick at the moment. Please use Rufus.</p>
   <h3>Mac</h3>
   <ol>
-    <li>Use balenaEtcher the same way as on Windows.</li>
+    <li>Open Terminal and run <code>diskutil list</code> to find your stick, for example <code>/dev/disk4</code>. Be sure it is the stick: the next steps erase it.</li>
+    <li>Run <code>diskutil unmountDisk /dev/disk4</code> (with your number).</li>
+    <li>Run this, with your number after <code>rdisk</code>, and type your password when asked:</li>
   </ol>
+  <pre>sudo dd if=sona.iso of=/dev/rdisk4 bs=4m</pre>
   <h3>Linux</h3>
   <ol>
-    <li>Use balenaEtcher, or the GNOME Disks tool, or this command (replace <code>sona.iso</code> with the name of the file you downloaded, and <code>sdX</code> with your stick):</li>
+    <li>Use the GNOME Disks tool (Restore Disk Image), or this command (replace <code>sona.iso</code> with the name of the file you downloaded, and <code>sdX</code> with your stick):</li>
   </ol>
   <pre>sudo dd if=sona.iso of=/dev/sdX bs=4M status=progress oflag=sync</pre>
 </section>
@@ -197,9 +217,9 @@
   <h2 id="help">Getting help and keeping in touch</h2>
   <p>Sona is made by a small group of blind users. If you have a question, want to help, or hit a problem, get in touch:</p>
   <ul>
-    <li>Email: <a href="mailto:chasecichorz@gmail.com">chasecichorz@gmail.com</a></li>
-    <li>Project page: <a href="https://sourceforge.net/projects/sona-linux/">sourceforge.net/projects/sona-linux</a></li>
-    <li>Source code and the full guide: <a href="https://github.com/chasecichorz/Sona">github.com/chasecichorz/Sona</a></li>
+    <li>Email: <a href="mailto:support@sonalinux.com">support@sonalinux.com</a></li>
+    <li><a href="manual/">Sona Manual</a>: the complete guide from your Sona desktop, split into one page per topic</li>
+    <li>Source code: <a href="https://github.com/chasecichorz/Sona">github.com/chasecichorz/Sona</a></li>
     <li>For the technically curious: <a href="how-sona-works.html">How Sona works underneath</a>, what wraps NixOS and what is Sona's own</li>
   </ul>
 </section>
