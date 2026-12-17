@@ -105,11 +105,12 @@ ids = [line.split('"')[1] for line in nix.splitlines() if line.strip().startswit
 with open(os.path.join(TOP, "team-software", "catalog.json")) as f:
     optional = json.load(f)
 ids += list(optional)
-# Josh took these games down for good (December 2026). They must never
+# Josh took these games down for good (December 2026; LifePulse Atlas
+# on December 17). They must never
 # come back into Sona's catalog or its optional team software.
-TAKEN_DOWN = {"open-road-trucker", "road-ready"}
+TAKEN_DOWN = {"open-road-trucker", "road-ready", "lifepulse-atlas"}
 TEAM_IDS = {"clock-sounds", "media-center", "talking-maps", "jukebox",
-            "open-world", "bluetooth-pairing", "lifepulse-atlas",
+            "open-world", "bluetooth-pairing",
             "purple-desserts", "storyshelf", "alt-f4-closer", "space-battles",
             "sona-studio", "github-notifier", "audiovault-desktop", "sona-teamtalk-bot",
             "postroom"} | set(optional)

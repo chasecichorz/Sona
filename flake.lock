@@ -101,22 +101,6 @@
         "type": "github"
       }
     },
-    "lifepulse-atlas": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796589216,
-        "narHash": "sha256-aHrCeXdPrufdawxwgGLN+9dvByMHmndpVdrcIsnJsHc=",
-        "owner": "sona-groop",
-        "repo": "lifepulse-atlas",
-        "rev": "7cb609ef132934825707913847ec9b5acb9b50b9",
-        "type": "github"
-      },
-      "original": {
-        "owner": "sona-groop",
-        "repo": "lifepulse-atlas",
-        "type": "github"
-      }
-    },
     "linda": {
       "inputs": {
         "nixpkgs": "nixpkgs",
@@ -242,7 +226,6 @@
         "codex-access": "codex-access",
         "github-notifier": "github-notifier",
         "home-manager": "home-manager",
-        "lifepulse-atlas": "lifepulse-atlas",
         "linda": "linda",
         "nixpkgs": "nixpkgs_2",
         "postroom": "postroom",

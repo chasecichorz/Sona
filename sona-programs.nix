@@ -153,9 +153,6 @@ let
       about = "says a Bluetooth device's pairing code aloud and asks in a window the screen reader reads; and Your Phone on This Computer";
       commands = [ "sona-bt-pair" "sona-bt-pair-now" "sona-bt-pair.desktop" ]; minimal = false; mb = 1;
       "with" = "Bluetooth still pairs, through Blueman's own pairing questions, which a screen reader may not always reach. Your Phone on This Computer goes with it."; }
-    { id = "lifepulse-atlas"; name = "LifePulse Atlas"; by = "Carol Weeks";
-      about = "a life simulation game";
-      commands = [ "lifepulse-atlas" ]; minimal = false; mb = 1; }
     { id = "purple-desserts"; name = "Purple Desserts"; by = "Carol Weeks";
       about = "three games in one window, Memory Match among them";
       commands = [ "purple-desserts" ]; minimal = false; mb = 1;
