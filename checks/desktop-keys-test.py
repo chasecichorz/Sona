@@ -1319,7 +1319,10 @@ def orca_agent_speech():
         machine.wait_until_succeeds("ss -xlp | grep sona-agent-speech.sock | grep -q orca",
                                     timeout=60)
         record("orca-alert")
-        answer = run("sona-test-agent-speech alert 'Orca speaks this alert.'").strip()
+        answer = run("sona-test-agent-speech alert "
+                     "'Orca speaks this alert, in its own voice, for the test.'").strip()
+        # Orca's speech takes a few seconds to be heard, as in the switch above.
+        time.sleep(5)
         loud = heard("orca-alert")
         assert answer == "ok", f"Orca did not take the alert (answer: {answer})"
         assert loud > HEARD, f"Orca took the alert but said nothing ({loud})"
