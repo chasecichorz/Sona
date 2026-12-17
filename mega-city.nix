@@ -1,9 +1,11 @@
-# the-killer.nix: The Killer, Chase's audio shooting game, made with NVGT
+# mega-city.nix: Mega City, Chase's online audio game (it was The Killer, an audio
+# shooting game; it is growing into a city to drive, shop and fight in, with Open
+# World's cars, places and sounds). Made with NVGT
 # (github.com/samtupy/nvgt). Its server runs on sonalinux.com (port 10000),
 # and this build connects there.
 #
 # It is not installed by default: it is in Sona Manager's Popular Software
-# (Games), or "sona add sona-the-killer".
+# (Games), or "sona add sona-mega-city".
 #
 # The Linux build is made from its source with NVGT 0.90 (nvgt -c tk.nvgt;
 # the sounds are packed first with build-sounds.nvgt) and kept on
@@ -17,12 +19,13 @@
 # the C++ library) and those it opens while running (speech, sound,
 # windows).
 #
-# The download (the-killer/) also has a start script, install.sh and README.txt for any
+# The download (mega-city/) also has a start script, install.sh and README.txt for any
 # other Linux; Sona uses its own start script below.
 #
 # The game writes its logs where it is started, so it starts in a folder of
-# the player's own (~/.local/share/the-killer), with its sound pack linked
-# there. Its settings go in ~/.local/share/TheKiller, where it puts them.
+# the player's own (~/.local/share/mega-city), with its sound pack linked
+# there. Its settings go in ~/.local/share/MegaCity (read from ~/.local/share/TheKiller
+# until first saved).
 
 { lib, stdenvNoCC, fetchurl, writeShellScript, makeDesktopItem, copyDesktopItems,
   stdenv, dbus, libarchive, speechd, alsa-lib, libpulseaudio, pipewire, libx11,
@@ -30,7 +33,7 @@
   libxcb, libxkbcommon, wayland, libGL, libdecor, zlib, openssl, curl, libdrm, mesa }:
 
 let
-  version = "1.95.0-20261217.6";
+  version = "1.95.0-20261217.7";
   libs = lib.makeLibraryPath [
     stdenv.cc.cc.lib dbus libarchive speechd alsa-lib libpulseaudio pipewire libx11 libxext
     libxcursor libxi libxrandr libxfixes libxrender libxscrnsaver libxcb libxkbcommon
@@ -38,13 +41,13 @@ let
   ];
 in
 stdenvNoCC.mkDerivation {
-  pname = "sona-the-killer";
+  pname = "sona-mega-city";
   inherit version;
   src = fetchurl {
-    url = "https://sonalinux.com/games/the-killer-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-X3dRHsg/26bvXE6exWc7dspG8V1lWkmtUYnFqIXH9C8=";
+    url = "https://sonalinux.com/games/mega-city-${version}-linux-x86_64.tar.gz";
+    hash = "sha256-ibff/TwLgUiMyqN/S8xLjWlW+rKhsvWDxrPuC6tEyT4=";
   };
-  sourceRoot = "the-killer";
+  sourceRoot = "mega-city";
   dontConfigure = true;
   dontBuild = true;
   # The program must stay exactly as NVGT made it.
@@ -54,10 +57,10 @@ stdenvNoCC.mkDerivation {
   nativeBuildInputs = [ copyDesktopItems ];
   desktopItems = [
     (makeDesktopItem {
-      name = "sona-the-killer";
-      desktopName = "The Killer";
-      comment = "audio shooting game, online, played by ear";
-      exec = "sona-the-killer";
+      name = "sona-mega-city";
+      desktopName = "Mega City";
+      comment = "online audio game: drive, shop and fight in a city you hear";
+      exec = "sona-mega-city";
       icon = "applications-games";
       categories = [ "Game" ];
     })
@@ -65,25 +68,25 @@ stdenvNoCC.mkDerivation {
 
   installPhase = ''
     runHook preInstall
-    install -Dm755 tk "$out/share/the-killer/tk"
-    install -Dm644 sounds.dat "$out/share/the-killer/sounds.dat"
-    install -Dm755 ${writeShellScript "sona-the-killer" ''
-      data="''${XDG_DATA_HOME:-$HOME/.local/share}/the-killer"
+    install -Dm755 tk "$out/share/mega-city/tk"
+    install -Dm644 sounds.dat "$out/share/mega-city/sounds.dat"
+    install -Dm755 ${writeShellScript "sona-mega-city" ''
+      data="''${XDG_DATA_HOME:-$HOME/.local/share}/mega-city"
       mkdir -p "$data/logs" || exit 1
-      ln -sfn @out@/share/the-killer/sounds.dat "$data/sounds.dat"
+      ln -sfn @out@/share/mega-city/sounds.dat "$data/sounds.dat"
       cd "$data" || exit 1
       NIX_LD_LIBRARY_PATH="${libs}''${NIX_LD_LIBRARY_PATH:+:$NIX_LD_LIBRARY_PATH}"
       export NIX_LD_LIBRARY_PATH
-      exec @out@/share/the-killer/tk "$@"
-    ''} "$out/bin/sona-the-killer"
-    substituteInPlace "$out/bin/sona-the-killer" --replace-fail "@out@" "$out"
+      exec @out@/share/mega-city/tk "$@"
+    ''} "$out/bin/sona-mega-city"
+    substituteInPlace "$out/bin/sona-mega-city" --replace-fail "@out@" "$out"
     runHook postInstall
   '';
 
   meta = {
-    description = "The Killer: an online audio shooting game, played by ear";
+    description = "Mega City: an online audio game, played by ear";
     license = lib.licenses.unfree;
     platforms = [ "x86_64-linux" ];
-    mainProgram = "sona-the-killer";
+    mainProgram = "sona-mega-city";
   };
 }
