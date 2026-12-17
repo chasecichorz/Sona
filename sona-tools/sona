@@ -481,6 +481,9 @@ def search(words):
 # adding any other program.
 SONA_PROGRAMS = {"sona-station": "station", "sona-sonobus": "sona-sonobus",
                  "sona-studio-windows-plugins": "sona-studio-windows-plugins"}
+# Players' Linux ports of four iOS audio games (audio-game-ports.nix).
+SONA_PROGRAMS.update({name: name for name in
+                      ("sona-papa-sangre", "sona-papa-sangre-2", "sona-the-nightjar", "sona-audio-defence")})
 # The packs of more effects for Sona Studio (sona-studio/effect-packs.nix):
 # no program of their own; they are used in Sona Studio.
 SONA_PROGRAMS.update({f"sona-studio-effects-{pack}": "sona-studio" for pack in
@@ -9597,14 +9600,16 @@ choose a category. TeamTalk 5 is under Chat and calls. Team apps are
 under Made by the Sona team. Other built-in packages are under Included
 with Sona. Core system packages (speech, sound, networking, updates and
 the desktop) are hidden by default so you do not remove them by mistake;
-check "Show core system packages (advanced)" to see them. Space or Enter
+check "Show core system packages (advanced)" to see them. A search
+finds them too. Space or Enter
 picks a program to install or put back, and Control+Enter installs your
 picks. Delete removes the selected program. T tries programs that
 support a trial.
 
 Installed Programs: programs on this computer. Core system packages are
 hidden by default; check "Show core system packages (advanced)" to list
-them too. Type in the search box and press Enter to narrow the list.
+them too. Type in the search box and press Enter to narrow the list; a
+search finds core system packages too.
 Delete uninstalls the selected program (with a specific warning first
 for any core part of Sona); Enter on a removed program puts it back.
 T tries one.
@@ -11286,7 +11291,10 @@ def run_gui(update=False, tab=None):
             words = self.inst_find.get_text().lower().split()
             mine_only = self.inst_mine_only.get_active()
             show_core = self.inst_show_core.get_active()
-            rows = installed_rows(words=words, mine_only=mine_only, include_core=show_core)
+            # A search finds core system packages too, so a program that is
+            # on the computer (zsh, say) never looks as if it were missing.
+            rows = installed_rows(words=words, mine_only=mine_only,
+                                  include_core=show_core or bool(words))
             self.fill(self.mine, rows)
             total = len(rows)
             count = "1 program found." if total == 1 else f"{total} programs found."
@@ -11301,12 +11309,7 @@ def run_gui(update=False, tab=None):
                 # seems to happen, and a list with nothing in it can't even
                 # be reached to find that out.
                 if not rows:
-                    if not show_core and not mine_only and words and installed_rows(
-                            words=words, mine_only=False, include_core=True):
-                        self.say("No regular programs match. Check Show core system "
-                                 "packages (advanced) to search core system parts.")
-                    else:
-                        self.say("No programs match. Try other words.")
+                    self.say("No programs match. Try other words.")
                 else:
                     self.say(count)
                     self.mine.get_selected_row().grab_focus()
@@ -11945,7 +11948,7 @@ def run_gui(update=False, tab=None):
             show_core = self.pop_show_core.get_active()
             keep = self.selected(self.popular)
             rows = []
-            for cat, name, label, desc, st in popular(include_core=show_core):
+            for cat, name, label, desc, st in popular(include_core=show_core or bool(words)):
                 if category and cat != category:
                     continue
                 text = " ".join((name, label, desc, cat)).lower()
