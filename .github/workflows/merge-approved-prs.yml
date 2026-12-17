@@ -1,0 +1,144 @@
+# Automatically merges pull requests on Sona when a maintainer approves
+# them.
+#
+# It runs in two ways:
+#
+#   1. Whenever a review is submitted on a pull request from a branch in
+#      this repository, if an owner, collaborator or member approves it
+#      and no other owner, collaborator or member still has changes
+#      requested.
+#   2. When started by hand from GitHub's Actions page ("Run workflow"),
+#      or with: gh workflow run merge-approved-prs.yml
+#      In that case it checks every currently open pull request and
+#      merges each approved one that is ready.
+#
+# Pull requests from forks and draft pull requests are skipped, and
+# branches are left alone after merging. No code from a pull request is
+# checked out or run here.
+#
+# Merges made with GitHub's own token (GITHUB_TOKEN) do not start
+# workflows that listen for a "push" to main (such as Ready-built parts
+# and Website).
+name: Merge approved pull requests
+
+on:
+  pull_request_review:
+    types: [submitted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# One merge at a time, so two pull requests approved together don't race.
+concurrency:
+  group: merge-approved-prs
+  cancel-in-progress: false
+
+# Naming the shell makes a step fail when a command inside a pipe fails.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  merge:
+    name: Merge approved pull requests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      github.repository == 'chasecichorz/Sona' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.review.state == 'approved' &&
+        contains(fromJSON('["OWNER","COLLABORATOR","MEMBER"]'), github.event.review.author_association) &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        !github.event.pull_request.draft))
+    steps:
+      - name: Merge approved pull requests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -u
+
+          merge_one() {
+            local pr="$1"
+            local attempt state cross draft approved changes_requested mergeable title
+
+            for attempt in 1 2 3 4 5 6; do
+              IFS=$'\t' read -r state cross draft approved changes_requested mergeable < <(
+                gh pr view "$pr" --json state,isCrossRepository,isDraft,latestReviews,mergeable \
+                  --jq '[
+                    .state,
+                    .isCrossRepository,
+                    .isDraft,
+                    ([.latestReviews[] | select((.authorAssociation == "OWNER" or .authorAssociation == "COLLABORATOR" or .authorAssociation == "MEMBER") and .state == "APPROVED")] | length > 0),
+                    ([.latestReviews[] | select((.authorAssociation == "OWNER" or .authorAssociation == "COLLABORATOR" or .authorAssociation == "MEMBER") and .state == "CHANGES_REQUESTED")] | length > 0),
+                    .mergeable
+                  ] | @tsv'
+              ) || return 1
+
+              if [ "$state" != "OPEN" ]; then
+                echo "Pull request #$pr is $state, skipping."
+                return 0
+              fi
+
+              if [ "$cross" != "false" ] || [ "$draft" != "false" ]; then
+                echo "Pull request #$pr is from a fork or is a draft, skipping."
+                return 0
+              fi
+
+              if [ "$approved" != "true" ] || [ "$changes_requested" != "false" ]; then
+                echo "Pull request #$pr is not approved without outstanding change requests, skipping."
+                return 0
+              fi
+
+              if [ "$mergeable" != "UNKNOWN" ]; then
+                break
+              fi
+
+              echo "Waiting for GitHub to check pull request #$pr ($attempt/6)..."
+              sleep 5
+            done
+
+            title=$(gh pr view "$pr" --json title --jq .title)
+            if [ "$mergeable" = "CONFLICTING" ]; then
+              echo "::error::Pull request #$pr ($title) has merge conflicts and could not be merged."
+              return 1
+            fi
+
+            echo "Merging pull request #$pr: $title"
+            gh pr merge "$pr" --merge
+          }
+
+          failed=0
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            mapfile -t prs < <(
+              gh pr list --state open --limit 100 \
+                --json number,isCrossRepository,isDraft,latestReviews \
+                --jq '[
+                  .[] | select(
+                    .isCrossRepository == false and
+                    .isDraft == false and
+                    ([.latestReviews[] | select((.authorAssociation == "OWNER" or .authorAssociation == "COLLABORATOR" or .authorAssociation == "MEMBER") and .state == "APPROVED")] | length > 0) and
+                    ([.latestReviews[] | select((.authorAssociation == "OWNER" or .authorAssociation == "COLLABORATOR" or .authorAssociation == "MEMBER") and .state == "CHANGES_REQUESTED")] | length == 0)
+                  )
+                ] | sort_by(.number) | .[].number'
+            )
+            if [ "${#prs[@]}" -eq 0 ]; then
+              echo "No approved open pull requests from Sona branches to merge."
+              exit 0
+            fi
+            for pr in "${prs[@]}"; do
+              if ! merge_one "$pr"; then
+                failed=1
+              fi
+            done
+          else
+            if ! merge_one "$PR_NUMBER"; then
+              failed=1
+            fi
+          fi
+
+          exit "$failed"

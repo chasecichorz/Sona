@@ -79,6 +79,9 @@ CHAT_FILE_BUTTON_PREFIX = "delete "
 #: Zoom to have emptied it (sent). When it has not by then, nothing is said.
 SEND_LOOK_MS = 200
 SEND_WAIT_MS = 4000
+#: Seconds within which Zoom's own "has stopped screen sharing" makes the watcher's say only "Viewing meeting".
+SHARE_STOP_SECONDS = 10.0
+_SHARE_STOPPED_RE = re.compile(r"\bstopped (the )?screen shar", re.IGNORECASE)
 
 config.conf.spec["zoomEnhancements"] = {
 	"mode": 'option("all", "custom", "beep", "off", default="all")',
@@ -273,6 +276,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self.chatArea = None
 		self.chatDraft = ("", [])
 		self.sendCheck = None
+		self.lastZoomShareStop = -SHARE_STOP_SECONDS
 		self.hookLinda()
 		self.startWatcher()
 		inputCore.decide_executeGesture.register(self.enterPressed)
@@ -366,6 +370,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		if category == "panels" and text.endswith("closed"):
 			self.lastPanelClosed = time.monotonic()
+		if category == "screenShare" and time.monotonic() - self.lastZoomShareStop < SHARE_STOP_SECONDS:
+			# Zoom said who stopped sharing already; what is left to say is what is on show now.
+			text = "Viewing meeting"
 		if category not in patterns.KEYS:
 			category = None
 		self.handle(text, "watcher", None, sure=True, category=category)
@@ -632,6 +639,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return False
 		key = category or patterns.OTHER
 		now = time.monotonic()
+		if key == "screenShare" and eventName != "watcher" and _SHARE_STOPPED_RE.search(text):
+			self.lastZoomShareStop = now
 		if text == self.lastText and now - self.lastTime < REPEAT_SECONDS:
 			return True
 		self.lastText = text
