@@ -1,7 +1,7 @@
-# mega-city.nix: Mega City, Chase's online audio game (it was The Killer, an audio
-# shooting game; it is growing into a city to drive, shop and fight in, with Open
-# World's cars, places and sounds). Made with NVGT
-# (github.com/samtupy/nvgt). Its server runs on sonalinux.com (port 10000),
+# mega-city.nix: Mega City, Chase's online audio game: a full conversion of The Killer
+# (the-killer.nix, kept as it is) into a city to drive, shop and fight in, with Open
+# World's cars, places and sounds. Its server is on sonalinux.com port 10001. Made with NVGT
+# (github.com/samtupy/nvgt). Its server runs on sonalinux.com (port 10001),
 # and this build connects there.
 #
 # It is not installed by default: it is in Sona Manager's Popular Software
@@ -25,7 +25,7 @@
 # The game writes its logs where it is started, so it starts in a folder of
 # the player's own (~/.local/share/mega-city), with its sound pack linked
 # there. Its settings go in ~/.local/share/MegaCity (read from ~/.local/share/TheKiller
-# until first saved).
+# until first saved, as it started as The Killer).
 
 { lib, stdenvNoCC, fetchurl, writeShellScript, makeDesktopItem, copyDesktopItems,
   stdenv, dbus, libarchive, speechd, alsa-lib, libpulseaudio, pipewire, libx11,
@@ -33,7 +33,7 @@
   libxcb, libxkbcommon, wayland, libGL, libdecor, zlib, openssl, curl, libdrm, mesa }:
 
 let
-  version = "1.95.0-20261217.7";
+  version = "1.95.0-20261217.8";
   libs = lib.makeLibraryPath [
     stdenv.cc.cc.lib dbus libarchive speechd alsa-lib libpulseaudio pipewire libx11 libxext
     libxcursor libxi libxrandr libxfixes libxrender libxscrnsaver libxcb libxkbcommon
@@ -45,7 +45,7 @@ stdenvNoCC.mkDerivation {
   inherit version;
   src = fetchurl {
     url = "https://sonalinux.com/games/mega-city-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-ibff/TwLgUiMyqN/S8xLjWlW+rKhsvWDxrPuC6tEyT4=";
+    hash = "sha256-GlR09HkyXmkepiACn5oXj2u47HSBzlpJ7KzToZ2T5kk=";
   };
   sourceRoot = "mega-city";
   dontConfigure = true;
