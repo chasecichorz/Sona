@@ -47,7 +47,7 @@ MAX_WAITING = 8                 # requests at once; more are turned away
 # end it, and to say "four hours have passed" and not "the connection to
 # the help server was lost".
 MAX_SECONDS = 4 * 3600 + 120
-LIMITS = {"need": 500, "contact": 200, "name": 60, "sona": 80}
+LIMITS = {"need": 500, "contact": 200, "name": 60, "sona": 80, "voice": 3}
 HOSTKEY = re.compile(r"^ssh-ed25519 [A-Za-z0-9+/]{60,100}={0,2}$")
 ID = re.compile(r"^[0-9a-f]{8}$")
 
