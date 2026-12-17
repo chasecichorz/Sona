@@ -10,6 +10,14 @@ says.
 December 16, 2026
 -----------------
 
+- Open World 2.27.0 and 2.27.1: a new Vape Shop tab (Ctrl+V). Buy a
+  disposable vape, a pod vape or a box mod, and flavor pods or e-juice
+  in 8 flavors. Once you buy a vape, it replaces smoking: K and "Have a
+  Vape" on the Home tab take a vape hit instead of lighting a cigarette.
+  To smoke cigarettes again, press "Switch between vape and cigarettes"
+  on the Vape Shop tab. Open World can now also play studio-quality
+  24-bit sounds, and the new vape sounds use it.
+
 - With Orca as your screen reader, notifications are now said by Orca
   itself, not by a second voice beside it, so Orca's stop key stops
   them. They wait until Orca has finished what it is saying, as Orca's
