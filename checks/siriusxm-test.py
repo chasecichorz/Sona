@@ -365,28 +365,28 @@ check("an Xtra channel plays as one playlist, from the go-between",
 check("which has no end, so its next tracks can follow",
       "#EXT-X-ENDLIST" not in text and "#EXT-X-PLAYLIST-TYPE:EVENT" in text)
 check("and starts at its beginning, not near its end", "#EXT-X-START:TIME-OFFSET=0" in text)
-check("its two tracks are one after the other, each with its key",
+check("it shows three pieces to begin with, so any player starts at the first one",
+      len([ln for ln in text.splitlines() if ln.startswith(relay.base + "/piece?")]) == 3)
+check("the second track follows the first, with its own key",
       text.count("#EXT-X-DISCONTINUITY") == 1 and text.count(f"{relay.base}/key/{KEY_ID}") == 2)
-first = [ln for ln in text.splitlines() if ln.startswith(relay.base + "/piece?t=0&")]
-last = [ln for ln in text.splitlines() if ln.startswith(relay.base + "/piece?t=1&")]
-check("each track's pieces say which track they are", len(first) == 2 and len(last) == 2)
+first = [ln for ln in text.splitlines() if ln.startswith(relay.base + "/piece?t=0&k=")]
+second = [ln for ln in text.splitlines() if ln.startswith(relay.base + "/piece?t=1&k=0&")]
+check("each piece says which track it is and where in it", len(first) == 2 and len(second) == 1)
 batches = seen["xtra_batches"]
-get(first[0])
-time.sleep(0.5)
-check("playing the first track asks for nothing more", seen["xtra_batches"] == batches)
-status, body = get(last[0])
-check("a piece of the last track comes through", status == 200)
+status, body = get(first[0])
+check("a piece of the first track comes through", status == 200)
 deadline = time.time() + 5
 while time.time() < deadline and len(relay.xtra_state["tracks"]) < 3:
     time.sleep(0.1)
-check("reaching the last track asks SiriusXM for the next ones",
+check("when what is shown reaches the end of the tracks known, the next ones are asked for",
       seen["xtra_batches"] == batches + 1)
 names = [t["name"] for t in relay.xtra_state["tracks"]]
 check("a track handed out again is left out", names == ["Song 1 by Band 1", "Song 2 by Band 2",
                                                         "Song 3 by Band 3"])
 text = get(url)[1].decode()
-check("and the next track is in the playlist now",
-      text.count("#EXT-X-DISCONTINUITY") == 2 and "#EXT-X-ENDLIST" not in text)
+check("and the playlist goes on into them, still with no end",
+      text.count("#EXT-X-DISCONTINUITY") == 2 and "#EXT-X-ENDLIST" not in text
+      and len([ln for ln in text.splitlines() if ln.startswith(relay.base + "/piece?")]) == 6)
 url = mc.sxm_url(f"channel-linear:{HITS}")
 check("a live channel after an Xtra one plays as before",
       url.startswith(relay.base + "/live.m3u8") and relay.xtra_state is None)
