@@ -1667,6 +1667,105 @@ def profile_add(ref, log):
     return f"Installed {ref} for your account. Programs with a window are in the menu."
 
 
+# ----- The desktop's own settings: MATE's, or Sona's own desktop's -----
+
+# Since December 18, 2026 Sona's desktop is MATE again (sona-desktop.nix),
+# and the look, sounds, keyboard, mouse, touchpad and power settings are
+# MATE's. Their keys have the same names and values as those of Sona's own
+# desktop (org.sona.desktop.GROUP), which Sona Kids' session, and the Sona
+# desktop on other distributions, still use.
+MATE_PLACES = {
+    "keyboard": "org.mate.peripherals-keyboard",
+    "typing-help": "org.mate.accessibility-keyboard",
+    "mouse": "org.mate.peripherals-mouse",
+    "touchpad": "org.mate.peripherals-touchpad",
+    "interface": "org.mate.interface",
+    "sound": "org.mate.sound",
+    "power": "org.mate.power-manager",
+}
+
+
+def settings_if_there(name):
+    """Gio.Settings for NAME, or None if it isn't installed (asking for
+    settings that aren't installed stops the whole program)."""
+    try:
+        from gi.repository import Gio
+        source = Gio.SettingsSchemaSource.get_default()
+        if source and source.lookup(name, True):
+            return Gio.Settings.new(name)
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def in_sona_desktop():
+    return "Sona" in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
+
+
+def desktop_settings(group):
+    """One group of the desktop's settings (keyboard, mouse, sound...):
+    MATE's, or in Sona's own desktop, Sona's. None if neither is there."""
+    names = [f"org.sona.desktop.{group}"]
+    if group in MATE_PLACES and not in_sona_desktop():
+        names.insert(0, MATE_PLACES[group])
+    for name in names:
+        st = settings_if_there(name)
+        if st is not None:
+            return st
+    return None
+
+
+class MateLook:
+    """The look in MATE: the window borders are the window manager's own
+    setting (org.mate.Marco.general theme), the rest org.mate.interface."""
+
+    def __init__(self, interface, marco):
+        self.interface, self.marco = interface, marco
+
+    def where(self, key):
+        return (self.marco, "theme") if key == "window-theme" else (self.interface, key)
+
+    def get_string(self, key):
+        st, k = self.where(key)
+        return st.get_string(k)
+
+    def set_string(self, key, value):
+        st, k = self.where(key)
+        st.set_string(k, value)
+
+
+class MateLock:
+    """The screen lock in MATE, which keeps it in three places: the screen
+    saver (on, and locking), the session (after how many minutes), and the
+    power manager (locking when the computer sleeps)."""
+
+    def __init__(self, saver, session, power):
+        self.saver, self.session, self.power = saver, session, power
+
+    def get_boolean(self, key):
+        if key == "enabled":
+            return (self.saver.get_boolean("idle-activation-enabled")
+                    and self.saver.get_boolean("lock-enabled"))
+        if key == "on-sleep":
+            return self.power.get_boolean("lock-suspend")
+        raise KeyError(key)
+
+    def set_boolean(self, key, on):
+        if key == "enabled":
+            self.saver.set_boolean("idle-activation-enabled", on)
+            self.saver.set_boolean("lock-enabled", on)
+        elif key == "on-sleep":
+            self.power.set_boolean("lock-suspend", on)
+        else:
+            raise KeyError(key)
+
+    def get_int(self, key):
+        return self.session.get_int("idle-delay")
+
+    def set_int(self, key, minutes):
+        self.session.set_int("idle-delay", minutes)
+
+
 # ---------- keyboard, mouse and touchpad; display; default programs ----------
 
 # (schema, key, what it is, kind, choices). kind: "bool", or "choice" with
@@ -13251,17 +13350,9 @@ def run_gui(update=False, tab=None):
                          + [self.app_streams] + app_btns + [self.sounds] + btns, "sound")
 
         def desktop_sound(self):
-            """The sound pack and the Event sounds switches
-            (org.sona.desktop.sound), or None if they aren't installed."""
-            try:
-                # Asking for settings that aren't installed stops the whole
-                # program, so look first.
-                source = Gio.SettingsSchemaSource.get_default()
-                if not source or not source.lookup("org.sona.desktop.sound", True):
-                    return None
-                return Gio.Settings.new("org.sona.desktop.sound")
-            except Exception:  # noqa: BLE001
-                return None
+            """The sound pack and the Event sounds switches (MATE's, or
+            org.sona.desktop.sound), or None if they aren't installed."""
+            return desktop_settings("sound")
 
         def refresh_sounds(self):
             st = self.desktop_sound()
@@ -13774,15 +13865,7 @@ def run_gui(update=False, tab=None):
                          + [self.power_info, self.power_opts] + opt_btns, "power")
 
         def power_settings(self):
-            try:
-                # Asking for settings that aren't installed stops the whole
-                # program, so look first.
-                source = Gio.SettingsSchemaSource.get_default()
-                if not source or not source.lookup("org.sona.desktop.power", True):
-                    return None
-                return Gio.Settings.new("org.sona.desktop.power")
-            except Exception:  # noqa: BLE001
-                return None
+            return desktop_settings("power")
 
         def brightness(self, value=None):
             """The screen brightness in percent (or set it), or None if the screen
@@ -13847,14 +13930,14 @@ def run_gui(update=False, tab=None):
                 self.reselect(self.power_opts, keep)
 
         def lock_settings(self):
-            """The screen lock's settings (org.sona.desktop.lock), or None."""
-            try:
-                source = Gio.SettingsSchemaSource.get_default()
-                if not source or not source.lookup("org.sona.desktop.lock", True):
-                    return None
-                return Gio.Settings.new("org.sona.desktop.lock")
-            except Exception:  # noqa: BLE001
-                return None
+            """The screen lock's settings (MATE's, or org.sona.desktop.lock),
+            or None."""
+            if not in_sona_desktop():
+                parts = [settings_if_there(n) for n in
+                         ("org.mate.screensaver", "org.mate.session", "org.mate.power-manager")]
+                if all(p is not None for p in parts):
+                    return MateLock(*parts)
+            return settings_if_there("org.sona.desktop.lock")
 
         def lock_change(self, key):
             lock = self.lock_settings()
@@ -14394,14 +14477,9 @@ def run_gui(update=False, tab=None):
             self.add_tab(page, "Keyboard and Mouse", [self.input_list] + btns, "keyboard")
 
         def input_settings(self, schema):
-            try:
-                name = schema if "." in schema else f"org.sona.desktop.{schema}"
-                source = Gio.SettingsSchemaSource.get_default()
-                if not source or not source.lookup(name, True):
-                    return None
-                return Gio.Settings.new(name)
-            except Exception:  # noqa: BLE001
-                return None
+            if "." in schema:
+                return settings_if_there(schema)
+            return desktop_settings(schema)
 
         def refresh_keyboard(self):
             keep = self.selected(self.input_list)
@@ -14454,6 +14532,18 @@ def run_gui(update=False, tab=None):
 
         def build_menu(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            if not in_sona_desktop() and shutil.which("mozo"):
+                # In MATE the menu is MATE's own: changed with its editor.
+                self.note(page, "The menu opens when you tap the Super key (the Windows "
+                          "key), or with Alt+F1. It lists every program from A to Z. To "
+                          "rename, hide or add entries, use MATE's menu editor: the "
+                          "button below. Your changes are kept in .config/menus in your "
+                          "home folder.")
+                btns = self.buttons(page, [("Edit the menu", lambda: subprocess.Popen(
+                    ["mozo"], start_new_session=True))])
+                page.on_show = lambda: None
+                self.add_tab(page, "Main Menu", btns, "menu")
+                return
             self.note(page, "The Sona Main Menu opens when you tap the Super key (the "
                       "Windows key), or with Super+Space. The Change the selected "
                       "setting button, or Enter, changes a setting, and the change "
@@ -14529,13 +14619,11 @@ def run_gui(update=False, tab=None):
                          + [self.look_list] + look_btns, "display")
 
         def look_settings(self):
-            try:
-                source = Gio.SettingsSchemaSource.get_default()
-                if not source or not source.lookup("org.sona.desktop.interface", True):
-                    return None
-                return Gio.Settings.new("org.sona.desktop.interface")
-            except Exception:  # noqa: BLE001
-                return None
+            st = desktop_settings("interface")
+            if st is not None and st.props.schema_id == "org.mate.interface":
+                marco = settings_if_there("org.mate.Marco.general")
+                return MateLook(st, marco) if marco is not None else None
+            return st
 
         def refresh_look(self):
             st = self.look_settings()
