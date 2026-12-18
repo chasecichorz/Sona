@@ -90,7 +90,8 @@ class ArchBackend:
                 "hardware", "user-add", "user-remove", "user-admin", "user-accessibility",
                 "password", "passwd", "braille", "set", "unset", "set-time", "whats-new",
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
-                "manual", "tour", "support", "wifi", "wi-fi", "fingerprint", "game", "teamtalk-sounds",
+                "manual", "tour", "support", "sighted-help", "sightedhelp", "wifi", "wi-fi",
+                "fingerprint", "game", "teamtalk-sounds",
                 "printer-find", "printer-add", "printer-remove", "clean", "vmware-tools",
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
                 "hold", "unhold", "holds", "try", "download-trial", "edition"}
@@ -774,7 +775,9 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 ". System settings: " + (", ".join(settings) or "none") + ".")
 
     @staticmethod
-    def before_change(action):
+    def before_change(action, args=()):
+        if action in ("sighted-help", "sightedhelp") and args and args[0] in ("stop", "off"):
+            return
         if PENDING.exists() and action not in ("download-trial", "printer-find"):
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
 

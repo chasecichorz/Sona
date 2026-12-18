@@ -119,6 +119,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert arch.holds() == set()
         (folder / "rollback").touch()
         refuses(lambda: arch.before_change("user-add"), "Restart")
+        refuses(lambda: arch.before_change("sighted-help"), "Restart")
+        arch.before_change("sighted-help", ["stop"])
         arch.accessibility("alex", False)
         arch.accessibility("pat", False)
         arch.accessibility("pat", True)
@@ -133,6 +135,14 @@ with tempfile.TemporaryDirectory() as tmp:
                               "sensitive.service static -", "a@.service disabled disabled"]
         assert arch.units() == {"sshd.service": True, "cups.service": False}
         refuses(lambda: arch.service("--root=/tmp", True, print), "not an installed")
+        with patch.object(arch, "change", return_value="Installed.") as change, \
+                patch.object(Path, "glob", return_value=[Mock(read_text=lambda: "linux")]):
+            arch.hardware({"id": "nvidia", "config": {"nvidia": {"open": True}}}, print)
+            change.assert_called_once_with("add", ["nvidia-open-dkms", "nvidia-utils", "linux-headers"], print)
+            refuses(lambda: arch.hardware({"id": "nvidia", "config": {"nvidia": {"open": False}}},
+                                          print), "legacy")
+            arch.hardware({"id": "broadcom-wl"}, print)
+            change.assert_called_with("add", ["broadcom-wl-dkms", "linux-headers"], print)
         with patch.object(arch, "change") as change:
             arch.service("fingerprint", True, print)
             change.assert_called_once_with("add", ["fprintd"], print)

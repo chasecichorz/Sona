@@ -2198,6 +2198,9 @@ def vmware_get(which, log):
         done.append(what)
     if not done:
         return "Those guest tools are already on this computer."
+    if on_arch():
+        return (f"Downloaded the guest tools to {VMWARE_TOOLS_DIR}. "
+                "Connect the ISO to the virtual machine's CD drive.")
     return ("Downloaded the guest tools for: " + "; ".join(done) + ". In VMware, "
             "start the virtual machine, then choose Install VMware Tools in the "
             "VM menu.")
@@ -6616,8 +6619,12 @@ def sighted_help_start(log):
     """Let a sighted helper (Aira, Be My Eyes, a friend) in with
     TeamViewer: installs it the first time, then sets a new password (root)."""
     import secrets
-    need_flake()
-    if not dict((n, on) for n, on, _, _ in all_services()).get("services.teamviewer"):
+    if on_arch():
+        if not shutil.which("teamviewer"):
+            raise RuntimeError("Install and set up TeamViewer first, then ask for sighted help.")
+    else:
+        need_flake()
+    if not on_arch() and not dict((n, on) for n, on, _, _ in all_services()).get("services.teamviewer"):
         log("Installing TeamViewer. The first time this takes a few minutes.")
         do_extra("services.teamviewer", True, log)
     if not shutil.which("teamviewer"):
@@ -6632,7 +6639,8 @@ def sighted_help_start(log):
             if login_change_waiting() else
             "TeamViewer's service is switched on, but TeamViewer isn't running on "
             "this computer yet. Restart the computer, then ask for sighted help again.")
-    subprocess.run(["teamviewer", "license", "accept"], capture_output=True)
+    if not on_arch():
+        subprocess.run(["teamviewer", "license", "accept"], capture_output=True)
     s = subprocess.run(["systemctl", "start", "teamviewerd"], capture_output=True, text=True)
     if s.returncode != 0:
         raise RuntimeError("TeamViewer's background service didn't start: "
@@ -9128,7 +9136,7 @@ def as_root(argv):
         if os.geteuid() != 0:
             return subprocess.run(["/usr/bin/sudo", "--", "/usr/bin/sona", *argv]).returncode
         one_change_at_a_time(argv)
-        backend.before_change(argv[0])
+        backend.before_change(argv[0], argv[1:])
         return None
     if os.geteuid() == 0:
         # In this order: once it is this change's turn, the system as it is
@@ -9308,10 +9316,10 @@ if on_arch():
     CLEAN_HOME_DEFAULT = {"every": "never", "trash": False, "cache": False}
     KEYBOARDS = "/usr/share/X11/xkb/rules/evdev.lst"
     ZONES = "/usr/share/zoneinfo/zone1970.tab"
+    VMWARE_TOOLS_LIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "vmware-tools.json")
     README = "/usr/share/doc/sona-manager/arch-guide.txt"
     WHATS_NEW_FILE = "/usr/share/doc/sona-manager/WHATS-NEW.txt"
     SERVICES = [row for row in SERVICES if row[0] in backend.recommended]
-
 
 
 def cli(argv):
@@ -9588,7 +9596,8 @@ def cli(argv):
                 # Not result_out: the ID and password must not be kept in
                 # Recent Changes, which everyone on the computer can read.
                 print(sighted_help_start(log))
-                record("Set up TeamViewer for sighted help.")
+                if not on_arch():
+                    record("Set up TeamViewer for sighted help.")
         elif cmd in ("gethelp", "get-help"):
             # Only Sona Assist uses this now, with the key its helper chose.
             # Getting help from the developer by yourself was taken out on
@@ -10266,7 +10275,8 @@ def run_gui(update=False, tab=None):
                 (None, None, None, None),
                 ("_Check for Updates", self.check, "<Control>u", accel),
                 ("Install _Pending Updates", self.install_pending, None, None),
-                ("U_ndo Last Change", self.undo, "<Control>z", accel),
+                ("Choose a Restore Poi_nt" if on_arch() else "U_ndo Last Change",
+                 self.undo, "<Control>z", accel),
                 ("_Linda Updates...", self.linda_updates, None, None),
                 (None, None, None, None),
                 ("Show _All Services (Advanced)...", self.show_all_services, "<Control>l", accel),
@@ -10659,8 +10669,6 @@ def run_gui(update=False, tab=None):
                      self.sighted_help),
                     ("Done with sighted help", self.sighted_help_stop),
                     ("Read how to use Sona Manager", self.show_help)):
-                if on_arch() and cb in (self.sighted_help, self.sighted_help_stop):
-                    continue
                 b = Gtk.Button.new_with_label(label)
                 b.connect("clicked", lambda w, f=cb: f())
                 page.pack_start(b, False, False, 0)
@@ -10717,8 +10725,6 @@ def run_gui(update=False, tab=None):
             top = Gtk.MenuItem.new_with_mnemonic(title)
             menu = Gtk.Menu()
             for label, cb, key, accel in items:
-                if on_arch() and cb in (self.sighted_help, self.sighted_help_stop):
-                    continue
                 if label is None:
                     menu.append(Gtk.SeparatorMenuItem())
                     continue
@@ -11476,6 +11482,8 @@ def run_gui(update=False, tab=None):
                                   message_type=Gtk.MessageType.QUESTION,
                                   buttons=Gtk.ButtonsType.YES_NO,
                                   text=f"Uninstall {name}?")
+            if on_arch():
+                d.set_default_response(Gtk.ResponseType.NO)
             answer = d.run()
             d.destroy()
             if answer == Gtk.ResponseType.YES and name.startswith("flatpak:"):
@@ -11582,8 +11590,8 @@ def run_gui(update=False, tab=None):
                 return
             self.start_update()
 
-        def start_update(self):
-            if on_arch() and not self.ask(backend.question("update", [])):
+        def start_update(self, confirmed=False):
+            if on_arch() and not confirmed and not self.ask(backend.question("update", [])):
                 return
             if self.no_password_needed():
                 start = ("Passwordless mode is on for your account, so starting "
@@ -11653,6 +11661,8 @@ def run_gui(update=False, tab=None):
                 text = "Updates are available."
                 detail = ("New versions of: " + ", ".join(changed) + ". Install them "
                           "now? It can take a while, and asks for your password.")
+                if on_arch():
+                    detail += " This updates the entire Arch system."
                 self.say(text + " " + detail, speak=False)
                 d = Gtk.MessageDialog(transient_for=self, modal=True,
                                       message_type=Gtk.MessageType.QUESTION,
@@ -11665,7 +11675,7 @@ def run_gui(update=False, tab=None):
                 answer = d.run()
                 d.destroy()
                 if answer == Gtk.ResponseType.YES:
-                    self.start_update()
+                    self.start_update(confirmed=True)
                     return
                 # Not now: keep them, show the button for them, and say where it is.
                 set_pending_updates(changed)
@@ -11900,6 +11910,9 @@ def run_gui(update=False, tab=None):
                                   message_type=Gtk.MessageType.QUESTION,
                                   buttons=Gtk.ButtonsType.YES_NO,
                                   text=f"Turn {name} {'on' if turn_on else 'off'}?")
+            if on_arch():
+                q.set_default_response(Gtk.ResponseType.NO)
+                q.format_secondary_text("This changes what starts at the next boot.")
             answer = q.run()
             q.destroy()
             if answer != Gtk.ResponseType.YES:
@@ -15361,7 +15374,9 @@ def run_gui(update=False, tab=None):
 
         def build_vmware(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            self.note(page, "Guest tools give a virtual machine its drivers, the right "
+            self.note(page, f"Download the tools for your guest system. In the virtual machine's "
+                      f"CD drive settings, choose the ISO from {VMWARE_TOOLS_DIR}."
+                      if on_arch() else "Guest tools give a virtual machine its drivers, the right "
                       "screen size, a shared clipboard and shared folders. VMware "
                       "needs a tools disc for the kind of system in the virtual "
                       "machine, and can't download it by itself on Sona. Download it "
@@ -16046,6 +16061,8 @@ def run_gui(update=False, tab=None):
                       "then use Search for devices. "
                       + ("When a device asks to pair, its name and code are said aloud "
                          "and a window asks: Enter for yes, Escape for no." if pairing else
+                         "Use your Bluetooth pairing agent to confirm a code. Phone mirroring "
+                         "requires Sona Bluetooth Pairing." if on_arch() else
                          "When a device asks to pair, Blueman's own window asks. Sona "
                          "Bluetooth Pairing, which says the code aloud and asks in a "
                          "window made for the screen reader, was removed; Your phone on "
@@ -16241,7 +16258,10 @@ def run_gui(update=False, tab=None):
 
         def bt_phone(self):
             """Carol's window, opened at "Your phone on this computer"."""
-            if self.offer_pairing_back("Your phone on this computer"):
+            if on_arch() and not shutil.which("sona-bt-pair"):
+                self.tell("Sona Bluetooth Pairing is not installed on this computer.")
+                return
+            if not on_arch() and self.offer_pairing_back("Your phone on this computer"):
                 return
             if not shutil.which("sona-bt-pair"):
                 self.say("Your phone on this computer comes with Bluetooth. Switch "
@@ -16259,6 +16279,9 @@ def run_gui(update=False, tab=None):
         def bt_airplay(self):
             """Switches iPhone screen mirroring (the airplay service) on or
             off: Avahi announces this computer and its ports are opened."""
+            if on_arch():
+                self.tell("The Sona phone mirroring service is not packaged for Arch yet.")
+                return
             turn_on = not service_states().get("airplay")
             if turn_on and self.offer_pairing_back("Letting an iPhone show its screen here"):
                 return
@@ -17169,6 +17192,13 @@ def run_gui(update=False, tab=None):
 
         # ----- sighted help (TeamViewer) -----
         def sighted_help(self):
+            if on_arch():
+                if not shutil.which("teamviewer"):
+                    self.tell("Install and set up TeamViewer before asking for sighted help.")
+                    return
+                if not self.ask("Start TeamViewer and create a password for a sighted helper? "
+                                "Only share it with someone you trust."):
+                    return
             if not self.need_installed():
                 return
             got = {}

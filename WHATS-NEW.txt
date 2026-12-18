@@ -18,6 +18,8 @@ December 18, 2026
   that breaks speech and release it again. A hold stops the whole update
   if that package would change. Restore points need a Snapper root.
   Scheduled cleaning in Disk Space is off until you choose it.
+  VMware Guest Tools lets you download and remove guest discs. For
+  sighted help, set up TeamViewer first and use Get Support.
 
 - If you also use another desktop, such as GNOME, Sona no longer writes
   its own theme, icons and font over the ones you chose there each time

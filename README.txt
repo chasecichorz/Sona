@@ -2504,8 +2504,10 @@ separate mounts for /home and /.snapshots. On other layouts use manual
 recovery. Save your work and restart after selecting a point. Manager
 does not restart the computer. Recent Changes lists Sona restore points.
 
-The Arch edition needs separate work for Sona Kids, automatic login,
-face recognition, TeamViewer and VMware tools. Disk Space can schedule
+The Arch edition still needs Sona Kids, automatic login, phone mirroring
+and face recognition. Sighted help requires an existing TeamViewer setup.
+VMware Guest Tools downloads checked ISO files. Connect the ISO in the
+virtual machine's CD drive settings. Disk Space can schedule
 cleaning of old package downloads, logs, trash and cache. Cleaning is
 off until you choose it. Pick Never to turn it off. Advanced Software
 needs Nix. Other optional tools need their matching packages.
