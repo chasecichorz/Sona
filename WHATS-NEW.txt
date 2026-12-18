@@ -26,6 +26,7 @@ December 18, 2026
     are under System, Preferences. Alt+F1 opens it too.
   - Alt+Tab is MATE's own, and the screen reader reads it.
   - Alt+F2 is MATE's Run window.
+  - Control+Alt+T opens MATE Terminal. Terminator is still installed.
   - Text files open in Pluma, PDFs in Atril, pictures in Eye of MATE,
     archives in Engrampa, and folders in Caja. The Calculator stays GNOME's. To pick others, use
     Default Programs in Sona Manager.

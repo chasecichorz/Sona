@@ -187,8 +187,8 @@ let
   none = "disabled";
   keyDefaults = {
     "org/mate/marco/global-keybindings" = {
-      # Control+Alt+T: a terminal (Terminator, below).
-      run-command-terminal = if on "terminal" then "<Primary><Alt>t" else none;
+      # Control+Alt+T: MATE Terminal.
+      run-command-terminal = "<Primary><Alt>t";
       # Super+D (Windows+D): show the desktop, as on Windows.
       show-desktop = "<Mod4>d";
       # Control+Alt with the arrow keys belongs to the screen reader: it
@@ -217,10 +217,6 @@ let
       # down question, which shuts down by itself after 60 seconds when
       # nobody answers.
       power = "";
-    };
-    "org/mate/desktop/applications/terminal" = {
-      exec = "terminator";
-      exec-arg = "-x";
     };
   };
 
@@ -305,10 +301,11 @@ in
     services.displayManager.sessionPackages = [ xsession ];
     services.displayManager.defaultSession = "sona";
 
-    # MATE's terminal and calculator are left out: Sona's are Terminator
-    # and GNOME's calculator (Calculator in Sona Manager's list of
-    # programs, which Sona Kids' tiles use too).
-    environment.mate.excludePackages = [ pkgs.mate-terminal pkgs.mate-calc ];
+    # MATE's calculator is left out: Sona's is GNOME's (Calculator in Sona
+    # Manager's list of programs, which Sona Kids' tiles use too). The
+    # terminal is MATE's own, MATE Terminal (Chase, December 18, 2026: "it
+    # works lovely"); Terminator stays installed as before.
+    environment.mate.excludePackages = [ pkgs.mate-calc ];
 
     # Sona's keys and other defaults (above), in the settings every
     # account starts with. They are only defaults: what a person sets for

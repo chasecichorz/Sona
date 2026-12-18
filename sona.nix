@@ -380,14 +380,13 @@ in
   # ===== The desktop =====
 
   # The Sona desktop itself is in sona-desktop.nix.
-  # The terminal is Terminator. Linda reads it well (it is a VTE terminal),
-  # and it can split one window into several terminals. Control+Alt+T
-  # opens it (sona-desktop.nix).
-  # Programs that need a terminal (Terminal=true in their menu entry) open
-  # in Terminator too.
+  # The terminal is MATE Terminal (since December 18, 2026; it was
+  # Terminator, which stays installed). Linda reads it well (it is a VTE
+  # terminal). Control+Alt+T opens it (sona-desktop.nix). Programs that
+  # need a terminal (Terminal=true in their menu entry) open in it too.
   xdg.terminal-exec = {
     enable = true;
-    settings.default = [ "terminator.desktop" ];
+    settings.default = [ "mate-terminal.desktop" ];
   };
   # LightDM starts the desktop. Each computer turns on automatic login for
   # its own user, so you go straight to the desktop. Its login screen is
