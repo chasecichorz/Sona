@@ -10,10 +10,10 @@ says.
 December 18, 2026
 -----------------
 
-- On Arch Linux, the experimental Sona Manager script can search for
-  packages with sona find, list explicitly installed packages with sona
-  list and check for updates with sona check. These commands are optional
-  and make no changes to installed packages.
+- On Arch Linux, the optional sona-manager package adds a window for
+  finding, installing and removing programs and updating Arch. Installing
+  also updates the whole system. Choose No to cancel. On systems set up
+  for Snapper recovery you can create and select root restore points.
 
 - Freight Fate, the audio-first trucking game, is updated to its newest
   stable version, 1.9.8. Your saves and settings stay as they are.

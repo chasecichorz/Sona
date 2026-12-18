@@ -2441,11 +2441,37 @@ window asks whether to update now. Choose Update now, or Not now to be
 asked again tomorrow. To check yourself: Check for Updates in Sona
 Manager's Actions menu, or sona check in a terminal.
 
-On Arch Linux, the experimental Manager script supports only sona find
-(search local pacman lists), sona list (explicitly installed packages)
-and sona check (requires pacman-contrib). Run python3 sona-tools/sona
-help from the source folder. The window and system changes are still
-limited to NixOS.
+Sona Manager on Arch Linux
+
+Install the sona-manager package to use the Arch window and terminal
+commands. Open Sona Manager or run sona gui. Type a name and press Enter.
+Choose a row with the arrow keys, then Tab to the action. Changes ask
+first. No is the default. The Log keeps the messages.
+
+Use sona find WORDS to search configured repository lists, sona list for
+explicitly installed packages, and sona check for pending updates. A check
+uses checkupdates from pacman-contrib and leaves the live database alone.
+Use sona add NAME to install and fully update Arch, sona remove NAME to
+remove just that package, and sona update for a full system upgrade.
+Type yes to confirm in a terminal. Manager refuses to remove core speech,
+sound and desktop packages. It stops if pacman proposes extra removals.
+Review replacements separately. See /var/log/sona-manager-pacman.log
+for details of the last transaction. AUR helpers are outside this tool.
+
+Recovery is optional. Without a configured Snapper root, there are no
+automatic restore points. With a Btrfs root config, Manager makes one
+before each package change and stops if it cannot. Use sona snapshot to
+make a point, sona snapshots to list points and sona undo NUMBER to
+select one for the next boot. Back up your files separately. Restoring
+affects the entire root, including system settings and data stored there.
+
+Automatic rollback requires a bootloader using the default Btrfs
+subvolume, no fixed root subvolume in fstab or the kernel arguments,
+a shared root for /boot, /usr, /etc and /var/lib/pacman, and persistent
+separate mounts for /home and /.snapshots. On other layouts use manual
+recovery. Save your work and restart after selecting a point. Manager
+does not restart the computer. NixOS-specific settings and temporary
+program trials are unavailable in the Arch window.
 
 On NixOS these commands work in a terminal:
 

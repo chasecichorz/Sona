@@ -9115,7 +9115,7 @@ def support_key():
     return run_gui(tab="support")
 
 
-# Keep the backends in this executable so the recovery and installer copies
+# Keep the NixOS backend in this executable so the recovery and installer copies
 # of sona can still run without a Python package on the import path.
 class NixOSBackend:
     name = "NixOS"
@@ -9183,59 +9183,6 @@ class NixOSBackend:
     try_program = staticmethod(do_try)
 
 
-class ArchBackend:
-    name = "Arch Linux"
-    commands = {"find", "search", "list", "check"}
-    include_flatpak = False
-    search_message = "Searching the local pacman package lists."
-    install_hint = ""
-    update_hint = ""
-
-    @staticmethod
-    def query(command, empty_code=None):
-        result = subprocess.run(command, capture_output=True, text=True, timeout=120,
-                                env=dict(os.environ, LC_ALL="C"))
-        if result.returncode == 0:
-            return result.stdout.splitlines()
-        if result.returncode == empty_code and not result.stderr.strip():
-            return []
-        raise RuntimeError(result.stderr.strip() or f"{command[0]} failed.")
-
-    def search(self, words):
-        # pacman prints a repository/name line followed by an indented description.
-        lines = self.query(["pacman", "-Ss", "--color", "never", "--", *words], 1)
-        packages = {}
-        current = None
-        for line in lines:
-            if not line.strip():
-                continue
-            if line[0].isspace():
-                if current is not None:
-                    current[2] = (current[2] + " " + line.strip()).strip()
-                continue
-            fields = line.split()
-            if len(fields) < 2 or "/" not in fields[0]:
-                raise RuntimeError("Could not read pacman's search results.")
-            name = fields[0].split("/", 1)[1]
-            # Keep the first repository's version, following pacman's priority.
-            current = None
-            if name not in packages:
-                current = packages[name] = [name, fields[1], ""]
-        return [tuple(row) for row in packages.values()]
-
-    def list_programs(self):
-        names = self.query(["pacman", "-Qqe"], 1)
-        print("Explicitly installed packages:")
-        print("\n".join(names) or "None.")
-
-    def updates(self):
-        # pacman-contrib uses a separate sync database. Never run pacman -Sy.
-        if not shutil.which("checkupdates"):
-            raise RuntimeError("Install pacman-contrib to check for updates.")
-        return [line.split()[0] for line in self.query(["checkupdates"], 2)
-                if line.strip()]
-
-
 class UnsupportedBackend:
     name = "this distribution"
     commands = set()
@@ -9248,20 +9195,34 @@ def detect_backend():
     except OSError:
         distro = None
     # ID_LIKE does not guarantee compatible repositories or system tools.
-    return {"nixos": NixOSBackend, "arch": ArchBackend}.get(distro, UnsupportedBackend)()
+    if distro == "arch":
+        # Arch installs the module beside the executable. Do not search the
+        # working directory or PYTHONPATH for code used by the root helper.
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "sona_arch.py")
+        spec = importlib.util.spec_from_file_location("sona_arch", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.ArchBackend()
+    return NixOSBackend() if distro == "nixos" else UnsupportedBackend()
 
 
 backend = detect_backend()
 
 
 def cli(argv):
-    if backend.commands is not None and (not argv or argv[0] not in backend.commands):
-        if not backend.commands:
-            print("Sona Manager does not yet support this distribution.")
-            return 1
-        print(f"Sona Manager on {backend.name} supports read-only commands:")
-        print("sona find WORDS, sona list, sona check")
-        return 0 if argv and argv[0] in ("help", "-h", "--help") else 1
+    if isinstance(backend, UnsupportedBackend):
+        print("Sona Manager does not yet support this distribution.")
+        return 1
+    if backend.commands is not None:
+        if argv and argv[0] not in backend.commands:
+            print("This command isn't available on Arch Linux. Run sona help.")
+            return 2
+        if argv and argv[0] in ("help", "-h", "--help"):
+            print(backend.help)
+            return 0
+        if argv and argv[0] in backend.actions:
+            return backend.change_cli(argv, print_safely)
     if not argv or argv[0] in ("gui", "window"):
         tab = argv[argv.index("--tab") + 1] if "--tab" in argv[:-1] else None
         return run_gui(update="--update" in argv, tab=tab)
@@ -11184,7 +11145,7 @@ def run_gui(update=False, tab=None):
         def as_root(self, args, stdin=None, keep_all=False):
             """Run sona as root for a change, asking for the password with
             the desktop's password window when needed."""
-            me = os.path.realpath(sys.argv[0])
+            me = os.path.realpath(sys.argv[0]) if isinstance(backend, NixOSBackend) else "/usr/bin/sona"
             if self.no_password_needed():
                 prefix = ["sudo", "-n"]
             else:
@@ -17036,6 +16997,8 @@ def run_gui(update=False, tab=None):
                 return True
             return False
 
+    if backend.commands is not None:
+        return backend.run_window(Window, Gtk, cycle_focus, search, update or tab == "update")
     w = Window()
     w.show_all()
     w.apply_hidden()
@@ -17054,6 +17017,8 @@ if __name__ == "__main__":
     # (nix, nixos-rebuild, sudo, pkexec) here.
     if isinstance(backend, NixOSBackend):
         os.environ["PATH"] = "/run/wrappers/bin:/run/current-system/sw/bin:" + os.environ.get("PATH", "")
+    elif os.geteuid() == 0:
+        os.environ["PATH"] = "/usr/bin"
     # Sona Manager's window reads what this program prints, line by line,
     # to say and show progress. Python holds printed lines back when they
     # go to another program instead of a terminal, so without this the
