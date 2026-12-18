@@ -108,11 +108,11 @@
         "openevv": "openevv"
       },
       "locked": {
-        "lastModified": 1797372348,
-        "narHash": "sha256-ke8wGYKch8Cqkd4szaSnQG1xFi9TFqKMtloJ01hPGLI=",
+        "lastModified": 1797543298,
+        "narHash": "sha256-wYXo8SNqcXy4V2UiyqxcxUyFRW6syFEd99MU6TyyRYk=",
         "owner": "getlinda",
         "repo": "linda",
-        "rev": "9e1325b816fb81be8e39e3b1e43df52f424e633f",
+        "rev": "206c5f26a828e46f0da9cd064c2a153636cdff2d",
         "type": "github"
       },
       "original": {
@@ -155,11 +155,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1797330049,
-        "narHash": "sha256-SLcNXthx/POOy9VnQ0bF5uYRz3e6WL+MZzaslFSGesA=",
+        "lastModified": 1797424062,
+        "narHash": "sha256-sgUkOj9IvZd3pjXHWrzJ1Q83XkBg/cvjHifiuKSyLLo=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1a164748c5d5451df848db85587cb879247d700a",
+        "rev": "c11a2397baf84ceae79f44c86f57452c4320fde8",
         "type": "github"
       },
       "original": {
