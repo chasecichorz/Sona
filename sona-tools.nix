@@ -243,8 +243,9 @@ let
       # The installer's hardware detection, for the Hardware category.
       install -Dm644 ${./installer/sona-hardware.py} $out/share/sona/sona_hardware.py
       install -Dm644 sona-manager.desktop $out/share/applications/sona-manager.desktop
-      # Menu entries that open Sona Manager straight on one tab, in the
-      # menu's Preferences and Administration groups.
+      # Entries that open Sona Manager straight on one tab ("sona gui --tab
+      # NAME"). Hidden from the menus since December 18, 2026 (Chase: they
+      # only repeated Sona Manager); Sona Manager itself is in the menu.
       tab() {
         cat > $out/share/applications/sona-$1.desktop <<EOF
       [Desktop Entry]
@@ -255,6 +256,7 @@ let
       Icon=$4
       Terminal=false
       Categories=$5
+      NoDisplay=true
       EOF
       }
       tab sound "Sound" "Speakers, headphones, microphones and volume" audio-volume-high "Settings;HardwareSettings;"

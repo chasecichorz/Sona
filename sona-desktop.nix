@@ -250,6 +250,52 @@ let
     };
   };
 
+  settingsMenu = ''
+    <!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+     "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+    <Menu>
+      <Name>Desktop</Name>
+      <Directory>mate-menu-system.directory</Directory>
+      <DefaultAppDirs/>
+      <DefaultDirectoryDirs/>
+      <DefaultMergeDirs/>
+      <MergeDir>preferences-merged</MergeDir>
+      <Include>
+        <Filename>matecc.desktop</Filename>
+      </Include>
+      <Menu>
+        <Name>Preferences</Name>
+        <Directory>mate-settings.directory</Directory>
+        <Include>
+          <And>
+            <Category>Settings</Category>
+            <Not>
+              <Or>
+                <Category>System</Category>
+                <Filename>matecc.desktop</Filename>
+                <Filename>sona-manager.desktop</Filename>
+              </Or>
+            </Not>
+          </And>
+        </Include>
+        <MergeFile>mate-preferences-categories.menu</MergeFile>
+      </Menu>
+      <Menu>
+        <Name>Administration</Name>
+        <Directory>mate-settings-system.directory</Directory>
+        <Include>
+          <Filename>sona-manager.desktop</Filename>
+        </Include>
+      </Menu>
+      <Layout>
+        <Menuname>Preferences</Menuname>
+        <Menuname>Administration</Menuname>
+        <Merge type="menus"/>
+        <Merge type="files"/>
+      </Layout>
+    </Menu>
+  '';
+
   # The main menu (Applications on the panel, and the Super key): every
   # program from A to Z in one list, with no groups. Settings stay where
   # MATE puts them, under System. Sona Manager is in both. A person's own
@@ -314,6 +360,10 @@ in
 
     # The main menu, from A to Z (applicationsMenu above).
     environment.etc."xdg/menus/mate-applications.menu".text = applicationsMenu;
+    # The System menu: Preferences as MATE has it, and Administration with
+    # Sona Manager only (Chase, December 18, 2026: everything there was
+    # something Sona Manager already does).
+    environment.etc."xdg/menus/mate-settings.menu".text = settingsMenu;
 
     # In MATE, started at log in: the tap of the Super key that opens the
     # main menu, the notices for USB drives, and the guard that brings
