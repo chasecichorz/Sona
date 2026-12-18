@@ -132,6 +132,58 @@ let
   ];
   numbered = lib.imap1 (n: c: c // { inherit n; }) commands;
 
+  # The same keys, and MATE's own that matter, as a plain list in the
+  # format Sona's keys program used (one key on a line, what it does moved
+  # in under it). It is written to /etc/sona/keys for programs that must
+  # not give their own commands a key the desktop already uses: Sona
+  # Studio reads it (and the test of Sona Studio reads this list).
+  keys = ''
+    ctrl + alt + t
+        a terminal
+    ctrl + alt + n
+        sona-reader restart
+    ctrl + alt + shift + s
+        sona-reader switch
+    alt + shift + d
+        sona-dictate
+    ctrl + alt + k
+        sona-clock now
+    super + space
+        (kept free: it opened the menu before December 18, 2026)
+    super
+        MATE's main menu (sona-super-tap --mate-menu)
+    alt + F1
+        MATE's main menu
+    alt + Tab
+        MATE's window switcher
+    alt + shift + Tab
+        MATE's window switcher, backwards
+    alt + F2
+        MATE's Run window
+    ctrl + alt + s
+        sona-sound next
+    ctrl + alt + h
+        sona support-key
+    super + n
+        (kept free: the notification list before December 18, 2026)
+    super + d
+        show the desktop
+    ctrl + alt + e
+        email
+    ctrl + alt + w
+        the web browser
+    ctrl + shift + alt + h
+        the home folder
+    ctrl + alt + Delete
+        sona-session quit shutdown
+    ctrl + alt + l
+        lock the screen
+    ctrl + alt + Tab
+        MATE's panels
+    Print
+        a picture of the screen
+  '';
+
   none = "disabled";
   keyDefaults = {
     "org/mate/marco/global-keybindings" = {
@@ -265,6 +317,9 @@ in
       { settings = keyDefaults // otherDefaults; }
     ];
 
+    # The desktop's keys, for programs that must not take them (keys above).
+    environment.etc."sona/keys".text = keys;
+
     # The main menu, from A to Z (applicationsMenu above).
     environment.etc."xdg/menus/mate-applications.menu".text = applicationsMenu;
 
@@ -318,6 +373,9 @@ in
     # ===== The services a desktop needs =====
     # (MATE's module brings the rest: the keyring, the trash and network
     # folders, the accessibility bus, polkit.)
+    # Shell integration for VTE terminals (Terminator).
+    programs.bash.vteIntegration = lib.mkDefault true;
+    programs.zsh.vteIntegration = lib.mkDefault true;
     services.udisks2.enable = true;
     # Battery and lid information.
     services.upower.enable = true;
