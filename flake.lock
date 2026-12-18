@@ -205,11 +205,11 @@
     "purple-desserts": {
       "flake": false,
       "locked": {
-        "lastModified": 1797539031,
+        "lastModified": 1797586991,
         "narHash": "sha256-OfsuoCpbTVMod+PH0lJEHsFzVs4zOGHXLb5ScVnjJh4=",
         "owner": "sona-groop",
         "repo": "purple-desserts",
-        "rev": "c1211cfa180eca76e67179f39c80cce3bb12a134",
+        "rev": "c925274a9ba3e281403d108d3947da093e4190f8",
         "type": "github"
       },
       "original": {
@@ -430,11 +430,11 @@
     "storyshelf": {
       "flake": false,
       "locked": {
-        "lastModified": 1797534720,
+        "lastModified": 1797587018,
         "narHash": "sha256-WcdCj6QyS/1wguSWWNTnOthYvyJvFH96cs9IgePhZ0k=",
         "owner": "sona-groop",
         "repo": "storyshelf",
-        "rev": "09c4f5ff4f9c76d0caa4f9c1e8a6301e4cffc9e7",
+        "rev": "9126b6d6f96777e8904dc24fee4b2c948ebce10b",
         "type": "github"
       },
       "original": {
