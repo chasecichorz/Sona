@@ -1072,6 +1072,7 @@
               # were checked when this was evaluated (removableChecked).
               echo "${removableChecked}"
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
+              python3 ${./checks/manager-backends-test.py} ${sonaTestRoot}
               # How notifications are turned into the words that are
               # spoken and listed (checks/notify-test.py).
               python3 ${./checks/notify-test.py} ${sonaTestRoot}

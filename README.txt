@@ -2441,7 +2441,13 @@ window asks whether to update now. Choose Update now, or Not now to be
 asked again tomorrow. To check yourself: Check for Updates in Sona
 Manager's Actions menu, or sona check in a terminal.
 
-The same things work in a terminal:
+On Arch Linux, the experimental Manager script supports only sona find
+(search local pacman lists), sona list (explicitly installed packages)
+and sona check (requires pacman-contrib). Run python3 sona-tools/sona
+help from the source folder. The window and system changes are still
+limited to NixOS.
+
+On NixOS these commands work in a terminal:
 
     sona find audio editor
     sona add audacity

@@ -10,6 +10,11 @@ says.
 December 18, 2026
 -----------------
 
+- On Arch Linux, the experimental Sona Manager script can search for
+  packages with sona find, list explicitly installed packages with sona
+  list and check for updates with sona check. These commands are optional
+  and make no changes to installed packages.
+
 - Freight Fate, the audio-first trucking game, is updated to its newest
   stable version, 1.9.8. Your saves and settings stay as they are.
 

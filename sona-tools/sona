@@ -436,34 +436,9 @@ def save_apps(apps, path=APPS_FILE):
     write_file(path, json.dumps(sorted(set(apps)), indent=2) + "\n")
 
 
-# Groups in NixOS's package list that hold programs for people: every KDE
-# program is in kdePackages (kdePackages.okular), and so on. They are found
-# and added by that full name.
-PROGRAM_GROUPS = ("kdePackages", "lxqt", "pantheon", "enlightenment", "CuboCore",
-                  "eclipses", "jetbrains", "xfce", "mate")
-
-
 def search(words):
-    """Programs matching all the words, best matches first, as a list of
-    (name, version, description)."""
-    out = subprocess.run(["nix", "search", "nixpkgs", *words, "--json"],
-                         capture_output=True, text=True)
-    if out.returncode != 0:
-        raise RuntimeError(out.stderr.strip().splitlines()[-1] if out.stderr.strip()
-                           else "the search failed")
-    found, grouped = [], []
-    for key, info in json.loads(out.stdout or "{}").items():
-        name = key.split(".", 2)[-1]
-        item = (name, info.get("version", ""), info.get("description", ""))
-        if "." not in name:
-            found.append(item)
-        elif name.count(".") == 1 and name.split(".")[0] in PROGRAM_GROUPS:
-            grouped.append(item)
-        # Other names with a dot are skipped: programming libraries
-        # (pythonPackages.x and so on).
-    # A program that is listed by its own name as well is shown once, by that.
-    own = {name for name, _, _ in found}
-    found += [item for item in grouped if item[0].split(".")[1] not in own]
+    """Rank native packages consistently across distributions."""
+    found = backend.search(words)
     first = words[0].lower() if words else ""
 
     def rank(item):
@@ -6685,7 +6660,7 @@ def search_all(words, log=None):
     """Regular programs and, when Flatpak is on, Flathub programs, best
     matches first."""
     found = search(words)
-    if not flatpak_on():
+    if not backend.include_flatpak or not flatpak_on():
         return found
     try:
         found += flatpak_search(words)
@@ -9140,7 +9115,153 @@ def support_key():
     return run_gui(tab="support")
 
 
+# Keep the backends in this executable so the recovery and installer copies
+# of sona can still run without a Python package on the import path.
+class NixOSBackend:
+    name = "NixOS"
+    commands = None  # Full Manager, including the desktop and system tools.
+    include_flatpak = True
+    search_message = "Searching. The first search takes about 15 seconds."
+    update_hint = " To update: sona update"
+    install_hint = ("To install one: sona add NAME. To try one: sona try NAME. "
+                    "Names starting with flatpak: come from Flathub.")
+
+    # Groups in NixOS's package list that hold programs for people: every KDE
+    # program is in kdePackages (kdePackages.okular), and so on. They are found
+    # and added by that full name.
+    PROGRAM_GROUPS = ("kdePackages", "lxqt", "pantheon", "enlightenment", "CuboCore",
+                      "eclipses", "jetbrains", "xfce", "mate")
+
+
+    @staticmethod
+    def search(words):
+        """Programs matching all the words, as a list of
+        (name, version, description)."""
+        out = subprocess.run(["nix", "search", "nixpkgs", *words, "--json"],
+                             capture_output=True, text=True)
+        if out.returncode != 0:
+            raise RuntimeError(out.stderr.strip().splitlines()[-1] if out.stderr.strip()
+                               else "the search failed")
+        found, grouped = [], []
+        for key, info in json.loads(out.stdout or "{}").items():
+            name = key.split(".", 2)[-1]
+            item = (name, info.get("version", ""), info.get("description", ""))
+            if "." not in name:
+                found.append(item)
+            elif name.count(".") == 1 and name.split(".")[0] in NixOSBackend.PROGRAM_GROUPS:
+                grouped.append(item)
+            # Other names with a dot are skipped: programming libraries
+            # (pythonPackages.x and so on).
+        # A program that is listed by its own name as well is shown once, by that.
+        own = {name for name, _, _ in found}
+        found += [item for item in grouped if item[0].split(".")[1] not in own]
+        return found
+
+    @staticmethod
+    def list_programs():
+        apps = sorted(set(load_apps()) | set(load_added()))
+        apps += [name for name, _ in flatpak_installed()]
+        print("\n".join(apps) if apps else "No programs added with Sona Manager yet.")
+        if program_base() == "minimal":
+            print("Minimal Sona is active (sona add NAME installs any Sona program).")
+        gone = [p for p in removable_programs() if p.get("removed")]
+        raw_gone = extra_removed()
+        if gone or raw_gone:
+            parts = [f"{p['name']} ({p['id']})" for p in gone] + raw_gone
+            print("Removed from the programs that come with Sona (sona add NAME puts "
+                  "one back): " + ", ".join(parts) + ".")
+
+    @staticmethod
+    def updates():
+        need_flake()
+        return check_updates()
+
+    add = staticmethod(do_add)
+    remove = staticmethod(do_remove)
+    update = staticmethod(do_update)
+    undo = staticmethod(do_undo)
+    try_program = staticmethod(do_try)
+
+
+class ArchBackend:
+    name = "Arch Linux"
+    commands = {"find", "search", "list", "check"}
+    include_flatpak = False
+    search_message = "Searching the local pacman package lists."
+    install_hint = ""
+    update_hint = ""
+
+    @staticmethod
+    def query(command, empty_code=None):
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120,
+                                env=dict(os.environ, LC_ALL="C"))
+        if result.returncode == 0:
+            return result.stdout.splitlines()
+        if result.returncode == empty_code and not result.stderr.strip():
+            return []
+        raise RuntimeError(result.stderr.strip() or f"{command[0]} failed.")
+
+    def search(self, words):
+        # pacman prints a repository/name line followed by an indented description.
+        lines = self.query(["pacman", "-Ss", "--color", "never", "--", *words], 1)
+        packages = {}
+        current = None
+        for line in lines:
+            if not line.strip():
+                continue
+            if line[0].isspace():
+                if current is not None:
+                    current[2] = (current[2] + " " + line.strip()).strip()
+                continue
+            fields = line.split()
+            if len(fields) < 2 or "/" not in fields[0]:
+                raise RuntimeError("Could not read pacman's search results.")
+            name = fields[0].split("/", 1)[1]
+            # Keep the first repository's version, following pacman's priority.
+            current = None
+            if name not in packages:
+                current = packages[name] = [name, fields[1], ""]
+        return [tuple(row) for row in packages.values()]
+
+    def list_programs(self):
+        names = self.query(["pacman", "-Qqe"], 1)
+        print("Explicitly installed packages:")
+        print("\n".join(names) or "None.")
+
+    def updates(self):
+        # pacman-contrib uses a separate sync database. Never run pacman -Sy.
+        if not shutil.which("checkupdates"):
+            raise RuntimeError("Install pacman-contrib to check for updates.")
+        return [line.split()[0] for line in self.query(["checkupdates"], 2)
+                if line.strip()]
+
+
+class UnsupportedBackend:
+    name = "this distribution"
+    commands = set()
+
+
+def detect_backend():
+    import platform
+    try:
+        distro = platform.freedesktop_os_release().get("ID")
+    except OSError:
+        distro = None
+    # ID_LIKE does not guarantee compatible repositories or system tools.
+    return {"nixos": NixOSBackend, "arch": ArchBackend}.get(distro, UnsupportedBackend)()
+
+
+backend = detect_backend()
+
+
 def cli(argv):
+    if backend.commands is not None and (not argv or argv[0] not in backend.commands):
+        if not backend.commands:
+            print("Sona Manager does not yet support this distribution.")
+            return 1
+        print(f"Sona Manager on {backend.name} supports read-only commands:")
+        print("sona find WORDS, sona list, sona check")
+        return 0 if argv and argv[0] in ("help", "-h", "--help") else 1
     if not argv or argv[0] in ("gui", "window"):
         tab = argv[argv.index("--tab") + 1] if "--tab" in argv[:-1] else None
         return run_gui(update="--update" in argv, tab=tab)
@@ -9238,7 +9359,7 @@ def cli(argv):
             if not args:
                 print("Say what to look for, for example: sona find email")
                 return 2
-            print("Searching. The first search takes about 15 seconds.")
+            print(backend.search_message)
             found = search_all(args, log)
             if not found:
                 print("Nothing found.")
@@ -9246,18 +9367,16 @@ def cli(argv):
                 print(f"{name}: {desc}" if desc else name)
             if len(found) > 40:
                 print(f"And {len(found) - 40} more. Try more words to narrow it down.")
-            if found:
-                print("To install one: sona add NAME. To try one: sona try NAME. "
-                      "Names starting with flatpak: come from Flathub.")
+            if found and backend.install_hint:
+                print(backend.install_hint)
         elif cmd in ("wifi", "wi-fi"):
             return subprocess.run(["sona-wifi", *args]).returncode
         elif cmd == "check":
-            need_flake()
             print("Checking for updates.")
-            changed = check_updates()
+            changed = backend.updates()
             if changed:
                 print("Updates are available for: " + ", ".join(changed) +
-                      ". To update: sona update")
+                      "." + backend.update_hint)
                 return 10
             print("Everything is up to date.")
         elif cmd == "fingerprint":
@@ -9278,17 +9397,7 @@ def cli(argv):
         elif cmd in ("info", "summary"):
             print(summary_text())
         elif cmd == "list":
-            apps = sorted(set(load_apps()) | set(load_added()))
-            apps += [name for name, _ in flatpak_installed()]
-            print("\n".join(apps) if apps else "No programs added with Sona Manager yet.")
-            if program_base() == "minimal":
-                print("Minimal Sona is active (sona add NAME installs any Sona program).")
-            gone = [p for p in removable_programs() if p.get("removed")]
-            raw_gone = extra_removed()
-            if gone or raw_gone:
-                parts = [f"{p['name']} ({p['id']})" for p in gone] + raw_gone
-                print("Removed from the programs that come with Sona (sona add NAME puts "
-                      "one back): " + ", ".join(parts) + ".")
+            backend.list_programs()
         elif cmd == "hardware":
             if args[:1] == ["fix"] and len(args) == 2:
                 code = as_root(argv)
@@ -9583,7 +9692,7 @@ def cli(argv):
             if len(args) != 1:
                 print("Say which program, for example: sona try audacity")
                 return 2
-            do_try(args[0], log)
+            backend.try_program(args[0], log)
         elif cmd in ("add", "install", "remove", "uninstall") and any(
                 a.startswith("flatpak:") for a in args):
             # Flathub programs are installed for your account, without sudo.
@@ -9601,13 +9710,13 @@ def cli(argv):
                     print_finish_advice()
                 return code
             if cmd in ("add", "install"):
-                result = do_add(args, log)
+                result = backend.add(args, log)
             elif cmd in ("remove", "uninstall"):
-                result = do_remove(args, log)
+                result = backend.remove(args, log)
             elif cmd in ("update", "upgrade"):
-                result = do_update(log)
+                result = backend.update(log)
             else:
-                result = do_undo(log)
+                result = backend.undo(log)
             result_out(result)
         elif cmd == "vmware-tools":
             if not args:
@@ -11409,7 +11518,7 @@ def run_gui(update=False, tab=None):
                 self.tell("The updates were not installed. To install them later, go "
                           "to the Updates category and press Install pending updates. "
                           "The button is there now, after Check for updates.", False)
-            self.work("Checking for updates.", lambda log: check_updates(), found)
+            self.work("Checking for updates.", lambda log: backend.updates(), found)
 
         def linda_updates(self):
             if not self.free() or not self.need_installed():
@@ -16943,7 +17052,8 @@ def run_gui(update=False, tab=None):
 if __name__ == "__main__":
     # pkexec and sudo start us with a bare PATH; NixOS keeps its programs
     # (nix, nixos-rebuild, sudo, pkexec) here.
-    os.environ["PATH"] = "/run/wrappers/bin:/run/current-system/sw/bin:" + os.environ.get("PATH", "")
+    if isinstance(backend, NixOSBackend):
+        os.environ["PATH"] = "/run/wrappers/bin:/run/current-system/sw/bin:" + os.environ.get("PATH", "")
     # Sona Manager's window reads what this program prints, line by line,
     # to say and show progress. Python holds printed lines back when they
     # go to another program instead of a terminal, so without this the
