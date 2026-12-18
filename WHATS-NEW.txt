@@ -10,6 +10,17 @@ says.
 December 17, 2026
 -----------------
 
+- Installing Sona no longer stops when GitHub cannot be reached. Until
+  now every installation, of Minimal Sona and of Full Sona alike, fetched
+  the source of the Linda screen reader's eSpeak voice from GitHub before
+  it began, although the install disc already carries that voice ready
+  to use. When that one download failed, the installer said "nixos-install
+  failed" and nothing was installed. Install discs made from now on do
+  not make that download. The disc from December 13 still does: with it,
+  make sure the internet works, and try again if it stops. On a computer
+  that is already installed, updates and adding programs no longer make
+  that download either.
+
 - LifePulse Atlas, the life simulation game, is no longer part of Sona,
   at Josh's request. It leaves the Games menu and Sona Manager with
   this update. Nothing else changes.

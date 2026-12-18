@@ -271,6 +271,10 @@ let
   # Chase's audio space combat game, from its own GitHub:
   #     nix flake update space-battles
   space-battles-game = pkgs.callPackage "${space-battles}/sona/package.nix" { };
+  # Linda, from its own flake, with the sources of its eSpeak NG fetched
+  # when eSpeak NG is built and not while this system is worked out, so that
+  # installing does not need GitHub (linda-package.nix).
+  sona-linda = (import ./linda-package.nix { inherit linda; }).package;
   # OpenEVV for Speech Dispatcher, from the same OpenEVV source Linda uses.
   openevv-speechd = pkgs.callPackage ./openevv-speechd.nix { src = linda.inputs.openevv; };
   # RHVoice with English only: its 8 English voices (Alan, BDL, CLB, Dasha,
@@ -952,7 +956,7 @@ in
   # look, which are not ours to hand out. Each computer goes on making
   # those from their makers' own downloads.
   sona.readyBuilt = [
-    linda.packages.x86_64-linux.default
+    sona-linda
     openevv-speechd
     rhvoice-english
     fenrir
@@ -984,8 +988,8 @@ in
     # "How Sona works underneath" (HOW-SONA-WORKS.txt), for the curious:
     # /run/current-system/sw/share/doc/sona/how-sona-works.txt
     (pkgs.writeTextDir "share/doc/sona/how-sona-works.txt" (builtins.readFile ./HOW-SONA-WORKS.txt))
-    # Linda, from its own flake.
-    linda.packages.x86_64-linux.default
+    # Linda, from its own flake (sona-linda above).
+    sona-linda
   ]
   # Wine and winetricks.
   ++ lib.optionals (have "wine") [ wine pkgs.winetricks ]

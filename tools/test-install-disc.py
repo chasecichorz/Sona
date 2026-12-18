@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""A real installation from a Sona install disc, in a hidden virtual machine.
+
+    nix shell --inputs-from . nixpkgs#qemu nixpkgs#libarchive -c \\
+        python3 tools/test-install-disc.py DISC.iso minimal nogithub
+
+DISC.iso  the install disc: result/iso/NAME.iso after "nix build .#sona-iso",
+          or the one from sonalinux.com.
+CHOICE    "minimal" or "full": Minimal Sona or Full Sona, as in the
+          installer's Programs page.
+NETWORK   "net" (the internet works), "nogithub" (it works, but GitHub
+          cannot be reached) or "nonet" (the machine has no network card).
+          Left out: net.
+
+The disc is started with no window and no sound card, so nothing is seen or
+heard on this computer. On its serial line the script does what the
+installer does once Install is pressed: one partition on an empty virtual
+disk, nixos-generate-config, the files of /run/current-system/sw/share/
+sona-install in /etc/nixos with sona-programs.json for the choice, and then
+the installer's own command, nixos-install --flake /etc/nixos#sona. It does
+not click through the installer's windows.
+
+It ends with exit status 0 when Sona was installed and 1 when not, prints
+each step, and keeps everything the machine wrote in a log file whose name
+it prints first. Why it exists: on December 17, 2026 every installation
+turned out to stop when GitHub could not be reached (linda-package.nix says
+why). "nogithub" is the test for that. Run it when the installer changes,
+or what an installation needs.
+"""
+import base64
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+CONFIGURATION = """{ config, pkgs, ... }:
+{
+  imports = [ ./hardware-configuration.nix ];
+  boot.loader.grub.enable = true;
+  boot.loader.grub.device = "/dev/vda";
+  networking.hostName = "nixos";
+  networking.networkmanager.enable = true;
+  time.timeZone = "America/Chicago";
+  i18n.defaultLocale = "en_US.UTF-8";
+  services.xserver.xkb = { layout = "us"; variant = ""; };
+  users.users.tester = { isNormalUser = true; description = "Tester"; extraGroups = [ "networkmanager" "wheel" "audio" "video" "brlapi" ]; };
+  services.displayManager.autoLogin.enable = true;
+  services.displayManager.autoLogin.user = "tester";
+  nixpkgs.config.allowUnfree = true;
+  system.stateVersion = "26.11";
+}
+"""
+PROGRAMS = {
+    "minimal": '{"base": "minimal", "removed": [], "added": []}',
+    "full": '{"base": "full", "removed": ["evolution"], "added": []}',
+}
+# Every address these names answer with is refused, and GitHub's own ranges.
+GITHUB = ("for h in github.com codeload.github.com api.github.com raw.githubusercontent.com "
+          "objects.githubusercontent.com; do for a in $(getent ahostsv4 $h | cut -d' ' -f1 | sort -u); "
+          "do iptables -I OUTPUT -d $a -j REJECT; done; done; "
+          "iptables -I OUTPUT -d 140.82.112.0/20 -j REJECT; iptables -I OUTPUT -d 185.199.108.0/22 -j REJECT; "
+          "if curl -sI -m 8 https://github.com >/dev/null; then echo GITHUB-STILL-ANSWERS; else echo GITHUB-CUT-OFF; fi")
+
+
+def main():
+    if len(sys.argv) < 3 or sys.argv[2] not in PROGRAMS or (len(sys.argv) > 3 and sys.argv[3] not in ("net", "nogithub", "nonet")):
+        print(__doc__)
+        return 2
+    iso = os.path.abspath(sys.argv[1])
+    choice = sys.argv[2]
+    net = sys.argv[3] if len(sys.argv) > 3 else "net"
+    # A short folder: a socket's whole path may be 108 characters at most.
+    work = tempfile.mkdtemp(prefix="sid-", dir="/tmp")
+    log = open(os.path.join(work, "machine.log"), "w", buffering=1)
+    print("Everything the machine writes goes to " + log.name, flush=True)
+
+    def say(text):
+        log.write("\n### " + text + "\n")
+        print(text, flush=True)
+
+    # The kernel, its first file system and its parameters, from the disc.
+    subprocess.run(["bsdtar", "-xf", iso, "-C", work, "boot", "EFI"], check=False,
+                   stderr=subprocess.DEVNULL)
+    # (The disc's folders are read-only; ours must be removable afterwards.)
+    subprocess.run(["chmod", "-R", "u+rwX", work], check=False)
+    menu = ""
+    for folder, _, files in os.walk(work):
+        for name in files:
+            if name in ("grub.cfg", "isolinux.cfg"):
+                menu += open(os.path.join(folder, name), errors="replace").read() + "\n"
+    kernel = re.search(r"^\s*linux\s+(\S+)\s+(.*init=\S+.*)$", menu, re.M)
+    first = re.search(r"^\s*initrd\s+(\S+)", menu, re.M)
+    if not kernel or not first:
+        say("FAIL: the disc's start menu names no kernel")
+        return 1
+    parameters = re.sub(r"\$\{?\w+\}?", "", kernel.group(2)).strip()
+    disk = os.path.join(work, "disk.qcow2")
+    subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", disk, "80G"], check=True)
+    line = os.path.join(work, "s")
+    env = dict(os.environ)
+    env.pop("DISPLAY", None)
+    env.pop("WAYLAND_DISPLAY", None)
+    machine = subprocess.Popen(
+        ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-m", "10240", "-smp", "8",
+         "-display", "none", "-monitor", "none", "-audio", "none",
+         "-serial", "unix:" + line + ",server=on,wait=off",
+         "-cdrom", iso,
+         "-kernel", os.path.join(work, kernel.group(1).lstrip("/")),
+         "-initrd", os.path.join(work, first.group(1).lstrip("/")),
+         "-append", parameters + " console=tty0 console=ttyS0,115200",
+         "-drive", "file=" + disk + ",if=virtio,cache=unsafe",
+         "-nic", ("none" if net == "nonet" else "user,model=virtio-net-pci"),
+         "-device", "virtio-rng-pci"],
+        env=env, stdin=subprocess.DEVNULL)
+    try:
+        return install(machine, line, choice, net, say, log)
+    finally:
+        if machine.poll() is None:
+            machine.kill()       # the one process this script started
+            machine.wait()
+        # Only the log is kept.
+        for name in os.listdir(work):
+            if name != "machine.log":
+                path = os.path.join(work, name)
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+
+
+def install(machine, line, choice, net, say, log):
+    for _ in range(100):
+        if os.path.exists(line):
+            break
+        time.sleep(0.1)
+    serial = socket.socket(socket.AF_UNIX)
+    serial.connect(line)
+    serial.settimeout(1)
+    heard = [""]
+
+    def listen(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                data = serial.recv(65536)
+            except socket.timeout:
+                continue
+            if not data:
+                return
+            text = data.decode(errors="replace")
+            log.write(text)
+            heard[0] = (heard[0] + text)[-400000:]
+
+    count = [0]
+
+    def run(command, seconds=180):
+        """Runs command in the machine's shell: its exit status, and what it printed."""
+        count[0] += 1
+        heard[0] = ""
+        serial.sendall((command + " ; echo SONA_END_%d_$?_\n" % count[0]).encode())
+        end = time.time() + seconds
+        while time.time() < end:
+            if machine.poll() is not None:
+                return -2, heard[0]
+            done = re.search(r"SONA_END_%d_(\d+)_" % count[0], heard[0])
+            if done:
+                return int(done.group(1)), heard[0][:done.start()]
+            listen(1)
+        return -1, heard[0]
+
+    say("Starting the install disc")
+    end = time.time() + 420
+    while time.time() < end and not re.search(r"login:|\$ |# ", heard[0]):
+        if machine.poll() is not None:
+            say("FAIL: the virtual machine stopped")
+            return 1
+        listen(1)
+    if not re.search(r"login:|\$ |# ", heard[0]):
+        say("FAIL: the disc did not reach a prompt on its serial line in 7 minutes")
+        return 1
+    time.sleep(3)
+    serial.sendall(b"\n")
+    listen(3)
+    if re.search(r"login:\s*$", heard[0].strip()[-40:]):
+        serial.sendall(b"nixos\n")
+        listen(4)
+    serial.sendall(b"sudo -i\n")
+    listen(4)
+    serial.sendall(b"export PS1='# '; stty -echo cols 250; unset HISTFILE\n")
+    listen(3)
+    status, out = run("id -un && nixos-version")
+    if status != 0:
+        say("FAIL: no administrator's shell on the disc")
+        return 1
+    say("The disc is running: " + " ".join(out.split()[-3:]))
+    if net != "nonet":
+        status, out = run("for i in $(seq 60); do curl -sI -m 5 https://cache.nixos.org >/dev/null && break; sleep 2; done; "
+                          "curl -sI -m 10 https://cache.nixos.org >/dev/null", 240)
+        if status != 0:
+            say("FAIL: the machine has no internet, which this test needs")
+            return 1
+    if net == "nogithub":
+        status, out = run(GITHUB, 120)
+        if "GITHUB-CUT-OFF" not in out:
+            say("FAIL: GitHub still answers; it could not be cut off")
+            return 1
+        say("GitHub is cut off; the rest of the internet works")
+    steps = [
+        "parted -s /dev/vda -- mklabel msdos mkpart primary ext4 1MiB 100%",
+        "mkfs.ext4 -q -F -L nixos /dev/vda1",
+        "mount /dev/vda1 /mnt",
+        "nixos-generate-config --root /mnt",
+        "cp -r /run/current-system/sw/share/sona-install/. /mnt/etc/nixos/ && chmod -R u+w /mnt/etc/nixos"
+        " && sed -i 's/@@username@@/tester/' /mnt/etc/nixos/flake.nix",
+        "echo '" + PROGRAMS[choice] + "' > /mnt/etc/nixos/sona-programs.json",
+        "echo " + base64.b64encode(CONFIGURATION.encode()).decode() + " | base64 -d > /mnt/etc/nixos/configuration.nix",
+    ]
+    for step in steps:
+        status, out = run(step)
+        if status != 0:
+            say("FAIL at: " + step[:80] + "\n" + out[-1500:])
+            return 1
+    say("Installing %s Sona, as the installer does (nixos-install --flake /mnt/etc/nixos#sona)" % choice.capitalize())
+    began = time.time()
+    status, out = run("nixos-install --no-root-passwd --root /mnt --option build-dir /nix/var/nix/builds "
+                      "--flake /mnt/etc/nixos#sona > /tmp/install.log 2>&1; r=$?; "
+                      "grep -v '^copying path' /tmp/install.log | tail -n 25; (exit $r)", 3 * 3600)
+    minutes = (time.time() - began) / 60
+    clean = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", out).replace("\r", "")
+    if status != 0:
+        say("nixos-install failed after %.0f minutes. Its last lines:\n%s" % (minutes, clean[-3000:]))
+        say("RESULT: %s Sona, %s: NOT INSTALLED" % (choice.capitalize(), net))
+        return 1
+    say("RESULT: %s Sona, %s: installed in %.0f minutes" % (choice.capitalize(), net, minutes))
+    run("poweroff", 5)
+    time.sleep(4)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
