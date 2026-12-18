@@ -39,8 +39,12 @@ let
       export XDG_CURRENT_DESKTOP=Sona
       export XDG_SESSION_DESKTOP=sona
       export DESKTOP_SESSION=sona
+      # The kids' own locked settings (kids.nix), and MATE's settings
+      # daemon, which sona-session starts for them.
+      export DCONF_PROFILE=sona-kids
+      export SONA_MATE_SETTINGS_DAEMON=${pkgs.mate-settings-daemon-wrapped}/libexec/mate-settings-daemon
       ${pkgs.dbus}/bin/dbus-update-activation-environment --systemd \
-        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION XDG_SESSION_TYPE GTK_MODULES || true
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION XDG_SESSION_TYPE GTK_MODULES DCONF_PROFILE || true
       # The environment every program in the session is started with is
       # written down here, before sona-session's own start-up adds the
       # folders of its helpers to it (see clean_environment there).
@@ -91,14 +95,6 @@ let
       DesktopNames=Sona
     '';
   }).overrideAttrs (_: { passthru.providedSessions = [ "sona" ]; });
-
-  # The window manager of Sona Kids' session (sona-session), with two
-  # small changes (metacity-sona.patch): Alt+F4 on the Desktop asks
-  # whether to shut down, and the window menu (Alt+Space) opens with its
-  # first line chosen, so the screen reader reads it.
-  metacity = pkgs.metacity.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./metacity-sona.patch ];
-  });
 
   on = id: config.sona.programs.${id}.enable;
 
@@ -401,10 +397,8 @@ in
       X-MATE-AutoRestart=true
     '';
 
-    # ===== Sona Kids' session (kids.nix) =====
-    # Sona's own locked session uses these. Nobody else does.
-    environment.systemPackages = [ metacity ] ++ (with pkgs; [
-      sxhkd
+    # ===== What else the desktop needs =====
+    environment.systemPackages = (with pkgs; [
       xsettingsd
       xsecurelock
       playerctl         # the keyboard's music keys
