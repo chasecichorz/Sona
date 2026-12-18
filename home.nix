@@ -100,7 +100,8 @@ let
   # (sound-packs/april/SOURCES.txt). This is a hidden sound theme,
   # sona-april: the moos, and under every sound name any pack here uses a
   # link to one of them, so programs that play sounds by name through the
-  # desktop (libcanberra) moo too while sona-settings points them at it.
+  # desktop (libcanberra) moo too while it is the sound pack for the day
+  # (sona-sounds: aprilStep).
   # Sona Manager does not offer it as a pack (Hidden=true).
   aprilSounds = pkgs.runCommand "sona-april-sounds" { } ''
     theme=$out/share/sounds/sona-april
