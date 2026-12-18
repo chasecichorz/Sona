@@ -8,7 +8,7 @@
 # Things that only fit Chase (his account and password-free sudo) are in
 # configuration.nix, not here.
 
-{ config, lib, pkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, space-battles, sonaApps, ... }:
+{ config, lib, options, pkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, space-battles, sonaApps, ... }:
 
 let
   # Which services are on (Sona Manager's Services list, sona-tools.nix).
@@ -926,8 +926,21 @@ in
   zramSwap.enable = true;
 
   # Lets programs downloaded from the internet, which expect a normal Linux
-  # system, run on NixOS anyway.
+  # system, run on NixOS anyway. On top of the libraries nix-ld gives them
+  # already, these are added, which games made for blind players look
+  # for: sound (ALSA, PulseAudio, PipeWire), D-Bus, speech-dispatcher,
+  # and a window with graphics (X11, Wayland, OpenGL, Vulkan). The Linux
+  # builds of Freight Fate (its alpha and beta snapshots,
+  # linux-x64.tar.gz) do not start without ALSA and D-Bus, and without
+  # the rest they have no window, no sound and no voice.
   programs.nix-ld.enable = true;
+  programs.nix-ld.libraries = options.programs.nix-ld.libraries.default
+    ++ map lib.getLib (with pkgs; [
+      alsa-lib dbus libpulseaudio pipewire speechd-minimal
+      libx11 libxext libxcursor libxi libxrandr libxfixes libxscrnsaver
+      libxinerama libxrender libxcb libxkbcommon libdecor wayland
+      libGL vulkan-loader libdrm libgbm
+    ]);
 
   # ===== Wine =====
 
