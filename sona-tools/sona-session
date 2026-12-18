@@ -43,12 +43,6 @@ import time
 import gi
 from gi.repository import Gio, GLib
 
-# The keys program. It learns which key is where when it starts, and
-# keeps that: when the keyboard layout changes, sona-settings asks this
-# session (ReloadKeys) to start it again. Without that, with a French
-# layout chosen, Control+Alt+W was the key marked Z.
-KEYS = ["sxhkd", "-c"]
-
 BUS_NAME = "org.gnome.SessionManager"
 BUS_PATH = "/org/gnome/SessionManager"
 OWN_NAME = "org.sona.Session"
@@ -302,18 +296,20 @@ class Session:
             return False
 
     def bring_up_kids(self):
-        """A locked, child-safe session: the window manager, a short safe
-        set of keys, Sona Kids itself, and the screen reader only if a
-        parent turned it on. None of the normal desktop (no menu, no Run
-        window, no file manager, no autostart programs) is started."""
-        self.add("the window manager", ["metacity"], restart=True)
+        """A locked, child-safe session: MATE's window manager (Marco),
+        settings daemon and power manager, with the kids' own locked
+        settings (DCONF_PROFILE sona-kids, kids.nix: a short safe set of
+        keys), Sona Kids itself, and the screen reader only if a parent
+        turned it on. None of the normal desktop (no panel, menu, Run
+        window, file manager or autostart programs) is started."""
+        self.add("the window manager", ["marco"], restart=True)
         self.window_manager_ready()
-        # The look, keyboard, mouse, touchpad and power still apply.
-        self.add("settings", ["sona-settings", "daemon"], restart=True)
-        kids_keys = "/etc/sona/kids-keys"
-        if os.path.isfile(kids_keys):
-            self.add("the keys", KEYS + [kids_keys], restart=True)
-        self.add("the window switcher", ["sona-switch", "daemon"], restart=True)
+        # The look, keyboard, mouse, touchpad, volume and music keys.
+        daemon = os.environ.get("SONA_MATE_SETTINGS_DAEMON")
+        if daemon:
+            self.add("settings", [daemon], restart=True)
+        # The lid, the power button and the battery.
+        self.add("power", ["mate-power-manager"], restart=True)
         if self.kid_wants_reader():
             self.add("the screen reader", ["sona-reader", "start"])
             self.add("the accessibility guard", ["sona-reader", "guard"], restart=True)

@@ -8255,7 +8255,7 @@ def logout_needed():
         parts.append("the keyboard and screen setup")
     if changed_since_login("etc/set-environment"):
         parts.append("the desktop's start-up settings")
-    if changed_since_login("sw/bin/sona-session", "sw/bin/sona-settings", "sw/bin/metacity"):
+    if changed_since_login("sw/bin/sona-session", "sw/bin/sona-settings", "sw/bin/marco"):
         parts.append("the desktop")
     return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1] if parts else ""
 
