@@ -97,11 +97,9 @@ def load_removed_now():
 m.rebuild = stand_in_rebuild
 m.exists = lambda name: name in ("hello", "audacity")
 
-# The catalog as sona-programs.nix writes it, read straight from that file
-# so the test follows it.
-with open(os.path.join(TOP, "sona-programs.nix")) as f:
-    nix = f.read()
-ids = [line.split('"')[1] for line in nix.splitlines() if line.strip().startswith("{ id = ")]
+# The same catalog is read by NixOS and Arch.
+with open(os.path.join(TOP, "sona-tools", "catalog.json")) as f:
+    ids = [item["id"] for item in json.load(f)]
 with open(os.path.join(TOP, "team-software", "catalog.json")) as f:
     optional = json.load(f)
 ids += list(optional)

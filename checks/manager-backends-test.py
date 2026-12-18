@@ -45,7 +45,7 @@ assert commands == [["checkupdates"]]
 assert invoke("arch", ["check"], code=2)[0] == 0
 assert invoke("arch", ["check"], code=1)[0] == 1
 for args in (["undo"], ["undo", "0"], ["undo", "-1"], ["update", "--ignore"],
-             ["service"], ["try", "vim"], ["remove", "linda"], ["remove", "vim", "orca"],
+             ["try", "--bad"], ["remove", "linda"], ["remove", "vim", "orca"],
              ["remove", "pipewire-pulse"], ["uninstall", "sona-desktop"], ["remove", "brltty"],
              ["add"], ["remove"], ["add", "flatpak:app"], ["install", "/tmp/path"],
              ["install", "--config"], ["remove", "vim\nTarget = *"]):
@@ -98,6 +98,66 @@ with tempfile.TemporaryDirectory() as tmp:
             query.side_effect = [["vim"], ["42"]]
             arch.change("add", ["vim"], lambda _: None)
             transaction.assert_called_once()
+assert not hasattr(arch, "run_window"), "Arch must use the shared keyboard-accessible window"
+assert invoke("arch", ["service"], "sshd.service enabled disabled\n")[1].startswith("ssh: SSH, on")
+assert invoke("arch", ["service", "--all", "cups"], "cups.service disabled disabled\n")[1].startswith(
+    "cups.service: off")
+assert invoke("arch", ["service", "ssh", "bad"])[0] == 2
+assert invoke("arch", ["kids", "on", "alice"])[0] == 2
+assert invoke("arch", ["hold", "--hookdir"])[0] == 1
+assert invoke("arch", ["user-add"])[0] == 2
+assert invoke("arch", ["user-accessibility", "root", "offf"])[0] == 2
+
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    with patch.dict(arch.change.__globals__, {"STATE": folder, "ETC": folder, "DATA": folder,
+                                             "PENDING": folder / "rollback"}), \
+            patch.object(arch, "query", return_value=["linda-git"]) as query:
+        arch.change("hold", ["linda-git"], print)
+        assert arch.holds() == {"linda-git"}
+        arch.change("unhold", ["linda-git"], print)
+        assert arch.holds() == set()
+        (folder / "rollback").touch()
+        refuses(lambda: arch.before_change("user-add"), "Restart")
+        arch.accessibility("alex", False)
+        arch.accessibility("pat", False)
+        arch.accessibility("pat", True)
+        assert not manager["reader_at_login"](arch.accounts()["alex"])
+        assert "pat" not in arch.accounts()
+        assert (folder / "no-reader-users").read_text() == "alex\n"
+        assert arch.setting_command("services.timesyncd.enable", False) == ["timedatectl", "set-ntp", "0"]
+        refuses(lambda: arch.setting_command("time.timeZone", "../etc"), "not supported")
+        refuses(lambda: arch.setting_command("networking.hostName", "--help"), "not supported")
+        refuses(lambda: arch.setting_command("boot.loader", True), "not supported")
+        query.return_value = ["sshd.service enabled disabled", "cups.service disabled disabled",
+                              "sensitive.service static -", "a@.service disabled disabled"]
+        assert arch.units() == {"sshd.service": True, "cups.service": False}
+        refuses(lambda: arch.service("--root=/tmp", True, print), "not an installed")
+        arch.service("ssh", False, print)
+        query.assert_called_with(["systemctl", "disable", "--", "sshd.service"])
+        refuses(lambda: arch.parse_setup('{"packages":["--patch"],"services":{},"settings":{}}'), "exact")
+        refuses(lambda: arch.parse_setup('{"packages":[],"services":{"shell":true},"settings":{}}'),
+                "Arch setup")
+        refuses(lambda: arch.parse_setup('{"packages":[],"services":{},"settings":{"cmd":"x"}}'),
+                "not supported")
+        (folder / "catalog.json").write_text(
+            '[{"id":"system-tray","name":"System Tray","minimal":false,"about":"status"},'
+            '{"id":"dictation","name":"Dictation","minimal":true,"about":"speech"}]')
+        (folder / "team.json").write_text('{"missing":{"name":"Not built","about":"sample","by":"test"}}')
+        query.side_effect = [["sona-tray 1", "linda-git 2"], ["linda-git", "sona-tray"],
+                             ["sona-tray", "sona-dictate"]]
+        assert [p["id"] for p in arch.edition(True)] == ["sona-dictate"]
+        assert [p["id"] for p in arch.edition(False)] == ["sona-tray", "sona-dictate"]
+        assert not arch.catalog()[-1]["available"]
+        assert arch.installed_rows() == [("linda-git", "2", False, ""), ("sona-tray", "1", False, "status")]
+        assert arch.popular([["Sona", "dictation", "Dictation", "speech"]])[0][1] == "sona-dictate"
+        assert "not available" in manager["removable_state"](arch.catalog()[-1])
+        arch.refresh()
+        query.side_effect = None
+        query.return_value = ["linda-git"]
+        arch.save_setup(folder)
+        assert arch.parse_setup((folder / "arch.json").read_text())[0] == ["linda-git"]
+
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],
     '{"legacyPackages.x.kdePackages.kate":{"description":"Editor"},'

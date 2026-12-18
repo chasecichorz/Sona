@@ -2443,10 +2443,37 @@ Manager's Actions menu, or sona check in a terminal.
 
 Sona Manager on Arch Linux
 
-Install the sona-manager package to use the Arch window and terminal
-commands. Open Sona Manager or run sona gui. Type a name and press Enter.
-Choose a row with the arrow keys, then Tab to the action. Changes ask
-first. No is the default. The Log keeps the messages.
+Install the sona-manager package. Run sona gui or open Sona Manager.
+On Arch and NixOS the same window opens. F1 gives keyboard help. Use
+Control+Page Down and Control+Page Up to change categories. In Find New
+Software, type a name and press Enter. Space picks programs. Control+Enter
+reviews and installs your picks. T tries a program. Pacman downloads it
+and any missing dependencies without installing them. The trial runs
+with your account's permissions. Some programs need to be installed to
+work. Delete removes a program in Installed Programs.
+
+In Popular Software, choose Made by the Sona team or pick the Minimal
+or Full set. Review the list before installing. This adds available
+programs and keeps your other programs. Some Sona programs have no
+Arch build yet. Manager says which ones are missing. Try sona edition
+to read both lists. If Flatpak is installed, you can also use Flathub.
+
+Recommended Services and All Services change what starts at the next
+boot. Turning on a missing recommended service can install its package
+and update Arch. Accounts can add people, set passwords, change wheel
+membership and choose whether speech starts at the next Sona login.
+Removing an account keeps its files. Your login manager and sudo rules
+still decide who can sign in and administer this computer.
+
+System and Date and Time use Arch's system tools. Hardware can set up
+supported NVIDIA and Broadcom drivers. Check the warning about older
+Broadcom drivers first. Enable Braille displays in Recommended Services
+to use BRLTTY. Health Check checks speech, sound and Arch updates.
+
+Use the Backup menu for files and for your setup. Restore My Setup
+installs missing packages, restores recommended services, system
+settings changed here, Linda settings and your Flathub list. Use a
+trusted Arch backup. Use What's New in Help to read about changes.
 
 Use sona find WORDS to search configured repository lists, sona list for
 explicitly installed packages, and sona check for pending updates. A check
@@ -2457,6 +2484,11 @@ Type yes to confirm in a terminal. Manager refuses to remove core speech,
 sound and desktop packages. It stops if pacman proposes extra removals.
 Review replacements separately. See /var/log/sona-manager-pacman.log
 for details of the last transaction. AUR helpers are outside this tool.
+
+Use Updates to hold a package that breaks speech. Or type sona hold NAME,
+sona holds and sona unhold NAME. If a held package would change, Manager
+stops the entire transaction. Running pacman outside Manager bypasses
+these holds. Nightly updates are off unless you turn them on in Services.
 
 Recovery is optional. Without a configured Snapper root, there are no
 automatic restore points. With a Btrfs root config, Manager makes one
@@ -2470,8 +2502,11 @@ subvolume, no fixed root subvolume in fstab or the kernel arguments,
 a shared root for /boot, /usr, /etc and /var/lib/pacman, and persistent
 separate mounts for /home and /.snapshots. On other layouts use manual
 recovery. Save your work and restart after selecting a point. Manager
-does not restart the computer. NixOS-specific settings and temporary
-program trials are unavailable in the Arch window.
+does not restart the computer. Recent Changes lists Sona restore points.
+
+The Arch edition needs separate work for Sona Kids, automatic login,
+face recognition, TeamViewer, VMware tools and scheduled cleanup. Advanced
+Software needs Nix. Other optional tools need their matching packages.
 
 On NixOS these commands work in a terminal:
 

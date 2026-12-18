@@ -10,16 +10,19 @@ says.
 December 18, 2026
 -----------------
 
+- Sona Manager on Arch now uses the same window and keyboard controls
+  as on NixOS. Press F1 for help. In Popular Software, pick individual
+  programs or a Minimal or Full set. You can also manage services,
+  accounts, devices and backups. Choose Categories to hide pages.
+  Installing programs also updates Arch. Updates lets you hold a package
+  that breaks speech and release it again. A hold stops the whole update
+  if that package would change. Restore points need a Snapper root.
+
 - If you also use another desktop, such as GNOME, Sona no longer writes
   its own theme, icons and font over the ones you chose there each time
   you log in to Sona. Sona still fills them in where nobody chose any, and
   still changes them when you change the look in Sona Manager. Nothing
   changes for a computer where Sona is the only desktop.
-
-- On Arch Linux, the optional sona-manager package adds a window for
-  finding, installing and removing programs and updating Arch. Installing
-  also updates the whole system. Choose No to cancel. On systems set up
-  for Snapper recovery you can create and select root restore points.
 
 - Freight Fate, the audio-first trucking game, is updated to its newest
   stable version, 1.9.8. Your saves and settings stay as they are.

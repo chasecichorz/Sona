@@ -1,8 +1,11 @@
-"""Arch package transactions and optional Btrfs root recovery for Sona Manager."""
+"""Arch system operations for the shared Sona Manager window and command line."""
 
 import csv
 import fcntl
+import grp
+import json
 import os
+import pwd
 from pathlib import Path
 import re
 import shutil
@@ -35,12 +38,59 @@ PROGRAM = "/usr/bin/sona"
 PENDING = Path("/run/sona-manager-rollback")
 
 
+DATA = Path(__file__).resolve().parent
+ETC = Path("/etc/sona")
+STATE = Path("/var/lib/sona-manager")
+# The catalog owns names and descriptions. Only package names differ.
+PACKAGES = {"dictation": "sona-dictate", "talking-clock": "sona-clock",
+            "terminal": "terminator", "calculator": "gnome-calculator",
+            "media-center": "sona-media-center", "jukebox": "sona-jukebox",
+            "system-tray": "sona-tray", "cloud-storage": "rclone",
+            "kdePackages.kdenlive": "kdenlive", "libreoffice": "libreoffice-fresh",
+            "vscode": "code", "sona-the-killer": "the-killer", "sona-mega-city": "mega-city",
+            "service:programs.kdeconnect": "kdeconnect",
+            "service:services.mullvad-vpn": "mullvad-vpn"}
+UNITS = {"ssh": ("sshd.service", "openssh"), "printing": ("cups.service", "cups"),
+         "bluetooth": ("bluetooth.service", "bluez"), "docker": ("docker.service", "docker"),
+         "tailscale": ("tailscaled.service", "tailscale"), "filesharing": ("smb.service", "samba"),
+         "braille": ("brltty.path", "brltty"), "fenrir": ("fenrirscreenreader.service", "fenrir"),
+         "autoupdate": ("sona-manager-update.timer", "sona-manager")}
+BOOL_SETTINGS = {"services.timesyncd.enable", "time.hardwareClockInLocalTime"}
+
+
+def read_json(path, default):
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return default
+
+
+def write_state(path, text):
+    path.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+        f.write(text)
+    os.chmod(f.name, 0o644)
+    os.replace(f.name, path)
+
+
+def package(name):
+    return PACKAGES.get(name, name)
+
+
 class ArchBackend:
     name = "Arch Linux"
+    recommended = frozenset(UNITS)
     commands = {"find", "search", "list", "check", "gui", "window", "help", "-h", "--help",
                 "add", "install", "remove", "uninstall", "update", "upgrade", "snapshot",
-                "snapshots", "undo"}
-    include_flatpak = False
+                "snapshots", "undo", "service", "services", "backup", "restore-files",
+                "save-setup", "restore-setup", "apply-setup", "info", "summary", "health",
+                "hardware", "user-add", "user-remove", "user-admin", "user-accessibility",
+                "password", "passwd", "braille", "set", "unset", "set-time", "whats-new",
+                "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
+                "manual", "tour", "support", "wifi", "wi-fi", "fingerprint", "game", "teamtalk-sounds",
+                "printer-find", "printer-add", "printer-remove", "clean", "vmware-tools",
+                "hold", "unhold", "holds", "try", "download-trial", "edition"}
+    include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
     update_hint = " Run sona update to update Arch."
@@ -53,6 +103,8 @@ class ArchBackend:
             return result.stdout.splitlines()
         if result.returncode == empty_code and not result.stderr.strip():
             return []
+        if command[0] in ("pkexec", "sudo") and "download-trial" in command:
+            raise RuntimeError("Could not download the trial. No program was installed.")
         raise RuntimeError(result.stderr.strip() or f"{command[0]} failed.")
 
     def search(self, words):
@@ -94,9 +146,23 @@ class ArchBackend:
 
     actions = {"add": "add", "install": "add", "remove": "remove", "uninstall": "remove",
                "update": "update", "upgrade": "update", "snapshot": "snapshot",
-               "snapshots": "snapshots", "undo": "undo"}
+               "snapshots": "snapshots", "undo": "undo", "hold": "hold", "unhold": "unhold"}
     help = """Sona Manager for Arch Linux
-    sona gui            open the package manager
+    sona gui            open Sona Manager
+    sona try NAME       run a program without installing it
+    sona service        list services. Use sona service NAME on or off
+    sona service --all  search installed system services
+    sona edition        show available Minimal and Full programs
+    sona info           read the hardware summary
+    sona hardware       check for missing drivers
+    sona health         check speech, sound, services and updates
+    sona braille        check the braille display settings
+    sona backup DIR     back up files. Use restore-files DIR to put them back
+    sona save-setup DIR save programs and settings. Restore with restore-setup DIR
+    sona whats-new      read what changed in Sona
+    sona holds          list packages protected from changes
+    sona hold NAME      block transactions that would change this package
+    sona unhold NAME    allow updates to this package again
     sona find WORDS     search configured repositories
     sona list           list explicitly installed packages
     sona add NAME...    install packages and update the system
@@ -110,7 +176,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
 
     @staticmethod
     def validate(action, args):
-        if action in ("add", "remove"):
+        if action in ("add", "remove", "hold", "unhold"):
             if not args or any(not re.fullmatch(r"[a-z0-9@_+][a-z0-9@_+.\-]*", n) for n in args):
                 raise RuntimeError("Give one or more exact Arch package names, without options or paths.")
             if action == "remove":
@@ -128,6 +194,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
     def question(action, args):
         names = ", ".join(args)
         return {
+            "hold": f"Block updates that would change {names}?",
+            "unhold": f"Allow changes to {names} again?",
             "add": f"Install {names} and update the whole Arch system?",
             "remove": f"Remove {names} from this computer?",
             "update": "Update the whole Arch system from its configured repositories?",
@@ -172,6 +240,17 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return "\n".join(f"{n}: {desc}" for n, desc in rows.items()) or "No Sona restore points."
         if PENDING.exists():
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
+        if action in ("hold", "unhold"):
+            held = self.holds()
+            if action == "hold":
+                missing = set(args) - set(self.query(["pacman", "-Qq"]))
+                if missing:
+                    raise RuntimeError("Not installed: " + ", ".join(sorted(missing)))
+                held.update(args)
+            else:
+                held.difference_update(args)
+            write_state(STATE / "holds", "".join(n + "\n" for n in sorted(held)))
+            return "Packages on hold: " + (", ".join(sorted(held)) or "none") + "."
         if action == "snapshot":
             return "Created restore point " + self.snapshot("manual") + "."
         if action == "undo":
@@ -211,6 +290,15 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 "[Trigger]\nType = Package\nOperation = Remove\nTarget = *\n" + exclude +
                 "\n[Action]\nWhen = PreTransaction\nAbortOnFail\n"
                 "Description = Sona blocked an unexpected package removal\nExec = /usr/bin/false\n")
+            held = self.holds()
+            if held:
+                # An ignore flag risks leaving Arch partly upgraded. Abort the
+                # entire transaction if libalpm would touch a held package.
+                Path(hooks, "01-sona-holds.hook").write_text(
+                    "[Trigger]\nType = Package\nOperation = Remove\nOperation = Upgrade\n"
+                    "Operation = Install\n" + "".join(f"Target = {n}\n" for n in sorted(held)) +
+                    "\n[Action]\nWhen = PreTransaction\nAbortOnFail\n"
+                    "Description = Sona stopped a change to a held package\nExec = /usr/bin/false\n")
             # Keep the administrator's hooks even on systems with custom HookDir.
             folders = [d for d in self.query(["pacman-conf", "HookDir"]) if os.path.isdir(d)]
             flags = [part for folder in [*folders, hooks] for part in ("--hookdir", folder)]
@@ -227,6 +315,9 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 out.seek(0)
                 lines = out.read().splitlines()
             if result.returncode:
+                if any("Sona stopped a change" in line for line in lines):
+                    raise RuntimeError("A held package would change. The whole transaction was stopped. "
+                                       "Review these holds: " + ", ".join(sorted(held)) + ".")
                 if any("Sona blocked an unexpected" in line for line in lines):
                     raise RuntimeError("Pacman proposed removing other packages. "
                                        "Sona stopped the transaction. Review the package replacements.")
@@ -295,156 +386,378 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         PENDING.write_text(number + "\n")
         return f"Selected restore point {number}. Save your work and restart to use it."
 
-    def run_window(self, parent, Gtk, cycle_focus, search, update):
-        """Reuse Manager's accessible lists, dialogs, progress and worker threads.
-        Only construct controls for functions provided on Arch."""
-        backend = self
+    @staticmethod
+    def holds():
+        try:
+            held = (STATE / "holds").read_text().splitlines()
+        except FileNotFoundError:
+            return set()
+        if held:
+            ArchBackend.validate("hold", held)
+        return set(held)
 
-        class ArchWindow(parent):
-            def __init__(self):
-                Gtk.Window.__init__(self, title="Sona Manager")
-                self.set_default_size(850, 570)
-                self.busy = False
-                self.mode = None
-                page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-                page.set_border_width(10)
-                self.add(page)
-                self.find = self.search_box(page, "Search for:", "Search for new software",
-                                            lambda _entry: self.find_packages())
-                top = self.buttons(page, [
-                    ("Search", self.find_packages),
-                    ("Installed programs", self.show_installed),
-                    ("Check for updates", self.check),
-                    ("Update Arch", lambda: self.change("update", [])),
-                ])
-                self.rows = self.make_list("Programs", None, "Type a search and press Enter.")
-                self.frame = self.titled("Programs", self.rows)
-                page.pack_start(self.frame, True, True, 0)
-                self.apply_button, = self.buttons(page, [("Install selected", self.apply_selected)])
-                self.apply_button.set_sensitive(False)
-                recovery = self.buttons(page, [
-                    ("Create restore point", lambda: self.change("snapshot", [])),
-                    ("List restore points", self.show_snapshots),
-                    ("Close", self.close),
-                ])
-                self.progress_bar = Gtk.ProgressBar()
-                self.progress_bar.get_accessible().set_name("Progress")
-                self.progress_bar.set_show_text(True)
-                self.progress_bar.set_no_show_all(True)
-                self.progress_timer = self.progress_hide = None
-                page.pack_start(self.progress_bar, False, False, 0)
-                self.messages = Gtk.TextView()
-                self.messages.set_editable(False)
-                self.messages.set_wrap_mode(Gtk.WrapMode.WORD)
-                self.messages.get_accessible().set_name("Log")
-                log = self.titled("Log", self.messages)
-                log.set_size_request(-1, 90)
-                page.pack_start(log, False, True, 0)
-                self.set_up_announcing()
-                stops = [self.find, *top, self.rows, self.apply_button, *recovery, self.messages]
-                self.connect("key-press-event", lambda win, event: cycle_focus(win, stops, event))
-                self.connect("delete-event", self.on_close)
-                self.connect("destroy", Gtk.main_quit)
-                self.show_all()
-                self.find.grab_focus()
+    def inventory(self):
+        # Cache only until the next refresh. Opening a row must not run
+        # pacman once for every program in the catalog.
+        if not hasattr(self, "_available"):
+            self._versions = dict(line.split(maxsplit=1) for line in self.query(["pacman", "-Q"]))
+            self._explicit = set(self.installed())
+            try:
+                self._available = set(self.query(["pacman", "-Slq"], 1))
+            except RuntimeError:
+                # Missing sync databases must not prevent local recovery.
+                self._available = set()
+        return self._versions, self._explicit, self._available
 
-            def refocus(self, lb):
-                if not lb.get_selected_row():
-                    self.find.grab_focus()
-                return False
+    def refresh(self):
+        for key in ("_versions", "_explicit", "_available"):
+            self.__dict__.pop(key, None)
 
-            def show_rows(self, mode, title, rows, message):
-                self.mode = mode
-                self.frame.set_label(title)
-                self.rows.get_accessible().set_name(title)
-                self.fill(self.rows, rows)
-                self.apply_button.set_label({"add": "Install selected", "remove": "Remove selected",
-                                             "undo": "Restore selected", "update": "Update Arch"}[mode])
-                self.apply_button.set_sensitive(bool(rows))
-                self.say(message)
-                if rows:
-                    self.rows.get_selected_row().grab_focus()
+    def catalog(self):
+        versions, _, available = self.inventory()
+        items = read_json(DATA / "catalog.json", [])
+        teams = read_json(DATA / "team.json", {})
+        items.extend(dict(app, id=key, optional=True) for key, app in sorted(teams.items()))
+        result = []
+        for item in items:
+            name = package(item["id"])
+            result.append(dict(item, id=name, installed=name in versions,
+                               available=name in available, removed=False,
+                               commands=[item["id"], *item.get("commands", [])]))
+        return result
 
-            def find_packages(self):
-                words = self.find.get_text().split()
-                if not words:
-                    self.say("Type a program name first.")
-                    return
+    def edition(self, minimal):
+        return [p for p in self.catalog() if not p.get("optional")
+                and (not minimal or p.get("minimal"))]
 
-                def done(found, error):
-                    if error:
-                        self.tell(found, True)
-                        return
-                    rows = [(n, f"{n}: {d}" if d else n) for n, _, d in found[:100]]
-                    more = " Showing the first 100. Add words to narrow the search." if len(found) > 100 else ""
-                    self.show_rows("add", "Search results", rows, f"Found {len(found)} packages." + more)
+    def installed_rows(self):
+        versions, explicit, _ = self.inventory()
+        catalog = {p["id"]: p for p in self.catalog()}
+        return [(name, versions[name], name not in catalog and not self.protected(name),
+                 catalog.get(name, {}).get("about", ""))
+                for name in sorted(explicit | (versions.keys() & catalog.keys()))]
 
-                self.work(backend.search_message, lambda log: search(words), done)
+    def popular(self, items):
+        versions, _, available = self.inventory()
+        return [(category, package(name), label, desc) for category, name, label, desc in items
+                if package(name) in available or package(name) in versions]
 
-            def show_installed(self):
-                def done(names, error):
-                    if error:
-                        self.tell(names, True)
-                        return
-                    self.show_rows("remove", "Explicitly installed packages", [(n, n) for n in names],
-                                   f"{len(names)} explicitly installed packages.")
-                self.work("Listing installed programs.", lambda log: backend.installed(), done)
+    @staticmethod
+    def protected(name):
+        return name in PROTECTED or name.startswith(PROTECTED_PREFIXES)
 
-            def check(self):
-                def done(names, error):
-                    if error:
-                        self.tell(names, True)
-                        return
-                    self.show_rows("update", "Available updates", [(n, n) for n in names],
-                                   f"{len(names)} updates available." if names else "Everything is up to date.")
-                self.work("Checking for updates.", lambda log: backend.updates(), done)
+    def units(self):
+        # Read enablement, not whether a service happens to be running now.
+        lines = self.query(["systemctl", "--root=/", "list-unit-files", "--no-legend",
+                            "--no-pager", "--plain", "--type=service,path,timer"])
+        return {parts[0]: parts[1] == "enabled" for line in lines
+                if len(parts := line.split()) >= 2 and parts[1] in ("enabled", "disabled")
+                and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.(service|path|timer)", parts[0])}
 
-            def show_snapshots(self):
-                if not self.free():
-                    return
+    def service_states(self):
+        units = self.units()
+        return {k: units.get(unit, False) for k, (unit, _) in UNITS.items()}
 
-                def done(lines, error):
-                    if error:
-                        self.tell(lines, True)
-                        return
-                    rows = [(s.split(":", 1)[0], s) for s in lines if re.match(r"^[0-9]+: ", s)]
-                    self.show_rows("undo", "Root restore points", rows, f"{len(rows)} restore points.")
-                self.work("Looking up restore points.", self.as_root(["snapshots"], keep_all=True), done)
+    def all_services(self, words):
+        return [(unit, on, False, "Starts at boot" if on else "Disabled at boot")
+                for unit, on in self.units().items() if unit.endswith(".service")
+                and all(w.lower() in unit.lower() for w in words)]
 
-            def apply_selected(self):
-                name = self.selected(self.rows)
-                if name:
-                    self.change(self.mode, [] if self.mode == "update" else [name])
+    def service(self, key, on, log):
+        unit, pkg = UNITS.get(key, (key, None))
+        units = self.units()
+        if unit not in units and pkg and on:
+            if pkg not in self.query(["pacman", "-Qq"]):
+                log(self.change("add", [pkg], log))
+            units = self.units()
+        if unit not in units:
+            raise RuntimeError(f"{unit} is not an installed service that can be enabled.")
+        # Leave the running session and connected devices alone.
+        self.query(["systemctl", "enable" if on else "disable", "--", unit])
+        return f"{unit} will be {'on' if on else 'off'} at the next start."
 
-            def change(self, action, args):
-                if not self.free():
-                    return
-                try:
-                    backend.validate(action, args)
-                except RuntimeError as e:
-                    self.tell(str(e), True)
-                    return
-                dialog = Gtk.MessageDialog(transient_for=self, modal=True,
-                                           message_type=Gtk.MessageType.QUESTION,
-                                           buttons=Gtk.ButtonsType.YES_NO,
-                                           text=backend.question(action, args))
-                dialog.set_default_response(Gtk.ResponseType.NO)
-                answer = dialog.run()
-                dialog.destroy()
-                if answer != Gtk.ResponseType.YES:
-                    return
+    def people(self):
+        wheel = grp.getgrnam("wheel")
+        added = read_json(STATE / "accounts.json", {})
+        return [(p.pw_name, p.pw_gecos.split(",")[0] or p.pw_name,
+                 p.pw_name in wheel.gr_mem or p.pw_gid == wheel.gr_gid,
+                 added.get(p.pw_name) == p.pw_uid)
+                for p in pwd.getpwall() if 1000 <= p.pw_uid < 60000
+                and not p.pw_shell.endswith(("nologin", "/false"))]
 
-                def done(result, error):
-                    self.tell(result, error)
-                    if not error:
-                        self.apply_button.set_sensitive(False)
-                        self.fill(self.rows, [])
-                        self.find.grab_focus()
-                self.work("Starting. You may be asked for your password.",
-                          self.as_root([action, "--confirmed", *args]), done)
+    @staticmethod
+    def accounts():
+        try:
+            names = (ETC / "no-reader-users").read_text().splitlines()
+        except FileNotFoundError:
+            names = []
+        return {name: {"readerAtLogin": False} for name in names}
 
-        window = ArchWindow()
-        if update:
-            window.check()
-        Gtk.main()
-        return 0
+    def accessibility(self, name, on):
+        off = set(self.accounts())
+        if on:
+            off.discard(name)
+        else:
+            off.add(name)
+        write_state(ETC / "no-reader-users", "".join(n + "\n" for n in sorted(off)))
+        return f"Accessibility for {name} is {'on' if on else 'off'} at next login."
+
+    def account(self, action, args, read_password, set_password):
+        name = args[0]
+        if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", name):
+            raise RuntimeError("Use a simple login name with no spaces.")
+        people = {p[0]: p for p in self.people()}
+        file = STATE / "accounts.json"
+        added = read_json(file, {})
+        if action == "user-add":
+            if (args[2] not in ("admin", "user", "normal") or re.search(r"[:,\x00-\x1f]", args[1])
+                    or (Path("/home") / name).exists()):
+                raise RuntimeError("Check the full name, account type and home folder.")
+            password = read_password()
+            admin = ["-G", "wheel"] if args[2] == "admin" else []
+            self.query(["useradd", "-m", "-s", "/bin/bash", "-c", args[1], *admin, "--", name])
+            added[name] = pwd.getpwnam(name).pw_uid
+            write_state(file, json.dumps(added))
+            self.accessibility(name, args[3:] != ["no-accessibility"])
+            try:
+                set_password(name, password)
+            except RuntimeError as exc:
+                raise RuntimeError(f"Created {name} with login locked. Set a password in Accounts. {exc}") from None
+            return f"Added {name}. Choose Sona when logging in."
+        if name not in people:
+            raise RuntimeError("Choose a local login account.")
+        if action in ("passwd", "password"):
+            return set_password(name, read_password())
+        if action == "user-accessibility":
+            return self.accessibility(name, args[1] == "on")
+        if action == "user-admin" and args[1] not in ("on", "off"):
+            raise RuntimeError("Choose on or off.")
+        if action == "user-remove" or args[1] == "off":
+            if (name == os.getenv("SUDO_USER") or str(pwd.getpwnam(name).pw_uid) == os.getenv("PKEXEC_UID")
+                    or (people[name][2] and sum(p[2] for p in people.values()) <= 1)):
+                raise RuntimeError("Cannot remove your own account or the last administrator.")
+        if action == "user-remove":
+            if not people[name][3]:
+                raise RuntimeError("Only accounts added with Sona Manager can be removed here.")
+            self.query(["userdel", "--", name])
+            self.accessibility(name, True)
+            del added[name]
+            write_state(file, json.dumps(added))
+            return f"Removed {name}. Their home folder was kept."
+        self.query(["gpasswd", "-a" if args[1] == "on" else "-d", name, "wheel"])
+        return f"Changed {name}'s administrator group. Log in again for this to take effect."
+
+    def system_state(self):
+        def fields(cmd):
+            try:
+                return dict(line.split("=", 1) for line in self.query(cmd, timeout=5) if "=" in line)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                return {}
+        clock = fields(["timedatectl", "show"])
+        local = fields(["localectl", "show"])
+        return {"networking.hostName": os.uname().nodename,
+                "i18n.defaultLocale": local.get("Locale", "").removeprefix("LANG=").split(" ")[0],
+                "services.xserver.xkb.layout": local.get("X11Layout"),
+                "time.timeZone": clock.get("Timezone"),
+                "time.hardwareClockInLocalTime": clock.get("LocalRTC") == "yes",
+                "services.timesyncd.enable": clock.get("NTP") == "yes"}
+
+    def settings(self, rows):
+        return [dict(name=name, description=desc, choices=[], kind="bool" if name in BOOL_SETTINGS
+                     else "text", default=None) for name, desc in rows]
+
+    def setting_command(self, name, value):
+        if name in BOOL_SETTINGS and type(value) is bool:
+            return ["timedatectl", "set-ntp" if name == "services.timesyncd.enable" else "set-local-rtc",
+                    "1" if value else "0"]
+        if isinstance(value, str):
+            if name == "networking.hostName" and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]{0,62}", value):
+                return ["hostnamectl", "set-hostname", value]
+            if name == "i18n.defaultLocale" and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.@-]*", value):
+                return ["localectl", "set-locale", "LANG=" + value]
+            if name == "services.xserver.xkb.layout" and re.fullmatch(r"[a-z]{2,12}(,[a-z]{2,12})*", value):
+                return ["localectl", "--no-convert", "set-x11-keymap", value]
+            if name == "time.timeZone" and re.fullmatch(r"[A-Za-z_][a-zA-Z0-9_+/-]*", value):
+                return ["timedatectl", "set-timezone", value]
+        raise RuntimeError("That system setting or value is not supported.")
+
+    def set_setting(self, name, value, undo=False):
+        file = STATE / "settings.json"
+        changed = read_json(file, {})
+        if undo:
+            if name not in changed:
+                raise RuntimeError("No previous setting is saved.")
+            value = changed[name]["previous"]
+        cmd = self.setting_command(name, value)
+        previous = self.system_state().get(name)
+        self.query(cmd)
+        if undo:
+            del changed[name]
+        else:
+            previous = changed.get(name, {}).get("previous", previous)
+            changed[name] = {"value": value, "previous": previous}
+        write_state(file, json.dumps(changed))
+        return "Changed the setting."
+
+    @staticmethod
+    def changed():
+        return read_json(STATE / "settings.json", {})
+
+    def hardware(self, finding, log):
+        fid = finding["id"]
+        packages = {"vmware-guest": ["open-vm-tools"], "qemu-guest": ["qemu-guest-agent", "spice-vdagent"],
+                    "all-firmware": ["linux-firmware"], "broadcom-wl": ["broadcom-wl-dkms"],
+                    "nvidia": ["nvidia-open-dkms", "nvidia-utils"]}[fid]
+        if fid == "nvidia":
+            config = finding["config"]["nvidia"]
+            if not config.get("open"):
+                raise RuntimeError("This older NVIDIA card needs a legacy driver. No driver was changed.")
+            if config.get("prime"):
+                packages.append("nvidia-prime")
+        if fid in ("nvidia", "broadcom-wl"):
+            kernels = {p.read_text().strip() for p in Path("/usr/lib/modules").glob("*/pkgbase")}
+            if not kernels:
+                raise RuntimeError("Could not identify this computer's kernel headers.")
+            packages.extend(k + "-headers" for k in sorted(kernels))
+        result = self.change("add", packages, log)
+        if fid == "vmware-guest":
+            self.query(["systemctl", "enable", "vmtoolsd.service"])
+        return result + " Save your work and restart to use the driver."
+
+    def save_setup(self, target):
+        # Capture decisions, not raw files, credentials or arbitrary unit names.
+        setup = {"packages": self.installed(), "services": self.service_states(),
+                 "settings": {k: v["value"] for k, v in self.changed().items()}}
+        (Path(target) / "arch.json").write_text(json.dumps(setup, indent=2) + "\n")
+
+    def parse_setup(self, text):
+        try:
+            setup = json.loads(text)
+            packages, services, settings = setup["packages"], setup["services"], setup["settings"]
+            if (not isinstance(packages, list) or not all(isinstance(p, str) for p in packages)
+                    or not isinstance(services, dict) or not isinstance(settings, dict)
+                    or any(k not in UNITS or type(v) is not bool for k, v in services.items())):
+                raise ValueError
+            if packages:
+                self.validate("add", packages)
+            for name, value in settings.items():
+                self.setting_command(name, value)
+            return packages, services, settings
+        except (ValueError, TypeError, KeyError):
+            raise RuntimeError("Choose a folder containing a Sona Manager Arch setup.") from None
+
+    def restore_setup(self, text, log):
+        if len(text) > 1048576:
+            raise RuntimeError("The saved setup is too large.")
+        packages, services, settings = self.parse_setup(text)
+        installed = set(self.query(["pacman", "-Qq"]))
+        missing = sorted(set(packages) - installed)
+        if missing:
+            log(self.change("add", missing, log))
+        states = self.service_states()
+        for key, on in services.items():
+            if states.get(key) != on:
+                log(self.service(key, on, log))
+        for name, value in settings.items():
+            log(self.set_setting(name, value))
+        return "Your Arch programs and settings are restored."
+
+    def download_trial(self, name):
+        self.validate("add", [name])
+        if name not in self.query(["pacman", "-Slq"]):
+            raise RuntimeError("That program is not in the configured repositories.")
+        # No sync or installation. Pacman verifies downloads with the same
+        # signature policy as an install. The user, never root, unpacks them.
+        lines = self.query(["pacman", "-Sp", "--print-format", "%n %f", "--", name])
+        files = [line.split(maxsplit=1)[1] for line in lines if " " in line]
+        targets = [line.split(maxsplit=1)[1] for line in lines if line.startswith(name + " ")]
+        if len(targets) != 1:
+            raise RuntimeError("Pacman did not select the requested program.")
+        if not files or any("/" in f or ".pkg.tar." not in f for f in files):
+            raise RuntimeError("Could not identify the trial packages.")
+        self.query(["pacman", "-Sw", "--noconfirm", "--noprogressbar", "--", name], timeout=None)
+        caches = self.query(["pacman-conf", "CacheDir"])
+        for filename in files:
+            path = next((Path(d, filename) for d in caches if Path(d, filename).is_file()), None)
+            if not path:
+                raise RuntimeError("Pacman did not cache the trial package.")
+            print(("Trial target: " if filename in targets else "Trial file: ") + str(path))
+
+    def try_program(self, name, log, wait=True):
+        import threading
+        self.validate("add", [name])
+        if os.geteuid() == 0:
+            raise RuntimeError("Try a program from your own account.")
+        log(f"Getting {name} ready to try.")
+        with_trial = tempfile.TemporaryDirectory(prefix="sona-trial-")
+        folder = Path(with_trial.name)
+        try:
+            if name in self.query(["pacman", "-Qq"]):
+                commands = [Path(p) for p in self.query(["pacman", "-Qlq", "--", name])
+                            if Path(p).parent == Path("/usr/bin")]
+            else:
+                launcher = "sudo" if wait else "pkexec"
+                lines = self.query([launcher, PROGRAM, "download-trial", name], timeout=None)
+                files = [line[12:] for line in lines if line.startswith("Trial file: ")]
+                targets = [line[14:] for line in lines if line.startswith("Trial target: ")]
+                if len(targets) != 1:
+                    raise RuntimeError("No trial package was downloaded.")
+                entries = self.query(["bsdtar", "-tf", targets[0]])
+                for file in files + targets:
+                    self.query(["bsdtar", "-xf", file, "-C", str(folder), "--no-same-owner", "usr"])
+                commands = [folder / p for p in entries if Path(p).parent == Path("usr/bin")]
+            choices = [p for p in commands if p.is_file() and os.access(p, os.X_OK)]
+            program = next((p for p in choices if p.name == name), None)
+            if not program and len(choices) == 1:
+                program = choices[0]
+            if not program:
+                raise RuntimeError("This package has no single program to try. Try installing it instead.")
+            env = dict(os.environ)
+            for key, subdir, default in (("PATH", "bin", "/usr/bin"), ("LD_LIBRARY_PATH", "lib", "/usr/lib"),
+                                         ("XDG_DATA_DIRS", "share", "/usr/local/share:/usr/share")):
+                env[key] = str(folder / "usr" / subdir) + ":" + env.get(key, default)
+            proc = subprocess.Popen([str(program)], env=env, start_new_session=not wait)
+        except BaseException:
+            with_trial.cleanup()
+            raise
+
+        def finish():
+            try:
+                proc.wait()
+            finally:
+                with_trial.cleanup()
+        if wait:
+            finish()
+        else:
+            threading.Thread(target=finish, daemon=True).start()
+
+    @staticmethod
+    def setup_text(folder):
+        try:
+            with (Path(folder) / "sona-setup/arch.json").open() as f:
+                text = f.read(1048577)
+            if len(text) > 1048576:
+                raise RuntimeError("The saved setup is too large.")
+            return text
+        except (OSError, UnicodeError):
+            raise RuntimeError("Choose the folder containing your Arch setup.") from None
+
+    def restore_question(self, text):
+        packages, services, settings = self.parse_setup(text)
+        missing = sorted(set(packages) - self.inventory()[0].keys())
+        states = self.service_states()
+        changes = [name + (" on" if on else " off") for name, on in services.items()
+                   if states.get(name) != on]
+        return ("Restore this trusted backup, including Linda and Flathub settings? "
+                "Installing programs also updates Arch. Programs to install: " +
+                (", ".join(missing) or "none") + ". Services: " + (", ".join(changes) or "none") +
+                ". System settings: " + (", ".join(settings) or "none") + ".")
+
+    @staticmethod
+    def before_change(action):
+        if PENDING.exists() and action not in ("download-trial", "printer-find"):
+            raise RuntimeError("A restore point has been selected. Restart before making more changes.")
+
+    def clean(self, all_old):
+        self.query(["paccache", "-r", "-k", "1" if all_old else "3"], timeout=None)
+        return "Cleaned up the package cache. Restore points were kept."
