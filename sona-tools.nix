@@ -75,8 +75,7 @@ let
     src = ./sona-tools;
     nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 pkgs.glib ];
     # libwnck: the list of windows, for the window switcher (sona-switch).
-    # polkit: its agent library, for the password window (sona-password).
-    buildInputs = [ pkgs.gtk3 pkgs.libwnck pkgs.polkit python pkgs.libX11 pkgs.libXi ];
+    buildInputs = [ pkgs.gtk3 pkgs.libwnck python pkgs.libX11 pkgs.libXi ];
     # The parts in C: the tap of the Super key (sona-super-tap.c), and Num
     # Lock and the typing help (sona-keyboard.c).
     buildPhase = ''
@@ -106,9 +105,7 @@ let
       substituteInPlace $out/bin/sona-settings \
         --replace-fail "@libX11@" "${pkgs.libX11}/lib/libX11.so.6" \
         --replace-fail "@libXss@" "${pkgs.libXScrnSaver}/lib/libXss.so.1"
-      install -Dm755 sona-password $out/bin/sona-password
       install -Dm755 sona-desktop $out/bin/sona-desktop
-      install -Dm755 sona-notify $out/bin/sona-notify
       install -Dm755 sona-switch $out/bin/sona-switch
       install -Dm644 org.sona.desktop.gschema.xml \
         $out/share/gsettings-schemas/$name/glib-2.0/schemas/org.sona.desktop.gschema.xml
@@ -122,7 +119,6 @@ let
       # each finds it in ../lib/sona-agent beside its own bin folder.
       install -Dm644 -t $out/lib/sona-agent/sonaagent sonaagent/*.py
       install -Dm755 sona-clock $out/bin/sona-clock
-      install -Dm755 sona-menu $out/bin/sona-menu
       install -Dm755 sona-sound $out/bin/sona-sound
       install -Dm755 sona-wifi $out/bin/sona-wifi
       install -Dm755 sona-repair $out/bin/sona-repair
@@ -199,17 +195,6 @@ let
       Keywords=AI;Antigravity;agy;Google;Gemini;assistant;helper;chat;
       StartupWMClass=sona-antigravity
       EOF
-      # Notifications: the list of them, in the menu (Super+N opens it too).
-      cat > $out/share/applications/sona-notify.desktop <<EOF
-      [Desktop Entry]
-      Type=Application
-      Name=Notifications
-      Comment=What programs told you, kept in a list; they are said aloud when they come
-      Exec=sona-notify
-      Icon=preferences-system-notifications
-      Terminal=false
-      Categories=Utility;
-      EOF
       mkdir -p $out/etc/xdg/autostart
       cat > $out/etc/xdg/autostart/sona-clock.desktop <<EOF
       [Desktop Entry]
@@ -217,19 +202,6 @@ let
       Name=Talking Clock chimes and alarms
       Exec=sona-clock daemon
       NoDisplay=true
-      X-Sona-AutoRestart=true
-      EOF
-      # Sona Main Menu: kept ready from login on, so it opens at once, and
-      # sona-super-tap, which opens it when the Super (Windows) key is
-      # tapped alone (sona-super-tap.c). Holding Super with another key
-      # still works as before.
-      cat > $out/etc/xdg/autostart/sona-menu.desktop <<EOF
-      [Desktop Entry]
-      Type=Application
-      Name=Sona Main Menu, ready in the background
-      Exec=sona-menu --background
-      NoDisplay=true
-      OnlyShowIn=Sona;
       X-Sona-AutoRestart=true
       EOF
       # On a computer with more than one sound output, the first log in
@@ -267,15 +239,6 @@ let
       NoDisplay=true
       X-Sona-Autostart-Phase=Initialization
       X-MATE-Autostart-Phase=Initialization
-      EOF
-      cat > $out/etc/xdg/autostart/sona-menu-key.desktop <<EOF
-      [Desktop Entry]
-      Type=Application
-      Name=Super key opens the Sona Main Menu
-      Exec=sona-super-tap
-      NoDisplay=true
-      OnlyShowIn=Sona;
-      X-Sona-AutoRestart=true
       EOF
       install -Dm644 popular.json $out/share/sona/popular.json
       install -Dm644 ${winmm-proxy}/winmm.dll $out/share/sona/winmm-proxy.dll
@@ -326,7 +289,7 @@ let
       install -Dm644 sona-welcome.desktop $out/etc/xdg/autostart/sona-welcome.desktop
     '';
     postFixup = ''
-      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
+      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-switch-wrapped; do
         [ -e $out/bin/$f ] && sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/$f
       done
     '';
@@ -602,10 +565,6 @@ in
         };
       environment.etc."xdg/autostart/sona-welcome.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-welcome.desktop";
-      environment.etc."xdg/autostart/sona-menu.desktop".source =
-        "${sona-manager}/etc/xdg/autostart/sona-menu.desktop";
-      environment.etc."xdg/autostart/sona-menu-key.desktop".source =
-        "${sona-manager}/etc/xdg/autostart/sona-menu-key.desktop";
       environment.etc."xdg/autostart/sona-sound-pick.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-sound-pick.desktop";
       environment.etc."xdg/autostart/sona-wifi-watch.desktop".source =

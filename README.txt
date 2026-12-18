@@ -2289,7 +2289,7 @@ shortcuts for those same buttons.
 - Network (Alt+W): Wi-Fi networks in range; Connect to the selected
   network (or Enter) connects. Saved networks: Forget the selected
   saved network (or Delete) forgets one. Also turns Wi-Fi on or off.
-- Main Menu: the Sona Main Menu's style, and how its Programs are shown.
+- Main Menu: how to change the menu, with MATE's menu editor.
 - Printers and Scanners (Alt+C): add a printer (most printers on your
   network or plugged in work without a driver), print a test page,
   choose the default, and scan a page into your Documents folder.

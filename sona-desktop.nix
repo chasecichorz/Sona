@@ -48,7 +48,6 @@ let
         env -0 > "$XDG_RUNTIME_DIR/sona-session-env" 2>/dev/null \
           && export SONA_SESSION_ENV="$XDG_RUNTIME_DIR/sona-session-env"
       fi
-      export SONA_POLKIT_AGENT=sona-password
       exec /run/current-system/sw/bin/sona-session
     fi
 
