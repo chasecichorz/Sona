@@ -54,6 +54,18 @@ that looks finished but is not read aloud is not finished.
 - Never change a choice a user already made, in an update (their sound
   pack, their screen reader, a switch they turned off). New things are
   offered, not forced.
+- Sona is not always the only desktop or the only system. The same
+  programs run on Arch (Sona's Arch packages, sonalinux.com/arch), next
+  to GNOME, KDE or anything else the person has. So:
+  - Never write over a setting the person made outside Sona: another
+    desktop's theme, font, keys or screen reader settings. Write into
+    another program's settings only where nobody set them, or where Sona
+    wrote them before (sona-settings: share_setting does this for GNOME's
+    look; checks/shared-settings-test.py).
+  - Never start, restart or keep alive something the person closed (a
+    screen reader quit with Insert+Q stays quit).
+  - Do not assume NixOS: no /run/current-system or /nix paths written into
+    a program, and no writing to /etc/nixos except through Sona Manager.
 - Ask before big changes that reach every Sona user (swapping a part of
   the desktop, removing a feature or a program).
 - Do not change servers you were not given (Sona's help desk relay and

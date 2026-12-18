@@ -1097,6 +1097,10 @@
               # really changed, not when only its store path moved
               # (checks/logout-advice-test.py).
               python3 ${./checks/logout-advice-test.py} ${sonaTestRoot}
+              # The Sona desktop's look is shared with GNOME's settings, but a
+              # person's own GNOME theme, icons or font are never overwritten
+              # (checks/shared-settings-test.py).
+              python3 ${./checks/shared-settings-test.py} ${sonaTestRoot}
               # Turning automatic login off or on, when the old hidden
               # sona.consoleLogin setting has to be taken out
               # (checks/autologin-off-test.py).
