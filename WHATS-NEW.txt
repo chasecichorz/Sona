@@ -10,6 +10,12 @@ says.
 December 18, 2026
 -----------------
 
+- If you also use another desktop, such as GNOME, Sona no longer writes
+  its own theme, icons and font over the ones you chose there each time
+  you log in to Sona. Sona still fills them in where nobody chose any, and
+  still changes them when you change the look in Sona Manager. Nothing
+  changes for a computer where Sona is the only desktop.
+
 - On Arch Linux, the optional sona-manager package adds a window for
   finding, installing and removing programs and updating Arch. Installing
   also updates the whole system. Choose No to cancel. On systems set up

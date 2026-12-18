@@ -217,6 +217,44 @@ def dconf_write(path, value):
     ok(["dconf", "write", path, value])
 
 
+# What the Sona desktop last wrote into another desktop's settings (GNOME's and Metacity's
+# look), and the Sona setting it came from: { path: [written, from] }.
+SHARED_RECORD = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                             "sona", "shared-settings.json")
+
+
+def share_setting(path, value, source):
+    """Writes value into another desktop's setting at path, unless the person set that
+    setting themselves, in that desktop. On Arch (and anywhere Sona is one desktop among
+    others) a person's own GNOME theme, icons or font must not be overwritten at every Sona
+    login. It is written when nobody has set it, when it still holds what Sona wrote last time,
+    or when the person changed the Sona setting it comes from (source) since then, in Sona
+    Manager: then they asked for it."""
+    try:
+        with open(SHARED_RECORD) as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        record = {}
+    now = run(["dconf", "read", path]).strip()
+    written, was_source = (record.get(path) or [None, None])[:2]
+    if now in ("", value, written) or (was_source is not None and source != was_source):
+        if now != value:
+            dconf_write(path, value)
+        record[path] = [value, source]
+    else:
+        if path not in record or record[path][1] != source:
+            log(f"{path} is the person's own ({now}); left as it is.")
+        record[path] = [written, source]
+    try:
+        os.makedirs(os.path.dirname(SHARED_RECORD), exist_ok=True)
+        tmp = SHARED_RECORD + ".new"
+        with open(tmp, "w") as f:
+            json.dump(record, f, indent=1)
+        os.replace(tmp, SHARED_RECORD)
+    except OSError as e:
+        log(f"the record of shared settings could not be written: {e}")
+
+
 # ---------- brightness ----------
 
 def backlight():
@@ -534,14 +572,17 @@ class Daemon:
         run(["xrdb", "-merge"], text_in=resources)
         # The window manager's borders and title bars, and the same look
         # for the programs that ask GNOME's settings and not the screen.
+        # (Never over a setting the person made themselves in another desktop:
+        # share_setting.)
         window_theme = g("interface", "window-theme") or ""
-        dconf_write("/org/gnome/metacity/theme/name", f"'{window_theme}'")
-        dconf_write("/org/gnome/metacity/theme/type",
-                    "'metacity'" if self.has_window_theme(window_theme) else "'gtk'")
+        share_setting("/org/gnome/metacity/theme/name", f"'{window_theme}'", window_theme)
+        share_setting("/org/gnome/metacity/theme/type",
+                      "'metacity'" if self.has_window_theme(window_theme) else "'gtk'", window_theme)
         for key, value in (("gtk-theme", g("interface", "gtk-theme")),
                            ("icon-theme", g("interface", "icon-theme")),
                            ("font-name", g("interface", "font-name"))):
-            dconf_write(f"/org/gnome/desktop/interface/{key}", "'" + str(value).replace("'", "") + "'")
+            value = str(value).replace("'", "")
+            share_setting(f"/org/gnome/desktop/interface/{key}", f"'{value}'", value)
 
     def has_window_theme(self, name):
         if not name:
