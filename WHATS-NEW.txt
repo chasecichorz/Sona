@@ -38,6 +38,10 @@ December 18, 2026
     copied to MATE once, so they stay as you had them. Change keys in
     System, Preferences, Keyboard Shortcuts.
   Sona Kids accounts keep their own locked screen, as before.
+- Audio Defence, the zombie shooter in Popular Software, starts again
+  every time. Before, it started only once and then quit at once on each
+  later start, because a language file it copies for itself was left
+  read-only. Your saves and settings stay as they are.
 
 - If you also use another desktop, such as GNOME, Sona no longer writes
   its own theme, icons and font over the ones you chose there each time
