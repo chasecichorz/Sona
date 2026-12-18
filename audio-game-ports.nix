@@ -29,7 +29,7 @@
 let
   gateway = "https://ipfs.stormux.org/ipfs";
 
-  game = { pname, name, version, cid, file, hash, about }:
+  game = { pname, name, version, cid, file, hash, about, beforeStart ? "" }:
     let
       src = fetchurl {
         url = "${gateway}/${cid}?filename=${file}";
@@ -50,6 +50,8 @@ let
       # Speech goes through Speech Dispatcher, and the sound through
       # OpenAL Soft, both from the system on Linux.
       extraPkgs = _: [ speechd openal ];
+      # Shell lines run each time, just before the game starts.
+      profile = beforeStart;
       extraInstallCommands = ''
         install -Dm644 ${desktop}/share/applications/${pname}.desktop \
           $out/share/applications/${pname}.desktop
@@ -98,5 +100,15 @@ in
     file = "AudioDefence-26.09.26-1-x86_64.AppImage";
     hash = "sha256-q/8yG+SFHEgrUOlgh38UJZaqcHbsj5mHvI8Sz4jG7aY=";
     about = "audio zombie shooter, played by ear with headphones";
+    # The game copies its language files from its own folder, which is
+    # read-only, into ~/AudioDefence/localization on every start. The copy
+    # keeps the read-only mark, so from the second start on the game is
+    # not allowed to copy over it and quits at once. Making the folder
+    # writable again first lets it start every time.
+    beforeStart = ''
+      if [ -d "$HOME/AudioDefence/localization" ]; then
+        chmod -R u+w "$HOME/AudioDefence/localization" 2>/dev/null || true
+      fi
+    '';
   };
 }
