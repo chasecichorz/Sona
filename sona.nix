@@ -926,13 +926,21 @@ in
   zramSwap.enable = true;
 
   # Lets programs downloaded from the internet, which expect a normal Linux
-  # system, run on NixOS anyway. Sound (ALSA) and D-Bus are added to the
-  # libraries nix-ld already gives them: the Linux builds of Freight Fate
-  # (its alpha and beta snapshots, linux-x64.tar.gz) need both, and would
-  # not start without them.
+  # system, run on NixOS anyway. On top of the libraries nix-ld gives them
+  # already, these are added, which games made for blind players look
+  # for: sound (ALSA, PulseAudio, PipeWire), D-Bus, speech-dispatcher,
+  # and a window with graphics (X11, Wayland, OpenGL, Vulkan). The Linux
+  # builds of Freight Fate (its alpha and beta snapshots,
+  # linux-x64.tar.gz) do not start without ALSA and D-Bus, and without
+  # the rest they have no window, no sound and no voice.
   programs.nix-ld.enable = true;
   programs.nix-ld.libraries = options.programs.nix-ld.libraries.default
-    ++ [ pkgs.alsa-lib pkgs.dbus.lib ];
+    ++ map lib.getLib (with pkgs; [
+      alsa-lib dbus libpulseaudio pipewire speechd-minimal
+      libx11 libxext libxcursor libxi libxrandr libxfixes libxscrnsaver
+      libxinerama libxrender libxcb libxkbcommon libdecor wayland
+      libGL vulkan-loader libdrm libgbm
+    ]);
 
   # ===== Wine =====
 

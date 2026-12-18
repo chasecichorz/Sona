@@ -14,9 +14,9 @@ December 18, 2026
   stable version, 1.9.8. Your saves and settings stay as they are.
 
 - Linux games and programs you download yourself, such as the Linux
-  alpha and beta snapshots of Freight Fate, now find the sound and D-Bus
-  libraries they need, and start without help from steam-run. Nothing
-  changes for programs that already worked.
+  alpha and beta snapshots of Freight Fate, now find the libraries they
+  need for sound, speech, and their window, and start without help from
+  steam-run. Nothing changes for programs that already worked.
 
 
 December 17, 2026
