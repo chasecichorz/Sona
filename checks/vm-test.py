@@ -389,7 +389,7 @@ with subtest("MATE's parts and Sona's additions are up"):
     machine.succeed("grep -q '<All/>' /etc/xdg/menus/mate-applications.menu")
     # A key: Control+Alt+T opens a terminal.
     machine.succeed(person("xdotool key ctrl+alt+t"))
-    machine.wait_until_succeeds(person("xdotool search --class terminator"), timeout=60)
+    machine.wait_until_succeeds(person("xdotool search --class mate-terminal"), timeout=60)
     # The window that asks about shutting down opens, and Escape closes it.
     machine.succeed(person("xdotool key ctrl+alt+Delete"))
     machine.wait_for_window("Leave Sona", timeout=60)
