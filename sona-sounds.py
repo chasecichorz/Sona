@@ -8,8 +8,8 @@
 #                               pulled out, and the log out sound when you log
 #                               out, restart or shut down
 #
-# The power cable and battery sounds are played by sona-settings, through
-# "sona-sounds play".
+# The power cable sounds are played by "sona-sounds session" too (they were
+# played by the Sona desktop's sona-settings until December 18, 2026).
 #
 # Event names are the standard Linux ones (desktop-login, device-added...).
 # A pack that has no sound for an event falls back to the pack it is based
@@ -37,12 +37,10 @@ STARTS_AS = {"theme-name": "oxygen", "event-sounds": "true"}
 
 
 def setting(key):
-	"""A value from the desktop's sound settings: MATE's (org.mate.sound),
-	or in Sona Kids' own session, Sona's (org.sona.desktop.sound)."""
-	place = "sona/desktop" if os.environ.get("XDG_CURRENT_DESKTOP") == "Sona" else "mate/desktop"
+	"""A value from the desktop's sound settings (MATE's, org.mate.sound)."""
 	try:
 		out = subprocess.run(
-			[DCONF, "read", f"/org/{place}/sound/{key}"],
+			[DCONF, "read", f"/org/mate/desktop/sound/{key}"],
 			capture_output=True, text=True, timeout=5,
 		).stdout.strip()
 	except Exception:
@@ -167,10 +165,103 @@ def play(events, wait=True, limit=8):
 		pass
 
 
+# April 1st for all of the desktop's sounds: programs play the sound pack
+# MATE hands them (its sound pack setting), so on that day the setting is
+# the moo pack, and the day after the person's own pack is put back. A
+# pack the person picks themselves on April 1st is left alone. (Until
+# December 18, 2026 Sona's own desktop swapped the pack only in what it
+# handed to programs.)
+APRIL_KEY = "/org/mate/desktop/sound/theme-name"
+
+
+def aprilStateFile():
+	state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+	return os.path.join(state, "sona", "april-sound-pack")
+
+
+def aprilThemeThere():
+	return any(os.path.isfile(os.path.join(d, APRIL_THEME, "index.theme")) for d in soundDirs())
+
+
+def dconfRead():
+	return subprocess.run([DCONF, "read", APRIL_KEY], capture_output=True, text=True,
+		timeout=10).stdout.strip()
+
+
+def dconfWrite(value):
+	"""Sets the sound pack setting; None puts it back to where it starts."""
+	cmd = [DCONF, "reset", APRIL_KEY] if value is None else [DCONF, "write", APRIL_KEY, value]
+	subprocess.run(cmd, capture_output=True, timeout=10)
+
+
+def aprilStep(read, write, today, state, there=None):
+	"""One look at the date. read() gives the setting as dconf prints it
+	("'oxygen'", or "" when the person never chose one); write(value) sets
+	it, write(None) resets it. state is the file that remembers the
+	person's own pack during the day. Returns "moo", "back" or None."""
+	if there is None:
+		there = aprilThemeThere()
+	now = read()
+	if today == "04-01":
+		if os.path.exists(state) or now.strip("'") == APRIL_THEME or not there:
+			return None
+		os.makedirs(os.path.dirname(state), exist_ok=True)
+		with open(state, "w") as f:
+			f.write(now)
+		write("'" + APRIL_THEME + "'")
+		return "moo"
+	if not os.path.exists(state):
+		return None
+	with open(state) as f:
+		saved = f.read().strip()
+	os.remove(state)
+	if now.strip("'") != APRIL_THEME:
+		return None
+	write(saved or None)
+	return "back"
+
+
 def session():
 	from gi.repository import Gio, GLib
 
 	loop = GLib.MainLoop()
+
+	# ----- April 1st -----
+	# The moo pack is the sound pack for the day, and the person's own comes
+	# back the next day (aprilStep). Looked at now and every minute.
+	def aprilNow():
+		try:
+			aprilStep(dconfRead, dconfWrite, time.strftime("%m-%d"), aprilStateFile())
+		except Exception as e:
+			print(f"sona-sounds: April sounds: {e}", file=sys.stderr)
+		return True
+	aprilNow()
+	GLib.timeout_add_seconds(60, aprilNow)
+
+	# ----- The power cable -----
+	# A sound when it is plugged in or pulled out (UPower's OnBattery).
+	power = {"on_battery": None}
+
+	def powerChanged(*_):
+		try:
+			got = system.call_sync("org.freedesktop.UPower", "/org/freedesktop/UPower",
+				"org.freedesktop.DBus.Properties", "Get",
+				GLib.Variant("(ss)", ("org.freedesktop.UPower", "OnBattery")),
+				None, Gio.DBusCallFlags.NONE, 3000, None).unpack()[0]
+		except Exception:
+			return
+		if power["on_battery"] is not None and got != power["on_battery"]:
+			play(["power-unplug" if got else "power-plug"], wait=False)
+		power["on_battery"] = got
+
+	try:
+		system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+		system.signal_subscribe("org.freedesktop.UPower", "org.freedesktop.DBus.Properties",
+			"PropertiesChanged", "/org/freedesktop/UPower", None,
+			Gio.DBusSignalFlags.NONE, powerChanged)
+		powerChanged()
+	except Exception as e:
+		print(f"sona-sounds: no power cable sounds: {e}", file=sys.stderr)
 
 	# ----- USB devices -----
 	# One sound per device, not one per part of it, and not a burst of them

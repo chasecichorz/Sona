@@ -397,10 +397,20 @@ in
       X-MATE-AutoRestart=true
     '';
 
+    # The screens as they were saved in Sona Manager's Display category,
+    # put back at log in (sona display-restore; MATE's own screen plugin
+    # skips them on some computers).
+    environment.etc."xdg/autostart/sona-display-restore.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Saved screen layout
+      Exec=sona display-restore
+      OnlyShowIn=MATE;
+      NoDisplay=true
+    '';
+
     # ===== What else the desktop needs =====
     environment.systemPackages = (with pkgs; [
-      xsettingsd
-      xsecurelock
       playerctl         # the keyboard's music keys
       libnotify         # notify-send
       xdg-utils

@@ -75,18 +75,13 @@ let
     src = ./sona-tools;
     nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 pkgs.glib ];
     buildInputs = [ pkgs.gtk3 python pkgs.libX11 pkgs.libXi ];
-    # The parts in C: the tap of the Super key (sona-super-tap.c), and Num
-    # Lock and the typing help (sona-keyboard.c).
+    # The part in C: the tap of the Super key (sona-super-tap.c).
     buildPhase = ''
       runHook preBuild
       $CC -O2 -Wall -Werror -o sona-super-tap sona-super-tap.c -lXi -lX11
-      $CC -O2 -Wall -Wextra -Werror -o sona-keyboard sona-keyboard.c -lX11
       runHook postBuild
     '';
-    # The Sona desktop's own settings (org.sona.desktop.gschema.xml), so
-    # that Sona Manager and sona-settings find them.
     preFixup = ''
-      gappsWrapperArgs+=(--prefix XDG_DATA_DIRS : "$out/share/gsettings-schemas/$name")
       # These programs are also run where almost nothing is set up (at
       # startup and in an update, by home.nix), so the tools they call
       # are found even there.
@@ -100,14 +95,7 @@ let
       # The Sona desktop (sona-desktop.nix says what each part is).
       install -Dm755 sona-session $out/bin/sona-session
       install -Dm755 sona-settings $out/bin/sona-settings
-      # (How long nobody typed is asked of the X server directly.)
-      substituteInPlace $out/bin/sona-settings \
-        --replace-fail "@libX11@" "${pkgs.libX11}/lib/libX11.so.6" \
-        --replace-fail "@libXss@" "${pkgs.libXScrnSaver}/lib/libXss.so.1"
       install -Dm755 sona-desktop $out/bin/sona-desktop
-      install -Dm644 org.sona.desktop.gschema.xml \
-        $out/share/gsettings-schemas/$name/glib-2.0/schemas/org.sona.desktop.gschema.xml
-      glib-compile-schemas --strict $out/share/gsettings-schemas/$name/glib-2.0/schemas
       install -Dm755 sona-agent-speech $out/bin/sona-agent-speech
       install -Dm755 sona-claude $out/bin/sona-claude
       install -Dm755 sona-codex $out/bin/sona-codex
@@ -127,7 +115,6 @@ let
       install -Dm644 sona-tune $out/share/sona/sona_tune.py
       install -Dm755 sona-keyring $out/bin/sona-keyring
       install -Dm755 sona-super-tap $out/bin/sona-super-tap
-      install -Dm755 sona-keyboard $out/bin/sona-keyboard
       # Tab completion for the "sona" command in both Zsh and Bash.
       install -Dm644 completions/_sona $out/share/zsh/site-functions/_sona
       install -Dm644 completions/sona.bash $out/share/bash-completion/completions/sona

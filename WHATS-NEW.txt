@@ -10,6 +10,10 @@ says.
 December 18, 2026
 -----------------
 
+- A sound plays again when you plug in or pull out a laptop's power
+  cable, and on April 1st every desktop sound is still a cow's moo for the
+  day; your own sound pack comes back the next day.
+
 - The menu no longer lists each page of Sona Manager on its own (Accounts,
   Bluetooth, Display, Power and the rest): those were all Sona Manager.
   In the System menu, Administration now holds only Sona Manager, and

@@ -1573,8 +1573,8 @@ POWER_ACTIONS = [("suspend", "Sleep"), ("hibernate", "Hibernate"),
 POWER_TIMES = [(0, "Never"), (300, "after 5 minutes"), (600, "after 10 minutes"),
                (900, "after 15 minutes"), (1800, "after 30 minutes"),
                (3600, "after 1 hour"), (7200, "after 2 hours")]
-# The power settings (org.sona.desktop.power): (key, what it is, "action"
-# or "time"). sona-settings acts on them.
+# The power settings (MATE's power manager, org.mate.power-manager): (key,
+# what it is, "action" or "time").
 POWER_SETTINGS = [
     ("button-lid-battery", "When the lid is closed on battery", "action"),
     ("button-lid-ac", "When the lid is closed and plugged in", "action"),
@@ -1667,13 +1667,12 @@ def profile_add(ref, log):
     return f"Installed {ref} for your account. Programs with a window are in the menu."
 
 
-# ----- The desktop's own settings: MATE's, or Sona's own desktop's -----
+# ----- The desktop's own settings: MATE's -----
 
-# Since December 18, 2026 Sona's desktop is MATE again (sona-desktop.nix),
-# and the look, sounds, keyboard, mouse, touchpad and power settings are
-# MATE's. Their keys have the same names and values as those of Sona's own
-# desktop (org.sona.desktop.GROUP), which Sona Kids' session, and the Sona
-# desktop on other distributions, still use.
+# Sona's desktop is MATE (sona-desktop.nix): the look, sounds, keyboard,
+# mouse, touchpad and power settings are MATE's own. (From December 5 to 18,
+# 2026 Sona's own desktop kept them in org.sona.desktop, with the same key
+# names.)
 MATE_PLACES = {
     "keyboard": "org.mate.peripherals-keyboard",
     "typing-help": "org.mate.accessibility-keyboard",
@@ -1698,21 +1697,10 @@ def settings_if_there(name):
     return None
 
 
-def in_sona_desktop():
-    return "Sona" in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
-
-
 def desktop_settings(group):
-    """One group of the desktop's settings (keyboard, mouse, sound...):
-    MATE's, or in Sona's own desktop, Sona's. None if neither is there."""
-    names = [f"org.sona.desktop.{group}"]
-    if group in MATE_PLACES and not in_sona_desktop():
-        names.insert(0, MATE_PLACES[group])
-    for name in names:
-        st = settings_if_there(name)
-        if st is not None:
-            return st
-    return None
+    """One group of MATE's settings (keyboard, mouse, sound...), or None if
+    MATE isn't installed."""
+    return settings_if_there(MATE_PLACES[group]) if group in MATE_PLACES else None
 
 
 class MateLook:
@@ -1771,8 +1759,8 @@ class MateLock:
 # (schema, key, what it is, kind, choices). kind: "bool", or "choice" with
 # (value, label) pairs.
 # (settings group, key, what it is, "bool" or "choice", choices). A group
-# is one of the Sona desktop's own: org.sona.desktop.<group>
-# (org.sona.desktop.gschema.xml). sona-settings makes them take effect.
+# is one of MATE's (MATE_PLACES: keyboard, typing-help, mouse, touchpad,
+# interface), which MATE's settings daemon makes take effect.
 A11Y_KEYS = "typing-help"
 POINTER_SPEED = [(-1.0, "normal"), (1.0, "slow"), (3.0, "medium"), (6.0, "fast"),
       (10.0, "very fast")]
@@ -13323,8 +13311,8 @@ def run_gui(update=False, tab=None):
                          + [self.app_streams] + app_btns + [self.sounds] + btns, "sound")
 
         def desktop_sound(self):
-            """The sound pack and the Event sounds switches (MATE's, or
-            org.sona.desktop.sound), or None if they aren't installed."""
+            """The sound pack and the Event sounds switches (MATE's,
+            org.mate.sound), or None if they aren't installed."""
             return desktop_settings("sound")
 
         def refresh_sounds(self):
@@ -13903,14 +13891,10 @@ def run_gui(update=False, tab=None):
                 self.reselect(self.power_opts, keep)
 
         def lock_settings(self):
-            """The screen lock's settings (MATE's, or org.sona.desktop.lock),
-            or None."""
-            if not in_sona_desktop():
-                parts = [settings_if_there(n) for n in
-                         ("org.mate.screensaver", "org.mate.session", "org.mate.power-manager")]
-                if all(p is not None for p in parts):
-                    return MateLock(*parts)
-            return settings_if_there("org.sona.desktop.lock")
+            """The screen lock's settings (MATE's), or None."""
+            parts = [settings_if_there(n) for n in
+                     ("org.mate.screensaver", "org.mate.session", "org.mate.power-manager")]
+            return MateLock(*parts) if all(p is not None for p in parts) else None
 
         def lock_change(self, key):
             lock = self.lock_settings()
