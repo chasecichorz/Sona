@@ -102,60 +102,42 @@ Manager, the standard NixOS tool for home folders (home.nix in Sona). It is
 built together with the system in the same nixos-rebuild.
 
 Settings that change while you work (the theme, the keyboard repeat, mouse
-speed, the screen lock time) are not rebuilds. Sona keeps them in its own
-dconf schema, org.sona.desktop (the same names and values MATE had). The
-program sona-settings applies them live: xsettingsd for the look, xset and
-the X keyboard for repeat and screen blanking, sona-keyboard for Num Lock
-and the typing help, Metacity's settings for window themes. How long
-nobody has typed (for the screen lock and sleep) it asks the X server
-itself. You can read them yourself with:
-  gsettings list-recursively org.sona.desktop
+speed, the screen lock time) are not rebuilds. They are MATE's own
+settings (org.mate), and MATE applies them live. Sona's choices (its keys,
+its look, its sound pack, the screen lock off) are defaults for every
+account, in the system's settings database (sona-desktop.nix); what a
+person sets for themselves wins. You can read them yourself with:
+  gsettings list-recursively org.mate.interface
 
 
-Part 4: the desktop and the Main Menu, Sona's own
+Part 4: the desktop: MATE, with a little of Sona's
 
-Since December 5 there is no MATE. The desktop is made of small standard
-parts, plus Sona's own programs to join them:
+The desktop is MATE: its session, its window manager (Marco), its panel
+and Applications menu, Caja (files and the Desktop), notifications, the
+screen lock and power settings, and its programs (Pluma, Atril, Eye of
+MATE, Engrampa). From December 5 to 18, 2026 Sona had a desktop of its
+own instead; it went back to MATE because MATE never had a problem with
+the screen reader, and its parts are used and tested by many more people.
 
-  Metacity        the window manager (moves and draws windows)
-  sxhkd           the global keys, read from /etc/sona/keys
-  xsettingsd      hands the look to every program
-  Thunar, Xed, Xreader, Xviewer, Xarchiver   files, text, PDFs, pictures,
-                  archives
-  sona-session    starts and looks after all of the above; also the shut
-                  down, restart, log out and sleep window
-  sona-settings   applies your settings (Part 3)
-  sona-desktop    the Desktop as a list, the Run window, USB drives
-  sona-notify     notifications, said aloud and kept
-  sona-switch     Alt+Tab: the list of open windows, which the screen
-                  reader reads (Metacity's own switcher can't be read)
-  sona-super-tap  a tap of the Super key alone opens the Main Menu
-  sona-password   the "Administrator password needed" window: polkit's
-                  authentication agent, built on polkit's own agent
-                  library (it was polkit-gnome's window, last released
-                  in 2011)
-  sona-keyboard   Num Lock, sticky keys, slow keys, bounce keys and mouse
-                  keys, set straight in the X keyboard (XKB); a small C
-                  program, like sona-super-tap (it was xkbset and
-                  numlockx)
+Sona adds only this (sona-desktop.nix):
 
-The Main Menu (sona-menu) is Sona's own too, but what it lists isn't made
-up by Sona. It reads the standard .desktop files every Linux program
-installs, the same ones any desktop uses (in
-/run/current-system/sw/share/applications and
-~/.local/share/applications). Each file's categories decide the group
-(Internet, Office, Games ...). So a program added in Sona Manager, or by
-hand, shows up in the menu by itself, with no list of programs kept
-anywhere. Only the entries around the programs (Settings, Files, Search,
-Help, Run, Log Out, and Shut Down or Restart) are Sona's own. Changes you
-make to the menu yourself are written the standard way too, as .desktop
-files in ~/.local/share/applications; only what such a file cannot hold
-(your own order, your own groups and what you hid) goes in
-~/.config/sona/menu-layout.json.
+  the keys        Control+Alt+N and the rest, as MATE keyboard shortcuts
+  sona-super-tap  a tap of the Super key alone opens MATE's main menu
+  the menu        MATE's Applications menu lists every program from A to
+                  Z, with no groups (/etc/xdg/menus/mate-applications.menu)
+  sona-desktop drives   says when a USB drive is plugged in or removed
+  sona-session quit     the shut down, restart, log out or sleep window
+                  (Control+Alt+Delete), which also offers restarting into
+                  Windows next to Windows
 
-To see what the menu sees:
-  sona-menu --tree       the classic menu, printed
-  sona-menu --list vlc   what search finds for "vlc"
+The menu isn't made up by Sona. It reads the standard .desktop files every
+Linux program installs. So a program added in Sona Manager, or by hand,
+shows up in the menu by itself. Change it with MATE's Main Menu editor
+(right-click on Applications, or run mozo); your own menu is kept in
+~/.config/menus and wins over Sona's.
+
+Sona Kids accounts (kids.nix) get Sona's own locked session instead
+(sona-session), which starts the Kids screen and nothing else.
 
 
 Part 5: the programs

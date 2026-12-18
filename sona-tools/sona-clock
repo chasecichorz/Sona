@@ -207,7 +207,8 @@ def find_sound(names):
     # (A new account's sound pack is Oxygen until another is chosen.)
     theme = "oxygen"
     try:
-        out = subprocess.run(["dconf", "read", "/org/sona/desktop/sound/theme-name"],
+        place = "sona/desktop" if os.environ.get("XDG_CURRENT_DESKTOP") == "Sona" else "mate/desktop"
+        out = subprocess.run(["dconf", "read", f"/org/{place}/sound/theme-name"],
                              capture_output=True, text=True, timeout=5).stdout.strip()
         theme = out.strip("'") or theme
     except (OSError, subprocess.TimeoutExpired):

@@ -6,7 +6,7 @@
 #   - the Windows XP icons, also from B00merang
 #   - the real Windows XP sounds, from archive.org (the same download your
 #     Arch XP kit used)
-# They are where a new account's look starts (org.sona.desktop.gschema.xml).
+# They are where a new account's look starts (sona-desktop.nix).
 
 {
   lib,

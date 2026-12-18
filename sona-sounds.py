@@ -31,16 +31,18 @@ LOGIN = ["desktop-login", "service-login", "system-bootup"]
 LOGOUT = ["desktop-logout", "desktop-logoff", "service-logout", "system-shutdown"]
 
 
-# Where an account that has chosen nothing starts (the same as in
-# sona-tools/org.sona.desktop.gschema.xml).
+# Where an account that has chosen nothing starts (the same as Sona's
+# defaults in sona-desktop.nix).
 STARTS_AS = {"theme-name": "oxygen", "event-sounds": "true"}
 
 
 def setting(key):
-	"""A value from the desktop's sound settings (org.sona.desktop.sound)."""
+	"""A value from the desktop's sound settings: MATE's (org.mate.sound),
+	or in Sona Kids' own session, Sona's (org.sona.desktop.sound)."""
+	place = "sona/desktop" if os.environ.get("XDG_CURRENT_DESKTOP") == "Sona" else "mate/desktop"
 	try:
 		out = subprocess.run(
-			[DCONF, "read", f"/org/sona/desktop/sound/{key}"],
+			[DCONF, "read", f"/org/{place}/sound/{key}"],
 			capture_output=True, text=True, timeout=5,
 		).stdout.strip()
 	except Exception:

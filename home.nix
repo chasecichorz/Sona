@@ -12,8 +12,8 @@
 #
 # What is a matter of taste is not written there: the look of the desktop,
 # the screen lock, Num Lock, the sounds, the keyboard and mouse. Those are
-# Sona's own settings (sona-tools/org.sona.desktop.gschema.xml says where
-# a new account starts), changed in Sona Manager, and no update touches
+# MATE's own settings (sona-desktop.nix says where a new account starts),
+# changed in Sona Manager or MATE's Control Center, and no update touches
 # what someone chose.
 
 { pkgs, lib, osConfig ? { }, sonaApps, ... }:
@@ -189,56 +189,8 @@ in
       move-to-workspace-down = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
     };
 
-    # ===== For the desktop that is still running during the update =====
-
-    # The update that brings the Sona desktop is installed while the
-    # person is still in MATE, and MATE stays on the screen until they
-    # restart. These are MATE's settings as Sona always wrote them. They
-    # are kept here for now for one reason: taking them out would make
-    # Home Manager clear them at once, and then, in that still-running
-    # MATE, the Super key would no longer open the menu and Control+Alt+N
-    # would no longer start the screen reader. The Sona desktop does not
-    # read them. They can go in a later version, when every computer has
-    # restarted into the Sona desktop.
-    "org/mate/desktop/interface" = {
-      accessibility = true;
-    };
-    "org/mate/desktop/applications/terminal" = {
-      exec = "terminator";
-      exec-arg = "-x";
-    };
-    "org/mate/marco/global-keybindings" = {
-      run-command-terminal = "<Primary><Alt>t";
-      run-command-1 = "<Primary><Alt>n";
-      run-command-2 = "<Alt><Shift>d";
-      run-command-3 = "<Primary><Alt>k";
-      run-command-4 = "<Mod4>space";
-      run-command-6 = "<Primary><Alt>s";
-      run-command-7 = "<Primary><Alt>h";
-      show-desktop = "<Mod4>d";
-    };
-    "org/mate/marco/keybinding-commands" = {
-      command-1 = "sona-reader restart";
-      command-2 = "sona-dictate";
-      command-3 = "sona-clock now";
-      command-4 = "sona-menu";
-      command-6 = "sona-sound next";
-      command-7 = "sona support-key";
-    };
-    "org/mate/settings-daemon/plugins/media-keys" = {
-      email = "<Primary><Alt>e";
-      www = "<Primary><Alt>w";
-      home = "<Primary><Shift><Alt>h";
-    };
-    "org/mate/lockdown" = {
-      disable-log-out = false;
-      disable-user-switching = false;
-      disable-lock-screen = false;
-      disable-command-line = false;
-    };
-    "org/mate/session" = {
-      logout-prompt = true;
-    };
+    # (MATE's own settings, Sona's keys among them, are defaults for every
+    # account in sona-desktop.nix, so that a person's own choices win.)
 
     # ===== Log out, restart and shut down =====
     # Make sure nothing has hidden Log Out, Switch User or the command
@@ -331,8 +283,6 @@ in
         "cups"                      # Manage Printing (a web page): the same
         "blueman-manager"           # Bluetooth Manager: Sona's Bluetooth tab
         "blueman-adapters"          # Bluetooth Adapters: the same tab
-        "thunar-settings"           # File Manager Settings: in Thunar's Edit menu
-        "thunar-bulk-rename"        # Bulk Rename: in Thunar, on several files
       ]
       ++ lib.optional (!(osConfig.sona.programs.claude-code.enable or true)) "sona-claude"
       ++ lib.optional (!(osConfig.sona.programs.codex.enable or true)) "sona-codex"
@@ -478,23 +428,18 @@ in
     export GIO_USE_VFS=local
   '';
 
-  # ===== Settings carried over from MATE =====
+  # ===== Settings carried back to MATE =====
 
-  # Sona used to run inside MATE and kept people's choices in MATE's
-  # settings: the look, the sound pack and Event sounds, the keyboard,
-  # mouse and touchpad, the power settings, the screen lock, Num Lock, and
-  # keys they made themselves. The first time this runs for an account,
-  # each of those is copied to Sona's own setting of the same meaning
-  # (sona-settings carry-over), so nobody's desktop changes by the change
-  # of desktop. Only once: after that, Sona's settings are the person's.
-  #
-  # Like sona-dconf above: the file helpers are off, there is a time
-  # limit, and what it prints is not waited for.
-  home.activation.carryOverFromMate = lib.hm.dag.entryAfter [ "dconfSettings" ] ''
-    marker="''${XDG_STATE_HOME:-$HOME/.local/state}/sona/carried-over-from-mate"
+  # From December 5 to 18, 2026 Sona had a desktop of its own, with its own
+  # settings (org.sona.desktop). Then it went back to MATE. The first time
+  # this runs for an account, each of those settings the person had chosen
+  # is copied to MATE's setting of the same meaning, and keys of their own
+  # become MATE keyboard shortcuts (sona-settings carry-back). Only once.
+  home.activation.carryBackToMate = lib.hm.dag.entryAfter [ "dconfSettings" ] ''
+    marker="''${XDG_STATE_HOME:-$HOME/.local/state}/sona/carried-back-to-mate"
     if [ ! -e "$marker" ] && [ -x /run/current-system/sw/bin/sona-settings ]; then
       if GIO_USE_VFS=local ${pkgs.coreutils}/bin/timeout 120 \
-          /run/current-system/sw/bin/sona-settings carry-over > /dev/null 2>&1 < /dev/null; then
+          /run/current-system/sw/bin/sona-settings carry-back > /dev/null 2>&1 < /dev/null; then
         ${pkgs.coreutils}/bin/mkdir -p "''${marker%/*}"
         : > "$marker"
       fi
@@ -504,7 +449,7 @@ in
   # Where a new account's windows start: the title bar's buttons where
   # MATE had them (menu on the left; minimize, maximize and close on the
   # right) and its font. Set once, then left alone.
-  home.activation.windowDefaults = lib.hm.dag.entryAfter [ "carryOverFromMate" ] ''
+  home.activation.windowDefaults = lib.hm.dag.entryAfter [ "carryBackToMate" ] ''
     ${sona-dconf} default /org/gnome/desktop/wm/preferences/button-layout "'menu:minimize,maximize,close'"
     ${sona-dconf} default /org/gnome/desktop/wm/preferences/titlebar-font "'Sans Bold 10'"
   '';
@@ -527,23 +472,6 @@ in
     '' else ''
       ${sona-dconf} undo /org/blueman/general/plugin-list "['!AuthAgent']"
     '');
-
-  # Thunar, the file manager, starts in its list view (one file on a line,
-  # which a screen reader reads best) for an account that has not set it
-  # up yet. After that the view is the person's own choice.
-  home.activation.fileManagerDefaults = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    thunar="''${XDG_CONFIG_HOME:-$HOME/.config}/xfce4/xfconf/xfce-perchannel-xml/thunar.xml"
-    if [ ! -e "$thunar" ]; then
-      ${pkgs.coreutils}/bin/mkdir -p "''${thunar%/*}"
-      {
-        echo '<?xml version="1.0" encoding="UTF-8"?>'
-        echo '<channel name="thunar" version="1.0">'
-        echo '  <property name="default-view" type="string" value="ThunarDetailsView"/>'
-        echo '  <property name="last-view" type="string" value="ThunarDetailsView"/>'
-        echo '</channel>'
-      } > "$thunar"
-    fi
-  '';
 
   # The log in sound. This makes a startup entry.
   xdg.configFile."autostart/sona-login-sound.desktop".text = ''

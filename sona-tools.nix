@@ -229,6 +229,7 @@ let
       Name=Sona Main Menu, ready in the background
       Exec=sona-menu --background
       NoDisplay=true
+      OnlyShowIn=Sona;
       X-Sona-AutoRestart=true
       EOF
       # On a computer with more than one sound output, the first log in
@@ -265,6 +266,7 @@ let
       Exec=sona-keyring login
       NoDisplay=true
       X-Sona-Autostart-Phase=Initialization
+      X-MATE-Autostart-Phase=Initialization
       EOF
       cat > $out/etc/xdg/autostart/sona-menu-key.desktop <<EOF
       [Desktop Entry]
@@ -272,6 +274,7 @@ let
       Name=Super key opens the Sona Main Menu
       Exec=sona-super-tap
       NoDisplay=true
+      OnlyShowIn=Sona;
       X-Sona-AutoRestart=true
       EOF
       install -Dm644 popular.json $out/share/sona/popular.json

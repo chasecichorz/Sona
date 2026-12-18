@@ -10,6 +10,35 @@ says.
 December 18, 2026
 -----------------
 
+- Sona's desktop is MATE again. From December 5 Sona had a desktop of its
+  own; now MATE does that job once more, with its panel, its Desktop
+  icons, its Applications menu, its file manager Caja, its notifications
+  and its power and screen lock settings. MATE never had a problem with
+  the screen reader, and its parts are used by many more people. After
+  this update, restart the computer once.
+  What stays the same: Sona's keys (Control+Alt+N, Control+Alt+T,
+  Control+Alt+K, Control+Alt+H, Control+Alt+S, Alt+Shift+D, Control+Alt+E,
+  Control+Alt+W, Control+Alt+Delete and the rest), the look, the sound
+  pack, Sona Manager, and all of Sona's programs.
+  What is new or different:
+  - A tap of the Super (Windows) key opens MATE's Applications menu,
+    which now lists every program from A to Z, with no groups. Settings
+    are under System, Preferences. Alt+F1 opens it too.
+  - Alt+Tab is MATE's own, and the screen reader reads it.
+  - Alt+F2 is MATE's Run window.
+  - Text files open in Pluma, PDFs in Atril, pictures in Eye of MATE,
+    archives in Engrampa, and folders in Caja. The Calculator stays GNOME's. To pick others, use
+    Default Programs in Sona Manager.
+  - Plugging in or removing a USB stick is said aloud, as before. To
+    remove one safely, choose Eject on it in Caja.
+  - Super+N (the list of notifications) and Super+B (the System Tray
+    window) are gone. The panel at the top has the tray.
+  - Settings you changed on the Sona desktop (the look, sounds, keyboard,
+    mouse, touchpad, power, the screen lock, and keys of your own) are
+    copied to MATE once, so they stay as you had them. Change keys in
+    System, Preferences, Keyboard Shortcuts.
+  Sona Kids accounts keep their own locked screen, as before.
+
 - If you also use another desktop, such as GNOME, Sona no longer writes
   its own theme, icons and font over the ones you chose there each time
   you log in to Sona. Sona still fills them in where nobody chose any, and
