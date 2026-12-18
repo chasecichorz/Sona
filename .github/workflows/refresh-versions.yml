@@ -200,7 +200,9 @@ jobs:
         if: steps.update.outputs.changed == 'yes' || inputs.build_anyway
         continue-on-error: true
         run: |
-          nix build --no-link --print-build-logs .#sona-system 2>&1 | tee build.log | tail -n 400
+          # (With it, the check that working a system out still needs no
+          # download of Linda's eSpeak NG sources: linda-package.nix.)
+          nix build --no-link --print-build-logs .#sona-system .#checks.x86_64-linux.linda-sources 2>&1 | tee build.log | tail -n 400
           df -h /
       - name: Start it in a virtual machine and check that it talks
         id: talks

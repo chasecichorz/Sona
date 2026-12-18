@@ -79,10 +79,15 @@ Run these from inside your worktree:
 - One Python file:
   nix shell --inputs-from . nixpkgs#python3Packages.pyflakes -c pyflakes FILE
 - The checks every pull request must pass:
-  nix build --no-link .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware .#checks.x86_64-linux.installer
+  nix build --no-link .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware .#checks.x86_64-linux.installer .#checks.x86_64-linux.linda-sources
 - That a whole system and the install disc still evaluate:
   nix eval --raw .#sona-system.drvPath
   nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath
+- For changes to the installer, or to what an installation needs: a real
+  installation from the install disc in a hidden virtual machine, with
+  GitHub cut off (the top of the script says more).
+  nix build .#sona-iso
+  nix shell --inputs-from . nixpkgs#qemu nixpkgs#libarchive -c python3 tools/test-install-disc.py result/iso/*.iso minimal nogithub
 - For changes to startup, the desktop, keys or speech, the big test: a
   whole Sona in a hidden virtual machine that must reach the desktop and
   speak. Unset DISPLAY and WAYLAND_DISPLAY first.

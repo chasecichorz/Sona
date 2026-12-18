@@ -429,6 +429,32 @@ a virtual machine.
   release (website/index.html).
 - Before anyone uploads, start the disc hidden (section 5) and listen to
   it: both discs must talk.
+- An installation works a whole system out before it builds anything.
+  Whatever that working out downloads, every installation needs, and
+  Nix does not take it from the disc. Linda's own eSpeak NG got its
+  sources with builtins.fetchTree, which downloads from GitHub while
+  the system is worked out. So every installation stopped with "unable
+  to download https://github.com/nvaccess/espeak-ng/archive/..." when
+  GitHub could not be reached, Minimal Sona and Full Sona alike, though
+  the disc carried the eSpeak NG built from that source. Nobody saw it
+  in a test, because every test had GitHub. linda-package.nix reads
+  Linda's recipe with that fetch replaced by one Nix makes only when
+  eSpeak NG is built, and the check linda-sources fails if it stops
+  fitting Linda. Flake inputs are not the problem: the disc carries them,
+  and Nix does take those from the disc.
+- To find such a download: work the system out as the administrator with
+  an empty download cache, and look for "unpacking ... into the Git
+  cache". Nothing should be unpacked:
+  sudo env XDG_CACHE_HOME=/tmp/empty nix eval --raw
+  /etc/nixos#nixosConfigurations.sona.config.system.build.toplevel.drvPath
+- A real installation from a disc, hidden, in three minutes:
+  tools/test-install-disc.py DISC.iso minimal nogithub
+  (its first lines say how to run it). It installs Minimal Sona or Full
+  Sona as the installer does, with the internet working, with GitHub cut
+  off, or with no network card. Run it with "nogithub" before a disc is
+  uploaded, and when the installer or what an installation needs changes.
+  The big disc's Minimal Sona choice was merged without one installation
+  of it; this is the test that was missing.
 
 
 ## 10. Wine and Windows games

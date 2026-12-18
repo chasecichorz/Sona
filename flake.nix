@@ -956,7 +956,8 @@
           purple-desserts = (pkgs.callPackage ./carol.nix { inherit sonaApps; }).purple-desserts;
           alt-f4-closer = pkgs.callPackage "${sonaApps.alt-f4-closer}/package.nix" { };
           # Linda and OpenEVV, so GitHub can check new versions build.
-          linda = linda.packages.x86_64-linux.default;
+          # (As Sona installs it: linda-package.nix.)
+          linda = (import ./linda-package.nix { inherit linda; }).package;
           openevv-speechd = pkgs.callPackage ./openevv-speechd.nix { src = linda.inputs.openevv; };
         };
 
@@ -1509,6 +1510,23 @@
               python3 ${./checks/hardware-test.py} ${sonaTestRoot} --nix
               touch $out
             '';
+          # Working a Sona system out must not download the sources of
+          # Linda's eSpeak NG from GitHub (linda-package.nix): an install
+          # stopped whenever GitHub could not be reached. This holds only
+          # while Linda's flake has the shape that file reads, and while
+          # every source of that eSpeak NG is a fetch with a hash that Nix
+          # makes at build time.
+          linda-sources =
+            let
+              l = import ./linda-package.nix { inherit linda; };
+              atBuildTime = d: lib.isDerivation d && (d.outputHash or "") != "";
+              parts = [ l.espeak ] ++ lib.filter (d: d ? src) l.espeak.buildInputs;
+            in
+            assert lib.assertMsg l.fits
+              "Linda's flake no longer has the shape linda-package.nix reads (nix/espeak-ng.nix, or a package that takes espeak and runtimeEnv): Linda is used as its flake gives it, and installing needs GitHub again. Fit linda-package.nix to the new Linda.";
+            assert lib.assertMsg (lib.all (d: atBuildTime d.src) parts)
+              "A source of Linda's eSpeak NG is fetched while the system is worked out again (linda-package.nix): installing would need GitHub.";
+            pkgs.runCommand "sona-linda-sources-check" { } "touch $out";
           # The installer still takes Sona's changes (installer.nix). Each
           # one is fitted to a line of the NixOS installer and stops this
           # build if that line has moved, and the installer that comes out
