@@ -13,8 +13,6 @@
     sona-settings button power    the power button was pressed
     sona-settings carry-back      copy a person's Sona desktop settings
                                   back to MATE's, once (home.nix)
-    sona-settings carry-over      carry a person's MATE settings over to
-                                  Sona's own (done once, by home.nix)
 
 The settings themselves are kept in the desktop's settings store, under
 org.sona.desktop (sona-tools/org.sona.desktop.gschema.xml lists them all).
@@ -1054,7 +1052,7 @@ class Daemon:
         return False
 
 
-# ---------- carrying MATE's settings over ----------
+# ---------- carrying settings back to MATE ----------
 
 # (MATE's place, Sona's place). Values mean the same in both.
 def carry_pairs():
@@ -1106,88 +1104,6 @@ def carry_pairs():
     return pairs
 
 
-# A key as MATE wrote it ("<Primary><Alt>t") as Sona's keys program wants
-# it ("ctrl + alt + t").
-KEY_WORDS = {"primary": "ctrl", "control": "ctrl", "ctrl": "ctrl", "alt": "alt",
-             "mod1": "alt", "shift": "shift", "super": "super", "mod4": "super"}
-
-
-def key_for_sxhkd(binding):
-    parts = re.findall(r"<([^>]+)>", binding)
-    key = re.sub(r"<[^>]+>", "", binding).strip()
-    if not key or key.lower() == "disabled":
-        return None
-    words = []
-    for p in parts:
-        word = KEY_WORDS.get(p.lower())
-        if not word:
-            return None
-        if word not in words:
-            words.append(word)
-    return " + ".join(words + [key])
-
-
-def carry_over(read, write, config=CONFIG):
-    """Copies each MATE setting a person has a value of their own for to
-    Sona's place for it, unless Sona's already has one. read(path) gives a
-    value as the settings tool prints it, or ""; write(path, value) sets
-    one. Returns what was carried over, for the log."""
-    done = []
-    for old, new in carry_pairs():
-        if not new.startswith("/"):
-            new = "/org/sona/desktop/" + new
-        value = read(old)
-        if value and not read(new):
-            write(new, value)
-            done.append(new)
-    # The screen lock was three settings in MATE: the screensaver coming
-    # on, it locking, and after how many minutes.
-    if not read("/org/sona/desktop/lock/enabled"):
-        on = read("/org/mate/screensaver/idle-activation-enabled")
-        locks = read("/org/mate/screensaver/lock-enabled")
-        if on or locks:
-            # MATE's own choice for both was "on"; Sona wrote "off" to
-            # both for every new account.
-            enabled = (on or "true") == "true" and (locks or "true") == "true"
-            write("/org/sona/desktop/lock/enabled", "true" if enabled else "false")
-            done.append("/org/sona/desktop/lock/enabled")
-            minutes = read("/org/mate/desktop/session/idle-delay")
-            if minutes:
-                write("/org/sona/desktop/lock/idle-minutes", minutes)
-            if enabled and (read("/org/mate/power-manager/lock-suspend") or "true") == "true":
-                write("/org/sona/desktop/lock/on-sleep", "true")
-    # Keys the person made themselves, in MATE's Keyboard Shortcuts: the
-    # "custom" ones, and marco's spare command slots (Sona used 1 to 7).
-    own = os.path.join(config, "sona", "keys")
-    if not os.path.exists(own):
-        lines = []
-        for n in range(0, 40):
-            base = f"/org/mate/desktop/keybindings/custom{n}/"
-            binding, action = read(base + "binding"), read(base + "action")
-            name = read(base + "name")
-            if binding and action:
-                key = key_for_sxhkd(binding.strip("'"))
-                if key:
-                    lines += [f"# {name.strip(chr(39))}" if name else "#", key,
-                              "    " + action.strip("'"), ""]
-        for n in range(8, 13):
-            binding = read(f"/org/mate/marco/global-keybindings/run-command-{n}")
-            action = read(f"/org/mate/marco/keybinding-commands/command-{n}")
-            if binding and action:
-                key = key_for_sxhkd(binding.strip("'"))
-                if key:
-                    lines += [key, "    " + action.strip("'"), ""]
-        if lines:
-            os.makedirs(os.path.dirname(own), exist_ok=True)
-            head = ["# Your own keys, carried over from MATE's Keyboard Shortcuts.",
-                    "# One key on a line, and under it, moved in, what it runs.", ""]
-            with open(own + ".new", "w") as f:
-                f.write("\n".join(head + lines))
-            os.replace(own + ".new", own)
-            done.append(own)
-    return done
-
-
 # A key as Sona's keys program wrote it ("ctrl + alt + t") as MATE wants
 # it ("<Primary><Alt>t").
 MATE_WORDS = {"ctrl": "<Primary>", "alt": "<Alt>", "shift": "<Shift>", "super": "<Mod4>"}
@@ -1237,7 +1153,8 @@ def carry_back(read, write, config=CONFIG):
     setting a person chose on the Sona desktop is copied to MATE's place
     for it. Sona's is the newer choice, so it wins over what MATE had from
     before December 5. Keys of their own become MATE keyboard shortcuts.
-    read and write as in carry_over."""
+    read(path) gives a value as the settings tool prints it, or "";
+    write(path, value) sets one."""
     done = []
     quote = "'"
     for mate, sona in carry_pairs():
@@ -1275,7 +1192,7 @@ def carry_back(read, write, config=CONFIG):
     return done
 
 
-def carry_over_now(back=False):
+def carry_back_now():
     """Reads with the settings tool, which needs nothing running. What is
     to be written is collected and written in one go at the end; that
     needs a message bus, and when this runs at startup or in an update
@@ -1291,7 +1208,7 @@ def carry_over_now(back=False):
     def write(path, value):
         writes[path] = value
 
-    done = (carry_back if back else carry_over)(read, write)
+    done = carry_back(read, write)
     if writes:
         folders = {}
         for path, value in writes.items():
@@ -1350,10 +1267,8 @@ def main():
         st = settings("power")
         do_action(st.get_string("button-power") if st else "interactive", "the power button")
         return 0
-    if args[0] == "carry-over":
-        return carry_over_now()
     if args[0] == "carry-back":
-        return carry_over_now(back=True)
+        return carry_back_now()
     print(__doc__)
     return 2
 

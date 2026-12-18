@@ -397,6 +397,26 @@ with subtest("MATE's parts and Sona's additions are up"):
     machine.succeed(person("xdotool key Escape"))
     machine.wait_until_fails(person("xdotool search --name '^Leave Sona$'"), timeout=30)
 
+with subtest("The password window still comes after an update restarts polkit"):
+    # NixOS restarts polkit when the installed programs change, and an
+    # agent that does not register again leaves every pkexec failing with
+    # "No authentication agent found" (LESSONS.md). MATE's must come back.
+    machine.succeed("systemctl restart polkit.service")
+    machine.sleep(5)
+    # Started inside the desktop, through the Run window, as a person would:
+    # a command started from the test's own shell has no agent at all.
+    machine.succeed(person("xdotool key alt+F2"))
+    machine.wait_until_succeeds(person("xdotool search --onlyvisible --name 'Run Application'"), timeout=30)
+    machine.sleep(2)
+    machine.succeed(person("xdotool type --delay 50 'pkexec true' && xdotool key Return"))
+    if machine.execute(person("xdotool search --onlyvisible --name '[Aa]uthenticat'"))[0] != 0:
+        machine.sleep(30)
+    print(machine.succeed(person("for w in $(xdotool search --onlyvisible --name .); do xdotool getwindowname $w; done")))
+    machine.wait_until_succeeds(person("xdotool search --onlyvisible --name '[Aa]uthenticat'"), timeout=30)
+    machine.sleep(2)
+    machine.succeed(person("xdotool key Escape"))
+    machine.wait_until_fails(person("xdotool search --onlyvisible --name '[Aa]uthenticat'"), timeout=30)
+
 with subtest("A notification is said aloud"):
     machine.sleep(3)
     record("notification")

@@ -225,7 +225,8 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   desktop, for example through the Run window.
 - NixOS restarts polkit whenever the installed programs change
   (restartTriggers = system.path), and a restarted polkit forgets every
-  password window. sona-password registered only at login, so after the
+  password window. sona-password (Sona's own, until December 18, 2026)
+  registered only at login, so after the
   first install every pkexec failed at once with "No authentication agent
   found" (exit 127), which Sona Manager called a wrong password. Anything
   that registers with a system service must watch its bus name and

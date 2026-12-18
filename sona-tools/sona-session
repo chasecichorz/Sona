@@ -17,22 +17,12 @@
     sona-session windows      restart into Windows, when Sona is next to
                               Windows (the leave window offers it then)
 
-Sona used to run inside MATE, whose session did this job. This one starts,
-in this order:
-
-  1. what must be there before anything else: the keyring step and the
-     other startup entries marked as early ones;
-  2. the window manager (windows, Alt+F4);
-  3. Sona's own parts: the settings (sona-settings: the look, keyboard,
-     mouse, power), the keys (Control+Alt+N and the rest), the password
-     window for administrator tasks, notifications (sona-notify), the
-     Desktop (sona-desktop), the window switcher for Alt+Tab
-     (sona-switch), and the guard that starts the accessibility bus again
-     if it dies (sona-reader guard);
-  4. every startup entry: the screen reader first of all, then the rest
-     (the files in /etc/xdg/autostart and ~/.config/autostart, the same
-     ones as before, switched on and off in Sona Manager's Startup
-     Programs).
+Since December 18, 2026 Sona's desktop is MATE, whose own session starts it
+(sona-desktop.nix). This session is only for Sona Kids accounts (kids.nix):
+it starts the window manager, the settings, the kids' keys, the window
+switcher, the screen reader if a parent turned it on, and the Kids screen.
+Everyone's leave window (Control+Alt+Delete) and "log out and straight back
+in" are here too (sona-session quit, relogin).
 
 A part that stops by mistake is started again, a few times. When the
 session ends, programs are told first (so the log out sound can play and
@@ -44,7 +34,6 @@ Programs talk to it the way they talked to MATE's and GNOME's session
 
 import getpass
 import os
-import shlex
 import shutil
 import signal
 import subprocess
@@ -53,21 +42,6 @@ import time
 
 import gi
 from gi.repository import Gio, GLib
-
-# The names this desktop answers to in startup entries. Until December 18,
-# 2026 "MATE" counted too, since Sona had replaced MATE; now MATE is
-# installed again as Sona's desktop, and its own parts (its settings
-# daemon, panel, power manager) must not start in this session, which is
-# only used for Sona Kids.
-DESKTOPS = ("Sona",)
-# Startup entries that say when they want to start use one of these lines.
-PHASE_KEYS = ("X-Sona-Autostart-Phase", "X-MATE-Autostart-Phase", "X-GNOME-Autostart-Phase")
-# The early ones, in the order they are started in.
-EARLY_PHASES = ("earlyinitialization", "predisplayserver", "displayserver", "initialization")
-RESTART_KEYS = ("X-Sona-AutoRestart", "X-MATE-AutoRestart", "X-GNOME-AutoRestart")
-# Switched off in Sona Manager's Startup Programs (it writes the first two).
-ENABLED_KEYS = ("X-MATE-Autostart-enabled", "X-Sona-Autostart-enabled",
-                "X-GNOME-Autostart-enabled")
 
 # The keys program. It learns which key is where when it starts, and
 # keeps that: when the keyboard layout changes, sona-settings asks this
@@ -191,143 +165,6 @@ def clean_environment():
 
 # ---------- startup entries ----------
 
-def read_entry(path):
-    """The [Desktop Entry] part of a .desktop file, or {} if it can't be
-    read."""
-    entry, inside = {}, False
-    try:
-        with open(path, errors="replace") as f:
-            for line in f:
-                line = line.strip()
-                if line.startswith("["):
-                    inside = line == "[Desktop Entry]"
-                elif inside and "=" in line and not line.startswith("#"):
-                    k, v = line.split("=", 1)
-                    entry.setdefault(k.strip(), v.strip())
-    except OSError:
-        return {}
-    return entry
-
-
-def autostart_dirs():
-    home = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    system = [d for d in os.environ.get("XDG_CONFIG_DIRS", "/etc/xdg").split(":") if d]
-    return [os.path.join(d, "autostart") for d in [home] + system]
-
-
-def setting_is_on(schema, key):
-    """A startup entry may say "only if this setting is on". Read straight
-    from the settings store, so it works for settings whose description
-    isn't installed."""
-    path = "/" + schema.replace(".", "/") + "/" + key
-    try:
-        out = subprocess.run(["dconf", "read", path], capture_output=True, text=True,
-                             timeout=10, stdin=subprocess.DEVNULL).stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return out == "true"
-
-
-def condition_met(condition):
-    words = condition.split()
-    if not words:
-        return True
-    kind, rest = words[0], words[1:]
-    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    if kind in ("if-exists", "unless-exists") and rest:
-        there = os.path.exists(os.path.join(config, " ".join(rest)))
-        return there if kind == "if-exists" else not there
-    if kind == "GSettings" and len(rest) >= 2:
-        return setting_is_on(rest[0], rest[1])
-    # Conditions only GNOME or MATE themselves understand.
-    return False
-
-
-def wanted(entry, path_dirs):
-    """Whether a startup entry should be started in this desktop, and if
-    not, why not."""
-    if not entry:
-        return "it can't be read"
-    if entry.get("Type", "Application") != "Application" or not entry.get("Exec"):
-        return "it starts nothing"
-    if entry.get("Hidden", "false").lower() == "true":
-        return "it is switched off"
-    for key in ENABLED_KEYS:
-        if entry.get(key, "true").lower() == "false":
-            return "it is switched off"
-    only = [x for x in entry.get("OnlyShowIn", "").split(";") if x]
-    never = [x for x in entry.get("NotShowIn", "").split(";") if x]
-    if only and not any(d in only for d in DESKTOPS):
-        return "it is for another desktop"
-    if any(d in never for d in DESKTOPS):
-        return "it is not for this desktop"
-    tryexec = entry.get("TryExec")
-    if tryexec and not shutil.which(tryexec, path=path_dirs):
-        return "its program is not installed"
-    condition = entry.get("AutostartCondition")
-    if condition and not condition_met(condition):
-        return "its condition is not met"
-    return None
-
-
-def command_of(entry):
-    """The command of a startup entry, without the %f and %u that only mean
-    something when a file is opened."""
-    try:
-        words = shlex.split(entry["Exec"])
-    except ValueError:
-        return []
-    out = []
-    for w in words:
-        if w in ("%f", "%F", "%u", "%U", "%i", "%c", "%k", "%d", "%D", "%n", "%N", "%v", "%m"):
-            continue
-        out.append(w.replace("%%", "%"))
-    return out
-
-
-def startup_entries(path_dirs):
-    """[(file name, entry)] to start, the person's own file winning over
-    the system's of the same name."""
-    seen, out = set(), []
-    for d in autostart_dirs():
-        try:
-            names = sorted(os.listdir(d))
-        except OSError:
-            continue
-        for name in names:
-            if not name.endswith(".desktop") or name in seen:
-                continue
-            entry = read_entry(os.path.join(d, name))
-            if not entry and d == autostart_dirs()[0]:
-                # A file of the person's that says nothing (empty, or a
-                # link to a program since removed) decides nothing: the
-                # system's entry of that name counts, as in Sona Manager.
-                continue
-            seen.add(name)
-            why_not = wanted(entry, path_dirs)
-            if why_not:
-                log(f"not starting {name}: {why_not}")
-                continue
-            out.append((name, entry))
-    return out
-
-
-def phase_of(entry):
-    for key in PHASE_KEYS:
-        if key in entry:
-            return "early" if entry[key].lower() in EARLY_PHASES else "normal"
-    return "normal"
-
-
-def early_rank(entry):
-    for key in PHASE_KEYS:
-        if entry.get(key, "").lower() in EARLY_PHASES:
-            return EARLY_PHASES.index(entry[key].lower())
-    return len(EARLY_PHASES)
-
-
-# ---------- the session ----------
-
 class Part:
     """One program the session started and looks after."""
 
@@ -421,19 +258,6 @@ class Session:
         self.start(part)
         return part
 
-    def run_and_wait(self, name, argv, limit):
-        """For the few things that must be done before the rest starts."""
-        exe = self.find(argv[0])
-        if not exe:
-            return
-        try:
-            subprocess.run([exe] + argv[1:], env=self.env, timeout=limit,
-                           stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
-            log(f"{name} took more than {limit} seconds. Carrying on without waiting.")
-        except OSError as e:
-            log(f"{name}: {e}")
-
     def window_manager_ready(self, limit=15):
         """Wait until the window manager has taken charge of the screen, so
         that the first windows are not opened without one."""
@@ -467,16 +291,6 @@ class Session:
         except OSError:
             return False
         return self.who() in kids
-
-    def reader_off(self):
-        """Whether accessibility is off for this (normal) account in Sona
-        Manager's Accounts tab, so the screen reader doesn't start at
-        login. On for everyone else; Control+Alt+N still starts it."""
-        try:
-            with open("/etc/sona/no-reader-users") as f:
-                return self.who() in set(f.read().split())
-        except OSError:
-            return False
 
     def kid_wants_reader(self):
         """Whether this kids account starts the screen reader (so a blind
@@ -512,69 +326,10 @@ class Session:
     def bring_up(self):
         if self.kid_session():
             return self.bring_up_kids()
-        entries = startup_entries(self.path_dirs)
-        early = [(n, e) for n, e in entries if phase_of(e) == "early"]
-        early.sort(key=lambda item: early_rank(item[1]))
-        normal = [(n, e) for n, e in entries if phase_of(e) != "early"]
-
-        # 1. Early entries. They are short jobs (the keyring step), so each
-        # is waited for, but never for long.
-        for name, entry in early:
-            argv = command_of(entry)
-            if argv:
-                self.run_and_wait(name, argv, 15)
-
-        # 2. The window manager.
-        self.add("the window manager", ["metacity"], restart=True)
-        self.window_manager_ready()
-
-        # 3. Sona's own parts.
-        self.add("settings", ["sona-settings", "daemon"], restart=True)
-        # Sona's keys (sona-desktop.nix), and after them the person's own.
-        sona_keys = os.environ.get("SONA_KEYS", "/etc/sona/keys")
-        keys = KEYS + [sona_keys]
-        own_keys = os.path.join(os.environ.get("XDG_CONFIG_HOME")
-                                or os.path.expanduser("~/.config"), "sona", "keys")
-        if os.path.isfile(own_keys):
-            keys.append(own_keys)
-        if os.path.isfile(sona_keys):
-            self.add("the keys", keys, restart=True)
-        agent = os.environ.get("SONA_POLKIT_AGENT")
-        if agent:
-            self.add("the password window", [agent], restart=True)
-        self.add("notifications", ["sona-notify", "daemon", "--replace"], restart=True)
-        # The system tray (Super+B lists it), when it is installed (Sona
-        # Manager). Before the autostart programs below, since a program
-        # only puts its icon in a tray that is already there when it starts.
-        if self.find("sona-tray"):
-            self.add("the system tray", ["sona-tray", "daemon"], restart=True)
-        self.add("the Desktop", ["sona-desktop"], restart=True)
-        # Every few seconds it checks that the accessibility bus, through
-        # which every screen reader hears the programs, is there and
-        # answers; if not, it starts it again, and the screen reader too
-        # (reader.nix).
-        self.add("the accessibility guard", ["sona-reader", "guard"], restart=True)
-        # Alt+Tab: waits, so that it opens at once when the keys ask.
-        self.add("the window switcher", ["sona-switch", "daemon"], restart=True)
-
-        # 4. Everything else, the screen reader first.
-        normal.sort(key=lambda item: 0 if item[0] == "linda.desktop" else 1)
-        if self.reader_off():
-            normal = [(n, e) for n, e in normal if n != "linda.desktop"]
-            log(f"Accessibility is off for {self.who()}: no screen reader at login "
-                "(Control+Alt+N starts it).")
-        number = 0
-        for name, entry in normal:
-            argv = command_of(entry)
-            if not argv:
-                continue
-            number += 1
-            restart = any(entry.get(k, "").lower() == "true" for k in RESTART_KEYS)
-            self.add(name, argv, restart=restart,
-                     extra_env={"DESKTOP_AUTOSTART_ID": f"sona{os.getpid()}n{number}"})
-        self.running = True
-        self.emit("SessionRunning", None)
-        log(f"The desktop is up: {len(self.parts)} programs started.")
+        # Everyone else's desktop is MATE (sona-desktop.nix starts it
+        # directly). Started here by hand, hand over to it.
+        log(f"{self.who()} is not a Sona Kids account: starting MATE instead.")
+        os.execvp("mate-session", ["mate-session"])
         return False
 
     # ----- the bus -----

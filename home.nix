@@ -157,10 +157,11 @@ in
     # ===== Keys =====
 
     # Sona's keys (Control+Alt+T, Control+Alt+N and the rest) are listed
-    # in sona-desktop.nix. These are the window manager's own.
+    # in sona-desktop.nix. These are the keys of Metacity, the window
+    # manager of Sona Kids' session (MATE's is Marco).
     "org/gnome/desktop/wm/keybindings" = {
-      # Alt+F1 and Alt+F2 are let go of here, so that they reach Sona's
-      # keys: the Sona Main Menu and the Run window.
+      # Alt+F1 and Alt+F2 are let go of here: a kids account has no menu
+      # and no Run window.
       panel-main-menu = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
       panel-run-dialog = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
       # Super+D (Windows+D): show the desktop, as on Windows.

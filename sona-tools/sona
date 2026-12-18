@@ -1849,34 +1849,6 @@ INPUT_SETTINGS = [
      "bool", None),
 ]
 
-# ----- Main Menu category: the Sona Main Menu (sona-menu) -----
-
-MENU_CONFIG = os.path.expanduser("~/.config/sona/menu.json")
-MENU_STYLES = [("classic", "classic, like the Windows 2000 Start menu"),
-               ("search", "one list with a search box")]
-MENU_VIEWS = [("groups", "in groups, such as Internet and Office"),
-              ("list", "one list, A to Z")]
-
-
-def menu_settings():
-    try:
-        with open(MENU_CONFIG) as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def menu_save(key, value):
-    data = menu_settings()
-    data[key] = value
-    os.makedirs(os.path.dirname(MENU_CONFIG), exist_ok=True)
-    with open(MENU_CONFIG + ".new", "w") as f:
-        json.dump(data, f, indent=2)
-        f.write("\n")
-    os.replace(MENU_CONFIG + ".new", MENU_CONFIG)
-
-
 def run_quick(cmd):
     """Run a command that is over at once: True if it worked. For what the
     window does itself, with nothing else going while it waits. A sound
@@ -7669,9 +7641,10 @@ TOUR = [
      "voices and settings. If Linda ever stops talking, press Control+Alt+N "
      "to start her again."),
     ("The desktop",
-     "Tap the Super key (the Windows key) to open the Sona Main Menu: "
-     "Programs, Settings, Files, Search, and Shut Down. Arrow keys move, Enter "
-     "chooses, Escape closes. Alt+F1 opens it too. Hold Alt and press Tab "
+     "Tap the Super key (the Windows key) to open the menu: every program from "
+     "A to Z. Arrow keys move, Enter chooses, Escape closes; Right Arrow goes to "
+     "Places and to System, where Preferences and Shut Down are. Alt+F1 opens it "
+     "too. Hold Alt and press Tab "
      "to go to another window: each Tab reads the next one, and letting go "
      "of Alt goes there. Super+D (the Windows key and D) shows the desktop, where "
      "the Sona Manual and What's new in Sona are. Control+Alt+T opens a "
@@ -14531,58 +14504,20 @@ def run_gui(update=False, tab=None):
         # ----- Main Menu category -----
 
         def build_menu(self):
+            # The menu is MATE's own (sona-desktop.nix lists every program A
+            # to Z); it is changed with MATE's menu editor.
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            if not in_sona_desktop() and shutil.which("mozo"):
-                # In MATE the menu is MATE's own: changed with its editor.
-                self.note(page, "The menu opens when you tap the Super key (the Windows "
-                          "key), or with Alt+F1. It lists every program from A to Z. To "
-                          "rename, hide or add entries, use MATE's menu editor: the "
-                          "button below. Your changes are kept in .config/menus in your "
-                          "home folder.")
+            self.note(page, "The menu opens when you tap the Super key (the Windows "
+                      "key), or with Alt+F1. It lists every program from A to Z. To "
+                      "rename, hide or add entries, use MATE's menu editor: the "
+                      "button below. Your changes are kept in .config/menus in your "
+                      "home folder.")
+            btns = []
+            if shutil.which("mozo"):
                 btns = self.buttons(page, [("Edit the menu", lambda: subprocess.Popen(
                     ["mozo"], start_new_session=True))])
-                page.on_show = lambda: None
-                self.add_tab(page, "Main Menu", btns, "menu")
-                return
-            self.note(page, "The Sona Main Menu opens when you tap the Super key (the "
-                      "Windows key), or with Super+Space. The Change the selected "
-                      "setting button, or Enter, changes a setting, and the change "
-                      "works the next time the menu opens. Alt+F1 opens the "
-                      "Sona Main Menu too.")
-            self.menu_list = self.make_list("Main menu settings", None, "")
-            page.pack_start(self.titled("Main menu settings", self.menu_list), True, True, 0)
-            self.keyed(self.menu_list, {"Return": self.menu_change,
-                                        "KP_Enter": self.menu_change})
-            btns = self.buttons(page, [("Change the selected setting", self.menu_change)])
-            page.on_show = self.refresh_menu
-            self.add_tab(page, "Main Menu", [self.menu_list] + btns, "menu")
-
-        def refresh_menu(self):
-            keep = self.selected(self.menu_list)
-            data = menu_settings()
-            style = data.get("style") if data.get("style") in dict(MENU_STYLES) else "classic"
-            view = data.get("programs") if data.get("programs") in dict(MENU_VIEWS) else "groups"
-            self.fill(self.menu_list, [
-                ("style", f"Menu style: {dict(MENU_STYLES)[style]}"),
-                ("programs", f"Programs in the classic menu: {dict(MENU_VIEWS)[view]}"),
-            ])
-            if keep:
-                self.reselect(self.menu_list, keep)
-
-        def menu_change(self):
-            sel = self.need(self.menu_list, "Pick a setting in the list first.")
-            if sel in ("style", "programs"):
-                choices = MENU_STYLES if sel == "style" else MENU_VIEWS
-                title = "Menu style" if sel == "style" else "Programs in the classic menu"
-                got = self.choose_from(title, [v for v, _ in choices], dict(choices),
-                                       current=menu_settings().get(sel))
-                if got is None:
-                    return
-                menu_save(sel, got)
-                self.say(f"{title}: {dict(choices)[got]}.")
-            else:
-                return
-            self.refresh_menu()
+            page.on_show = lambda: None
+            self.add_tab(page, "Main Menu", btns, "menu")
 
         # ----- Display category -----
 
