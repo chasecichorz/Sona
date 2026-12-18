@@ -30,6 +30,7 @@ or what an installation needs.
 import base64
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -84,6 +85,8 @@ def main():
     # The kernel, its first file system and its parameters, from the disc.
     subprocess.run(["bsdtar", "-xf", iso, "-C", work, "boot", "EFI"], check=False,
                    stderr=subprocess.DEVNULL)
+    # (The disc's folders are read-only; ours must be removable afterwards.)
+    subprocess.run(["chmod", "-R", "u+rwX", work], check=False)
     menu = ""
     for folder, _, files in os.walk(work):
         for name in files:
@@ -118,10 +121,18 @@ def main():
     finally:
         if machine.poll() is None:
             machine.kill()       # the one process this script started
-        try:
-            os.remove(disk)
-        except OSError:
-            pass
+            machine.wait()
+        # Only the log is kept.
+        for name in os.listdir(work):
+            if name != "machine.log":
+                path = os.path.join(work, name)
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
 
 
 def install(machine, line, choice, net, say, log):
