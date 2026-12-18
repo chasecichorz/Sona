@@ -2,7 +2,7 @@
 
 let
   pname = "freight-fate";
-  version = "1.9.7";
+  version = "1.9.8";
   desktop = makeDesktopItem {
     name = pname;
     desktopName = "Freight Fate";
@@ -14,7 +14,7 @@ in appimageTools.wrapType2 {
   inherit pname version;
   src = fetchurl {
     url = "https://github.com/orinks-games/Freight-Fate/releases/download/v${version}/FreightFate-v${version}-linux-x86_64.AppImage";
-    hash = "sha256-tCbZG0BUmTButh+/h5OdoDrTBQz+RugknbCUjhAjzSs=";
+    hash = "sha256-a+vvPUKFROhqz1PNXFm6i23v8uEm4jV21bl3BWPQsYk=";
   };
   extraInstallCommands = ''
     install -Dm644 ${desktop}/share/applications/freight-fate.desktop "$out/share/applications/freight-fate.desktop"
