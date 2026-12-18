@@ -10,6 +10,12 @@ says.
 December 18, 2026
 -----------------
 
+- If you also use another desktop, such as GNOME, Sona no longer writes
+  its own theme, icons and font over the ones you chose there each time
+  you log in to Sona. Sona still fills them in where nobody chose any, and
+  still changes them when you change the look in Sona Manager. Nothing
+  changes for a computer where Sona is the only desktop.
+
 - Freight Fate, the audio-first trucking game, is updated to its newest
   stable version, 1.9.8. Your saves and settings stay as they are.
 
