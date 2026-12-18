@@ -10,6 +10,12 @@ says.
 December 18, 2026
 -----------------
 
+- The menu no longer lists each page of Sona Manager on its own (Accounts,
+  Bluetooth, Display, Power and the rest): those were all Sona Manager.
+  In the System menu, Administration now holds only Sona Manager, and
+  Preferences holds MATE's own settings. Sona Manager is in the menu as
+  before.
+
 - Virtual Cables is back with the programs in the menu. It was listed
   under Settings (and in MATE's menu under System, Preferences).
 
