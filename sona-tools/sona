@@ -2029,7 +2029,7 @@ def theme_dirs(kind):
             os.path.join(os.environ.get("XDG_DATA_HOME")
                          or os.path.expanduser("~/.local/share"), kind)]
     dirs += [os.path.join(d, kind) for d in
-             os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share" if on_arch() else "/run/current-system/sw/share").split(":") if d]
+             os.environ.get("XDG_DATA_DIRS", "/run/current-system/sw/share").split(":") if d]
     return [d for d in dict.fromkeys(dirs) if os.path.isdir(d)]
 
 
@@ -2939,12 +2939,15 @@ def do_maker_pins(text, log):
     """Put the sound chip's pin settings from the maker's driver into the
     system (runs as root), and rebuild. text is checked line by line first:
     only a chip and its pins, nothing else, can get in."""
-    need_flake()
+    if not on_arch():
+        need_flake()
     try:
         patch = tune_module().parse_patch(text)
     except ValueError as e:
         raise RuntimeError(f"Those pin settings can't be used ({e}). Nothing was "
                            "changed.") from None
+    if on_arch():
+        return backend.maker_pins(patch)
     old = load_json(HARDWARE_FILE, {})
     new = dict(old, **{"maker-pins": {"patch": patch}})
     had_file = os.path.exists(HARDWARE_FILE)
@@ -2961,6 +2964,8 @@ def do_maker_pins(text, log):
 
 
 def undo_maker_pins(log):
+    if on_arch():
+        return backend.maker_pins(None)
     need_flake()
     old = load_json(HARDWARE_FILE, {})
     if "maker-pins" not in old:
@@ -5178,7 +5183,7 @@ def applications():
     """(desktop file path, name, comment) for programs in the menu."""
     seen, out = set(), []
     dirs = [os.path.expanduser("~/.local/share")] + \
-        os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share" if on_arch() else "/run/current-system/sw/share").split(":")
+        os.environ.get("XDG_DATA_DIRS", "/run/current-system/sw/share").split(":")
     for d in dirs:
         apps = os.path.join(d, "applications")
         if not os.path.isdir(apps):
@@ -5275,8 +5280,7 @@ def disk_report():
                      "Old ones let Undo go back; cleaning up removes the old ones."))
     if on_arch():
         rows.append(("Downloaded packages", size_text(folder_size("/var/cache/pacman/pkg"))))
-    else:
-        rows.append(("Scheduled cleaning", clean_schedule_words()))
+    rows.append(("Scheduled cleaning", clean_schedule_words()))
     home = os.path.expanduser("~")
     for name, path in (("Trash", os.path.join(home, ".local/share/Trash")),
                        ("Cache (temporary files programs keep)", os.path.join(home, ".cache"))):
@@ -5455,7 +5459,8 @@ def clean_schedule_words():
     system = clean_settings(CLEAN_SYSTEM_FILE, CLEAN_SYSTEM_DEFAULT)
     home = clean_settings(CLEAN_HOME_FILE, CLEAN_HOME_DEFAULT)
     out = []
-    for s, parts in ((system, (("system", "old system versions"), ("logs", "old system logs"))),
+    old = "old package downloads" if on_arch() else "old system versions"
+    for s, parts in ((system, (("system", old), ("logs", "old system logs"))),
                      (home, (("trash", "old files in the trash"),
                              ("cache", "cache files not used lately")))):
         what = [words for key, words in parts if s[key]]
@@ -5470,6 +5475,8 @@ def do_clean_schedule(every, system, logs):
         raise RuntimeError("How often has to be never, day, week or month.")
     os.makedirs(os.path.dirname(CLEAN_SYSTEM_FILE), exist_ok=True)
     save_json(CLEAN_SYSTEM_FILE, {"every": every, "system": bool(system), "logs": bool(logs)})
+    if on_arch():
+        backend.clean_timer(every != "never" and (system or logs), home=False)
     return "The cleaning schedule is saved."
 
 
@@ -5484,16 +5491,19 @@ def save_home_clean_schedule(every, trash, cache):
 def clean_system_scheduled(log=print):
     """Run by the daily timer as root: clean the system if it is due."""
     s = clean_settings(CLEAN_SYSTEM_FILE, CLEAN_SYSTEM_DEFAULT)
-    if not flake():
+    if not on_arch() and not flake():
         return "This is the live system, so there is nothing to clean."
     if not (s["system"] or s["logs"]) or not clean_due(CLEAN_SYSTEM_STAMP, s["every"]):
         return "Nothing is due for cleaning."
     done = []
     failed = []
-    if s["system"] and not running_newest():
+    if not on_arch() and s["system"] and not running_newest():
         # Tried again tomorrow (no stamp), after the restart.
         return ("Cleaning waits for a restart. " + NOT_NEWEST + " Nothing was removed.")
-    if s["system"]:
+    if s["system"] and on_arch():
+        backend.clean(False)
+        done.append("old package downloads")
+    elif s["system"]:
         # Keep the current system version and the two before it (for Undo
         # and the boot menu), then delete what nothing uses any more. Other
         # old versions (per-person installs, desktop settings) go after 30
@@ -6238,7 +6248,7 @@ def sound_packs():
     """[(folder name, name)] of the sound packs on this computer."""
     import configparser
     dirs = [os.path.expanduser("~/.local/share")] + os.environ.get(
-        "XDG_DATA_DIRS", "/usr/local/share:/usr/share" if on_arch() else "/run/current-system/sw/share").split(":")
+        "XDG_DATA_DIRS", "/run/current-system/sw/share").split(":")
     found = {}
     for d in dirs:
         base = os.path.join(d, "sounds")
@@ -9290,10 +9300,12 @@ backend = detect_backend()
 
 
 def on_arch():
-    return getattr(backend, "name", None) == "Arch Linux"
+    return getattr(backend, "is_arch", False)
 
 
 if on_arch():
+    CLEAN_SYSTEM_DEFAULT = {"every": "never", "system": False, "logs": False}
+    CLEAN_HOME_DEFAULT = {"every": "never", "trash": False, "cache": False}
     KEYBOARDS = "/usr/share/X11/xkb/rules/evdev.lst"
     ZONES = "/usr/share/zoneinfo/zone1970.tab"
     README = "/usr/share/doc/sona-manager/arch-guide.txt"
@@ -10457,7 +10469,7 @@ def run_gui(update=False, tab=None):
                               ("Keyring _password question...", self.keyring_blank),
                               ("Password for s_ystem changes...", self.admin_password),
                               ("Re_move person...", self.remove_person)):
-                if on_arch() and cb in (self.autologin, self.admin_password, self.keyring_blank):
+                if on_arch() and cb in (self.autologin, self.admin_password):
                     continue
                 b = Gtk.Button.new_with_label(nm(label))
                 b.connect("clicked", lambda w, f=cb: f())
@@ -11801,8 +11813,7 @@ def run_gui(update=False, tab=None):
                                   text=f"Turn {label} {'on' if turn_on else 'off'}?")
             if on_arch():
                 d.set_default_response(Gtk.ResponseType.NO)
-                d.format_secondary_text("This takes effect at the next boot." +
-                                        (" Installing a missing service also updates Arch." if turn_on else ""))
+                d.format_secondary_text(backend.service_question(key, turn_on))
             answer = d.run()
             d.destroy()
             if answer != Gtk.ResponseType.YES:
@@ -13398,8 +13409,7 @@ def run_gui(update=False, tab=None):
             flow.set_max_children_per_line(4)
             out = []
             for label, cb in items:
-                if on_arch() and cb in (self.disk_schedule, self.face_setup, self.face_off,
-                                        self.tune_pins, self.tune_pins_undo):
+                if on_arch() and cb in (self.face_setup, self.face_off):
                     continue
                 b = Gtk.Button.new_with_label(label)
                 b.connect("clicked", lambda w, f=cb: f())
@@ -17010,7 +17020,8 @@ def run_gui(update=False, tab=None):
             every = system["every"] if (system["system"] or system["logs"]) else home["every"]
             got = self.form("Scheduled cleaning", [
                 ("_How often Sona cleans up by itself:", "choice", (CLEAN_EVERY, every)),
-                ("Old system _versions and files nothing uses (keeps this version "
+                ("Old package downloads (keep three versions)" if on_arch() else
+                 "Old system _versions and files nothing uses (keeps this version "
                  "and the two before it, for Undo)", "check", system["system"]),
                 (f"System _logs older than {CLEAN_OLDER_THAN} days", "check", system["logs"]),
                 (f"Files that have been in my _trash more than {CLEAN_OLDER_THAN} days",
@@ -17023,11 +17034,13 @@ def run_gui(update=False, tab=None):
             every, sys_on, logs_on, trash_on, cache_on = got
             try:
                 save_home_clean_schedule(every, trash_on, cache_on)
-            except OSError as e:
+                if on_arch():
+                    backend.clean_timer(every != "never" and (trash_on or cache_on), home=True)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
                 self.tell(f"Couldn't save the schedule: {e}", True)
                 return
             new_system = {"every": every, "system": sys_on, "logs": logs_on}
-            if new_system == system:
+            if new_system == system and not on_arch():
                 self.tell("The cleaning schedule is saved.")
                 self.refresh_disk()
                 return
@@ -17314,6 +17327,8 @@ if __name__ == "__main__":
         os.environ["PATH"] = "/run/wrappers/bin:/run/current-system/sw/bin:" + os.environ.get("PATH", "")
     elif os.geteuid() == 0:
         os.environ["PATH"] = "/usr/bin"
+    if on_arch():
+        os.environ.setdefault("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
     # Sona Manager's window reads what this program prints, line by line,
     # to say and show progress. Python holds printed lines back when they
     # go to another program instead of a terminal, so without this the

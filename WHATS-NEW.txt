@@ -17,6 +17,7 @@ December 18, 2026
   Installing programs also updates Arch. Updates lets you hold a package
   that breaks speech and release it again. A hold stops the whole update
   if that package would change. Restore points need a Snapper root.
+  Scheduled cleaning in Disk Space is off until you choose it.
 
 - If you also use another desktop, such as GNOME, Sona no longer writes
   its own theme, icons and font over the ones you chose there each time

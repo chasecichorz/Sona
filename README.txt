@@ -2505,8 +2505,10 @@ recovery. Save your work and restart after selecting a point. Manager
 does not restart the computer. Recent Changes lists Sona restore points.
 
 The Arch edition needs separate work for Sona Kids, automatic login,
-face recognition, TeamViewer, VMware tools and scheduled cleanup. Advanced
-Software needs Nix. Other optional tools need their matching packages.
+face recognition, TeamViewer and VMware tools. Disk Space can schedule
+cleaning of old package downloads, logs, trash and cache. Cleaning is
+off until you choose it. Pick Never to turn it off. Advanced Software
+needs Nix. Other optional tools need their matching packages.
 
 On NixOS these commands work in a terminal:
 

@@ -133,6 +133,13 @@ with tempfile.TemporaryDirectory() as tmp:
                               "sensitive.service static -", "a@.service disabled disabled"]
         assert arch.units() == {"sshd.service": True, "cups.service": False}
         refuses(lambda: arch.service("--root=/tmp", True, print), "not an installed")
+        with patch.object(arch, "change") as change:
+            arch.service("fingerprint", True, print)
+            change.assert_called_once_with("add", ["fprintd"], print)
+        arch.clean_timer(True, home=True)
+        query.assert_called_with(["systemctl", "--user", "enable", "--now", "sona-clean-home.timer"])
+        arch.clean_timer(False, home=False)
+        query.assert_called_with(["systemctl", "disable", "--now", "sona-clean-system.timer"])
         arch.service("ssh", False, print)
         query.assert_called_with(["systemctl", "disable", "--", "sshd.service"])
         refuses(lambda: arch.parse_setup('{"packages":["--patch"],"services":{},"settings":{}}'), "exact")

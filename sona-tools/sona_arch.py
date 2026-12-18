@@ -55,6 +55,8 @@ UNITS = {"ssh": ("sshd.service", "openssh"), "printing": ("cups.service", "cups"
          "tailscale": ("tailscaled.service", "tailscale"), "filesharing": ("smb.service", "samba"),
          "braille": ("brltty.path", "brltty"), "fenrir": ("fenrirscreenreader.service", "fenrir"),
          "autoupdate": ("sona-manager-update.timer", "sona-manager")}
+# These are activated on demand, without an enableable system service.
+ON_DEMAND = {"scanning": "sane", "fingerprint": "fprintd", "flatpak": "flatpak"}
 BOOL_SETTINGS = {"services.timesyncd.enable", "time.hardwareClockInLocalTime"}
 
 
@@ -79,7 +81,8 @@ def package(name):
 
 class ArchBackend:
     name = "Arch Linux"
-    recommended = frozenset(UNITS)
+    is_arch = True
+    recommended = frozenset(UNITS) | frozenset(ON_DEMAND)
     commands = {"find", "search", "list", "check", "gui", "window", "help", "-h", "--help",
                 "add", "install", "remove", "uninstall", "update", "upgrade", "snapshot",
                 "snapshots", "undo", "service", "services", "backup", "restore-files",
@@ -89,6 +92,7 @@ class ArchBackend:
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
                 "manual", "tour", "support", "wifi", "wi-fi", "fingerprint", "game", "teamtalk-sounds",
                 "printer-find", "printer-add", "printer-remove", "clean", "vmware-tools",
+                "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
                 "hold", "unhold", "holds", "try", "download-trial", "edition"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
@@ -456,14 +460,27 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
 
     def service_states(self):
         units = self.units()
-        return {k: units.get(unit, False) for k, (unit, _) in UNITS.items()}
+        states = {k: units.get(unit, False) for k, (unit, _) in UNITS.items()}
+        installed = set(self.query(["pacman", "-Qq"]))
+        states.update({k: pkg in installed for k, pkg in ON_DEMAND.items()})
+        return states
 
     def all_services(self, words):
         return [(unit, on, False, "Starts at boot" if on else "Disabled at boot")
                 for unit, on in self.units().items() if unit.endswith(".service")
                 and all(w.lower() in unit.lower() for w in words)]
 
+    @staticmethod
+    def service_question(key, on):
+        if key in ON_DEMAND:
+            pkg = ON_DEMAND[key]
+            return f"This installs {pkg} and updates Arch." if on else f"This removes the {pkg} package."
+        return "This takes effect at the next boot." + (
+            " Installing a missing service also updates Arch." if on else "")
+
     def service(self, key, on, log):
+        if key in ON_DEMAND:
+            return self.change("add" if on else "remove", [ON_DEMAND[key]], log)
         unit, pkg = UNITS.get(key, (key, None))
         units = self.units()
         if unit not in units and pkg and on:
@@ -626,7 +643,10 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
 
     def save_setup(self, target):
         # Capture decisions, not raw files, credentials or arbitrary unit names.
-        setup = {"packages": self.installed(), "services": self.service_states(),
+        states = self.service_states()
+        # A restore adds missing programs. Never remove an existing package
+        # just because a different computer did not have it.
+        setup = {"packages": self.installed(), "services": {k: states[k] for k in UNITS},
                  "settings": {k: v["value"] for k, v in self.changed().items()}}
         (Path(target) / "arch.json").write_text(json.dumps(setup, indent=2) + "\n")
 
@@ -757,6 +777,31 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
     def before_change(action):
         if PENDING.exists() and action not in ("download-trial", "printer-find"):
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
+
+    def clean_timer(self, enabled, home):
+        flags = ["--user"] if home else []
+        timer = "sona-clean-home.timer" if home else "sona-clean-system.timer"
+        self.query(["systemctl", *flags, "enable" if enabled else "disable", "--now", timer])
+
+    @staticmethod
+    def maker_pins(patch):
+        # The shared parser accepts only a codec ID and numeric pin values.
+        # Stage the change for boot without unloading the live audio driver.
+        firmware = Path("/usr/lib/firmware/sona-maker-pins.fw")
+        options = Path("/etc/modprobe.d/sona-maker-pins.conf")
+        marker = "# Written by Sona Manager\n"
+        if options.exists() and not options.read_text().startswith(marker):
+            raise RuntimeError("Your existing sound configuration was left alone.")
+        if firmware.exists() and not options.exists():
+            raise RuntimeError("Your existing firmware was left alone.")
+        if patch is None:
+            options.unlink(missing_ok=True)
+            firmware.unlink(missing_ok=True)
+        else:
+            write_state(firmware, patch)
+            write_state(options, marker + "options snd-hda-intel patch=" +
+                        ",".join([firmware.name] * 8) + "\n")
+        return "Pin settings saved for the next boot. The current sound was left alone."
 
     def clean(self, all_old):
         self.query(["paccache", "-r", "-k", "1" if all_old else "3"], timeout=None)
