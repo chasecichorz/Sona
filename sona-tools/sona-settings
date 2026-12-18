@@ -11,6 +11,8 @@
     sona-settings lock            lock the screen now
     sona-settings screenshot      a picture of the screen, into Pictures
     sona-settings button power    the power button was pressed
+    sona-settings carry-back      copy a person's Sona desktop settings
+                                  back to MATE's, once (home.nix)
     sona-settings carry-over      carry a person's MATE settings over to
                                   Sona's own (done once, by home.nix)
 
@@ -1186,7 +1188,94 @@ def carry_over(read, write, config=CONFIG):
     return done
 
 
-def carry_over_now():
+# A key as Sona's keys program wrote it ("ctrl + alt + t") as MATE wants
+# it ("<Primary><Alt>t").
+MATE_WORDS = {"ctrl": "<Primary>", "alt": "<Alt>", "shift": "<Shift>", "super": "<Mod4>"}
+
+
+def key_for_mate(line):
+    words = [w.strip() for w in line.split("+")]
+    if not words or not words[-1]:
+        return None
+    mods = []
+    for w in words[:-1]:
+        mod = MATE_WORDS.get(w.lower())
+        if not mod:
+            return None
+        mods.append(mod)
+    return "".join(mods) + words[-1]
+
+
+def own_keys(path):
+    """The keys in a keys file of a person's own (~/.config/sona/keys):
+    (name, key, command) for each."""
+    keys = []
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return keys
+    name = ""
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("#"):
+            name = line.lstrip("#").strip()
+        elif line.strip() and not line[0].isspace():
+            command = lines[i + 1].strip() if i + 1 < len(lines) and lines[i + 1][:1].isspace() else ""
+            key = key_for_mate(line.strip())
+            if key and command:
+                keys.append((name or command, key, command))
+            name = ""
+            i += 1
+        i += 1
+    return keys
+
+
+def carry_back(read, write, config=CONFIG):
+    """The other way: on December 18, 2026 Sona went back to MATE. Each
+    setting a person chose on the Sona desktop is copied to MATE's place
+    for it. Sona's is the newer choice, so it wins over what MATE had from
+    before December 5. Keys of their own become MATE keyboard shortcuts.
+    read and write as in carry_over."""
+    done = []
+    quote = "'"
+    for mate, sona in carry_pairs():
+        if sona.startswith("/org/gnome/"):
+            continue  # the window manager's own; Sona set these for everyone
+        if not sona.startswith("/"):
+            sona = "/org/sona/desktop/" + sona
+        value = read(sona)
+        if value:
+            write(mate, value)
+            done.append(mate)
+    enabled = read("/org/sona/desktop/lock/enabled")
+    if enabled:
+        write("/org/mate/screensaver/idle-activation-enabled", enabled)
+        write("/org/mate/screensaver/lock-enabled", enabled)
+        done.append("/org/mate/screensaver/lock-enabled")
+    minutes = read("/org/sona/desktop/lock/idle-minutes")
+    if minutes:
+        write("/org/mate/desktop/session/idle-delay", minutes)
+    on_sleep = read("/org/sona/desktop/lock/on-sleep")
+    if on_sleep:
+        write("/org/mate/power-manager/lock-suspend", on_sleep)
+    keys = own_keys(os.path.join(config, "sona", "keys"))
+    n = 0
+    for name, key, command in keys:
+        while read(f"/org/mate/desktop/keybindings/custom{n}/binding"):
+            n += 1
+        base = f"/org/mate/desktop/keybindings/custom{n}/"
+        esc = lambda t: quote + t.replace("\\", "\\\\").replace(quote, "\\" + quote) + quote
+        write(base + "name", esc(name))
+        write(base + "binding", esc(key))
+        write(base + "action", esc(command))
+        done.append(base)
+        n += 1
+    return done
+
+
+def carry_over_now(back=False):
     """Reads with the settings tool, which needs nothing running. What is
     to be written is collected and written in one go at the end; that
     needs a message bus, and when this runs at startup or in an update
@@ -1202,7 +1291,7 @@ def carry_over_now():
     def write(path, value):
         writes[path] = value
 
-    done = carry_over(read, write)
+    done = (carry_back if back else carry_over)(read, write)
     if writes:
         folders = {}
         for path, value in writes.items():
@@ -1263,6 +1352,8 @@ def main():
         return 0
     if args[0] == "carry-over":
         return carry_over_now()
+    if args[0] == "carry-back":
+        return carry_over_now(back=True)
     print(__doc__)
     return 2
 

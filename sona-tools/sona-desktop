@@ -8,6 +8,10 @@ list behind every window.
     sona-desktop open WHAT  for the keys: open the email program (email),
                           the web browser (web) chosen in Sona Manager's
                           Default Programs, or your home folder (home)
+    sona-desktop drives   in MATE: says when a USB stick or drive is
+                          plugged in and ready, or removed (MATE's file
+                          manager makes it ready, but only plays a sound,
+                          and the window it opens stays behind the others)
 
 The Desktop is where the focus lands when no window is open, or after
 Super+D. Without it the screen reader would have nothing to stand on and
@@ -674,7 +678,46 @@ def make_run_window(app):
     to_front(dialog)
 
 
+def watch_drives():
+    """sona-desktop drives: only the drive notices, with no Desktop window
+    and nothing made ready (MATE's file manager does that). Drives that are
+    there already at log in are not said."""
+    volumes = Gio.VolumeMonitor.get()
+    known = set()
+
+    def real(mount):
+        return not mount.is_shadowed() and mount.get_volume() is not None
+
+    for mount in volumes.get_mounts():
+        if real(mount):
+            known.add(mount.get_root().get_uri())
+
+    def came(_monitor, mount):
+        if not real(mount):
+            return
+        uri = mount.get_root().get_uri()
+        if uri in known:
+            return
+        known.add(uri)
+        notify(f"{mount.get_name()} is ready to use.",
+               "It is in Files. Before you unplug it, choose Eject in Files, "
+               "or Unmount on its icon on the Desktop.")
+
+    def went(_monitor, mount):
+        uri = mount.get_root().get_uri()
+        if uri in known:
+            known.discard(uri)
+            notify(f"{mount.get_name()} was removed.")
+
+    volumes.connect("mount-added", came)
+    volumes.connect("mount-removed", went)
+    GLib.MainLoop().run()
+    return 0
+
+
 def main():
+    if sys.argv[1:2] == ["drives"]:
+        return watch_drives()
     if sys.argv[1:2] == ["run"]:
         return run_window()
     if sys.argv[1:2] == ["open"] and len(sys.argv) == 3 and \

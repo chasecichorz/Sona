@@ -54,9 +54,12 @@ import time
 import gi
 from gi.repository import Gio, GLib
 
-# The names this desktop answers to in startup entries. A startup entry can
-# say "only in MATE"; Sona was MATE, so those still count.
-DESKTOPS = ("Sona", "MATE")
+# The names this desktop answers to in startup entries. Until December 18,
+# 2026 "MATE" counted too, since Sona had replaced MATE; now MATE is
+# installed again as Sona's desktop, and its own parts (its settings
+# daemon, panel, power manager) must not start in this session, which is
+# only used for Sona Kids.
+DESKTOPS = ("Sona",)
 # Startup entries that say when they want to start use one of these lines.
 PHASE_KEYS = ("X-Sona-Autostart-Phase", "X-MATE-Autostart-Phase", "X-GNOME-Autostart-Phase")
 # The early ones, in the order they are started in.
@@ -904,6 +907,11 @@ def leave(what):
     elif what == "shutdown":
         subprocess.Popen(["systemctl", "poweroff"], stdin=subprocess.DEVNULL)
     else:
+        # In MATE (Sona's desktop since December 18, 2026) MATE's session
+        # logs out. "relogin" asks for the login to happen again first,
+        # as this session does at its end.
+        if what == "relogin":
+            relogin_after_mate()
         try:
             session_call("Logout", GLib.Variant("(u)", (1,)), interface=BUS_NAME, path=BUS_PATH)
         except GLib.Error:
@@ -911,6 +919,20 @@ def leave(what):
             if session:
                 subprocess.Popen(["loginctl", "terminate-session", session],
                                  stdin=subprocess.DEVNULL)
+
+
+def relogin_after_mate():
+    """Log back in after MATE's session has ended. The start of the
+    desktop (sona-session-start, sona-desktop.nix) does it when it finds
+    this mark, once MATE's session is over; doing it now would end the
+    desktop while MATE still logs out."""
+    try:
+        mark = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp",
+                            "sona-relogin")
+        with open(mark, "w"):
+            pass
+    except OSError as e:
+        log(f"Couldn't ask to log back in: {e}")
 
 
 def unsaved():

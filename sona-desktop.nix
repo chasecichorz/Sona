@@ -1,63 +1,82 @@
 # sona-desktop.nix: the Sona desktop. What you are logged in to.
 #
-# Sona used to run inside MATE. This file puts Sona's own desktop in its
-# place, made of small parts that each do one job:
+# Since December 18, 2026 that is MATE, with MATE's own parts doing their
+# own jobs: the session, the window manager (Marco), the panel, the menu,
+# the file manager and Desktop (Caja), notifications, the screen lock,
+# power, and the programs (Pluma, Atril, Eye of MATE, Engrampa). From
+# December 5 to 18 Sona had a desktop of its own instead; MATE had never
+# had a problem with the screen reader, and its own parts are used and
+# tested by many more people.
 #
-#   sona-session    starts everything at log in, and asks about shutting
-#                   down, restarting and logging out   (sona-tools/sona-session)
-#   Metacity        the window manager: windows, Alt+F4
-#   sxhkd           the keys: Control+Alt+N and the rest (the list is below)
-#   sona-settings   makes the settings take effect: the look, keyboard,
-#                   mouse, touchpad, power, the lock   (sona-tools/sona-settings)
-#   sona-notify     says notifications aloud and keeps a list of them
-#   sona-desktop    the Desktop: your Desktop folder as one plain list. It
-#                   also makes USB sticks and drives ready when plugged in
-#   sona-switch     Alt+Tab: the list of open windows, read by the screen
-#                   reader as you go   (sona-tools/sona-switch)
-#   sona-tray       the system tray, with no panel: Super+B lists the
-#                   programs running in the background   (sona-tools/sona-tray)
-#   sona-password   the password window for administrator tasks (polkit's
-#                   agent)   (sona-tools/sona-password)
-#   Thunar          the file manager
+# Sona adds only this on top:
 #
-# There is no panel. What the panel showed is said by keys instead: the
-# time (Control+Alt+K), notifications (Super+N), the menu (the Super key),
-# the system tray (Super+B).
+#   - its keys, as MATE keyboard shortcuts (Control+Alt+N and the rest,
+#     listed below), set as defaults that a person can change;
+#   - a tap of the Super (Windows) key opens MATE's main menu
+#     (sona-super-tap --mate-menu);
+#   - the main menu lists every program from A to Z, with no groups
+#     (mate-applications.menu below; settings stay under System);
+#   - a USB stick or drive that is plugged in or removed is said aloud
+#     (sona-desktop drives), since MATE only plays a sound;
+#   - Sona's look, sound pack, and the screen lock off, as defaults;
+#   - the guard that brings the accessibility bus back (sona-reader guard).
 #
-# The programs that came with MATE are replaced by ones that work the same
-# way: Xed for text (was Pluma), Xreader for PDFs (was Atril), Xviewer for
-# pictures (was Eye of MATE), Xarchiver for archives (was Engrampa), and
-# GNOME's calculator.
-#
-# The settings a person had chosen in MATE are carried over to Sona's own
-# the first time (home.nix), so nobody's desktop changes by this change.
+# Sona Kids accounts (kids.nix) still get Sona's own locked session
+# (sona-session) instead of MATE.
 
 { config, lib, pkgs, ... }:
 
 let
-  # What the login screen (or start-sona) runs to start the desktop.
+  # What the login screen (or start-sona) runs to start the desktop: MATE,
+  # or for a Sona Kids account, Sona's own locked session.
   sessionStart = pkgs.writeShellScript "sona-session-start" ''
-    export XDG_CURRENT_DESKTOP=Sona
-    export XDG_SESSION_DESKTOP=sona
-    export DESKTOP_SESSION=sona
     export XDG_SESSION_TYPE=x11
     # Lets older (GTK 2) programs be read by a screen reader.
     export GTK_MODULES=gail:atk-bridge
-    # Tell the services that start by themselves (the message bus's and
-    # systemd's) which desktop this is.
+    me=$(${pkgs.coreutils}/bin/id -un)
+    if [ -r /etc/sona/kids-users ] && \
+        ${pkgs.coreutils}/bin/tr -s ' \t' '\n\n' < /etc/sona/kids-users | ${pkgs.gnugrep}/bin/grep -qxF "$me"; then
+      export XDG_CURRENT_DESKTOP=Sona
+      export XDG_SESSION_DESKTOP=sona
+      export DESKTOP_SESSION=sona
+      ${pkgs.dbus}/bin/dbus-update-activation-environment --systemd \
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION XDG_SESSION_TYPE GTK_MODULES || true
+      # The environment every program in the session is started with is
+      # written down here, before sona-session's own start-up adds the
+      # folders of its helpers to it (see clean_environment there).
+      if [ -n "''${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
+        env -0 > "$XDG_RUNTIME_DIR/sona-session-env" 2>/dev/null \
+          && export SONA_SESSION_ENV="$XDG_RUNTIME_DIR/sona-session-env"
+      fi
+      export SONA_POLKIT_AGENT=sona-password
+      exec /run/current-system/sw/bin/sona-session
+    fi
+
+    export XDG_CURRENT_DESKTOP=MATE
+    export XDG_SESSION_DESKTOP=mate
+    export DESKTOP_SESSION=mate
     ${pkgs.dbus}/bin/dbus-update-activation-environment --systemd \
       XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION XDG_SESSION_TYPE GTK_MODULES || true
-    # The environment every program in the desktop is started with is
-    # written down here, before sona-session's own start-up adds the
-    # folders of its helpers to it (see clean_environment there).
-    if [ -n "''${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
-      env -0 > "$XDG_RUNTIME_DIR/sona-session-env" 2>/dev/null \
-        && export SONA_SESSION_ENV="$XDG_RUNTIME_DIR/sona-session-env"
+    mark="''${XDG_RUNTIME_DIR:-/tmp}/sona-relogin"
+    ${pkgs.coreutils}/bin/rm -f "$mark"
+    began=$(${pkgs.coreutils}/bin/date +%s)
+    /run/current-system/sw/bin/mate-session
+    # "Log out" in Sona's leave window (Control+Alt+Delete) and in Sona
+    # Manager after an update logs straight back in when this computer
+    # logs in automatically (sona-session relogin leaves the mark). A
+    # session that ended within seconds is not started again, so a desktop
+    # that can't start doesn't start over and over.
+    if [ -e "$mark" ]; then
+      ${pkgs.coreutils}/bin/rm -f "$mark"
+      if [ $(( $(${pkgs.coreutils}/bin/date +%s) - began )) -ge 15 ]; then
+        if [ -n "''${SONA_STARTX:-}" ]; then
+          state="''${XDG_STATE_HOME:-$HOME/.local/state}/sona"
+          ${pkgs.coreutils}/bin/mkdir -p "$state" && : > "$state/relogin"
+        elif [ "$(${pkgs.coreutils}/bin/cat /etc/sona/login 2>/dev/null || echo automatic)" = automatic ]; then
+          ${pkgs.systemd}/bin/systemctl --no-block --no-ask-password restart display-manager.service || true
+        fi
+      fi
     fi
-    # The password window for administrator tasks: Sona's own
-    # (sona-tools/sona-password). polkit-gnome's was used before.
-    export SONA_POLKIT_AGENT=sona-password
-    exec /run/current-system/sw/bin/sona-session
   '';
 
   # The entry the login screen lists: one session, called Sona.
@@ -74,156 +93,198 @@ let
     '';
   }).overrideAttrs (_: { passthru.providedSessions = [ "sona" ]; });
 
-  # The window manager, with two small changes (metacity-sona.patch):
-  # Alt+F4 on the Desktop asks whether to shut down, as on Windows (it did
-  # nothing there, and said nothing), and the window menu (Alt+Space)
-  # opens with its first line chosen, so the screen reader reads it.
+  # The window manager of Sona Kids' session (sona-session), with two
+  # small changes (metacity-sona.patch): Alt+F4 on the Desktop asks
+  # whether to shut down, and the window menu (Alt+Space) opens with its
+  # first line chosen, so the screen reader reads it.
   metacity = pkgs.metacity.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [ ./metacity-sona.patch ];
   });
 
+  on = id: config.sona.programs.${id}.enable;
+
   # ===== The keys =====
   #
-  # One key on a line, and under it, moved in, what it runs. A person's own
-  # keys go in ~/.config/sona/keys, written the same way; that file is
-  # read too.
-  keys = ''
-    # Control+Alt+T: a terminal (Terminator).
-    ctrl + alt + t
-        terminator
+  # Sona's keys, as MATE's window manager's commands: each "run-command-N"
+  # is the key, and "command-N" what it runs. They are defaults: a person
+  # can change any of them in MATE's Keyboard Shortcuts, and their choice
+  # stays. A program that is removed takes its key with it.
+  commands = lib.filter (c: c.when) [
+    # Control+Alt+N starts the screen reader, as it starts NVDA on
+    # Windows: if it was closed it comes back, and if it is running it
+    # restarts (sona-reader, reader.nix).
+    { key = "<Primary><Alt>n"; run = "sona-reader restart"; when = true; }
+    # Control+Alt+Shift+S switches the screen reader: Linda to Orca, or
+    # Orca to Linda.
+    { key = "<Primary><Alt><Shift>s"; run = "sona-reader switch"; when = true; }
+    # Alt+Shift+D: dictation. Press it, talk, and press it again.
+    { key = "<Alt><Shift>d"; run = "sona-dictate"; when = on "dictation"; }
+    # Control+Alt+K: the Talking Clock says the time and date.
+    { key = "<Primary><Alt>k"; run = "sona-clock now"; when = on "talking-clock"; }
+    # Control+Alt+S: the next sound output, said through it.
+    { key = "<Primary><Alt>s"; run = "sona-sound next"; when = true; }
+    # Control+Alt+H: Get Support (Sona Manager, or Sona Assist if no
+    # screen reader is running or it is pressed twice).
+    { key = "<Primary><Alt>h"; run = "sona support-key"; when = true; }
+    # Control+Alt+Delete: shut down, restart, log out or sleep? Sona's
+    # window, which also offers restarting into Windows next to Windows.
+    { key = "<Primary><Alt>Delete"; run = "sona-session quit shutdown"; when = true; }
+  ];
+  numbered = lib.imap1 (n: c: c // { inherit n; }) commands;
 
-    # Control+Alt+N starts the screen reader, as it starts NVDA on Windows:
-    # if it was closed it comes back, and if it is running it restarts.
-    # That is Linda, unless you chose another (sona-reader, reader.nix).
+  # The same keys, and MATE's own that matter, as a plain list in the
+  # format Sona's keys program used (one key on a line, what it does moved
+  # in under it). It is written to /etc/sona/keys for programs that must
+  # not give their own commands a key the desktop already uses: Sona
+  # Studio reads it (and the test of Sona Studio reads this list).
+  keys = ''
+    ctrl + alt + t
+        a terminal
     ctrl + alt + n
         sona-reader restart
-
-    # Control+Alt+Shift+S switches the screen reader at once: Linda to
-    # Orca, or Orca to Linda. The one switched to is kept as your choice,
-    # and says itself when it starts (sona-reader switch, reader.nix).
     ctrl + alt + shift + s
         sona-reader switch
-
-    # Alt+Shift+D: dictation. Press it, talk, and press it again; what you
-    # said is typed into the window you are in.
     alt + shift + d
         sona-dictate
-
-    # Control+Alt+K: the Talking Clock says the time and date.
     ctrl + alt + k
         sona-clock now
-
-    # Super+Space: the Sona Main Menu. A tap of the Super (Windows) key
-    # alone does the same (sona-super-tap, sona-tools.nix). Alt+F1 too, as in MATE.
     super + space
-        sona-menu
+        (kept free: it opened the menu before December 18, 2026)
+    super
+        MATE's main menu (sona-super-tap --mate-menu)
     alt + F1
-        sona-menu
-
-    # Alt+Tab: Sona's window switcher. Hold Alt: each Tab goes to the next
-    # window in the list (the one used last first), Shift+Tab back, and the
-    # screen reader reads each one. Letting go of Alt goes there; Escape
-    # stays where you were. Super+Tab does the same. Metacity's own
-    # switcher, which screen readers can't read, is let go of in home.nix.
+        MATE's main menu
     alt + Tab
-        sona-switch next
+        MATE's window switcher
     alt + shift + Tab
-        sona-switch previous
-    super + Tab
-        sona-switch next
-    super + shift + Tab
-        sona-switch previous
-
-    # Alt+F2: run a command.
+        MATE's window switcher, backwards
     alt + F2
-        sona-desktop run
-
-    # Control+Alt+S: the next sound output, said through it. For when
-    # speech went to a sound card you can't hear.
+        MATE's Run window
     ctrl + alt + s
         sona-sound next
-
-    # Control+Alt+H: Get Support. Sona Manager opens on that category, with
-    # every way of getting help from a person. Without a screen reader
-    # running, or pressed twice, Sona Assist opens instead, speaking by
-    # itself, so it works when the screen reader doesn't.
     ctrl + alt + h
         sona support-key
-
-    # Super+N: the list of notifications. Super+Shift+N says the newest
-    # one again. Super+Control+N switches "do not disturb" on and off:
-    # while it is on, notifications are kept but not said.
     super + n
-        sona-notify show
-    super + shift + n
-        sona-notify last
-    super + ctrl + n
-        sona-notify quiet toggle
-
-    # Super+B: the System Tray window, as on Windows (when the System Tray
-    # is installed: Sona Manager, Made by the Sona team). The programs that
-    # keep running in the background after their window is closed (Zoom
-    # Workplace, Discord...), each with its own menu, where Quit is, and
-    # "Quit completely" for one that won't (sona-tray).
-    super + b
-        sona-tray
-
-    # Control+Alt+E opens email, Control+Alt+W the web browser (the ones
-    # chosen in Sona Manager's Default Programs) and Control+Shift+Alt+H
-    # your home folder.
+        (kept free: the notification list before December 18, 2026)
+    super + d
+        show the desktop
     ctrl + alt + e
-        sona-desktop open email
+        email
     ctrl + alt + w
-        sona-desktop open web
+        the web browser
     ctrl + shift + alt + h
-        sona-desktop open home
-
-    # Control+Alt+Delete: shut down, restart, log out or sleep?
+        the home folder
     ctrl + alt + Delete
         sona-session quit shutdown
-
-    # Control+Alt+L: lock the screen.
     ctrl + alt + l
-        sona-settings lock
-
-    # The Print Screen key: a picture of the screen, saved in Pictures.
+        lock the screen
+    ctrl + alt + Tab
+        MATE's panels
     Print
-        sona-settings screenshot
+        a picture of the screen
+  '';
 
-    # The keys some keyboards have for volume, music, brightness and
-    # programs.
-    XF86AudioRaiseVolume
-        sona-settings volume up
-    XF86AudioLowerVolume
-        sona-settings volume down
-    XF86AudioMute
-        sona-settings volume mute
-    XF86AudioPlay
-        sona-settings media play-pause
-    XF86AudioPause
-        sona-settings media pause
-    XF86AudioStop
-        sona-settings media stop
-    XF86AudioNext
-        sona-settings media next
-    XF86AudioPrev
-        sona-settings media previous
-    XF86MonBrightnessUp
-        sona-settings brightness up
-    XF86MonBrightnessDown
-        sona-settings brightness down
-    XF86PowerOff
-        sona-settings button power
-    XF86Calculator
-        gnome-calculator
-    XF86Mail
-        sona-desktop open email
-    XF86HomePage
-        sona-desktop open web
-    XF86WWW
-        sona-desktop open web
-    XF86Explorer
-        sona-desktop open home
+  none = "disabled";
+  keyDefaults = {
+    "org/mate/marco/global-keybindings" = {
+      # Control+Alt+T: a terminal (Terminator, below).
+      run-command-terminal = if on "terminal" then "<Primary><Alt>t" else none;
+      # Super+D (Windows+D): show the desktop, as on Windows.
+      show-desktop = "<Mod4>d";
+      # Control+Alt with the arrow keys belongs to the screen reader: it
+      # moves through the rows and columns of a table. MATE took those
+      # keys for moving to another workspace. Workspaces move to
+      # Super+Page Up and Super+Page Down instead.
+      switch-to-workspace-left = "<Mod4>Page_Up";
+      switch-to-workspace-right = "<Mod4>Page_Down";
+      switch-to-workspace-up = none;
+      switch-to-workspace-down = none;
+      move-to-workspace-left = "<Mod4><Shift>Page_Up";
+      move-to-workspace-right = "<Mod4><Shift>Page_Down";
+      move-to-workspace-up = none;
+      move-to-workspace-down = none;
+    } // lib.listToAttrs (map (c: lib.nameValuePair "run-command-${toString c.n}" c.key) numbered);
+    "org/mate/marco/keybinding-commands" =
+      lib.listToAttrs (map (c: lib.nameValuePair "command-${toString c.n}" c.run) numbered);
+    "org/mate/settings-daemon/plugins/media-keys" = {
+      # Control+Alt+E opens email, Control+Alt+W the web browser (the ones
+      # chosen in Sona Manager's Default Programs) and Control+Shift+Alt+H
+      # your home folder.
+      email = "<Primary><Alt>e";
+      www = "<Primary><Alt>w";
+      home = "<Primary><Shift><Alt>h";
+      # Control+Alt+Delete is Sona's leave window (above), not MATE's shut
+      # down question, which shuts down by itself after 60 seconds when
+      # nobody answers.
+      power = "";
+    };
+    "org/mate/desktop/applications/terminal" = {
+      exec = "terminator";
+      exec-arg = "-x";
+    };
+  };
+
+  # ===== The rest of Sona's defaults in MATE =====
+  otherDefaults = {
+    # Programs tell the screen reader what is on the screen.
+    "org/mate/desktop/interface" = {
+      accessibility = true;
+      # Sona's look (xp-theme.nix).
+      gtk-theme = "Windows XP Luna";
+      icon-theme = "Windows XP";
+    };
+    "org/mate/marco/general" = {
+      theme = "Windows XP Luna";
+    };
+    # Sona's sound pack, with event sounds (log in, log out, USB...).
+    "org/mate/desktop/sound" = {
+      theme-name = "oxygen";
+      event-sounds = true;
+    };
+    # The screen lock is off unless a person turns it on: a lock screen
+    # that comes on by itself, after a few minutes of listening to
+    # something, would leave a blind person at a password question they
+    # didn't expect.
+    "org/mate/screensaver" = {
+      idle-activation-enabled = false;
+      lock-enabled = false;
+    };
+    "org/mate/desktop/peripherals/keyboard" = {
+      numlock-state = "off";
+    };
+    # The file manager shows a folder as a list, one file on a line, which
+    # a screen reader reads best.
+    "org/mate/caja/preferences" = {
+      default-folder-viewer = "list-view";
+    };
+  };
+
+  # The main menu (Applications on the panel, and the Super key): every
+  # program from A to Z in one list, with no groups. Settings stay where
+  # MATE puts them, under System. Sona Manager is in both. A person's own
+  # menu (~/.config/menus, from MATE's Main Menu editor) comes first.
+  applicationsMenu = ''
+    <!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+     "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+    <Menu>
+      <Name>Applications</Name>
+      <Directory>mate-menu-applications.directory</Directory>
+      <KDELegacyDirs/>
+      <LegacyDir>/etc/X11/applnk</LegacyDir>
+      <LegacyDir>/usr/share/mate/apps</LegacyDir>
+      <DefaultAppDirs/>
+      <DefaultDirectoryDirs/>
+      <DefaultMergeDirs/>
+      <MergeDir>applications-merged</MergeDir>
+      <Include>
+        <And>
+          <All/>
+          <Not><Category>Settings</Category></Not>
+          <Not><Category>Screensaver</Category></Not>
+        </And>
+        <Filename>sona-manager.desktop</Filename>
+      </Include>
+    </Menu>
   '';
 in
 {
@@ -238,129 +299,86 @@ in
   config = {
     # The X11 graphics system, which Linda reads best.
     services.xserver.enable = true;
+    # MATE. Its own entry in the login screen's list ("MATE") is there
+    # too; "Sona" is the one used, which starts MATE (sessionStart above).
+    services.xserver.desktopManager.mate.enable = true;
     services.displayManager.sessionPackages = [ xsession ];
     services.displayManager.defaultSession = "sona";
 
-    # A program that is removed takes its key with it. (The list above
-    # loses its common indentation: each key starts its line, and what it
-    # runs is moved in four spaces.)
-    environment.etc."sona/keys".text =
-      let
-        off = id: !(config.sona.programs.${id}.enable);
-      in
-      lib.replaceStrings
-        (lib.optionals (off "terminal") [ "ctrl + alt + t\n    terminator\n" ]
-          ++ lib.optionals (off "dictation") [ "alt + shift + d\n    sona-dictate\n" ]
-          ++ lib.optionals (off "talking-clock") [ "ctrl + alt + k\n    sona-clock now\n" ]
-          ++ lib.optionals (off "calculator") [ "XF86Calculator\n    gnome-calculator\n" ]
-          ++ lib.optionals (off "system-tray") [ "super + b\n    sona-tray\n" ])
-        (lib.optionals (off "terminal") [ "" ]
-          ++ lib.optionals (off "dictation") [ "" ]
-          ++ lib.optionals (off "talking-clock") [ "" ]
-          ++ lib.optionals (off "calculator") [ "" ]
-          ++ lib.optionals (off "system-tray") [ "" ])
-        keys;
+    # MATE's terminal and calculator are left out: Sona's are Terminator
+    # and GNOME's calculator (Calculator in Sona Manager's list of
+    # programs, which Sona Kids' tiles use too).
+    environment.mate.excludePackages = [ pkgs.mate-terminal pkgs.mate-calc ];
 
-    # ===== What the desktop is made of =====
+    # Sona's keys and other defaults (above), in the settings every
+    # account starts with. They are only defaults: what a person sets for
+    # themselves wins, and stays through updates.
+    programs.dconf.profiles.user.databases = [
+      { settings = keyDefaults // otherDefaults; }
+    ];
 
+    # The desktop's keys, for programs that must not take them (keys above).
+    environment.etc."sona/keys".text = keys;
+
+    # The main menu, from A to Z (applicationsMenu above).
+    environment.etc."xdg/menus/mate-applications.menu".text = applicationsMenu;
+
+    # In MATE, started at log in: the tap of the Super key that opens the
+    # main menu, the notices for USB drives, and the guard that brings
+    # the accessibility bus back if it goes. (Sona Kids' session starts
+    # what it needs itself.)
+    environment.etc."xdg/autostart/sona-mate-menu-key.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Super key opens the menu
+      Exec=sona-super-tap --mate-menu
+      OnlyShowIn=MATE;
+      NoDisplay=true
+      X-MATE-AutoRestart=true
+    '';
+    environment.etc."xdg/autostart/sona-drives.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=USB drives said aloud
+      Exec=sona-desktop drives
+      OnlyShowIn=MATE;
+      NoDisplay=true
+      X-MATE-AutoRestart=true
+    '';
+    environment.etc."xdg/autostart/sona-reader-guard.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Screen reader guard
+      Exec=sona-reader guard
+      OnlyShowIn=MATE;
+      NoDisplay=true
+      X-MATE-AutoRestart=true
+    '';
+
+    # ===== Sona Kids' session (kids.nix) =====
+    # Sona's own locked session uses these. Nobody else does.
     environment.systemPackages = [ metacity ] ++ (with pkgs; [
       sxhkd
       xsettingsd
-      # (Num Lock, sticky keys and the other typing help, and how long
-      # since a key was used, are Sona's own: sona-keyboard and
-      # sona-settings. xkbset, numlockx and xprintidle did it before.)
-      xsecurelock       # the screen lock, for those who switch it on
+      xsecurelock
       playerctl         # the keyboard's music keys
       libnotify         # notify-send
-      dconf
-      # The file manager's and other programs' own settings windows.
-      desktop-file-utils
-      glib
-      gtk3.out          # gtk-launch
-      shared-mime-info
       xdg-utils
-      xdg-user-dirs     # makes Documents, Music, Pictures... for a new account
-      yelp              # "Contents" in programs' Help menus
       # Looks to choose from: the standard GTK ones (Adwaita, and High
-      # Contrast for low vision). MATE's own collection of looks stays
-      # installed as well, as plain data, so that a look someone chose
-      # there (BlackMATE or ContrastHigh, say) is still there.
+      # Contrast for low vision), next to MATE's own.
       gnome-themes-extra
       adwaita-icon-theme
-      mate-themes
-      mate-icon-theme
-      # The programs.
-      xed-editor        # text editor
-      xreader           # PDFs and other documents
-      xviewer           # pictures
-      xarchiver         # archives (.zip, .tar.gz, .7z...)
-    ]) ++ lib.optional config.sona.programs.calculator.enable pkgs.gnome-calculator;
+    ]) ++ lib.optional (on "calculator") pkgs.gnome-calculator;
 
-    # Thunar, the file manager, with its archive menu entries. xfconf is
-    # where it keeps its own settings.
-    #
-    # The archive plugin only looks for its helper scripts (*.tap) in its
-    # own folder, which has ones for Ark, File Roller and Engrampa but not
-    # Xarchiver, Sona's archive manager. Without this, "Extract Here" and
-    # "Extract To" in the menu said "No suitable archive manager found".
-    # Xarchiver ships its own xarchiver.tap, so put it where the plugin
-    # looks.
-    programs.thunar = {
-      enable = true;
-      plugins = [
-        (pkgs.thunar-archive-plugin.overrideAttrs (old: {
-          postInstall = (old.postInstall or "") + ''
-            ln -s ${pkgs.xarchiver}/libexec/thunar-archive-plugin/xarchiver.tap \
-              $out/libexec/thunar-archive-plugin/xarchiver.tap
-          '';
-        }))
-      ];
-    };
-    programs.xfconf.enable = true;
-    # "Open Terminal Here" in Thunar opens Terminator.
-    environment.etc."xdg/Thunar/uca.xml" = lib.mkIf config.sona.programs.terminal.enable {
-      text = ''
-        <?xml version="1.0" encoding="UTF-8"?>
-        <actions>
-        <action>
-          <icon>utilities-terminal</icon>
-          <name>Open Terminal Here</name>
-          <unique-id>sona-terminal-here</unique-id>
-          <command>terminator --working-directory=%f</command>
-          <description>Open a terminal in this folder</description>
-          <patterns>*</patterns>
-          <startup-notify/>
-          <directories/>
-        </action>
-        </actions>
-      '';
-    };
-
-    # ===== The services a desktop needs (MATE used to ask for these) =====
-
-    programs.dconf.enable = true;
+    # ===== The services a desktop needs =====
+    # (MATE's module brings the rest: the keyring, the trash and network
+    # folders, the accessibility bus, polkit.)
     # Shell integration for VTE terminals (Terminator).
     programs.bash.vteIntegration = lib.mkDefault true;
     programs.zsh.vteIntegration = lib.mkDefault true;
-    programs.system-config-printer.enable = lib.mkIf config.services.printing.enable (lib.mkDefault true);
-    services.gnome.glib-networking.enable = true;
-    services.gnome.gnome-keyring.enable = true;
-    services.gnome.gcr-ssh-agent.enable = lib.mkDefault true;
-    # (The same fix NixOS applies for other desktops that systemd doesn't
-    # start: tell programs where the SSH key agent is.)
-    environment.extraInit = lib.optionalString config.services.gnome.gcr-ssh-agent.enable ''
-      if [ -z "$SSH_AUTH_SOCK" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
-        export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/gcr/ssh"
-      fi
-    '';
-    # The trash, USB sticks, phones and network folders in the file manager.
-    services.gvfs.enable = true;
     services.udisks2.enable = true;
     # Battery and lid information.
     services.upower.enable = true;
-    services.libinput.enable = lib.mkDefault true;
-    security.polkit.enable = true;
-    environment.pathsToLink = [ "/share" ];
 
     # Flatpak programs ask the desktop for file windows and settings
     # through "portals"; Sona answers with the plain GTK ones.

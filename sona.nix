@@ -165,7 +165,7 @@ let
       *) echo "start-sona starts the desktop from a text console. This is not a text console."
          exit 1 ;;
     esac
-    if [ -n "$DISPLAY" ] || ${pkgs.procps}/bin/pgrep -u "$(id -u)" -f 'bin/[.]?sona-session' >/dev/null; then
+    if [ -n "$DISPLAY" ] || ${pkgs.procps}/bin/pgrep -u "$(id -u)" -f 'bin/[.]?(sona|mate)-session' >/dev/null; then
       echo "Your desktop is already running."
       exit 1
     fi
@@ -799,7 +799,7 @@ in
   #
   # A Windows program (.exe, .msi, .bat, shortcuts) runs with Wine.
   xdg.mime.defaultApplications = lib.optionalAttrs (have "wine") (lib.genAttrs windows-program-types (t: "sona-wine.desktop"))
-    # Text files, scripts and program source open in Xed, the plain text
+    # Text files, scripts and program source open in Pluma, the plain text
     # editor. Left to itself the desktop picked gVim, the first program in
     # its list that says it reads text, which is no editor to land in by
     # accident. A script opens to be read, not run.
@@ -808,12 +808,12 @@ in
       "text/x-c++hdr" "text/x-c++src" "text/x-chdr" "text/x-csrc" "text/x-java"
       "text/x-makefile" "text/x-moc" "text/x-pascal" "text/x-tcl" "text/x-tex"
       "text/x-python" "text/x-log" "text/markdown" "text/csv" "application/json"
-    ] (t: "xed.desktop")
+    ] (t: "pluma.desktop")
     # Pictures open in the picture viewer, not the web browser.
     // lib.genAttrs [
       "image/jpeg" "image/png" "image/gif" "image/webp" "image/bmp" "image/tiff"
       "image/svg+xml"
-    ] (t: "xviewer.desktop")
+    ] (t: "eom.desktop")
     # Music and video open in VLC, and stay with it if another program that
     # plays them is installed later.
     // lib.optionalAttrs (have "vlc") (lib.genAttrs [
@@ -825,10 +825,10 @@ in
       "video/3gpp"
     ] (t: "vlc.desktop"))
     // {
-    # PDFs open in Xreader, the document viewer, and folders in Thunar, the
+    # PDFs open in Atril, the document viewer, and folders in Caja, the
     # file manager.
-    "application/pdf" = "xreader.desktop";
-    "inode/directory" = "thunar.desktop";
+    "application/pdf" = "atril.desktop";
+    "inode/directory" = "caja-folder-handler.desktop";
   } // lib.optionalAttrs (have "postroom") {
     # Postroom is the email program: Control+Alt+E and mail links open it.
     # People can pick Evolution or Thunderbird in Default Programs instead.
