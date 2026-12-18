@@ -10,6 +10,9 @@ says.
 December 18, 2026
 -----------------
 
+- Virtual Cables is back with the programs in the menu. It was listed
+  under Settings (and in MATE's menu under System, Preferences).
+
 - Sona's desktop is MATE again. From December 5 Sona had a desktop of its
   own; now MATE does that job once more, with its panel, its Desktop
   icons, its Applications menu, its file manager Caja, its notifications

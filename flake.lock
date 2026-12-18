@@ -478,11 +478,11 @@
     "virtual-cables": {
       "flake": false,
       "locked": {
-        "lastModified": 1797447087,
-        "narHash": "sha256-RRppo4t11Ylxy6LW3w8QXpPF/2XV8fIEqhnEjjtjjfQ=",
+        "lastModified": 1797634109,
+        "narHash": "sha256-82WY4zyvyh/QSwCtv1TW7zpN0fDQYPAKcMFlmR4qP1U=",
         "owner": "chasecichorz",
         "repo": "virtual-cables",
-        "rev": "0c2153a77820fe5eacc8cffbb00e568a6fc5a459",
+        "rev": "afc5a40af2af7a15d0a2cc523975e9d8f8ec9423",
         "type": "github"
       },
       "original": {
