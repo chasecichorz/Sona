@@ -847,6 +847,47 @@ Menu under Sound and Video. F1 in it lists every key; the main ones:
   can't be had outside Spotify's own apps.
 
 
+Sona Sound Editor: editing a sound file
+---------------------------------------
+
+Sona Sound Editor edits one sound file at a time, by ear and with the
+keyboard: a recording, a podcast, a voice message, a song. It comes with
+Sona Studio, and is in the Main Menu under Sound and Video. It opens
+straight into a file: choose one with Control+O, or open a sound file
+with it from the file manager. There are no tracks, bars or tempo:
+places are said in minutes, seconds and milliseconds. F1 opens its
+guide in the web browser; Shift+F1 lists every key.
+
+- Moving: Left and Right a tenth of a second, Control+Left and
+  Control+Right a second, Page Up and Page Down ten seconds, Comma and
+  Period ten milliseconds, Home and End. Each move says where you are
+  and plays a moment there. Control+G goes to a time, Slash says where
+  you are.
+- Alt+Right and Alt+Left go to the next and previous sound after a
+  silence, Alt+Shift+Right and Alt+Shift+Left to the next and previous
+  silence: for finding pauses, ums and coughs.
+- Space plays from the cursor and stops, Shift+Space stops where it is,
+  Control+Space plays the selection, Shift+Comma and Shift+Period play
+  the two seconds before and after the cursor.
+- [ and ] mark the start and the end of the selection, and say how long
+  it is. S says it again, Control+A selects all, Escape clears it.
+- Delete takes the selection away and the gap closes. Control+X,
+  Control+C and Control+V cut, copy and paste; Control+Shift+V mixes
+  what was copied into the sound. Control+T keeps only the selection,
+  Control+I inserts silence. Control+R records from the microphone at
+  the cursor, and Control+R again stops. Control+Z and Control+Y undo and
+  redo, saying what.
+- The Effects menu (Alt+C) works on the selection, or on the whole sound
+  when nothing is selected: volume in decibels, normalize, fade in, fade
+  out, reverse, mono, pitch, tempo, speed, reduce background noise
+  (light, medium or strong) and strip silence.
+- Control+S writes the changes back over the file, in its own kind; it
+  asks once first. Control+Shift+S saves as another file.
+- Moves and edits play a moment of sound; Play, Hear a moment of sound
+  after each move and Hear each edit turn that off, and the choice is
+  kept.
+
+
 Sona Studio: making music from loops
 ------------------------------------
 
