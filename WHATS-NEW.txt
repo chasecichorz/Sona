@@ -10,6 +10,20 @@ says.
 December 18, 2026
 -----------------
 
+- The "Edit the menu" button on Sona Manager's Main Menu page works. It
+  opens MATE's menu editor, where you can hide, show, rename and add
+  entries in the menu. Before, the editor stopped as soon as it started,
+  so the button seemed to do nothing.
+
+- The System menu's Preferences is much shorter. MATE's Control Center
+  and the settings Sona Manager already has are gone from it: Sound,
+  Volume Control, Displays, Appearance, Keyboard, Mouse, Power
+  Management, Screensaver, Startup Applications, Time and Date, Preferred
+  Applications, Main Menu and Bluetooth. Assistive Technologies is gone
+  too, because it could switch off what the screen reader needs. Use Sona
+  Manager for those. What stays is what only MATE has, such as Keyboard
+  Shortcuts, Windows and Popup Notifications.
+
 - A sound plays again when you plug in or pull out a laptop's power
   cable, and on April 1st every desktop sound is still a cow's moo for the
   day; your own sound pack comes back the next day.

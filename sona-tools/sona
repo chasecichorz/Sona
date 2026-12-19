@@ -14421,9 +14421,9 @@ def run_gui(update=False, tab=None):
                       "the selected setting on or off, or lets you choose a new value. "
                       "Changes work straight away. The list has the "
                       "keyboard, typing help (sticky, slow and bounce keys), the mouse "
-                      "and the touchpad. The keyboard layout is in System. Your own "
-                      "keyboard shortcuts go in the file .config/sona/keys in your "
-                      "home folder; the README says how.")
+                      "and the touchpad. The keyboard layout is in System. To add or "
+                      "change keyboard shortcuts, use Keyboard Shortcuts in the "
+                      "System menu, under Preferences.")
             self.input_list = self.make_list("Keyboard, mouse and touchpad", None, "")
             page.pack_start(self.titled("Keyboard, mouse and touchpad", self.input_list),
                             True, True, 0)
