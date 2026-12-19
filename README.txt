@@ -97,11 +97,10 @@ What you get
   inside Sona MUD for its keyboard shortcuts), an audio game by
   Josh (Open World, also under Games), Space Battles
   (an audio space combat game in 3D sound, played with a controller or
-  the keyboard, under Games; F1 in the game says its keys), three
+  the keyboard, under Games; F1 in the game says its keys), two
   programs by Carol (Purple Desserts, three games for all ages, under Games; Story Shelf,
   to write, read aloud and publish stories, poems and novels, under
-  Office; Alt+F4 Closer, a small window that lets Alt+F4 close the
-  window in front when a desktop does not, under Accessories; see
+  Office; see
   Carol's repositories at https://github.com/sona-groop), VLC, Wine (Windows
   programs talk with Linda), Steam, VMware
   Workstation, Syncthing, the Terminator terminal, the Onboard on-screen
@@ -113,7 +112,7 @@ What you get
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
   Sona Jukebox, Open World and the Talking Clock's sound
   packs; by Carol Weeks, Sona Bluetooth Pairing, Story
-  Shelf, Purple Desserts and Alt+F4 Closer.
+  Shelf and Purple Desserts.
 - Automatic login, so Linda can start talking straight away. If you turn
   it off, a login screen that talks by itself asks for your password (see
   "Logging in").
@@ -2430,11 +2429,9 @@ Installed Programs, such as linda or yaru):
   questions again, and a screen reader may not always reach them. Your
   Phone on This Computer goes with it; in Sona Manager's Bluetooth page,
   its button offers to put it back.
-- storyshelf, purple-desserts and alt-f4-closer:
+- storyshelf and purple-desserts:
   Carol's programs. While a Sona Kids account shows Memory Match, Purple
-  Desserts stays installed for it, even if it was removed. Alt+F4 Closer
-  lets Alt+F4 close the window in front when a desktop does not handle
-  it itself, and sits under Accessories in the Main Menu.
+  Desserts stays installed for it, even if it was removed.
 - system-tray: the System Tray, by Kevin. Optional: it is installed only
   when added (Popular Software, Made by the Sona team, or "sona add
   system-tray"), and works from the next log in. Super+B, or System Tray

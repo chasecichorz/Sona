@@ -10,6 +10,11 @@ says.
 December 18, 2026
 -----------------
 
+- Alt+F4 Closer is no longer part of Sona. It let Alt+F4 close the
+  window in front on desktops that could not do it themselves. MATE
+  does that on its own, so it is not needed any more. Alt+F4 closes
+  windows as before.
+
 - The "Edit the menu" button on Sona Manager's Main Menu page works. It
   opens MATE's menu editor, where you can hide, show, rename and add
   entries in the menu. Before, the editor stopped as soon as it started,

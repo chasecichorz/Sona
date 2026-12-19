@@ -1,21 +1,5 @@
 {
   "nodes": {
-    "alt-f4-closer": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797446822,
-        "narHash": "sha256-1WUpO0TqWXTi3sSshngfJ+XJQvXkvaRNTfI/FqrLb04=",
-        "owner": "chasecichorz",
-        "repo": "alt-f4-closer",
-        "rev": "04597d9099d243f5b5237cc692c50c0a002a6398",
-        "type": "github"
-      },
-      "original": {
-        "owner": "chasecichorz",
-        "repo": "alt-f4-closer",
-        "type": "github"
-      }
-    },
     "audiovault-desktop": {
       "flake": false,
       "locked": {
@@ -220,7 +204,6 @@
     },
     "root": {
       "inputs": {
-        "alt-f4-closer": "alt-f4-closer",
         "audiovault-desktop": "audiovault-desktop",
         "coderabbit": "coderabbit",
         "codex-access": "codex-access",

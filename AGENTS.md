@@ -32,7 +32,7 @@ that looks finished but is not read aloud is not finished.
   their own (since December 16, 2026), and Sona builds them from there:
   Sona Studio, Sona Media Center, Sona MUD, Sona Jukebox, Talking Maps,
   AudioVault Desktop, Virtual Cables, the SonoBus window, the TeamTalk
-  bot, Codex Access, CodeRabbit, Alt+F4 Closer and the sound packs (all
+  bot, Codex Access, CodeRabbit and the sound packs (all
   github.com/chasecichorz/NAME), Carol's programs (github.com/sona-groop),
   Open World and the rest of the team's games. Change a program in its
   own repository; Sona's daily version refresh brings it in (flake.nix,
