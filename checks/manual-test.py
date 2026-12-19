@@ -168,8 +168,8 @@ def test_real_readme(repo):
         assert "<ul>" in dl_raw and 'href="mailto:support@sonalinux.com"' in dl_raw
         assert 'href="installing-sona.html"' in dl_raw
 
-        desk_raw = inspected["the-sona-desktop.html"][0]
-        assert "<pre><code>ctrl + alt + j\n    xed</code></pre>" in desk_raw
+        desk_raw = inspected["the-desktop.html"][0]
+        assert "Caja" in desk_raw and "<ul>" in desk_raw
 
         gd_p = inspected["faster-google-drive-with-your-own-google-key.html"][1]
         assert gd_p.ol_count == 1, f"Google Drive steps split into {gd_p.ol_count} lists"

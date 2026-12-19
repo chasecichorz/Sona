@@ -395,17 +395,6 @@
     "with": "Super+B no longer opens it. Programs that hid in the tray stay running until you log out, or until they are next started; programs started after that may quit on Alt+F4 again."
   },
   {
-    "about": "a small window that lets Alt+F4 close the window in front, when a desktop does not",
-    "by": "Carol Weeks",
-    "commands": [
-      "alt-f4-closer"
-    ],
-    "id": "alt-f4-closer",
-    "mb": 1,
-    "minimal": false,
-    "name": "Alt+F4 Closer"
-  },
-  {
     "about": "runs Windows programs and audio games",
     "by": "",
     "commands": [

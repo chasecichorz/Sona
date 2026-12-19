@@ -187,25 +187,44 @@ def source(path):
         return f.read()
 
 
-# sona-settings: what it hands to programs that play sounds by name
-# (libcanberra, through xsettingsd).
-SETTINGS = os.path.join(ROOT, "sona-tools", "sona-settings")
-s = functions(SETTINGS, {"april_today", "sound_theme_now"})
-check("sona-settings on 04-01 hands out sona-april",
-      with_env("04-01", s["sound_theme_now"], "testpack"), "sona-april")
-for day in ("03-31", "04-02", "10-04"):
-    check(f"sona-settings on {day} hands out the chosen pack",
-          with_env(day, s["sound_theme_now"], "testpack"), "testpack")
-check("sona-settings without the April theme keeps the chosen pack",
-      with_env("04-01", lambda: (os.environ.update(XDG_DATA_DIRS=PACK),
-                                 s["sound_theme_now"]("testpack"))[1]), "testpack")
-text = source(SETTINGS)
-check("sona-settings uses it for the sound theme",
-      'Net/SoundThemeName "{sound_theme_now(g("sound", "theme-name"))}"' in text, True)
-check("sona-settings still hands on the Event sounds switch",
-      'Net/EnableEventSounds {int(bool(g("sound", "event-sounds")))}' in text, True)
-check("sona-settings changes back by itself when the day changes",
-      "elif april_today() != self.april:" in text, True)
+# sona-sounds session: on April 1st the moo pack is MATE's sound pack for the
+# day, and the person's own comes back the day after (aprilStep).
+SOUNDS = os.path.join(ROOT, "sona-sounds.py")
+a = functions(SOUNDS, {"aprilStep"})
+state = os.path.join(TMP, "state", "april-sound-pack")
+setting = {"v": "'oxygen'"}
+pack_read = lambda: setting["v"]  # noqa: E731
+
+
+def pack_write(value):
+    setting["v"] = "" if value is None else value
+
+
+step = a["aprilStep"]
+check("on 03-31 nothing changes", (step(pack_read, pack_write, "03-31", state, True), setting["v"]),
+      (None, "'oxygen'"))
+check("on 04-01 the moo pack is the day's pack", (step(pack_read, pack_write, "04-01", state, True), setting["v"]),
+      ("moo", "'sona-april'"))
+check("  and the person's own is remembered", open(state).read(), "'oxygen'")
+check("  looked at again that day, nothing more happens",
+      (step(pack_read, pack_write, "04-01", state, True), setting["v"]), (None, "'sona-april'"))
+check("on 04-02 the person's own pack comes back", (step(pack_read, pack_write, "04-02", state, True), setting["v"]),
+      ("back", "'oxygen'"))
+check("  and nothing is left remembered", os.path.exists(state), False)
+setting["v"] = ""
+step(pack_read, pack_write, "04-01", state, True)
+step(pack_read, pack_write, "04-02", state, True)
+check("someone who never chose a pack is back to none chosen", setting["v"], "")
+setting["v"] = "'oxygen'"
+step(pack_read, pack_write, "04-01", state, True)
+setting["v"] = "'sona-arcade'"
+check("a pack picked by the person on April 1st is left alone the day after",
+      (step(pack_read, pack_write, "04-02", state, True), setting["v"]), (None, "'sona-arcade'"))
+setting["v"] = "'oxygen'"
+check("without the April theme installed nothing changes",
+      (step(pack_read, pack_write, "04-01", state, False), setting["v"]), (None, "'oxygen'"))
+check("sona-sounds session runs it every minute",
+      "GLib.timeout_add_seconds(60, aprilNow)" in source(SOUNDS), True)
 
 # The Talking Clock's chimes, and the sound card chooser's chime.
 for name, fn in (("sona-clock", "april_moo"), ("sona-sound", "april_moo")):

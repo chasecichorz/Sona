@@ -109,7 +109,7 @@ ids += list(optional)
 TAKEN_DOWN = {"open-road-trucker", "road-ready", "lifepulse-atlas"}
 TEAM_IDS = {"clock-sounds", "media-center", "talking-maps", "jukebox",
             "open-world", "bluetooth-pairing",
-            "purple-desserts", "storyshelf", "alt-f4-closer", "space-battles",
+            "purple-desserts", "storyshelf", "space-battles",
             "sona-studio", "github-notifier", "audiovault-desktop", "sona-teamtalk-bot",
             "postroom"} | set(optional)
 MINIMAL_IDS = {"brave", "dictation", "audiovault-desktop"}

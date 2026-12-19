@@ -165,7 +165,7 @@ let
       *) echo "start-sona starts the desktop from a text console. This is not a text console."
          exit 1 ;;
     esac
-    if [ -n "$DISPLAY" ] || ${pkgs.procps}/bin/pgrep -u "$(id -u)" -f 'bin/[.]?sona-session' >/dev/null; then
+    if [ -n "$DISPLAY" ] || ${pkgs.procps}/bin/pgrep -u "$(id -u)" -f 'bin/[.]?(sona|mate)-session' >/dev/null; then
       echo "Your desktop is already running."
       exit 1
     fi
@@ -248,7 +248,6 @@ let
   carolApps = pkgs.callPackage ./carol.nix { inherit sonaApps; };
   storyshelf-app = carolApps.storyshelf;
   purple-desserts-game = carolApps.purple-desserts;
-  alt-f4-closer-app = pkgs.callPackage "${sonaApps.alt-f4-closer}/package.nix" { };
 
   # GitHub Notifier (github.com/chasecichorz/github-notifier), a helper
   # that runs in the background from login. For someone signed in to
@@ -280,7 +279,27 @@ let
   # RHVoice with English only: its 8 English voices (Alan, BDL, CLB, Dasha,
   # Evgeniy, KSP, Lyubov, SLT) instead of every language, which is about
   # 1 GB. To add a language later, keep its folder here too.
+  #
+  # Two fixes to its Speech Dispatcher module (Chase, December 19, 2026: "it
+  # does not change from Alan and not all the voices are listed"):
+  #   - Speech Dispatcher sends the language as "en-us"; the module only
+  #     knew "en", found no voice for it, and always spoke with its first
+  #     voice, Alan. It now takes the part before "-" or "_".
+  #   - Speech Dispatcher has three male and three female voice types and
+  #     RHVoice has four of each: the child types pick the fourth male and
+  #     the fourth female voice, so all eight can be chosen (Sona
+  #     Manager's Speech category names them).
   rhvoice-english = pkgs.rhvoice.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace src/sd_module/config_command.cpp \
+        --replace-fail 'bool result=conf.set(name,*it);' \
+          'std::string value(*it); if(name=="language") value=value.substr(0,value.find_first_of("-_")); bool result=conf.set(name,value);'
+      substituteInPlace src/sd_module/tts_params.hpp \
+        --replace-fail 'voice_male3=-3,' 'voice_male4=-4, voice_male3=-3,' \
+        --replace-fail 'voice_female3=3' 'voice_female3=3, voice_female4=4' \
+        --replace-fail 'voice_id.define("female3",voice_female3);' \
+          'voice_id.define("female3",voice_female3); voice_id.define("child_male",voice_male4); voice_id.define("child_female",voice_female4);'
+    '';
     postFixup = (old.postFixup or "") + ''
       cd $out/share/RHVoice
       for d in languages/*; do
@@ -380,14 +399,13 @@ in
   # ===== The desktop =====
 
   # The Sona desktop itself is in sona-desktop.nix.
-  # The terminal is Terminator. Linda reads it well (it is a VTE terminal),
-  # and it can split one window into several terminals. Control+Alt+T
-  # opens it (sona-desktop.nix).
-  # Programs that need a terminal (Terminal=true in their menu entry) open
-  # in Terminator too.
+  # The terminal is MATE Terminal (since December 18, 2026; it was
+  # Terminator, which stays installed). Linda reads it well (it is a VTE
+  # terminal). Control+Alt+T opens it (sona-desktop.nix). Programs that
+  # need a terminal (Terminal=true in their menu entry) open in it too.
   xdg.terminal-exec = {
     enable = true;
-    settings.default = [ "terminator.desktop" ];
+    settings.default = [ "mate-terminal.desktop" ];
   };
   # LightDM starts the desktop. Each computer turns on automatic login for
   # its own user, so you go straight to the desktop. Its login screen is
@@ -799,7 +817,7 @@ in
   #
   # A Windows program (.exe, .msi, .bat, shortcuts) runs with Wine.
   xdg.mime.defaultApplications = lib.optionalAttrs (have "wine") (lib.genAttrs windows-program-types (t: "sona-wine.desktop"))
-    # Text files, scripts and program source open in Xed, the plain text
+    # Text files, scripts and program source open in Pluma, the plain text
     # editor. Left to itself the desktop picked gVim, the first program in
     # its list that says it reads text, which is no editor to land in by
     # accident. A script opens to be read, not run.
@@ -808,12 +826,12 @@ in
       "text/x-c++hdr" "text/x-c++src" "text/x-chdr" "text/x-csrc" "text/x-java"
       "text/x-makefile" "text/x-moc" "text/x-pascal" "text/x-tcl" "text/x-tex"
       "text/x-python" "text/x-log" "text/markdown" "text/csv" "application/json"
-    ] (t: "xed.desktop")
+    ] (t: "pluma.desktop")
     # Pictures open in the picture viewer, not the web browser.
     // lib.genAttrs [
       "image/jpeg" "image/png" "image/gif" "image/webp" "image/bmp" "image/tiff"
       "image/svg+xml"
-    ] (t: "xviewer.desktop")
+    ] (t: "eom.desktop")
     # Music and video open in VLC, and stay with it if another program that
     # plays them is installed later.
     // lib.optionalAttrs (have "vlc") (lib.genAttrs [
@@ -825,10 +843,10 @@ in
       "video/3gpp"
     ] (t: "vlc.desktop"))
     // {
-    # PDFs open in Xreader, the document viewer, and folders in Thunar, the
+    # PDFs open in Atril, the document viewer, and folders in Caja, the
     # file manager.
-    "application/pdf" = "xreader.desktop";
-    "inode/directory" = "thunar.desktop";
+    "application/pdf" = "atril.desktop";
+    "inode/directory" = "caja-folder-handler.desktop";
   } // lib.optionalAttrs (have "postroom") {
     # Postroom is the email program: Control+Alt+E and mail links open it.
     # People can pick Evolution or Thunderbird in Default Programs instead.
@@ -1056,7 +1074,6 @@ in
   # in Games, Story Shelf in Office (removable).
   ++ lib.optional (have "storyshelf") storyshelf-app
   ++ lib.optional (have "purple-desserts") purple-desserts-game
-  ++ lib.optional (have "alt-f4-closer") alt-f4-closer-app
   # Opening a Windows program in the file manager runs it with Wine.
   ++ lib.optional (have "wine") wine-open
   # Cloud storage (Google Drive, OneDrive, Dropbox...) for Sona Manager's

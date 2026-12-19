@@ -1,21 +1,5 @@
 {
   "nodes": {
-    "alt-f4-closer": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797446822,
-        "narHash": "sha256-1WUpO0TqWXTi3sSshngfJ+XJQvXkvaRNTfI/FqrLb04=",
-        "owner": "chasecichorz",
-        "repo": "alt-f4-closer",
-        "rev": "04597d9099d243f5b5237cc692c50c0a002a6398",
-        "type": "github"
-      },
-      "original": {
-        "owner": "chasecichorz",
-        "repo": "alt-f4-closer",
-        "type": "github"
-      }
-    },
     "audiovault-desktop": {
       "flake": false,
       "locked": {
@@ -87,11 +71,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797499535,
-        "narHash": "sha256-OOuIG3z2opCga47+/GvUKIxi47Xdslk0OCxGDE6A5ng=",
+        "lastModified": 1797631148,
+        "narHash": "sha256-cZPEolQTyWfSDkPBiGabnE3dWw7KsWiCX39c8V3HKvk=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "51bc9304396d3db61783985de641b2b02ab02ff0",
+        "rev": "5d530c2d34fbaeb586fa426147423f66966a2048",
         "type": "github"
       },
       "original": {
@@ -205,11 +189,11 @@
     "purple-desserts": {
       "flake": false,
       "locked": {
-        "lastModified": 1797586991,
-        "narHash": "sha256-OfsuoCpbTVMod+PH0lJEHsFzVs4zOGHXLb5ScVnjJh4=",
+        "lastModified": 1797642292,
+        "narHash": "sha256-rubUY+hzVqPQDFirJDiJuccnQNKRx0c/g6sB5BKoKQo=",
         "owner": "sona-groop",
         "repo": "purple-desserts",
-        "rev": "c925274a9ba3e281403d108d3947da093e4190f8",
+        "rev": "e23b0e23cac9dd76ecf672d9e52e2b3ba97a1a18",
         "type": "github"
       },
       "original": {
@@ -220,7 +204,6 @@
     },
     "root": {
       "inputs": {
-        "alt-f4-closer": "alt-f4-closer",
         "audiovault-desktop": "audiovault-desktop",
         "coderabbit": "coderabbit",
         "codex-access": "codex-access",
@@ -478,11 +461,11 @@
     "virtual-cables": {
       "flake": false,
       "locked": {
-        "lastModified": 1797447087,
-        "narHash": "sha256-RRppo4t11Ylxy6LW3w8QXpPF/2XV8fIEqhnEjjtjjfQ=",
+        "lastModified": 1797634109,
+        "narHash": "sha256-82WY4zyvyh/QSwCtv1TW7zpN0fDQYPAKcMFlmR4qP1U=",
         "owner": "chasecichorz",
         "repo": "virtual-cables",
-        "rev": "0c2153a77820fe5eacc8cffbb00e568a6fc5a459",
+        "rev": "afc5a40af2af7a15d0a2cc523975e9d8f8ec9423",
         "type": "github"
       },
       "original": {

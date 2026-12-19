@@ -120,4 +120,21 @@
   # the right one (or nouveau) is chosen at startup: mega-hardware.nix.
 
   system.stateVersion = "26.11";
+
+  # The live disc carries only what makes Sona, Sona: Linda and Orca, the
+  # desktop, Sona Manager, Brave, and the few programs the desktop's own
+  # keys open. Everything else comes from the internet while installing
+  # Full Sona, or later from Sona Manager (Chase, December 19, 2026: the
+  # disc had grown to 11 GB).
+  sona.programChoice = {
+    base = "minimal";
+    removed = [ "audiovault-desktop" ];
+    added = [ "orca" "terminal" "calculator" "talking-clock" "clock-sounds"
+              "bluetooth-pairing" ];
+  };
+  # NixOS's graphical disc adds Firefox to its package list "for reading
+  # the manual"; Brave is Sona's browser.
+  nixpkgs.overlays = [
+    (final: prev: { firefox = prev.runCommand "no-firefox" { } "mkdir -p $out"; })
+  ];
 }

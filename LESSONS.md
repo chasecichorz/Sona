@@ -29,10 +29,17 @@ means a free hidden display number such as :91 or :93, never :0.
   one merged needs main merged into it first, keeping both sides.
 - A clash in a file you did not write: keep both sides, then run the
   checks again on the joined version, not only on each branch.
-- Many notes about Sona in old handoff files are history. MATE, Orca,
-  Linda's Wine Access add-on, "Get help from the developer" and the
-  testing branch were all taken out. HOW-SONA-WORKS.txt describes what
-  is there today.
+- Many notes about Sona in old handoff files are history. Linda's Wine
+  Access add-on, "Get help from the developer" and the testing branch
+  were taken out. MATE was taken out on December 5, 2026 and came back
+  as Sona's desktop on December 18, 2026; Orca came back as a choice.
+  HOW-SONA-WORKS.txt describes what is there today.
+- Sona's desktop is MATE. Before writing a desktop part of Sona's own,
+  check whether MATE (or another standard program) already does it.
+  Sona's own desktop (December 5 to 18, 2026) added about 5,000 lines
+  only Sona had, and got in the way on other distributions. Sona's
+  choices go in MATE's settings as defaults (programs.dconf.profiles in
+  sona-desktop.nix), never written over what a person set.
 
 
 ## 2. Speech and the screen reader
@@ -218,7 +225,8 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   desktop, for example through the Run window.
 - NixOS restarts polkit whenever the installed programs change
   (restartTriggers = system.path), and a restarted polkit forgets every
-  password window. sona-password registered only at login, so after the
+  password window. sona-password (Sona's own, until December 18, 2026)
+  registered only at login, so after the
   first install every pkexec failed at once with "No authentication agent
   found" (exit 127), which Sona Manager called a wrong password. Anything
   that registers with a system service must watch its bus name and
@@ -486,11 +494,12 @@ a virtual machine.
   for its new code and let it touch shared lines one line each. Keep
   README.txt and WHATS-NEW.txt out of their hands; the one who merges
   writes those. The merges then stay easy.
-- The desktop's keys are run by sxhkd, which keeps each key where its
-  letter was on the layout it started with. sona-session starts it again
-  when the layout changes. Keep that if you touch keys.
-- sona-super-tap (a tap of Super opens the Main Menu) replaced xcape,
-  which lost taps. Check a change to it with sona-desktop-keys-test.
+- Sona's keys are MATE keyboard shortcuts (Marco's run-command-N and
+  command-N), set as defaults in sona-desktop.nix. Only Sona Kids'
+  session still uses sxhkd.
+- sona-super-tap (a tap of Super opens the menu) replaced xcape, which
+  lost taps. In MATE it runs with --mate-menu and sends MATE's panel the
+  same message Marco sends for Alt+F1. checks/vm-test.py records it.
 - sona-keyring sends the keyring program a harmless Ping first and tries
   again if it goes away, because gnome-keyring-daemon once aborted at
   login when the first real call came too early.

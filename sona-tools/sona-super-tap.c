@@ -1,8 +1,12 @@
-/* sona-super-tap: a tap of the Super (Windows) key alone opens the Sona
- * Main Menu, as the Windows key opens the Start menu.
+/* sona-super-tap: a tap of the Super (Windows) key alone opens the
+ * menu, as the Windows key opens the Start menu.
  *
- *     sona-super-tap [COMMAND...]     (sona-session starts it; COMMAND
- *                                      is sona-menu unless given)
+ *     sona-super-tap [--mate-menu]    opens MATE's own main menu (the
+ *                                      Applications menu on the panel),
+ *                                      the way MATE's window manager does
+ *                                      for Alt+F1 (started at log in,
+ *                                      sona-desktop.nix)
+ *     sona-super-tap COMMAND...       runs COMMAND instead
  *
  * With SONA_SUPER_TAP_DEBUG=1 set, it writes out each key it sees.
  *
@@ -104,6 +108,21 @@ static void run(char **argv)
     }
 }
 
+/* Asks MATE's panel to open its main menu: the same message MATE's window
+ * manager sends for Alt+F1 (marco's keybindings.c). */
+static void mate_menu(Display *dpy, Time when)
+{
+    XEvent ev = {0};
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = DefaultRootWindow(dpy);
+    ev.xclient.message_type = XInternAtom(dpy, "_MATE_PANEL_ACTION", False);
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = XInternAtom(dpy, "_MATE_PANEL_ACTION_MAIN_MENU", False);
+    ev.xclient.data.l[1] = when;
+    XSendEvent(dpy, DefaultRootWindow(dpy), False, StructureNotifyMask, &ev);
+    XFlush(dpy);
+}
+
 /* An error from the X server (a key that went away meanwhile, say) is
  * written out, and this program carries on: by default Xlib would end it,
  * and the Super key would stop working until the next log in. */
@@ -117,8 +136,10 @@ static int on_error(Display *dpy, XErrorEvent *e)
 
 int main(int argc, char **argv)
 {
-    static char *menu[] = {"sona-menu", NULL};
-    char **command = argc > 1 ? argv + 1 : menu;
+    /* With no command, or --mate-menu: MATE's main menu (the Sona Main
+     * Menu, sona-menu, was the default until December 18, 2026). */
+    int to_mate = argc < 2 || strcmp(argv[1], "--mate-menu") == 0;
+    char **command = argv + 1;
     /* SONA_SUPER_TAP_DEBUG=1: every key it sees is written out. */
     int debug = getenv("SONA_SUPER_TAP_DEBUG") != NULL;
     Display *dpy = XOpenDisplay(NULL);
@@ -190,6 +211,8 @@ int main(int argc, char **argv)
                     if (keyboard_taken(dpy))
                         fprintf(stderr, "sona-super-tap: a tap, while another program "
                                         "holds the keyboard; nothing opened\n");
+                    else if (to_mate)
+                        mate_menu(dpy, raw->time);
                     else
                         run(command);
                 }

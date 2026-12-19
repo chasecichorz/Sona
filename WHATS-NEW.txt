@@ -7,6 +7,24 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 19, 2026
+-----------------
+
+- RHVoice speaks with the voice you choose. Before, it always spoke with
+  Alan, whatever was chosen in Sona Manager's Speech category, because
+  Speech Dispatcher names English "en-us" and RHVoice only knew "en". All
+  eight of its English voices can now be chosen there, by name: Alan, Bdl,
+  Evgeniy, Ksp, Clb, Dasha, Lyubov and Slt.
+
+- Sona's install disc is about 6 GB again, down from 11 GB. The disc you
+  start from now carries what you need to try Sona and install it: Linda
+  and Orca, the desktop, Sona Manager, Brave, the terminal, the calculator
+  and the Talking Clock. Installing Full Sona downloads the rest, so it
+  needs the internet while it installs, as before. Everything can also be
+  added later in Sona Manager. Computers that already run Sona are not
+  changed by this.
+
+
 December 18, 2026
 -----------------
 
@@ -20,6 +38,72 @@ December 18, 2026
   Scheduled cleaning in Disk Space is off until you choose it.
   VMware Guest Tools lets you download and remove guest discs. For
   sighted help, set up TeamViewer first and use Get Support.
+
+- Alt+F4 Closer is no longer part of Sona. It let Alt+F4 close the
+  window in front on desktops that could not do it themselves. MATE
+  does that on its own, so it is not needed any more. Alt+F4 closes
+  windows as before.
+
+- The "Edit the menu" button on Sona Manager's Main Menu page works. It
+  opens MATE's menu editor, where you can hide, show, rename and add
+  entries in the menu. Before, the editor stopped as soon as it started,
+  so the button seemed to do nothing.
+
+- The System menu's Preferences is much shorter. MATE's Control Center
+  and the settings Sona Manager already has are gone from it: Sound,
+  Volume Control, Displays, Appearance, Keyboard, Mouse, Power
+  Management, Screensaver, Startup Applications, Time and Date, Preferred
+  Applications, Main Menu and Bluetooth. Assistive Technologies is gone
+  too, because it could switch off what the screen reader needs. Use Sona
+  Manager for those. What stays is what only MATE has, such as Keyboard
+  Shortcuts, Windows and Popup Notifications.
+
+- A sound plays again when you plug in or pull out a laptop's power
+  cable, and on April 1st every desktop sound is still a cow's moo for the
+  day; your own sound pack comes back the next day.
+
+- The menu no longer lists each page of Sona Manager on its own (Accounts,
+  Bluetooth, Display, Power and the rest): those were all Sona Manager.
+  In the System menu, Administration now holds only Sona Manager, and
+  Preferences holds MATE's own settings. Sona Manager is in the menu as
+  before.
+
+- Virtual Cables is back with the programs in the menu. It was listed
+  under Settings (and in MATE's menu under System, Preferences).
+
+- Sona's desktop is MATE again. From December 5 Sona had a desktop of its
+  own; now MATE does that job once more, with its panel, its Desktop
+  icons, its Applications menu, its file manager Caja, its notifications
+  and its power and screen lock settings. MATE never had a problem with
+  the screen reader, and its parts are used by many more people. After
+  this update, restart the computer once.
+  What stays the same: Sona's keys (Control+Alt+N, Control+Alt+T,
+  Control+Alt+K, Control+Alt+H, Control+Alt+S, Alt+Shift+D, Control+Alt+E,
+  Control+Alt+W, Control+Alt+Delete and the rest), the look, the sound
+  pack, Sona Manager, and all of Sona's programs.
+  What is new or different:
+  - A tap of the Super (Windows) key opens MATE's Applications menu,
+    which now lists every program from A to Z, with no groups. Settings
+    are under System, Preferences. Alt+F1 opens it too.
+  - Alt+Tab is MATE's own, and the screen reader reads it.
+  - Alt+F2 is MATE's Run window.
+  - Control+Alt+T opens MATE Terminal. Terminator is still installed.
+  - Text files open in Pluma, PDFs in Atril, pictures in Eye of MATE,
+    archives in Engrampa, and folders in Caja. The Calculator stays GNOME's. To pick others, use
+    Default Programs in Sona Manager.
+  - Plugging in or removing a USB stick is said aloud, as before. To
+    remove one safely, choose Eject on it in Caja.
+  - Super+N (the list of notifications) and Super+B (the System Tray
+    window) are gone. The panel at the top has the tray.
+  - Settings you changed on the Sona desktop (the look, sounds, keyboard,
+    mouse, touchpad, power, the screen lock, and keys of your own) are
+    copied to MATE once, so they stay as you had them. Change keys in
+    System, Preferences, Keyboard Shortcuts.
+  Sona Kids accounts keep their own locked screen, as before.
+- Audio Defence, the zombie shooter in Popular Software, starts again
+  every time. Before, it started only once and then quit at once on each
+  later start, because a language file it copies for itself was left
+  read-only. Your saves and settings stay as they are.
 
 - If you also use another desktop, such as GNOME, Sona no longer writes
   its own theme, icons and font over the ones you chose there each time
