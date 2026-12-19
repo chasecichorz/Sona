@@ -7,6 +7,18 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 19, 2026
+-----------------
+
+- Sona's install disc is about 6 GB again, down from 11 GB. The disc you
+  start from now carries what you need to try Sona and install it: Linda
+  and Orca, the desktop, Sona Manager, Brave, the terminal, the calculator
+  and the Talking Clock. Installing Full Sona downloads the rest, so it
+  needs the internet while it installs, as before. Everything can also be
+  added later in Sona Manager. Computers that already run Sona are not
+  changed by this.
+
+
 December 18, 2026
 -----------------
 
