@@ -424,7 +424,7 @@ https://github.com/chasecichorz/sona-linux-installer/releases.
    copy your Documents, Desktop, Music, Pictures, Videos and Downloads to
    a USB drive first). Then your user name, password and computer name.
    If Windows is on Wi-Fi, it offers to carry that network over to Sona.
-3. It downloads Sona's install disc (about 9 GB, from sonalinux.com) and
+3. It downloads Sona's install disc (about 6 GB, from sonalinux.com) and
    checks its fingerprint, reads you a summary, and only then changes
    anything: it shrinks drive C with Windows' own tools, makes a 9 GB
    partition called SONAWIN, copies the disc onto it, deletes the download
