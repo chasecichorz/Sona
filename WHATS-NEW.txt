@@ -10,6 +10,13 @@ says.
 December 19, 2026
 -----------------
 
+- Sona Manager on Arch adds Automatic login in Accounts for LightDM
+  and the Family page for Sona Kids. Change either setting there for
+  the next login. Sona Kids applies only to the Sona desktop. On the
+  Bluetooth page, choose Your phone on this computer to connect a phone.
+  Close the phone window to stop mirroring. In Sign-in and Security,
+  you can add a face or turn off an existing Howdy setup.
+
 - RHVoice speaks with the voice you choose. Before, it always spoke with
   Alan, whatever was chosen in Sona Manager's Speech category, because
   Speech Dispatcher names English "en-us" and RHVoice only knew "en". All

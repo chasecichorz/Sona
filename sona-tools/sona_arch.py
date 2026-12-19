@@ -1,5 +1,6 @@
 """Arch system operations for the shared Sona Manager window and command line."""
 
+import configparser
 import csv
 import fcntl
 import grp
@@ -18,7 +19,7 @@ import tempfile
 # Pacman enforces hard dependencies. Also protect optional parts of the
 # accessible session, recovery tools and the system needed to log back in.
 PROTECTED = frozenset("""
-    sona-manager sona-desktop metacity metacity-sona marco sxhkd xsettingsd
+    sona-manager sona-desktop sona sona-full mate-session-manager mate-settings-daemon mate-panel lightdm-gtk-greeter metacity metacity-sona marco sxhkd xsettingsd
     xorg-server xorg-xinit lightdm sddm gdm greetd polkit polkit-gnome
     linda orca fenrir espeakup brltty speech-dispatcher espeak-ng liblouis
     at-spi2-core python-atspi python-gobject python-wxpython gtk3
@@ -41,8 +42,19 @@ PENDING = Path("/run/sona-manager-rollback")
 DATA = Path(__file__).resolve().parent
 ETC = Path("/etc/sona")
 STATE = Path("/var/lib/sona-manager")
+LIGHTDM = Path("/etc/lightdm")
+LIGHTDM_DEFAULTS = Path("/usr/share/lightdm/lightdm.conf.d")
+DISPLAY_MANAGER = Path("/etc/systemd/system/display-manager.service")
+SONA_SESSION = Path("/usr/share/xsessions/sona.desktop")
+KIDS_FILES = (Path("/usr/bin/sona-kids"), Path("/etc/dconf/db/sona-kids"),
+              Path("/etc/dconf/profile/sona-kids"), SONA_SESSION)
+HOWDY = Path("/usr/bin/howdy")
+HOWDY_CONFIGS = (Path("/etc/howdy/config.ini"), Path("/lib/security/howdy/config.ini"))
 # The catalog owns names and descriptions. Only package names differ.
-PACKAGES = {"dictation": "sona-dictate", "talking-clock": "sona-clock",
+PACKAGES = {"brave": "brave-bin", "codex": "openai-codex", "barnard": "barnard-git",
+            "iphone": "ifuse", "appimage": "fuse2", "vmware": "vmware-workstation",
+            "spotify": "spotify-launcher", "bluetooth-pairing": "sona-bt-pair",
+            "dictation": "sona-dictate", "talking-clock": "sona-clock",
             "terminal": "terminator", "calculator": "gnome-calculator",
             "media-center": "sona-media-center", "jukebox": "sona-jukebox",
             "system-tray": "sona-tray", "cloud-storage": "rclone",
@@ -50,13 +62,17 @@ PACKAGES = {"dictation": "sona-dictate", "talking-clock": "sona-clock",
             "vscode": "code", "sona-the-killer": "the-killer", "sona-mega-city": "mega-city",
             "service:programs.kdeconnect": "kdeconnect",
             "service:services.mullvad-vpn": "mullvad-vpn"}
+DESCRIPTIONS = {"codex": "OpenAI's command line assistant",
+                "spotify": "launches Spotify and downloads it on first use",
+                "appimage": "FUSE 2 support for running AppImages",
+                "iphone": "mount an iPhone or iPad with ifuse"}
 UNITS = {"ssh": ("sshd.service", "openssh"), "printing": ("cups.service", "cups"),
          "bluetooth": ("bluetooth.service", "bluez"), "docker": ("docker.service", "docker"),
          "tailscale": ("tailscaled.service", "tailscale"), "filesharing": ("smb.service", "samba"),
          "braille": ("brltty.path", "brltty"), "fenrir": ("fenrirscreenreader.service", "fenrir"),
          "autoupdate": ("sona-manager-update.timer", "sona-manager")}
 # These are activated on demand, without an enableable system service.
-ON_DEMAND = {"scanning": "sane", "fingerprint": "fprintd", "flatpak": "flatpak"}
+ON_DEMAND = {"airplay": "uxplay", "scanning": "sane", "fingerprint": "fprintd", "flatpak": "flatpak"}
 BOOL_SETTINGS = {"services.timesyncd.enable", "time.hardwareClockInLocalTime"}
 
 
@@ -75,6 +91,22 @@ def write_state(path, text):
     os.replace(f.name, path)
 
 
+def names_in(path):
+    try:
+        return set(path.read_text().splitlines())
+    except FileNotFoundError:
+        return set()
+
+
+def set_member(path, name, include):
+    names = names_in(path)
+    if include:
+        names.add(name)
+    else:
+        names.discard(name)
+    write_state(path, "".join(n + "\n" for n in sorted(names)))
+
+
 def package(name):
     return PACKAGES.get(name, name)
 
@@ -87,7 +119,7 @@ class ArchBackend:
                 "add", "install", "remove", "uninstall", "update", "upgrade", "snapshot",
                 "snapshots", "undo", "service", "services", "backup", "restore-files",
                 "save-setup", "restore-setup", "apply-setup", "info", "summary", "health",
-                "hardware", "user-add", "user-remove", "user-admin", "user-accessibility",
+                "hardware", "autologin", "kids", "face", "user-add", "user-remove", "user-admin", "user-accessibility",
                 "password", "passwd", "braille", "set", "unset", "set-time", "whats-new",
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
                 "manual", "tour", "support", "sighted-help", "sightedhelp", "wifi", "wi-fi",
@@ -158,6 +190,10 @@ class ArchBackend:
     sona service        list services. Use sona service NAME on or off
     sona service --all  search installed system services
     sona edition        show available Minimal and Full programs
+    sona autologin USER log in automatically with LightDM. Use off to ask for a password
+    sona kids list      list Sona Kids accounts. Use kids on USER or kids off USER
+    sona kids reader USER on or off  choose speech for a child's Sona session
+    sona face on or off enable or disable an existing Howdy configuration
     sona info           read the hardware summary
     sona hardware       check for missing drivers
     sona health         check speech, sound, services and updates
@@ -426,6 +462,9 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         result = []
         for item in items:
             name = package(item["id"])
+            if item["id"] in DESCRIPTIONS:
+                item.update(about=DESCRIPTIONS[item["id"]], commands=[])
+                item.pop("with", None)
             result.append(dict(item, id=name, installed=name in versions,
                                available=name in available, removed=False,
                                commands=[item["id"], *item.get("commands", [])]))
@@ -464,6 +503,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         states = {k: units.get(unit, False) for k, (unit, _) in UNITS.items()}
         installed = set(self.query(["pacman", "-Qq"]))
         states.update({k: pkg in installed for k, pkg in ON_DEMAND.items()})
+        states["airplay"] = (states["airplay"] and "sona-bt-pair" in installed
+                             and units.get("avahi-daemon.service", False))
         return states
 
     def all_services(self, words):
@@ -473,6 +514,10 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
 
     @staticmethod
     def service_question(key, on):
+        if key == "airplay":
+            return ("Install UxPlay and Sona Bluetooth Pairing if missing, update Arch and enable "
+                    "Avahi discovery at next boot. The firewall stays unchanged." if on else
+                    "Remove UxPlay. Avahi stays available for other programs.")
         if key in ON_DEMAND:
             pkg = ON_DEMAND[key]
             return f"This installs {pkg} and updates Arch." if on else f"This removes the {pkg} package."
@@ -480,6 +525,14 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             " Installing a missing service also updates Arch." if on else "")
 
     def service(self, key, on, log):
+        if key == "airplay" and on:
+            installed = set(self.query(["pacman", "-Qq"]))
+            missing = sorted({"uxplay", "avahi", "sona-bt-pair"} - installed)
+            if missing:
+                log(self.change("add", missing, log))
+            if not self.units().get("avahi-daemon.service"):
+                self.service("avahi-daemon.service", True, log)
+            return "iPhone mirroring is set up. After restart choose Start phone screen and sound."
         if key in ON_DEMAND:
             return self.change("add" if on else "remove", [ON_DEMAND[key]], log)
         unit, pkg = UNITS.get(key, (key, None))
@@ -504,23 +557,150 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 and not p.pw_shell.endswith(("nologin", "/false"))]
 
     @staticmethod
+    def kids_names():
+        return names_in(ETC / "kids-users")
+
+    @staticmethod
     def accounts():
-        try:
-            names = (ETC / "no-reader-users").read_text().splitlines()
-        except FileNotFoundError:
-            names = []
-        return {name: {"readerAtLogin": False} for name in names}
+        rows = {name: {"readerAtLogin": False} for name in names_in(ETC / "no-reader-users")}
+        readers = names_in(ETC / "kids-reader-users")
+        for name in ArchBackend.kids_names():
+            rows.setdefault(name, {}).update(kids=True, accessibility=name in readers)
+        return rows
 
     def accessibility(self, name, on):
-        off = set(self.accounts())
-        if on:
-            off.discard(name)
-        else:
-            off.add(name)
-        write_state(ETC / "no-reader-users", "".join(n + "\n" for n in sorted(off)))
+        if name in self.kids_names():
+            return self.kids_reader(name, on)
+        set_member(ETC / "no-reader-users", name, not on)
         return f"Accessibility for {name} is {'on' if on else 'off'} at next login."
 
-    def account(self, action, args, read_password, set_password):
+    def kids_reader(self, name, on):
+        if name not in self.kids_names():
+            raise RuntimeError("Choose a Sona Kids account first.")
+        set_member(ETC / "kids-reader-users", name, on)
+        return f"Screen reader {'on' if on else 'off'} at {name}'s next Sona Kids login."
+
+    def kids_parent(self):
+        if not all(path.is_file() for path in KIDS_FILES):
+            raise RuntimeError("Update sona-desktop for the Sona Kids session first.")
+        settings = read_json(ETC / "kids.json", {})
+        parents = sorted(n for n, _, admin, _ in self.people() if admin and n not in self.kids_names())
+        if not parents:
+            raise RuntimeError("Sona Kids needs an adult administrator with a password.")
+        if settings.get("parent") and settings["parent"] not in parents:
+            raise RuntimeError("The parent in /etc/sona/kids.json must be an adult administrator.")
+        return settings.get("parent") or parents[0]
+
+    def kids(self, name, on, reader=False):
+        if name not in {n for n, *_ in self.people()}:
+            raise RuntimeError("Choose a local login account.")
+        if on:
+            if name in self.kids_names():
+                return f"{name} already uses Sona Kids."
+            if self.auto_user() == name:
+                raise RuntimeError("Turn off automatic login for this account first.")
+            if any(n == name and admin for n, _, admin, _ in self.people()) or self.is_caller(name):
+                raise RuntimeError("Choose another account that is not an administrator.")
+            parent = self.kids_parent()
+            settings = read_json(ETC / "kids.json", {})
+            if not settings.get("parent"):
+                write_state(ETC / "kids.json", json.dumps(dict(settings, parent=parent)) + "\n")
+            set_member(ETC / "kids-reader-users", name, reader)
+            set_member(ETC / "kids-users", name, True)
+            return f"{name} will use Sona Kids at the next Sona login. Use {parent}'s password to leave."
+        set_member(ETC / "kids-users", name, False)
+        set_member(ETC / "kids-reader-users", name, False)
+        return f"{name} will use the regular desktop at the next Sona login."
+
+    @staticmethod
+    def is_caller(name):
+        return (name == os.getenv("SUDO_USER") or
+                str(pwd.getpwnam(name).pw_uid) == os.getenv("PKEXEC_UID"))
+
+    @staticmethod
+    def login_config():
+        # Only manage Sona's own seat. Never silently override another desktop's settings.
+        if DISPLAY_MANAGER.resolve().name != "lightdm.service" or not SONA_SESSION.is_file():
+            raise RuntimeError("Automatic login here needs LightDM and the Sona desktop.")
+        if (ETC / "live-disc").exists():
+            raise RuntimeError("Automatic login cannot be changed on the live disc.")
+        config = LIGHTDM / "lightdm.conf.d/50-sona.conf"
+        for path in [LIGHTDM / "lightdm.conf", *config.parent.glob("*.conf"),
+                     *LIGHTDM_DEFAULTS.glob("*.conf")]:
+            if path != config and path.is_file() and re.search(
+                    r"^\s*autologin-(user|session|guest)\s*=", path.read_text(), re.M):
+                raise RuntimeError(f"Automatic login is managed in {path}. That file was left alone.")
+        text = config.read_text() if config.exists() else "# Written by Sona Manager.\n[Seat:*]\n"
+        if (config.is_symlink() or not text.startswith(("# Written by sona-setup.", "# Written by Sona Manager."))
+                or re.findall(r"^[ \t]*\[.*?\]", text, re.M) != ["[Seat:*]"]):
+            raise RuntimeError(f"Unrecognized LightDM settings in {config}. That file was left alone.")
+        return config, text
+
+    def auto_user(self):
+        try:
+            _, text = self.login_config()
+        except (RuntimeError, OSError):
+            return None
+        match = re.search(r"^[ \t]*autologin-user[ \t]*=(.+)$", text, re.M)
+        return match[1].strip() if match else None
+
+    def autologin(self, name):
+        config, text = self.login_config()
+        if name is not None:
+            if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", name) or name not in {n for n, *_ in self.people()}:
+                raise RuntimeError("Choose a local login account.")
+            if name in self.kids_names():
+                raise RuntimeError("Choose an adult account for automatic login.")
+        lines = [line for line in text.splitlines() if not re.match(r"^\s*autologin-(user|session)\s*=", line)]
+        membership = STATE / "autologin-member"
+        previous = names_in(membership)
+        if name is not None:
+            try:
+                group = grp.getgrnam("autologin")
+            except KeyError:
+                self.query(["groupadd", "-r", "autologin"])
+                group = grp.getgrnam("autologin")
+            if name not in group.gr_mem:
+                self.query(["gpasswd", "-a", name, "autologin"])
+                set_member(membership, name, True)
+            lines.extend(["autologin-user=" + name, "autologin-session=sona"])
+        write_state(config, "\n".join(lines) + "\n")
+        # Drop only memberships this Manager added, never the user's own.
+        for old in previous - {name}:
+            try:
+                members = grp.getgrnam("autologin").gr_mem
+            except KeyError:
+                members = []
+            if old in members and re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", old):
+                self.query(["gpasswd", "-d", old, "autologin"])
+            set_member(membership, old, False)
+        return (f"LightDM will log in as {name} at the next start." if name else
+                "Automatic login is off at the next start. LightDM may not speak.")
+
+    @staticmethod
+    def face_status():
+        if not HOWDY.is_file():
+            return "Howdy is not installed"
+        for path in HOWDY_CONFIGS:
+            try:
+                config = configparser.ConfigParser(interpolation=None)
+                config.read_string(path.read_text())
+                return "off" if config.getboolean("core", "disabled") else "on"
+            except (OSError, ValueError, configparser.Error):
+                continue
+        return "check your Howdy configuration"
+
+    def face(self, on):
+        status = self.face_status()
+        if status not in ("on", "off"):
+            raise RuntimeError("Face recognition needs a configured Howdy installation. " + status + ".")
+        if (status == "on") != on:
+            self.query([str(HOWDY), "disable", "0" if on else "1"])
+            if self.face_status() != ("on" if on else "off"):
+                raise RuntimeError("Howdy did not save the change. Check its configuration.")
+        return "Howdy is on. You can add your face." if on else "Howdy is off. Saved faces are kept."
+
+    def account(self, action, args, read_password, set_password, kids_reader=None):
         name = args[0]
         if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", name):
             raise RuntimeError("Use a simple login name with no spaces.")
@@ -531,30 +711,41 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             if (args[2] not in ("admin", "user", "normal") or re.search(r"[:,\x00-\x1f]", args[1])
                     or (Path("/home") / name).exists()):
                 raise RuntimeError("Check the full name, account type and home folder.")
+            if kids_reader is not None:
+                self.kids_parent()
             password = read_password()
             admin = ["-G", "wheel"] if args[2] == "admin" else []
             self.query(["useradd", "-m", "-s", "/bin/bash", "-c", args[1], *admin, "--", name])
             added[name] = pwd.getpwnam(name).pw_uid
             write_state(file, json.dumps(added))
             self.accessibility(name, args[3:] != ["no-accessibility"])
+            message = f"Added {name}. Choose Sona when logging in."
+            if kids_reader is not None:
+                message = self.kids(name, True, kids_reader)
             try:
                 set_password(name, password)
             except RuntimeError as exc:
                 raise RuntimeError(f"Created {name} with login locked. Set a password in Accounts. {exc}") from None
-            return f"Added {name}. Choose Sona when logging in."
+            return message
         if name not in people:
             raise RuntimeError("Choose a local login account.")
         if action in ("passwd", "password"):
             return set_password(name, read_password())
         if action == "user-accessibility":
             return self.accessibility(name, args[1] == "on")
+        if name in self.kids_names():
+            raise RuntimeError("Turn Sona Kids off for this account first.")
         if action == "user-admin" and args[1] not in ("on", "off"):
             raise RuntimeError("Choose on or off.")
         if action == "user-remove" or args[1] == "off":
-            if (name == os.getenv("SUDO_USER") or str(pwd.getpwnam(name).pw_uid) == os.getenv("PKEXEC_UID")
+            if self.kids_names() and name == read_json(ETC / "kids.json", {}).get("parent"):
+                raise RuntimeError("This administrator is the Sona Kids parent.")
+            if (self.is_caller(name)
                     or (people[name][2] and sum(p[2] for p in people.values()) <= 1)):
                 raise RuntimeError("Cannot remove your own account or the last administrator.")
         if action == "user-remove":
+            if self.auto_user() == name:
+                raise RuntimeError("Turn off automatic login for this account first.")
             if not people[name][3]:
                 raise RuntimeError("Only accounts added with Sona Manager can be removed here.")
             self.query(["userdel", "--", name])
@@ -573,7 +764,10 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 return {}
         clock = fields(["timedatectl", "show"])
         local = fields(["localectl", "show"])
-        return {"networking.hostName": os.uname().nodename,
+        auto = self.auto_user()
+        return {"services.displayManager.autoLogin.enable": bool(auto),
+                "services.displayManager.autoLogin.user": auto,
+                "networking.hostName": os.uname().nodename,
                 "i18n.defaultLocale": local.get("Locale", "").removeprefix("LANG=").split(" ")[0],
                 "services.xserver.xkb.layout": local.get("X11Layout"),
                 "time.timeZone": clock.get("Timezone"),

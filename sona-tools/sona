@@ -3070,11 +3070,15 @@ def ir_camera():
 
 
 def face_state():
+    if on_arch():
+        return backend.face_status() == "on"
     return load_json(HARDWARE_FILE, {}).get("face")
 
 
 def do_face(on, log):
     """Switch face recognition (Howdy) on or off, and rebuild."""
+    if on_arch():
+        return backend.face(on)
     need_flake()
     old = load_json(HARDWARE_FILE, {})
     new = dict(old)
@@ -3100,6 +3104,11 @@ def do_face(on, log):
 
 def face_add(user, log):
     """Teach face recognition someone's face (runs as root)."""
+    if on_arch():
+        if user not in {n for n, *_ in people()} or not backend.is_caller(user):
+            raise RuntimeError("You can add a face only for your own account.")
+        if not face_state() or not ir_camera():
+            raise RuntimeError("Set up Howdy with an infrared camera first.")
     log("Look at the camera, about an arm's length away, until this finishes.")
     r = subprocess.run(["howdy", "-U", user, "add"], input="Sona\n",
                        capture_output=True, text=True, timeout=120)
@@ -3111,6 +3120,8 @@ def face_add(user, log):
                            "was too dark, the camera's IR light isn't on yet; a "
                            "sighted helper can switch it on with: sudo "
                            "linux-enable-ir-emitter configure")
+    if on_arch():
+        return "Howdy saved your face. Sign-in depends on your existing authentication settings."
     return "Your face is added. Next time you're asked for your password, look at the "\
            "camera; typing the password still works too."
 
@@ -3921,6 +3932,8 @@ def do_kids(name, on, log):
     """Turn Sona Kids on or off for an account. A kids account logs in to
     the locked, child-safe kids launcher instead of the normal desktop
     (kids.nix). Its home folder is kept like any account's."""
+    if on_arch():
+        return backend.kids(name, on)
     if not any(n == name for n, *_ in people()):
         raise RuntimeError(f"There is nobody called {name}.")
     users = load_json(USERS_FILE, {})
@@ -3942,6 +3955,8 @@ def do_kids(name, on, log):
 def do_kids_reader(name, on, log):
     """Turn the screen reader on or off for a kids account, so a blind
     parent can use Sona Kids too. Off by default."""
+    if on_arch():
+        return backend.kids_reader(name, on)
     users = load_json(USERS_FILE, {})
     info = dict(users.get(name, {}))
     if not info.get("kids"):
@@ -3958,6 +3973,9 @@ def do_kids_reader(name, on, log):
 
 def do_kids_add(name, full, password, accessibility, log):
     """Make a new account that logs in to Sona Kids, in one step."""
+    if on_arch():
+        return backend.account("user-add", [name, full, "user"], lambda: password,
+                               set_password, kids_reader=accessibility)
     import re
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", name):
         raise RuntimeError("A user name has to start with a small letter and have only "
@@ -4003,6 +4021,8 @@ def do_autologin(name, log):
     at Sona's talking login screen (login-screen.nix), which asks for the
     password out loud. (sona.consoleLogin, which this used to set, is
     taken out of the settings: it no longer does anything.)"""
+    if on_arch():
+        return backend.autologin(name)
     if name is None:
         done = do_set({"services.displayManager.autoLogin.enable": False,
                        "sona.consoleLogin": REMOVE}, log)
@@ -9520,6 +9540,9 @@ def cli(argv):
                 raise RuntimeError("Use sona try NAME.")
             as_root(argv)
             backend.download_trial(args[0])
+        elif on_arch() and cmd == "password" and len(args) != 1:
+            print("Use sona password USER.")
+            return 2
         elif on_arch() and cmd in ("user-add", "user-admin", "user-remove", "user-accessibility",
                                   "passwd", "password") and args:
             code = as_root(argv)
@@ -9607,6 +9630,10 @@ def cli(argv):
             text = sys.stdin.read(65536) if args[0] == "apply" else ""
             result_out(do_maker_pins(text, log) if args[0] == "apply"
                        else undo_maker_pins(log))
+        elif on_arch() and cmd == "face" and not (
+                args in (["on"], ["off"]) or (len(args) == 2 and args[0] == "add")):
+            print("Use sona face on, sona face off or sona face add USER.")
+            return 2
         elif cmd == "face" and args[:1] in (["on"], ["off"], ["add"]):
             code = as_root(argv)
             if code is not None:
@@ -9787,7 +9814,8 @@ def cli(argv):
                 if code is not None:
                     return code
                 result_out(do_kids_reader(args[1], args[2] == "on", log))
-            elif sub == "add" and len(args) in (3, 4):
+            elif sub == "add" and (len(args) == 3 or
+                                   (len(args) == 4 and args[3] in ("reader", "noreader"))):
                 code = as_root(argv)
                 if code is not None:
                     return code
@@ -10541,7 +10569,7 @@ def run_gui(update=False, tab=None):
                               ("Keyring _password question...", self.keyring_blank),
                               ("Password for s_ystem changes...", self.admin_password),
                               ("Re_move person...", self.remove_person)):
-                if on_arch() and cb in (self.autologin, self.admin_password):
+                if on_arch() and cb == self.admin_password:
                     continue
                 b = Gtk.Button.new_with_label(nm(label))
                 b.connect("clicked", lambda w, f=cb: f())
@@ -10554,7 +10582,15 @@ def run_gui(update=False, tab=None):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             page.pack_start(Gtk.Label(
                 xalign=0, wrap=True,
-                label="A kids account logs in to Sona Kids: a locked, full-screen "
+                label=("In the Sona session, a child's account opens the Sona Kids launcher. "
+                       "Choose Sona at the login screen. Other desktops and text consoles remain "
+                       "available outside Sona. This does not restrict the whole computer. "
+                       "Press Control+Alt+Shift+Q and enter the parent's password to leave. "
+                       "Control+Alt+N starts the screen reader. Use the screen reader button "
+                       "to have it start at every Sona Kids login. Install gcompris-qt or "
+                       "ktuberling for the Learn and Play or Stickers tiles."
+                       if on_arch() else
+                       "A kids account logs in to Sona Kids: a locked, full-screen "
                       "grid of big colourful tiles, each one a program a child may "
                       "use. There is no way from there to the terminal, the web, "
                       "files or another person's account. Its home folder is kept, "
@@ -10575,7 +10611,7 @@ def run_gui(update=False, tab=None):
                       "in Sona Kids, because it is made for a sighted child; "
                       "press Control+Alt+N to turn Linda on while you are in "
                       "there, or use the screen reader button below to have it "
-                      "on every time."), False, False, 4)
+                      "on every time.")), False, False, 4)
             self.family = self.make_list("Accounts", None, "Nobody found.")
             page.pack_start(self.titled("Accounts and their mode", self.family), True, True, 0)
             fbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -10590,8 +10626,7 @@ def run_gui(update=False, tab=None):
                 fbox.pack_start(b, False, False, 0)
                 fstops.append(b)
             page.pack_start(fbox, False, False, 0)
-            if not on_arch():
-                self.add_tab(page, "_Family", fstops, "family")
+            self.add_tab(page, "_Family", fstops, "family")
 
             # System category: computer name, time zone, language, keyboard.
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -12333,7 +12368,15 @@ def run_gui(update=False, tab=None):
             name = self.selected(self.people)
             # What the computer does the next time it starts, which is what
             # a change here affects.
-            state = load_json(NEXT_BOOT_STATE, {}) or load_json(SYSTEM_STATE, {})
+            if on_arch():
+                try:
+                    backend.login_config()
+                except (RuntimeError, OSError) as exc:
+                    self.tell(str(exc), True)
+                    return
+                state = backend.system_state()
+            else:
+                state = load_json(NEXT_BOOT_STATE, {}) or load_json(SYSTEM_STATE, {})
             on = state.get("services.displayManager.autoLogin.enable")
             current = state.get("services.displayManager.autoLogin.user")
             d = Gtk.MessageDialog(transient_for=self, modal=True,
@@ -12343,6 +12386,9 @@ def run_gui(update=False, tab=None):
                                         "Automatic login is off: everyone types their "
                                         "password when the computer starts."))
             d.format_secondary_text(
+                "Automatic login lets anyone with this computer open the selected account. "
+                "With it off, LightDM asks for a password and may not speak. Make sure you "
+                "can use that screen first. Changes apply at the next start." if on_arch() else
                 ("If you turn it off: " if on else "") + LOGIN_SCREEN_HOW
                 + "\n\nChanging this builds a new system, which takes a few minutes. "
                 "Sona Manager says how far along it is. Don't restart the computer "
@@ -12350,6 +12396,8 @@ def run_gui(update=False, tab=None):
             d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
             if on:
                 d.add_button("Turn it _off", 2)
+            if on_arch():
+                d.set_default_response(Gtk.ResponseType.CANCEL)
             if name and (not on or name != current):
                 # A user name may have an underscore, which a button takes
                 # as "underline the next letter": jane_doe read as janedoe.
@@ -13484,8 +13532,6 @@ def run_gui(update=False, tab=None):
             flow.set_max_children_per_line(4)
             out = []
             for label, cb in items:
-                if on_arch() and cb in (self.face_setup, self.face_off):
-                    continue
                 b = Gtk.Button.new_with_label(label)
                 b.connect("clicked", lambda w, f=cb: f())
                 flow.add(b)
@@ -15274,7 +15320,9 @@ def run_gui(update=False, tab=None):
         def build_security(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             self.note(page, "Change your password or enroll a fingerprint. Fingerprint sign-in "
-                      "requires fprintd and authentication support on this system."
+                      "requires fprintd and authentication support on this system. Face recognition "
+                      "requires an infrared camera and a configured Howdy installation. It is less "
+                      "safe than a password. Automatic login is in Accounts."
                       if on_arch() else "How you get into this computer: your password, your "
                       "fingerprint, and your face with an IR camera. Face recognition "
                       "is handy but less safe than a password: a good photo can "
@@ -15292,7 +15340,7 @@ def run_gui(update=False, tab=None):
 
         def refresh_security(self):
             def read_state():
-                return fingerprint_reader(), ir_camera(), face_state()
+                return fingerprint_reader(), ir_camera(), backend.face_status() if on_arch() else face_state()
 
             def done(result, error):
                 if error:
@@ -15302,14 +15350,17 @@ def run_gui(update=False, tab=None):
                 rows = [("finger", "Fingerprint reader: " + (finger or "none found")),
                         ("camera", "IR camera for face recognition: "
                                    + (cam[0] if cam else "none found")),
-                        ("face", "Face recognition: " + ("on" if face else "off"))]
+                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off")))]
                 keep = self.selected(self.sec_list)
-                self.fill(self.sec_list, rows[:1] if on_arch() else rows)
+                self.fill(self.sec_list, rows)
                 self.reselect(self.sec_list, keep)
             self.background(read_state, done)
 
         def face_setup(self):
             if not self.need_installed():
+                return
+            if on_arch() and backend.face_status() not in ("on", "off"):
+                self.tell(backend.face_status() + ". Set up Howdy with an infrared camera first.")
                 return
             if not ir_camera():
                 self.say("This computer has no IR camera, which face recognition needs.")
@@ -15327,7 +15378,9 @@ def run_gui(update=False, tab=None):
                           lambda r2, e2: (self.tell(r2, e2), self.refresh_security()))
             if face_state():
                 add()
-            elif self.ask("Turn on face recognition? It takes a few minutes. Then "
+            elif self.ask("Enable Howdy for everyone and add your face? This also enables "
+                          "existing face models. A password is safer." if on_arch() else
+                          "Turn on face recognition? It takes a few minutes. Then "
                           "you'll look at the camera so it learns your face. It is "
                           "less safe than a password."):
                 self.work("Turning on face recognition. You may be asked for your "
@@ -15335,10 +15388,14 @@ def run_gui(update=False, tab=None):
                           lambda r, e: add(r, e))
 
         def face_off(self):
+            if on_arch() and backend.face_status() not in ("on", "off"):
+                self.tell(backend.face_status() + ".")
+                return
             if not face_state():
                 self.say("Face recognition is already off.")
                 return
-            if self.ask("Turn face recognition off?"):
+            if self.ask("Disable Howdy for everyone? Saved faces will be kept." if on_arch()
+                        else "Turn face recognition off?"):
                 self.work("Turning face recognition off.", self.as_root(["face", "off"]),
                           lambda r, e: (self.tell(r, e), self.refresh_security()))
 
@@ -16268,7 +16325,10 @@ def run_gui(update=False, tab=None):
         def bt_phone(self):
             """Carol's window, opened at "Your phone on this computer"."""
             if on_arch() and not shutil.which("sona-bt-pair"):
-                self.tell("Sona Bluetooth Pairing is not installed on this computer.")
+                if self.free() and self.ask("Install Sona Bluetooth Pairing and Android screen tools? "
+                                            "This also updates Arch. Choose this button again to connect."):
+                    self.work("Installing phone tools.", self.as_root(["add", "sona-bt-pair", "scrcpy",
+                                                                      "android-tools"]), self.after_popular)
                 return
             if not on_arch() and self.offer_pairing_back("Your phone on this computer"):
                 return
@@ -16288,15 +16348,15 @@ def run_gui(update=False, tab=None):
         def bt_airplay(self):
             """Switches iPhone screen mirroring (the airplay service) on or
             off: Avahi announces this computer and its ports are opened."""
-            if on_arch():
-                self.tell("The Sona phone mirroring service is not packaged for Arch yet.")
-                return
             turn_on = not service_states().get("airplay")
-            if turn_on and self.offer_pairing_back("Letting an iPhone show its screen here"):
+            if not on_arch() and turn_on and self.offer_pairing_back("Letting an iPhone show its screen here"):
                 return
             if not self.free() or not self.need_installed():
                 return
-            if turn_on:
+            if on_arch():
+                question = (("Let an iPhone show its screen here? " if turn_on else
+                             "Turn off iPhone screen mirroring? ") + backend.service_question("airplay", turn_on))
+            elif turn_on:
                 question = ("Let an iPhone show its screen and play its sound here?\n\n"
                             "Phones on your home network can then find this computer "
                             "by its name, and the network ports AirPlay uses are opened "

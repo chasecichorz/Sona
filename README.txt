@@ -2420,8 +2420,33 @@ separate mounts for /home and /.snapshots. On other layouts use manual
 recovery. Save your work and restart after selecting a point. Manager
 does not restart the computer. Recent Changes lists Sona restore points.
 
-The Arch edition still needs Sona Kids, automatic login, phone mirroring
-and face recognition. Sighted help requires an existing TeamViewer setup.
+In Accounts, choose Automatic login to set who LightDM signs in at the
+next start. Or run sona autologin USER or sona autologin off. Anyone at
+the computer can use an account that logs in automatically. LightDM may
+not speak when it asks for a password. Manager leaves another login
+manager or a separately configured automatic login alone.
+
+In Family, add a child or turn Sona Kids on for a regular account. Choose
+Sona at login. Other desktops and text consoles remain available outside
+the Sona session. This is not a system-wide restriction. Control+Alt+N
+starts the screen reader. Use the Family screen reader button to save
+that choice. Control+Alt+Shift+Q asks for the adult administrator's
+password to leave. Install gcompris-qt or ktuberling for Learn and Play
+or Stickers. Missing games appear as unavailable. Turn Sona Kids off to
+return to the regular desktop at the next login. The child's files stay.
+
+In Bluetooth, choose Your phone on this computer. Android uses scrcpy
+and android-tools. For iPhone, choose Let an iPhone show its screen here.
+This installs UxPlay and enables Avahi at the next start. It leaves your
+firewall alone. On a trusted network the receiver needs TCP 7000, 7001
+and 7100 and UDP 5353, 6000, 6001 and 7011. Choose Start phone screen
+and sound in the phone window. Close that window to stop. Turning the
+iPhone option off removes UxPlay and keeps Avahi for other programs.
+
+Sign-in and Security can enroll your face with an infrared camera and
+an existing Howdy setup. Manager does not change authentication rules.
+Turning Howdy on or off affects everyone and keeps saved faces. A
+password is safer. Sighted help requires an existing TeamViewer setup.
 VMware Guest Tools downloads checked ISO files. Connect the ISO in the
 virtual machine's CD drive settings. Disk Space can schedule
 cleaning of old package downloads, logs, trash and cache. Cleaning is

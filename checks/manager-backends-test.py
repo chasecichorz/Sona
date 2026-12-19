@@ -103,7 +103,11 @@ assert invoke("arch", ["service"], "sshd.service enabled disabled\n")[1].startsw
 assert invoke("arch", ["service", "--all", "cups"], "cups.service disabled disabled\n")[1].startswith(
     "cups.service: off")
 assert invoke("arch", ["service", "ssh", "bad"])[0] == 2
-assert invoke("arch", ["kids", "on", "alice"])[0] == 2
+assert invoke("arch", ["kids", "reader", "alice", "typo"])[0] == 2
+assert invoke("arch", ["kids", "add", "alice", "Alice", "typo"])[0] == 2
+assert invoke("arch", ["face", "add"])[0] == 2
+assert invoke("arch", ["autologin"])[0] == 2
+assert invoke("arch", ["password", "one", "two"])[0] == 2
 assert invoke("arch", ["hold", "--hookdir"])[0] == 1
 assert invoke("arch", ["user-add"])[0] == 2
 assert invoke("arch", ["user-accessibility", "root", "offf"])[0] == 2
@@ -174,6 +178,73 @@ with tempfile.TemporaryDirectory() as tmp:
         query.return_value = ["linda-git"]
         arch.save_setup(folder)
         assert arch.parse_setup((folder / "arch.json").read_text())[0] == ["linda-git"]
+
+# Only test a private seat. A different manager or a manually configured seat must win.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    session = root / "sona.desktop"
+    session.touch()
+    seat = root / "lightdm.conf.d/50-sona.conf"
+    seat.parent.mkdir()
+    dm = root / "display-manager.service"
+    people = [("adult", "Parent", True, False), ("kid", "Child", False, True)]
+    with patch.dict(arch.change.__globals__, {"ETC": root, "STATE": root, "LIGHTDM": root,
+                    "DISPLAY_MANAGER": dm, "SONA_SESSION": session, "KIDS_FILES": [session],
+                    "LIGHTDM_DEFAULTS": root / "defaults", "HOWDY": root / "howdy",
+                    "HOWDY_CONFIGS": [root / "config.ini"]}), \
+            patch.object(arch, "people", return_value=people), \
+            patch.object(arch, "is_caller", return_value=False), \
+            patch("grp.getgrnam", return_value=Mock(gr_mem=["adult"])), \
+            patch.object(arch, "query", return_value=[]) as query:
+        refuses(lambda: arch.autologin("adult"), "LightDM")
+        dm.symlink_to("lightdm.service")
+        refuses(lambda: arch.autologin("root"), "local login")
+        seat.write_text("[Seat:*]\nuser-session=other\n")
+        refuses(lambda: arch.autologin("adult"), "Unrecognized")
+        original = "# Written by sona-setup. Delete this file to undo.\n[Seat:*]\nuser-session=sona\n"
+        seat.write_text(original)
+        arch.autologin("adult")
+        assert arch.auto_user() == "adult" and "autologin-session=sona" in seat.read_text()
+        arch.autologin(None)
+        assert seat.read_text() == original and arch.auto_user() is None
+        (root / "lightdm.conf").write_text("[Seat:*]\nautologin-user=other\n")
+        refuses(lambda: arch.autologin("adult"), "left alone")
+        assert seat.read_text() == original
+        query.assert_not_called()
+        refuses(lambda: arch.kids("adult", True), "administrator")
+        arch.accessibility("kid", False)
+        arch.kids("kid", True)
+        assert not manager["reader_at_login"](arch.accounts()["kid"])
+        assert '"parent": "adult"' in (root / "kids.json").read_text()
+        arch.accessibility("kid", True)
+        assert manager["reader_at_login"](arch.accounts()["kid"])
+        refuses(lambda: arch.account("user-admin", ["kid", "on"], None, None), "Kids off")
+        refuses(lambda: arch.account("user-admin", ["adult", "off"], None, None), "parent")
+        arch.kids("kid", False)
+        assert arch.accounts()["kid"] == {"readerAtLogin": False}
+        assert not (root / "kids-reader-users").read_text()
+        refuses(lambda: arch.face(True), "configured Howdy")
+        (root / "howdy").touch()
+        conf = root / "config.ini"
+        conf.write_text("[core]\ndisabled = true\n")
+        assert arch.face_status() == "off"
+        def howdy(argv):
+            assert argv[:2] == [str(root / "howdy"), "disable"]
+            conf.write_text("[core]\ndisabled = " + argv[2] + "\n")
+        query.side_effect = howdy
+        arch.face(True)
+        assert arch.face_status() == "on"
+        arch.face(False)
+        assert arch.face_status() == "off"
+        query.side_effect = None
+        query.return_value = ["avahi"]
+        with patch.object(arch, "change", return_value="Installed.") as change, \
+                patch.object(arch, "units", return_value={"avahi-daemon.service": False}):
+            arch.service("airplay", True, lambda _: None)
+            change.assert_called_once_with("add", ["sona-bt-pair", "uxplay"], change.call_args.args[2])
+            query.assert_called_with(["systemctl", "enable", "--", "avahi-daemon.service"])
+            arch.service("airplay", False, print)
+            change.assert_called_with("remove", ["uxplay"], print)
 
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],
