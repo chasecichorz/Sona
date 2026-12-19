@@ -79,16 +79,16 @@ with subtest("A wrong password is said to be wrong"):
     said("Wrong password, try again.", timeout=60)
     machine.sleep(6)
     assert stop(wrong) > HEARD, "Nothing was heard after a wrong password."
-    machine.fail("pgrep -u sona -f 'bin/[.]?mate-session'")
+    machine.fail("pgrep -u sona -f 'bin/[.]?sona-session'")
 
 with subtest("The right password logs in, and the screen reader talks"):
     desktop = capture("3-desktop.wav")
     machine.send_chars("sona\n")
     try:
-        machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?mate-session'", timeout=120)
+        machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=120)
     finally:
         print(machine.execute("cat /var/log/lightdm/*greeter*.log /var/log/lightdm/lightdm.log")[1])
-    machine.wait_until_succeeds("pgrep -u sona -f marco", timeout=120)
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity'", timeout=120)
     machine.wait_until_succeeds(person("linda -k"), timeout=240)
     machine.sleep(20)
     # A window opens: the screen reader must say its name.
@@ -117,7 +117,7 @@ with subtest("Logging out ends at the login screen, which talks again"):
     before = int(machine.succeed(f"{VOICE_LOG} | grep -c 'Said: Sona login' || true").strip())
     again = capture("4-after-log-out.wav")
     machine.succeed(person("sona-session logout"))
-    machine.wait_until_fails("pgrep -u sona -f 'bin/[.]?mate-session'", timeout=60)
+    machine.wait_until_fails("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=60)
     machine.wait_until_succeeds(
         f"[ $({VOICE_LOG} | grep -c 'Said: Sona login') -gt {before} ]", timeout=120)
     machine.sleep(8)
@@ -149,7 +149,7 @@ with subtest("Someone else logs in, and they are heard"):
     said("Password for Jon Test.", timeout=60)
     machine.sleep(4)
     machine.send_chars("jon\n")
-    machine.wait_until_succeeds("pgrep -u jon -f 'bin/[.]?mate-session'", timeout=120)
+    machine.wait_until_succeeds("pgrep -u jon -f 'bin/[.]?sona-session'", timeout=120)
     print(machine.succeed("journalctl -b --no-pager -o cat | grep 'sona-login: ' || true"))
     machine.wait_until_succeeds(as_jon("pactl list short sinks | grep -q alsa_output"), timeout=90)
     sink = machine.succeed(as_jon("pactl get-default-sink")).strip()
@@ -165,7 +165,7 @@ with subtest("After they log out, the login screen talks again"):
     before = int(machine.succeed(f"{VOICE_LOG} | grep -c 'Said: Sona login' || true").strip())
     back = capture("7-after-second-person.wav")
     machine.succeed(as_jon("sona-session logout"))
-    machine.wait_until_fails("pgrep -u jon -f 'bin/[.]?mate-session'", timeout=60)
+    machine.wait_until_fails("pgrep -u jon -f 'bin/[.]?sona-session'", timeout=60)
     machine.wait_until_succeeds("systemctl is-active sona-login-voice.service", timeout=90)
     machine.wait_until_succeeds(
         f"[ $({VOICE_LOG} | grep -c 'Said: Sona login') -gt {before} ]", timeout=120)
