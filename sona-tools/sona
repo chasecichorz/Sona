@@ -6454,7 +6454,9 @@ def speechd_voices(engine):
         child types are the same voice. Elderly Male 1 has no voice type.
       - RHVoice (src/sd_module/config_tts.cpp): male 1 to 3 are its first
         three male voices by name, female 1 to 3 its first three female
-        ones. It has no child voices.
+        ones. Sona's RHVoice (sona.nix) also takes child male and child
+        female for its fourth male and fourth female voice, so all eight
+        English voices can be chosen.
       - eSpeak NG and any other engine: the types as they are; eSpeak makes
         each one from its own voice (a variant, or a younger age)."""
     if engine == "openevv":
@@ -6466,8 +6468,8 @@ def speechd_voices(engine):
         voices = rhvoice_voices()
         out = []
         for gender, kind in (("male", "MALE"), ("female", "FEMALE")):
-            names = [n for n, g in voices if g == gender][:3]
-            out += [(f"{kind}{i}", f"{name} ({gender} {i})")
+            names = [n for n, g in voices if g == gender][:4]
+            out += [(f"{kind}{i}" if i < 4 else f"CHILD_{kind}", f"{name}, {gender}")
                     for i, name in enumerate(names, 1)]
         if out:
             return out

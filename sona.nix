@@ -279,7 +279,27 @@ let
   # RHVoice with English only: its 8 English voices (Alan, BDL, CLB, Dasha,
   # Evgeniy, KSP, Lyubov, SLT) instead of every language, which is about
   # 1 GB. To add a language later, keep its folder here too.
+  #
+  # Two fixes to its Speech Dispatcher module (Chase, December 19, 2026: "it
+  # does not change from Alan and not all the voices are listed"):
+  #   - Speech Dispatcher sends the language as "en-us"; the module only
+  #     knew "en", found no voice for it, and always spoke with its first
+  #     voice, Alan. It now takes the part before "-" or "_".
+  #   - Speech Dispatcher has three male and three female voice types and
+  #     RHVoice has four of each: the child types pick the fourth male and
+  #     the fourth female voice, so all eight can be chosen (Sona
+  #     Manager's Speech category names them).
   rhvoice-english = pkgs.rhvoice.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace src/sd_module/config_command.cpp \
+        --replace-fail 'bool result=conf.set(name,*it);' \
+          'std::string value(*it); if(name=="language") value=value.substr(0,value.find_first_of("-_")); bool result=conf.set(name,value);'
+      substituteInPlace src/sd_module/tts_params.hpp \
+        --replace-fail 'voice_male3=-3,' 'voice_male4=-4, voice_male3=-3,' \
+        --replace-fail 'voice_female3=3' 'voice_female3=3, voice_female4=4' \
+        --replace-fail 'voice_id.define("female3",voice_female3);' \
+          'voice_id.define("female3",voice_female3); voice_id.define("child_male",voice_male4); voice_id.define("child_female",voice_female4);'
+    '';
     postFixup = (old.postFixup or "") + ''
       cd $out/share/RHVoice
       for d in languages/*; do

@@ -10,6 +10,12 @@ says.
 December 19, 2026
 -----------------
 
+- RHVoice speaks with the voice you choose. Before, it always spoke with
+  Alan, whatever was chosen in Sona Manager's Speech category, because
+  Speech Dispatcher names English "en-us" and RHVoice only knew "en". All
+  eight of its English voices can now be chosen there, by name: Alan, Bdl,
+  Evgeniy, Ksp, Clb, Dasha, Lyubov and Slt.
+
 - Sona's install disc is about 6 GB again, down from 11 GB. The disc you
   start from now carries what you need to try Sona and install it: Linda
   and Orca, the desktop, Sona Manager, Brave, the terminal, the calculator
