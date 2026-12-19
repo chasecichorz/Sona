@@ -87,7 +87,7 @@ jobs:
           # CodeRabbit's repository keeps its newest version by itself.
           nix flake update postroom station github-notifier space-battles sona-linux-installer \
             sona-studio sona-mud sona-jukebox talking-maps audiovault-desktop virtual-cables \
-            sonobus-window teamtalk-bot codex-access coderabbit alt-f4-closer sound-packs \
+            sonobus-window teamtalk-bot codex-access coderabbit sound-packs \
             sona-media-center purple-desserts storyshelf 2>&1 | tee update.log
           # Open World is not a flake input (open-world.nix says why): its
           # commit and fingerprints are in open-world.json.
@@ -103,7 +103,7 @@ jobs:
         run: |
           nix build --no-link --print-build-logs .#postroom .#station .#github-notifier .#coderabbit .#space-battles \
             .#sona-studio .#sona-mud .#sona-jukebox .#talking-maps .#audiovault-desktop .#virtual-cables \
-            .#sona-media-center .#open-world .#alt-f4-closer .#purple-desserts .#storyshelf .#sonobus
+            .#sona-media-center .#open-world .#purple-desserts .#storyshelf .#sonobus
           nix eval --raw .#sona-system.drvPath
           # The Sona Linux Installer's part is only on the install disc.
           nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath

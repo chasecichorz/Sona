@@ -81,8 +81,6 @@
     codex-access.flake = false;
     coderabbit.url = "github:chasecichorz/coderabbit";
     coderabbit.flake = false;
-    alt-f4-closer.url = "github:chasecichorz/alt-f4-closer";
-    alt-f4-closer.flake = false;
     sound-packs.url = "github:chasecichorz/sound-packs";
     sound-packs.flake = false;
     sona-media-center.url = "github:chasecichorz/sona-media-center";
@@ -113,7 +111,7 @@
       lib = nixpkgs.lib;
 
       # The programs above that are not a core part of Sona, by name.
-      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "teamtalk-bot" "codex-access" "coderabbit" "alt-f4-closer" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" ] inputs;
+      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" ] inputs;
       # Sona's source with each of those programs in the folder it had
       # before it moved out, for the checks that read them from there.
       # (Carol's are left out: no check reads them, and her repositories
@@ -131,7 +129,6 @@
         cp -r ${sonaApps.teamtalk-bot} $out/teamtalk-bot
         cp -r ${sonaApps.codex-access} $out/codex-access
         cp -r ${sonaApps.coderabbit} $out/coderabbit
-        cp -r ${sonaApps.alt-f4-closer} $out/alt-f4-closer
         cp -r ${sonaApps.sound-packs} $out/sound-packs
         cp -r ${sonaApps.sona-media-center} $out/sona-media-center
         chmod -R u+w $out
@@ -885,7 +882,6 @@
           sona-mud = pkgs.callPackage "${sonaApps.sona-mud}/package.nix" { steam-audio = self.packages.x86_64-linux.steam-audio; };
           storyshelf = (pkgs.callPackage ./carol.nix { inherit sonaApps; }).storyshelf;
           purple-desserts = (pkgs.callPackage ./carol.nix { inherit sonaApps; }).purple-desserts;
-          alt-f4-closer = pkgs.callPackage "${sonaApps.alt-f4-closer}/package.nix" { };
           # Linda and OpenEVV, so GitHub can check new versions build.
           # (As Sona installs it: linda-package.nix.)
           linda = (import ./linda-package.nix { inherit linda; }).package;
@@ -907,7 +903,7 @@
           # Desserts while a Sona Kids account uses it.
           removableNames = [ "sona-media-center" "sona-teamtalk-bot" "talking-maps"
             "sona-jukebox" "open-world" "sona-clock-sounds" "sona-bt-pair"
-            "storyshelf" "purple-desserts" "alt-f4-closer" ];
+            "storyshelf" "purple-desserts" ];
           namesIn = config: map (p: lib.getName p) config.environment.systemPackages;
           made = dir: extra: (sonaSystem {
             inherit dir;

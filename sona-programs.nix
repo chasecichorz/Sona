@@ -165,9 +165,6 @@ let
       about = "Super+B lists the programs that keep running in the background after Alt+F4, such as Zoom Workplace, with each one's menu and an Exit button";
       commands = [ "sona-tray" "sona-tray.desktop" ]; minimal = false; mb = 1; optional = true;
       "with" = "Super+B no longer opens it. Programs that hid in the tray stay running until you log out, or until they are next started; programs started after that may quit on Alt+F4 again."; }
-    { id = "alt-f4-closer"; name = "Alt+F4 Closer"; by = "Carol Weeks";
-      about = "a small window that lets Alt+F4 close the window in front, when a desktop does not";
-      commands = [ "alt-f4-closer" ]; minimal = false; mb = 1; }
     { id = "wine"; name = "Wine"; by = "";
       about = "runs Windows programs and audio games";
       commands = [ "wine" "wine-wow64" "winetricks" "sona-wine" "sona-wine.desktop" ]; minimal = false; mb = 1000;
