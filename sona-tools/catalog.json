@@ -1,0 +1,500 @@
+[
+  {
+    "about": "the web browser",
+    "by": "",
+    "commands": [
+      "brave"
+    ],
+    "id": "brave",
+    "mb": 620,
+    "minimal": true,
+    "name": "Brave"
+  },
+  {
+    "about": "Alt+Shift+D, talk, and Alt+Shift+D again types what you said",
+    "by": "",
+    "commands": [
+      "sona-dictate"
+    ],
+    "id": "dictation",
+    "mb": 280,
+    "minimal": true,
+    "name": "Dictation"
+  },
+  {
+    "about": "the second screen reader; Control+Alt+Shift+S switches between Linda and Orca",
+    "by": "",
+    "commands": [
+      "orca"
+    ],
+    "id": "orca",
+    "mb": 50,
+    "minimal": false,
+    "name": "Orca",
+    "with": "Linda stays your screen reader, and Control+Alt+Shift+S no longer switches."
+  },
+  {
+    "about": "chimes, alarms and timers that talk; Control+Alt+K says the time",
+    "by": "",
+    "commands": [
+      "sona-clock"
+    ],
+    "id": "talking-clock",
+    "mb": 0,
+    "minimal": false,
+    "name": "Talking Clock",
+    "with": "Its chimes, alarms and timers stop, and Control+Alt+K no longer says the time."
+  },
+  {
+    "about": "six more sets of chimes and alarm sounds for the Talking Clock: grandfather clock, church bells, cuckoo clock, farmyard, digital and calm",
+    "by": "Josh",
+    "commands": [
+      "sona-clock-sounds"
+    ],
+    "id": "clock-sounds",
+    "mb": 0,
+    "minimal": false,
+    "name": "Talking Clock sound packs",
+    "with": "The Talking Clock stays, with its Standard sounds: the Westminster chime and your desktop sound pack's alarm. A clock set to one of these packs uses the Standard sounds instead."
+  },
+  {
+    "about": "the terminal, Control+Alt+T",
+    "by": "",
+    "commands": [
+      "terminator"
+    ],
+    "id": "terminal",
+    "mb": 10,
+    "minimal": false,
+    "name": "Terminal (Terminator)",
+    "with": "Control+Alt+T and Open Terminal Here in the file manager no longer open a terminal."
+  },
+  {
+    "about": "GNOME's calculator",
+    "by": "",
+    "commands": [
+      "gnome-calculator"
+    ],
+    "id": "calculator",
+    "mb": 70,
+    "minimal": false,
+    "name": "Calculator"
+  },
+  {
+    "about": "git, vim, the GitHub command line (gh) and CodeRabbit",
+    "by": "",
+    "commands": [
+      "git",
+      "vim",
+      "gh",
+      "coderabbit"
+    ],
+    "id": "developer-tools",
+    "mb": 160,
+    "minimal": false,
+    "name": "Developer tools"
+  },
+  {
+    "about": "Anthropic's AI helper, in the terminal and in the Claude Code Window",
+    "by": "",
+    "commands": [
+      "claude-code",
+      "claude",
+      "sona-claude"
+    ],
+    "id": "claude-code",
+    "mb": 400,
+    "minimal": false,
+    "name": "Claude Code",
+    "with": "The Claude Code Window goes too."
+  },
+  {
+    "about": "OpenAI's AI helper, in the terminal and in the Codex Window",
+    "by": "",
+    "commands": [
+      "codex",
+      "sona-codex",
+      "sona-codex-access"
+    ],
+    "id": "codex",
+    "mb": 700,
+    "minimal": false,
+    "name": "Codex",
+    "with": "The Codex Window and Codex's screen reader shortcuts go too."
+  },
+  {
+    "about": "Google's AI helper, in the terminal and in the Antigravity Window",
+    "by": "",
+    "commands": [
+      "antigravity-cli",
+      "agy",
+      "sona-antigravity"
+    ],
+    "id": "antigravity",
+    "mb": 270,
+    "minimal": false,
+    "name": "Antigravity",
+    "with": "The Antigravity Window goes too."
+  },
+  {
+    "about": "the email program made for screen readers",
+    "by": "Chase",
+    "commands": [
+      "postroom"
+    ],
+    "id": "postroom",
+    "mb": 1,
+    "minimal": false,
+    "name": "Postroom"
+  },
+  {
+    "about": "another email program",
+    "by": "",
+    "commands": [
+      "thunderbird"
+    ],
+    "id": "thunderbird",
+    "mb": 400,
+    "minimal": false,
+    "name": "Thunderbird"
+  },
+  {
+    "about": "email, contacts and calendar",
+    "by": "",
+    "commands": [
+      "evolution",
+      "evolution-with-plugins"
+    ],
+    "id": "evolution",
+    "mb": 480,
+    "minimal": false,
+    "name": "Evolution"
+  },
+  {
+    "about": "browse and play described movies",
+    "by": "Chase",
+    "commands": [],
+    "id": "audiovault-desktop",
+    "mb": 0,
+    "minimal": true,
+    "name": "Audio Vault"
+  },
+  {
+    "about": "radio, podcasts, music, audiobooks, films, Audio Vault and the TeamTalk bot in one window",
+    "by": "Josh",
+    "commands": [
+      "sona-media-center",
+      "sona-radio"
+    ],
+    "id": "media-center",
+    "mb": 290,
+    "minimal": false,
+    "name": "Sona Media Center",
+    "with": "Music and video files can still open in VLC if it is installed. Your music, recordings and bookmarks stay in your home folder."
+  },
+  {
+    "about": "stream media into TeamTalk, from Sona Media Center or the terminal",
+    "by": "Kevin and Chase",
+    "commands": [],
+    "follows": "media-center",
+    "id": "sona-teamtalk-bot",
+    "mb": 0,
+    "minimal": false,
+    "name": "Sona TeamTalk Bot"
+  },
+  {
+    "about": "plays music and video files",
+    "by": "",
+    "commands": [
+      "vlc"
+    ],
+    "id": "vlc",
+    "mb": 310,
+    "minimal": false,
+    "name": "VLC",
+    "with": "Music and video files no longer open in VLC by themselves."
+  },
+  {
+    "about": "Spotify's own program",
+    "by": "",
+    "commands": [
+      "spotify"
+    ],
+    "id": "spotify",
+    "mb": 420,
+    "minimal": false,
+    "name": "Spotify"
+  },
+  {
+    "about": "make songs from loops, with its instruments",
+    "by": "Chase",
+    "commands": [
+      "sona-studio"
+    ],
+    "id": "sona-studio",
+    "mb": 1120,
+    "minimal": false,
+    "name": "Sona Studio",
+    "with": "Songs you made stay in your Music folder."
+  },
+  {
+    "about": "send sound from one program to another",
+    "by": "",
+    "commands": [
+      "virtual-cables"
+    ],
+    "id": "virtual-cables",
+    "mb": 1,
+    "minimal": false,
+    "name": "Virtual Cables",
+    "with": "Cables you made stop working until it is put back."
+  },
+  {
+    "about": "weather, maps, places nearby, directions, and alerts for rain and severe weather",
+    "by": "Josh",
+    "commands": [
+      "talking-maps"
+    ],
+    "id": "talking-maps",
+    "mb": 1,
+    "minimal": false,
+    "name": "Talking Maps",
+    "with": "Its weather and traffic alerts stop until it is put back."
+  },
+  {
+    "about": "every computer at home plays the same queue of music together",
+    "by": "Josh",
+    "commands": [
+      "sona-jukebox"
+    ],
+    "id": "jukebox",
+    "mb": 1,
+    "minimal": false,
+    "name": "Sona Jukebox",
+    "with": "The network ports it uses for a room at home are closed too."
+  },
+  {
+    "about": "voice and text chat",
+    "by": "",
+    "commands": [
+      "teamtalk5",
+      "tt5"
+    ],
+    "id": "teamtalk",
+    "mb": 90,
+    "minimal": false,
+    "name": "TeamTalk"
+  },
+  {
+    "about": "Mumble voice chat in the terminal",
+    "by": "",
+    "commands": [
+      "barnard"
+    ],
+    "id": "barnard",
+    "mb": 16,
+    "minimal": false,
+    "name": "Barnard"
+  },
+  {
+    "about": "accessible games to play online",
+    "by": "",
+    "commands": [
+      "rsgames",
+      "rs-games"
+    ],
+    "id": "rs-games",
+    "mb": 530,
+    "minimal": false,
+    "name": "RS Games"
+  },
+  {
+    "about": "accessible MUD and MOO client with Steam Audio 3D HRTF and MUSHclient soundpack support (Prometheus, Cosmic Rage, Alter Aeon and more)",
+    "by": "Chase",
+    "commands": [
+      "sona-mud"
+    ],
+    "id": "sona-mud",
+    "mb": 25,
+    "minimal": false,
+    "name": "Sona MUD",
+    "with": "Your saved worlds and imported soundpacks stay in your home folder."
+  },
+  {
+    "about": "an accessible open-world driving and life audio game",
+    "by": "Josh",
+    "commands": [
+      "open-world"
+    ],
+    "id": "open-world",
+    "mb": 2000,
+    "minimal": false,
+    "name": "Open World"
+  },
+  {
+    "about": "an audio space combat game",
+    "by": "Chase",
+    "commands": [
+      "space-battles"
+    ],
+    "id": "space-battles",
+    "mb": 10,
+    "minimal": false,
+    "name": "Space Battles"
+  },
+  {
+    "about": "says a Bluetooth device's pairing code aloud and asks in a window the screen reader reads; and Your Phone on This Computer",
+    "by": "Carol Weeks",
+    "commands": [
+      "sona-bt-pair",
+      "sona-bt-pair-now",
+      "sona-bt-pair.desktop"
+    ],
+    "id": "bluetooth-pairing",
+    "mb": 1,
+    "minimal": false,
+    "name": "Sona Bluetooth Pairing",
+    "with": "Bluetooth still pairs, through Blueman's own pairing questions, which a screen reader may not always reach. Your Phone on This Computer goes with it."
+  },
+  {
+    "about": "three games in one window, Memory Match among them",
+    "by": "Carol Weeks",
+    "commands": [
+      "purple-desserts"
+    ],
+    "id": "purple-desserts",
+    "mb": 1,
+    "minimal": false,
+    "name": "Purple Desserts",
+    "with": "While a Sona Kids account shows Memory Match, it stays installed for that."
+  },
+  {
+    "about": "write, read aloud and publish stories",
+    "by": "Carol Weeks",
+    "commands": [
+      "storyshelf"
+    ],
+    "id": "storyshelf",
+    "mb": 1,
+    "minimal": false,
+    "name": "Story Shelf",
+    "with": "Your stories stay in your home folder."
+  },
+  {
+    "about": "Super+B lists the programs that keep running in the background after Alt+F4, such as Zoom Workplace, with each one's menu and an Exit button",
+    "by": "Kevin",
+    "commands": [
+      "sona-tray",
+      "sona-tray.desktop"
+    ],
+    "id": "system-tray",
+    "mb": 1,
+    "minimal": false,
+    "name": "System Tray",
+    "optional": true,
+    "with": "Super+B no longer opens it. Programs that hid in the tray stay running until you log out, or until they are next started; programs started after that may quit on Alt+F4 again."
+  },
+  {
+    "about": "runs Windows programs and audio games",
+    "by": "",
+    "commands": [
+      "wine",
+      "wine-wow64",
+      "winetricks",
+      "sona-wine",
+      "sona-wine.desktop"
+    ],
+    "id": "wine",
+    "mb": 1000,
+    "minimal": false,
+    "name": "Wine",
+    "with": "Windows programs and games you set up stay in your home folder, but don't run until Wine is put back. Set Up an Audio Game needs Wine. When Steam is gone too, the 32-bit graphics and sound parts go as well (about 1 GB more)."
+  },
+  {
+    "about": "Steam, with GameMode, MangoHud and umu",
+    "by": "",
+    "commands": [
+      "steam",
+      "steam-run",
+      "mangohud",
+      "umu-launcher",
+      "gamemode"
+    ],
+    "id": "steam",
+    "mb": 280,
+    "minimal": false,
+    "name": "Steam",
+    "with": "When Wine is gone too, the 32-bit graphics and sound parts go as well (about 1 GB more)."
+  },
+  {
+    "about": "virtual machines",
+    "by": "",
+    "commands": [
+      "vmware-workstation",
+      "vmware"
+    ],
+    "id": "vmware",
+    "mb": 530,
+    "minimal": false,
+    "name": "VMware Workstation",
+    "with": "Your virtual machines stay in your home folder."
+  },
+  {
+    "about": "single-file programs from websites run when opened",
+    "by": "",
+    "commands": [
+      "appimage-run"
+    ],
+    "id": "appimage",
+    "mb": 40,
+    "minimal": false,
+    "name": "AppImage support"
+  },
+  {
+    "about": "Google Drive, OneDrive, Dropbox and others as folders (rclone)",
+    "by": "",
+    "commands": [
+      "rclone"
+    ],
+    "id": "cloud-storage",
+    "mb": 110,
+    "minimal": false,
+    "name": "Cloud Storage",
+    "with": "Your cloud folders stop showing until it is put back; nothing in the cloud is touched."
+  },
+  {
+    "about": "tells people who use GitHub what happens in their repositories",
+    "by": "Chase and Kevin",
+    "commands": [
+      "github-notifier"
+    ],
+    "id": "github-notifier",
+    "mb": 1,
+    "minimal": false,
+    "name": "GitHub Notifier"
+  },
+  {
+    "about": "internet through the phone, and the phone's files",
+    "by": "",
+    "commands": [
+      "libimobiledevice",
+      "ifuse",
+      "idevicepair"
+    ],
+    "id": "iphone",
+    "mb": 1,
+    "minimal": false,
+    "name": "iPhone and iPad support"
+  },
+  {
+    "about": "a keyboard on the screen",
+    "by": "",
+    "commands": [
+      "onboard"
+    ],
+    "id": "onboard",
+    "mb": 30,
+    "minimal": false,
+    "name": "On-screen keyboard (Onboard)"
+  }
+]

@@ -2357,7 +2357,104 @@ window asks whether to update now. Choose Update now, or Not now to be
 asked again tomorrow. To check yourself: Check for Updates in Sona
 Manager's Actions menu, or sona check in a terminal.
 
-The same things work in a terminal:
+Sona Manager on Arch Linux
+
+Install the sona-manager package. Run sona gui or open Sona Manager.
+On the Sona desktop, press Control+Alt+H to open Get Support.
+On Arch and NixOS the same window opens. F1 gives keyboard help. Use
+Control+Page Down and Control+Page Up to change categories. In Find New
+Software, type a name and press Enter. Space picks programs. Control+Enter
+reviews and installs your picks. T tries a program. Pacman downloads it
+and any missing dependencies without installing them. The trial runs
+with your account's permissions. Some programs need to be installed to
+work. Delete removes a program in Installed Programs.
+
+In Popular Software, choose Made by the Sona team or pick the Minimal
+or Full set. Review the list before installing. This adds available
+programs and keeps your other programs. Some Sona programs have no
+Arch build yet. Manager says which ones are missing. Try sona edition
+to read both lists. If Flatpak is installed, you can also use Flathub.
+
+Recommended Services and All Services change what starts at the next
+boot. Turning on a missing recommended service can install its package
+and update Arch. Accounts can add people, set passwords, change wheel
+membership and choose whether speech starts at the next Sona login.
+Removing an account keeps its files. Your login manager and sudo rules
+still decide who can sign in and administer this computer.
+
+System and Date and Time use Arch's system tools. Hardware can set up
+supported NVIDIA and Broadcom drivers. Check the warning about older
+Broadcom drivers first. Enable Braille displays in Recommended Services
+to use BRLTTY. Health Check checks speech, sound and Arch updates.
+
+Use the Backup menu for files and for your setup. Restore My Setup
+installs missing packages, restores recommended services, system
+settings changed here, Linda settings and your Flathub list. Use a
+trusted Arch backup. Use What's New in Help to read about changes.
+
+Use sona find WORDS to search configured repository lists, sona list for
+explicitly installed packages, and sona check for pending updates. A check
+uses checkupdates from pacman-contrib and leaves the live database alone.
+Use sona add NAME to install and fully update Arch, sona remove NAME to
+remove just that package, and sona update for a full system upgrade.
+Type yes to confirm in a terminal. Manager refuses to remove core speech,
+sound and desktop packages. It stops if pacman proposes extra removals.
+Review replacements separately. See /var/log/sona-manager-pacman.log
+for details of the last transaction. AUR helpers are outside this tool.
+
+Use Updates to hold a package that breaks speech. Or type sona hold NAME,
+sona holds and sona unhold NAME. If a held package would change, Manager
+stops the entire transaction. Running pacman outside Manager bypasses
+these holds. Nightly updates are off unless you turn them on in Services.
+
+Recovery is optional. Without a configured Snapper root, there are no
+automatic restore points. With a Btrfs root config, Manager makes one
+before each package change and stops if it cannot. Use sona snapshot to
+make a point, sona snapshots to list points and sona undo NUMBER to
+select one for the next boot. Back up your files separately. Restoring
+affects the entire root, including system settings and data stored there.
+
+Automatic rollback requires a bootloader using the default Btrfs
+subvolume, no fixed root subvolume in fstab or the kernel arguments,
+a shared root for /boot, /usr, /etc and /var/lib/pacman, and persistent
+separate mounts for /home and /.snapshots. On other layouts use manual
+recovery. Save your work and restart after selecting a point. Manager
+does not restart the computer. Recent Changes lists Sona restore points.
+
+In Accounts, choose Automatic login to set who LightDM signs in at the
+next start. Or run sona autologin USER or sona autologin off. Anyone at
+the computer can use an account that logs in automatically. LightDM may
+not speak when it asks for a password. Manager leaves another login
+manager or a separately configured automatic login alone.
+
+In Family, add a child or turn Sona Kids on for a regular account. Choose
+Sona at login. Other desktops and text consoles remain available outside
+the Sona session. This is not a system-wide restriction. Control+Alt+N
+starts the screen reader. Use the Family screen reader button to save
+that choice. Control+Alt+Shift+Q asks for the adult administrator's
+password to leave. Install gcompris-qt or ktuberling for Learn and Play
+or Stickers. Missing games appear as unavailable. Turn Sona Kids off to
+return to the regular desktop at the next login. The child's files stay.
+
+In Bluetooth, choose Your phone on this computer. Android uses scrcpy
+and android-tools. For iPhone, choose Let an iPhone show its screen here.
+This installs UxPlay and enables Avahi at the next start. It leaves your
+firewall alone. On a trusted network the receiver needs TCP 7000, 7001
+and 7100 and UDP 5353, 6000, 6001 and 7011. Choose Start phone screen
+and sound in the phone window. Close that window to stop. Turning the
+iPhone option off removes UxPlay and keeps Avahi for other programs.
+
+Sign-in and Security can enroll your face with an infrared camera and
+an existing Howdy setup. Manager does not change authentication rules.
+Turning Howdy on or off affects everyone and keeps saved faces. A
+password is safer. Sighted help requires an existing TeamViewer setup.
+VMware Guest Tools downloads checked ISO files. Connect the ISO in the
+virtual machine's CD drive settings. Disk Space can schedule
+cleaning of old package downloads, logs, trash and cache. Cleaning is
+off until you choose it. Pick Never to turn it off. Advanced Software
+needs Nix. Other optional tools need their matching packages.
+
+On NixOS these commands work in a terminal:
 
     sona find audio editor
     sona add audacity

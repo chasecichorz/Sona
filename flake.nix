@@ -999,6 +999,7 @@
               # were checked when this was evaluated (removableChecked).
               echo "${removableChecked}"
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
+              python3 ${./checks/manager-backends-test.py} ${sonaTestRoot}
               # How the system tray names and reads the programs in it and
               # their menus (checks/tray-test.py).
               python3 ${./checks/tray-test.py} ${sonaTestRoot}
