@@ -2360,6 +2360,7 @@ Manager's Actions menu, or sona check in a terminal.
 Sona Manager on Arch Linux
 
 Install the sona-manager package. Run sona gui or open Sona Manager.
+On the Sona desktop, press Control+Alt+H to open Get Support.
 On Arch and NixOS the same window opens. F1 gives keyboard help. Use
 Control+Page Down and Control+Page Up to change categories. In Find New
 Software, type a name and press Enter. Space picks programs. Control+Enter

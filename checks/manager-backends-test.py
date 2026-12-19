@@ -65,6 +65,13 @@ arch = manager["backend"]
 with patch.dict(manager, {"run_gui": Mock(return_value=0)}):
     assert cli([]) == 0 and cli(["gui"]) == 0
     assert manager["run_gui"].call_count == 2
+    # MATE runs "sona support-key" for Control+Alt+H. Exercise the real shortcut
+    # handler with a private timestamp and without launching an assist session.
+    with tempfile.TemporaryDirectory() as runtime, \
+            patch.dict("os.environ", {"XDG_RUNTIME_DIR": runtime}), \
+            patch("shutil.which", return_value=None):
+        assert cli(["support-key"]) == 0
+        manager["run_gui"].assert_called_with(tab="support")
 
 
 def refuses(fn, reason):

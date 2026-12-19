@@ -10,6 +10,9 @@ says.
 December 19, 2026
 -----------------
 
+- On the Sona desktop on Arch, Control+Alt+H opens Get Support in
+  Sona Manager again. Press Alt+F4 to close it.
+
 - In Sona Manager, Family is now listed under Network and Accounts.
   Search for Kids to find it. You can hide it in Categories.
 

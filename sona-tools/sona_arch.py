@@ -122,7 +122,7 @@ class ArchBackend:
                 "hardware", "autologin", "kids", "face", "user-add", "user-remove", "user-admin", "user-accessibility",
                 "password", "passwd", "braille", "set", "unset", "set-time", "whats-new",
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
-                "manual", "tour", "support", "sighted-help", "sightedhelp", "wifi", "wi-fi",
+                "manual", "tour", "support", "support-key", "sighted-help", "sightedhelp", "wifi", "wi-fi",
                 "fingerprint", "game", "teamtalk-sounds",
                 "printer-find", "printer-add", "printer-remove", "clean", "vmware-tools",
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
