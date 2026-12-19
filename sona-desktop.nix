@@ -260,9 +260,6 @@ let
       <DefaultDirectoryDirs/>
       <DefaultMergeDirs/>
       <MergeDir>preferences-merged</MergeDir>
-      <Include>
-        <Filename>matecc.desktop</Filename>
-      </Include>
       <Menu>
         <Name>Preferences</Name>
         <Directory>mate-settings.directory</Directory>
@@ -274,6 +271,21 @@ let
                 <Category>System</Category>
                 <Filename>matecc.desktop</Filename>
                 <Filename>sona-manager.desktop</Filename>
+                <Filename>mate-volume-control.desktop</Filename>
+                <Filename>org.pulseaudio.pavucontrol.desktop</Filename>
+                <Filename>mate-display-properties.desktop</Filename>
+                <Filename>mate-appearance-properties.desktop</Filename>
+                <Filename>mate-keyboard.desktop</Filename>
+                <Filename>mate-settings-mouse.desktop</Filename>
+                <Filename>mate-power-preferences.desktop</Filename>
+                <Filename>mate-screensaver-preferences.desktop</Filename>
+                <Filename>mate-session-properties.desktop</Filename>
+                <Filename>mate-time-admin.desktop</Filename>
+                <Filename>mate-default-applications-properties.desktop</Filename>
+                <Filename>mozo.desktop</Filename>
+                <Filename>blueman-manager.desktop</Filename>
+                <Filename>blueman-adapters.desktop</Filename>
+                <Filename>mate-at-properties.desktop</Filename>
               </Or>
             </Not>
           </And>
@@ -359,11 +371,29 @@ in
     environment.etc."sona/keys".text = keys;
 
     # The main menu, from A to Z (applicationsMenu above).
-    environment.etc."xdg/menus/mate-applications.menu".text = applicationsMenu;
-    # The System menu: Preferences as MATE has it, and Administration with
-    # Sona Manager only (Chase, December 18, 2026: everything there was
-    # something Sona Manager already does).
-    environment.etc."xdg/menus/mate-settings.menu".text = settingsMenu;
+    # Both menu files are copied into /etc, not linked: MATE's menu editor
+    # (mozo) finds a menu by the name of the file the link points to, and
+    # a Nix store name ("...-etc-xdg-menus-mate-applications.menu") made it
+    # stop at start with an error, so Sona Manager's Edit the menu button
+    # did nothing.
+    environment.etc."xdg/menus/mate-applications.menu" = {
+      text = applicationsMenu;
+      mode = "0444";
+    };
+    # The System menu: Preferences, and Administration with Sona Manager
+    # only (Chase, December 18, 2026: everything there was something Sona
+    # Manager already does). Preferences leaves out MATE's Control Center
+    # and what Sona Manager already does (Sound and Volume Control,
+    # Displays, Appearance, Keyboard, Mouse, Power Management, Screensaver,
+    # Startup Applications, Time and Date, Preferred Applications, Main
+    # Menu, Bluetooth), and Assistive Technologies, which can switch off
+    # the accessibility bus the screen reader needs (Chase, December 18,
+    # 2026). They stay installed: Sona Manager opens some of them. What is
+    # left is what only MATE has, such as Keyboard Shortcuts and Windows.
+    environment.etc."xdg/menus/mate-settings.menu" = {
+      text = settingsMenu;
+      mode = "0444";
+    };
 
     # In MATE, started at log in: the tap of the Super key that opens the
     # main menu, the notices for USB drives, and the guard that brings
