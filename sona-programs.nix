@@ -115,8 +115,8 @@ let
       about = "Spotify's own program";
       commands = [ "spotify" ]; minimal = false; mb = 420; }
     { id = "sona-studio"; name = "Sona Studio"; by = "Chase";
-      about = "make songs from loops, with its instruments";
-      commands = [ "sona-studio" ]; minimal = false; mb = 1120;
+      about = "make songs from loops, with its instruments; and Sona Sound Editor, to edit a sound file";
+      commands = [ "sona-studio" "sona-sound-editor" ]; minimal = false; mb = 1120;
       "with" = "Songs you made stay in your Music folder."; }
     { id = "virtual-cables"; name = "Virtual Cables"; by = "";
       about = "send sound from one program to another";
