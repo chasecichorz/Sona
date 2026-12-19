@@ -10,6 +10,9 @@ says.
 December 19, 2026
 -----------------
 
+- In Sona Manager, Family is now listed under Network and Accounts.
+  Search for Kids to find it. You can hide it in Categories.
+
 - Sona Manager on Arch adds Automatic login in Accounts for LightDM
   and the Family page for Sona Kids. Change either setting there for
   the next login. Sona Kids applies only to the Sona desktop. On the

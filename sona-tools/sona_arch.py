@@ -589,7 +589,11 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             raise RuntimeError("Sona Kids needs an adult administrator with a password.")
         if settings.get("parent") and settings["parent"] not in parents:
             raise RuntimeError("The parent in /etc/sona/kids.json must be an adult administrator.")
-        return settings.get("parent") or parents[0]
+        for parent in ([settings["parent"]] if settings.get("parent") else parents):
+            status = self.query(["passwd", "-S", "--", parent])
+            if status and status[0].split()[1:2] == ["P"]:
+                return parent
+        raise RuntimeError("Set a password for the adult administrator before using Sona Kids.")
 
     def kids(self, name, on, reader=False):
         if name not in {n for n, *_ in self.people()}:

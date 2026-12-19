@@ -212,6 +212,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert seat.read_text() == original
         query.assert_not_called()
         refuses(lambda: arch.kids("adult", True), "administrator")
+        refuses(lambda: arch.kids("kid", True), "Set a password")
+        query.return_value = ["adult P"]
         arch.accessibility("kid", False)
         arch.kids("kid", True)
         assert not manager["reader_at_login"](arch.accounts()["kid"])
@@ -240,8 +242,9 @@ with tempfile.TemporaryDirectory() as tmp:
         query.return_value = ["avahi"]
         with patch.object(arch, "change", return_value="Installed.") as change, \
                 patch.object(arch, "units", return_value={"avahi-daemon.service": False}):
-            arch.service("airplay", True, lambda _: None)
-            change.assert_called_once_with("add", ["sona-bt-pair", "uxplay"], change.call_args.args[2])
+            log = Mock()
+            arch.service("airplay", True, log)
+            change.assert_called_once_with("add", ["sona-bt-pair", "uxplay"], log)
             query.assert_called_with(["systemctl", "enable", "--", "avahi-daemon.service"])
             arch.service("airplay", False, print)
             change.assert_called_with("remove", ["uxplay"], print)
