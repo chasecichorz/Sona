@@ -10,6 +10,12 @@ says.
 December 20, 2026
 -----------------
 
+- New: Claude Chat, a plain conversation with Claude, as in the Claude app,
+  in a window made for screen readers. It is in the menu as Claude Chat.
+  Claude can search the web there, but can't see or change anything on
+  your computer. It uses your Claude plan, through Claude Code's sign-in,
+  so it costs nothing more.
+
 - Fixed: on laptops with Intel's VMD switched on (an Acer Nitro ANV15, for
   one), Sona started from the Sona Linux Installer for Windows ended in
   emergency mode, because Sona couldn't see the laptop's own drive while

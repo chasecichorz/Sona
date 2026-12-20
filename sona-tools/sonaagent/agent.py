@@ -26,6 +26,12 @@ class Agent:
     # The Permissions dialog's rules and folders (sonaagent.permissions):
     # a Rules for the agent's own files, or None for no Permissions button.
     permissions = None
+    # A chat, not a helper working on files (Claude Chat): no Folder,
+    # Permission mode or Commands buttons, and the folder never changes.
+    chat = False
+    # The folder the agent always works in (made when missing), or None
+    # for the person's choice.
+    fixed_folder = None
     sign_in_label = "Sign _in"
     welcome = ""
     not_signed_in_words = ""
@@ -38,6 +44,7 @@ class Agent:
     help_does = ""         # the first paragraph of "What ... does", ending with \n
     help_needs = ""
     help_buttons = ""
+    help_whole = ""        # F1's whole text instead of the parts above (a chat)
 
     def backend(self, ui):
         """The Backend for this window."""
