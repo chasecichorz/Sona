@@ -317,11 +317,11 @@
     "sona-studio": {
       "flake": false,
       "locked": {
-        "lastModified": 1797446821,
-        "narHash": "sha256-2bBxHkzOfC3KnkXVuVLSdotGR/V/asOkYC7Wc5F5QqM=",
+        "lastModified": 1797726108,
+        "narHash": "sha256-7dguJpV7k7WncxJU/F1kZW6BvAIu4RVki9TVBYVZtO0=",
         "owner": "chasecichorz",
         "repo": "sona-studio",
-        "rev": "019856a70f0572aeec444e926831b7f57ed5d214",
+        "rev": "13a72f2744dc1f8cab85a8410be74efe27dd8c35",
         "type": "github"
       },
       "original": {
