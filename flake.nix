@@ -1727,6 +1727,10 @@
               python3 ${./checks/repair-menu-test.py} ${sonaTestRoot}
               # Sound helpers in Sona Manager (checks/sound-helpers-test.py).
               python3 ${./checks/sound-helpers-test.py} ${sonaTestRoot}
+              # Speakers and headphones in another setting of the sound card, a
+              # stuck headphone socket, and following unplugged headphones
+              # (checks/sound-outputs-test.py; stand-in pactl and amixer).
+              python3 ${./checks/sound-outputs-test.py} ${sonaTestRoot}
               # 'What changed' tracker and plain-language Sona Manager search
               # (checks/whats-changed-search-test.py).
               python3 ${./checks/whats-changed-search-test.py} ${sonaTestRoot}

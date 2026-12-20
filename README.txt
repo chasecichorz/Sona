@@ -527,6 +527,15 @@ hear, the computer seems dead.
   your screen reader go back to it by themselves.
 - At any time, Control+Alt+S goes to the next sound output and says its
   name through it. Press it until you hear speech.
+- A laptop's speakers and headphones are each a choice of their own,
+  also on laptops whose sound card keeps them in two separate settings.
+  Choosing the speakers works even when the headphone socket wrongly says
+  headphones are plugged in: Sona then turns the card's auto-mute off,
+  and turns it back on when you choose the headphones again.
+- When you pull your headphones out and nothing else on that sound card
+  could be heard, the sound goes to the laptop's speakers, and Sona says
+  so. In a terminal, "sona-sound follow off" turns this off, and
+  "sona-sound follow on" back on.
 - Sona Manager's Sound category has the same outputs in a list, with
   volume, mute, left-right balance, and test buttons. Testing a
   microphone records four seconds and tells you if your microphone

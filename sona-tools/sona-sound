@@ -18,6 +18,21 @@ screen reader user with a computer that seems dead.
     sona-sound ask on|off   whether pick --once may ask at all ("sona-sound
                             ask" says which)
     sona-sound list         print the outputs
+    sona-sound watch        when the output in use is unplugged (headphones
+                            pulled out) and the same sound card has
+                            speakers or headphones that can be heard, go
+                            there and say so (this runs when you log in)
+    sona-sound follow on|off
+                            whether watch may do that ("sona-sound follow"
+                            says which)
+
+Some sound cards keep their speakers and their headphones in two separate
+settings (profiles) of the card, and only one of them is on at a time.
+The speakers of the setting that is off are offered as an output too, and
+choosing them turns that setting on. When a headphone socket wrongly says
+headphones are plugged in, the card's own auto-mute keeps the speakers
+silent; choosing the speakers then turns that auto-mute off (it comes back
+when you choose the headphones again).
 
 What you chose, and the outputs seen so far, are kept in
 ~/.config/sona/sound.json.
@@ -83,20 +98,49 @@ def plain_descriptions():
     return found
 
 
+# The kinds of output a person hears directly, and that a sound card may
+# have more than one of (the speakers and the headphones of a laptop).
+HEARD = ("Speaker", "Headphones")
+UNPLUGGED = "not available"
+
+
+def pactl_json(*what):
+    try:
+        found = json.loads(pactl("-f", "json", "list", *what) or "[]")
+    except ValueError:
+        return []
+    return [x for x in found if isinstance(x, dict) and x.get("name")]
+
+
+def card_of(sink):
+    props = sink.get("properties") or {}
+    return props.get("device.name") if isinstance(props, dict) else None
+
+
+def profile_available(profile):
+    return profile.get("available") in (True, "yes", "unknown")
+
+
 def outputs():
-    """The sound outputs: a list of {"name", "description"}.
+    """The sound outputs: a list of {"name", "description"} and, for an
+    output of a sound card, also "sink" (the output, None while the card's
+    setting for it is off), "card", "profile" (the card's setting it needs),
+    "port", "type" and "availability".
 
     Only sound cards: an output a program makes for itself, such as a
     virtual cable, is left out, because nothing is heard through it. pactl
     marks the real ones HARDWARE (or NETWORK, a speaker on the network).
     The output in use now stays in whatever it is. When pactl marks none
     at all, every output stays in: better a cable among the choices than
-    no choices."""
-    try:
-        sinks = json.loads(pactl("-f", "json", "list", "sinks") or "[]")
-    except ValueError:
-        return []
-    sinks = [s for s in sinks if isinstance(s, dict) and s.get("name")]
+    no choices.
+
+    One output with both speakers and headphones gives one choice for each
+    that isn't unplugged. So do speakers or headphones that are in a
+    setting of the card that is off just now; choosing one turns it on.
+    Such an output is named after its card and its socket ("CARD#PORT"),
+    the same name whichever setting is on; any other by the output's own
+    name, as before."""
+    sinks = pactl_json("sinks")
 
     def marks(s):
         flags = s.get("flags") or []
@@ -109,14 +153,96 @@ def outputs():
     if cards:
         here = current()
         sinks = [s for s in sinks if s["name"] in cards or s["name"] == here]
-    found = [{"name": s["name"], "description": s.get("description") or s["name"]}
-             for s in sinks]
-    if any(o["description"] == "(null)" for o in found):
+    plain = None
+    if any((s.get("description") or s["name"]) == "(null)" for s in sinks):
         plain = plain_descriptions()
-        for o in found:
-            if o["description"] == "(null)":
-                o["description"] = plain.get(o["name"]) or o["name"]
+
+    def described(s):
+        text = s.get("description") or s["name"]
+        return (plain or {}).get(s["name"]) or s["name"] if text == "(null)" else text
+
+    by_card = {c["name"]: c for c in pactl_json("cards")}
+    found, taken = [], set()
+    for s in sinks:
+        card = card_of(s)
+        info = by_card.get(card) or {}
+        ports = [p for p in s.get("ports") or [] if isinstance(p, dict) and p.get("name")]
+        heard = [p for p in ports
+                 if p.get("type") in HEARD and p.get("availability") != UNPLUGGED]
+        active = s.get("active_port")
+        if len(heard) >= 2 and active not in {p["name"] for p in heard}:
+            heard += [p for p in ports if p["name"] == active]
+        for p in ports:
+            taken.add((card, p["name"]))
+        if len(heard) < 2:
+            port = next((p for p in ports if p["name"] == active), {})
+            found.append({"name": s["name"], "description": described(s), "sink": s["name"],
+                          "card": card, "profile": info.get("active_profile"),
+                          "port": active, "type": port.get("type"),
+                          "availability": port.get("availability")})
+            continue
+        for p in heard:
+            found.append({"name": f"{card}#{p['name']}",
+                          "description": f"{described(s)}, {p.get('description') or p['name']}",
+                          "sink": s["name"], "card": card, "profile": info.get("active_profile"),
+                          "port": p["name"], "type": p.get("type"),
+                          "availability": p.get("availability")})
+    # Speakers and headphones in a setting of the card that is off now.
+    for card in dict.fromkeys(e["card"] for e in found if e["card"]):
+        info = by_card.get(card) or {}
+        profiles = info.get("profiles") or {}
+        props = info.get("properties") or {}
+        title = (props.get("device.description") if isinstance(props, dict) else None) or card
+        ports = info.get("ports") or {}
+        for port, p in (ports.items() if isinstance(ports, dict) else ()):
+            if (not isinstance(p, dict) or (card, port) in taken or p.get("type") not in HEARD
+                    or p.get("availability") == UNPLUGGED):
+                continue
+            usable = [n for n in p.get("profiles") or []
+                      if n not in ("off", "pro-audio") and isinstance(profiles.get(n), dict)
+                      and profile_available(profiles[n])]
+            if not usable:
+                continue
+            best = max(usable, key=lambda n: profiles[n].get("priority") or 0)
+            # The card's other outputs, which were one choice, are named
+            # after their socket now, so that they keep their name when
+            # the card's setting changes.
+            for e in found:
+                if e["card"] == card and e["port"] and "#" not in e["name"]:
+                    e["name"] = f"{card}#{e['port']}"
+                    if isinstance(ports.get(e["port"]), dict):
+                        e["description"] = (f"{title}, "
+                                            f"{ports[e['port']].get('description') or e['port']}")
+            found.append({"name": f"{card}#{port}",
+                          "description": f"{title}, {p.get('description') or port}",
+                          "sink": None, "card": card, "profile": best, "port": port,
+                          "type": p.get("type"), "availability": p.get("availability")})
+            taken.add((card, port))
+    # Each card's choices together, in the same order whichever setting is
+    # on: turning one on brings its output in as a new one, at the end.
+    order = {}
+    for e in found:
+        order.setdefault(e["card"] or e["name"], len(order))
+    found.sort(key=lambda e: (order[e["card"] or e["name"]], e["port"] or "", e["name"]))
     return found
+
+
+def current_output(found=None):
+    """The output in use now, from found (outputs()); None when it isn't
+    one of them."""
+    found = outputs() if found is None else found
+    sink = current()
+    here = [e for e in found if e.get("sink") == sink]
+    if len(here) > 1:
+        active = next((s.get("active_port") for s in pactl_json("sinks") if s["name"] == sink),
+                      None)
+        here = [e for e in here if e.get("port") == active] or here
+    return here[0] if here else None
+
+
+def current_name(found=None):
+    out = current_output(found)
+    return out["name"] if out else current()
 
 
 def wait_for_sound(longest=20):
@@ -190,8 +316,105 @@ def use(name):
     move_everything(name)
 
 
+def amixer(card_number, *args):
+    try:
+        return subprocess.run(["amixer", "-c", str(card_number), *args], capture_output=True,
+                              text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def alsa_number(card):
+    info = next((c for c in pactl_json("cards") if c["name"] == card), {})
+    props = info.get("properties") or {}
+    number = props.get("api.alsa.card") or props.get("alsa.card") if isinstance(props, dict) else None
+    return str(number) if number is not None and str(number).isdigit() else None
+
+
+def auto_mute(card, on):
+    """Turn a sound card's own auto-mute on or off. Says whether it was on
+    before (None when the card has none)."""
+    number = alsa_number(card)
+    if number is None:
+        return None
+    now = amixer(number, "sget", "Auto-Mute Mode")
+    if "Item0:" not in now:
+        return None
+    was = "'Disabled'" not in now.split("Item0:", 1)[1]
+    if was != on:
+        amixer(number, "-q", "sset", "Auto-Mute Mode", "Enabled" if on else "Disabled")
+    return was
+
+
+def mind_auto_mute(out):
+    """Speakers chosen while the card says headphones are plugged in: the
+    card's auto-mute would keep them silent, so it goes off. It comes back
+    when its headphones are chosen. Which cards Sona turned it off for is
+    kept, so that it stays off after a restart (keep_auto_mute_off)."""
+    card = out.get("card")
+    if not card:
+        return
+    data = load_state()
+    off = [c for c in data.get("auto_mute_off") or [] if isinstance(c, str)]
+    if out.get("type") == "Speaker":
+        info = next((c for c in pactl_json("cards") if c["name"] == card), {})
+        ports = info.get("ports") or {}
+        plugged = any(isinstance(p, dict) and p.get("type") == "Headphones"
+                      and p.get("availability") == "available"
+                      for p in (ports.values() if isinstance(ports, dict) else ()))
+        if plugged and auto_mute(card, False) and card not in off:
+            data["auto_mute_off"] = off + [card]
+            save_state(data)
+    elif out.get("type") == "Headphones" and card in off:
+        auto_mute(card, True)
+        data["auto_mute_off"] = [c for c in off if c != card]
+        save_state(data)
+
+
+def keep_auto_mute_off():
+    """At login: auto-mute stays off where Sona turned it off for speakers."""
+    cards = {c["name"] for c in pactl_json("cards")}
+    for card in load_state().get("auto_mute_off") or []:
+        if card in cards:
+            auto_mute(card, False)
+
+
+def use_output(out):
+    """Use one of outputs(): turn its card's setting on if it is off, pick
+    its socket, and then as use(). Returns the output's name, or None when
+    it could not be found."""
+    card, profile, port = out.get("card"), out.get("profile"), out.get("port")
+    if card and profile:
+        info = next((c for c in pactl_json("cards") if c["name"] == card), {})
+        if info and info.get("active_profile") != profile:
+            pactl("set-card-profile", card, profile)
+    sink = None
+    for _ in range(25):
+        sinks = pactl_json("sinks")
+        sink = next((s for s in sinks if s["name"] == out.get("sink")), None)
+        if sink is None and card and port:
+            sink = next((s for s in sinks if card_of(s) == card and port in
+                         {p.get("name") for p in s.get("ports") or [] if isinstance(p, dict)}),
+                        None)
+        if sink or not out.get("profile"):
+            break
+        time.sleep(0.2)     # the card's new setting brings its output in
+    if sink is None:
+        if out.get("sink"):
+            use(out["sink"])
+            return out["sink"]
+        return None
+    if port and sink.get("active_port") != port and port in {
+            p.get("name") for p in sink.get("ports") or [] if isinstance(p, dict)}:
+        pactl("set-sink-port", sink["name"], port)
+    mind_auto_mute(out)
+    use(sink["name"])
+    return sink["name"]
+
+
 def leave_as_it_was(before, away):
-    """Nobody chose: the sound goes back to the output it was on.
+    """Nobody chose: the sound goes back to the output it was on (before,
+    one of outputs(), or an output's name when it wasn't one of them).
 
     Going through the outputs made each of them in turn the one the sound
     system is set to use, and the last of them would stay that. "away" is
@@ -200,11 +423,16 @@ def leave_as_it_was(before, away):
     would stay silent when it is switched on later, and with it the screen
     reader. If it came back while the chooser was open, the sound goes to
     it now."""
-    if away and away in {o["name"] for o in outputs()}:
-        use(away)
-        return
-    use(before)
     if away:
+        back = next((o for o in outputs() if away in (o["name"], o.get("sink"))), None)
+        if back:
+            use_output(back)
+            return
+    if isinstance(before, dict):
+        use_output(before)
+    elif before:
+        use(before)
+    if away and "#" not in away:
         set_configured(away)
 
 
@@ -272,8 +500,10 @@ def remember():
     """The output in use now is the chosen one, and every output here now
     has been seen, so none of them is a reason to ask again."""
     data = load_state()
-    data["chosen"] = current()
-    data["seen"] = sorted(set(data.get("seen") or []) | {o["name"] for o in outputs()})
+    found = outputs()
+    data["chosen"] = current_name(found)
+    data["seen"] = sorted(set(data.get("seen") or []) | {o["name"] for o in found}
+                          | {o["sink"] for o in found if o.get("sink")})
     save_state(data)
 
 
@@ -282,10 +512,13 @@ def should_ask(found):
     data = load_state()
     if data.get("ask") is False or len(found) < 2:
         return False
-    names = {o["name"] for o in found}
+    names = {o["name"] for o in found} | {o["sink"] for o in found if o.get("sink")}
     if data.get("chosen") not in names:
         return True          # never chosen, or the chosen one is gone
-    return not names <= set(data.get("seen") or [])   # one that wasn't there before
+    # One that wasn't there before. An output seen under the name it had
+    # before Sona offered the card's other socket too counts as seen.
+    seen = set(data.get("seen") or [])
+    return any(o["name"] not in seen and o.get("sink") not in seen for o in found)
 
 
 def next_output():
@@ -294,10 +527,11 @@ def next_output():
         print("No sound outputs found.")
         return 1
     names = [o["name"] for o in found]
-    here = names.index(current()) if current() in names else -1
+    now = current_name(found)
+    here = names.index(now) if now in names else -1
     chosen = found[(here + 1) % len(found)]
-    use(chosen["name"])
-    chime(chosen["name"])
+    sink = use_output(chosen) or chosen["name"]
+    chime(sink)
     if len(found) == 1:
         text = f"This computer has one sound output: {chosen['description']}."
     else:
@@ -305,7 +539,7 @@ def next_output():
                 f"{chosen['description']}.")
     print(text)
     time.sleep(0.6)
-    speak(text, chosen["name"])
+    speak(text, sink)
     remember()
     return 0
 
@@ -328,7 +562,7 @@ def pick(once):
         print(text)
         speak(text)
         return 0 if found else 1
-    before = current()
+    before = current_output(found) or current()
     # The output the sound system was set to use, if it is away now (the
     # chooser is often open for that very reason): see leave_as_it_was.
     away = configured() or load_state().get("chosen") or ""
@@ -390,11 +624,11 @@ def pick(once):
         label.set_text(f"Sound card {number} of {len(found)}: {out['description']}\n\n"
                        "Press Enter if you can hear this sound card.\n"
                        "Escape leaves the sound as it was.")
-        use(out["name"])
-        chime(out["name"])
+        sink = use_output(out) or out["name"]
+        chime(sink)
         state["since"] = time.monotonic()
         GLib.timeout_add(700, lambda: speak(
-            f"Sound card {number}. Press Enter to use this sound card.", out["name"]) and False)
+            f"Sound card {number}. Press Enter to use this sound card.", sink) and False)
         state["timer"] = GLib.timeout_add_seconds(SECONDS_EACH, step)
         return False
 
@@ -431,7 +665,10 @@ def pick(once):
 
     def keep_as_it_was():
         # Happy with the sound as it was: that is a choice too.
-        use(before)
+        if isinstance(before, dict):
+            use_output(before)
+        else:
+            use(before)
         state["chosen"] = "before"
         finish()
 
@@ -463,7 +700,18 @@ def pick(once):
     win.show_all()
     win.present()
     state["timer"] = GLib.timeout_add(500, intro)
-    Gtk.main()
+    try:
+        with open(choosing_file(), "w") as f:
+            f.write(str(os.getpid()))
+    except OSError:
+        pass
+    try:
+        Gtk.main()
+    finally:
+        try:
+            os.remove(choosing_file())
+        except OSError:
+            pass
     try:
         Gdk.Display.get_default().get_default_seat().ungrab()
     except Exception:  # noqa: BLE001
@@ -475,13 +723,97 @@ def pick(once):
         remember()
         print("Left as it was.")
     elif chosen:
-        use(chosen["name"])
+        sink = use_output(chosen) or chosen["name"]
         remember()
         speak("This sound card will be used. Control, Alt, S changes to the next one "
-              "at any time.", chosen["name"])
+              "at any time.", sink)
         print(f"Chosen: {chosen['description']}")
         time.sleep(1.5)
     return 0
+
+
+def choosing_file():
+    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp",
+                        f"sona-sound-choosing-{os.getuid()}")
+
+
+def choosing():
+    """Whether the chooser (pick) is going through the outputs just now."""
+    try:
+        with open(choosing_file()) as f:
+            os.kill(int(f.read().strip()), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+# How long a change waits for the sound system to settle before watch
+# looks (pulling headphones out sends several changes at once).
+SETTLE = 1.5
+# watch tries one output at most this often, so a card that can't change
+# setting is not asked again and again.
+RETRY = 30
+
+
+def follow_unplugged(tried):
+    """The output in use is unplugged and its card has speakers or
+    headphones that are not: go there and say so. tried: {output's name:
+    when watch tried it}."""
+    if load_state().get("follow") is False or choosing():
+        return       # the chooser tries unplugged outputs too, on purpose
+    found = outputs()
+    here = current_output(found)
+    if not here or not here.get("card") or here.get("availability") != UNPLUGGED:
+        return
+    others = [o for o in found if o["card"] == here["card"] and o["name"] != here["name"]
+              and o.get("type") in HEARD and o.get("availability") != UNPLUGGED
+              and time.monotonic() - tried.get(o["name"], -RETRY) >= RETRY]
+    if not others:
+        return
+    # Headphones that say they are plugged in first, then the speakers.
+    others.sort(key=lambda o: (o.get("type") != "Headphones" or o.get("availability")
+                               != "available", o.get("type") != "Speaker"))
+    out = others[0]
+    tried[out["name"]] = time.monotonic()
+    sink = use_output(out)
+    if not sink:
+        return
+    chime(sink)
+    text = f"{here['description']} is unplugged. Sound goes to {out['description']}."
+    print(text, flush=True)
+    time.sleep(0.6)
+    speak(text, sink)
+
+
+def watch():
+    """Watch the sound system for changes for as long as the session runs."""
+    import select
+    keep_auto_mute_off()
+    tried = {}
+    while True:
+        try:
+            events = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL, text=True)
+        except OSError:
+            return 1
+        follow_unplugged(tried)
+        due = None
+        while True:
+            wait = None if due is None else max(0.0, due - time.monotonic())
+            ready, _, _ = select.select([events.stdout], [], [], wait)
+            if ready:
+                line = events.stdout.readline()
+                if not line:
+                    break           # the sound system stopped (or restarted)
+                if " on card " in line or " on sink " in line or " on server " in line:
+                    due = time.monotonic() + SETTLE
+                continue
+            due = None
+            follow_unplugged(tried)
+        events.wait()
+        if os.environ.get("SONA_SOUND_WATCH_ONCE"):
+            return 0
+        time.sleep(5)
 
 
 def main():
@@ -497,9 +829,19 @@ def main():
             save_state(data)
         print("on" if data.get("ask") is not False else "off")
         return 0
+    if args[:1] == ["follow"]:
+        data = load_state()
+        if args[1:2] in (["on"], ["off"]):
+            data["follow"] = args[1] == "on"
+            save_state(data)
+        print("on" if data.get("follow") is not False else "off")
+        return 0
+    if args[:1] == ["watch"]:
+        return watch()
     if args[:1] == ["list"]:
-        here = current()
-        for n, o in enumerate(outputs(), 1):
+        found = outputs()
+        here = current_name(found)
+        for n, o in enumerate(found, 1):
             print(f"{n}. {o['description']}" + (" (in use)" if o["name"] == here else ""))
         return 0
     print(__doc__)
