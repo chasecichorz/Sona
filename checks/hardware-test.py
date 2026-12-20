@@ -96,11 +96,12 @@ def written(sysfs, vm=""):
     return text
 
 
-def found(sysfs, vm="", commands=()):
+def found(sysfs, vm="", commands=(), units=()):
     """What Sona Manager's Hardware category would offer to fix."""
     hw.virtual_machine = lambda: vm
     hw.failed_firmware = lambda: []
-    return {f["id"]: f for f in hw.findings(sysfs, have_command=lambda c: c in commands)}
+    return {f["id"]: f for f in hw.findings(sysfs, have_command=lambda c: c in commands,
+                                            have_unit=lambda u: u in units)}
 
 
 NV, IN, AM = hw.NVIDIA, hw.INTEL, hw.AMD
@@ -288,6 +289,9 @@ t = written(s, vm="kvm")
 check("KVM: guest agent", "services.qemuGuest.enable = true;" in t, t)
 check("KVM: clipboard and resizing", "services.spice-vdagentd.enable = true;" in t, t)
 check("KVM: Hardware offers the tools when missing", "qemu-guest" in found(s, vm="kvm"))
+# NixOS's guest agent has no program on the path, only its service.
+check("KVM: nothing to offer with the guest agent's service there",
+      "qemu-guest" not in found(s, vm="kvm", units=["qemu-guest-agent.service"]))
 check("QEMU without KVM: the same tools",
       "services.spice-vdagentd.enable = true;" in written(s, vm="qemu"))
 t = written(s, vm="oracle")

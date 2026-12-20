@@ -81,6 +81,8 @@ def is_laptop(sysfs="/sys"):
 #   id       the switch in /etc/nixos/sona-hardware.json (sona-extra.nix)
 #   name     the virtual machine, as said to the person
 #   command  a program the tools bring: there, the tools are there
+#   unit     or their service, for tools whose program isn't on the path
+#            (NixOS's QEMU guest agent)
 #   what     what they give, for the comment and for Sona Manager
 #   lines    the lines for configuration.nix
 GUESTS = {
@@ -95,6 +97,7 @@ GUESTS = {
     # remote-viewer need for the shared clipboard and the screen size.
     "kvm": {
         "id": "qemu-guest", "name": "QEMU/KVM", "command": "qemu-ga",
+        "unit": "qemu-guest-agent.service",
         "what": "the QEMU guest agent, and SPICE's agent for virt-viewer: shared "
                 "clipboard and screen resizing",
         "lines": ["services.qemuGuest.enable = true;",
@@ -315,12 +318,17 @@ def failed_firmware():
     return sorted(set(names))
 
 
-def findings(sysfs="/sys", have_command=None):
+# Where systemd keeps service files: NixOS's, then other systems'.
+UNIT_DIRS = ("/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system")
+
+
+def findings(sysfs="/sys", have_command=None, have_unit=None):
     """What Sona Manager's Hardware category reports: a list of dicts with
     id, title (what's wrong, in plain words), fix (what the fix does), and
     config (what goes into /etc/nixos/sona-hardware.json)."""
     import shutil
     have_command = have_command or (lambda c: shutil.which(c) is not None)
+    have_unit = have_unit or (lambda u: any(os.path.exists(os.path.join(d, u)) for d in UNIT_DIRS))
     vm = virtual_machine()
     out = []
     cards = graphics(sysfs)
@@ -350,7 +358,8 @@ def findings(sysfs="/sys", have_command=None):
                     "adapter is the safer choice.",
                     "config": {"broadcom-wl": True}})
     guest = GUESTS.get(vm)
-    if guest and not have_command(guest["command"]):
+    if guest and not have_command(guest["command"]) and not (
+            guest.get("unit") and have_unit(guest["unit"])):
         out.append({"id": guest["id"], "title": f"This is a {guest['name']} virtual "
                     "machine without its guest tools.", "fix": f"Add {guest['what']}.",
                     "config": {guest["id"]: True}})
