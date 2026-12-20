@@ -20,6 +20,27 @@ December 20, 2026
   changes for the person asking. This takes effect once the help server
   has been set up again.
 
+- Fixed: on laptops with Intel's VMD switched on (an Acer Nitro ANV15, for
+  one), Sona started from the Sona Linux Installer for Windows ended in
+  emergency mode, because Sona couldn't see the laptop's own drive while
+  starting. Sona now carries the driver for it from the very start. This
+  needs a new install disc on sonalinux.com before the Windows installer
+  gets it.
+
+- The Copilot key, on laptops that have one, can now be given a job: Sona
+  Manager, Keyboard Shortcuts, choose a shortcut (or Add a shortcut), and
+  press the Copilot key when it asks for the new key. It is read as "the
+  Copilot key".
+
+- Fixed: on the talking login screen, a password typed and sent very
+  quickly (or while a fingerprint reader was still waiting) was lost after
+  "Checking", and nothing more was said. It now waits until the computer
+  asks for it, and then goes in.
+
+- Safer: Sona Repair's Wi-Fi password, and the one-time key a Sona helper
+  uses for Linda Remote, are no longer on a command line, where other
+  accounts on the same computer could read them while they were in use.
+
 - Fixed: with SSH switched off (Sona Manager, Services), a Sona helper
   could not connect through Sona Assist on a computer whose administrator
   account (root) has no password of its own. They can now.

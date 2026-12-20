@@ -409,6 +409,13 @@ class Session:
 
     # ----- starting programs -----
 
+    def window_manager(self):
+        """Marco with Sona's two changes (marco-sona.patch). On NixOS that is
+        "marco" itself; on Arch it is installed beside Arch's own Marco as
+        "marco-sona", so that MATE from Arch's own repositories installs as
+        usual. Plain Marco when there is no marco-sona."""
+        return "marco-sona" if self.find("marco-sona") else "marco"
+
     def find(self, program):
         """Where a program is: in the desktop's own folders first, then
         among this program's own helpers."""
@@ -546,7 +553,7 @@ class Session:
         keys), Sona Kids itself, and the screen reader only if a parent
         turned it on. None of the normal desktop (no panel, menu, Run
         window, file manager or autostart programs) is started."""
-        self.add("the window manager", ["marco"], restart=True)
+        self.add("the window manager", [self.window_manager()], restart=True)
         self.window_manager_ready()
         # The look, keyboard, mouse, touchpad, volume and music keys.
         daemon = os.environ.get("SONA_MATE_SETTINGS_DAEMON")
@@ -586,7 +593,7 @@ class Session:
         wm_env = {"DCONF_PROFILE": "sona-desktop-wm"} if any(
             os.path.isfile(os.path.join(d, "dconf/profile/sona-desktop-wm"))
             for d in ("/etc", "/usr/share", "/usr/local/share")) else None
-        self.add("the window manager", ["marco"], restart=True, extra_env=wm_env)
+        self.add("the window manager", [self.window_manager()], restart=True, extra_env=wm_env)
         self.window_manager_ready()
 
         # 3. Sona's own parts.

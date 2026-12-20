@@ -68,6 +68,16 @@ check("said: Delete", k.say_key("ctrl + alt + Delete"), "Control+Alt+Delete")
 check("said: Space", k.say_key("super + space"), "Super+Space")
 check("said: a keyboard key", k.say_key("XF86AudioMute"), "Mute key")
 check("pressed in GTK", k.from_gtk("T", control=True, alt=True), "ctrl + alt + t")
+# The Copilot key (Super+Shift+F23 at once): one way of writing it, whatever
+# the keymap calls it, and said by its own name.
+check("Copilot key, older keymaps", k.from_gtk("XF86TouchpadOff", shift=True, super_=True), k.COPILOT)
+check("Copilot key, newer keymaps", k.from_gtk("XF86Assistant", shift=True, super_=True), k.COPILOT)
+check("Copilot key, as F23", k.normal("Super+Shift+F23"), k.COPILOT)
+check("Copilot key, written by name", k.normal("Copilot"), k.COPILOT)
+check("Copilot key, said", k.say_key("super + shift + XF86Assistant"), "the Copilot key")
+check("Copilot key, as sxhkd knows it", k.COPILOT, "super + shift + XF86TouchpadOff")
+check("Touchpad Off without Super and Shift is not the Copilot key",
+      k.normal("XF86TouchpadOff"), "XF86TouchpadOff")
 check("pressed in GTK: only modifiers", k.from_gtk("Control_L", control=True), None)
 check("pressed in GTK: Shift+Tab", k.from_gtk("ISO_Left_Tab", alt=True), "alt + shift + Tab")
 check("GSettings' way", k.from_accelerator("<Primary><Alt>t"), "ctrl + alt + t")

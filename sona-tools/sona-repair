@@ -275,12 +275,21 @@ def action_join_wifi():
         return
 
     cmd = ["nmcli", "dev", "wifi", "connect", ssid]
+    pw = ""
     if secured:
         pw = getpass.getpass(f"Password for {ssid} (not echoed): ") if sys.stdin.isatty() else ask(f"Password for {ssid}: ")
-        if pw:
-            cmd += ["password", pw]
     print(f"Connecting to {ssid}...")
-    r = run_cmd(cmd, timeout=45)
+    if pw:
+        # The password goes to nmcli on its input (--ask), as Sona Manager
+        # does: on its command line, any account on this computer could
+        # read it in the list of running programs while it connects.
+        try:
+            r = subprocess.run(["nmcli", "--ask", "dev", "wifi", "connect", ssid],
+                               input=pw + "\n", capture_output=True, text=True, timeout=45)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            r = subprocess.CompletedProcess(cmd, 127, "", str(e))
+    else:
+        r = run_cmd(cmd, timeout=45)
     if r.returncode == 0:
         print(f"Connected to {ssid}.")
     else:

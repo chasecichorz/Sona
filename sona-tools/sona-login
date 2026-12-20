@@ -393,9 +393,23 @@ class DemoBackend:
 
     def authenticate(self, name):
         self.name = name
-        self.GLib.timeout_add(100, lambda: self.ui.on_prompt("Password: ", True) and False)
+        self.asked = False
+        # SONA_LOGIN_DEMO_PROMPT_MS: how long until "Password:" is asked
+        # (a test types before it, as a quick person or a fingerprint
+        # reader's wait makes happen with LightDM).
+        wait = int(os.environ.get("SONA_LOGIN_DEMO_PROMPT_MS", "100") or 100)
+        self.GLib.timeout_add(wait, self.ask)
+
+    def ask(self):
+        self.asked = True
+        self.ui.on_prompt("Password: ", True)
+        return False
 
     def respond(self, text):
+        # As with LightDM: an answer given before the question is lost.
+        if not getattr(self, "asked", False):
+            print("DEMO an answer came before the question and was lost", flush=True)
+            return
         ok = text == "sona"
         self.GLib.timeout_add(800, lambda: self.ui.on_complete(ok) and False)
 
@@ -704,6 +718,10 @@ class Screen:
         self.typed_name = typed
         self.after_wrong = False
         self.checking = False
+        # LightDM hasn't asked yet (on_prompt). A password sent before it
+        # asks is lost: it is kept here until then (password_done).
+        self.prompted = False
+        self.waiting_password = None
         self.clear(self.pw_entry)
         self.problem.set_text("")
         self.pw_label.set_text_with_mnemonic(f"_Password for {full}")
@@ -728,6 +746,13 @@ class Screen:
             self.pw_label.set_text(plain)
             self.set_prompt(plain + ".", plain + ".", more=" Type it and press Enter.")
         self.after_wrong = False
+        self.prompted = True
+        if self.waiting_password is not None:
+            # Typed and sent before LightDM asked: in it goes now.
+            text, self.waiting_password = self.waiting_password, None
+            self.checking = True
+            self.send_password(text)
+            return
         self.pw_entry.set_sensitive(True)
         self.quiet_focus = True
         self.pw_entry.grab_focus()
@@ -765,6 +790,8 @@ class Screen:
         self.problem.set_text(words)
         self.say(words + (" Caps lock is on." if self.caps else ""))
         self.after_wrong = True
+        self.prompted = False
+        self.waiting_password = None
         self.pw_entry.set_sensitive(True)
         self.backend.authenticate(self.person[0])
 
@@ -776,7 +803,25 @@ class Screen:
         self.say("Checking.")
         text = self.pw_entry.get_text()
         self.clear(self.pw_entry)
-        self.backend.respond(text)
+        if not getattr(self, "prompted", True):
+            # LightDM hasn't asked for it yet (just after choosing the
+            # person, or after a wrong password, and longer with a
+            # fingerprint reader). Sent now it would be lost and "Checking"
+            # would be followed by nothing: it waits for the question.
+            self.waiting_password = text
+            return
+        self.send_password(text)
+
+    def send_password(self, text):
+        try:
+            self.backend.respond(text)
+        except Exception as e:  # noqa: BLE001 (LightDM's errors are GLib ones)
+            log(f"The password could not be handed to LightDM: {e}")
+            self.checking = False
+            words = "The password could not be checked. Type it again and press Enter."
+            self.problem.set_text(words)
+            self.say(words)
+            self.choose(*self.person)
 
     def login_clicked(self):
         if self.page == "people":
