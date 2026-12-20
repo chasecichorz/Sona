@@ -24,6 +24,14 @@ in
         qemu.swtpm.enable = true;
       };
       environment.systemPackages = [ pkgs.virt-viewer ];
+      # Administrators may use the system's virtual machines without a
+      # password question (Chase, December 19, 2026), so programs such as
+      # Sona Virtual Machines can show vmctl's machines. Only
+      # administrators: running system machines is as strong as being one.
+      # Ordinary and Sona Kids accounts are left out.
+      users.groups.libvirtd.members = lib.attrNames (lib.filterAttrs
+        (_: u: u.isNormalUser && builtins.elem "wheel" (u.extraGroups or [ ]))
+        config.users.users);
 
       boot.kernelModules = [ "kvm" "tun" "loop" "vhost_net" "nf_tables" ];
       boot.kernel.sysctl."net.ipv4.ip_forward" = lib.mkDefault 1;

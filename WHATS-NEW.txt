@@ -10,6 +10,11 @@ says.
 December 19, 2026
 -----------------
 
+- With vmctl installed, administrator accounts are now in the libvirtd
+  group, so they can see and use the system's virtual machines (vmctl's)
+  without a password question, also from other programs. Ordinary and
+  Sona Kids accounts are not. Log out and back in once for it to work.
+
 - Barnard, for Mumble voice chat, now has a window: Barnard in the
   menu (or sona-barnard). You don't need the terminal any more. Pick a
   saved server and press Enter; it is the same list as barnard-ui's.
