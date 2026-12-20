@@ -16,6 +16,22 @@
         "type": "github"
       }
     },
+    "barnard-window": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797738927,
+        "narHash": "sha256-af5dXy09RceliAEh3i/AJSewwFJUXUHeHqX2OzD8ijk=",
+        "owner": "sona-groop",
+        "repo": "barnard-window",
+        "rev": "d5719c6dc4216de2d7d622624143c4531789902a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sona-groop",
+        "repo": "barnard-window",
+        "type": "github"
+      }
+    },
     "coderabbit": {
       "flake": false,
       "locked": {
@@ -205,6 +221,7 @@
     "root": {
       "inputs": {
         "audiovault-desktop": "audiovault-desktop",
+        "barnard-window": "barnard-window",
         "coderabbit": "coderabbit",
         "codex-access": "codex-access",
         "github-notifier": "github-notifier",

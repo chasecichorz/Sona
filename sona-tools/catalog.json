@@ -287,10 +287,11 @@
     "name": "TeamTalk"
   },
   {
-    "about": "Mumble voice chat in the terminal",
+    "about": "Mumble voice chat, in a window or in the terminal",
     "by": "",
     "commands": [
-      "barnard"
+      "barnard",
+      "sona-barnard"
     ],
     "id": "barnard",
     "mb": 16,

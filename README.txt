@@ -2299,6 +2299,51 @@ one computer, and give the others its address as the server, for
 example 192.168.1.20:10998.
 
 
+Barnard: Mumble voice chat
+--------------------------
+
+Mumble is voice chat on servers with channels: you go into a channel and
+talk with everyone in it, or write to them. Barnard is a Mumble program
+made for screen reader users. It runs in a terminal (type barnard), and
+barnard-ui keeps a list of servers for it.
+
+The Barnard window (Barnard in the menu, or sona-barnard) does the same
+without the terminal. It runs Barnard for you, on a terminal it keeps
+hidden, so Barnard still does the talking, the sound and its settings.
+The window shows Barnard's list of channels and people and its log, and
+the screen reader speaks what Barnard says: connecting, who joins and
+leaves, messages, who mutes or records. Barnard's own sounds play as in
+the terminal. It comes with Barnard, which
+Full Sona has; if Barnard was removed, "sona add barnard" (or Sona
+Manager's Installed Programs) puts both back.
+
+The window has views; Tab moves between them: Servers (the same list as
+barnard-ui), Channels and people, the Log, and the message box. F10
+opens the menus, F1 lists every key. Barnard's own keys work anywhere:
+
+- Control+T transmits (talks) or stops. With "Remember transmission
+  state" on (Settings), the next connection starts as you left it.
+- Alt+M mutes yourself, Alt+D deafens yourself, Control+R records, F9 is
+  noise suppression, F12 automatic gain control, Control+Shift+Up and
+  Down the microphone level, Control+I says where you are.
+- In Servers: Enter connects or disconnects, Control+N adds a server, F2
+  changes it, Delete removes it.
+- In Channels and people: Enter on a channel goes there; Enter on a
+  person sends your messages to them privately (Escape in the message
+  box goes back to the channel). Left and Right change the volume,
+  Backspace resets it, M mutes for you only. The Menu key or Shift+F10
+  opens Barnard's actions menu for the line (F10 in Barnard): comments,
+  statistics, and for administrators kick, ban, channels and the rest.
+- Settings (Control+Comma) has your name on servers, the sound devices,
+  event sounds, recording, and whether every log line is spoken. The Log
+  menu saves session logs (shared with barnard-ui) and shows past ones;
+  the Settings menu makes, shows or imports your certificate.
+
+Barnard's settings stay in ~/.barnard.toml, the servers in
+~/.config/barnard/servers.conf (only you can read it, as server
+passwords are in it), and the window's own choices in
+~/.config/sona/barnard.json.
+
 Windows audio games
 -------------------
 

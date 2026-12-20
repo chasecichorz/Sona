@@ -75,6 +75,10 @@
     virtual-cables.flake = false;
     sonobus-window.url = "github:chasecichorz/sonobus-window";
     sonobus-window.flake = false;
+    # The Barnard window (sona-barnard): Mumble voice chat in a window made
+    # for screen readers, driving Barnard (barnard-window.nix).
+    barnard-window.url = "github:sona-groop/barnard-window";
+    barnard-window.flake = false;
     teamtalk-bot.url = "github:chasecichorz/teamtalk-bot";
     teamtalk-bot.flake = false;
     codex-access.url = "github:chasecichorz/codex-access";
@@ -111,7 +115,7 @@
       lib = nixpkgs.lib;
 
       # The programs above that are not a core part of Sona, by name.
-      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" ] inputs;
+      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" ] inputs;
       # Sona's source with each of those programs in the folder it had
       # before it moved out, for the checks that read them from there.
       # (Carol's are left out: no check reads them, and her repositories
@@ -126,6 +130,7 @@
         cp -r ${sonaApps.audiovault-desktop} $out/audiovault-desktop
         cp -r ${sonaApps.virtual-cables} $out/virtual-cables
         cp -r ${sonaApps.sonobus-window} $out/sonobus-window
+        cp -r ${sonaApps.barnard-window} $out/barnard-window
         cp -r ${sonaApps.teamtalk-bot} $out/teamtalk-bot
         cp -r ${sonaApps.codex-access} $out/codex-access
         cp -r ${sonaApps.coderabbit} $out/coderabbit
@@ -1092,6 +1097,10 @@
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage "${sonaApps.coderabbit}/package.nix" { };
           barnard = pkgs.callPackage ./barnard.nix { };
+          sona-barnard = pkgs.callPackage ./barnard-window.nix {
+            barnard = pkgs.callPackage ./barnard.nix { };
+            src = sonaApps.barnard-window;
+          };
           fenrir = pkgs.callPackage ./fenrir.nix { };
           sona-dictate = pkgs.callPackage ./dictate.nix { };
           sona-reader = pkgs.callPackage ./reader.nix { };
@@ -1743,6 +1752,17 @@
               python3 ${./checks/studio-instruments-test.py} --engine ${sonaTestRoot} ${studio} ${studio.passthru.surge-xt} ${pkgs.x42-gmsynth} ${packArgs}
               touch $out
             '';
+          # Barnard's control link (barnard-gui.patch), which the Barnard
+          # window drives: two Barnards that need no sound card, on a Mumble
+          # server of the check's own on 127.0.0.1 (checks/barnard-test.py).
+          barnard = pkgs.runCommand "sona-barnard-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+            export HOME=$TMPDIR/home
+            mkdir -p $HOME $TMPDIR/t
+            printf "NotifyCommand = '''\n" > $HOME/.barnard.toml
+            python3 ${./checks/barnard-test.py} ${pkgs.callPackage ./barnard.nix { }}/bin/barnard \
+              ${pkgs.murmur}/bin/mumble-server $TMPDIR/t
+            touch $out
+          '';
           # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
           # Media Center's TeamTalk Bot page): every file compiles, nothing
           # copy protected can be downloaded, YouTube through yt-dlp, Media
