@@ -10,6 +10,20 @@ says.
 December 19, 2026
 -----------------
 
+- Barnard, for Mumble voice chat, now has a window: Barnard in the
+  menu (or sona-barnard). You don't need the terminal any more. Pick a
+  saved server and press Enter; it is the same list as barnard-ui's.
+  The window shows the channels and the people in them, and Barnard's
+  log, and your screen reader speaks what Barnard says: connecting, who
+  joins and leaves, messages, mutes and recordings. Barnard's sounds play
+  as in the terminal (Settings, Event sounds turns them off). Barnard's
+  keys work as in the terminal (Control+T to talk, Alt+M, Alt+D, F9, F12,
+  Control+R). The Menu key on a person or a channel opens Barnard's
+  actions menu (its F10). Settings, certificates and logs are in the
+  menus, and "Remember transmission state" keeps your transmission on or
+  off from one connection to the next. It comes with Barnard, so anyone
+  who has Barnard has it. The terminal Barnard is unchanged.
+
 - Sona Voice Chat is in the Main Menu, under Internet. It opens Barnard,
   the talking Mumble client, and puts you straight into Sona's voice chat
   server (sonalinux.com) with nothing to set up. The first time, Barnard

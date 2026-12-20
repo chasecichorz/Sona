@@ -50,7 +50,12 @@ buildGoModule {
   # through eval. The default command and the old saved one
   # (/usr/share/barnard/barnard-sound.sh, which NixOS does not have) now
   # point at the copy installed here.
-  patches = [ ./barnard-notify.patch ];
+  #
+  # barnard-gui.patch adds a control link (--gui-fd, in gui.go): Barnard
+  # tells a window what it says, its state, the channels and people and its
+  # actions menu, and takes the window's commands. Sona's Barnard window
+  # (sona-barnard) uses it; in the terminal nothing changes.
+  patches = [ ./barnard-notify.patch ./barnard-gui.patch ];
   postPatch = ''
     substituteInPlace main.go config/notification_unix.go \
       --replace-fail "@soundScript@" "$out/share/barnard/barnard-sound.sh"
