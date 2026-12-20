@@ -782,6 +782,16 @@ in
   # nothing.
   boot.kernelModules = [ "ntsync" ];
 
+  # Intel's VMD (Volume Management Device): many laptops (an Acer Nitro
+  # ANV15, for one) come with it switched on in the firmware, and then the
+  # internal NVMe drive is only seen through Linux's vmd driver. Without it
+  # in the first start-up stage, the drive wasn't there in time: Sona
+  # started from Windows (the Sona Linux Installer's SONAWIN partition), or
+  # installed on such a drive, ended in emergency mode. Windows has the
+  # driver built in, which is why Windows saw the drive (until December 20,
+  # 2026). On a computer without VMD it does nothing.
+  boot.initrd.availableKernelModules = [ "vmd" ];
+
   # ===== Graphics =====
 
   # Graphics support, plus 32-bit graphics for Wine and Steam.

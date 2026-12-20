@@ -10,6 +10,13 @@ says.
 December 20, 2026
 -----------------
 
+- Fixed: on laptops with Intel's VMD switched on (an Acer Nitro ANV15, for
+  one), Sona started from the Sona Linux Installer for Windows ended in
+  emergency mode, because Sona couldn't see the laptop's own drive while
+  starting. Sona now carries the driver for it from the very start. This
+  needs a new install disc on sonalinux.com before the Windows installer
+  gets it.
+
 - The Copilot key, on laptops that have one, can now be given a job: Sona
   Manager, Keyboard Shortcuts, choose a shortcut (or Add a shortcut), and
   press the Copilot key when it asks for the new key. It is read as "the
