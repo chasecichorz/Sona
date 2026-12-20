@@ -1,5 +1,7 @@
-# Experimental live desktop only. The normal installer currently writes
-# unsigned boot files, so leave it off this image until it can install safely.
+# Experimental disc that starts with Secure Boot on: Ubuntu's signed shim,
+# GRUB and kernel. Its installer installs Sona the same way when the
+# computer started with Secure Boot on (installer/sona-hardware.py writes
+# "secure-boot" for installed.nix); otherwise as usual, with systemd-boot.
 {
   config,
   lib,
@@ -15,7 +17,7 @@ let
     set default=0
     set timeout=1
     terminal_output console
-    menuentry 'Sona Secure Boot test, live desktop only' {
+    menuentry 'Sona with Secure Boot (test)' {
       search --no-floppy --set=root --file /boot/sona-live-kernel
       linux /boot/sona-live-kernel ${params}
       initrd /boot/sona-live-initrd
@@ -30,13 +32,12 @@ let
   '';
 in
 {
+  # Broadcom's wl and NVIDIA's own driver are not signed: Secure Boot would
+  # refuse them.
   disabledModules = [
     ../broadcom-wifi.nix
     ../mega-hardware.nix
-    ../installer.nix
-    "${modulesPath}/installer/cd-dvd/installation-cd-graphical-calamares.nix"
   ];
-  imports = [ "${modulesPath}/installer/cd-dvd/installation-cd-graphical-base.nix" ];
   sona.fromWindows.enable = lib.mkForce false;
   boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor ubuntu.kernel);
   # Hyper-V guest utilities normally compile from an in-tree kernel source.

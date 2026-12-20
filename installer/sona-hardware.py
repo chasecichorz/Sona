@@ -177,6 +177,22 @@ def live_graphics(sysfs="/sys"):
     return driver[0] if driver else "nouveau"
 
 
+EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+
+
+def secure_boot(sysfs="/sys"):
+    """Whether this computer started with Secure Boot on (the firmware's
+    SecureBoot variable is 1 and it is not in setup mode)."""
+    def var(name):
+        try:
+            with open(os.path.join(sysfs, "firmware/efi/efivars", f"{name}-{EFI_GLOBAL}"), "rb") as f:
+                data = f.read()
+        except OSError:
+            return None
+        return data[4] if len(data) > 4 else None
+    return var("SecureBoot") == 1 and var("SetupMode") != 1
+
+
 def sona_hardware(sysfs="/sys"):
     cards = graphics(sysfs)
     nvidia = [c for c in cards if c[0] == NVIDIA]
@@ -187,7 +203,12 @@ def sona_hardware(sysfs="/sys"):
     if nvidia and not vm:
         card = newest_nvidia(nvidia)
         driver = nvidia_driver(card[1])
-        if driver is None:
+        if secure_boot(sysfs):
+            out.append(
+                "  # This computer has NVIDIA graphics and starts with Secure Boot on.\n"
+                "  # NVIDIA's own driver isn't signed, so Secure Boot would refuse it:\n"
+                "  # it uses the free nouveau driver.\n\n")
+        elif driver is None:
             out.append(
                 "  # The NVIDIA card here is too old for NVIDIA's current drivers, so it\n"
                 "  # uses the free nouveau driver.\n\n")
@@ -302,6 +323,12 @@ def hardware_json(sysfs="/sys"):
     config = {}
     if wl_cards(sysfs) and module_loaded("wl", sysfs):
         config["broadcom-wl"] = True
+    # Started with Secure Boot on: the new computer starts the same way,
+    # with Ubuntu's signed shim, GRUB and kernel (secure-boot/installed.nix),
+    # and so without what Secure Boot refuses, such as Broadcom's wl.
+    if secure_boot(sysfs):
+        config["secure-boot"] = True
+        config.pop("broadcom-wl", None)
     return config
 
 
@@ -331,10 +358,13 @@ def findings(sysfs="/sys", have_command=None, have_unit=None):
     have_unit = have_unit or (lambda u: any(os.path.exists(os.path.join(d, u)) for d in UNIT_DIRS))
     vm = virtual_machine()
     out = []
+    # With Secure Boot on, kernel modules built for Sona are refused: no
+    # NVIDIA driver, no wl, no VirtualBox or Hyper-V guest modules.
+    locked = secure_boot(sysfs)
     cards = graphics(sysfs)
     nvidia = [c for c in cards if c[0] == NVIDIA]
     builtin = [c for c in cards if c[0] in (INTEL, AMD)]
-    if nvidia and not vm and not module_loaded("nvidia", sysfs):
+    if nvidia and not vm and not locked and not module_loaded("nvidia", sysfs):
         card = newest_nvidia(nvidia)
         driver = nvidia_driver(card[1])
         if driver:
@@ -349,7 +379,7 @@ def findings(sysfs="/sys", have_command=None, have_unit=None):
                         "driver isn't set up, so the card is barely used.",
                         "fix": fix + ".", "config": {"nvidia": config}})
     wl = wl_cards(sysfs)
-    if wl and not module_loaded("wl", sysfs):
+    if wl and not locked and not module_loaded("wl", sysfs):
         out.append({"id": "broadcom-wl", "title": "Broadcom Wi-Fi found that needs "
                     "Broadcom's own driver, so Wi-Fi may not work.",
                     "fix": "Set up Broadcom's wl driver. It is old and has known "
@@ -358,6 +388,8 @@ def findings(sysfs="/sys", have_command=None, have_unit=None):
                     "adapter is the safer choice.",
                     "config": {"broadcom-wl": True}})
     guest = GUESTS.get(vm)
+    if guest and locked and guest["id"] in ("virtualbox-guest", "hyperv-guest"):
+        guest = None
     if guest and not have_command(guest["command"]) and not (
             guest.get("unit") and have_unit(guest["unit"])):
         out.append({"id": guest["id"], "title": f"This is a {guest['name']} virtual "

@@ -201,3 +201,42 @@ Reproduce:
 
 Not yet: the installer (Calamares) writing "secure-boot" when the
 computer starts with Secure Boot on, and a full Sona installed that way.
+
+## 2026-12-20. Installing from the disc with Secure Boot on
+
+The Secure Boot disc has the installer again (live.nix no longer turns
+off installer.nix and Calamares; Broadcom wl and the NVIDIA disc driver
+stay off). installer/sona-hardware.py: secure_boot() reads the firmware's
+SecureBoot and SetupMode variables. hardware_json() writes
+"secure-boot": true when it is on (and drops broadcom-wl); the installer's
+NVIDIA lines become a comment; Sona Manager's Hardware category offers no
+NVIDIA driver, wl, VirtualBox or Hyper-V guest modules then.
+checks/hardware-test.py has 13 new Secure Boot checks (107 in all).
+
+secure-boot/test-install.py does what the installer does after Install,
+through the disc's guest agent: GPT with an ESP and a root partition,
+nixos-generate-config, the disc's sona-install files, Minimal Sona,
+sona-hardware.json from the disc's own sona_hardware.py, a
+configuration.nix with the installer's systemd-boot lines, nixos-install.
+Then the installed disk boots by itself.
+
+Result, all passed (disc 4,812,079,104 bytes): the hardware file said
+{"secure-boot": true}; nixos-install finished in about 3 minutes (almost
+everything is on the disc); the installed disk booted with SecureBoot=1,
+SetupMode=0, lockdown integrity, kernel 7.0.0-48-generic, one boot menu
+entry, the display manager active, and sona-reader said Linda is
+running. Whisper (large-v3-turbo) on the recording heard the tour:
+"welcome to Sona, this short tour shows the keys you need most ... Next
+goes on, Back goes back".
+
+    unset DISPLAY WAYLAND_DISPLAY
+    W=$(mktemp -d /tmp/sbt.XXXXXX)
+    nix build .#sona-secure-boot-iso -o $W/disc
+    nix build --inputs-from . nixpkgs#OVMFFull.fd -o $W/ovmf
+    nix shell --inputs-from . nixpkgs#qemu nixpkgs#dbus nixpkgs#python3 -c \
+      python3 secure-boot/test-install.py $W/disc/iso/sona-secure-boot-test.iso $W/ovmf-fd/FV $W/run
+
+Not tested: real hardware, the installer's windows themselves (the test
+runs the same steps), Full Sona, a computer that already has Ubuntu, a
+computer that trusts only Microsoft's 2023 key, and the Windows
+installer (it still refuses Secure Boot).
