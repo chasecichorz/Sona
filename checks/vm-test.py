@@ -591,8 +591,8 @@ with subtest("Logging out to finish an update logs straight back in"):
     # update) logs straight back in, without a password. Orca is chosen
     # first: the next login must start Orca only, from the person's own
     # startup entries, and not Linda.
-    said = machine.succeed(person("sona-reader use orca"), timeout=300)
-    assert "Orca is now your screen reader" in said, said
+    answer = machine.succeed(person("sona-reader use orca"), timeout=300)
+    assert "Orca is now your screen reader" in answer, answer
     old = machine.succeed("pgrep -u sona -f 'bin/[.]?sona-session'").split()
     machine.succeed(person("sona-session relogin"))
     for pid in old:
@@ -607,17 +607,20 @@ with subtest("Logging out to finish an update logs straight back in"):
     machine.sleep(15)
     machine.fail(person("linda -k"))
     machine.succeed(started)
+    # Orca reads the Run window (Alt+F2), opened and shut. (A window
+    # opened from outside the desktop, such as the calculator, may not get the
+    # keyboard in a session this new, and then nothing is read.)
     record("login-orca")
-    machine.execute(person("gnome-calculator") + " >/dev/null 2>&1 &")
-    machine.wait_for_window("[Cc]alculator", timeout=120)
-    machine.sleep(10)
+    machine.succeed(person("xdotool key alt+F2"))
+    machine.sleep(7)
+    machine.succeed(person("xdotool key Escape"))
+    machine.sleep(2)
     loud = heard("login-orca")
     assert loud > HEARD, f"After logging in with Orca chosen, Orca said nothing ({loud})."
     machine.copy_from_machine("/tmp/login-orca.wav")
-    machine.execute("pkill -u sona -x gnome-calculator")
     # Back to Linda, for the rest of the test (MATE starts Linda).
-    said = machine.succeed(person("sona-reader use linda"), timeout=300)
-    assert "Linda is now your screen reader" in said, said
+    answer = machine.succeed(person("sona-reader use linda"), timeout=300)
+    assert "Linda is now your screen reader" in answer, answer
     machine.wait_until_succeeds(person("linda -k"), timeout=120)
     machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
     machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
