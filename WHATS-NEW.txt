@@ -10,6 +10,15 @@ says.
 December 20, 2026
 -----------------
 
+- Better: laptops whose speakers seemed missing. Some laptops keep the
+  speakers and the headphones in two separate settings of the sound card,
+  so Control+Alt+S and the sound card chooser at login never reached the
+  speakers. Now the speakers and the headphones are each a choice of their
+  own. Choosing the speakers also works when the headphone socket is stuck
+  on "plugged in". And when you pull your headphones out and nothing else
+  could be heard, the sound goes to the speakers by itself, and Sona says
+  so. To turn that off, type in a terminal: sona-sound follow off.
+
 - Fixed: voice help no longer throws you off Sona's Mumble server in a
   loop. When Sona Chat was open and Sona Assist's voice help started, the
   two took turns throwing each other off until the server shut your

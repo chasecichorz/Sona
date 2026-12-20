@@ -262,6 +262,16 @@ let
       Exec=sona-sound pick --once
       NoDisplay=true
       EOF
+      # When the headphones are pulled out and nothing else of that sound
+      # card would be heard, the sound goes to its speakers, and it says so
+      # (sona-sound watch; "sona-sound follow off" turns it off).
+      cat > $out/etc/xdg/autostart/sona-sound-watch.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Move the sound to the speakers when headphones are unplugged
+      Exec=sona-sound watch
+      NoDisplay=true
+      EOF
       # Watches for Wi-Fi that keeps dropping while trying a 6 GHz band the
       # computer can't use, and offers to stay on another band (sona-wifi).
       cat > $out/etc/xdg/autostart/sona-wifi-watch.desktop <<EOF
@@ -550,11 +560,13 @@ in
     {
       # pciutils and usbutils name the hardware in the System tab's summary;
       # pactl and paplay (from pulseaudio, which works with PipeWire) run
-      # the Sound tab.
+      # the Sound tab; amixer (alsa-utils) turns a sound card's auto-mute off
+      # when its speakers are chosen though its headphone socket is stuck
+      # on "plugged in" (sona-sound).
       # Offered ready-built (ready-built.nix).
       sona.readyBuilt = [ sona-manager ];
       environment.systemPackages = [ sona-manager pkgs.pciutils pkgs.usbutils
-        pkgs.pulseaudio ]
+        pkgs.pulseaudio pkgs.alsa-utils ]
         ++ lib.optional config.sona.programs.clock-sounds.enable sona-clock-sounds
         ++ lib.optional config.sona.programs.system-tray.enable sona-tray
         ++ lib.concatMap (name:
@@ -627,6 +639,8 @@ in
         "${sona-manager}/etc/xdg/autostart/sona-menu-key.desktop";
       environment.etc."xdg/autostart/sona-sound-pick.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-sound-pick.desktop";
+      environment.etc."xdg/autostart/sona-sound-watch.desktop".source =
+        "${sona-manager}/etc/xdg/autostart/sona-sound-watch.desktop";
       environment.etc."xdg/autostart/sona-wifi-watch.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-wifi-watch.desktop";
 
