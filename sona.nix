@@ -49,8 +49,8 @@ let
   teamtalk = pkgs.callPackage ./teamtalk.nix { };
   rsgames = pkgs.callPackage ./rsgames.nix { };
   coderabbit = pkgs.callPackage "${sonaApps.coderabbit}/package.nix" { };
-  barnard = pkgs.callPackage ./barnard.nix { };
-  # The Barnard window, for Barnard without the terminal (barnard-window.nix).
+  barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
+  # Sona Chat's window, for Barnard without the terminal (barnard-window.nix).
   sona-barnard = pkgs.callPackage ./barnard-window.nix { inherit barnard; src = sonaApps.barnard-window; };
   fenrir = pkgs.callPackage ./fenrir.nix { };
 
@@ -1094,9 +1094,9 @@ in
   # Cloud storage (Google Drive, OneDrive, Dropbox...) for Sona Manager's
   # Cloud Storage category.
   ++ lib.optional (have "cloud-storage") pkgs.rclone
-  # Barnard, a terminal client for Mumble voice chat (barnard.nix), and
-  # the Barnard window that drives it, for using it without the terminal
-  # (barnard-window.nix).
+  # Sona Chat: Barnard, a terminal client for Mumble voice chat
+  # (barnard.nix, from Chase's sona-chat), and the window that drives it,
+  # for using it without the terminal (barnard-window.nix).
   ++ lib.optionals (have "barnard") [ barnard sona-barnard ]
   ++ [
     # Fenrir, the console screen reader (fenrir.nix); it runs as a service
