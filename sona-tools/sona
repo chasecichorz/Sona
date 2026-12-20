@@ -8445,9 +8445,14 @@ def guest_tools_offer():
     a Sona that was installed some other way, moved to another kind of
     virtual machine, or had them taken out. Yes opens Sona Manager's
     Hardware category, which adds them and shows how it goes. Each kind is
-    asked about once: after Not now, the Hardware category still has it."""
+    asked about once: after Not now, the Hardware category still has it.
+
+    The same for NVIDIA's own driver (since December 20, 2026 the install
+    disc doesn't carry it): on a computer with an NVIDIA card it doesn't
+    run on, the person is asked once whether to set it up."""
     import time
-    guest = next((f for f in hardware_findings() if f["id"].endswith("-guest")), None)
+    guest = next((f for f in hardware_findings()
+                  if f["id"].endswith("-guest") or f["id"] == "nvidia"), None)
     if not guest:
         return
     asked = load_json(GUEST_TOOLS_ASKED, [])
@@ -8464,15 +8469,25 @@ def guest_tools_offer():
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk
+    nvidia = guest["id"] == "nvidia"
     d = Gtk.MessageDialog(message_type=Gtk.MessageType.QUESTION,
                           buttons=Gtk.ButtonsType.NONE, text=guest["title"])
-    d.set_title("Guest tools")
-    d.format_secondary_text(
-        guest["fix"] + " Add them now? Sona downloads them and asks for your "
-        "password; afterwards, restart. You can also add them later in Sona "
-        "Manager, Hardware.")
+    d.set_title("NVIDIA graphics" if nvidia else "Guest tools")
+    if nvidia:
+        d.format_secondary_text(
+            "Sona works without it: the screen runs on the basic display, and "
+            "speech doesn't need the graphics card. NVIDIA's driver makes the "
+            "card do its work: games, video and more than one screen. "
+            + guest["fix"] + " Set it up now? Sona downloads it and asks for "
+            "your password; afterwards, restart. You can also do it later in "
+            "Sona Manager, Hardware.")
+    else:
+        d.format_secondary_text(
+            guest["fix"] + " Add them now? Sona downloads them and asks for your "
+            "password; afterwards, restart. You can also add them later in Sona "
+            "Manager, Hardware.")
     d.add_button("_Not now", Gtk.ResponseType.NO)
-    d.add_button("_Add them", Gtk.ResponseType.YES)
+    d.add_button("_Set it up" if nvidia else "_Add them", Gtk.ResponseType.YES)
     # Nobody asked for this window: a key pressed as it appears says Not now.
     d.set_default_response(Gtk.ResponseType.NO)
     d.set_keep_above(True)

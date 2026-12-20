@@ -10,6 +10,14 @@ says.
 December 20, 2026
 -----------------
 
+- The install disc no longer carries NVIDIA's own graphics driver, so it
+  is smaller. On a computer with an NVIDIA card, Sona asks once after
+  installing whether to set NVIDIA's driver up (it downloads it), and
+  Sona Manager's Hardware category always offers it. Until then the screen
+  runs on the free nouveau driver for older cards, and on the basic
+  display for GTX 16, RTX and newer cards, where nouveau can freeze the
+  screen; speech works either way.
+
 - The Sona desktop's window manager is now Marco, MATE's, instead of
   Metacity. You shouldn't notice a difference: the same keys (Alt+F4,
   Alt+Space for the window menu, Alt+Tab, Super+D), the same look, and

@@ -169,7 +169,7 @@ check("NVIDIA-only laptop: NVIDIA's driver", "nvidiaPackages.stable;" in t, t)
 check("NVIDIA-only laptop: no PRIME", "prime" not in t, t)
 
 # ----- A GTX 1060 running on the disc's 580 driver: the installer keeps it -----
-# The install disc (mega-hardware.nix) loads NVIDIA's 580 driver for GTX 900
+# Install discs before December 20, 2026 (mega-hardware.nix) loaded NVIDIA's 580 driver for GTX 900
 # and 1000 cards; the new computer gets the same one, with closed modules.
 s = computer(cards=[(NV, GTX_1060, "0000:01:00.0")], modules=["nvidia"])
 t = written(s)
@@ -378,8 +378,8 @@ efivar(s, "SetupMode", 0)
 t = written(s)
 check("Secure Boot with NVIDIA: the installer sets no NVIDIA driver", "videoDrivers" not in t, t)
 check("Secure Boot with NVIDIA: says why", "Secure Boot" in t, t)
-check("Secure Boot with a wl card: wl is left out", hw.hardware_json(s) == {"secure-boot": True},
-      str(hw.hardware_json(s)))
+check("Secure Boot with a wl card and an RTX card: wl is left out, nouveau stays off",
+      hw.hardware_json(s) == {"secure-boot": True, "nvidia-basic": True}, str(hw.hardware_json(s)))
 f = found(s)
 check("Secure Boot: Hardware offers neither NVIDIA's driver nor wl",
       "nvidia" not in f and "broadcom-wl" not in f, str(list(f)))
@@ -390,6 +390,25 @@ check("Secure Boot in VirtualBox: no guest modules offered",
       "virtualbox-guest" not in found(s, vm="oracle"))
 check("Secure Boot in QEMU: the guest agent is still offered",
       "qemu-guest" in found(s, vm="kvm"))
+
+
+# ----- No NVIDIA driver on the disc: nouveau stays off on new cards -----
+s = computer(cards=[(NV, RTX_5070, "0000:01:00.0")])
+check("RTX 5070 without NVIDIA's driver: the new computer keeps nouveau off",
+      hw.hardware_json(s) == {"nvidia-basic": True}, str(hw.hardware_json(s)))
+check("RTX 5070 without NVIDIA's driver: the disc keeps nouveau off",
+      hw.live_graphics(s) == "stable")
+t = written(s)
+check("RTX 5070 without NVIDIA's driver: says Sona offers it", "Sona offers it" in t, t)
+check("RTX 5070 without NVIDIA's driver: Hardware offers it", "nvidia" in found(s))
+s = computer(cards=[(NV, RTX_5070, "0000:01:00.0")], modules=["nvidia"])
+check("RTX 5070 on NVIDIA's driver (an older disc): no nouveau rule",
+      "nvidia-basic" not in hw.hardware_json(s))
+s = computer(cards=[(NV, GTX_1060, "0000:01:00.0")])
+check("GTX 1060 without NVIDIA's driver: nouveau may run",
+      "nvidia-basic" not in hw.hardware_json(s) and hw.live_graphics(s) == "legacy_580")
+s = computer(cards=[(IN, INTEL_UHD, "0000:00:02.0")])
+check("no NVIDIA card: no nouveau rule", "nvidia-basic" not in hw.hardware_json(s))
 
 if failures:
     print(f"The installer's hardware detection FAILED {len(failures)} of {count} checks:")

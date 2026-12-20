@@ -103,6 +103,14 @@ in
     ++ lib.optional (hardware.secure-boot or false) {
       sona.secureBoot.enable = true;
     }
+    # A new NVIDIA card (GTX 16, RTX and later) with no NVIDIA driver set
+    # up yet: the free nouveau driver faults on these soon after the desktop
+    # starts, and Linda with it, so it stays off and the screen runs on the
+    # basic display. The installer writes this (sona-hardware.py); NVIDIA's
+    # driver, once set up, keeps nouveau off by itself.
+    ++ lib.optional (hardware.nvidia-basic or false) {
+      boot.blacklistedKernelModules = [ "nouveau" ];
+    }
     ++ lib.optional (hardware.hyperv-guest or false) {
       virtualisation.hypervGuest.enable = true;
     }
