@@ -429,19 +429,6 @@
     "with": "When Wine is gone too, the 32-bit graphics and sound parts go as well (about 1 GB more)."
   },
   {
-    "about": "virtual machines",
-    "by": "",
-    "commands": [
-      "vmware-workstation",
-      "vmware"
-    ],
-    "id": "vmware",
-    "mb": 530,
-    "minimal": false,
-    "name": "VMware Workstation",
-    "with": "Your virtual machines stay in your home folder."
-  },
-  {
     "about": "single-file programs from websites run when opened",
     "by": "",
     "commands": [

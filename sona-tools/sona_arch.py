@@ -52,7 +52,7 @@ HOWDY = Path("/usr/bin/howdy")
 HOWDY_CONFIGS = (Path("/etc/howdy/config.ini"), Path("/lib/security/howdy/config.ini"))
 # The catalog owns names and descriptions. Only package names differ.
 PACKAGES = {"brave": "brave-bin", "codex": "openai-codex", "barnard": "barnard-git",
-            "iphone": "ifuse", "appimage": "fuse2", "vmware": "vmware-workstation",
+            "iphone": "ifuse", "appimage": "fuse2",
             "spotify": "spotify-launcher", "bluetooth-pairing": "sona-bt-pair",
             "dictation": "sona-dictate", "talking-clock": "sona-clock",
             "terminal": "terminator", "calculator": "gnome-calculator",
@@ -124,7 +124,7 @@ class ArchBackend:
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
                 "manual", "tour", "support", "support-key", "sighted-help", "sightedhelp", "wifi", "wi-fi",
                 "fingerprint", "game", "teamtalk-sounds",
-                "printer-find", "printer-add", "printer-remove", "clean", "vmware-tools",
+                "printer-find", "printer-add", "printer-remove", "clean",
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
                 "hold", "unhold", "holds", "try", "download-trial", "edition"}
     include_flatpak = True
@@ -822,6 +822,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
     def hardware(self, finding, log):
         fid = finding["id"]
         packages = {"vmware-guest": ["open-vm-tools"], "qemu-guest": ["qemu-guest-agent", "spice-vdagent"],
+                    "virtualbox-guest": ["virtualbox-guest-utils"], "hyperv-guest": ["hyperv"],
                     "all-firmware": ["linux-firmware"], "broadcom-wl": ["broadcom-wl-dkms"],
                     "nvidia": ["nvidia-open-dkms", "nvidia-utils"]}[fid]
         if fid == "nvidia":
@@ -836,8 +837,12 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 raise RuntimeError("Could not identify this computer's kernel headers.")
             packages.extend(k + "-headers" for k in sorted(kernels))
         result = self.change("add", packages, log)
-        if fid == "vmware-guest":
-            self.query(["systemctl", "enable", "vmtoolsd.service"])
+        # The guest tools' services, started at every start from now on.
+        units = {"vmware-guest": ["vmtoolsd.service"],
+                 "virtualbox-guest": ["vboxservice.service"],
+                 "hyperv-guest": ["hv_kvp_daemon.service", "hv_vss_daemon.service"]}.get(fid, [])
+        if units:
+            self.query(["systemctl", "enable", *units])
         return result + " Save your work and restart to use the driver."
 
     def save_setup(self, target):

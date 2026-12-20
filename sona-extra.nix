@@ -94,6 +94,12 @@ in
       services.qemuGuest.enable = true;
       services.spice-vdagentd.enable = true;
     }
+    ++ lib.optional (hardware.virtualbox-guest or false) {
+      virtualisation.virtualbox.guest.enable = true;
+    }
+    ++ lib.optional (hardware.hyperv-guest or false) {
+      virtualisation.hypervGuest.enable = true;
+    }
     # Face recognition (Howdy) with an IR camera, from Sign-in and Security.
     ++ lib.optional (hardware ? face) {
       services.howdy = {

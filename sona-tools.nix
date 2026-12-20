@@ -349,7 +349,6 @@ let
     fingerprint = true;  # fingerprint reader instead of typing the password
     braille = true;      # braille displays (BRLTTY)
     fenrir = true;       # Fenrir, the screen reader for the text consoles
-    vmware = true;       # VMware Workstation's background services
     flatpak = false;     # more programs from Flathub
     tailscale = false;   # reach your computers from anywhere
     docker = false;      # containers

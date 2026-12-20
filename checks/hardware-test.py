@@ -287,8 +287,24 @@ check("VMware: nothing to offer with the tools there",
 t = written(s, vm="kvm")
 check("KVM: guest agent", "services.qemuGuest.enable = true;" in t, t)
 check("KVM: clipboard and resizing", "services.spice-vdagentd.enable = true;" in t, t)
+check("KVM: Hardware offers the tools when missing", "qemu-guest" in found(s, vm="kvm"))
+check("QEMU without KVM: the same tools",
+      "services.spice-vdagentd.enable = true;" in written(s, vm="qemu"))
 t = written(s, vm="oracle")
-check("VirtualBox: left to NixOS's own scan", t == "", t)
+check("VirtualBox: Guest Additions", "virtualisation.virtualbox.guest.enable = true;" in t, t)
+check("VirtualBox: Hardware offers them when missing",
+      "virtualbox-guest" in found(s, vm="oracle"))
+check("VirtualBox: nothing to offer with them there",
+      "virtualbox-guest" not in found(s, vm="oracle", commands=["VBoxService"]))
+t = written(s, vm="microsoft")
+check("Hyper-V: guest services", "virtualisation.hypervGuest.enable = true;" in t, t)
+check("Hyper-V: Hardware offers them when missing",
+      "hyperv-guest" in found(s, vm="microsoft"))
+check("Every guest tools switch is one sona-extra.nix knows",
+      all(f"hardware.{g['id']} or false" in open(os.path.join(ROOT, "sona-extra.nix")).read()
+          for g in hw.GUESTS.values()))
+t = written(s, vm="xen")
+check("A virtual machine Sona has no tools for: nothing added", t == "", t)
 # An NVIDIA card handed to a virtual machine is not set up by the installer.
 s = computer(cards=[(NV, RTX_2060, "0000:01:00.0")], modules=["nvidia"])
 t = written(s, vm="kvm")

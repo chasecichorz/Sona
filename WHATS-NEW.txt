@@ -7,6 +7,27 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 20, 2026
+-----------------
+
+- VMware Workstation is no longer part of Sona. Its program, its
+  background services (the VMware switch in Services) and the VMware
+  Guest Tools category in Sona Manager are gone, and the tools discs it
+  downloaded are cleaned away. Your virtual machines stay in your home
+  folder. To run virtual machines, use vmctl, or another program from
+  Find programs.
+  Sona itself still runs well inside VMware: it keeps VMware's guest
+  tools for Linux.
+
+- Sona in a virtual machine gets that machine's guest tools by itself
+  when it is installed: VMware's guest tools, QEMU's guest agent with
+  SPICE's agent for virt-viewer, VirtualBox's Guest Additions, or
+  Hyper-V's guest services. They give a shared clipboard, a screen that
+  follows the window's size, and a clean shut down. If they are missing,
+  Sona asks once at login whether to add them; Sona Manager's Hardware
+  category offers them too.
+
+
 December 19, 2026
 -----------------
 

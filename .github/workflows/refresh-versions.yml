@@ -185,8 +185,9 @@ jobs:
           df -h /
       - name: Let a build use a sandbox of its own
         if: steps.update.outputs.changed == 'yes' || inputs.build_anyway
-        # VMware Workstation unpacks itself inside a small sandbox of its
-        # own (bubblewrap) while it is built. GitHub's Ubuntu forbids
+        # VMware Workstation, while it was part of Sona (until 2026-12-20),
+        # unpacked itself inside a small sandbox of its own (bubblewrap)
+        # while it was built, and other programs may too. GitHub's Ubuntu forbids
         # ordinary programs to make one, and the build stopped there with
         # "bwrap: setting up uid map: Permission denied", so a whole Sona
         # system could never build here. Sona computers allow it, and so
