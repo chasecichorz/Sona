@@ -10,6 +10,11 @@ says.
 December 20, 2026
 -----------------
 
+- Fixed: on the talking login screen, a password typed and sent very
+  quickly (or while a fingerprint reader was still waiting) was lost after
+  "Checking", and nothing more was said. It now waits until the computer
+  asks for it, and then goes in.
+
 - Safer: Sona Repair's Wi-Fi password, and the one-time key a Sona helper
   uses for Linda Remote, are no longer on a command line, where other
   accounts on the same computer could read them while they were in use.
