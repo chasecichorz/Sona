@@ -1226,6 +1226,7 @@
               pkgs = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
             });
           rsgames = pkgs.callPackage ./rsgames.nix { };
+          brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage "${sonaApps.coderabbit}/package.nix" { };
           barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };

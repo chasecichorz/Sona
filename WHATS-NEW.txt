@@ -10,6 +10,14 @@ says.
 December 20, 2026
 -----------------
 
+- New: BrailleBlaster, APH's free braille transcription program, can be
+  added to Sona. It turns Word, EPUB, NIMAS and text files into braille,
+  to read on a braille display, emboss or save as BRF. It is not
+  installed unless you add it: Sona Manager, Popular Software, Office and
+  study, BrailleBlaster, or in a terminal: sona add brailleblaster. It
+  takes about 380 MB. It is then in the menu under Office. To take it
+  away again: sona remove brailleblaster.
+
 - New: a mega install disc, sonalinux.com/sona-full.iso, next to the
   regular one. It carries all of Full Sona's programs and NVIDIA's drivers,
   so installing Full Sona needs no internet, and NVIDIA graphics work from

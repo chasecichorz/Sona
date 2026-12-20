@@ -325,6 +325,20 @@
     "name": "RS Games"
   },
   {
+    "about": "APH's free braille transcription program: turns Word, EPUB, NIMAS and text files into braille to read, emboss or save as BRF",
+    "by": "",
+    "commands": [
+      "brailleblaster",
+      "brailleblaster-cli"
+    ],
+    "id": "brailleblaster",
+    "mb": 380,
+    "minimal": false,
+    "name": "BrailleBlaster",
+    "optional": true,
+    "with": "Your BrailleBlaster settings in your home folder stay."
+  },
+  {
     "about": "accessible MUD and MOO client with Steam Audio 3D HRTF and MUSHclient soundpack support (Prometheus, Cosmic Rage, Alter Aeon and more)",
     "by": "Chase",
     "commands": [
