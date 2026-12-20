@@ -82,7 +82,9 @@
     sona-chat.flake = false;
     # Sona Chat's window (sona-barnard, sona-chat), by Kevin: Mumble voice
     # chat in a window made for screen readers (barnard-window.nix).
-    barnard-window.url = "github:sona-groop/barnard-window";
+    # Chase's fork of it, with the options voice help needs (--server,
+    # --username, --channel); Kevin may take them into his.
+    barnard-window.url = "github:chasecichorz/barnard-window";
     barnard-window.flake = false;
     teamtalk-bot.url = "github:chasecichorz/teamtalk-bot";
     teamtalk-bot.flake = false;
@@ -1801,6 +1803,22 @@
             printf "NotifyCommand = '''\n" > $HOME/.barnard.toml
             python3 ${./checks/barnard-test.py} ${pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; }}/bin/barnard \
               ${pkgs.murmur}/bin/mumble-server $TMPDIR/t
+            touch $out
+          '';
+          # Sona Chat's window opened straight into a server and a channel,
+          # as Get Support's voice help opens it: the real window on a
+          # hidden display, the real Sona Chat with no sound card, and a
+          # Mumble server of the check's own (checks/chat-window-test.py).
+          chat-window = pkgs.runCommand "sona-chat-window-check" {
+            nativeBuildInputs = [ pkgs.python3 pkgs.dbus ];
+          } ''
+            export HOME=$TMPDIR/home
+            mkdir -p $HOME $TMPDIR/t
+            dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+              python3 ${./checks/chat-window-test.py} \
+              ${self.packages.x86_64-linux.sona-barnard}/bin/sona-barnard \
+              ${self.packages.x86_64-linux.barnard}/bin/barnard \
+              ${pkgs.murmur}/bin/mumble-server ${pkgs.xorg.xvfb}/bin/Xvfb $TMPDIR/t
             touch $out
           '';
           # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
