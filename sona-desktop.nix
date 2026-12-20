@@ -219,17 +219,17 @@ let
     ctrl + alt + t
         mate-terminal
 
-    # Control+Alt+N starts the screen reader, as it starts NVDA on Windows:
-    # if it was closed it comes back, and if it is running it restarts.
-    # That is Linda, unless you chose another (sona-reader, reader.nix).
+    # Control+Alt+N starts Linda, as it starts NVDA on Windows: if it was
+    # closed it comes back, and if it is running it restarts. Orca, if it
+    # runs, quits first, so only one talks (sona-reader linda, reader.nix).
     ctrl + alt + n
-        sona-reader restart
+        sona-reader linda
 
-    # Control+Alt+Shift+S switches the screen reader at once: Linda to
-    # Orca, or Orca to Linda. The one switched to is kept as your choice,
-    # and says itself when it starts (sona-reader switch, reader.nix).
-    ctrl + alt + shift + s
-        sona-reader switch
+    # Control+Alt+O starts Orca the same way, and Linda quits first. If
+    # Orca doesn't come up, Linda is started and says so (sona-reader
+    # orca). What starts at login is chosen in Sona Manager, Speech.
+    ctrl + alt + o
+        sona-reader orca
 
     # Alt+Shift+D: dictation. Press it, talk, and press it again; what you
     # said is typed into the window you are in.
@@ -361,13 +361,12 @@ let
   # can change any of them in MATE's Keyboard Shortcuts, and their choice
   # stays. A program that is removed takes its key with it.
   commands = lib.filter (c: c.when) [
-    # Control+Alt+N starts the screen reader, as it starts NVDA on
-    # Windows: if it was closed it comes back, and if it is running it
-    # restarts (sona-reader, reader.nix).
-    { key = "<Primary><Alt>n"; run = "sona-reader restart"; when = true; }
-    # Control+Alt+Shift+S switches the screen reader: Linda to Orca, or
-    # Orca to Linda.
-    { key = "<Primary><Alt><Shift>s"; run = "sona-reader switch"; when = true; }
+    # Control+Alt+N starts Linda, as it starts NVDA on Windows: if it was
+    # closed it comes back, and if it is running it restarts. Orca quits
+    # first (sona-reader, reader.nix).
+    { key = "<Primary><Alt>n"; run = "sona-reader linda"; when = true; }
+    # Control+Alt+O starts Orca the same way, and Linda quits first.
+    { key = "<Primary><Alt>o"; run = "sona-reader orca"; when = on "orca"; }
     # Alt+Shift+D: dictation. Press it, talk, and press it again.
     { key = "<Alt><Shift>d"; run = "sona-dictate"; when = on "dictation"; }
     # Control+Alt+K: the Talking Clock says the time and date.
@@ -587,11 +586,13 @@ in
         (lib.optionals (off "dictation") [ "alt + shift + d\n    sona-dictate\n" ]
           ++ lib.optionals (off "talking-clock") [ "ctrl + alt + k\n    sona-clock now\n" ]
           ++ lib.optionals (off "calculator") [ "XF86Calculator\n    gnome-calculator\n" ]
-          ++ lib.optionals (off "system-tray") [ "super + b\n    sona-tray\n" ])
+          ++ lib.optionals (off "system-tray") [ "super + b\n    sona-tray\n" ]
+          ++ lib.optionals (off "orca") [ "ctrl + alt + o\n    sona-reader orca\n" ])
         (lib.optionals (off "dictation") [ "" ]
           ++ lib.optionals (off "talking-clock") [ "" ]
           ++ lib.optionals (off "calculator") [ "" ]
-          ++ lib.optionals (off "system-tray") [ "" ])
+          ++ lib.optionals (off "system-tray") [ "" ]
+          ++ lib.optionals (off "orca") [ "" ])
         keys;
   })
 

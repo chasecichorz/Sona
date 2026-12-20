@@ -16,6 +16,10 @@
 #     "runs" but is silent fails.
 #   - The screen reader is running, and it really speaks when a window
 #     opens. Again the sound is recorded and measured.
+#   - Orca can be chosen (sona-reader use orca, as Sona Manager does):
+#     it speaks, the person's own startup entries are written, and the
+#     next login starts Orca only. Linda chosen back takes them away.
+#     Control+Alt+O starts Orca at once, Control+Alt+N Linda.
 #   - The Sona desktop's own parts are up: the window manager, the
 #     Desktop, the settings, the keys, notifications (which must be
 #     spoken), and the window that asks about shutting down.
@@ -254,11 +258,20 @@ with subtest("The screen reader speaks when a window opens"):
         "The screen reader has no sound stream at all:\n" + streams
     assert loud > HEARD, f"A window opened and the screen reader said nothing ({loud})."
 
+ENTRIES = "/home/sona/.config/autostart"
+MARK = "X-Sona-Reader-Choice=true"
+
 with subtest("Orca can be chosen instead, and Linda chosen back"):
     said = machine.succeed(person("sona-reader use orca"), timeout=300)
     assert "Orca is now your screen reader" in said, said
     machine.succeed("pgrep -u sona -x orca")
     machine.fail(person("linda -k"))
+    # The choice is written as the person's own startup entries: Sona's
+    # Linda entry switched off, and one that starts Orca.
+    machine.succeed(f"grep -qx Hidden=true {ENTRIES}/linda.desktop")
+    machine.succeed(f"grep -qx {MARK} {ENTRIES}/linda.desktop")
+    machine.succeed(f"grep -qx 'Exec=orca --replace' {ENTRIES}/sona-orca.desktop")
+    machine.succeed(f"grep -qx {MARK} {ENTRIES}/sona-orca.desktop")
     machine.sleep(5)
     # Another program this time: the text editor is still open, and would
     # only add the file to the window it already has.
@@ -268,21 +281,29 @@ with subtest("Orca can be chosen instead, and Linda chosen back"):
     machine.sleep(10)
     loud = heard("orca")
     assert loud > HEARD, f"A window opened and Orca said nothing ({loud})."
+    # A startup entry of the person's own is never touched.
+    machine.succeed(person(f"printf '[Desktop Entry]\\nType=Application\\nExec=true\\n' > {ENTRIES}/mine.desktop"))
     said = machine.succeed(person("sona-reader use linda"), timeout=300)
     assert "Linda is now your screen reader" in said, said
     machine.wait_until_succeeds(person("linda -k"), timeout=120)
     machine.fail("pgrep -u sona -x orca")
+    machine.fail(f"test -e {ENTRIES}/linda.desktop")
+    machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
+    machine.succeed(f"test -e {ENTRIES}/mine.desktop")
+    machine.succeed(f"rm {ENTRIES}/mine.desktop")
 
-with subtest("Control+Alt+Shift+S switches to Orca at once, and back to Linda"):
+with subtest("Control+Alt+O starts Orca at once, and Control+Alt+N Linda again"):
     machine.sleep(5)
     record("switch-to-orca")
-    machine.succeed(person("xdotool key ctrl+alt+shift+s"))
+    machine.succeed(person("xdotool key ctrl+alt+o"))
     machine.wait_until_succeeds("pgrep -u sona -x orca", timeout=120)
     machine.wait_until_fails(person("linda -k"), timeout=60)
-    machine.wait_until_succeeds(person("grep -qx orca ~/.config/sona/reader"), timeout=60)
     machine.sleep(5)
     loud = heard("switch-to-orca")
-    assert loud > HEARD, f"The switch to Orca said nothing ({loud})."
+    assert loud > HEARD, f"Control+Alt+O said nothing ({loud})."
+    # The keys start a screen reader now; what starts at login stays.
+    machine.succeed(person("grep -qx linda ~/.config/sona/reader"))
+    machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
     # Orca, now running, reads: the Run window (Alt+F2) is opened and shut.
     machine.sleep(3)
     record("orca-reads")
@@ -291,16 +312,15 @@ with subtest("Control+Alt+Shift+S switches to Orca at once, and back to Linda"):
     machine.succeed(person("xdotool key Escape"))
     machine.sleep(2)
     loud = heard("orca-reads")
-    assert loud > HEARD, f"After the switch, Orca read nothing ({loud})."
+    assert loud > HEARD, f"After Control+Alt+O, Orca read nothing ({loud})."
     machine.sleep(3)
     record("switch-to-linda")
-    machine.succeed(person("xdotool key ctrl+alt+shift+s"))
+    machine.succeed(person("xdotool key ctrl+alt+n"))
     machine.wait_until_succeeds(person("linda -k"), timeout=120)
     machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
-    machine.wait_until_succeeds(person("grep -qx linda ~/.config/sona/reader"), timeout=60)
     machine.sleep(8)
     loud = heard("switch-to-linda")
-    assert loud > HEARD, f"The switch back to Linda said nothing ({loud})."
+    assert loud > HEARD, f"Control+Alt+N, back to Linda, said nothing ({loud})."
     # And Linda, back again, reads the same window.
     machine.sleep(3)
     record("linda-reads")
@@ -309,7 +329,7 @@ with subtest("Control+Alt+Shift+S switches to Orca at once, and back to Linda"):
     machine.succeed(person("xdotool key Escape"))
     machine.sleep(2)
     loud = heard("linda-reads")
-    assert loud > HEARD, f"After switching back, Linda read nothing ({loud})."
+    assert loud > HEARD, f"After Control+Alt+N, Linda read nothing ({loud})."
     # Kept with the result, so what was said can be turned into text.
     for name in ("switch-to-orca", "orca-reads", "switch-to-linda", "linda-reads"):
         machine.copy_from_machine(f"/tmp/{name}.wav")
@@ -568,7 +588,11 @@ with subtest("Nothing that matters failed to start"):
 
 with subtest("Logging out to finish an update logs straight back in"):
     # With automatic login, Sona Manager's "Log out now" (after an
-    # update) logs straight back in, without a password.
+    # update) logs straight back in, without a password. Orca is chosen
+    # first: the next login must start Orca only, from the person's own
+    # startup entries, and not Linda.
+    answer = machine.succeed(person("sona-reader use orca"), timeout=300)
+    assert "Orca is now your screen reader" in answer, answer
     old = machine.succeed("pgrep -u sona -f 'bin/[.]?sona-session'").split()
     machine.succeed(person("sona-session relogin"))
     for pid in old:
@@ -576,6 +600,30 @@ with subtest("Logging out to finish an update logs straight back in"):
     machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=120)
     machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity'", timeout=120)
     machine.succeed("systemctl is-active display-manager.service")
+    # Orca started by the new session itself (its child), and no Linda.
+    started = ("pgrep -u sona -x orca -P "
+               "\"$(pgrep -d, -u sona -f 'bin/[.]?sona-session')\"")
+    machine.wait_until_succeeds(started, timeout=120)
+    machine.sleep(15)
+    machine.fail(person("linda -k"))
+    machine.succeed(started)
+    # Orca reads the Run window (Alt+F2), opened and shut. (A window
+    # opened from outside the desktop, such as the calculator, may not get the
+    # keyboard in a session this new, and then nothing is read.)
+    record("login-orca")
+    machine.succeed(person("xdotool key alt+F2"))
+    machine.sleep(7)
+    machine.succeed(person("xdotool key Escape"))
+    machine.sleep(2)
+    loud = heard("login-orca")
+    assert loud > HEARD, f"After logging in with Orca chosen, Orca said nothing ({loud})."
+    machine.copy_from_machine("/tmp/login-orca.wav")
+    # Back to Linda, for the rest of the test (MATE starts Linda).
+    answer = machine.succeed(person("sona-reader use linda"), timeout=300)
+    assert "Linda is now your screen reader" in answer, answer
+    machine.wait_until_succeeds(person("linda -k"), timeout=120)
+    machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
+    machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
 
 with subtest("MATE can be chosen instead of the Sona desktop, and back"):
     # Sona Manager's Desktops category, or "sona desktop mate".
@@ -648,6 +696,9 @@ with subtest("Logging in at the login screen works"):
     machine.wait_until_succeeds(SESSION, timeout=120)
     machine.wait_until_succeeds(METACITY, timeout=120)
     machine.succeed("systemctl is-active display-manager.service")
+    # Linda chosen again: Sona's own entry starts Linda, and no Orca.
+    machine.wait_until_succeeds(person("linda -k"), timeout=240)
+    machine.fail("pgrep -u sona -x orca")
 
 with subtest("After a log out, the next start logs in by itself"):
     machine.sleep(10)

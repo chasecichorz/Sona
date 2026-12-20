@@ -64,6 +64,8 @@ DESKTOPS = ("Sona",)
 PHASE_KEYS = ("X-Sona-Autostart-Phase", "X-MATE-Autostart-Phase", "X-GNOME-Autostart-Phase")
 # The early ones, in the order they are started in.
 EARLY_PHASES = ("earlyinitialization", "predisplayserver", "displayserver", "initialization")
+# The startup entries that start a screen reader (sona.nix, reader.nix).
+READER_ENTRIES = ("linda.desktop", "sona-orca.desktop")
 RESTART_KEYS = ("X-Sona-AutoRestart", "X-MATE-AutoRestart", "X-GNOME-AutoRestart")
 # Switched off in Sona Manager's Startup Programs (it writes the first two).
 ENABLED_KEYS = ("X-MATE-Autostart-enabled", "X-Sona-Autostart-enabled",
@@ -604,10 +606,14 @@ class Session:
         # Alt+Tab: waits, so that it opens at once when the keys ask.
         self.add("the window switcher", ["sona-switch", "daemon"], restart=True)
 
-        # 4. Everything else, the screen reader first.
-        normal.sort(key=lambda item: 0 if item[0] == "linda.desktop" else 1)
+        # 4. Everything else, the screen reader first: Linda (Sona's own
+        # entry, linda.desktop), or Orca for someone who chose it (their
+        # own sona-orca.desktop, which sona-reader writes next to a
+        # linda.desktop of theirs with Hidden=true; startup_entries lets
+        # their files win over the system's).
+        normal.sort(key=lambda item: 0 if item[0] in READER_ENTRIES else 1)
         if self.reader_off():
-            normal = [(n, e) for n, e in normal if n != "linda.desktop"]
+            normal = [(n, e) for n, e in normal if n not in READER_ENTRIES]
             log(f"Accessibility is off for {self.who()}: no screen reader at login "
                 "(Control+Alt+N starts it).")
         number = 0

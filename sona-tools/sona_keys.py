@@ -40,6 +40,8 @@ MARK = "# sona:"
 NAMES = {
     "mate-terminal": "Terminal",
     "terminator": "Terminal",
+    "sona-reader linda": "Start or restart Linda (Orca quits)",
+    "sona-reader orca": "Start or restart Orca (Linda quits)",
     "sona-reader restart": "Start or restart the screen reader",
     "sona-reader switch": "Switch the screen reader, Linda or Orca",
     "sona-dictate": "Dictation",

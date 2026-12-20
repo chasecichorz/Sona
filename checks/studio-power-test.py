@@ -130,7 +130,7 @@ check(k2.mine == {"macro:Chorus": ("Alt+Shift+1",)}, "  a macro renamed keeps it
 desktop = keys.sxhkd_keys(textwrap.dedent(open(os.path.join(SONA, "sona-desktop.nix"), encoding="utf-8").read()
                                           .split("keys = ''", 1)[1].split("'';", 1)[0]))
 check({"Control+Alt+T", "Control+Alt+N", "Alt+Shift+D", "Super+Space", "Alt+F2", "Control+Alt+K", "Print",
-       "Control+Alt+Shift+S"} <= set(desktop), f"the Sona desktop's keys are read from sona-desktop.nix: {desktop}")
+       "Control+Alt+O"} <= set(desktop), f"the Sona desktop's keys are read from sona-desktop.nix: {desktop}")
 check(set(keys.sxhkd_keys(keys.DESKTOP_FALLBACK)) <= set(desktop) | {"Control+Alt+Shift+S"},
       "  and the copy kept for when /etc/sona/keys can't be read is among them")
 cases = {"Insert": "screen reader", "Control+Insert+K": None, "Numpad 5": "screen reader",

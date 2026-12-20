@@ -219,6 +219,14 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   parecord from @DEFAULT_MONITOR@ (vm-test.py), or from outside with the
   QEMU monitor command "wavcapture FILE nowhere 44100 16 2"
   (login-test.py).
+- After a log out and back in inside the test, machine.wait_for_window
+  fails: the test's own key to the screen (xauth) belongs to the old
+  session. Look for windows as the person instead:
+  person("xdotool search --name NAME"). And to hear the screen reader
+  read something just after a login, open a window with keys (Alt+F2).
+  A calculator started from outside, just after a login, was twice met
+  with silence while Orca read the Run window at once (December 19, 2026;
+  the likely cause is that the window did not get the keyboard).
 - xdotool "key Super_L" inside the machine may press a second, made-up
   Super key that the desktop does not treat as the real one. For Super and
   Caps Lock use the machine's own keyboard: machine.send_key("meta_l").

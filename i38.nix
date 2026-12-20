@@ -13,8 +13,8 @@
 #
 # The screen reader is not I38's to start (it knows only Cthulhu and
 # Orca): its settings start every program in the autostart folders with
-# dex, and Sona's entry there starts the reader the person chose (Linda,
-# unless they chose another).
+# dex, and Sona's entry there starts Linda (linda.desktop, sona.nix), or
+# Orca for someone who chose it (their own entries, reader.nix).
 #
 # To bring in a newer I38: change rev and hash below
 # (nix flake prefetch git+https://git.stormux.org/storm/I38?rev=COMMIT).

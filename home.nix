@@ -348,6 +348,22 @@ in
     fi
   '';
 
+  # Since December 19, 2026 the desktops start the screen reader from
+  # ordinary startup entries (sona.nix, reader.nix). Someone who chose
+  # Orca before then has no entries of their own yet, so they are written
+  # once here, and Orca, not Linda, starts at their next login. Entries
+  # Sona wrote are put right again too (taken away if Orca was removed).
+  # Nothing is done for anyone who chose Linda, or nothing, and has no
+  # such entries.
+  home.activation.readerLoginEntries = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    reader=$(tr -d '[:space:]' < "$HOME/.config/sona/reader" 2>/dev/null || true)
+    if [ -x /run/current-system/sw/bin/sona-reader ] && { [ "$reader" = orca ] \
+        || grep -qsx 'X-Sona-Reader-Choice=true' "$HOME/.config/autostart/linda.desktop" \
+             "$HOME/.config/autostart/sona-orca.desktop"; }; then
+      run env -u XDG_CONFIG_HOME timeout 20 /run/current-system/sw/bin/sona-reader login-entries || true
+    fi
+  '';
+
   # ===== Rules for AI helpers =====
   #
   # Codex reads ~/.codex/AGENTS.md, Gemini and Antigravity read

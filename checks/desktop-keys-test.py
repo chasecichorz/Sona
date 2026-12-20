@@ -1764,40 +1764,54 @@ check("Emptying the layouts goes back to the computer's own layout", layout_back
 # its log of what it says) -----
 
 
-def reader_switch():
+def reader_keys():
     to_desktop()
     record("switch-orca")
-    key("ctrl+alt+shift+s")
+    key("ctrl+alt+o")
     machine.wait_until_succeeds("pgrep -u sona -x orca", timeout=120)
     machine.wait_until_fails(person("linda -k"), timeout=60)
-    machine.wait_until_succeeds(person("grep -qx orca ~/.config/sona/reader"), timeout=60)
     time.sleep(5)
     to_orca = heard("switch-orca")
-    assert to_orca > HEARD, f"The switch to Orca said nothing ({to_orca})"
+    assert to_orca > HEARD, f"Control+Alt+O said nothing ({to_orca})"
+    # The keys start a screen reader now; the choice for login stays.
+    machine.fail(person("grep -qx orca ~/.config/sona/reader"))
+    # Control+Alt+O again, with Orca running: Orca starts again.
+    before = run("pgrep -u sona -x orca").split()
+    time.sleep(8)
+    key("ctrl+alt+o")
+    deadline = time.time() + 120
+    now = before
+    while time.time() < deadline and (not now or set(now) & set(before)):
+        time.sleep(1)
+        now = run("pgrep -u sona -x orca || true").split()
+    assert now and not set(now) & set(before), f"Orca was not started again ({before} -> {now})"
+    machine.fail(person("linda -k"))
     record("switch-linda")
-    key("ctrl+alt+shift+s")
+    time.sleep(8)
+    key("ctrl+alt+n")
     machine.wait_until_succeeds(person("linda -k"), timeout=120)
     machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
-    machine.wait_until_succeeds(person("grep -qx linda ~/.config/sona/reader"), timeout=60)
     time.sleep(8)
     to_linda = heard("switch-linda")
-    assert to_linda > HEARD, f"The switch back to Linda said nothing ({to_linda})"
-    # Control+Alt+N starts the chosen one: with Orca chosen, Orca.
-    run("echo orca > ~/.config/sona/reader")
-    key("ctrl+alt+n")
+    assert to_linda > HEARD, f"Control+Alt+N, back to Linda, said nothing ({to_linda})"
+    # A second Control+Alt+O pressed while Orca is still starting is let go
+    # (and says so): it must not end up with nothing, or with two.
+    key("ctrl+alt+o")
+    time.sleep(1)
+    key("ctrl+alt+o")
     machine.wait_until_succeeds("pgrep -u sona -x orca", timeout=120)
-    machine.wait_until_fails(person("linda -k"), timeout=60)
-    # Control+Alt+N holds on until Orca has stayed up a few seconds; a
-    # switch pressed before that is let go (and says so).
-    time.sleep(8)
-    key("ctrl+alt+shift+s")
+    time.sleep(10)
+    machine.succeed("pgrep -u sona -x orca")
+    machine.fail(person("linda -k"))
+    key("ctrl+alt+n")
     machine.wait_until_succeeds(person("linda -k"), timeout=120)
     machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
-    return f"to Orca, said ({to_orca}); back to Linda, said ({to_linda}); Control+Alt+N started Orca"
+    return (f"Control+Alt+O to Orca, said ({to_orca}), and again restarted it; "
+            f"Control+Alt+N back to Linda, said ({to_linda})")
 
 
-check("Control+Alt+Shift+S switches between Linda and Orca; Control+Alt+N starts the chosen one",
-      reader_switch)
+check("Control+Alt+O starts Orca, Control+Alt+N starts Linda; each quits the other",
+      reader_keys)
 
 
 def orca_agent_speech():
@@ -1805,7 +1819,7 @@ def orca_agent_speech():
     (Sona's Orca extension, orca/extensions/sona_agent_speech.py), not by
     speech-dispatcher beside it."""
     to_desktop()
-    key("ctrl+alt+shift+s")
+    key("ctrl+alt+o")
     machine.wait_until_succeeds("pgrep -u sona -x orca", timeout=120)
     machine.wait_until_fails(person("linda -k"), timeout=60)
     time.sleep(8)
@@ -1832,7 +1846,7 @@ def orca_agent_speech():
                                  timeout=30)
         return f"Orca took an alert and said it ({loud}); Orca+Alt+A twice opened the reply"
     finally:
-        key("ctrl+alt+shift+s")
+        key("ctrl+alt+n")
         machine.wait_until_succeeds(person("linda -k"), timeout=120)
         machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
 

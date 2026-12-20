@@ -6135,7 +6135,8 @@ def health_check():
     if running:
         ok(f"{reader} is running.")
     else:
-        bad(f"{reader} isn't running.", "Press Control+Alt+N, or log out and back in.")
+        bad(f"{reader} isn't running.",
+            f"Press Control+Alt+{'O' if orca else 'N'}, or log out and back in.")
     modules = run_text(["timeout", "10", "spd-say", "-O"])
     if "espeak" in modules:
         ok("Speech Dispatcher works.")
@@ -17251,7 +17252,8 @@ def run_gui(update=False, tab=None):
             self.note(page, "Change the selected setting, or Enter, changes the selected "
                       "one, or switches it on or off. "
                       "Changing Linda's voice restarts Linda, so it is quiet for a few "
-                      "seconds. Control+Alt+Shift+S switches between Linda and Orca "
+                      "seconds. The screen reader chosen here is the one that starts when you "
+                      "log in. Control+Alt+N starts Linda and Control+Alt+O starts Orca "
                       "at once, anywhere.")
             self.speech = self.make_list("Speech", None, "Nothing here.")
             page.pack_start(self.titled("Speech", self.speech), True, True, 0)
