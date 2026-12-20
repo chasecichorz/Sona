@@ -10,6 +10,12 @@ says.
 December 20, 2026
 -----------------
 
+- New: a mega install disc, sonalinux.com/sona-full.iso, next to the
+  regular one. It carries all of Full Sona's programs and NVIDIA's drivers,
+  so installing Full Sona needs no internet, and NVIDIA graphics work from
+  the first start. It is much bigger (about 11 GB). The regular disc stays
+  small, and fetches Full Sona's programs while installing.
+
 - Safer help desk for Sona Assist. Nobody can take every help line for
   hours any more: one connection may hold one line, and one that holds a
   line without asking for help is closed after a minute and a half. A

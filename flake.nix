@@ -366,6 +366,12 @@
         in
         {
           sona-iso = self.nixosConfigurations.sona-iso.config.system.build.isoImage;
+          # The mega disc: the regular disc with Full Sona's programs and
+          # NVIDIA's drivers on it (mega-iso.nix), so nothing needs the
+          # internet while installing: nix build .#sona-mega-iso
+          sona-mega-iso = (self.nixosConfigurations.sona-iso.extendModules {
+            modules = [ ./mega-iso.nix ];
+          }).config.system.build.isoImage;
           # Separate live test. Do not use this for the regular installer.
           sona-secure-boot-iso = (self.nixosConfigurations.sona-iso.extendModules {
             modules = [ ./secure-boot/live.nix ];
