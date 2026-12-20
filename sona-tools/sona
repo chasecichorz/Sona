@@ -7308,7 +7308,10 @@ def set_autoconnect(value, key=None, path=None):
     reset Linda's settings; Get Help then said Linda was connecting to the
     help server while it connected somewhere else, or nowhere."""
     import re
-    path = path or LINDA_INI
+    # Written where a link points, as ini_set does: Linda's settings file
+    # may be a link (to a saved setup), and replacing the link with a plain
+    # file cut it loose from that.
+    path = os.path.realpath(path or LINDA_INI)
     with open(path, newline="") as f:
         text = f.read()
     nl = "\r\n" if "\r\n" in text else "\n"
@@ -10025,7 +10028,14 @@ def cli(argv):
                 print("Getting help from the developer was taken out of Sona. "
                       "To get help from a person, type: sona support")
                 return 2
-            print(get_help(True, log, args[0]))
+            # Sona Assist hands the key over in the environment
+            # (--key-from-env), never on the command line, where every
+            # account could read it.
+            key = os.environ.pop("SONA_GETHELP_KEY", "") if args[0] == "--key-from-env" else args[0]
+            if not key:
+                print("No key was given.")
+                return 2
+            print(get_help(True, log, key))
         elif cmd in ("stophelp", "stop-help"):
             print(get_help(False, log))
         elif cmd == "backup":

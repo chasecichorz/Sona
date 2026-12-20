@@ -850,7 +850,10 @@ def desktop(on, key=None):
             print("Linda Remote was not switched on: Sona Assist couldn't make a note that "
                   "it is on, and without one it might be left on.")
             return 1
-        got = as_person(user, env, ["sona", "gethelp", key])
+        # The key goes in the environment, which only the person and root
+        # can read (/proc/PID/environ), not on the command line, which every
+        # account on the computer can see in the list of running programs.
+        got = as_person(user, dict(env, SONA_GETHELP_KEY=key), ["sona", "gethelp", "--key-from-env"])
         if got.returncode != 0:
             # The note stays: this may have got half way, and the note
             # makes sure of a switching off when the session ends.
