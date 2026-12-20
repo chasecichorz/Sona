@@ -24,6 +24,9 @@
   sox,
   coreutils,
   runtimeShell,
+  gnused,
+  gnugrep,
+  getent,
 }:
 
 buildGoModule {
@@ -67,6 +70,15 @@ buildGoModule {
     wrapProgram $out/share/barnard/barnard-sound.sh \
       --prefix PATH : ${lib.makeBinPath [ sox coreutils ]}
     # barnard-ui runs openssl to generate, view and import client certificates.
+    # Sona Voice Chat (voice-chat/): Barnard straight onto Sona's Mumble
+    # server from the Main Menu, with Sona's starting settings the first
+    # time.
+    install -Dm755 ${./voice-chat/sona-voice-chat} $out/bin/sona-voice-chat
+    install -Dm644 ${./voice-chat/barnard.toml} $out/share/sona-voice-chat/barnard.toml
+    install -Dm644 ${./voice-chat/sona-voice-chat.desktop} $out/share/applications/sona-voice-chat.desktop
+    wrapProgram $out/bin/sona-voice-chat \
+      --prefix PATH : ${lib.makeBinPath [ coreutils gnused gnugrep getent ]}:$out/bin \
+      --set-default SONA_VOICE_TEMPLATE $out/share/sona-voice-chat/barnard.toml
     wrapProgram $out/bin/barnard-ui \
       --prefix PATH : ${lib.makeBinPath [ openssl ]}
   '';

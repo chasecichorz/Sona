@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# sona-voice-chat: Sona Voice Chat in the Main Menu (Internet). Opens
+# Barnard, the talking Mumble client, straight onto Sona's Mumble server.
+#
+# The first time, it puts Sona's starting settings for Barnard in your home
+# folder (.barnard.toml: Chase's keys and choices, with your own name), so
+# you are connected with nothing to set up. A .barnard.toml you already
+# have is never changed: only the server is chosen for this start.
+#
+#   sona-voice-chat            connect to Sona's server
+#   SONA_VOICE_SERVER=HOST:PORT sona-voice-chat   another server
+set -u
+
+server="${SONA_VOICE_SERVER:-sonalinux.com:64738}"
+config="$HOME/.barnard.toml"
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+template="${SONA_VOICE_TEMPLATE:-$here/../share/sona-voice-chat/barnard.toml}"
+
+# Your name as Mumble shows it: the full name of your account, or its
+# login name. Mumble names can't have commas or slashes.
+person_name() {
+    local full
+    full=$(getent passwd "$(id -un)" | cut -d: -f5 | cut -d, -f1)
+    full=$(printf '%s' "${full:-$(id -un)}" | tr -d '/\\"' | sed 's/^ *//; s/ *$//')
+    printf '%s' "${full:-$(id -un)}"
+}
+
+if [ ! -e "$config" ] && [ -r "$template" ]; then
+    name=$(person_name)
+    {
+        sed -n '1,/^\[Hotkeys\]/p' "$template" | sed '/^\[Hotkeys\]/d'
+        printf "Username = '%s'\n\n" "${name//\'/}"
+        sed -n '/^\[Hotkeys\]/,$p' "$template"
+    } > "$config.new" && mv "$config.new" "$config"
+fi
+
+args=(-server "$server")
+# A settings file of your own with no name in it: use your account's.
+if ! grep -q -E "^Username *= *'[^']+'" "$config" 2>/dev/null; then
+    args+=(-username "$(person_name)")
+fi
+exec barnard "${args[@]}"

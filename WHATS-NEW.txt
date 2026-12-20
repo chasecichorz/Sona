@@ -10,6 +10,16 @@ says.
 December 19, 2026
 -----------------
 
+- Sona Voice Chat is in the Main Menu, under Internet. It opens Barnard,
+  the talking Mumble client, and puts you straight into Sona's voice chat
+  server (sonalinux.com) with nothing to set up. The first time, Barnard
+  gets Sona's starting settings, with your own name: Control+T to talk,
+  M to mute, Left and Right Arrow for someone's volume, Control+R to
+  record, Control+Q to quit, F1 for help. If you already use Barnard,
+  your own settings are left exactly as they are; only the server is
+  chosen for that start. Barnard started from a terminal still goes
+  wherever you tell it.
+
 - KDE Plasma, and i3 with I38, can now be installed as desktops, and you
   choose which desktops your computer has. Sona Manager's Desktops
   category (System group) lists the Sona desktop, MATE, i3 with I38 and

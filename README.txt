@@ -72,7 +72,11 @@ What you get
   window, see below), and Sona Assist
   (help from a person, see below).
 - More programs: Brave (web browser), Evolution (email, contacts and
-  calendar), Thunderbird (email), Spotify, TeamTalk 5, RS Games
+  calendar), Thunderbird (email), Spotify, TeamTalk 5, Sona Voice Chat
+  (Barnard, the talking Mumble client, straight into Sona's voice chat
+  server: Internet in the Main Menu; Control+T talks, M mutes, Control+Q
+  quits, F1 helps; the first start gives Barnard Sona's settings with
+  your own name, and never changes settings you already have), RS Games
   (accessible online games, under Games in the menu), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
