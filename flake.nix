@@ -1130,6 +1130,45 @@
             };
             testScript = builtins.readFile ./checks/assist-login-test.py;
           };
+          # Sona Assist's help desk (assist/desk, set up by the real
+          # assist/server-setup on a made-up help server), with the public
+          # client key: one connection, one help line; nothing shown to
+          # helpers from a line with nothing behind it; limits on how many
+          # one address may ask; and a real request from start to end
+          # (checks/assist-desk-test.py):
+          #     nix build -L .#sona-assist-desk-test
+          sona-assist-desk-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-assist-help-desk";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            nodes.desk = { pkgs, ... }: {
+              services.openssh.enable = true;
+              # As on Debian and Ubuntu, which server-setup expects.
+              services.openssh.extraConfig = "Include /etc/ssh/sshd_config.d/*.conf";
+              systemd.tmpfiles.rules = [ "d /etc/ssh/sshd_config.d 0755 root root -" ];
+              environment.etc."sona-assist-src".source = ./assist;
+              environment.systemPackages = [ pkgs.python3 pkgs.openssh pkgs.iproute2 ];
+              networking.firewall.enable = false;
+            };
+            nodes.client = { pkgs, ... }: {
+              # For the account sshd needs; the person's own login service
+              # is started by the test, as sona-assist starts it.
+              services.openssh.enable = true;
+              environment.etc."sona-assist-client-key".source = ./assist/client_key;
+              # paramiko: to hold help lines with a channel that runs
+              # nothing, which sshd's own UnusedConnectionTimeout lets be.
+              environment.systemPackages = [
+                (pkgs.python3.withPackages (ps: [ ps.paramiko ]))
+                pkgs.openssh
+                pkgs.iproute2
+              ];
+              networking.firewall.enable = false;
+            };
+            nodes.helper = { pkgs, ... }: {
+              environment.systemPackages = [ pkgs.openssh ];
+              networking.firewall.enable = false;
+            };
+            testScript = builtins.readFile ./checks/assist-desk-test.py;
+          };
           # Sona Kids, in a virtual machine nobody sees (checks/kids-test.py):
           # it must boot straight into the locked kids launcher, show the
           # tiles, have no way to a terminal, browser or the normal menu,

@@ -56,11 +56,12 @@ done < <(find . -type f \
   -not -path './checks/kids-test.py' -not -path './checks/desktop-keys-test.py' \
   -not -path './checks/studio-keys-test.py' -not -path './checks/mud-keys-test.py' \
   -not -path './checks/sound-editor-keys-test.py' -not -path './checks/assist-login-test.py' \
+  -not -path './checks/assist-desk-test.py' \
   -not -path './checks/teamtalk-test.py' -not -path './checks/kde-test.py' -not -path './checks/i3-test.py' \
   -not -path './teamtalk-bot/*' -print0 | sort -z)
 # (checks/vm-test.py, checks/touch-test.py, checks/login-test.py, checks/braille-test.py, checks/kids-test.py,
 # checks/desktop-keys-test.py, checks/studio-keys-test.py, checks/mud-keys-test.py,
-# checks/sound-editor-keys-test.py, checks/assist-login-test.py and
+# checks/sound-editor-keys-test.py, checks/assist-login-test.py, checks/assist-desk-test.py and
 # checks/teamtalk-test.py, checks/kde-test.py and checks/i3-test.py are left out: each is the
 # script of a test in a virtual machine, and the names it uses without making them, "machine" and
 # "subtest", are handed to it by the test. The test's own tools read it

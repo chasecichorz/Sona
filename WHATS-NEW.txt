@@ -10,6 +10,16 @@ says.
 December 20, 2026
 -----------------
 
+- Safer help desk for Sona Assist. Nobody can take every help line for
+  hours any more: one connection may hold one line, and one that holds a
+  line without asking for help is closed after a minute and a half. A
+  request with nothing real behind it is turned away, and a new request
+  waits 20 seconds before helpers hear it, so one made and dropped again
+  is never read out. Each address may have two requests waiting (two
+  people in one house can both ask), and may only ask so often. Nothing
+  changes for the person asking. This takes effect once the help server
+  has been set up again.
+
 - Fixed: with SSH switched off (Sona Manager, Services), a Sona helper
   could not connect through Sona Assist on a computer whose administrator
   account (root) has no password of its own. They can now.
