@@ -10,6 +10,12 @@ says.
 December 20, 2026
 -----------------
 
+- Fixed: voice help no longer throws you off Sona's Mumble server in a
+  loop. When Sona Chat was open and Sona Assist's voice help started, the
+  two took turns throwing each other off until the server shut your
+  address out for a while. Voice help now joins as a guest of its own, and
+  Sona Chat waits a few seconds before it reconnects after a drop.
+
 - New in Audio Games, Fixes for the selected game: Run another installer
   or program in this game's Windows folder. Pick an .exe or .msi file the
   game needs, such as SAPI 5 voices, and it is installed for that game

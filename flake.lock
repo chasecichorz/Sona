@@ -267,11 +267,11 @@
     "sona-chat": {
       "flake": false,
       "locked": {
-        "lastModified": 1797765303,
-        "narHash": "sha256-AjFnaKwbKpkDME45Hw3ZO1h78hJ5iX2zHvOXh4WJMFU=",
+        "lastModified": 1797805661,
+        "narHash": "sha256-ra05sVa2WQoNDswCOiqoxr35DDa21XxB8XLbbvriH5w=",
         "owner": "chasecichorz",
         "repo": "sona-chat",
-        "rev": "117bf9ba21422e2223772fda3f70e5876f4e9caa",
+        "rev": "fad59cfeaba66da62935cc751762a85f63511be7",
         "type": "github"
       },
       "original": {
