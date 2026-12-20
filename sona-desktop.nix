@@ -87,16 +87,33 @@ let
     # anything else (or no file) for the Sona desktop.
     choice=$(${pkgs.coreutils}/bin/head -n 1 "''${XDG_CONFIG_HOME:-$HOME/.config}/sona/desktop" 2>/dev/null \
       | ${pkgs.coreutils}/bin/tr -d ' \t\r')
+    ${lib.optionalString (!config.sona.desktops.sona) ''
+      # The Sona desktop was removed (Sona Manager, Desktops): MATE or i3.
+      case "$choice" in
+        mate|i3) ;;
+        *) choice=${if config.sona.desktops.mate then "mate" else "i3"} ;;
+      esac
+    ''}
+    other=""
     if [ "$choice" = mate ] && [ -x /run/current-system/sw/bin/mate-session ]; then
+      other=mate-session
       export XDG_CURRENT_DESKTOP=MATE
       export XDG_SESSION_DESKTOP=mate
       export DESKTOP_SESSION=mate
+    elif [ "$choice" = i3 ] && [ -x /run/current-system/sw/bin/sona-i3-session ]; then
+      # i3 with I38 (i38.nix).
+      other=sona-i3-session
+      export XDG_CURRENT_DESKTOP=i3
+      export XDG_SESSION_DESKTOP=i3
+      export DESKTOP_SESSION=i3
+    fi
+    if [ -n "$other" ]; then
       ${pkgs.dbus}/bin/dbus-update-activation-environment --systemd \
         XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION XDG_SESSION_TYPE GTK_MODULES || true
       mark="''${XDG_RUNTIME_DIR:-/tmp}/sona-relogin"
       ${pkgs.coreutils}/bin/rm -f "$mark"
       began=$(${pkgs.coreutils}/bin/date +%s)
-      /run/current-system/sw/bin/mate-session
+      "/run/current-system/sw/bin/$other"
       # "Log out" in Sona's leave window (Control+Alt+Delete) and in Sona
       # Manager after an update logs straight back in when this computer
       # logs in automatically (sona-session relogin leaves the mark). A
@@ -145,6 +162,43 @@ let
   }).overrideAttrs (_: { passthru.providedSessions = [ "sona" ]; });
 
   on = id: config.sona.programs.${id}.enable;
+
+  # The desktops chosen in Sona Manager (desktops.nix).
+  desks = config.sona.desktops;
+  # The Sona desktop or MATE: what the "sona" login session starts, and
+  # what needs MATE's programs (Caja, Pluma, Marco and the rest).
+  xDesktop = desks.sona || desks.mate || desks.i3;
+
+  # MATE's programs the Sona desktop uses when MATE itself was not chosen:
+  # the list NixOS's MATE module installs, without MATE's session, panel,
+  # applets, menu editor, screen saver, notices and password window
+  # (the Sona desktop has its own of each).
+  mateParts = with pkgs; [
+    marco                       # Sona Kids' window manager
+    mate-desktop                # MATE's settings, which Sona's look uses
+    mate-settings-daemon
+    mate-settings-daemon-wrapped
+    mate-power-manager          # the lid, power button and battery
+    mate-control-center         # windows Sona Manager opens
+    mate-themes
+    mate-icon-theme
+    mate-system-monitor
+    mate-utils
+    mate-media
+    atril
+    caja-extensions
+    (caja-with-extensions.override { extensions = [ ]; })
+    engrampa
+    eom
+    mate-terminal
+    pluma
+    desktop-file-utils
+    glib
+    gtk3.out
+    shared-mime-info
+    xdg-user-dirs
+    yelp
+  ];
 
   # The window manager, with two small changes (metacity-sona.patch):
   # Alt+F4 on the Desktop asks whether to shut down, as on Windows (it did
@@ -495,13 +549,26 @@ in
     description = "The script that starts the Sona desktop (start-sona uses it too).";
   };
 
-  config = {
-    # The X11 graphics system, which Linda reads best.
+  config = lib.mkMerge [ {
+    # The X11 graphics system, which Linda reads best. (Sona's talking
+    # login screen runs on it too, also when KDE is the only desktop.)
     services.xserver.enable = true;
-    # MATE, the second choice of desktop, and where Caja, the file manager,
-    # and the programs come from. Its own entry ("MATE") is in the login
-    # screen's list too; "Sona desktop" is the one started.
-    services.xserver.desktopManager.mate.enable = true;
+  }
+
+  (lib.mkIf (xDesktop && !desks.mate) {
+    # MATE's programs without MATE's desktop (mateParts above).
+    environment.systemPackages = lib.filter (p: !(builtins.elem p config.environment.mate.excludePackages)) mateParts;
+    services.udev.packages = [ pkgs.mate-settings-daemon ];
+    services.gnome.at-spi2-core.enable = true;
+    security.polkit.enablePkexecWrapper = lib.mkDefault true;
+  })
+
+  (lib.mkIf xDesktop {
+    # MATE, when it was chosen (Sona Manager, Desktops), and then where
+    # Caja, the file manager, and the programs come from. Its own entry
+    # ("MATE") is in the login screen's list too; "Sona desktop" is the
+    # one started, and starts MATE for whoever chose it.
+    services.xserver.desktopManager.mate.enable = desks.mate;
     services.displayManager.sessionPackages = [ xsession ];
     services.displayManager.defaultSession = "sona";
 
@@ -526,7 +593,9 @@ in
           ++ lib.optionals (off "calculator") [ "" ]
           ++ lib.optionals (off "system-tray") [ "" ])
         keys;
+  })
 
+  (lib.mkIf desks.mate {
     # ===== MATE, the second choice =====
     # Sona's keys and other defaults in MATE (above), in the settings every
     # account starts with. The Sona desktop doesn't read them, except
@@ -604,16 +673,60 @@ in
       OnlyShowIn=MATE;
       NoDisplay=true
     '';
+  })
 
+  # In i3 (I38): Sona's password window for administrator tasks, and its
+  # notifications, which are said aloud. (KDE has its own of both.)
+  (lib.mkIf desks.i3 {
+    environment.etc."xdg/autostart/sona-i3-password.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Password window for administrator tasks
+      Exec=sona-password
+      OnlyShowIn=i3;
+      NoDisplay=true
+    '';
+    environment.etc."xdg/autostart/sona-i3-notify.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Notifications, said aloud
+      Exec=sona-notify daemon --replace
+      OnlyShowIn=i3;
+      NoDisplay=true
+    '';
+  })
+
+  # In KDE and i3: the accessibility guard; in KDE the spoken USB drive
+  # notices too (I38 says them itself).
+  (lib.mkIf (desks.kde || desks.i3) {
+    environment.etc."xdg/autostart/sona-kde-reader-guard.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Screen reader guard
+      Exec=sona-reader guard
+      OnlyShowIn=KDE;i3;
+      NoDisplay=true
+    '';
+    environment.etc."xdg/autostart/sona-kde-drives.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=USB drives said aloud
+      Exec=sona-desktop drives
+      OnlyShowIn=KDE;
+      NoDisplay=true
+    '';
+  })
+
+  {
     # ===== What the desktop is made of =====
 
-    environment.systemPackages = [ metacity ] ++ (with pkgs; [
-      sxhkd
-      xsettingsd
+    # The Sona desktop's window manager, keys, settings and screen lock,
+    # when it was chosen (MATE and KDE have their own).
+    environment.systemPackages = lib.optionals desks.sona [ metacity pkgs.sxhkd pkgs.xsettingsd pkgs.xsecurelock ] ++ (with pkgs; [
       # (Num Lock, sticky keys and the other typing help, and how long
       # since a key was used, are Sona's own: sona-keyboard and
       # sona-settings. xkbset, numlockx and xprintidle did it before.)
-      xsecurelock       # the screen lock, for those who switch it on
+      # With every desktop:
       playerctl         # the keyboard's music keys
       libnotify         # notify-send
       dconf
@@ -625,9 +738,11 @@ in
       gnome-themes-extra
       adwaita-icon-theme
       # The programs (Pluma, Atril, Eye of MATE, Engrampa, MATE Terminal and
-      # Caja) come with MATE.
+      # Caja) come with MATE, or mateParts above.
     ]) ++ lib.optional config.sona.programs.calculator.enable pkgs.gnome-calculator;
+  }
 
+  (lib.mkIf xDesktop {
     # ===== The services a desktop needs (MATE's module asks for most of them too) =====
 
     programs.dconf.enable = true;
@@ -657,5 +772,5 @@ in
     # Flatpak programs ask the desktop for file windows and settings
     # through "portals"; Sona answers with the plain GTK ones.
     xdg.portal.config.common.default = lib.mkDefault [ "gtk" ];
-  };
+  }) ];
 }

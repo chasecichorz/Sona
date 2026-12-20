@@ -344,6 +344,16 @@ class LightDMBackend:
         # The default session (Sona, login-screen.nix sets it), or else the
         # first there is.
         session = self.greeter.get_default_session_hint()
+        # A Sona Kids account gets its locked session (the "sona" one),
+        # also when KDE is what the others start (desktops.nix).
+        who = self.greeter.get_authentication_user()
+        try:
+            with open("/etc/sona/kids-users") as f:
+                kids = f.read().split()
+        except OSError:
+            kids = []
+        if who and who in kids and any(s.get_key() == "sona" for s in self.L.get_sessions()):
+            session = "sona"
         if not session:
             sessions = self.L.get_sessions()
             session = sessions[0].get_key() if sessions else None

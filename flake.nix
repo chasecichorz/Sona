@@ -184,6 +184,9 @@
             # Programs that come with Sona and were removed by this
             # computer's person (sona-programs.nix). No file: everything.
             sona.programChoice = readJSON dir "sona-programs.json" { };
+            # The desktops chosen in Sona Manager (desktops.nix). No file:
+            # the Sona desktop and MATE.
+            sona.desktopChoice = readJSON dir "sona-desktops.json" { };
             system.extraDependencies = sonaSources;
           }
           home-manager.nixosModules.home-manager
@@ -407,6 +410,128 @@
               ];
             };
             testScript = builtins.readFile ./checks/vm-test.py;
+          };
+          # Sona with KDE Plasma chosen as the computer's desktop, in a
+          # virtual machine nobody sees: it must log in to KDE, and Linda
+          # must run there and speak (checks/kde-test.py). By hand:
+          #     nix build -L .#sona-kde-test
+          sona-kde-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-kde-starts-and-talks";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [
+                  testPerson
+                  # KDE chosen for the whole computer, next to the Sona
+                  # desktop (Sona Manager, Desktops; desktops.nix).
+                  { sona.desktopChoice = lib.mkForce { desktops = [ "sona" "kde" ]; start = "kde"; }; }
+                ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              # A sound card that leads nowhere, so sound is set up as on a
+              # real computer and what is played can be recorded.
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+                # Somewhere to plug a USB stick in, while the test runs.
+                "-device qemu-xhci,id=usb"
+              ];
+              environment.systemPackages = [
+                # Run a command as the logged-in person, inside their
+                # desktop: sona-test-as 'COMMAND'
+                # The command goes through a file, so that quotes in it
+                # stay as they are, and "su -" gives it the person's own
+                # surroundings and nothing of the administrator's.
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                # How loud a recording is, as one number: 0 is silence.
+                (pkgs.writeShellScriptBin "sona-test-loudness" ''
+                  ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
+                '')
+              ];
+            };
+            testScript = builtins.readFile ./checks/kde-test.py;
+          };
+          # Sona with i3 and I38 chosen by the person who logs in, in a
+          # virtual machine nobody sees: it must log in to i3 with I38's
+          # settings made, and Linda must run there and speak
+          # (checks/i3-test.py). By hand:
+          #     nix build -L .#sona-i3-test
+          sona-i3-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-i3-starts-and-talks";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [
+                  testPerson
+                  # i3 installed next to the Sona desktop, and chosen by the
+                  # person (Sona Manager, Desktops; desktops.nix).
+                  {
+                    sona.desktopChoice = lib.mkForce { desktops = [ "sona" "i3" ]; };
+                    systemd.tmpfiles.rules = [
+                      "d /home/sona/.config 0755 sona users -"
+                      "d /home/sona/.config/sona 0755 sona users -"
+                      "f+ /home/sona/.config/sona/desktop 0644 sona users - i3"
+                    ];
+                  }
+                ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              # A sound card that leads nowhere, so sound is set up as on a
+              # real computer and what is played can be recorded.
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+                # Somewhere to plug a USB stick in, while the test runs.
+                "-device qemu-xhci,id=usb"
+              ];
+              environment.systemPackages = [
+                # Run a command as the logged-in person, inside their
+                # desktop: sona-test-as 'COMMAND'
+                # The command goes through a file, so that quotes in it
+                # stay as they are, and "su -" gives it the person's own
+                # surroundings and nothing of the administrator's.
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                # How loud a recording is, as one number: 0 is silence.
+                (pkgs.writeShellScriptBin "sona-test-loudness" ''
+                  ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
+                '')
+              ];
+            };
+            testScript = builtins.readFile ./checks/i3-test.py;
           };
           # Sona's talking login screen (login-screen.nix), in a virtual
           # machine nobody sees, on a computer where automatic login was
@@ -1125,6 +1250,48 @@
                 && lib.all (n: builtins.elem n (namesIn vmAppsOn)) [ "accessible-waydroid" "vmctl" ])
               "Installing or removing the optional Android and virtual machine apps did not switch their services";
             "removable programs: full and minimal defaults, popular add and remove, and raw removal work";
+          # The desktops chosen in Sona Manager (desktops.nix): each is
+          # built in only when chosen, and the login starts the right one.
+          desk = c: made ./. { sona.desktopChoice = c; };
+          deskNone = desk { };
+          deskSona = desk { desktops = [ "sona" ]; };
+          deskMate = desk { desktops = [ "mate" ]; };
+          deskKde = desk { desktops = [ "kde" ]; };
+          deskI3 = desk { desktops = [ "i3" ]; };
+          deskKidsCfg = made ./. { sona.desktopChoice = { desktops = [ "kde" ]; start = "kde"; }; sona.kids.users = [ "sona" ]; };
+          desktopsChecked =
+            assert lib.assertMsg (deskNone.sona.desktops.installed == [ "sona" "mate" ]
+                && deskNone.services.xserver.desktopManager.mate.enable
+                && !deskNone.services.desktopManager.plasma6.enable
+                && deskNone.services.displayManager.defaultSession == "sona")
+              "A computer with no desktop choice no longer has the Sona desktop and MATE";
+            assert lib.assertMsg (!deskSona.services.xserver.desktopManager.mate.enable
+                && builtins.elem "caja-with-extensions" (namesIn deskSona)
+                && builtins.elem "metacity" (namesIn deskSona)
+                && !builtins.elem "mate-session-manager" (namesIn deskSona)
+                && !builtins.elem "mate-panel-with-applets" (namesIn deskSona))
+              "The Sona desktop alone still has MATE's session, or lost Caja or Metacity";
+            assert lib.assertMsg (deskMate.services.xserver.desktopManager.mate.enable
+                && !builtins.elem "metacity" (namesIn deskMate))
+              "MATE alone is missing MATE, or still has the Sona desktop's window manager";
+            assert lib.assertMsg (deskKde.services.desktopManager.plasma6.enable
+                && deskKde.services.linda-keyd.enable
+                && deskKde.services.displayManager.defaultSession == "plasma"
+                && !builtins.elem "caja-with-extensions" (namesIn deskKde)
+                && !builtins.elem "metacity" (namesIn deskKde)
+                && builtins.elem "linda" (namesIn deskKde))
+              "KDE alone does not start KDE with Linda's key service, or still has MATE";
+            assert lib.assertMsg (builtins.elem "i3" (namesIn deskI3)
+                && builtins.elem "i38" (namesIn deskI3)
+                && builtins.elem "caja-with-extensions" (namesIn deskI3)
+                && !deskI3.services.xserver.desktopManager.mate.enable
+                && !builtins.elem "metacity" (namesIn deskI3)
+                && deskI3.services.displayManager.defaultSession == "sona")
+              "i3 alone is missing i3, I38 or the MATE programs, or has the others' sessions";
+            assert lib.assertMsg (builtins.elem "sona" deskKidsCfg.sona.desktops.installed
+                && deskKidsCfg.services.displayManager.defaultSession == "sona")
+              "Sona Kids accounts lost the Sona desktop when KDE was chosen";
+            "desktops: each chosen desktop is built in alone, and the right one starts";
         in
         {
           # Every Python program parses and uses no name that isn't there,
@@ -1140,7 +1307,9 @@
               # (checks/removable-programs-test.py). The systems themselves
               # were checked when this was evaluated (removableChecked).
               echo "${removableChecked}"
+              echo "${desktopsChecked}"
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
+              python3 ${./checks/desktops-manager-test.py} ${sonaTestRoot}
               python3 ${./checks/manager-backends-test.py} ${sonaTestRoot}
               # How notifications are turned into the words that are
               # spoken and listed (checks/notify-test.py).

@@ -19,9 +19,11 @@ Terminal:
     sona linda-updates   say whether Linda is updated with Sona or comes
                          straight from its developers; sona linda-updates
                          direct (or with-sona) changes it
-    sona desktop         say which desktop starts when you log in: the Sona
-                         desktop or MATE; sona desktop mate (or sona)
-                         changes it, from your next log in
+    sona desktop         say which desktops are installed and which starts
+                         when you log in; sona desktop mate (or sona, i3
+                         or kde) changes it; sona desktop add kde (or remove
+                         mate, and so on) rebuilds with only the desktops
+                         you keep
     sona undo            go back to the system before the last change
     sona service         list services; sona service NAME on (or off)
     sona service --all [WORDS]
@@ -236,7 +238,7 @@ MANAGER_TOPICS = [
     ("menu", "Main Menu",
      "main menu start menu applications menu hide show rename"),
     ("desktops", "Desktops",
-     "desktops desktop environment mate sona desktop switch desktop session"),
+     "desktops desktop environment mate kde plasma i3 i38 sona desktop switch desktop session install remove"),
     ("all", "Services",
      "services task manager background services daemon systemd running services ssh syncthing flatpak"),
     ("vmware", "VMware",
@@ -1765,12 +1767,19 @@ class MateLock:
         self.session.set_int("idle-delay", minutes)
 
 
-# ---------- Desktops: the Sona desktop, or MATE ----------
+# ---------- Desktops: the Sona desktop, MATE and KDE ----------
 
-# Since December 19, 2026 the Sona desktop is what Sona starts, and MATE is
-# installed next to it as a second choice (sona-desktop.nix). The choice is
-# each person's own, in ~/.config/sona/desktop ("mate"; anything else, or
-# no file, is the Sona desktop), and works from their next log in.
+# Which desktops a computer has is chosen here, and Sona is rebuilt with
+# only those (desktops.nix): a desktop that is removed takes its programs
+# and login session with it. The choice is kept in
+# /etc/nixos/sona-desktops.json ({"desktops": [...], "start": "kde"}), and
+# what the running system has is in /etc/sona/desktops.json.
+#
+# Which one starts: the Sona desktop or MATE is each person's own choice,
+# in ~/.config/sona/desktop ("mate"; anything else, or no file, is the Sona
+# desktop), from their next log in. KDE runs on Wayland and the login
+# screen starts it in another way, so KDE is chosen for the whole computer
+# ("start": "kde"), which needs a rebuild too.
 DESKTOP_CHOICES = [
     ("sona", "Sona desktop",
      "Sona's own desktop: the Sona Main Menu on the Super key, no panel, "
@@ -1778,7 +1787,22 @@ DESKTOP_CHOICES = [
     ("mate", "MATE",
      "MATE's desktop, with its panel, menu and Desktop icons, and Sona's "
      "keys as MATE keyboard shortcuts"),
+    ("i3", "i3 with I38",
+     "the i3 window manager with I38, Stormux's accessible setup for it: "
+     "programs fill the screen, and everything is done with keys. I38's "
+     "guide opens at your first log in, and again with Alt+Shift+F1; Alt+F1 "
+     "opens its menu"),
+    ("kde", "KDE Plasma",
+     "KDE's desktop, on Wayland, with its own menu, panel, keys and "
+     "programs. Linda reads it through its key service. Sona's own keys, "
+     "such as the Super key menu and Sona's Alt+Tab, are not in KDE"),
 ]
+DESKTOPS_FILE = "/etc/nixos/sona-desktops.json"
+DESKTOPS_STATE = "/etc/sona/desktops.json"
+
+
+def desktop_name(ident):
+    return dict((i, n) for i, n, _ in DESKTOP_CHOICES)[ident]
 
 
 def desktop_choice_file():
@@ -1791,37 +1815,158 @@ def mate_installed():
         shutil.which("mate-session"))
 
 
+def desktops_state():
+    """What this system was built with: (installed list, "kde" or "x")."""
+    try:
+        with open(DESKTOPS_STATE) as f:
+            data = json.load(f)
+        installed = [d for d in data.get("installed", []) if d in ("sona", "mate", "i3", "kde")]
+        start = "kde" if data.get("start") == "kde" else "x"
+        if installed:
+            return installed, start
+    except (OSError, ValueError, AttributeError):
+        pass
+    # A system from before desktops.nix: the Sona desktop, and MATE.
+    return ["sona"] + (["mate"] if mate_installed() else []), "x"
+
+
+def desktops_installed():
+    return desktops_state()[0]
+
+
 def desktop_choice():
-    """"mate" or "sona": what starts at the next log in."""
+    """"sona", "mate", "i3" or "kde": what starts at the next log in."""
+    installed, start = desktops_state()
+    if start == "kde":
+        return "kde"
     try:
         with open(desktop_choice_file()) as f:
             word = f.readline().strip()
     except OSError:
         word = ""
-    return "mate" if word == "mate" and mate_installed() else "sona"
+    if word in ("mate", "i3") and word in installed:
+        return word
+    if "sona" in installed:
+        return "sona"
+    # The Sona desktop was removed: what the session's start picks then.
+    return "mate" if "mate" in installed else "i3"
 
 
 def desktop_running():
-    """"mate", "sona", or "" for another desktop."""
+    """"mate", "sona", "i3", "kde", or "" for another desktop."""
     names = os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
-    return "sona" if "Sona" in names else "mate" if "MATE" in names else ""
+    return ("sona" if "Sona" in names else "mate" if "MATE" in names
+            else "i3" if "i3" in names else "kde" if "KDE" in names else "")
 
 
 def set_desktop_choice(which):
-    if which not in ("sona", "mate"):
+    """The Sona desktop, MATE or i3 for this person, from the next log in.
+    KDE, or leaving KDE, is for the whole computer: sona desktop start."""
+    if which not in ("sona", "mate", "i3"):
         raise ValueError(which)
-    if which == "mate" and not mate_installed():
-        raise RuntimeError("MATE is not installed on this computer.")
+    installed, start = desktops_state()
+    if which not in installed:
+        raise RuntimeError(f"{desktop_name(which)} is not installed on this computer. "
+                           f"To install it: sona desktop add {which}")
     path = desktop_choice_file()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".new", "w") as f:
         f.write(which + "\n")
     os.replace(path + ".new", path)
-    name = dict((i, n) for i, n, _ in DESKTOP_CHOICES)[which]
+    name = desktop_name(which)
+    if start == "kde":
+        return (f"{name} is your choice, but KDE starts on this computer. To start "
+                f"{name} instead: sona desktop start {which}")
     if desktop_running() == which:
         return f"{name} is the desktop that starts when you log in."
     return (f"{name} starts the next time you log in. To change now, log out: "
             "Control+Alt+Delete, then Log out.")
+
+
+def desktops_file():
+    try:
+        with open(DESKTOPS_FILE) as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def do_desktops(installed, start, log):
+    """Rebuild with these desktops, and KDE ("kde") or the Sona desktop or
+    MATE ("x") starting. Puts the file back if the build fails."""
+    need_flake()
+    if on_arch():
+        raise RuntimeError("On Arch, desktops are installed with the package manager, "
+                           "not by Sona Manager.")
+    installed = [d for d, _, _ in DESKTOP_CHOICES if d in installed]
+    if not installed:
+        raise RuntimeError("At least one desktop must stay installed.")
+    if start == "kde" and "kde" not in installed:
+        start = "x"
+    if start != "kde" and not any(d in installed for d in ("sona", "mate", "i3")):
+        start = "kde"
+    if (installed, start) == desktops_state():
+        return "Nothing to change: this computer already has those desktops."
+    had = os.path.exists(DESKTOPS_FILE)
+    old = None
+    if had:
+        with open(DESKTOPS_FILE) as f:
+            old = f.read()
+    data = {"desktops": installed}
+    if start == "kde":
+        data["start"] = "kde"
+    write_file(DESKTOPS_FILE, json.dumps(data, indent=2, sort_keys=True) + "\n")
+    if rebuild(log):
+        names = ", ".join(desktop_name(d) for d in installed)
+        said = f"Done. This computer now has: {names}."
+        if start == "kde":
+            said += " KDE starts when you log in."
+        return said + (" Log out (Control+Alt+Delete, then Log out) to start the "
+                       "desktop you chose.")
+    if had:
+        write_file(DESKTOPS_FILE, old)
+    else:
+        os.remove(DESKTOPS_FILE)
+    raise RuntimeError("That didn't work, so nothing was changed. The log says why.")
+
+
+def kids_users():
+    try:
+        with open("/etc/sona/kids-users") as f:
+            return f.read().split()
+    except OSError:
+        return []
+
+
+def desktops_after(action, which):
+    """The desktops and start after "add", "remove" or "start" of one,
+    or a RuntimeError saying why not."""
+    installed, start = desktops_state()
+    name = desktop_name(which)
+    if action == "add":
+        if which in installed:
+            raise RuntimeError(f"{name} is already installed.")
+        return installed + [which], start
+    if action == "remove":
+        if which not in installed:
+            raise RuntimeError(f"{name} is not installed.")
+        left = [d for d in installed if d != which]
+        if not left:
+            raise RuntimeError(f"{name} is the only desktop, so it can't be removed. "
+                               "Add another one first.")
+        if which == "sona" and kids_users():
+            raise RuntimeError("Sona Kids accounts need the Sona desktop, so it stays "
+                               "while there are any.")
+        return left, ("x" if which == "kde" else start)
+    if action == "start":
+        if which not in installed:
+            raise RuntimeError(f"{name} is not installed. To install it: "
+                               f"sona desktop add {which}")
+        return installed, ("kde" if which == "kde" else "x")
+    raise ValueError(action)
 
 
 # ---------- Keyboard Shortcuts (the Sona desktop's keys) ----------
@@ -6825,7 +6970,7 @@ REBUILT = False
 def managed_files():
     directory = (flake() or "/etc/nixos#").split("#")[0]
     return [APPS_FILE, SERVICES_FILE, EXTRA_FILE, SETTINGS_FILE, USERS_FILE,
-            HARDWARE_FILE, PROGRAMS_FILE, os.path.join(directory, "flake.lock"),
+            HARDWARE_FILE, PROGRAMS_FILE, DESKTOPS_FILE, os.path.join(directory, "flake.lock"),
             # Stable or testing is a line in flake.nix, so Undo covers it.
             os.path.join(directory, "flake.nix")]
 
@@ -7714,7 +7859,8 @@ def save_setup(dest, log):
     if on_arch():
         backend.save_setup(target)
     for path in (() if on_arch() else (APPS_FILE, SERVICES_FILE, EXTRA_FILE,
-                                        "/etc/nixos/sona-settings.json", PROGRAMS_FILE)):
+                                        "/etc/nixos/sona-settings.json", PROGRAMS_FILE,
+                                        DESKTOPS_FILE)):
         saved = os.path.join(target, os.path.basename(path))
         if os.path.exists(path):
             shutil.copy(path, target)
@@ -7832,6 +7978,18 @@ def restore_checked(folder, log):
         known = {k for k, _, _ in SERVICES}
         data = {k: v for k, v in services.items() if k in known and isinstance(v, bool)}
         out[SERVICES_FILE] = json.dumps(data, indent=2, sort_keys=True) + "\n"
+    desktops = read("sona-desktops.json")
+    if desktops is not None:
+        known = [i for i, _, _ in DESKTOP_CHOICES]
+        if not isinstance(desktops, dict) or not isinstance(desktops.get("desktops"), list):
+            raise wrong("sona-desktops.json")
+        keep = [d for d in known if d in desktops["desktops"]]
+        if not keep:
+            raise wrong("sona-desktops.json")
+        data = {"desktops": keep}
+        if desktops.get("start") == "kde" and "kde" in keep:
+            data["start"] = "kde"
+        out[DESKTOPS_FILE] = json.dumps(data, indent=2, sort_keys=True) + "\n"
     extra = read("sona-extra-services.json")
     if extra is not None:
         if not isinstance(extra, list) or not all(isinstance(n, str) for n in extra):
@@ -10057,19 +10215,49 @@ def cli(argv):
         elif cmd == "speech-refresh":
             speechd_refresh()
         elif cmd == "desktop":
-            # The Sona desktop or MATE, from the next log in.
+            # Which desktops this computer has, and which starts
+            # (desktops.nix). The Sona desktop or MATE is each person's
+            # own; adding, removing and KDE rebuild the computer.
+            idents = [i for i, _, _ in DESKTOP_CHOICES]
             if not args:
-                name = dict((i, n) for i, n, _ in DESKTOP_CHOICES)[desktop_choice()]
-                print(f"{name} starts when you log in. sona desktop mate (or sona) changes it.")
-            elif args[0] in ("sona", "mate"):
-                try:
-                    print(set_desktop_choice(args[0]))
-                except (RuntimeError, OSError) as e:
-                    print(e)
-                    return 1
-            else:
-                print("sona desktop: say sona or mate.")
+                installed, _ = desktops_state()
+                print("Installed: " + ", ".join(desktop_name(d) for d in installed) + ".")
+                print(f"{desktop_name(desktop_choice())} starts when you log in.")
+                print("sona desktop sona (or mate, i3 or kde) chooses the one that starts. "
+                      "sona desktop add NAME or sona desktop remove NAME installs or "
+                      "removes one (sona, mate, i3 or kde).")
+                return 0
+            if args[0] in idents and len(args) == 1:
+                which = args[0]
+                if which == "kde" or desktops_state()[1] == "kde":
+                    args = ["start", which]
+                else:
+                    try:
+                        print(set_desktop_choice(which))
+                    except (RuntimeError, OSError) as e:
+                        print(e)
+                        return 1
+                    return 0
+            if len(args) != 2 or args[0] not in ("add", "remove", "start") \
+                    or args[1] not in idents:
+                print("sona desktop: say sona, mate, i3 or kde, or add, remove or start "
+                      "and one of them, for example: sona desktop add kde")
                 return 2
+            try:
+                installed, start = desktops_after(args[0], args[1])
+            except RuntimeError as e:
+                print(e)
+                return 1
+            if args[0] == "start" and args[1] != "kde" and os.geteuid() != 0:
+                # The person's own choice too, so it is the one that starts.
+                try:
+                    set_desktop_choice(args[1])
+                except (RuntimeError, OSError):
+                    pass
+            code = as_root(["desktop", *args])
+            if code is not None:
+                return code
+            result_out(do_desktops(installed, start, log))
         elif cmd == "display-restore":
             # At log in (sona-settings): the screens as they were saved.
             print(restore_screens())
@@ -15401,32 +15589,40 @@ def run_gui(update=False, tab=None):
         # ----- Desktops category: the Sona desktop or MATE -----
         def build_desktops(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            self.note(page, "The desktop that starts when you log in. Enter, or Use the "
-                      "selected desktop, chooses one; it starts the next time you log "
-                      "in. Your settings in each are kept apart, so going back finds "
-                      "them as you left them. In a terminal: sona desktop mate, or "
-                      "sona desktop sona.")
+            self.note(page, "The desktops on this computer, and the one that starts when "
+                      "you log in. Enter, or Use the selected desktop, chooses the one "
+                      "that starts, from the next log in. Install and Remove rebuild "
+                      "the computer with only the desktops you keep, which takes a few "
+                      "minutes. Your settings in each are kept apart, so going back "
+                      "finds them as you left them. KDE is chosen for the whole "
+                      "computer; the Sona desktop, MATE or i3 for each person. In a "
+                      "terminal: sona desktop.")
             self.desktops = self.make_list("Desktops", None, "No desktops.")
             page.pack_start(self.titled("Desktops", self.desktops), True, True, 0)
             self.keyed(self.desktops, {"Return": self.desktop_use,
                                        "KP_Enter": self.desktop_use,
-                                       "space": self.desktop_use})
-            btns = self.buttons(page, [("Use the selected desktop", self.desktop_use)])
+                                       "space": self.desktop_use,
+                                       "Delete": lambda: self.desktop_change("remove")})
+            btns = self.buttons(page, [
+                ("Use the selected desktop", self.desktop_use),
+                ("Install the selected desktop", lambda: self.desktop_change("add")),
+                ("Remove the selected desktop", lambda: self.desktop_change("remove"))])
             page.on_show = self.refresh_desktops
             self.add_tab(page, "Desktops", [self.desktops] + btns, "desktops")
 
         def refresh_desktops(self):
+            installed, _ = desktops_state()
             chosen, running = desktop_choice(), desktop_running()
             rows = []
             for ident, name, about in DESKTOP_CHOICES:
-                if ident == "mate" and not mate_installed():
+                if on_arch() and ident not in installed:
                     continue
-                state = []
+                state = ["installed" if ident in installed else "not installed"]
                 if ident == chosen:
                     state.append("starts when you log in")
                 if ident == running:
                     state.append("running now")
-                rows.append((ident, f"{name}{', ' + ', '.join(state) if state else ''}: {about}"))
+                rows.append((ident, f"{name}, {', '.join(state)}: {about}"))
             keep = self.selected(self.desktops) or chosen
             self.fill(self.desktops, rows)
             self.reselect(self.desktops, keep)
@@ -15435,9 +15631,17 @@ def run_gui(update=False, tab=None):
             ident = self.need(self.desktops, "No desktop is selected.")
             if not ident:
                 return
+            name = desktop_name(ident)
             if ident == desktop_choice():
-                name = dict((i, n) for i, n, _ in DESKTOP_CHOICES)[ident]
                 self.say(f"{name} already starts when you log in.")
+                return
+            if ident not in desktops_installed():
+                self.say(f"{name} is not installed. Install the selected desktop "
+                         "installs it.")
+                return
+            if ident == "kde" or desktops_state()[1] == "kde":
+                # For the whole computer: a rebuild.
+                self.desktop_change("start")
                 return
             try:
                 said = set_desktop_choice(ident)
@@ -15446,6 +15650,54 @@ def run_gui(update=False, tab=None):
                 return
             self.refresh_desktops()
             self.say(said)
+
+        def desktop_change(self, action):
+            ident = self.need(self.desktops, "No desktop is selected.")
+            if not ident or not self.free() or not self.need_installed():
+                return
+            if on_arch():
+                self.tell("On Arch, desktops are installed with the package manager.", True)
+                return
+            name = desktop_name(ident)
+            try:
+                desktops_after(action, ident)
+            except RuntimeError as e:
+                self.tell(str(e), True)
+                return
+            question, detail = {
+                "add": (f"Install {name}?",
+                        "Sona is rebuilt with it, which takes a few minutes and needs "
+                        "the internet."),
+                "remove": (f"Remove {name}?",
+                           "Sona is rebuilt without it, and its programs and login "
+                           "session go. Your settings for it stay in your home folder, "
+                           "so installing it again finds them."
+                           + (" It is running now: it keeps running until you log out."
+                              if desktop_running() == ident else "")),
+                "start": (f"Start {name} when anyone logs in?",
+                          "This is for the whole computer, and Sona is rebuilt for it, "
+                          "which takes a minute or two."),
+            }[action]
+            d = Gtk.MessageDialog(transient_for=self, modal=True,
+                                  message_type=Gtk.MessageType.QUESTION,
+                                  buttons=Gtk.ButtonsType.YES_NO, text=question)
+            d.format_secondary_text(detail)
+            answer = d.run()
+            d.destroy()
+            if answer != Gtk.ResponseType.YES:
+                return
+            if action == "start" and ident != "kde":
+                try:
+                    set_desktop_choice(ident)
+                except (RuntimeError, OSError):
+                    pass
+
+            def done(result, error):
+                self.refresh_desktops()
+                self.tell(result, error)
+            verb = {"add": "Installing", "remove": "Removing", "start": "Choosing"}[action]
+            self.work(f"{verb} {name}. You may be asked for your password.",
+                      self.as_root(["desktop", action, ident]), done)
 
         def build_menu(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)

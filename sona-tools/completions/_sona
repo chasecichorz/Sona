@@ -46,7 +46,7 @@ _sona() {
     'service:Start, stop, or inspect a system service'
     'hardware:Show hardware details'
     'linda-updates:Choose Linda update source'
-    'desktop:Choose the Sona desktop or MATE'
+    'desktop:Choose, install or remove the Sona desktop, MATE, i3 or KDE'
     'teamtalk-sounds:Manage TeamTalk sound packs'
     'kids:Manage Sona Kids mode'
     'gui:Open the Sona Manager window'
@@ -80,7 +80,9 @@ _sona() {
       ;;
     desktop)
       if (( CURRENT == 3 )); then
-        compadd sona mate
+        compadd sona mate i3 kde add remove start
+      elif (( CURRENT == 4 )); then
+        compadd sona mate i3 kde
       fi
       ;;
     gui|window)
