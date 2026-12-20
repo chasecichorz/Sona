@@ -1,11 +1,14 @@
 /* sona-super-tap: a tap of the Super (Windows) key alone opens the
  * menu, as the Windows key opens the Start menu.
  *
- *     sona-super-tap [--mate-menu]    opens MATE's own main menu (the
+ *     sona-super-tap                  opens the Sona Main Menu (sona-menu;
+ *                                      sona-session starts it on the Sona
+ *                                      desktop)
+ *     sona-super-tap --mate-menu      opens MATE's own main menu (the
  *                                      Applications menu on the panel),
  *                                      the way MATE's window manager does
- *                                      for Alt+F1 (started at log in,
- *                                      sona-desktop.nix)
+ *                                      for Alt+F1 (started at log in in
+ *                                      MATE, sona-desktop.nix)
  *     sona-super-tap COMMAND...       runs COMMAND instead
  *
  * With SONA_SUPER_TAP_DEBUG=1 set, it writes out each key it sees.
@@ -136,10 +139,10 @@ static int on_error(Display *dpy, XErrorEvent *e)
 
 int main(int argc, char **argv)
 {
-    /* With no command, or --mate-menu: MATE's main menu (the Sona Main
-     * Menu, sona-menu, was the default until December 18, 2026). */
-    int to_mate = argc < 2 || strcmp(argv[1], "--mate-menu") == 0;
-    char **command = argv + 1;
+    /* With no command: the Sona Main Menu. --mate-menu: MATE's main menu. */
+    static char *menu[] = {"sona-menu", NULL};
+    int to_mate = argc > 1 && strcmp(argv[1], "--mate-menu") == 0;
+    char **command = argc > 1 ? argv + 1 : menu;
     /* SONA_SUPER_TAP_DEBUG=1: every key it sees is written out. */
     int debug = getenv("SONA_SUPER_TAP_DEBUG") != NULL;
     Display *dpy = XOpenDisplay(NULL);

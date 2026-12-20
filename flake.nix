@@ -543,6 +543,14 @@
             };
             testScript = builtins.readFile ./checks/touch-test.py;
           };
+          # Every key of the Sona desktop, in the same virtual machine, with
+          # the screen reader running and writing down what it says: each
+          # key must do what it is for, and what happens must be spoken.
+          # Also keys pressed twice, keys while a window or menu is open,
+          # other keyboard layouts, Num Lock and Caps Lock, and Linda's own
+          # keys (checks/desktop-keys-test.py). Not run by GitHub; by hand,
+          # after a change to the desktop's keys:
+          #     nix build -L .#sona-desktop-keys-test
           # TeamTalk 5 with Linda reading it (checks/teamtalk-test.py): the
           # server list must be readable, and a server added, chosen and
           # connected to. Not run by GitHub; by hand:
@@ -593,6 +601,69 @@
               ];
             };
             testScript = builtins.readFile ./checks/teamtalk-test.py;
+          };
+          sona-desktop-keys-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-desktop-keys";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testPerson ];
+              };
+              # The System Tray is optional; Super+B is tested with it.
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "system-tray" ]; };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+                # Somewhere to plug a USB stick in, for Places in the menu.
+                "-device qemu-xhci,id=usb"
+              ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                (pkgs.writeShellScriptBin "sona-test-loudness" ''
+                  ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
+                '')
+                # Hands a text to the screen reader's agent speech socket,
+                # as Sona's programs do, and prints "ok" if it was taken:
+                # sona-test-agent-speech alert|reply TEXT
+                (pkgs.writers.writePython3Bin "sona-test-agent-speech" { } ''
+                  import json
+                  import os
+                  import socket
+                  import sys
+                  kind, text = sys.argv[1:3]
+                  path = os.path.join(os.environ["XDG_RUNTIME_DIR"],
+                                      "sona-agent-speech.sock")
+                  request = {"kind": kind, "text": text, "source": "Test",
+                             "pids": []}
+                  with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                      s.settimeout(3)
+                      s.connect(path)
+                      s.sendall(json.dumps(request).encode() + b"\n")
+                      print(s.recv(16).decode().strip() or "no answer")
+                '')
+                # (xprop, xset and setxkbmap come with every Sona.)
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/desktop-keys-test.py;
           };
           # The keys of Sona Studio, typed on the virtual machine's own
           # keyboard while the screen reader runs, so that every key goes
@@ -999,6 +1070,9 @@
               # were checked when this was evaluated (removableChecked).
               echo "${removableChecked}"
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
+              # How notifications are turned into the words that are
+              # spoken and listed (checks/notify-test.py).
+              python3 ${./checks/notify-test.py} ${sonaTestRoot}
               # How the system tray names and reads the programs in it and
               # their menus (checks/tray-test.py).
               python3 ${./checks/tray-test.py} ${sonaTestRoot}
@@ -1010,6 +1084,17 @@
               # said, what is kept quiet, and its socket
               # (checks/orca-extension-test.py).
               python3 ${./checks/orca-extension-test.py} ${sonaTestRoot}
+              # Changing the Sona Main Menu: renamed, moved, hidden and new
+              # entries, own groups and order, Add to Desktop and Restore,
+              # in a scratch folder (checks/menu-edit-test.py).
+              python3 ${./checks/menu-edit-test.py} ${sonaTestRoot}
+              # The Sona desktop's keyboard shortcuts as files: Sona's and the
+              # person's own, changed, switched off, put back, and what the
+              # keys program is given (checks/keys-test.py).
+              python3 ${./checks/keys-test.py} ${sonaTestRoot}
+              # Places in the Sona Main Menu, from a scratch home folder
+              # (checks/places-test.py).
+              python3 ${./checks/places-test.py} ${sonaTestRoot}
               # Google Drive with your own Google key, in Sona Manager's
               # Cloud Storage, against a stand-in rclone
               # (checks/cloud-key-test.py).
@@ -1021,6 +1106,10 @@
               # really changed, not when only its store path moved
               # (checks/logout-advice-test.py).
               python3 ${./checks/logout-advice-test.py} ${sonaTestRoot}
+              # The Sona desktop's look is shared with GNOME's settings, but a
+              # person's own GNOME theme, icons or font are never overwritten
+              # (checks/shared-settings-test.py).
+              python3 ${./checks/shared-settings-test.py} ${sonaTestRoot}
               # Turning automatic login off or on, when the old hidden
               # sona.consoleLogin setting has to be taken out
               # (checks/autologin-off-test.py).

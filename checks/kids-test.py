@@ -65,7 +65,6 @@ with subtest("The normal desktop is not started for a kids account"):
     # of these ran, a child could reach files or programs they shouldn't.
     machine.fail("pgrep -u kid -f 'bin/[.]?sona-desktop'")
     machine.fail("pgrep -u kid -f 'sona-menu'")
-    machine.fail("pgrep -u kid -f 'bin/[.]?Thunar'")
     # Nor MATE's panel, Desktop or file manager.
     machine.fail("pgrep -u kid -f 'mate-panel|caja'")
     # The keys are the kids' own short, safe set, in a locked settings

@@ -1,27 +1,55 @@
 #!/usr/bin/env python3
-"""sona-settings: what is left of the Sona desktop's settings program.
+"""sona-settings: makes the Sona desktop's settings take effect.
 
+    sona-settings daemon          runs from login (sona-session starts it)
     sona-settings brightness      say the screen brightness, in percent
     sona-settings brightness N    set it (5 to 100); "up" and "down" move it
-                                  by ten (Sona Manager's Power page)
-    sona-settings carry-back      copy a person's Sona desktop settings
-                                  back to MATE's, once (home.nix)
+                                  by ten
+    sona-settings volume up       the volume keys: up, down or mute
+    sona-settings media next      the music keys: play-pause, pause, stop,
+                                  next or previous
+    sona-settings lock            lock the screen now
+    sona-settings screenshot      a picture of the screen, into Pictures
+    sona-settings button power    the power button was pressed
+    sona-settings carry-over      carry a person's MATE settings over to
+                                  Sona's own (done once, by home.nix)
+    sona-settings carry-back      the other way: the Sona desktop's
+                                  settings to MATE's (Sona's Arch packages)
 
-From December 5 to 18, 2026 this program made the Sona desktop's settings
-take effect (the look, keyboard, mouse, screens, power, the screen lock).
-Since then Sona's desktop is MATE, whose settings daemon, power manager and
-screensaver do that again, and Sona Manager changes MATE's settings.
+The settings themselves are kept in the desktop's settings store, under
+org.sona.desktop (sona-tools/org.sona.desktop.gschema.xml lists them all).
+Sona Manager changes them; this program watches them and does the work:
+
+  - the look: theme, icons, fonts, the sound pack programs use (handed to
+    programs by xsettingsd, which this program starts and looks after);
+  - the keyboard: key repeat, Num Lock, sticky keys and the other typing
+    help;
+  - the mouse and the touchpad;
+  - the screens: the layout saved in Sona Manager's Display category is
+    put back at log in;
+  - power: what closing the lid and pressing the power button do, turning
+    the screen off and sleeping when the computer is not in use, and a
+    spoken warning when the battery is low;
+  - the screen lock, for those who switched it on.
+
+MATE's settings daemon, power manager and screensaver used to do all this.
 """
 
+import ctypes
 import json
 import os
+import re
+import signal
 import socket
 import subprocess
 import sys
 import time
 
+import gi
 from gi.repository import Gio, GLib
 
+SCHEMA = "org.sona.desktop."
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "sona")
 CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 
 
@@ -39,6 +67,67 @@ def run(argv, limit=10, text_in=None):
         return ""
 
 
+def ok(argv, limit=10):
+    try:
+        return subprocess.run(argv, capture_output=True, timeout=limit,
+                              stdin=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+class _ScreenSaverInfo(ctypes.Structure):
+    _fields_ = [("window", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int),
+                ("til_or_since", ctypes.c_ulong), ("idle", ctypes.c_ulong),
+                ("event_mask", ctypes.c_ulong)]
+
+
+_idle = {}
+
+
+def idle_ms():
+    """How long, in milliseconds, since a key or the mouse was last used,
+    as the X server's screen saver extension counts it (0 if it can't be
+    told). Asked over a connection of its own, kept open: xprintidle,
+    which Sona ran every ten seconds for this before December 2026,
+    opened one each time."""
+    if "lib" not in _idle:
+        _idle["lib"] = None
+        try:
+            # (sona-tools.nix writes the libraries' full paths in here.)
+            x11 = ctypes.CDLL(_library("@libX11@", "libX11.so.6"))
+            xss = ctypes.CDLL(_library("@libXss@", "libXss.so.1"))
+            x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XDefaultRootWindow.restype = ctypes.c_ulong
+            x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+            xss.XScreenSaverQueryInfo.restype = ctypes.c_int
+            xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                                                  ctypes.POINTER(_ScreenSaverInfo)]
+            xss.XScreenSaverQueryExtension.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
+            dpy = x11.XOpenDisplay(None)
+            event, error = ctypes.c_int(), ctypes.c_int()
+            if not dpy or not xss.XScreenSaverQueryExtension(dpy, ctypes.byref(event),
+                                                             ctypes.byref(error)):
+                log("the idle time can't be read: no display, or no screen saver extension")
+            else:
+                _idle["lib"] = (xss, dpy, x11.XDefaultRootWindow(dpy))
+        except (OSError, AttributeError) as e:
+            log(f"the idle time can't be read: {e}")
+    if not _idle["lib"]:
+        return 0
+    xss, dpy, root = _idle["lib"]
+    info = _ScreenSaverInfo()
+    if not xss.XScreenSaverQueryInfo(dpy, root, ctypes.byref(info)):
+        return 0
+    return int(info.idle)
+
+
+def _library(path, name):
+    """The full path sona-tools.nix wrote in, or else the plain name."""
+    return name if path.startswith("@") else path
+
+
 def start(argv):
     try:
         subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -49,7 +138,7 @@ def start(argv):
 
 def to_reader(text):
     """Hands the text to the screen reader, which says it in its own voice
-    (Linda's agentSpeech add-on). False if no screen
+    (Linda's agentSpeech add-on, as sona-notify does). False if no screen
     reader took it."""
     folder = os.environ.get("XDG_RUNTIME_DIR")
     if not folder:
@@ -75,6 +164,97 @@ def say(text):
     key for stopping speech works), speech-dispatcher if none is running."""
     if not to_reader(text):
         speak(text)
+
+
+def sound(*events):
+    """A sound from the chosen sound pack (silent when Event sounds is off)."""
+    start(["sona-sounds", "play", *events])
+
+
+def notify(summary, body="", urgent=False, icon="battery"):
+    """A notification, which sona-notify says aloud and keeps in its list."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        hints = {"urgency": GLib.Variant("y", 2 if urgent else 1)}
+        bus.call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                      "org.freedesktop.Notifications", "Notify",
+                      GLib.Variant("(susssasa{sv}i)",
+                                   ("Sona", 0, icon, summary, body, [], hints, -1)),
+                      None, Gio.DBusCallFlags.NONE, 3000, None)
+    except GLib.Error:
+        speak(summary + " " + body)
+
+
+def on_signal(number, handler, *args):
+    """Run handler when this program is asked to stop. (The call for it
+    moved in newer versions of the library.)"""
+    try:
+        from gi.repository import GLibUnix
+        GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, number, handler, *args)
+    except (ImportError, AttributeError, TypeError):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, handler, *args)
+
+
+def settings(name):
+    """One group of settings, or None if Sona's settings are not installed
+    (then there is nothing to apply, and nothing must stop)."""
+    source = Gio.SettingsSchemaSource.get_default()
+    if not source or not source.lookup(SCHEMA + name, True):
+        return None
+    return Gio.Settings.new(SCHEMA + name)
+
+
+def keys_learn_layout():
+    """The keys program (sxhkd) learns where each letter is only when it
+    starts. After the layout changed, the session starts it again."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call_sync("org.gnome.SessionManager", "/org/sona/Session", "org.sona.Session",
+                      "ReloadKeys", None, None, Gio.DBusCallFlags.NONE, 3000, None)
+    except GLib.Error as e:
+        log(f"keys: {e.message}")
+
+
+def dconf_write(path, value):
+    ok(["dconf", "write", path, value])
+
+
+# What the Sona desktop last wrote into another desktop's settings (GNOME's and Metacity's
+# look), and the Sona setting it came from: { path: [written, from] }.
+SHARED_RECORD = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                             "sona", "shared-settings.json")
+
+
+def share_setting(path, value, source):
+    """Writes value into another desktop's setting at path, unless the person set that
+    setting themselves, in that desktop. On Arch (and anywhere Sona is one desktop among
+    others) a person's own GNOME theme, icons or font must not be overwritten at every Sona
+    login. It is written when nobody has set it, when it still holds what Sona wrote last time,
+    or when the person changed the Sona setting it comes from (source) since then, in Sona
+    Manager: then they asked for it."""
+    try:
+        with open(SHARED_RECORD) as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        record = {}
+    now = run(["dconf", "read", path]).strip()
+    written, was_source = (record.get(path) or [None, None])[:2]
+    if now in ("", value, written) or (was_source is not None and source != was_source):
+        if now != value:
+            dconf_write(path, value)
+        record[path] = [value, source]
+    else:
+        if path not in record or record[path][1] != source:
+            log(f"{path} is the person's own ({now}); left as it is.")
+        record[path] = [written, source]
+    try:
+        os.makedirs(os.path.dirname(SHARED_RECORD), exist_ok=True)
+        tmp = SHARED_RECORD + ".new"
+        with open(tmp, "w") as f:
+            json.dump(record, f, indent=1)
+        os.replace(tmp, SHARED_RECORD)
+    except OSError as e:
+        log(f"the record of shared settings could not be written: {e}")
 
 
 # ---------- brightness ----------
@@ -129,7 +309,752 @@ def brightness(change=None):
     return percent
 
 
-# ---------- carrying settings back to MATE ----------
+# ---------- volume keys ----------
+
+def volume(what):
+    if what == "mute":
+        ok(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"])
+        muted = "yes" in run(["pactl", "get-sink-mute", "@DEFAULT_SINK@"])
+        if not muted:
+            sound("audio-volume-change")
+        return
+    now = re.search(r"(\d+)%", run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"]))
+    level = int(now.group(1)) if now else 50
+    level = max(0, min(100, level + (5 if what == "up" else -5)))
+    ok(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"])
+    ok(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{level}%"])
+    sound("audio-volume-change")
+
+
+# ---------- the music keys ----------
+
+def media(what):
+    """Play, pause, stop, next and previous for the player that is playing
+    (any that offers them: Sona Media Center, web browsers, Spotify...).
+    With none, that is said: the key would otherwise do nothing at all."""
+    try:
+        r = subprocess.run(["playerctl", what], capture_output=True, text=True,
+                           timeout=5, stdin=subprocess.DEVNULL)
+        failed = r.returncode != 0
+    except (OSError, subprocess.TimeoutExpired):
+        failed = True
+    if failed:
+        say("No music or video program is open.")
+    return 1 if failed else 0
+
+
+# ---------- the Print Screen key ----------
+
+def screenshot():
+    """A picture of the whole screen, saved in Pictures, and said."""
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import Gdk
+    root = Gdk.get_default_root_window()
+    picture = Gdk.pixbuf_get_from_window(root, 0, 0, root.get_width(), root.get_height()) \
+        if root is not None else None
+    folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) \
+        or os.path.expanduser("~/Pictures")
+    path = os.path.join(folder, time.strftime("Screenshot %Y-%m-%d %H-%M-%S.png"))
+    try:
+        if picture is None:
+            raise OSError("the screen could not be read")
+        os.makedirs(folder, exist_ok=True)
+        picture.savev(path, "png", [], [])
+    except (GLib.Error, OSError) as e:
+        notify("The screenshot could not be saved.", str(getattr(e, "message", e)),
+               icon="applets-screenshooter")
+        return 1
+    notify("Screenshot saved", f"It is in your {os.path.basename(folder)} folder.",
+           icon="applets-screenshooter")
+    return 0
+
+
+# ---------- the screen lock ----------
+
+def lock():
+    """Lock the screen and wait until it is unlocked. Said aloud first,
+    because the locked screen itself says nothing; it does beep (a rising
+    tone when it wants the password, a falling one when it was wrong)."""
+    if not os.path.exists("/etc/sona/flake"):
+        # The install disc's account has no password to unlock with.
+        speak("The screen lock is not used on the install disc.")
+        return 1
+    marker = os.path.join(RUNTIME, "locked")
+    os.makedirs(RUNTIME, exist_ok=True)
+    try:
+        fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+    except FileExistsError:
+        try:
+            with open(marker) as f:
+                other = int(f.read().strip() or 0)
+            os.kill(other, 0)
+            return 0            # already locked
+        except (OSError, ValueError):
+            pass                # a leftover from a lock that is gone
+    try:
+        subprocess.run(["spd-say", "-w", "-P", "important", "--",
+                        "Screen locked. To unlock, type your password and press Enter."],
+                       timeout=15, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    env = dict(os.environ, XSECURELOCK_AUTH_SOUNDS="1", XSECURELOCK_BLANK_TIMEOUT="30",
+               XSECURELOCK_SHOW_HOSTNAME="0", XSECURELOCK_SHOW_USERNAME="0")
+    try:
+        code = subprocess.run(["xsecurelock"], env=env, stdin=subprocess.DEVNULL).returncode
+    except OSError as e:
+        log(f"lock: {e}")
+        code = 1
+    finally:
+        try:
+            os.remove(marker)
+        except OSError:
+            pass
+    if code == 0:
+        speak("Unlocked.")
+    return code
+
+
+# ---------- power actions ----------
+
+def do_action(action, why=""):
+    """What a button, the lid, or an empty battery asks for."""
+    log(f"power: {action} {why}".strip())
+    if action == "suspend":
+        ok(["systemctl", "suspend"], 30)
+    elif action == "hibernate":
+        # A computer that can't hibernate (most Sona computers keep their
+        # swap in memory) shuts down instead when the battery is empty,
+        # and sleeps instead when a button asked.
+        if not ok(["systemctl", "hibernate"], 30):
+            ok(["systemctl", "poweroff" if "battery" in why else "suspend"], 30)
+    elif action == "shutdown":
+        if not ok(["sona-session", "shutdown"], 10):
+            ok(["systemctl", "poweroff"], 30)
+    elif action == "blank":
+        ok(["xset", "dpms", "force", "off"])
+    elif action == "interactive":
+        start(["sona-session", "quit", "shutdown"])
+
+
+# ---------- April 1st ----------
+# On April 1st every desktop sound effect is a cow's moo (see
+# sound-packs/april/SOURCES.txt). Programs that play sounds by name through
+# the desktop are pointed at the hidden sound theme sona-april for that
+# day; the chosen sound pack stays saved as it is, and Event sounds off
+# still silences everything. SONA_MOO_DATE (month-day) pretends another
+# date, for tests.
+APRIL_THEME = "sona-april"
+
+
+def april_today():
+    return (os.environ.get("SONA_MOO_DATE") or time.strftime("%m-%d")) == "04-01"
+
+
+def sound_theme_now(chosen):
+    """The sound theme to hand to programs: the chosen one, except on April 1st."""
+    if not april_today():
+        return chosen
+    dirs = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")]
+    dirs += (os.environ.get("XDG_DATA_DIRS") or "/run/current-system/sw/share").split(":")
+    for d in dirs:
+        if os.path.isfile(os.path.join(d, "sounds", APRIL_THEME, "index.theme")):
+            return APRIL_THEME
+    return chosen
+
+
+# ---------- the daemon ----------
+
+class Daemon:
+    def __init__(self):
+        gi.require_version("Gdk", "3.0")
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gdk, Gtk
+        self.Gdk, self.Gtk = Gdk, Gtk
+        Gtk.init(None)
+        self.loop = GLib.MainLoop()
+        self.groups = {name: settings(name) for name in (
+            "interface", "sound", "keyboard", "typing-help", "mouse", "touchpad",
+            "power", "lock")}
+        self.xsettingsd = None
+        self.april = april_today()  # so the sounds change back at midnight
+        self.pending = set()
+        self.holds = {}             # cookie -> sender: programs keeping the screen on
+        self.next_cookie = 1
+        self.screen_off = False
+        self.slept = False
+        self.locked_for_idle = False
+        self.on_battery = False
+        self.lid_closed = False
+        self.lid_fd = None
+        self.upower = self.battery = None
+        self.warned = 0             # 0 none, 1 low, 2 critical, 3 acted
+        self.empty_since = None
+        self.numlock = None
+        self.own_layout = None          # (layout, variant, options)
+        self.own_layout_changed = False
+
+    def get(self, group, key):
+        st = self.groups.get(group)
+        if st is None:
+            return None
+        return st.get_value(key).unpack()
+
+    # ----- the look -----
+
+    def high_density(self):
+        """True for a very sharp screen (a 4K laptop screen, say), where
+        everything is drawn twice the size, as MATE did by itself."""
+        for line in run(["xrandr"]).splitlines():
+            m = re.match(r"^\S+ connected(?: primary)? (\d+)x(\d+)\+\d+\+\d+.* (\d+)mm x (\d+)mm", line)
+            if m:
+                w, h, mm_w, mm_h = (int(x) for x in m.groups())
+                if h >= 1500 and mm_w > 0 and mm_h > 0:
+                    return w / (mm_w / 25.4) >= 192 and h / (mm_h / 25.4) >= 192
+                return False
+        return False
+
+    def look(self):
+        g = self.get
+        if self.groups.get("interface") is None:
+            return
+        scale = g("interface", "window-scaling-factor") or 0
+        if scale == 0:
+            scale = 2 if self.high_density() else 1
+        dpi = g("interface", "font-dpi") or 0
+        if dpi <= 0:
+            dpi = 96.0
+        cursor = (g("mouse", "cursor-size") or 24) * scale
+        lines = [
+            f'Net/ThemeName "{g("interface", "gtk-theme")}"',
+            f'Net/IconThemeName "{g("interface", "icon-theme")}"',
+            f'Gtk/FontName "{g("interface", "font-name")}"',
+            f'Gtk/MonospaceFontName "{g("interface", "monospace-font-name")}"',
+            f'Net/SoundThemeName "{sound_theme_now(g("sound", "theme-name"))}"',
+            f'Net/EnableEventSounds {int(bool(g("sound", "event-sounds")))}',
+            f'Net/EnableInputFeedbackSounds {int(bool(g("sound", "input-feedback-sounds")))}',
+            f'Net/CursorBlink {int(bool(g("interface", "cursor-blink")))}',
+            f'Net/CursorBlinkTime {g("interface", "cursor-blink-time")}',
+            f'Net/DoubleClickTime {g("mouse", "double-click")}',
+            f'Net/DndDragThreshold {g("mouse", "drag-threshold")}',
+            f'Gtk/CursorThemeSize {cursor}',
+            'Gtk/DecorationLayout "menu:minimize,maximize,close"',
+            'Gtk/MenuImages 1',
+            'Gtk/ButtonImages 0',
+            'Gtk/EnableAnimations 1',
+            'Xft/Antialias 1',
+            'Xft/Hinting 1',
+            'Xft/HintStyle "hintslight"',
+            'Xft/RGBA "rgb"',
+            f'Xft/DPI {int(dpi * scale * 1024)}',
+            f'Gdk/WindowScalingFactor {scale}',
+            f'Gdk/UnscaledDPI {int(dpi * 1024)}',
+        ]
+        theme = g("mouse", "cursor-theme")
+        if theme:
+            lines.append(f'Gtk/CursorThemeName "{theme}"')
+        os.makedirs(RUNTIME, exist_ok=True)
+        path = os.path.join(RUNTIME, "xsettingsd.conf")
+        tmp = path + ".new"
+        with open(tmp, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        os.replace(tmp, path)
+        if self.xsettingsd and self.xsettingsd.poll() is None:
+            self.xsettingsd.send_signal(signal.SIGHUP)
+        else:
+            self.start_xsettingsd(path)
+        # Programs that draw their own pointer and text ask the screen's
+        # own list of settings instead.
+        resources = f"Xft.dpi: {int(dpi * scale)}\nXcursor.size: {cursor}\n"
+        if theme:
+            resources += f"Xcursor.theme: {theme}\n"
+        run(["xrdb", "-merge"], text_in=resources)
+        # The window manager's borders and title bars, and the same look
+        # for the programs that ask GNOME's settings and not the screen.
+        # (Never over a setting the person made themselves in another desktop:
+        # share_setting.)
+        window_theme = g("interface", "window-theme") or ""
+        share_setting("/org/gnome/metacity/theme/name", f"'{window_theme}'", window_theme)
+        share_setting("/org/gnome/metacity/theme/type",
+                      "'metacity'" if self.has_window_theme(window_theme) else "'gtk'", window_theme)
+        for key, value in (("gtk-theme", g("interface", "gtk-theme")),
+                           ("icon-theme", g("interface", "icon-theme")),
+                           ("font-name", g("interface", "font-name"))):
+            value = str(value).replace("'", "")
+            share_setting(f"/org/gnome/desktop/interface/{key}", f"'{value}'", value)
+
+    def has_window_theme(self, name):
+        if not name:
+            return False
+        dirs = [os.path.expanduser("~/.themes"), os.path.expanduser("~/.local/share/themes")]
+        dirs += [os.path.join(d, "themes") for d in
+                 os.environ.get("XDG_DATA_DIRS", "/run/current-system/sw/share").split(":") if d]
+        return any(os.path.isdir(os.path.join(d, name, "metacity-1")) for d in dirs)
+
+    def start_xsettingsd(self, path):
+        def with_parent():
+            # Goes when this program goes, so a second one is never left
+            # behind to fight the next.
+            try:
+                ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)
+            except OSError:
+                pass
+        try:
+            self.xsettingsd = subprocess.Popen(["xsettingsd", "-c", path],
+                                               stdin=subprocess.DEVNULL, preexec_fn=with_parent)
+        except OSError as e:
+            log(f"xsettingsd: {e}")
+            self.xsettingsd = None
+
+    # ----- the keyboard -----
+
+    def keyboard(self):
+        if self.get("keyboard", "repeat"):
+            delay, rate = self.get("keyboard", "delay"), self.get("keyboard", "rate")
+            ok(["xset", "r", "rate", str(max(100, delay)), str(max(1, rate))])
+        else:
+            ok(["xset", "r", "off"])
+        # Layouts someone set up for themselves to switch between.
+        layouts = self.get("keyboard", "layouts") or []
+        options = self.get("keyboard", "options") or []
+        if self.own_layout is None:
+            # The computer's own layout (Sona Manager's Keyboard layout),
+            # as the screen started with it, to go back to.
+            self.own_layout = self.layout_now()
+        if layouts:
+            names = [item.split("\t")[0] for item in layouts]
+            variants = [(item.split("\t") + [""])[1] for item in layouts]
+            cmd = ["setxkbmap", "-layout", ",".join(names)]
+            cmd += ["-variant", ",".join(variants)]
+            # (An empty -option first, then the computer's own options and
+            # the person's: so that options are not added again and again
+            # each time the settings change.)
+            cmd += ["-option", ""]
+            own = self.own_layout[2] if self.own_layout else ""
+            for option in [o for o in own.split(",") if o] + \
+                    [o.split("\t")[-1] for o in options]:
+                cmd += ["-option", option]
+            ok(cmd)
+            self.own_layout_changed = True
+            keys_learn_layout()
+        elif self.own_layout_changed and self.own_layout:
+            # The list was emptied: back to the computer's own layout, at
+            # once, not only at the next log in.
+            layout, variant, option = self.own_layout
+            ok(["setxkbmap", "-layout", layout, "-variant", variant, "-option", ""]
+               + (["-option", option] if option else []))
+            self.own_layout_changed = False
+            keys_learn_layout()
+
+    @staticmethod
+    def layout_now():
+        """(layout, variant, options) as setxkbmap -query says them."""
+        found = {}
+        for line in run(["setxkbmap", "-query"]).splitlines():
+            name, _, value = line.partition(":")
+            found[name.strip()] = value.strip()
+        if not found.get("layout"):
+            return None
+        return found["layout"], found.get("variant", ""), found.get("options", "")
+
+    def numlock_at_login(self):
+        state = self.get("keyboard", "numlock-state")
+        if state in ("on", "off"):
+            ok(["sona-keyboard", "numlock", state])
+
+    def typing_help(self):
+        g = lambda key: self.get("typing-help", key)  # noqa: E731
+        # (sona-keyboard, sona-tools/sona-keyboard.c: all of it in one change.)
+        cmd = ["sona-keyboard", "typing-help",
+               # The keyboard's own shortcuts for these (Shift five times)
+               # stay off: a screen reader's keys set them off by accident.
+               "shortcuts", "off",
+               "sticky", "on" if g("stickykeys-enable") else "off"]
+        if g("stickykeys-enable"):
+            cmd += ["sticky-two-keys", "off",
+                    "sticky-lock", "on" if g("stickykeys-latch-to-lock") else "off"]
+        cmd += ["slow", str(g("slowkeys-delay")) if g("slowkeys-enable") else "off",
+                "bounce", str(g("bouncekeys-delay")) if g("bouncekeys-enable") else "off",
+                "mouse", "on" if g("mousekeys-enable") else "off"]
+        if g("mousekeys-enable"):
+            # (wait before moving, 100 ms between steps, steps until full
+            # speed, dots a step, the curve MATE used)
+            cmd += ["mouse-speed", str(g("mousekeys-init-delay")), "100",
+                    str(max(1, g("mousekeys-accel-time") // 100)),
+                    str(max(1, g("mousekeys-max-speed") * 100 // 1000)), "50"]
+        # Left alone, the keyboard switches all of these off again after a
+        # while without typing.
+        cmd += ["keep"]
+        if not ok(cmd):
+            log("the typing help could not be set: " + " ".join(cmd[2:]))
+
+    def lock_keys_changed(self, keymap):
+        """Num Lock is remembered for the next log in, and Caps Lock and
+        Num Lock beep when asked to (once for on, twice for off)."""
+        num = keymap.get_num_lock_state()
+        caps = keymap.get_caps_lock_state()
+        before = self.numlock
+        self.numlock = (num, caps)
+        if before is None or before == self.numlock:
+            return
+        st = self.groups.get("keyboard")
+        if st is not None and before[0] != num and st.get_string("numlock-state") != "unknown":
+            st.set_string("numlock-state", "on" if num else "off")
+        if self.get("typing-help", "togglekeys-enable"):
+            switched_on = num if before[0] != num else caps
+            display = self.Gdk.Display.get_default()
+            display.beep()
+            if not switched_on:
+                GLib.timeout_add(250, lambda: display.beep() and False)
+
+    # ----- the mouse and the touchpad -----
+
+    def pointers(self):
+        """[(id, {property name: values})] for each real mouse and touchpad."""
+        found = []
+        for line in run(["xinput", "list", "--short"]).splitlines():
+            m = re.search(r"id=(\d+)\s+\[slave\s+pointer", line)
+            if not m or "XTEST" in line:
+                continue
+            props = {}
+            for p in run(["xinput", "list-props", m.group(1)]).splitlines():
+                pm = re.match(r"^\s+(.+?) \(\d+\):\s*(.*)$", p)
+                if pm:
+                    props[pm.group(1)] = pm.group(2)
+            found.append((m.group(1), props))
+        return found
+
+    @staticmethod
+    def speed(value):
+        """MATE's speed (1 slow to 10 fast, -1 "normal") as the driver's
+        (-1 to 1, 0 normal), the way MATE worked it out."""
+        if value is None or value < 0:
+            return 0.0
+        return max(-1.0, min(1.0, (value - 1.0) * 2.0 / 9.0 - 1.0))
+
+    def pointing(self):
+        m = lambda key: self.get("mouse", key)       # noqa: E731
+        t = lambda key: self.get("touchpad", key)    # noqa: E731
+        for dev, props in self.pointers():
+            def put(name, *values, dev=dev, props=props):
+                if name in props:
+                    ok(["xinput", "set-prop", dev, name] + [str(v) for v in values])
+            if "libinput Tapping Enabled" in props:
+                ok(["xinput", "enable" if t("touchpad-enabled") else "disable", dev])
+                handed = t("left-handed")
+                left = m("left-handed") if handed == "mouse" else handed == "left"
+                put("libinput Left Handed Enabled", int(bool(left)))
+                put("libinput Accel Speed", f"{self.speed(t('motion-acceleration')):.3f}")
+                put("libinput Tapping Enabled", int(bool(t("tap-to-click"))))
+                put("libinput Disable While Typing Enabled", int(bool(t("disable-while-typing"))))
+                put("libinput Natural Scrolling Enabled", int(bool(t("natural-scroll"))))
+                two = t("vertical-two-finger-scrolling") or t("horizontal-two-finger-scrolling")
+                edge = t("vertical-edge-scrolling") or t("horizontal-edge-scrolling")
+                put("libinput Scroll Method Enabled", int(bool(two)), int(bool(edge and not two)), 0)
+                put("libinput Horizontal Scroll Enabled",
+                    int(bool(t("horizontal-two-finger-scrolling") or t("horizontal-edge-scrolling"))))
+                # Two fingers tapping: right click (the usual) or middle.
+                if t("tap-button-two-finger") == 2 and t("tap-button-three-finger") == 3:
+                    put("libinput Tapping Button Mapping Enabled", 0, 1)
+                else:
+                    put("libinput Tapping Button Mapping Enabled", 1, 0)
+                if t("two-finger-click") or t("three-finger-click"):
+                    put("libinput Click Method Enabled", 0, 1)
+            else:
+                put("libinput Left Handed Enabled", int(bool(m("left-handed"))))
+                put("libinput Accel Speed", f"{self.speed(m('motion-acceleration')):.3f}")
+                put("libinput Middle Emulation Enabled", int(bool(m("middle-button-enabled"))))
+
+    # ----- doing each of these when its settings change -----
+
+    def changed(self, _settings, _key, group):
+        """Several settings often change together; the work is done once,
+        a moment later."""
+        first = not self.pending
+        self.pending.add(group)
+        if first:
+            GLib.timeout_add(200, self.apply_pending)
+
+    def apply_pending(self):
+        groups, self.pending = self.pending, set()
+        self.apply(groups)
+        return False
+
+    def apply(self, groups):
+        jobs = []
+        if groups & {"interface", "sound", "mouse"}:
+            jobs.append(self.look)
+        if "keyboard" in groups:
+            jobs.append(self.keyboard)
+        if "typing-help" in groups:
+            jobs.append(self.typing_help)
+        if groups & {"mouse", "touchpad"}:
+            jobs.append(self.pointing)
+        for job in jobs:
+            try:
+                job()
+            except Exception as e:  # noqa: BLE001
+                # One setting that can't be applied must not stop the rest.
+                log(f"{job.__name__}: {e}")
+
+    # ----- power -----
+
+    def power_setup(self):
+        self.system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        # Tell the system that this program decides what the lid and the
+        # power button do. (Without this the system sleeps on a closed lid
+        # and shuts down on the button, whatever was chosen.)
+        try:
+            reply, fds = self.system.call_with_unix_fd_list_sync(
+                "org.freedesktop.login1", "/org/freedesktop/login1",
+                "org.freedesktop.login1.Manager", "Inhibit",
+                GLib.Variant("(ssss)", ("handle-power-key:handle-lid-switch", "Sona",
+                                        "Sona's own power settings decide", "block")),
+                GLib.VariantType("(h)"), Gio.DBusCallFlags.NONE, 5000, None, None)
+            self.lid_fd = fds.get(reply.unpack()[0])
+        except GLib.Error as e:
+            log(f"The system keeps deciding about the lid and the power button: {e.message}")
+        try:
+            self.upower = Gio.DBusProxy.new_sync(
+                self.system, Gio.DBusProxyFlags.NONE, None, "org.freedesktop.UPower",
+                "/org/freedesktop/UPower", "org.freedesktop.UPower", None)
+            self.battery = Gio.DBusProxy.new_sync(
+                self.system, Gio.DBusProxyFlags.NONE, None, "org.freedesktop.UPower",
+                "/org/freedesktop/UPower/devices/DisplayDevice",
+                "org.freedesktop.UPower.Device", None)
+        except GLib.Error as e:
+            log(f"No battery and lid information: {e.message}")
+            self.upower = self.battery = None
+            return
+        self.on_battery = self.prop(self.upower, "OnBattery", False)
+        self.lid_closed = self.prop(self.upower, "LidIsClosed", False)
+        self.upower.connect("g-properties-changed", self.upower_changed)
+        self.battery.connect("g-properties-changed", lambda *_: self.battery_check())
+        # The system says when the computer is about to sleep.
+        self.system.signal_subscribe(
+            "org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
+            "/org/freedesktop/login1", None, Gio.DBusSignalFlags.NONE, self.sleeping)
+
+    @staticmethod
+    def prop(proxy, name, default):
+        value = proxy.get_cached_property(name) if proxy else None
+        return value.unpack() if value is not None else default
+
+    def upower_changed(self, *_):
+        on_battery = self.prop(self.upower, "OnBattery", False)
+        if on_battery != self.on_battery:
+            self.on_battery = on_battery
+            sound("power-unplug" if on_battery else "power-plug")
+            if not on_battery:
+                self.warned, self.empty_since = 0, None
+        closed = self.prop(self.upower, "LidIsClosed", False)
+        if closed != self.lid_closed:
+            self.lid_closed = closed
+            if closed and self.lid_fd is not None:
+                key = "button-lid-battery" if self.on_battery else "button-lid-ac"
+                action = self.get("power", key) or "suspend"
+                # "Ask what to do" can't be answered with the lid shut.
+                do_action("nothing" if action == "interactive" else action, "the lid was closed")
+
+    def battery_check(self):
+        if not self.battery or not self.prop(self.battery, "IsPresent", False):
+            return
+        level = self.prop(self.battery, "Percentage", 100.0)
+        discharging = self.prop(self.battery, "State", 0) == 2
+        if not discharging:
+            self.warned, self.empty_since = 0, None
+            return
+        low = self.get("power", "percentage-low") or 10
+        critical = self.get("power", "percentage-critical") or 3
+        act = self.get("power", "percentage-action") or 2
+        if level <= act:
+            # Twice, half a minute apart, before anything is done: one
+            # wrong reading from a battery must not shut a computer down.
+            now = time.monotonic()
+            if self.empty_since is None:
+                self.empty_since = now
+            elif now - self.empty_since >= 30 and self.warned < 3:
+                self.warned = 3
+                action = self.get("power", "action-critical-battery") or "hibernate"
+                if action not in ("nothing", "interactive", "blank"):
+                    notify("The battery is empty.", "The computer is going off now to "
+                           "protect your work.", urgent=True)
+                    GLib.timeout_add_seconds(8, lambda: do_action(action, "battery empty") and False)
+        else:
+            self.empty_since = None
+        if level <= critical and self.warned < 2:
+            self.warned = 2
+            sound("battery-caution", "battery-low")
+            notify(f"Battery very low: {int(level)} percent.",
+                   "Plug in the power cable now, or save your work.", urgent=True)
+        elif level <= low and self.warned < 1:
+            self.warned = 1
+            sound("battery-low")
+            notify(f"Battery low: {int(level)} percent.", "Plug in the power cable soon.")
+
+    def sleeping(self, _bus, _sender, _path, _iface, _signal, params):
+        going = params.unpack()[0]
+        if going and self.get("lock", "on-sleep"):
+            start(["sona-settings", "lock"])
+        if not going:
+            # Awake again: what happened before sleep must not count as
+            # "still not in use".
+            self.slept = True
+            self.screen_off = False
+
+    # ----- "not in use": the screen, sleep and the lock -----
+
+    def idle_seconds(self):
+        return idle_ms() // 1000
+
+    def kept_awake(self):
+        """True while a program asks for the screen to stay on (a film, a
+        call), either here or through the session."""
+        if self.holds:
+            return True
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            r = bus.call_sync("org.gnome.SessionManager", "/org/gnome/SessionManager",
+                              "org.gnome.SessionManager", "IsInhibited",
+                              GLib.Variant("(u)", (8,)), GLib.VariantType("(b)"),
+                              Gio.DBusCallFlags.NONE, 2000, None)
+            return r.unpack()[0]
+        except GLib.Error:
+            return False
+
+    def tick(self):
+        try:
+            self.idle_check()
+            self.battery_check()
+            if self.xsettingsd is not None and self.xsettingsd.poll() is not None:
+                self.look()
+            elif april_today() != self.april:
+                self.april = april_today()
+                self.look()
+        except Exception as e:  # noqa: BLE001
+            log(f"tick: {e}")
+        return True
+
+    def idle_check(self):
+        idle = self.idle_seconds()
+        if idle < 20:
+            self.screen_off = self.slept = self.locked_for_idle = False
+            return
+        if self.kept_awake():
+            return
+        side = "battery" if self.on_battery else "ac"
+        screen = self.get("power", f"sleep-display-{side}") or 0
+        computer = self.get("power", f"sleep-computer-{side}") or 0
+        if self.get("lock", "enabled") and not self.locked_for_idle \
+                and idle >= max(1, self.get("lock", "idle-minutes") or 5) * 60:
+            self.locked_for_idle = True
+            start(["sona-settings", "lock"])
+        if screen and idle >= screen and not self.screen_off:
+            self.screen_off = True
+            ok(["xset", "dpms", "force", "off"])
+        if computer and idle >= computer and not self.slept:
+            self.slept = True
+            do_action("suspend", "not in use")
+
+    # ----- org.freedesktop.ScreenSaver, which browsers and players ask -----
+
+    SAVER = """
+    <node><interface name="org.freedesktop.ScreenSaver">
+      <method name="Inhibit"><arg type="s" direction="in"/><arg type="s" direction="in"/>
+        <arg type="u" direction="out"/></method>
+      <method name="UnInhibit"><arg type="u" direction="in"/></method>
+      <method name="SimulateUserActivity"/>
+      <method name="Lock"/>
+      <method name="GetActive"><arg type="b" direction="out"/></method>
+      <method name="SetActive"><arg type="b" direction="in"/><arg type="b" direction="out"/></method>
+      <method name="GetSessionIdleTime"><arg type="u" direction="out"/></method>
+    </interface></node>"""
+
+    def saver_bus(self, bus, _name):
+        info = Gio.DBusNodeInfo.new_for_xml(self.SAVER).interfaces[0]
+        for path in ("/org/freedesktop/ScreenSaver", "/ScreenSaver"):
+            bus.register_object(path, info, self.saver_call, None, None)
+        bus.signal_subscribe("org.freedesktop.DBus", "org.freedesktop.DBus",
+                             "NameOwnerChanged", "/org/freedesktop/DBus", None,
+                             Gio.DBusSignalFlags.NONE, self.saver_gone)
+
+    def saver_gone(self, _bus, _sender, _path, _iface, _signal, params):
+        name, _old, new = params.unpack()
+        if not new:
+            for cookie in [c for c, s in self.holds.items() if s == name]:
+                del self.holds[cookie]
+
+    def saver_call(self, _bus, sender, _path, _iface, method, params, invocation):
+        args = params.unpack()
+        reply = None
+        if method == "Inhibit":
+            cookie = self.next_cookie
+            self.next_cookie += 1
+            self.holds[cookie] = sender
+            reply = GLib.Variant("(u)", (cookie,))
+        elif method == "UnInhibit":
+            self.holds.pop(args[0], None)
+        elif method == "Lock":
+            start(["sona-settings", "lock"])
+        elif method == "GetActive":
+            reply = GLib.Variant("(b)", (os.path.exists(os.path.join(RUNTIME, "locked")),))
+        elif method == "SetActive":
+            if args[0]:
+                ok(["xset", "dpms", "force", "off"])
+            reply = GLib.Variant("(b)", (True,))
+        elif method == "GetSessionIdleTime":
+            reply = GLib.Variant("(u)", (self.idle_seconds(),))
+        invocation.return_value(reply)
+
+    # ----- starting -----
+
+    def run(self):
+        for name, st in self.groups.items():
+            if st is not None:
+                st.connect("changed", self.changed, name)
+        if all(st is None for st in self.groups.values()):
+            log("Sona's settings are not installed. Nothing to apply.")
+        # The screen's own timers are switched off: this program does the
+        # timing, so that a film or a call can keep the screen on.
+        ok(["xset", "s", "off"])
+        ok(["xset", "+dpms"])
+        ok(["xset", "dpms", "0", "0", "0"])
+        for job in (self.look, self.keyboard, self.numlock_at_login, self.typing_help,
+                    self.pointing, self.power_setup):
+            try:
+                job()
+            except Exception as e:  # noqa: BLE001
+                log(f"{job.__name__}: {e}")
+        # The screens as they were set up in Sona Manager's Display category.
+        start(["sona", "display-restore"])
+        display = self.Gdk.Display.get_default()
+        if display is not None:
+            keymap = self.Gdk.Keymap.get_for_display(display)
+            self.lock_keys_changed(keymap)
+            keymap.connect("state-changed", self.lock_keys_changed)
+            seat = display.get_default_seat()
+            # A mouse or touchpad plugged in later gets the settings too.
+            seat.connect("device-added",
+                         lambda *_: GLib.timeout_add(1500, lambda: self.apply({"mouse", "touchpad"}) and False))
+        Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.ScreenSaver",
+                         Gio.BusNameOwnerFlags.NONE, self.saver_bus, None, None)
+        GLib.timeout_add_seconds(10, self.tick)
+        on_signal(signal.SIGTERM, self.stop)
+        on_signal(signal.SIGINT, self.stop)
+        self.loop.run()
+        return 0
+
+    def stop(self):
+        if self.xsettingsd and self.xsettingsd.poll() is None:
+            self.xsettingsd.terminate()
+        self.loop.quit()
+        return False
+
+
+# ---------- carrying MATE's settings over ----------
 
 # (MATE's place, Sona's place). Values mean the same in both.
 def carry_pairs():
@@ -181,8 +1106,152 @@ def carry_pairs():
     return pairs
 
 
-# A key as Sona's keys program wrote it ("ctrl + alt + t") as MATE wants
-# it ("<Primary><Alt>t").
+# A key as MATE wrote it ("<Primary><Alt>t") as Sona's keys program wants
+# it ("ctrl + alt + t").
+KEY_WORDS = {"primary": "ctrl", "control": "ctrl", "ctrl": "ctrl", "alt": "alt",
+             "mod1": "alt", "shift": "shift", "super": "super", "mod4": "super"}
+
+
+def key_for_sxhkd(binding):
+    parts = re.findall(r"<([^>]+)>", binding)
+    key = re.sub(r"<[^>]+>", "", binding).strip()
+    if not key or key.lower() == "disabled":
+        return None
+    words = []
+    for p in parts:
+        word = KEY_WORDS.get(p.lower())
+        if not word:
+            return None
+        if word not in words:
+            words.append(word)
+    return " + ".join(words + [key])
+
+
+def carry_over(read, write, config=CONFIG):
+    """Copies each MATE setting a person has a value of their own for to
+    Sona's place for it, unless Sona's already has one. read(path) gives a
+    value as the settings tool prints it, or ""; write(path, value) sets
+    one. Returns what was carried over, for the log."""
+    done = []
+    for old, new in carry_pairs():
+        if not new.startswith("/"):
+            new = "/org/sona/desktop/" + new
+        value = read(old)
+        if value and not read(new):
+            write(new, value)
+            done.append(new)
+    # The screen lock was three settings in MATE: the screensaver coming
+    # on, it locking, and after how many minutes.
+    if not read("/org/sona/desktop/lock/enabled"):
+        on = read("/org/mate/screensaver/idle-activation-enabled")
+        locks = read("/org/mate/screensaver/lock-enabled")
+        if on or locks:
+            # MATE's own choice for both was "on"; Sona wrote "off" to
+            # both for every new account.
+            enabled = (on or "true") == "true" and (locks or "true") == "true"
+            write("/org/sona/desktop/lock/enabled", "true" if enabled else "false")
+            done.append("/org/sona/desktop/lock/enabled")
+            minutes = read("/org/mate/desktop/session/idle-delay")
+            if minutes:
+                write("/org/sona/desktop/lock/idle-minutes", minutes)
+            if enabled and (read("/org/mate/power-manager/lock-suspend") or "true") == "true":
+                write("/org/sona/desktop/lock/on-sleep", "true")
+    # Keys the person made themselves, in MATE's Keyboard Shortcuts: the
+    # "custom" ones, and marco's spare command slots (Sona used 1 to 7).
+    own = os.path.join(config, "sona", "keys")
+    if not os.path.exists(own):
+        lines = []
+        for n in range(0, 40):
+            base = f"/org/mate/desktop/keybindings/custom{n}/"
+            binding, action = read(base + "binding"), read(base + "action")
+            name = read(base + "name")
+            if binding and action:
+                key = key_for_sxhkd(binding.strip("'"))
+                if key:
+                    lines += [f"# {name.strip(chr(39))}" if name else "#", key,
+                              "    " + action.strip("'"), ""]
+        for n in range(8, 13):
+            binding = read(f"/org/mate/marco/global-keybindings/run-command-{n}")
+            action = read(f"/org/mate/marco/keybinding-commands/command-{n}")
+            if binding and action:
+                key = key_for_sxhkd(binding.strip("'"))
+                if key:
+                    lines += [key, "    " + action.strip("'"), ""]
+        if lines:
+            os.makedirs(os.path.dirname(own), exist_ok=True)
+            head = ["# Your own keys, carried over from MATE's Keyboard Shortcuts.",
+                    "# One key on a line, and under it, moved in, what it runs.", ""]
+            with open(own + ".new", "w") as f:
+                f.write("\n".join(head + lines))
+            os.replace(own + ".new", own)
+            done.append(own)
+    return done
+
+
+def carry_over_now():
+    """Reads with the settings tool, which needs nothing running. What is
+    to be written is collected and written in one go at the end; that
+    needs a message bus, and when this runs at startup or in an update
+    there is none, so a short-lived one is used (as sona-dconf does in
+    home.nix)."""
+    writes = {}
+    # Only what the person chose: their own settings, not Sona's defaults
+    # for MATE (sona-desktop.nix puts those in a system settings database,
+    # which "dconf read" reads too, since MATE is installed as a second
+    # choice). Without this, every new account had Sona's MATE defaults
+    # "carried over" as choices of its own. A profile with the person's own
+    # database alone does it.
+    import tempfile
+    profile = tempfile.NamedTemporaryFile("w", prefix="sona-carry-", suffix=".profile",
+                                          delete=False)
+    profile.write("user-db:user\n")
+    profile.close()
+    only_own = dict(os.environ, DCONF_PROFILE=profile.name)
+
+    def read(path):
+        if path in writes:
+            return writes[path]
+        try:
+            r = subprocess.run(["dconf", "read", path], capture_output=True, text=True,
+                               timeout=20, stdin=subprocess.DEVNULL, env=only_own)
+            return r.stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    def write(path, value):
+        writes[path] = value
+
+    try:
+        done = carry_over(read, write)
+    finally:
+        os.unlink(profile.name)
+    if writes:
+        folders = {}
+        for path, value in writes.items():
+            folder, key = path.strip("/").rsplit("/", 1)
+            folders.setdefault(folder, []).append(f"{key}={value}")
+        text = "".join(f"[{folder}]\n" + "\n".join(lines) + "\n\n"
+                       for folder, lines in folders.items())
+        load = ["dconf", "load", "/"]
+        if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+            load = ["dbus-run-session", "--"] + load
+        try:
+            r = subprocess.run(load, input=text, text=True, capture_output=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print(f"could not write the settings: {e}", file=sys.stderr)
+            return 1
+        if r.returncode != 0:
+            print("could not write the settings: " + r.stderr.strip(), file=sys.stderr)
+            return 1
+    for item in done:
+        print("carried over:", item)
+    return 0
+
+
+
+# ---------- carrying settings back to MATE ----------
+# (From the Sona desktop's settings to MATE's: kept for Sona's Arch
+# packages, where MATE is the desktop; carry_pairs above is the same list.)
 MATE_WORDS = {"ctrl": "<Primary>", "alt": "<Alt>", "shift": "<Shift>", "super": "<Mod4>"}
 
 
@@ -311,7 +1380,12 @@ def carry_back_now():
 
 def main():
     args = sys.argv[1:]
-    if args and args[0] == "brightness":
+    if not args:
+        print(__doc__)
+        return 2
+    if args[0] == "daemon":
+        return Daemon().run()
+    if args[0] == "brightness":
         change = args[1] if len(args) > 1 else None
         level = brightness(change)
         if level is None:
@@ -325,7 +1399,23 @@ def main():
             say(f"Brightness {level} percent.")
         print(level)
         return 0
-    if args and args[0] == "carry-back":
+    if args[0] == "media" and len(args) > 1 and args[1] in (
+            "play-pause", "pause", "stop", "next", "previous"):
+        return media(args[1])
+    if args[0] == "volume" and len(args) > 1 and args[1] in ("up", "down", "mute"):
+        volume(args[1])
+        return 0
+    if args[0] == "lock":
+        return lock()
+    if args[0] == "screenshot":
+        return screenshot()
+    if args[0] == "button" and len(args) > 1 and args[1] == "power":
+        st = settings("power")
+        do_action(st.get_string("button-power") if st else "interactive", "the power button")
+        return 0
+    if args[0] == "carry-over":
+        return carry_over_now()
+    if args[0] == "carry-back":
         return carry_back_now()
     print(__doc__)
     return 2
