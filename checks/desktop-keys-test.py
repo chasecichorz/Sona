@@ -1814,6 +1814,31 @@ check("Control+Alt+O starts Orca, Control+Alt+N starts Linda; each quits the oth
       reader_keys)
 
 
+CTHULHU = r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'"
+
+
+def cthulhu_key():
+    """Control+Alt+C starts Cthulhu (added for this test) and Linda quits;
+    it speaks; Control+Alt+N goes back to Linda."""
+    to_desktop()
+    record("switch-cthulhu")
+    key("ctrl+alt+c")
+    machine.wait_until_succeeds(CTHULHU, timeout=120)
+    machine.wait_until_fails(person("linda -k"), timeout=60)
+    time.sleep(8)
+    loud = heard("switch-cthulhu")
+    assert loud > HEARD, f"Control+Alt+C said nothing ({loud})"
+    machine.fail(person("grep -qx cthulhu ~/.config/sona/reader"))
+    key("ctrl+alt+n")
+    machine.wait_until_succeeds(person("linda -k"), timeout=120)
+    machine.wait_until_fails(CTHULHU, timeout=60)
+    time.sleep(5)
+    return f"Control+Alt+C to Cthulhu, said ({loud}); Control+Alt+N back to Linda"
+
+
+check("Control+Alt+C starts Cthulhu, and Control+Alt+N Linda again", cthulhu_key)
+
+
 def orca_agent_speech():
     """With Orca, the AI helpers and the notifications are spoken by Orca
     (Sona's Orca extension, orca/extensions/sona_agent_speech.py), not by

@@ -1,19 +1,22 @@
 # reader.nix: sona-reader, which starts, stops and chooses the screen reader.
 #
-# Sona's usual screen reader is Linda. Someone who would rather use Orca can
-# choose it in Sona Manager's Speech category ("Screen reader"), or with
-# "sona-reader use orca". Each person on the computer has their own choice,
-# kept as one word in ~/.config/sona/reader.
+# Sona's usual screen reader is Linda. Someone who would rather use Orca or
+# Cthulhu can choose it in Sona Manager's Speech category ("Screen
+# reader"), or with "sona-reader use orca" or "use cthulhu". Each person on
+# the computer has their own choice, kept as one word in
+# ~/.config/sona/reader.
 # (Orca was taken out of Sona on December 6, 2026, and came back as a
-# choice on December 8.)
+# choice on December 8. Cthulhu, Storm Dragon's screen reader, became the
+# third choice on December 20.)
 #
-#     sona-reader linda          Control+Alt+N: Linda now (Orca quits first)
-#     sona-reader orca           Control+Alt+O: Orca now (Linda quits first)
-#     sona-reader use NAME       change to linda or orca, now and at login
+#     sona-reader linda          Control+Alt+N: Linda now (the others quit first)
+#     sona-reader orca           Control+Alt+O: Orca now
+#     sona-reader cthulhu        Control+Alt+C: Cthulhu now
+#     sona-reader use NAME       change to linda, orca or cthulhu, now and at login
 #     sona-reader login-entries  write the login entries for the choice kept
 #     sona-reader start          the chosen one, now (Sona Kids)
 #     sona-reader restart        the one running again, or else the chosen one
-#     sona-reader switch         Linda to Orca, or Orca to Linda, now
+#     sona-reader switch         to the next one installed: Linda, Orca, Cthulhu
 #     sona-reader guard          keeps the accessibility bus alive (below)
 #     sona-reader                say which one is chosen
 #
@@ -22,7 +25,8 @@
 # own linda.desktop in /etc/xdg/autostart starts Linda in the Sona desktop,
 # MATE, i3 and KDE (sona.nix). "sona-reader use orca" writes two entries
 # into the person's own ~/.config/autostart: a linda.desktop that switches
-# Sona's one off (Hidden=true), and sona-orca.desktop, which starts Orca.
+# Sona's one off (Hidden=true), and sona-orca.desktop, which starts Orca
+# ("use cthulhu": sona-cthulhu.desktop instead).
 # Both carry the line X-Sona-Reader-Choice=true. "sona-reader use linda"
 # takes away only files with that line, never one the person made.
 # Other desktops (GNOME, Cinnamon and the rest) start whatever their own
@@ -31,7 +35,7 @@
 # The rule that matters most: nobody is left with a silent computer. With
 # no choice made, or a choice this doesn't know, Linda is the one. If Orca
 # is asked for and doesn't come up, Linda is started in its place and says
-# so.
+# so. The same for Cthulhu.
 #
 # The guard. Every screen reader hears the programs through the
 # accessibility bus (at-spi). If that bus dies, or its socket file is
@@ -54,6 +58,9 @@
   dbus,
   orca,
   withOrca ? true,
+  # Cthulhu (cthulhu.nix), Storm Dragon's screen reader.
+  cthulhu ? null,
+  withCthulhu ? cthulhu != null,
 }:
 
 writeShellApplication {
@@ -61,12 +68,14 @@ writeShellApplication {
   # Linda itself comes from the system (sona.nix installs it), so that this
   # always starts the same Linda as everything else. systemctl and xprop
   # come from the system too.
-  runtimeInputs = [ coreutils procps util-linux speechd dbus ] ++ lib.optional withOrca orca;
+  runtimeInputs = [ coreutils procps util-linux speechd dbus ] ++ lib.optional withOrca orca
+    ++ lib.optional withCthulhu cthulhu;
   text = ''
     file="''${XDG_CONFIG_HOME:-$HOME/.config}/sona/reader"
     me=$(id -u)
     # Whether Orca is installed (Sona Manager, Installed Programs).
     orca_installed=${if withOrca then "yes" else "no"}
+    cthulhu_installed=${if withCthulhu then "yes" else "no"}
     # One lock for everything that starts or stops a screen reader, so a
     # second key press, or the guard, never gets in the middle of one.
     lock="''${XDG_RUNTIME_DIR:-/tmp}/sona-reader-$me.lock"
@@ -83,6 +92,7 @@ writeShellApplication {
       word=$(cat "$file" 2>/dev/null || true)
       case "''${word//[[:space:]]/}" in
         orca) echo orca ;;
+        cthulhu) echo cthulhu ;;
         *) echo linda ;;
       esac
     }
@@ -90,15 +100,28 @@ writeShellApplication {
     name_of() {
       case "$1" in
         orca) echo Orca ;;
+        cthulhu) echo Cthulhu ;;
         *) echo Linda ;;
       esac
     }
 
-    other_of() {
+    installed() {
       case "$1" in
-        orca) echo linda ;;
-        *) echo orca ;;
+        orca) [ "$orca_installed" = yes ] ;;
+        cthulhu) [ "$cthulhu_installed" = yes ] ;;
+        *) return 0 ;;
       esac
+    }
+
+    # The next one for "switch", of those installed: Linda, Orca, Cthulhu,
+    # then Linda again.
+    next_of() {
+      local order="linda orca cthulhu linda orca cthulhu" seen="" r
+      for r in $order; do
+        if [ -n "$seen" ] && [ "$r" != "$1" ] && installed "$r"; then echo "$r"; return; fi
+        [ "$r" = "$1" ] && seen=yes
+      done
+      echo linda
     }
 
     keep() {
@@ -109,6 +132,10 @@ writeShellApplication {
     running() {
       case "$1" in
         orca) pgrep -u "$me" -x orca >/dev/null 2>&1 ;;
+        # Its process is named .cthulhu-wrapped (cut to 15 letters) when
+        # Nix wraps it, cthulhu otherwise; never its braille or input
+        # helpers.
+        cthulhu) pgrep -u "$me" '^(cthulhu|\.cthulhu-wrappe)$' >/dev/null 2>&1 ;;
         *) timeout 10 linda -k >/dev/null 2>&1 ;;
       esac
     }
@@ -118,6 +145,9 @@ writeShellApplication {
     begin() {
       case "$1" in
         orca) setsid orca --replace >/dev/null 2>&1 9>&- & ;;
+        # Never --tentacles or --no-tentacles: they set aside the add-ons
+        # (tentacles) the person installed.
+        cthulhu) setsid cthulhu --replace >/dev/null 2>&1 9>&- & ;;
         *) setsid linda >/dev/null 2>&1 9>&- & ;;
       esac
     }
@@ -134,6 +164,16 @@ writeShellApplication {
           pkill -TERM -u "$me" -x orca >/dev/null 2>&1 || true
           for _ in $(seq 20); do running orca || return 0; sleep 0.25; done
           pkill -KILL -u "$me" -x orca >/dev/null 2>&1 || true
+          ;;
+        cthulhu)
+          # The same for Cthulhu, which has a D-Bus Quit like Orca's.
+          timeout 5 dbus-send --session --print-reply --reply-timeout=3000 \
+            --dest=org.stormux.Cthulhu1.Service /org/stormux/Cthulhu1/Service \
+            org.stormux.Cthulhu1.Service.Quit >/dev/null 2>&1 || true
+          for _ in $(seq 20); do running cthulhu || return 0; sleep 0.25; done
+          pkill -TERM -u "$me" '^(cthulhu|\.cthulhu-wrappe)$' >/dev/null 2>&1 || true
+          for _ in $(seq 20); do running cthulhu || return 0; sleep 0.25; done
+          pkill -KILL -u "$me" '^(cthulhu|\.cthulhu-wrappe)$' >/dev/null 2>&1 || true
           ;;
         *) timeout 15 linda -q >/dev/null 2>&1 9>&- || true ;;
       esac
@@ -181,18 +221,25 @@ writeShellApplication {
     # the slower one.
     now_running() {
       if running orca; then echo orca
+      elif running cthulhu; then echo cthulhu
       elif running linda; then echo linda
       fi
     }
 
-    # One screen reader now: the other quits first, so only one talks, and
+    # One screen reader now: the others quit first, so only one talks, and
     # this one starts, or starts again if it was running. Called with the
-    # lock held. Returns 1 when Linda had to step in for Orca.
+    # lock held. Returns 1 when Linda had to step in.
     bring() {
-      local want="$1" other
-      other=$(other_of "$want")
-      if running "$other"; then
-        end "$other"
+      local want="$1" other stopped=""
+      for other in linda orca cthulhu; do
+        [ "$other" = "$want" ] && continue
+        installed "$other" || [ "$other" = linda ] || continue
+        if running "$other"; then
+          end "$other"
+          stopped=yes
+        fi
+      done
+      if [ -n "$stopped" ]; then
         # Said while no screen reader runs, so it is heard on its own.
         timeout 15 spd-say -w -- "Starting $(name_of "$want")." >/dev/null 2>&1 9>&- || true
       fi
@@ -233,17 +280,22 @@ writeShellApplication {
     }
 
     # The entries for one choice. Linda: none (Sona's own linda.desktop
-    # starts it). Orca: Sona's Linda entry switched off, and Orca's own.
+    # starts it). Orca or Cthulhu: Sona's Linda entry switched off, and the
+    # chosen one's own; the other one's entry goes.
     login_entries() {
-      if [ "$1" = orca ]; then
+      if [ "$1" = orca ] || [ "$1" = cthulhu ]; then
         put_entry linda.desktop "[Desktop Entry]
 Type=Application
 Name=Screen reader
-Comment=Linda does not start at login, because Orca is your screen reader (Sona Manager, Speech, Screen reader)
+Comment=Linda does not start at login, because $(name_of "$1") is your screen reader (Sona Manager, Speech, Screen reader)
 Exec=linda
 NoDisplay=true
 Hidden=true
 $mark"
+      else
+        drop_entry linda.desktop
+      fi
+      if [ "$1" = orca ]; then
         put_entry sona-orca.desktop "[Desktop Entry]
 Type=Application
 Name=Orca screen reader
@@ -254,19 +306,30 @@ OnlyShowIn=Sona;MATE;i3;KDE;
 NoDisplay=true
 $mark"
       else
-        drop_entry linda.desktop
         drop_entry sona-orca.desktop
+      fi
+      if [ "$1" = cthulhu ]; then
+        put_entry sona-cthulhu.desktop "[Desktop Entry]
+Type=Application
+Name=Cthulhu screen reader
+Comment=Cthulhu starts at login, because you chose it in Sona Manager, Speech, Screen reader
+Exec=cthulhu --replace
+TryExec=cthulhu
+OnlyShowIn=Sona;MATE;i3;KDE;
+NoDisplay=true
+$mark"
+      else
+        drop_entry sona-cthulhu.desktop
       fi
     }
 
-    # The choice kept, as far as login goes: Orca only while it is installed,
-    # so a login never starts with Linda switched off and no Orca.
+    # The choice kept, as far as login goes: Orca or Cthulhu only while it
+    # is installed, so a login never starts with Linda switched off and no
+    # screen reader.
     login_choice() {
       local reader
       reader=$(chosen)
-      if [ "$reader" = orca ] && [ "$orca_installed" = no ]; then
-        reader=linda
-      fi
+      installed "$reader" || reader=linda
       echo "$reader"
     }
 
@@ -373,18 +436,18 @@ $mark"
       done
     }
 
-    # Orca isn't installed (Sona Manager, Installed Programs): said, and
-    # nothing changes.
-    no_orca() {
-      [ "$orca_installed" = no ] || return 1
-      timeout 15 spd-say -w -- "Orca is not installed. You can put it back in Sona Manager, Installed Programs." >/dev/null 2>&1 9>&- || true
-      echo "Orca is not installed. You can put it back in Sona Manager, Installed Programs."
+    # Orca or Cthulhu isn't installed (Sona Manager, Installed Programs):
+    # said, and nothing changes. True when it isn't.
+    not_installed() {
+      installed "$1" && return 1
+      timeout 15 spd-say -w -- "$(name_of "$1") is not installed. You can add it in Sona Manager, Installed Programs." >/dev/null 2>&1 9>&- || true
+      echo "$(name_of "$1") is not installed. You can add it in Sona Manager, Installed Programs."
     }
 
     case "''${1:-}" in
-      linda|orca)
+      linda|orca|cthulhu)
         want="$1"
-        if [ "$want" = orca ] && no_orca; then exit 1; fi
+        if not_installed "$want"; then exit 1; fi
         exec 9>"$lock"
         # A press while a screen reader is still starting or stopping is
         # let go (a second press must not undo the first), but never in
@@ -402,7 +465,7 @@ $mark"
         # Restart: the one running now, if any; else the chosen one.
         if [ "$1" = restart ]; then reader=$(now_running); fi
         [ -n "$reader" ] || reader=$(chosen)
-        if [ "$reader" = orca ] && no_orca; then reader=linda; fi
+        if not_installed "$reader" >/dev/null; then reader=linda; fi
         bring "$reader" || exit 1
         ;;
       switch)
@@ -413,17 +476,16 @@ $mark"
         fi
         was=$(now_running)
         [ -n "$was" ] || was=$(chosen)
-        want=$(other_of "$was")
-        if [ "$want" = orca ] && no_orca; then exit 0; fi
+        want=$(next_of "$was")
         bring "$want" || exit 1
         ;;
       use)
         want="''${2:-}"
         case "$want" in
-          linda|orca) ;;
-          *) echo "Say linda or orca, for example: sona-reader use orca"; exit 2 ;;
+          linda|orca|cthulhu) ;;
+          *) echo "Say linda, orca or cthulhu, for example: sona-reader use orca"; exit 2 ;;
         esac
-        if [ "$want" = orca ] && no_orca; then exit 1; fi
+        if not_installed "$want"; then exit 1; fi
         exec 9>"$lock"
         flock -w 60 9 || true
         was=$(chosen)
@@ -464,7 +526,7 @@ $mark"
         chosen
         ;;
       *)
-        echo "sona-reader linda, orca, use linda, use orca, login-entries, start, restart, switch, guard, or nothing to say which is chosen."
+        echo "sona-reader linda, orca, cthulhu, use linda, use orca, use cthulhu, login-entries, start, restart, switch, guard, or nothing to say which is chosen."
         exit 2
         ;;
     esac

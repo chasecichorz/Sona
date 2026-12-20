@@ -10,6 +10,14 @@ says.
 December 20, 2026
 -----------------
 
+- Cthulhu, Storm Dragon's screen reader, is a third choice next to Linda
+  and Orca. It is not installed unless you add it: Sona Manager,
+  Installed Programs, Cthulhu. Then choose it in Sona Manager, Speech,
+  Screen reader, to have it start when you log in, or press Control+Alt+C
+  to start it at once. Control+Alt+N goes back to Linda. Only one screen
+  reader talks at a time, and if Cthulhu doesn't come up, Linda starts
+  and says so. Its add-ons (tentacles) are kept as Cthulhu keeps them.
+
 - Barnard is now Sona Chat, the same program as Sona Chat for Windows.
   It is in the Main Menu under Internet as Sona Chat (or sona-chat). The
   window is the same one, with the same keys and settings, and your

@@ -5977,20 +5977,21 @@ def health_check():
            f"{f', volume {default[3]}%' if default else ''}.")
 
     # The screen reader this person chose (sona-reader keeps the choice, and
-    # looks for Orca the same way).
-    orca = read_word(READER_FILE, READERS, "linda") == "orca"
+    # looks for Orca and Cthulhu the same way).
+    which = read_word(READER_FILE, READERS, "linda")
     try:
         running = (subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "orca"],
                                   capture_output=True, timeout=10).returncode == 0
-                   if orca else linda_running())
+                   if which == "orca" else cthulhu_running() if which == "cthulhu"
+                   else linda_running())
     except (OSError, subprocess.TimeoutExpired):
         running = False
-    reader = "Orca" if orca else "Linda"
+    reader = READERS[which].split(":")[0]
     if running:
         ok(f"{reader} is running.")
     else:
         bad(f"{reader} isn't running.",
-            f"Press Control+Alt+{'O' if orca else 'N'}, or log out and back in.")
+            f"Press Control+Alt+{ {'orca': 'O', 'cthulhu': 'C'}.get(which, 'N') }, or log out and back in.")
     modules = run_text(["timeout", "10", "spd-say", "-O"])
     if "espeak" in modules:
         ok("Speech Dispatcher works.")
@@ -6509,6 +6510,7 @@ READER_FILE = os.path.expanduser("~/.config/sona/reader")
 READERS = {
     "linda": "Linda: NVDA for Linux (the usual)",
     "orca": "Orca: the GNOME desktop's screen reader",
+    "cthulhu": "Cthulhu: Storm Dragon's screen reader",
 }
 
 
@@ -7183,6 +7185,18 @@ def linda_running():
         return False
 
 
+def cthulhu_running():
+    """Whether Cthulhu, the third screen reader to choose, is running for
+    this person (sona-reader looks the same way). False when that can't be
+    found out."""
+    try:
+        return subprocess.run(
+            ["pgrep", "-u", str(os.getuid()), r"^(cthulhu|\.cthulhu-wrappe)$"],
+            capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def orca_running():
     """Whether Orca, the screen reader a person can choose instead of
     Linda, is running for them. False when that can't be found out."""
@@ -7258,7 +7272,7 @@ def say_aloud(text):
     # the work this is called from: then progress is simply said.)
     if isinstance(prefs, dict) and not prefs.get("speak_progress", True):
         return
-    if not (linda_running() or orca_running()):
+    if not (linda_running() or orca_running() or cthulhu_running()):
         return
     if ANNOUNCE is not None:
         try:
@@ -9562,7 +9576,8 @@ def support_key():
     except OSError:
         again = False
     assist = shutil.which("sona-assist")
-    if assist and (again or not linda_running() and not orca_running()):
+    if assist and (again or not linda_running() and not orca_running()
+                   and not cthulhu_running()):
         try:
             os.unlink(stamp)
         except OSError:
@@ -11550,7 +11565,7 @@ def run_gui(update=False, tab=None, fix=None):
                 except Exception:  # noqa: BLE001
                     pass
             try:
-                if linda_running() or orca_running():
+                if linda_running() or orca_running() or cthulhu_running():
                     subprocess.Popen(["spd-say", "-P", "message", "--", text],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except OSError:
@@ -17061,8 +17076,8 @@ def run_gui(update=False, tab=None, fix=None):
                       "one, or switches it on or off. "
                       "Changing Linda's voice restarts Linda, so it is quiet for a few "
                       "seconds. The screen reader chosen here is the one that starts when you "
-                      "log in. Control+Alt+N starts Linda and Control+Alt+O starts Orca "
-                      "at once, anywhere.")
+                      "log in. Control+Alt+N starts Linda, Control+Alt+O Orca and "
+                      "Control+Alt+C Cthulhu (when it is installed) at once, anywhere.")
             self.speech = self.make_list("Speech", None, "Nothing here.")
             page.pack_start(self.titled("Speech", self.speech), True, True, 0)
             self.keyed(self.speech, {"Return": self.edit_speech, "KP_Enter": self.edit_speech})

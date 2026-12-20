@@ -34,6 +34,19 @@
     "with": "Linda stays your screen reader, and Control+Alt+O no longer starts Orca."
   },
   {
+    "about": "Storm Dragon's screen reader, a third choice; Control+Alt+C starts it, Control+Alt+N goes back to Linda",
+    "by": "Storm Dragon",
+    "commands": [
+      "cthulhu"
+    ],
+    "id": "cthulhu",
+    "mb": 120,
+    "minimal": false,
+    "name": "Cthulhu",
+    "optional": true,
+    "with": "Linda stays your screen reader, and Control+Alt+C no longer starts Cthulhu. Its settings and tentacles in your home folder stay."
+  },
+  {
     "about": "chimes, alarms and timers that talk; Control+Alt+K says the time",
     "by": "",
     "commands": [

@@ -20,6 +20,8 @@
 #     it speaks, the person's own startup entries are written, and the
 #     next login starts Orca only. Linda chosen back takes them away.
 #     Control+Alt+O starts Orca at once, Control+Alt+N Linda.
+#   - Cthulhu, added for the test, can be chosen and speaks, and
+#     Control+Alt+C starts it at once.
 #   - The Sona desktop's own parts are up: the window manager, the
 #     Desktop, the settings, the keys, notifications (which must be
 #     spoken), and the window that asks about shutting down.
@@ -333,6 +335,47 @@ with subtest("Control+Alt+O starts Orca at once, and Control+Alt+N Linda again")
     # Kept with the result, so what was said can be turned into text.
     for name in ("switch-to-orca", "orca-reads", "switch-to-linda", "linda-reads"):
         machine.copy_from_machine(f"/tmp/{name}.wav")
+
+with subtest("Cthulhu can be chosen, Control+Alt+C starts it, and it speaks"):
+    # Installed for this test (flake.nix adds it): it is not part of Sona
+    # until someone adds it in Installed Programs.
+    machine.sleep(3)
+    record("cthulhu")
+    said = machine.succeed(person("sona-reader use cthulhu"), timeout=300)
+    assert "Cthulhu is now your screen reader" in said, said
+    machine.succeed(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'")
+    machine.fail(person("linda -k"))
+    machine.succeed(f"grep -qx 'Exec=cthulhu --replace' {ENTRIES}/sona-cthulhu.desktop")
+    machine.succeed(f"grep -qx Hidden=true {ENTRIES}/linda.desktop")
+    machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
+    machine.sleep(5)
+    machine.succeed(person("xdotool key alt+F2"))
+    machine.sleep(7)
+    machine.succeed(person("xdotool key Escape"))
+    machine.sleep(2)
+    loud = heard("cthulhu")
+    machine.copy_from_machine("/tmp/cthulhu.wav")
+    assert loud > HEARD, f"Cthulhu was chosen and said nothing ({loud})."
+    said = machine.succeed(person("sona-reader use linda"), timeout=300)
+    assert "Linda is now your screen reader" in said, said
+    machine.wait_until_succeeds(person("linda -k"), timeout=120)
+    machine.wait_until_fails(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'", timeout=60)
+    machine.fail(f"test -e {ENTRIES}/sona-cthulhu.desktop")
+    machine.fail(f"test -e {ENTRIES}/linda.desktop")
+    # The key: Cthulhu at once, Linda quits; Control+Alt+N back.
+    machine.sleep(3)
+    record("switch-to-cthulhu")
+    machine.succeed(person("xdotool key ctrl+alt+c"))
+    machine.wait_until_succeeds(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'", timeout=120)
+    machine.wait_until_fails(person("linda -k"), timeout=60)
+    machine.sleep(8)
+    loud = heard("switch-to-cthulhu")
+    machine.copy_from_machine("/tmp/switch-to-cthulhu.wav")
+    assert loud > HEARD, f"Control+Alt+C said nothing ({loud})."
+    machine.succeed(person("xdotool key ctrl+alt+n"))
+    machine.wait_until_succeeds(person("linda -k"), timeout=120)
+    machine.wait_until_fails(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'", timeout=60)
+    machine.sleep(5)
 
 with subtest("The guard brings the accessibility bus back, and the screen reader with it"):
     machine.succeed("pgrep -u sona -f 'sona-reader guard'")

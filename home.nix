@@ -359,7 +359,8 @@ in
     reader=$(tr -d '[:space:]' < "$HOME/.config/sona/reader" 2>/dev/null || true)
     if [ -x /run/current-system/sw/bin/sona-reader ] && { [ "$reader" = orca ] \
         || grep -qsx 'X-Sona-Reader-Choice=true' "$HOME/.config/autostart/linda.desktop" \
-             "$HOME/.config/autostart/sona-orca.desktop"; }; then
+             "$HOME/.config/autostart/sona-orca.desktop" \
+             "$HOME/.config/autostart/sona-cthulhu.desktop"; }; then
       run env -u XDG_CONFIG_HOME timeout 20 /run/current-system/sw/bin/sona-reader login-entries || true
     fi
   '';

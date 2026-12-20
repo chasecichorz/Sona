@@ -221,7 +221,8 @@ let
 
     # Control+Alt+N starts Linda, as it starts NVDA on Windows: if it was
     # closed it comes back, and if it is running it restarts. Orca, if it
-    # runs, quits first, so only one talks (sona-reader linda, reader.nix).
+    # or Cthulhu runs, it quits first, so only one talks (sona-reader
+    # linda, reader.nix).
     ctrl + alt + n
         sona-reader linda
 
@@ -230,6 +231,10 @@ let
     # orca). What starts at login is chosen in Sona Manager, Speech.
     ctrl + alt + o
         sona-reader orca
+
+    # Control+Alt+C starts Cthulhu the same way, when it is installed.
+    ctrl + alt + c
+        sona-reader cthulhu
 
     # Alt+Shift+D: dictation. Press it, talk, and press it again; what you
     # said is typed into the window you are in.
@@ -587,12 +592,14 @@ in
           ++ lib.optionals (off "talking-clock") [ "ctrl + alt + k\n    sona-clock now\n" ]
           ++ lib.optionals (off "calculator") [ "XF86Calculator\n    gnome-calculator\n" ]
           ++ lib.optionals (off "system-tray") [ "super + b\n    sona-tray\n" ]
-          ++ lib.optionals (off "orca") [ "ctrl + alt + o\n    sona-reader orca\n" ])
+          ++ lib.optionals (off "orca") [ "ctrl + alt + o\n    sona-reader orca\n" ]
+          ++ lib.optionals (off "cthulhu") [ "ctrl + alt + c\n    sona-reader cthulhu\n" ])
         (lib.optionals (off "dictation") [ "" ]
           ++ lib.optionals (off "talking-clock") [ "" ]
           ++ lib.optionals (off "calculator") [ "" ]
           ++ lib.optionals (off "system-tray") [ "" ]
-          ++ lib.optionals (off "orca") [ "" ])
+          ++ lib.optionals (off "orca") [ "" ]
+          ++ lib.optionals (off "cthulhu") [ "" ])
         keys;
   })
 
