@@ -345,6 +345,52 @@ check("Broadcom 43602 (brcmfmac): not a wl card",
 s = computer(network=[(IN, 0x2725, "0000:03:00.0")])
 check("Intel Wi-Fi: nothing to fix", found(s) == {}, str(found(s)))
 
+
+# ----- Secure Boot (secure-boot/installed.nix) -----
+def efivar(sysfs, name, value):
+    """A firmware variable as Linux shows it: 4 bytes of attributes, then
+    the value."""
+    folder = os.path.join(sysfs, "firmware/efi/efivars")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, f"{name}-{hw.EFI_GLOBAL}"), "wb") as f:
+        f.write(b"\x06\x00\x00\x00" + bytes([value]))
+
+
+s = computer()
+efivar(s, "SecureBoot", 1)
+efivar(s, "SetupMode", 0)
+check("Secure Boot on: found", hw.secure_boot(s))
+check("Secure Boot on: the installer turns it on", hw.hardware_json(s) == {"secure-boot": True},
+      str(hw.hardware_json(s)))
+s = computer()
+efivar(s, "SecureBoot", 0)
+efivar(s, "SetupMode", 0)
+check("Secure Boot off: not turned on", not hw.secure_boot(s) and hw.hardware_json(s) == {})
+s = computer()
+efivar(s, "SecureBoot", 1)
+efivar(s, "SetupMode", 1)
+check("firmware in setup mode: not counted as Secure Boot", not hw.secure_boot(s))
+check("no EFI at all: not Secure Boot", not hw.secure_boot(computer()))
+s = computer(cards=[(NV, 0x2782, "0000:01:00.0")], network=[(hw.BROADCOM, 0x4331, "0000:02:00.0")],
+             modules=["wl"])
+efivar(s, "SecureBoot", 1)
+efivar(s, "SetupMode", 0)
+t = written(s)
+check("Secure Boot with NVIDIA: the installer sets no NVIDIA driver", "videoDrivers" not in t, t)
+check("Secure Boot with NVIDIA: says why", "Secure Boot" in t, t)
+check("Secure Boot with a wl card: wl is left out", hw.hardware_json(s) == {"secure-boot": True},
+      str(hw.hardware_json(s)))
+f = found(s)
+check("Secure Boot: Hardware offers neither NVIDIA's driver nor wl",
+      "nvidia" not in f and "broadcom-wl" not in f, str(list(f)))
+s = computer()
+efivar(s, "SecureBoot", 1)
+efivar(s, "SetupMode", 0)
+check("Secure Boot in VirtualBox: no guest modules offered",
+      "virtualbox-guest" not in found(s, vm="oracle"))
+check("Secure Boot in QEMU: the guest agent is still offered",
+      "qemu-guest" in found(s, vm="kvm"))
+
 if failures:
     print(f"The installer's hardware detection FAILED {len(failures)} of {count} checks:")
     for failure in failures:
