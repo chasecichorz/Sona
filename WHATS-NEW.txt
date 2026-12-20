@@ -47,6 +47,17 @@ December 19, 2026
   switch on the computer blocks Bluetooth, or it still won't turn on, it
   says so in plain words instead.
 
+- Sona Sound Editor is new: a calm sound editor for one file at a time,
+  made for the keyboard and the screen reader. It comes with Sona Studio
+  and is in the Main Menu under Sound and Video. Open a recording, move
+  through it by ear, mark a part with [ and ], and cut, copy, paste or
+  delete it; the gap closes by itself. Alt+Right finds the next sound
+  after a silence. The Effects menu has volume, normalize, fades, pitch,
+  speed, background noise reduction and strip silence. Control+R records
+  from the microphone. Control+S saves back to the same file, asking
+  once. F1 opens its guide, Shift+F1 lists its keys. It is removed
+  together with Sona Studio in Sona Manager.
+
 - RHVoice speaks with the voice you choose. Before, it always spoke with
   Alan, whatever was chosen in Sona Manager's Speech category, because
   Speech Dispatcher names English "en-us" and RHVoice only knew "en". All

@@ -789,6 +789,77 @@
               };
               testScript = builtins.readFile ./checks/studio-keys-test.py;
             };
+          # Sona Sound Editor's keys, typed on the keyboard of a virtual
+          # machine nobody sees while Linda runs, each one checked to arrive
+          # and to be said (checks/sound-editor-keys-test.py); then S on Sona
+          # Sound Editor as it would be with a list box Linda searches, where
+          # it must be lost. Not run by GitHub; by hand, after a change to
+          # its keys:
+          #     nix build -L .#sona-sound-editor-keys-test
+          sona-sound-editor-keys-test =
+            let
+              # Sona Studio's package as it was before its lists were given
+              # the plain role "list" (made for this test only).
+              before = self.packages.x86_64-linux.sona-studio.overrideAttrs (old: {
+                pname = "${old.pname}-before-letter-keys";
+                postPatch = (old.postPatch or "") + ''
+                  substituteInPlace sonastudio/a11y.py --replace-fail \
+                    "get_accessible().set_role(Atk.Role.LIST)" "get_accessible()"
+                '';
+              });
+              # Five seconds, mono: silence, 440 Hz, silence, 660 Hz, silence.
+              testSound = nixpkgs.legacyPackages.x86_64-linux.runCommand "sound-editor-test-sound" { } ''
+                ${self.packages.x86_64-linux.sona-studio.passthru.ffmpeg-headless}/bin/ffmpeg -nostdin -loglevel error \
+                  -f lavfi -i "aevalsrc='if(between(t,1,2),0.5*sin(2*PI*440*t),if(between(t,3,4),0.5*sin(2*PI*660*t),0))':s=48000:d=5" \
+                  -c:a pcm_s16le -f wav $out
+              '';
+            in
+            nixpkgs.lib.nixos.runTest {
+              name = "sona-sound-editor-keys-with-linda";
+              hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+              node.specialArgs = sonaArgs;
+              nodes.machine = { pkgs, ... }: {
+                imports = sonaModules {
+                  dir = ./.;
+                  users = [ "sona" ];
+                  modules = [ testPerson ];
+                };
+                virtualisation.memorySize = 4096;
+                virtualisation.cores = 4;
+                virtualisation.diskSize = 8192;
+                # A sound card that leads nowhere, with a microphone that
+                # hears nothing (Control+R records from it).
+                virtualisation.qemu.options = [
+                  "-audiodev none,id=nowhere"
+                  "-device intel-hda"
+                  "-device hda-duplex,audiodev=nowhere"
+                ];
+                environment.etc."sona-sound-editor-test/test.wav".source = testSound;
+                environment.systemPackages = [
+                  (pkgs.writeShellScriptBin "sona-test-as" ''
+                    uid=$(id -u sona)
+                    file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                    {
+                      echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                      echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                      echo "rm -f $file"
+                      printf '%s\n' "$1"
+                    } > "$file"
+                    ${pkgs.coreutils}/bin/chown sona "$file"
+                    exec su - sona -c ". $file"
+                  '')
+                  (pkgs.writeShellScriptBin "sona-test-look" ''
+                    export GI_TYPELIB_PATH=${pkgs.at-spi2-core}/lib/girepository-1.0:${pkgs.glib.out}/lib/girepository-1.0:${pkgs.gobject-introspection}/lib/girepository-1.0
+                    exec ${pkgs.python3.withPackages (ps: [ ps.pyatspi ps.pygobject3 ])}/bin/python3 ${./checks/window-look.py} "$@"
+                  '')
+                  (pkgs.writeShellScriptBin "sona-test-sound-editor-before" ''exec ${before}/bin/sona-sound-editor "$@"'')
+                  # (For the names of windows only: every key in this test
+                  # is typed on the machine's own keyboard.)
+                  pkgs.xdotool
+                ];
+              };
+              testScript = builtins.readFile ./checks/sound-editor-keys-test.py;
+            };
           # Sona MUD's keys, typed on the keyboard of a virtual machine nobody
           # sees while Linda runs (checks/mud-keys-test.py): Control+Left and
           # Right move by word in the command box and Linda reads the word,
@@ -1238,6 +1309,11 @@
               # the song file and undo (checks/studio-audioedit-test.py; the
               # part with the sound engine is in the "studio" check).
               python3 ${./checks/studio-audioedit-test.py} ${sonaTestRoot}
+              # Sona Sound Editor, the second program in Sona Studio's package:
+              # its commands, keys, key list, guide and menu entry, times in
+              # words, recording into the sound (checks/sound-editor-test.py;
+              # the part with ffmpeg and the engine is in the "studio" check).
+              python3 ${./checks/sound-editor-test.py} ${sonaTestRoot}
               # Sona Studio's Touch pads: the drum pads of a kit and of an
               # instrument, keys and pads, how loud by where a pad is struck,
               # the notes pad in the song's scale, the XY pad's effects and
@@ -1423,6 +1499,13 @@
               # with no gap or bump, the scan, strip silence, a frozen track
               # that sounds as before (checks/studio-audioedit-test.py).
               python3 ${./checks/studio-audioedit-test.py} --engine ${sonaTestRoot} ${studio}
+              # Sona Sound Editor heard: delete closes the gap sample for sample,
+              # undo is exact, cut, paste, mix paste, every effect doing what it
+              # says, noise reduced in a sound with known noise and the tone
+              # kept, strip silence, saving back in each kind, the engine
+              # playing it as it is and finding its silences
+              # (checks/sound-editor-test.py).
+              python3 ${./checks/sound-editor-test.py} --engine ${sonaTestRoot} ${studio}
               # The Touch effects of the XY pad: at rest the sound is left alone
               # sample for sample; the filter, the gate, the echo and the beat
               # repeat heard doing what they say; an XY move written as
