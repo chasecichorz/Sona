@@ -381,6 +381,9 @@
                 users = [ "sona" ];
                 modules = [ testPerson ];
               };
+              # Cthulhu, which Sona has but doesn't install unless asked,
+              # is added here so that the test can choose it.
+              sona.programChoice = { added = [ "cthulhu" ]; };
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
               virtualisation.diskSize = 8192;
@@ -746,7 +749,7 @@
                 modules = [ testPerson ];
               };
               # The System Tray is optional; Super+B is tested with it.
-              sona.programChoice = { base = "full"; removed = [ ]; added = [ "system-tray" ]; };
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "system-tray" "cthulhu" ]; };
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
               virtualisation.diskSize = 8192;
@@ -1760,6 +1763,24 @@
           # Barnard's control link (barnard-gui.patch), which the Barnard
           # window drives: two Barnards that need no sound card, on a Mumble
           # server of the check's own on 127.0.0.1 (checks/barnard-test.py).
+          # sona-reader (reader.nix) with Linda, Orca and Cthulhu, all of
+          # them stand-ins, inside the build sandbox only
+          # (checks/reader-test.sh).
+          reader =
+            let
+              standIn = name: pkgs.writeShellScriptBin name ''
+                echo $$ > "$XDG_RUNTIME_DIR/standin-${name}.pid"
+                trap 'exit 0' TERM
+                while :; do sleep 0.2; done
+              '';
+              withAll = pkgs.callPackage ./reader.nix {
+                orca = standIn "orca"; cthulhu = standIn "cthulhu"; };
+              noCthulhu = pkgs.callPackage ./reader.nix { orca = standIn "orca"; };
+            in
+            pkgs.runCommand "sona-reader-check" { nativeBuildInputs = [ pkgs.procps pkgs.bash ]; } ''
+              bash ${./checks/reader-test.sh} ${withAll}/bin/sona-reader ${noCthulhu}/bin/sona-reader
+              touch $out
+            '';
           barnard = pkgs.runCommand "sona-barnard-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
             export HOME=$TMPDIR/home
             mkdir -p $HOME $TMPDIR/t

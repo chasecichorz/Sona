@@ -41,7 +41,11 @@ What you get
   starts Orca at once, and Control+Alt+N goes back to Linda. Which one
   starts when you log in is chosen in Sona Manager's Speech category,
   under Screen reader. If Orca ever fails to start from Control+Alt+O or
-  Sona Manager, Linda starts in its place. In other desktops, such as
+  Sona Manager, Linda starts in its place. Cthulhu, Storm Dragon's
+  screen reader, is a third choice: add it in Sona Manager, Installed
+  Programs, then choose it under Screen reader, or press Control+Alt+C.
+  Its settings and add-ons (tentacles) are kept in
+  ~/.local/share/cthulhu. In other desktops, such as
   GNOME, the screen reader that starts is the one their own settings say. Sona also watches the accessibility
   bus, which every screen reader listens through: if it stops, it is
   started again by itself, and so is your screen reader, and Sona says
@@ -178,11 +182,15 @@ These work anywhere on the desktop.
 - Super (the Windows key), tapped and let go, or Super+Space: the Sona
   Main Menu.
 - Control+Alt+N: start Linda, or start it again if it has stopped
-  talking. If Orca is running, it quits first, so only one talks.
+  talking. If Orca or Cthulhu is running, it quits first, so only one
+  talks.
 - Control+Alt+O: start Orca, or start it again. If Linda is running, it
   quits first. If Orca doesn't come up, Linda starts and says so. Neither
   key changes which screen reader starts when you log in: that is chosen
   in Sona Manager, Speech, Screen reader.
+- Control+Alt+C: start Cthulhu the same way, when it is installed
+  (Sona Manager, Installed Programs). If it doesn't come up, Linda starts
+  and says so.
 - Control+Alt+S: go to the next sound output and say its name through it.
   Press it until you hear speech.
 - Control+Alt+H: get help from a person (Sona Manager's Get Support).

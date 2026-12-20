@@ -65,7 +65,7 @@ PHASE_KEYS = ("X-Sona-Autostart-Phase", "X-MATE-Autostart-Phase", "X-GNOME-Autos
 # The early ones, in the order they are started in.
 EARLY_PHASES = ("earlyinitialization", "predisplayserver", "displayserver", "initialization")
 # The startup entries that start a screen reader (sona.nix, reader.nix).
-READER_ENTRIES = ("linda.desktop", "sona-orca.desktop")
+READER_ENTRIES = ("linda.desktop", "sona-orca.desktop", "sona-cthulhu.desktop")
 RESTART_KEYS = ("X-Sona-AutoRestart", "X-MATE-AutoRestart", "X-GNOME-AutoRestart")
 # Switched off in Sona Manager's Startup Programs (it writes the first two).
 ENABLED_KEYS = ("X-MATE-Autostart-enabled", "X-Sona-Autostart-enabled",

@@ -306,7 +306,13 @@ let
     '';
   });
   sona-dictate = pkgs.callPackage ./dictate.nix { };
-  sona-reader = pkgs.callPackage ./reader.nix { withOrca = have "orca"; };
+  # Cthulhu, the third screen reader to choose (cthulhu.nix).
+  cthulhu = pkgs.callPackage ./cthulhu.nix { };
+  sona-reader = pkgs.callPackage ./reader.nix {
+    withOrca = have "orca";
+    inherit cthulhu;
+    withCthulhu = have "cthulhu";
+  };
   sona-assist = pkgs.callPackage ./assist.nix { };
   # Runs a Windows program with Wine when it's opened in the file manager.
   # Wine's own entry misses the type file managers give .exe files
@@ -584,8 +590,9 @@ in
   # linda.desktop of your own in ~/.config/autostart with Hidden=true.
   # Choosing Orca in Sona Manager (Speech, Screen reader) does exactly
   # that, and adds an entry that starts Orca instead (sona-reader use,
-  # reader.nix). Control+Alt+N starts Linda and Control+Alt+O Orca at any
-  # time, whatever starts at login.
+  # reader.nix); so does choosing Cthulhu. Control+Alt+N starts Linda,
+  # Control+Alt+O Orca and Control+Alt+C Cthulhu at any time, whatever
+  # starts at login.
   environment.etc."xdg/autostart/linda.desktop".text = ''
     [Desktop Entry]
     Type=Application
@@ -1044,6 +1051,8 @@ in
   ++ lib.optional (have "dictation") sona-dictate
   ++ [ sona-reader ]
   ++ lib.optional (have "orca") pkgs.orca
+  # Cthulhu: not installed unless someone adds it (Installed Programs).
+  ++ lib.optional (have "cthulhu") cthulhu
   ++ [
     # Sona Assist: ask a trusted helper to connect and fix this computer,
     # even when the screen reader isn't talking (assist.nix).
