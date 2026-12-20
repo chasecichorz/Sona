@@ -846,6 +846,21 @@ Resume lists the ones from the window and from the terminal, not the
 ones other programs start in the background.
 
 
+Claude Chat
+-----------
+
+Claude Chat is a plain conversation with Claude, as in the Claude app or
+at claude.ai: ask questions, talk things through, have something written
+or explained. It is in the menu as Claude Chat, or type sona-claude --chat.
+It is the same window as the Claude Code Window (the same keys, replies
+read aloud, Resume, Copy last reply, Save conversation and suggested
+follow-ups), but Claude can't see or change anything on the computer: it
+has no files and runs no commands. It can search the web and read web
+pages. It uses Claude Code's sign-in, so it comes with your Claude plan
+and costs nothing more; the first time, Sign in (Alt+I) opens a terminal
+to sign in. Its chats are kept apart from the Claude Code Window's
+conversations. F1 in the window reads its keys.
+
 The Codex Window
 ----------------
 

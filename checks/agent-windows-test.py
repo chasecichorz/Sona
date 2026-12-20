@@ -1360,6 +1360,43 @@ w = fresh(cl.CLAUDE)
 w.backend.permissions_changed()
 check("and Claude Code", w.called("reload_agent") == [()])
 
+
+# ---------- Claude Chat (sona-claude --chat) ----------
+print("== Claude Chat: a conversation with no files or commands")
+chat_agent = cl.ClaudeChatAgent()
+w = fresh(chat_agent, cl.CHAT_FOLDER)
+started_claude(w, {"auto": False})
+args = json.loads(open(os.environ["STANDIN_CLAUDE_LOG"]).readline())["args"]
+check("Claude Chat runs Claude Code in safe mode, with no MCP servers or slash commands",
+      "--safe-mode" in args and "--strict-mcp-config" in args
+      and "--disable-slash-commands" in args, str(args))
+check("its only tools are searching the web and reading a web page",
+      args[args.index("--tools") + 1] == "WebSearch,WebFetch"
+      and args[args.index("--allowedTools") + 1] == "WebSearch,WebFetch", str(args))
+prompt = args[args.index("--system-prompt") + 1] if "--system-prompt" in args else ""
+check("its own system prompt says it can't touch the computer, and to write for a screen reader",
+      "can't see or change anything" in prompt and "screen reader" in prompt
+      and "Today is" in prompt, prompt)
+check("and no permission mode", "--permission-mode" not in args, str(args))
+w.backend.end()
+check("the Claude Code Window is not run that way",
+      not chat_agent.permissions and cl.CLAUDE.permissions is not None
+      and not cl.CLAUDE.chat and chat_agent.chat)
+helped = cl.agent_window.help_text(chat_agent)
+check("its help speaks of a chat, not of files, commands or tests",
+      helped.startswith("Claude Chat") and "can't see or change anything" in helped
+      and "tests" not in helped and "Permission mode" not in helped, helped[:200])
+saved = cl.past_sessions
+cl.past_sessions = lambda projects, own=(), most=150: [
+    {"id": "chat-1", "folder": cl.CHAT_FOLDER, "time": 1, "title": "a chat"},
+    {"id": "code-1", "folder": os.path.join(SCRATCH, "work"), "time": 2, "title": "code"}]
+listed = []
+fresh(chat_agent, cl.CHAT_FOLDER).backend.list_conversations(listed.append)
+fresh(cl.CLAUDE).backend.list_conversations(listed.append)
+cl.past_sessions = saved
+check("Resume in Claude Chat lists chats only, and the Claude Code Window none of them",
+      [s["id"] for s in listed[0]] == ["chat-1"] and [s["id"] for s in listed[1]] == ["code-1"],
+      str(listed))
 print()
 print(f"{passed[0]} checks passed, {len(failures)} failed.")
 sys.exit(1 if failures else 0)

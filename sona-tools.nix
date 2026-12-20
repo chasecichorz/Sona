@@ -172,6 +172,21 @@ let
       Keywords=AI;Claude;Anthropic;assistant;helper;chat;
       StartupWMClass=sona-claude
       EOF
+      # Claude Chat: a plain conversation with Claude, as in the Claude app,
+      # through the same Claude Code and sign-in, with no files or commands
+      # (sona-claude --chat).
+      cat > $out/share/applications/sona-claude-chat.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Claude Chat
+      Comment=Talk with Claude, the AI assistant, in a window made for screen readers
+      Exec=sona-claude --chat
+      Icon=internet-chat
+      Terminal=false
+      Categories=Utility;
+      Keywords=AI;Claude;Anthropic;assistant;chat;
+      StartupWMClass=sona-claude-chat
+      EOF
       # The Codex Window: OpenAI's Codex (the codex program, sona.nix) in
       # a window made like the Claude Code Window. Codex is found by its
       # name when it runs, for the same reasons as Claude Code above.

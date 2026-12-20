@@ -3,6 +3,8 @@
 
     sona-claude             open the window, working in the folder used last
     sona-claude FOLDER      open it working in that folder
+    sona-claude --chat      Claude Chat: a plain conversation with Claude, as in
+                            the Claude app, with no files and no commands
 
 Claude Code is Anthropic's AI helper. In a terminal its replies scroll by,
 and going back over them with a screen reader is hard. This window has two
@@ -106,6 +108,40 @@ SETTINGS = os.path.join(CONFIG_DIR, "claude.json")
 HISTORY = os.path.join(CONFIG_DIR, "claude-history.json")
 # The conversations started in this window (their numbers), for Resume.
 SESSIONS = os.path.join(CONFIG_DIR, "claude-sessions.json")
+
+# Claude Chat (sona-claude --chat): a plain conversation with Claude, as in
+# the Claude app, through the same Claude Code and the same sign-in, so it
+# costs nothing more than the person's Claude plan. Claude Code runs it
+# with none of its coding parts: its own system prompt is replaced by
+# CHAT_PROMPT, it has no tools but searching the web and reading a web page
+# (--tools), none of the person's CLAUDE.md, hooks, plugins or MCP servers
+# (--safe-mode, --strict-mcp-config), and no slash commands. It works in a
+# folder of its own, which keeps its conversations apart: Resume in Claude
+# Chat lists chats, and the Claude Code Window lists none of them.
+CHAT_TITLE = "Claude Chat"
+CHAT_SETTINGS = os.path.join(CONFIG_DIR, "claude-chat.json")
+CHAT_HISTORY = os.path.join(CONFIG_DIR, "claude-chat-history.json")
+CHAT_SESSIONS = os.path.join(CONFIG_DIR, "claude-chat-sessions.json")
+CHAT_FOLDER = os.path.join(os.environ.get("XDG_DATA_HOME")
+                           or os.path.expanduser("~/.local/share"), "sona", "claude-chat")
+CHAT_TOOLS = "WebSearch,WebFetch"
+
+
+def chat_prompt():
+    """Claude Chat's system prompt, with today's date (Claude Code's own
+    prompt, which says the date, is replaced)."""
+    import datetime
+    today = datetime.date.today().strftime("%A, %B %-d, %Y")
+    return (
+        "You are Claude, an AI assistant made by Anthropic. You are talking with a "
+        "person in Claude Chat, a window on Sona, a Linux made for blind people. The "
+        "person probably listens through a screen reader, so write plain text: short "
+        "paragraphs and simple lists, no tables, no emoji, no decorative symbols, and no "
+        "headings unless an answer is long. Keep answers as short as the question "
+        "allows, and offer more detail instead of giving it all at once. You can't see "
+        "or change anything on the person's computer. When it helps, you may search the "
+        "web or read a web page, and then say where the information came from. "
+        f"Today is {today}.")
 
 # Claude Code's permission modes, in plain words. Left out on purpose:
 # bypassPermissions, which lets Claude do anything without asking.
@@ -550,8 +586,9 @@ class Claude:
         self.errors = collections.deque(maxlen=30)
         self.closing = False
 
-    def start(self, folder, model, mode, resume=None):
-        """Starts it. Returns None, or what went wrong in words."""
+    def start(self, folder, model, mode, resume=None, chat=False):
+        """Starts it. Returns None, or what went wrong in words. chat: as
+        Claude Chat (CHAT_PROMPT above)."""
         program = claude_program()
         if not program:
             return ("Claude Code is not installed on this computer: there is no program "
@@ -564,7 +601,11 @@ class Claude:
                "--replay-user-messages", "--permission-prompt-tool", "stdio"]
         if model and model != "default":
             cmd += ["--model", model]
-        if mode and mode != "default":
+        if chat:
+            cmd += ["--safe-mode", "--tools", CHAT_TOOLS, "--allowedTools", CHAT_TOOLS,
+                    "--strict-mcp-config", "--disable-slash-commands",
+                    "--system-prompt", chat_prompt()]
+        elif mode and mode != "default":
             cmd += ["--permission-mode", mode]
         if resume:
             cmd += ["--resume", resume]
@@ -724,7 +765,8 @@ class ClaudeBackend(Backend):
         self.mine.clear()
         self.claude = Claude(self.ui.post, self.on_line, self.on_exit)
         wrong = self.claude.start(folder, self.ui.settings["model"],
-                                  self.ui.settings["mode"], resume)
+                                  self.ui.settings["mode"], resume,
+                                  chat=self.ui.agent.chat)
         if wrong:
             self.claude = None
             return wrong
@@ -773,7 +815,11 @@ class ClaudeBackend(Backend):
         return request.get("request_id")
 
     def list_conversations(self, done):
-        done(past_sessions(self.ui.agent.projects, set(self.ui.own)))
+        # Chats in Claude Chat, and none of them in the Claude Code Window.
+        chat = os.path.realpath(CHAT_FOLDER)
+        mine = self.ui.agent.chat
+        done([s for s in past_sessions(self.ui.agent.projects, set(self.ui.own))
+              if (os.path.realpath(s["folder"] or "") == chat) == mine])
 
     def conversation_text(self, conversation, done):
         threading.Thread(target=lambda: self.ui.post(done, session_text(conversation["path"])),
@@ -1423,6 +1469,70 @@ class ClaudeAgent(Agent):
         return True
 
 
+class ClaudeChatAgent(ClaudeAgent):
+    """Claude Chat's words and files (see CHAT_TITLE above)."""
+
+    title = CHAT_TITLE
+    prgname = "sona-claude-chat"
+    permissions = None
+    chat = True
+    fixed_folder = CHAT_FOLDER
+    program = "Claude"
+    settings_file, history_file, sessions_file = CHAT_SETTINGS, CHAT_HISTORY, CHAT_SESSIONS
+    welcome = ("This is Claude Chat: a conversation with Claude. Type a message below and "
+               "press Enter. F1 reads the keys.")
+    not_signed_in_words = (
+        "Claude is not signed in for your account on this computer, so it cannot answer "
+        "yet. Claude Chat uses Claude Code's sign-in. Press Alt+I, the Sign in button: a "
+        "terminal opens where you sign in with your Claude account. When that is done, "
+        "come back to this window.")
+    help_box = help_keys = ""
+    help_whole = (
+        "A conversation with Claude, as in the Claude app. Type what you want in the "
+        "message box and press Enter. Claude's reply appears in the conversation and is "
+        "read aloud when it is finished. Claude can search the web and read web pages, "
+        "but can't see or change anything on this computer.\n\n"
+        "In the message box:\n"
+        "Enter sends the message. While Claude is answering, Enter queues it, and it is "
+        "sent when Claude finishes. Shift+Enter starts a new line. Escape stops Claude.\n"
+        "Alt+Up Arrow and Alt+Down Arrow go through the messages you sent before.\n\n"
+        "In the conversation:\n"
+        "The arrow keys read it like any text. Alt+Up Arrow and Alt+Down Arrow go to the "
+        "message before or after, and read it aloud. Enter on a line with a link opens it "
+        "in your web browser.\n\n"
+        "Anywhere in the window:\n"
+        "F6 goes between the message box and the conversation. F2 says what Claude is "
+        "doing. F1 opens this help. Alt+1, Alt+2 and Alt+3 send a suggested follow-up. "
+        "Alt+M goes to the message box, Alt+C to the conversation.\n\n"
+        "The buttons:\n"
+        "Send, and Stop. New conversation starts afresh; the one you leave is kept. Resume "
+        "lists your earlier chats, to carry on with one. My messages lists what you sent "
+        "before. Model chooses which Claude answers. Copy last reply puts Claude's last "
+        "reply on the clipboard. Save conversation writes the chat to a text file. Read "
+        "aloud chooses what is spoken. Suggest follow-ups switches the suggestions on or "
+        "off. Sign in is there when Claude is not signed in yet.\n\n"
+        "Linda+Alt+A repeats the last reply (Orca+Alt+A with Orca). Claude Chat uses your "
+        "Claude plan, through Claude Code's sign-in; it costs nothing more.")
+
+    def status_extra(self, ui):
+        return ""
+
+    def working_extra(self, ui):
+        return ""
+
+    def more_rows(self, ui):
+        return []
+
+    def relabel(self, ui):
+        pass
+
+    def window_key(self, ui, name, held):
+        return False
+
+    def own_command(self, ui, text):
+        return False
+
+
 CLAUDE = ClaudeAgent()
 HELP = agent_window.help_text(CLAUDE)
 SPEAK = agent_window.speak_choices(CLAUDE.name)
@@ -1439,6 +1549,9 @@ def window(folder):
 
 def main():
     args = sys.argv[1:]
+    if args == ["--chat"]:
+        agent_window.run(ClaudeChatAgent(), None)
+        return 0
     if args[:1] in (["-h"], ["--help"]) or len(args) > 1:
         print(__doc__)
         return 0 if args[:1] in (["-h"], ["--help"]) else 2
