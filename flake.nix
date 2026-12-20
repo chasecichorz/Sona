@@ -1309,6 +1309,9 @@
               echo "${removableChecked}"
               echo "${desktopsChecked}"
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
+              # Sona Voice Chat: Barnard onto Sona's Mumble server, with
+              # Sona's starting settings (checks/voice-chat-test.sh).
+              bash ${./checks/voice-chat-test.sh} ${sonaTestRoot}
               python3 ${./checks/desktops-manager-test.py} ${sonaTestRoot}
               python3 ${./checks/manager-backends-test.py} ${sonaTestRoot}
               # How notifications are turned into the words that are
