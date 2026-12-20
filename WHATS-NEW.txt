@@ -10,6 +10,11 @@ says.
 December 20, 2026
 -----------------
 
+- Fixed: Sona in a QEMU or KVM virtual machine (virt-manager, GNOME
+  Boxes, vmctl) no longer asks at login to add the guest tools when it
+  already has them. Sona Manager's Hardware category no longer lists them
+  as missing either.
+
 - Cthulhu, Storm Dragon's screen reader, is a third choice next to Linda
   and Orca. It is not installed unless you add it: Sona Manager,
   Installed Programs, Cthulhu. Then choose it in Sona Manager, Speech,

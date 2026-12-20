@@ -241,6 +241,15 @@
         system.stateVersion = "26.11";
       };
 
+      # The person in a test virtual machine: as above, and the QEMU guest
+      # agent, as the installer sets up a Sona installed in QEMU
+      # (installer/sona-hardware.py). Without it, Sona rightly asks at
+      # login whether to add the guest tools (sona notify), and that
+      # question took the keyboard in the middle of the tests.
+      testMachine = lib.recursiveUpdate testPerson {
+        services.qemuGuest.enable = true;
+      };
+
       # A computer set up for Sona Kids (kids.nix): a child's account "kid"
       # that logs in automatically to the locked kids launcher, and a
       # grown-up admin "parent" whose password leaves it. The kids VM test
@@ -384,7 +393,7 @@
               imports = sonaModules {
                 dir = ./.;
                 users = [ "sona" ];
-                modules = [ testPerson ];
+                modules = [ testMachine ];
               };
               # Cthulhu, which Sona has but doesn't install unless asked,
               # is added here so that the test can choose it.
@@ -440,7 +449,7 @@
                 dir = ./.;
                 users = [ "sona" ];
                 modules = [
-                  testPerson
+                  testMachine
                   # KDE chosen for the whole computer, next to the Sona
                   # desktop (Sona Manager, Desktops; desktops.nix).
                   { sona.desktopChoice = lib.mkForce { desktops = [ "sona" "kde" ]; start = "kde"; }; }
@@ -498,7 +507,7 @@
                 dir = ./.;
                 users = [ "sona" ];
                 modules = [
-                  testPerson
+                  testMachine
                   # i3 installed next to the Sona desktop, and chosen by the
                   # person (Sona Manager, Desktops; desktops.nix).
                   {
@@ -566,7 +575,7 @@
                 dir = ./.;
                 users = [ "sona" ];
                 modules = [
-                  testPerson
+                  testMachine
                   {
                     # Automatic login off, as Sona Manager turned it off
                     # before December 2026: the person is still named.
@@ -645,7 +654,7 @@
               imports = sonaModules {
                 dir = ./.;
                 users = [ "sona" ];
-                modules = [ testPerson ];
+                modules = [ testMachine ];
               };
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
@@ -706,7 +715,7 @@
               imports = sonaModules {
                 dir = ./.;
                 users = [ "sona" ];
-                modules = [ testPerson ];
+                modules = [ testMachine ];
               };
               sona.programChoice = { base = "full"; removed = [ ]; added = [ "teamtalk" ]; };
               virtualisation.memorySize = 4096;
@@ -751,7 +760,7 @@
               imports = sonaModules {
                 dir = ./.;
                 users = [ "sona" ];
-                modules = [ testPerson ];
+                modules = [ testMachine ];
               };
               # The System Tray is optional; Super+B is tested with it.
               sona.programChoice = { base = "full"; removed = [ ]; added = [ "system-tray" "cthulhu" ]; };
@@ -845,7 +854,7 @@
                 imports = sonaModules {
                   dir = ./.;
                   users = [ "sona" ];
-                  modules = [ testPerson ];
+                  modules = [ testMachine ];
                 };
                 virtualisation.memorySize = 4096;
                 virtualisation.cores = 4;
@@ -963,7 +972,7 @@
                 imports = sonaModules {
                   dir = ./.;
                   users = [ "sona" ];
-                  modules = [ testPerson ];
+                  modules = [ testMachine ];
                 };
                 virtualisation.memorySize = 4096;
                 virtualisation.cores = 4;
@@ -1016,7 +1025,7 @@
               imports = sonaModules {
                 dir = ./.;
                 users = [ "sona" ];
-                modules = [ testPerson ];
+                modules = [ testMachine ];
               };
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
