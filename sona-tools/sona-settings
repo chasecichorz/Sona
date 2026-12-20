@@ -219,8 +219,8 @@ def dconf_write(path, value):
     ok(["dconf", "write", path, value])
 
 
-# What the Sona desktop last wrote into another desktop's settings (GNOME's and Metacity's
-# look), and the Sona setting it came from: { path: [written, from] }.
+# What the Sona desktop last wrote into another desktop's settings (GNOME's, Metacity's
+# and Marco's look), and the Sona setting it came from: { path: [written, from] }.
 SHARED_RECORD = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
                              "sona", "shared-settings.json")
 
@@ -580,6 +580,12 @@ class Daemon:
         share_setting("/org/gnome/metacity/theme/name", f"'{window_theme}'", window_theme)
         share_setting("/org/gnome/metacity/theme/type",
                       "'metacity'" if self.has_window_theme(window_theme) else "'gtk'", window_theme)
+        # The window manager itself (Marco, since December 20, 2026). Its
+        # setting is MATE's too: shared like the others, so a choice made in
+        # MATE stays. Marco can only draw a theme with window borders of
+        # its own (metacity-1).
+        if self.has_window_theme(window_theme):
+            share_setting("/org/mate/marco/general/theme", f"'{window_theme}'", window_theme)
         for key, value in (("gtk-theme", g("interface", "gtk-theme")),
                            ("icon-theme", g("interface", "icon-theme")),
                            ("font-name", g("interface", "font-name"))):

@@ -12,6 +12,10 @@
                            chooses, Escape closes
     sona-switch daemon     runs from login (sona-session) and waits, so
                            that the switcher opens at once
+    sona-switch desktop    Super+D or Control+Alt+D: shows the Desktop, or,
+                           pressed again, brings the windows back (the
+                           window manager's "show desktop")
+    sona-switch minimize   Super+H: hides (minimizes) the window you are in
 
 Hold Alt and press Tab: a small window lists every window on this
 workspace, one line each (two windows of the same program are two lines,
@@ -22,8 +26,9 @@ Shift+Tab up, and the arrow keys work too. Letting go of Alt goes to the
 window picked; Escape goes back to where you were. Each line is read by
 the screen reader as it is picked: it is the focused line of a list.
 
-Why Sona has its own: Metacity's Alt+Tab is not read by any screen reader,
-and it puts all the windows of one program together, so the second
+Why Sona has its own: the window manager's Alt+Tab (Metacity's before
+December 20, 2026, now Marco's) was not read by every screen reader, and
+Metacity's put all the windows of one program together, so the second
 Terminator window could not be reached with it at all.
 
 How it hangs together. The keys come from sxhkd, which runs this program
@@ -81,8 +86,39 @@ def main():
         return run_switcher(first=word)
     if word == "daemon":
         return run_switcher(first=None)
+    if word == "desktop":
+        return show_desktop()
+    if word == "minimize":
+        return show_desktop(minimize=True)
     print(f"sona-switch: I don't know \"{word}\".\n{__doc__}", file=sys.stderr)
     return 2
+
+
+def show_desktop(minimize=False):
+    """The window manager's "show desktop", on and off, through libwnck.
+    One key for it in the window manager's own settings is not enough:
+    Sona has two (Super+D, Control+Alt+D). With minimize, the window that
+    has the keyboard is minimized instead (Super+H; the window manager's
+    own key for it is Alt+F9)."""
+    import gi
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Wnck", "3.0")
+    from gi.repository import Gdk, Wnck
+    Gdk.init([])
+    Wnck.set_client_type(Wnck.ClientType.PAGER)
+    screen = Wnck.Screen.get_default()
+    if screen is None:
+        print("sona-switch: no display", file=sys.stderr)
+        return 1
+    screen.force_update()
+    if minimize:
+        window = screen.get_active_window()
+        if window is not None and window.get_window_type() != Wnck.WindowType.DESKTOP:
+            window.minimize()
+    else:
+        screen.toggle_showing_desktop(not screen.get_showing_desktop())
+    Gdk.flush()
+    return 0
 
 
 # ---------- the switcher (GTK is loaded only from here on) ----------

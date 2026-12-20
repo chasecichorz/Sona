@@ -391,25 +391,29 @@ def taken(key, shortcuts_now, wm_keys=(), skip=None):
 
 
 def wm_keys():
-    """The window manager's (Metacity's) own keys: (key, what) pairs, from
-    its settings (org.gnome.desktop.wm.keybindings). Empty if they can't
-    be read."""
-    try:
-        import gi
-        gi.require_version("Gio", "2.0")
-        from gi.repository import Gio
-        source = Gio.SettingsSchemaSource.get_default()
-        schema = source.lookup("org.gnome.desktop.wm.keybindings", True) if source else None
-        if schema is None:
+    """The window manager's (Marco's) own keys in the Sona desktop: (key,
+    what) pairs. Marco reads its settings there through its own profile
+    (sona-desktop-wm, sona-desktop.nix), in which its copies of Sona's keys
+    are off; so they are read the same way, with gsettings. Empty if they
+    can't be read."""
+    import subprocess
+    env = dict(os.environ)
+    if any(os.path.isfile(os.path.join(d, "dconf/profile/sona-desktop-wm"))
+           for d in ("/etc", "/usr/share", "/usr/local/share")):
+        env["DCONF_PROFILE"] = "sona-desktop-wm"
+    out = []
+    for schema in ("org.mate.Marco.global-keybindings", "org.mate.Marco.window-keybindings"):
+        try:
+            r = subprocess.run(["gsettings", "list-recursively", schema], env=env,
+                               capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
             return []
-        st = Gio.Settings.new("org.gnome.desktop.wm.keybindings")
-        out = []
-        for name in schema.list_keys():
-            value = st.get_value(name).unpack()
-            for accel in (value if isinstance(value, list) else [value]):
-                k = from_accelerator(accel)
-                if k:
-                    out.append((k, name.replace("-", " ")))
-        return out
-    except Exception:  # noqa: BLE001
-        return []
+        for line in r.stdout.splitlines():
+            parts = line.split(None, 2)
+            if len(parts) != 3:
+                continue
+            name, accel = parts[1], parts[2].strip().strip("'")
+            k = from_accelerator(accel)
+            if k:
+                out.append((k, name.replace("-", " ")))
+    return out

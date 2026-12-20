@@ -10,6 +10,14 @@ says.
 December 20, 2026
 -----------------
 
+- The Sona desktop's window manager is now Marco, MATE's, instead of
+  Metacity. You shouldn't notice a difference: the same keys (Alt+F4,
+  Alt+Space for the window menu, Alt+Tab, Super+D), the same look, and
+  Alt+F4 on the Desktop still asks about shutting down. Marco is looked
+  after more, and Sona Kids and MATE already used it. Fixed along the way:
+  in MATE, Super+Shift+Page Up and Page Down move a window to another
+  workspace, as Sona's keys list says.
+
 - Talk to a Sona helper by voice: Sona Manager's Get Support
   (Control+Alt+H) has a new button for it. Sona Chat opens on Sona's
   server, in its Support channel, with your name. A Sona helper is told

@@ -88,7 +88,7 @@ with subtest("The right password logs in, and the screen reader talks"):
         machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=120)
     finally:
         print(machine.execute("cat /var/log/lightdm/*greeter*.log /var/log/lightdm/lightdm.log")[1])
-    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity'", timeout=120)
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=120)
     machine.wait_until_succeeds(person("linda -k"), timeout=240)
     machine.sleep(20)
     # A window opens: the screen reader must say its name.

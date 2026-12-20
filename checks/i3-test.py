@@ -48,7 +48,7 @@ with subtest("The person's log in starts i3 with I38"):
     machine.succeed("test -s /home/sona/.config/i3/config")
     machine.succeed("grep -q scripts/ /home/sona/.config/i3/config")
     print(machine.succeed("cat /home/sona/.local/state/sona/i3-setup.log || true"))
-    machine.fail("pgrep -u sona -f 'bin/[.]?(sona-session|metacity)'")
+    machine.fail("pgrep -u sona -f 'bin/[.]?(sona-session|marco)'")
     print(machine.succeed(person("i3-msg -t get_version")))
 
 with subtest("Sound works"):

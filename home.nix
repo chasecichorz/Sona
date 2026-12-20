@@ -158,37 +158,9 @@ in
     # ===== Keys =====
 
     # Sona's keys (Control+Alt+T, Control+Alt+N and the rest) are listed
-    # in sona-desktop.nix. These are the window manager's own.
-    "org/gnome/desktop/wm/keybindings" = {
-      # Alt+F1 and Alt+F2 are let go of here, so that they reach Sona's
-      # keys: the Sona Main Menu and the Run window.
-      panel-main-menu = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      panel-run-dialog = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      # Super+D (Windows+D): show the desktop, as on Windows.
-      # Control+Alt+D does the same.
-      show-desktop = [ "<Super>d" "<Primary><Alt>d" ];
-      # Alt+Tab and Super+Tab are let go of here, so that they reach Sona's
-      # window switcher (sona-switch), which the screen reader reads.
-      # Metacity's own switchers are not read by any screen reader, and
-      # "switch-applications" put the windows of one program together, so
-      # a second window of the same program could not be reached.
-      # Alt+Escape (cycle-windows) and Alt+` (switch-group) stay Metacity's.
-      switch-applications = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      switch-applications-backward = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      # Control+Alt with the arrow keys belongs to Linda: it moves through
-      # the rows and columns of a table (in a web page, a document). The
-      # window manager took those keys for moving to another workspace,
-      # which left a person on an empty screen with no word said. Moving
-      # between workspaces stays on Super+Page Up and Super+Page Down.
-      switch-to-workspace-left = [ "<Super>Page_Up" "<Super><Alt>Left" ];
-      switch-to-workspace-right = [ "<Super>Page_Down" "<Super><Alt>Right" ];
-      switch-to-workspace-up = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      switch-to-workspace-down = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      move-to-workspace-left = [ "<Super><Shift>Page_Up" "<Super><Shift><Alt>Left" ];
-      move-to-workspace-right = [ "<Super><Shift>Page_Down" "<Super><Shift><Alt>Right" ];
-      move-to-workspace-up = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      move-to-workspace-down = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-    };
+    # in sona-desktop.nix, with the window manager's (Marco's) in
+    # sona-desktop.nix too (wmSettings). Until December 20, 2026 the window
+    # manager was Metacity, whose keys were set here, in GNOME's settings.
 
     # (MATE's own settings, Sona's keys in MATE among them, are defaults
     # for every account in sona-desktop.nix, so that a person's own

@@ -1,0 +1,31 @@
+diff -ru a/src/core/window.c b/src/core/window.c
+--- a/src/core/window.c
++++ b/src/core/window.c
+@@ -6781,7 +6781,12 @@
+       window->type == META_WINDOW_SPLASHSCREEN)
+     {
+       window->decorated = FALSE;
+-      window->has_close_func = FALSE;
++      /* Sona: Sona's Desktop (sona-desktop) may be closed with Alt+F4;
++       * it asks whether to shut down, as Windows does. Other desktop
++       * windows (Caja's, in MATE) stay as they were. */
++      if (window->type != META_WINDOW_DESKTOP ||
++          g_strcmp0 (window->res_name, "sona-desktop") != 0)
++        window->has_close_func = FALSE;
+       window->has_shade_func = FALSE;
+ 
+       /* FIXME this keeps panels and things from using
+diff -ru a/src/ui/menu.c b/src/ui/menu.c
+--- a/src/ui/menu.c
++++ b/src/ui/menu.c
+@@ -509,6 +509,10 @@
+ 
+     if (!gtk_widget_get_visible (menu->menu))
+       meta_warning("GtkMenu failed to grab the pointer\n");
++    else
++      /* Sona: the first line is chosen at once, so that a screen reader
++       * reads it (Alt+Space), not only "menu". */
++      gtk_menu_shell_select_first (GTK_MENU_SHELL (menu->menu), FALSE);
+ }
+ 
+ void meta_window_menu_free(MetaWindowMenu* menu)

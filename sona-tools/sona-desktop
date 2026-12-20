@@ -726,6 +726,9 @@ def main():
     if sys.argv[1:]:
         print(__doc__)
         return 2
+    # Its window's class: the window manager lets Alt+F4 close this
+    # Desktop, and no other (marco-sona.patch).
+    GLib.set_prgname("sona-desktop")
     window = Desktop()
     window.show_all()
     window.status.set_text("")

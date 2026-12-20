@@ -1351,25 +1351,26 @@
               "A computer with no desktop choice no longer has the Sona desktop and MATE";
             assert lib.assertMsg (!deskSona.services.xserver.desktopManager.mate.enable
                 && builtins.elem "caja-with-extensions" (namesIn deskSona)
-                && builtins.elem "metacity" (namesIn deskSona)
+                && builtins.elem "marco" (namesIn deskSona)
+                && builtins.elem "sxhkd" (namesIn deskSona)
                 && !builtins.elem "mate-session-manager" (namesIn deskSona)
                 && !builtins.elem "mate-panel-with-applets" (namesIn deskSona))
-              "The Sona desktop alone still has MATE's session, or lost Caja or Metacity";
+              "The Sona desktop alone still has MATE's session, or lost Caja, Marco or its keys";
             assert lib.assertMsg (deskMate.services.xserver.desktopManager.mate.enable
-                && !builtins.elem "metacity" (namesIn deskMate))
+                && !builtins.elem "sxhkd" (namesIn deskMate))
               "MATE alone is missing MATE, or still has the Sona desktop's window manager";
             assert lib.assertMsg (deskKde.services.desktopManager.plasma6.enable
                 && deskKde.services.linda-keyd.enable
                 && deskKde.services.displayManager.defaultSession == "plasma"
                 && !builtins.elem "caja-with-extensions" (namesIn deskKde)
-                && !builtins.elem "metacity" (namesIn deskKde)
+                && !builtins.elem "marco" (namesIn deskKde)
                 && builtins.elem "linda" (namesIn deskKde))
               "KDE alone does not start KDE with Linda's key service, or still has MATE";
             assert lib.assertMsg (builtins.elem "i3" (namesIn deskI3)
                 && builtins.elem "i38" (namesIn deskI3)
                 && builtins.elem "caja-with-extensions" (namesIn deskI3)
                 && !deskI3.services.xserver.desktopManager.mate.enable
-                && !builtins.elem "metacity" (namesIn deskI3)
+                && !builtins.elem "sxhkd" (namesIn deskI3)
                 && deskI3.services.displayManager.defaultSession == "sona")
               "i3 alone is missing i3, I38 or the MATE programs, or has the others' sessions";
             assert lib.assertMsg (builtins.elem "sona" deskKidsCfg.sona.desktops.installed
