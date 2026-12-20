@@ -19,6 +19,9 @@ Terminal:
     sona linda-updates   say whether Linda is updated with Sona or comes
                          straight from its developers; sona linda-updates
                          direct (or with-sona) changes it
+    sona desktop         say which desktop starts when you log in: the Sona
+                         desktop or MATE; sona desktop mate (or sona)
+                         changes it, from your next log in
     sona undo            go back to the system before the last change
     sona service         list services; sona service NAME on (or off)
     sona service --all [WORDS]
@@ -194,7 +197,9 @@ MANAGER_TOPICS = [
     ("speech", "Speech",
      "speech voice linda orca screen reader speech rate speech speed talking eloquence tts openevv speech dispatcher"),
     ("keyboard", "Keyboard",
-     "keyboard typing sticky keys slow keys bounce keys mouse keys num lock shortcuts hotkeys key repeat layout"),
+     "keyboard typing sticky keys slow keys bounce keys mouse keys num lock key repeat layout"),
+    ("shortcuts", "Keyboard Shortcuts",
+     "keyboard shortcuts hotkeys hot keys key bindings keybindings keys change key own shortcut"),
     ("display", "Display",
      "display monitor screen resolution font size scaling zoom magnifier dark mode light mode high contrast theme look"),
     ("bluetooth", "Bluetooth",
@@ -230,6 +235,8 @@ MANAGER_TOPICS = [
      "disk space storage hard drive ssd free space disk cleanup clean old versions"),
     ("menu", "Main Menu",
      "main menu start menu applications menu hide show rename"),
+    ("desktops", "Desktops",
+     "desktops desktop environment mate sona desktop switch desktop session"),
     ("all", "Services",
      "services task manager background services daemon systemd running services ssh syncthing flatpak"),
     ("vmware", "VMware",
@@ -1565,8 +1572,8 @@ POWER_ACTIONS = [("suspend", "Sleep"), ("hibernate", "Hibernate"),
 POWER_TIMES = [(0, "Never"), (300, "after 5 minutes"), (600, "after 10 minutes"),
                (900, "after 15 minutes"), (1800, "after 30 minutes"),
                (3600, "after 1 hour"), (7200, "after 2 hours")]
-# The power settings (MATE's power manager, org.mate.power-manager): (key,
-# what it is, "action" or "time").
+# The power settings (org.sona.desktop.power): (key, what it is, "action"
+# or "time"). sona-settings acts on them.
 POWER_SETTINGS = [
     ("button-lid-battery", "When the lid is closed on battery", "action"),
     ("button-lid-ac", "When the lid is closed and plugged in", "action"),
@@ -1659,12 +1666,13 @@ def profile_add(ref, log):
     return f"Installed {ref} for your account. Programs with a window are in the menu."
 
 
-# ----- The desktop's own settings: MATE's -----
+# ----- The desktop's own settings: MATE's, or Sona's own desktop's -----
 
-# Sona's desktop is MATE (sona-desktop.nix): the look, sounds, keyboard,
-# mouse, touchpad and power settings are MATE's own. (From December 5 to 18,
-# 2026 Sona's own desktop kept them in org.sona.desktop, with the same key
-# names.)
+# Since December 18, 2026 Sona's desktop is MATE again (sona-desktop.nix),
+# and the look, sounds, keyboard, mouse, touchpad and power settings are
+# MATE's. Their keys have the same names and values as those of Sona's own
+# desktop (org.sona.desktop.GROUP), which Sona Kids' session, and the Sona
+# desktop on other distributions, still use.
 MATE_PLACES = {
     "keyboard": "org.mate.peripherals-keyboard",
     "typing-help": "org.mate.accessibility-keyboard",
@@ -1689,10 +1697,21 @@ def settings_if_there(name):
     return None
 
 
+def in_sona_desktop():
+    return "Sona" in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
+
+
 def desktop_settings(group):
-    """One group of MATE's settings (keyboard, mouse, sound...), or None if
-    MATE isn't installed."""
-    return settings_if_there(MATE_PLACES[group]) if group in MATE_PLACES else None
+    """One group of the desktop's settings (keyboard, mouse, sound...):
+    MATE's, or in Sona's own desktop, Sona's. None if neither is there."""
+    names = [f"org.sona.desktop.{group}"]
+    if group in MATE_PLACES and not in_sona_desktop():
+        names.insert(0, MATE_PLACES[group])
+    for name in names:
+        st = settings_if_there(name)
+        if st is not None:
+            return st
+    return None
 
 
 class MateLook:
@@ -1746,13 +1765,104 @@ class MateLock:
         self.session.set_int("idle-delay", minutes)
 
 
+# ---------- Desktops: the Sona desktop, or MATE ----------
+
+# Since December 19, 2026 the Sona desktop is what Sona starts, and MATE is
+# installed next to it as a second choice (sona-desktop.nix). The choice is
+# each person's own, in ~/.config/sona/desktop ("mate"; anything else, or
+# no file, is the Sona desktop), and works from their next log in.
+DESKTOP_CHOICES = [
+    ("sona", "Sona desktop",
+     "Sona's own desktop: the Sona Main Menu on the Super key, no panel, "
+     "Alt+Tab read aloud, and Caja for files"),
+    ("mate", "MATE",
+     "MATE's desktop, with its panel, menu and Desktop icons, and Sona's "
+     "keys as MATE keyboard shortcuts"),
+]
+
+
+def desktop_choice_file():
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(config, "sona", "desktop")
+
+
+def mate_installed():
+    return os.path.exists("/run/current-system/sw/bin/mate-session") or bool(
+        shutil.which("mate-session"))
+
+
+def desktop_choice():
+    """"mate" or "sona": what starts at the next log in."""
+    try:
+        with open(desktop_choice_file()) as f:
+            word = f.readline().strip()
+    except OSError:
+        word = ""
+    return "mate" if word == "mate" and mate_installed() else "sona"
+
+
+def desktop_running():
+    """"mate", "sona", or "" for another desktop."""
+    names = os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
+    return "sona" if "Sona" in names else "mate" if "MATE" in names else ""
+
+
+def set_desktop_choice(which):
+    if which not in ("sona", "mate"):
+        raise ValueError(which)
+    if which == "mate" and not mate_installed():
+        raise RuntimeError("MATE is not installed on this computer.")
+    path = desktop_choice_file()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w") as f:
+        f.write(which + "\n")
+    os.replace(path + ".new", path)
+    name = dict((i, n) for i, n, _ in DESKTOP_CHOICES)[which]
+    if desktop_running() == which:
+        return f"{name} is the desktop that starts when you log in."
+    return (f"{name} starts the next time you log in. To change now, log out: "
+            "Control+Alt+Delete, then Log out.")
+
+
+# ---------- Keyboard Shortcuts (the Sona desktop's keys) ----------
+
+def keys_module():
+    """sona_keys.py: the keys files, read and changed."""
+    import importlib.machinery
+    import importlib.util
+    here = os.path.dirname(os.path.realpath(__file__))
+    for path in (os.path.join(here, "..", "share", "sona", "sona_keys.py"),
+                 os.path.join(here, "sona_keys.py")):
+        if os.path.exists(path):
+            loader = importlib.machinery.SourceFileLoader("sona_keys", path)
+            spec = importlib.util.spec_from_loader("sona_keys", loader)
+            module = importlib.util.module_from_spec(spec)
+            loader.exec_module(module)
+            return module
+    raise RuntimeError("Sona's keyboard shortcuts program is missing.")
+
+
+def session_keys_call(method, args=None):
+    """Ask the Sona desktop's session (sona-session) to read the keys again
+    (ReloadKeys), or to let go of the keyboard while a new key is pressed
+    (PauseKeys). False if there is no Sona session."""
+    try:
+        from gi.repository import Gio
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call_sync("org.gnome.SessionManager", "/org/sona/Session", "org.sona.Session",
+                      method, args, None, Gio.DBusCallFlags.NONE, 3000, None)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 # ---------- keyboard, mouse and touchpad; display; default programs ----------
 
 # (schema, key, what it is, kind, choices). kind: "bool", or "choice" with
 # (value, label) pairs.
 # (settings group, key, what it is, "bool" or "choice", choices). A group
-# is one of MATE's (MATE_PLACES: keyboard, typing-help, mouse, touchpad,
-# interface), which MATE's settings daemon makes take effect.
+# is one of the Sona desktop's own: org.sona.desktop.<group>
+# (org.sona.desktop.gschema.xml). sona-settings makes them take effect.
 A11Y_KEYS = "typing-help"
 POINTER_SPEED = [(-1.0, "normal"), (1.0, "slow"), (3.0, "medium"), (6.0, "fast"),
       (10.0, "very fast")]
@@ -1828,6 +1938,34 @@ INPUT_SETTINGS = [
     ("touchpad", "natural-scroll", "Natural scrolling (content follows your fingers)",
      "bool", None),
 ]
+
+# ----- Main Menu category: the Sona Main Menu (sona-menu) -----
+
+MENU_CONFIG = os.path.expanduser("~/.config/sona/menu.json")
+MENU_STYLES = [("classic", "classic, like the Windows 2000 Start menu"),
+               ("search", "one list with a search box")]
+MENU_VIEWS = [("groups", "in groups, such as Internet and Office"),
+              ("list", "one list, A to Z")]
+
+
+def menu_settings():
+    try:
+        with open(MENU_CONFIG) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def menu_save(key, value):
+    data = menu_settings()
+    data[key] = value
+    os.makedirs(os.path.dirname(MENU_CONFIG), exist_ok=True)
+    with open(MENU_CONFIG + ".new", "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(MENU_CONFIG + ".new", MENU_CONFIG)
+
 
 def run_quick(cmd):
     """Run a command that is over at once: True if it worked. For what the
@@ -3202,6 +3340,83 @@ def bt_adapter():
             k, v = line.strip().split(":", 1)
             info[k] = v.strip()
     return info
+
+
+def bt_rfkill():
+    """(soft, hard) blocks of the Bluetooth radios, from /sys: soft is the
+    switch software turns (airplane mode, rfkill), hard a key or switch on
+    the computer itself. (False, False) when there is nothing to read."""
+    import glob
+    soft = hard = False
+    for d in glob.glob("/sys/class/rfkill/rfkill*"):
+        try:
+            if read(os.path.join(d, "type")).strip() != "bluetooth":
+                continue
+            soft |= read(os.path.join(d, "soft")).strip() == "1"
+            hard |= read(os.path.join(d, "hard")).strip() == "1"
+        except OSError:
+            continue
+    return soft, hard
+
+
+def bt_set_power(on, wait=20):
+    """Turns Bluetooth on or off and waits until the adapter says it is.
+    "bluetoothctl power on" alone can hang for a long time (a radio blocked
+    by airplane mode or rfkill, an adapter still waking up after the block
+    is lifted), and then people only heard "it took too long". So: lift a
+    software block first, say plainly when a key or switch blocks it, give
+    the adapter time to come back, and judge by what the adapter reports,
+    not by whether bluetoothctl returned."""
+    import time
+    if on:
+        soft, hard = bt_rfkill()
+        if hard:
+            raise RuntimeError("Bluetooth is switched off by a key or switch on the "
+                               "computer, often the airplane mode key. Press it, "
+                               "then try again.")
+        if soft:
+            try:
+                subprocess.run(["rfkill", "unblock", "bluetooth"], timeout=10,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            if bt_rfkill()[0]:
+                raise RuntimeError("Bluetooth is blocked (airplane mode is on), and it "
+                                   "couldn't be unblocked from here. Turn airplane mode "
+                                   "off, then try again.")
+            time.sleep(2)   # the adapter comes back a moment after the block is lifted
+    want = "yes" if on else "no"
+    end = time.monotonic() + wait
+    tried = 0
+    last = ""
+    while True:
+        adapter = bt_adapter()
+        if adapter and adapter.get("Powered") == want:
+            return
+        if adapter and tried < 2:
+            tried += 1
+            try:
+                r = bt("power", "on" if on else "off", timeout=15)
+                last = r.stdout + r.stderr
+            except subprocess.TimeoutExpired:
+                pass    # what the adapter says below decides, not this
+            if "Blocked" in last or "rfkill" in last:
+                raise RuntimeError("Bluetooth is blocked (airplane mode). Turn "
+                                   "airplane mode off, then try again.")
+            if "No default controller" in last:
+                adapter = None
+        if time.monotonic() > end:
+            break
+        time.sleep(1)
+    if not adapter:
+        raise RuntimeError("this computer's Bluetooth wasn't found. Check that "
+                           "Bluetooth is switched on in Recommended Services, or "
+                           "restart the computer.")
+    state = adapter.get("PowerState", "")
+    raise RuntimeError(f"Bluetooth didn't turn {'on' if on else 'off'}"
+                       + (f" (it says {state})" if state else "")
+                       + ". Restarting the computer usually helps; if it keeps "
+                       "happening, the Bluetooth adapter may need a driver.")
 
 
 def bt_devices():
@@ -7715,10 +7930,9 @@ TOUR = [
      "voices and settings. If Linda ever stops talking, press Control+Alt+N "
      "to start her again."),
     ("The desktop",
-     "Tap the Super key (the Windows key) to open the menu: every program from "
-     "A to Z. Arrow keys move, Enter chooses, Escape closes; Right Arrow goes to "
-     "Places and to System, where Preferences and Shut Down are. Alt+F1 opens it "
-     "too. Hold Alt and press Tab "
+     "Tap the Super key (the Windows key) to open the Sona Main Menu: "
+     "Programs, Settings, Files, Search, and Shut Down. Arrow keys move, Enter "
+     "chooses, Escape closes. Alt+F1 opens it too. Hold Alt and press Tab "
      "to go to another window: each Tab reads the next one, and letting go "
      "of Alt goes there. Super+D (the Windows key and D) shows the desktop, where "
      "the Sona Manual and What's new in Sona are. Control+Alt+T opens a "
@@ -8329,7 +8543,7 @@ def logout_needed():
         parts.append("the keyboard and screen setup")
     if changed_since_login("etc/set-environment"):
         parts.append("the desktop's start-up settings")
-    if changed_since_login("sw/bin/sona-session", "sw/bin/sona-settings", "sw/bin/marco"):
+    if changed_since_login("sw/bin/sona-session", "sw/bin/sona-settings", "sw/bin/metacity"):
         parts.append("the desktop")
     return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1] if parts else ""
 
@@ -9842,6 +10056,20 @@ def cli(argv):
             print(restore_user(args[0], log))
         elif cmd == "speech-refresh":
             speechd_refresh()
+        elif cmd == "desktop":
+            # The Sona desktop or MATE, from the next log in.
+            if not args:
+                name = dict((i, n) for i, n, _ in DESKTOP_CHOICES)[desktop_choice()]
+                print(f"{name} starts when you log in. sona desktop mate (or sona) changes it.")
+            elif args[0] in ("sona", "mate"):
+                try:
+                    print(set_desktop_choice(args[0]))
+                except (RuntimeError, OSError) as e:
+                    print(e)
+                    return 1
+            else:
+                print("sona desktop: say sona or mate.")
+                return 2
         elif cmd == "display-restore":
             # At log in (sona-settings): the screens as they were saved.
             print(restore_screens())
@@ -10708,7 +10936,9 @@ def run_gui(update=False, tab=None):
             self.build_games()
             self.build_teamtalk()
             self.build_keyboard()
+            self.build_shortcuts()
             self.build_menu()
+            self.build_desktops()
             self.build_display()
             self.build_defaults()
             self.build_cloud()
@@ -13229,11 +13459,12 @@ def run_gui(update=False, tab=None):
             ("software", "Software", ["find", "popular", "installed", "advanced",
                                       "defaults", "games", "teamtalk"]),
             ("soundspeech", "Sound and Speech", ["sound", "speech"]),
-            ("devices", "Devices", ["keyboard", "display", "bluetooth", "braille",
+            ("devices", "Devices", ["keyboard", "shortcuts", "display", "bluetooth", "braille",
                                     "headset", "printers", "hardware", "tuning"]),
             ("network", "Network and Accounts", ["network", "cloud", "accounts",
                                                  "family", "security"]),
             ("system", "System", ["system", "datetime", "power", "startup", "disk", "menu",
+                                  "desktops",
                                   "recommended", "all", "vmware"]),
             ("help", "Updates and Help", ["update", "changes", "health", "support",
                                           "settings", "log"]),
@@ -13708,8 +13939,8 @@ def run_gui(update=False, tab=None):
                          + [self.app_streams] + app_btns + [self.sounds] + btns, "sound")
 
         def desktop_sound(self):
-            """The sound pack and the Event sounds switches (MATE's,
-            org.mate.sound), or None if they aren't installed."""
+            """The sound pack and the Event sounds switches (MATE's, or
+            org.sona.desktop.sound), or None if they aren't installed."""
             return desktop_settings("sound")
 
         def refresh_sounds(self):
@@ -14288,10 +14519,14 @@ def run_gui(update=False, tab=None):
                 self.reselect(self.power_opts, keep)
 
         def lock_settings(self):
-            """The screen lock's settings (MATE's), or None."""
-            parts = [settings_if_there(n) for n in
-                     ("org.mate.screensaver", "org.mate.session", "org.mate.power-manager")]
-            return MateLock(*parts) if all(p is not None for p in parts) else None
+            """The screen lock's settings (MATE's, or org.sona.desktop.lock),
+            or None."""
+            if not in_sona_desktop():
+                parts = [settings_if_there(n) for n in
+                         ("org.mate.screensaver", "org.mate.session", "org.mate.power-manager")]
+                if all(p is not None for p in parts):
+                    return MateLock(*parts)
+            return settings_if_there("org.sona.desktop.lock")
 
         def lock_change(self, key):
             lock = self.lock_settings()
@@ -14819,8 +15054,8 @@ def run_gui(update=False, tab=None):
                       "Changes work straight away. The list has the "
                       "keyboard, typing help (sticky, slow and bounce keys), the mouse "
                       "and the touchpad. The keyboard layout is in System. To add or "
-                      "change keyboard shortcuts, use Keyboard Shortcuts in the "
-                      "System menu, under Preferences.")
+                      "change keyboard shortcuts, use the Keyboard Shortcuts category, "
+                      "next in this list.")
             self.input_list = self.make_list("Keyboard, mouse and touchpad", None, "")
             page.pack_start(self.titled("Keyboard, mouse and touchpad", self.input_list),
                             True, True, 0)
@@ -14884,21 +15119,387 @@ def run_gui(update=False, tab=None):
 
         # ----- Main Menu category -----
 
-        def build_menu(self):
-            # The menu is MATE's own (sona-desktop.nix lists every program A
-            # to Z); it is changed with MATE's menu editor.
+        # ----- Keyboard Shortcuts category (the Sona desktop's keys) -----
+        def build_shortcuts(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            self.note(page, "The menu opens when you tap the Super key (the Windows "
-                      "key), or with Alt+F1. It lists every program from A to Z. To "
-                      "rename, hide or add entries, use MATE's menu editor: the "
-                      "button below. Your changes are kept in .config/menus in your "
-                      "home folder.")
-            btns = []
-            if shutil.which("mozo"):
+            self.shortcut_note = self.note(page, "")
+            self.shortcut_list = self.make_list("Keyboard shortcuts", None, "No shortcuts.")
+            self.shortcut_frame = self.titled("Keyboard shortcuts", self.shortcut_list)
+            page.pack_start(self.shortcut_frame, True, True, 0)
+            self.keyed(self.shortcut_list, {"Return": self.shortcut_change,
+                                            "KP_Enter": self.shortcut_change,
+                                            "Delete": self.shortcut_remove})
+            btns = self.buttons(page, [
+                ("Change the key...", self.shortcut_change),
+                ("Add a shortcut...", self.shortcut_add),
+                ("Remove my shortcut", self.shortcut_remove),
+                ("Back to Sona's key", self.shortcut_back),
+            ])
+            mate_btns = self.buttons(page, [
+                ("Open MATE's Keyboard Shortcuts", lambda: self.open_program(
+                    ["mate-keybinding-properties"], "MATE's Keyboard Shortcuts"))])
+            self.shortcut_btns, self.shortcut_mate_btns = btns, mate_btns
+            page.on_show = self.refresh_shortcuts
+            self.add_tab(page, "Keyboard Shortcuts",
+                         [self.shortcut_list] + btns + mate_btns, "shortcuts")
+
+        def open_program(self, argv, name):
+            try:
+                subprocess.Popen(argv, start_new_session=True)
+            except OSError as e:
+                self.tell(f"{name} could not be opened: {e.strerror}", True)
+
+        def shortcut_files(self):
+            """sona_keys, Sona's keys as text, and the person's own file's
+            path and text."""
+            k = keys_module()
+            own = k.own_path()
+            return k, k.read(os.environ.get("SONA_KEYS", k.SYSTEM)), own, k.read(own)
+
+        def refresh_shortcuts(self):
+            # In MATE, the keys are MATE's own (sona-desktop.nix makes Sona's
+            # into MATE keyboard shortcuts), changed in MATE's own window.
+            in_mate = desktop_running() == "mate"
+            self.shortcut_frame.set_visible(not in_mate)
+            for b in self.shortcut_btns:
+                b.set_visible(not in_mate)
+            for b in self.shortcut_mate_btns:
+                b.set_visible(in_mate)
+            page = self.page_of["shortcuts"]
+            page.tab_stops = (self.shortcut_mate_btns if in_mate
+                              else [self.shortcut_list] + self.shortcut_btns)
+            if in_mate:
+                self.shortcut_note.set_text(
+                    "You are in MATE. Its keyboard shortcuts, Sona's among them, are "
+                    "changed in MATE's own Keyboard Shortcuts window: the button below. "
+                    "This page changes the Sona desktop's shortcuts when you are in it.")
+                return
+            self.shortcut_note.set_text(
+                "Every keyboard shortcut of the Sona desktop: what it does, and its key. "
+                "Enter, or Change the key, asks for the new key: press it. Escape "
+                "cancels, Backspace turns the shortcut off. Add a shortcut makes your "
+                "own, for a program or a command. Changes work straight away. They are "
+                "kept in .config/sona/keys in your home folder; Sona's own list is "
+                "never changed, and Back to Sona's key puts one of Sona's back.")
+            keep = self.selected(self.shortcut_list)
+            try:
+                k, system, _own, own_text = self.shortcut_files()
+                rows = [(s.id, s.line()) for s in k.shortcuts(system, own_text)]
+            except (RuntimeError, OSError) as e:
+                rows = [("", f"The shortcuts can't be read: {e}")]
+            self.fill(self.shortcut_list, rows)
+            if keep:
+                self.reselect(self.shortcut_list, keep)
+
+        def shortcut_now(self, ident):
+            k, system, own, own_text = self.shortcut_files()
+            return next((s for s in k.shortcuts(system, own_text) if s.id == ident), None)
+
+        def shortcut_save(self, text, said):
+            k, _system, own, _old = self.shortcut_files()
+            os.makedirs(os.path.dirname(own), exist_ok=True)
+            with open(own + ".new", "w") as f:
+                f.write(text)
+            os.replace(own + ".new", own)
+            if not session_keys_call("ReloadKeys"):
+                said += " It works from your next log in to the Sona desktop."
+            self.refresh_shortcuts()
+            self.say(said)
+
+        def capture_key(self, what):
+            """Asks for a key and returns it as the keys program writes it,
+            "" for off (Backspace), or None (Escape, Cancel). While it asks,
+            the keys program lets go of the keyboard (PauseKeys), so a key
+            it already has arrives here too."""
+            k = keys_module()
+            d = Gtk.Dialog(title=f"New key for {what}", transient_for=self, modal=True)
+            d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+            text = (f"Press the new keys for {what}, for example Control+Alt+P. "
+                    "Escape cancels. Backspace turns the shortcut off.")
+            lab = Gtk.Label(label=text, xalign=0)
+            lab.set_line_wrap(True)
+            d.get_content_area().pack_start(lab, True, True, 8)
+            d.get_accessible().set_description(text)
+            got = {}
+
+            def on_key(_w, e):
+                name = Gdk.keyval_name(e.keyval) or ""
+                state = e.state & Gtk.accelerator_get_default_mod_mask()
+                control = bool(state & Gdk.ModifierType.CONTROL_MASK)
+                alt = bool(state & Gdk.ModifierType.MOD1_MASK)
+                shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
+                sup = bool(state & (Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK))
+                if name == "Escape" and not state:
+                    d.response(Gtk.ResponseType.CANCEL)
+                    return True
+                if name == "BackSpace" and not state:
+                    got["key"] = ""
+                    d.response(Gtk.ResponseType.OK)
+                    return True
+                key = k.from_gtk(name, control, alt, shift, sup)
+                if key is None:
+                    return True                 # only a modifier so far
+                last = key.split(" + ")[-1]
+                plain = not (control or alt or sup)
+                if plain and not (last.startswith(("F", "XF86")) and len(last) > 1
+                                  or last in ("Print", "Pause", "Menu")):
+                    # A letter, or Tab, alone would be taken from typing.
+                    self.speak(f"{k.say_key(key)} alone can't be a shortcut. Hold "
+                               "Control, Alt or Super with it. Escape cancels.")
+                    return True
+                got["key"] = key
+                d.response(Gtk.ResponseType.OK)
+                return True
+
+            d.connect("key-press-event", on_key)
+            d.show_all()
+            session_keys_call("PauseKeys", GLib.Variant("(b)", (True,)))
+            GLib.timeout_add(500, lambda: self.speak(text) and False)
+            try:
+                answer = d.run()
+            finally:
+                session_keys_call("PauseKeys", GLib.Variant("(b)", (False,)))
+                d.destroy()
+            return got.get("key") if answer == Gtk.ResponseType.OK else None
+
+        def key_free(self, key, skip=None):
+            """None if the key is free, or else says what has it."""
+            k, system, _own, own_text = self.shortcut_files()
+            reason = k.taken(key, k.shortcuts(system, own_text), k.wm_keys(), skip)
+            if reason:
+                self.tell(f"{reason[0].upper() + reason[1:]}. Choose another key, or "
+                          "change that one first.", True)
+            return reason
+
+        def shortcut_change(self):
+            ident = self.need(self.shortcut_list, "No shortcut is selected.")
+            if not ident:
+                return
+            s = self.shortcut_now(ident)
+            if s is None:
+                return
+            key = self.capture_key(s.name)
+            if key is None:
+                self.say("Nothing changed.")
+                return
+            k, system, _own, own_text = self.shortcut_files()
+            if key and self.key_free(key, skip=ident):
+                return
+            text = k.set_key(system, own_text, ident, key or None)
+            if key:
+                said = f"{s.name} is on {k.say_key(key)} now."
+            else:
+                said = f"{s.name} is off now."
+            # One of Sona's, moved to its own key again, is back as it came.
+            self.shortcut_save(text, said)
+            if ident.startswith("own:") and key:
+                self.reselect(self.shortcut_list, "own:" + k.normal(key))
+
+        def shortcut_add(self):
+            k = keys_module()
+            d = Gtk.Dialog(title="Add a shortcut", transient_for=self, modal=True)
+            d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+            d.add_button("_Next: press the key", Gtk.ResponseType.OK)
+            grid = Gtk.Grid(row_spacing=6, column_spacing=6)
+            grid.set_border_width(8)
+            name_lab = Gtk.Label.new_with_mnemonic("N_ame:")
+            name = Gtk.Entry()
+            name.get_accessible().set_name("Name")
+            name_lab.set_mnemonic_widget(name)
+            cmd_lab = Gtk.Label.new_with_mnemonic("Co_mmand:")
+            cmd = Gtk.Entry()
+            cmd.get_accessible().set_name("Command")
+            cmd_lab.set_mnemonic_widget(cmd)
+            browse = Gtk.Button.new_with_mnemonic("Choose a _program...")
+            browse.get_accessible().set_name("Choose a program from the menu")
+
+            def pick(_b):
+                apps = applications()
+                labels = {p: f"{n}{': ' + c if c else ''}" for p, n, c in apps}
+                path = self.choose_from("Which program?", [p for p, _, _ in apps], labels)
+                if path:
+                    pname = next(n for p, n, _ in apps if p == path)
+                    app_id = os.path.basename(path)[:-len(".desktop")]
+                    import shlex
+                    cmd.set_text(f"gtk-launch {shlex.quote(app_id)}")
+                    if not name.get_text().strip():
+                        name.set_text(pname)
+                    self.say(f"{pname} chosen.")
+                cmd.grab_focus()
+            browse.connect("clicked", pick)
+            for i, (lab, w) in enumerate(((name_lab, name), (cmd_lab, cmd))):
+                lab.set_xalign(0)
+                grid.attach(lab, 0, i, 1, 1)
+                grid.attach(w, 1, i, 1, 1)
+            grid.attach(browse, 1, 2, 1, 1)
+            d.get_content_area().pack_start(grid, True, True, 0)
+            d.set_default_response(Gtk.ResponseType.OK)
+            name.set_activates_default(True)
+            cmd.set_activates_default(True)
+            d.show_all()
+            while True:
+                if d.run() != Gtk.ResponseType.OK:
+                    d.destroy()
+                    self.say("No shortcut added.")
+                    return
+                what, run = name.get_text().strip(), cmd.get_text().strip()
+                if not what:
+                    self.tell("Type a name for the shortcut.", True)
+                    name.grab_focus()
+                elif not run:
+                    self.tell("Type the command it runs, or choose a program.", True)
+                    cmd.grab_focus()
+                else:
+                    break
+            d.destroy()
+            key = self.capture_key(what)
+            if not key:
+                self.say("No shortcut added.")
+                return
+            if self.key_free(key):
+                return
+            _k, _system, _own, own_text = self.shortcut_files()
+            self.shortcut_save(k.add_own(own_text, what, run, key),
+                               f"{what} is on {k.say_key(key)} now.")
+            self.reselect(self.shortcut_list, "own:" + k.normal(key))
+
+        def shortcut_remove(self):
+            ident = self.need(self.shortcut_list, "No shortcut is selected.")
+            if not ident:
+                return
+            s = self.shortcut_now(ident)
+            if s is None:
+                return
+            if s.kind != "own":
+                self.say(f"{s.name} is one of Sona's shortcuts, so it can't be removed. "
+                         "To turn it off, use Change the key and press Backspace.")
+                return
+            if not self.ask(f"Remove your shortcut {s.name}?"):
+                return
+            k, _system, _own, own_text = self.shortcut_files()
+            self.shortcut_save(k.remove_own(own_text, ident), f"{s.name} is removed.")
+
+        def shortcut_back(self):
+            ident = self.need(self.shortcut_list, "No shortcut is selected.")
+            if not ident:
+                return
+            s = self.shortcut_now(ident)
+            if s is None:
+                return
+            k, system, _own, own_text = self.shortcut_files()
+            if s.kind == "own":
+                self.say(f"{s.name} is your own shortcut; Sona has no key for it.")
+                return
+            if s.kind == "sona":
+                self.say(f"{s.name} already has Sona's key, {k.say_key(s.sona_key)}.")
+                return
+            if self.key_free(s.sona_key, skip=ident):
+                return
+            self.shortcut_save(k.back_to_sona(system, own_text, ident),
+                               f"{s.name} is on {k.say_key(s.sona_key)} again.")
+
+        # ----- Desktops category: the Sona desktop or MATE -----
+        def build_desktops(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.note(page, "The desktop that starts when you log in. Enter, or Use the "
+                      "selected desktop, chooses one; it starts the next time you log "
+                      "in. Your settings in each are kept apart, so going back finds "
+                      "them as you left them. In a terminal: sona desktop mate, or "
+                      "sona desktop sona.")
+            self.desktops = self.make_list("Desktops", None, "No desktops.")
+            page.pack_start(self.titled("Desktops", self.desktops), True, True, 0)
+            self.keyed(self.desktops, {"Return": self.desktop_use,
+                                       "KP_Enter": self.desktop_use,
+                                       "space": self.desktop_use})
+            btns = self.buttons(page, [("Use the selected desktop", self.desktop_use)])
+            page.on_show = self.refresh_desktops
+            self.add_tab(page, "Desktops", [self.desktops] + btns, "desktops")
+
+        def refresh_desktops(self):
+            chosen, running = desktop_choice(), desktop_running()
+            rows = []
+            for ident, name, about in DESKTOP_CHOICES:
+                if ident == "mate" and not mate_installed():
+                    continue
+                state = []
+                if ident == chosen:
+                    state.append("starts when you log in")
+                if ident == running:
+                    state.append("running now")
+                rows.append((ident, f"{name}{', ' + ', '.join(state) if state else ''}: {about}"))
+            keep = self.selected(self.desktops) or chosen
+            self.fill(self.desktops, rows)
+            self.reselect(self.desktops, keep)
+
+        def desktop_use(self):
+            ident = self.need(self.desktops, "No desktop is selected.")
+            if not ident:
+                return
+            if ident == desktop_choice():
+                name = dict((i, n) for i, n, _ in DESKTOP_CHOICES)[ident]
+                self.say(f"{name} already starts when you log in.")
+                return
+            try:
+                said = set_desktop_choice(ident)
+            except (RuntimeError, OSError) as e:
+                self.tell(str(e), True)
+                return
+            self.refresh_desktops()
+            self.say(said)
+
+        def build_menu(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            if not in_sona_desktop() and shutil.which("mozo"):
+                # In MATE the menu is MATE's own: changed with its editor.
+                self.note(page, "The menu opens when you tap the Super key (the Windows "
+                          "key), or with Alt+F1. It lists every program from A to Z. To "
+                          "rename, hide or add entries, use MATE's menu editor: the "
+                          "button below. Your changes are kept in .config/menus in your "
+                          "home folder.")
                 btns = self.buttons(page, [("Edit the menu", lambda: subprocess.Popen(
                     ["mozo"], start_new_session=True))])
-            page.on_show = lambda: None
-            self.add_tab(page, "Main Menu", btns, "menu")
+                page.on_show = lambda: None
+                self.add_tab(page, "Main Menu", btns, "menu")
+                return
+            self.note(page, "The Sona Main Menu opens when you tap the Super key (the "
+                      "Windows key), or with Super+Space. The Change the selected "
+                      "setting button, or Enter, changes a setting, and the change "
+                      "works the next time the menu opens. Alt+F1 opens the "
+                      "Sona Main Menu too.")
+            self.menu_list = self.make_list("Main menu settings", None, "")
+            page.pack_start(self.titled("Main menu settings", self.menu_list), True, True, 0)
+            self.keyed(self.menu_list, {"Return": self.menu_change,
+                                        "KP_Enter": self.menu_change})
+            btns = self.buttons(page, [("Change the selected setting", self.menu_change)])
+            page.on_show = self.refresh_menu
+            self.add_tab(page, "Main Menu", [self.menu_list] + btns, "menu")
+
+        def refresh_menu(self):
+            keep = self.selected(self.menu_list)
+            data = menu_settings()
+            style = data.get("style") if data.get("style") in dict(MENU_STYLES) else "classic"
+            view = data.get("programs") if data.get("programs") in dict(MENU_VIEWS) else "groups"
+            self.fill(self.menu_list, [
+                ("style", f"Menu style: {dict(MENU_STYLES)[style]}"),
+                ("programs", f"Programs in the classic menu: {dict(MENU_VIEWS)[view]}"),
+            ])
+            if keep:
+                self.reselect(self.menu_list, keep)
+
+        def menu_change(self):
+            sel = self.need(self.menu_list, "Pick a setting in the list first.")
+            if sel in ("style", "programs"):
+                choices = MENU_STYLES if sel == "style" else MENU_VIEWS
+                title = "Menu style" if sel == "style" else "Programs in the classic menu"
+                got = self.choose_from(title, [v for v, _ in choices], dict(choices),
+                                       current=menu_settings().get(sel))
+                if got is None:
+                    return
+                menu_save(sel, got)
+                self.say(f"{title}: {dict(choices)[got]}.")
+            else:
+                return
+            self.refresh_menu()
 
         # ----- Display category -----
 
@@ -16226,6 +16827,9 @@ def run_gui(update=False, tab=None):
                     except (OSError, subprocess.TimeoutExpired):
                         pass    # the steps below say what is wrong
                 for args in steps:
+                    if tuple(args) == ("power", "on"):
+                        bt_set_power(True)   # waits for the adapter, lifts a block
+                        continue
                     try:
                         r = bt(*args, timeout=40)
                     except subprocess.TimeoutExpired:
@@ -16380,9 +16984,14 @@ def run_gui(update=False, tab=None):
 
         def bt_power(self):
             on = not getattr(self, "bt_on", False)
-            self.bt_run(f"Turning Bluetooth {'on' if on else 'off'}.",
-                        [("power", "on" if on else "off")],
-                        f"Bluetooth is {'on' if on else 'off'}.")
+            word = "on" if on else "off"
+            self.say(f"Turning Bluetooth {word}. This can take up to half a minute.")
+
+            def done(result, error):
+                self.say(("That didn't work: " + str(result)) if error
+                         else f"Bluetooth is {word}.")
+                self.refresh_bluetooth()
+            self.background(lambda: bt_set_power(on), done)
 
         # ----- Speech category -----
         def build_speech(self):

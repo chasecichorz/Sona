@@ -543,6 +543,14 @@
             };
             testScript = builtins.readFile ./checks/touch-test.py;
           };
+          # Every key of the Sona desktop, in the same virtual machine, with
+          # the screen reader running and writing down what it says: each
+          # key must do what it is for, and what happens must be spoken.
+          # Also keys pressed twice, keys while a window or menu is open,
+          # other keyboard layouts, Num Lock and Caps Lock, and Linda's own
+          # keys (checks/desktop-keys-test.py). Not run by GitHub; by hand,
+          # after a change to the desktop's keys:
+          #     nix build -L .#sona-desktop-keys-test
           # TeamTalk 5 with Linda reading it (checks/teamtalk-test.py): the
           # server list must be readable, and a server added, chosen and
           # connected to. Not run by GitHub; by hand:
@@ -593,6 +601,69 @@
               ];
             };
             testScript = builtins.readFile ./checks/teamtalk-test.py;
+          };
+          sona-desktop-keys-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-desktop-keys";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testPerson ];
+              };
+              # The System Tray is optional; Super+B is tested with it.
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "system-tray" ]; };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+                # Somewhere to plug a USB stick in, for Places in the menu.
+                "-device qemu-xhci,id=usb"
+              ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                (pkgs.writeShellScriptBin "sona-test-loudness" ''
+                  ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
+                '')
+                # Hands a text to the screen reader's agent speech socket,
+                # as Sona's programs do, and prints "ok" if it was taken:
+                # sona-test-agent-speech alert|reply TEXT
+                (pkgs.writers.writePython3Bin "sona-test-agent-speech" { } ''
+                  import json
+                  import os
+                  import socket
+                  import sys
+                  kind, text = sys.argv[1:3]
+                  path = os.path.join(os.environ["XDG_RUNTIME_DIR"],
+                                      "sona-agent-speech.sock")
+                  request = {"kind": kind, "text": text, "source": "Test",
+                             "pids": []}
+                  with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                      s.settimeout(3)
+                      s.connect(path)
+                      s.sendall(json.dumps(request).encode() + b"\n")
+                      print(s.recv(16).decode().strip() or "no answer")
+                '')
+                # (xprop, xset and setxkbmap come with every Sona.)
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/desktop-keys-test.py;
           };
           # The keys of Sona Studio, typed on the virtual machine's own
           # keyboard while the screen reader runs, so that every key goes
@@ -717,6 +788,77 @@
                 ];
               };
               testScript = builtins.readFile ./checks/studio-keys-test.py;
+            };
+          # Sona Sound Editor's keys, typed on the keyboard of a virtual
+          # machine nobody sees while Linda runs, each one checked to arrive
+          # and to be said (checks/sound-editor-keys-test.py); then S on Sona
+          # Sound Editor as it would be with a list box Linda searches, where
+          # it must be lost. Not run by GitHub; by hand, after a change to
+          # its keys:
+          #     nix build -L .#sona-sound-editor-keys-test
+          sona-sound-editor-keys-test =
+            let
+              # Sona Studio's package as it was before its lists were given
+              # the plain role "list" (made for this test only).
+              before = self.packages.x86_64-linux.sona-studio.overrideAttrs (old: {
+                pname = "${old.pname}-before-letter-keys";
+                postPatch = (old.postPatch or "") + ''
+                  substituteInPlace sonastudio/a11y.py --replace-fail \
+                    "get_accessible().set_role(Atk.Role.LIST)" "get_accessible()"
+                '';
+              });
+              # Five seconds, mono: silence, 440 Hz, silence, 660 Hz, silence.
+              testSound = nixpkgs.legacyPackages.x86_64-linux.runCommand "sound-editor-test-sound" { } ''
+                ${self.packages.x86_64-linux.sona-studio.passthru.ffmpeg-headless}/bin/ffmpeg -nostdin -loglevel error \
+                  -f lavfi -i "aevalsrc='if(between(t,1,2),0.5*sin(2*PI*440*t),if(between(t,3,4),0.5*sin(2*PI*660*t),0))':s=48000:d=5" \
+                  -c:a pcm_s16le -f wav $out
+              '';
+            in
+            nixpkgs.lib.nixos.runTest {
+              name = "sona-sound-editor-keys-with-linda";
+              hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+              node.specialArgs = sonaArgs;
+              nodes.machine = { pkgs, ... }: {
+                imports = sonaModules {
+                  dir = ./.;
+                  users = [ "sona" ];
+                  modules = [ testPerson ];
+                };
+                virtualisation.memorySize = 4096;
+                virtualisation.cores = 4;
+                virtualisation.diskSize = 8192;
+                # A sound card that leads nowhere, with a microphone that
+                # hears nothing (Control+R records from it).
+                virtualisation.qemu.options = [
+                  "-audiodev none,id=nowhere"
+                  "-device intel-hda"
+                  "-device hda-duplex,audiodev=nowhere"
+                ];
+                environment.etc."sona-sound-editor-test/test.wav".source = testSound;
+                environment.systemPackages = [
+                  (pkgs.writeShellScriptBin "sona-test-as" ''
+                    uid=$(id -u sona)
+                    file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                    {
+                      echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                      echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                      echo "rm -f $file"
+                      printf '%s\n' "$1"
+                    } > "$file"
+                    ${pkgs.coreutils}/bin/chown sona "$file"
+                    exec su - sona -c ". $file"
+                  '')
+                  (pkgs.writeShellScriptBin "sona-test-look" ''
+                    export GI_TYPELIB_PATH=${pkgs.at-spi2-core}/lib/girepository-1.0:${pkgs.glib.out}/lib/girepository-1.0:${pkgs.gobject-introspection}/lib/girepository-1.0
+                    exec ${pkgs.python3.withPackages (ps: [ ps.pyatspi ps.pygobject3 ])}/bin/python3 ${./checks/window-look.py} "$@"
+                  '')
+                  (pkgs.writeShellScriptBin "sona-test-sound-editor-before" ''exec ${before}/bin/sona-sound-editor "$@"'')
+                  # (For the names of windows only: every key in this test
+                  # is typed on the machine's own keyboard.)
+                  pkgs.xdotool
+                ];
+              };
+              testScript = builtins.readFile ./checks/sound-editor-keys-test.py;
             };
           # Sona MUD's keys, typed on the keyboard of a virtual machine nobody
           # sees while Linda runs (checks/mud-keys-test.py): Control+Left and
@@ -1000,13 +1142,31 @@
               echo "${removableChecked}"
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
               python3 ${./checks/manager-backends-test.py} ${sonaTestRoot}
+              # How notifications are turned into the words that are
+              # spoken and listed (checks/notify-test.py).
+              python3 ${./checks/notify-test.py} ${sonaTestRoot}
               # How the system tray names and reads the programs in it and
               # their menus (checks/tray-test.py).
               python3 ${./checks/tray-test.py} ${sonaTestRoot}
+              # Turning Bluetooth on: a hung bluetoothctl, airplane mode and
+              # blocked radios each end in a plain answer
+              # (checks/bluetooth-power-test.py).
+              python3 ${./checks/bluetooth-power-test.py} ${sonaTestRoot}
               # Sona's Orca extension, with stand-ins for Orca: what is
               # said, what is kept quiet, and its socket
               # (checks/orca-extension-test.py).
               python3 ${./checks/orca-extension-test.py} ${sonaTestRoot}
+              # Changing the Sona Main Menu: renamed, moved, hidden and new
+              # entries, own groups and order, Add to Desktop and Restore,
+              # in a scratch folder (checks/menu-edit-test.py).
+              python3 ${./checks/menu-edit-test.py} ${sonaTestRoot}
+              # The Sona desktop's keyboard shortcuts as files: Sona's and the
+              # person's own, changed, switched off, put back, and what the
+              # keys program is given (checks/keys-test.py).
+              python3 ${./checks/keys-test.py} ${sonaTestRoot}
+              # Places in the Sona Main Menu, from a scratch home folder
+              # (checks/places-test.py).
+              python3 ${./checks/places-test.py} ${sonaTestRoot}
               # Google Drive with your own Google key, in Sona Manager's
               # Cloud Storage, against a stand-in rclone
               # (checks/cloud-key-test.py).
@@ -1018,6 +1178,10 @@
               # really changed, not when only its store path moved
               # (checks/logout-advice-test.py).
               python3 ${./checks/logout-advice-test.py} ${sonaTestRoot}
+              # The Sona desktop's look is shared with GNOME's settings, but a
+              # person's own GNOME theme, icons or font are never overwritten
+              # (checks/shared-settings-test.py).
+              python3 ${./checks/shared-settings-test.py} ${sonaTestRoot}
               # Turning automatic login off or on, when the old hidden
               # sona.consoleLogin setting has to be taken out
               # (checks/autologin-off-test.py).
@@ -1146,6 +1310,11 @@
               # the song file and undo (checks/studio-audioedit-test.py; the
               # part with the sound engine is in the "studio" check).
               python3 ${./checks/studio-audioedit-test.py} ${sonaTestRoot}
+              # Sona Sound Editor, the second program in Sona Studio's package:
+              # its commands, keys, key list, guide and menu entry, times in
+              # words, recording into the sound (checks/sound-editor-test.py;
+              # the part with ffmpeg and the engine is in the "studio" check).
+              python3 ${./checks/sound-editor-test.py} ${sonaTestRoot}
               # Sona Studio's Touch pads: the drum pads of a kit and of an
               # instrument, keys and pads, how loud by where a pad is struck,
               # the notes pad in the song's scale, the XY pad's effects and
@@ -1331,6 +1500,13 @@
               # with no gap or bump, the scan, strip silence, a frozen track
               # that sounds as before (checks/studio-audioedit-test.py).
               python3 ${./checks/studio-audioedit-test.py} --engine ${sonaTestRoot} ${studio}
+              # Sona Sound Editor heard: delete closes the gap sample for sample,
+              # undo is exact, cut, paste, mix paste, every effect doing what it
+              # says, noise reduced in a sound with known noise and the tone
+              # kept, strip silence, saving back in each kind, the engine
+              # playing it as it is and finding its silences
+              # (checks/sound-editor-test.py).
+              python3 ${./checks/sound-editor-test.py} --engine ${sonaTestRoot} ${studio}
               # The Touch effects of the XY pad: at rest the sound is left alone
               # sample for sample; the filter, the gate, the echo and the beat
               # repeat heard doing what they say; an XY move written as

@@ -187,8 +187,28 @@ def source(path):
         return f.read()
 
 
+# sona-settings: what it hands to programs that play sounds by name
+# (libcanberra, through xsettingsd).
+SETTINGS = os.path.join(ROOT, "sona-tools", "sona-settings")
+s = functions(SETTINGS, {"april_today", "sound_theme_now"})
+check("sona-settings on 04-01 hands out sona-april",
+      with_env("04-01", s["sound_theme_now"], "testpack"), "sona-april")
+for day in ("03-31", "04-02", "10-04"):
+    check(f"sona-settings on {day} hands out the chosen pack",
+          with_env(day, s["sound_theme_now"], "testpack"), "testpack")
+check("sona-settings without the April theme keeps the chosen pack",
+      with_env("04-01", lambda: (os.environ.update(XDG_DATA_DIRS=PACK),
+                                 s["sound_theme_now"]("testpack"))[1]), "testpack")
+text = source(SETTINGS)
+check("sona-settings uses it for the sound theme",
+      'Net/SoundThemeName "{sound_theme_now(g("sound", "theme-name"))}"' in text, True)
+check("sona-settings still hands on the Event sounds switch",
+      'Net/EnableEventSounds {int(bool(g("sound", "event-sounds")))}' in text, True)
+check("sona-settings changes back by itself when the day changes",
+      "elif april_today() != self.april:" in text, True)
+
 # sona-sounds session: on April 1st the moo pack is MATE's sound pack for the
-# day, and the person's own comes back the day after (aprilStep).
+# day (in MATE; on the Sona desktop sona-settings, above), and the person's own comes back the day after (aprilStep).
 SOUNDS = os.path.join(ROOT, "sona-sounds.py")
 a = functions(SOUNDS, {"aprilStep"})
 state = os.path.join(TMP, "state", "april-sound-pack")

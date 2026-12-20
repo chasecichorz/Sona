@@ -226,10 +226,11 @@
     "name": "Spotify"
   },
   {
-    "about": "make songs from loops, with its instruments",
+    "about": "make songs from loops, with its instruments; and Sona Sound Editor, to edit a sound file",
     "by": "Chase",
     "commands": [
-      "sona-studio"
+      "sona-studio",
+      "sona-sound-editor"
     ],
     "id": "sona-studio",
     "mb": 1120,
