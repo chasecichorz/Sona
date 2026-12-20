@@ -16,8 +16,6 @@ let
   # Which of the programs that can be removed are installed
   # (sona-programs.nix): all of them, unless their person removed one.
   have = id: config.sona.programs.${id}.enable;
-  # VMware is both a program and a service (the Services list).
-  vmwareOn = on.vmware && have "vmware";
 
   # Start at the text console instead of the login screen: only for
   # someone who chose that (sona.textConsoleLogin, login-screen.nix) and
@@ -119,11 +117,6 @@ let
     grep -q 'SONA_SHIFT_F10_MENU' $out/symbols/srvr_ctrl
     grep -q 'SONA_SHIFT_F10_MENU' $out/types/pc
   '';
-
-  # VMware's guest tools discs (the list; see vmware-tools.nix), and every
-  # file name among them, including the signature kept beside a disc.
-  vmwareTools = import ./vmware-tools.nix;
-  vmwareToolsNames = lib.concatMap (d: [ d.name ] ++ map (e: e.name) (d.extra or [ ])) vmwareTools;
 
   sonaXinitrc = pkgs.writeShellScript "sona-xinitrc" ''
     export XDG_SESSION_TYPE=x11
@@ -990,7 +983,7 @@ in
   # ===== Programs =====
 
   # Allow programs that are free to use but not open source, like TeamTalk,
-  # Brave, VMware, Steam and Claude Code.
+  # Brave, Steam and Claude Code.
   nixpkgs.config.allowUnfree = true;
 
   # Sona's own parts that are offered ready-built (ready-built.nix): the
@@ -1212,22 +1205,7 @@ in
 
   # ===== More programs and services =====
 
-  # VMware Workstation, with its networking and USB pass-through services.
-  virtualisation.vmware.host.enable = vmwareOn;
-  # "Install VMware Tools" in a virtual machine's menu needs the guest tools
-  # discs in VMware's own folder, where VMware can't download them on NixOS.
-  # They are too big to ship (see vmware-tools.nix), so VMware's folder gets
-  # a link for each disc into /var/lib/sona/vmware-tools, and Sona Manager's
-  # "VMware Guest Tools" category downloads the ones someone asks for there.
-  # A disc that hasn't been downloaded is a link to nothing, which VMware
-  # takes as "not there", as before.
-  virtualisation.vmware.host.package = pkgs.vmware-workstation.overrideAttrs (old: {
-    postInstall = (old.postInstall or "") + lib.concatMapStrings (name: ''
-      ln -s /var/lib/sona/vmware-tools/${name} $out/lib/vmware/isoimages/${name}
-    '') vmwareToolsNames;
-  });
   systemd.tmpfiles.rules = lib.mkMerge [
-    (lib.mkIf vmwareOn [ "d /var/lib/sona/vmware-tools 0755 root root -" ])
     # Wine looks for its Mono and Gecko installers in /usr/share/wine, so a
     # new Windows folder gets them at once, with no download and no window
     # to answer. One link per folder, so an update replaces both.
@@ -1252,46 +1230,17 @@ in
       "r /opt/claude-desktop/resources"
       "r /opt/claude-desktop"
     ]
+    # VMware Workstation left Sona on 2026-12-20. Its guest tools discs,
+    # which Sona Manager downloaded for it, are taken away with it: only
+    # VMware used them, and together they could be 560 MB.
+    [ "R /var/lib/sona/vmware-tools" ]
   ];
-  # The list of discs for Sona Manager, and the program that makes a disc
-  # out of the one that VMware publishes as an installer.
-  environment.etc."sona/vmware-tools.json" = lib.mkIf vmwareOn {
-    text = builtins.toJSON {
-      discs = vmwareTools;
-      xorriso = "${pkgs.xorriso}/bin/xorriso";
-    };
-  };
-  # VMware's USB pass-through can't work when Sona itself runs in a virtual
-  # machine, and its failing to start made updates there look as if they had
-  # failed. In a virtual machine it is skipped instead.
-  systemd.services.vmware-usbarbitrator = lib.mkIf vmwareOn {
-    unitConfig.ConditionVirtualization = "!vm";
-  };
 
-  # A fix for a bug in NixOS 26.11 (found 2026-11-28 while testing this
-  # setup). NixOS 26.11 expects every kernel driver to come with a small
-  # signature file, but its VMware drivers (vmmon and vmnet) are built
-  # without one, so the whole system fails to build. These lines take
-  # NixOS's normal set of kernel drivers and add the missing signatures to
-  # the VMware ones with kmodigest, the tool NixOS uses for its own drivers.
-  # Once NixOS fixes the bug, the .extend part can be deleted.
-  #
   # The newest Linux kernel (linuxPackages_latest), not the long-term one:
   # newer kernels support newer hardware (Wi-Fi, Bluetooth, graphics).
   # A computer can go back to the long-term kernel with the Settings tab
   # or "boot.kernelPackages = lib.mkForce pkgs.linuxPackages;".
-  boot.kernelPackages = pkgs.linuxPackages_latest.extend (final: prev: {
-    vmware = prev.vmware.overrideAttrs (old: {
-      nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.kmodigest ];
-      # postFixup runs last, after the drivers are trimmed, so the
-      # signatures stay valid.
-      postFixup = (old.postFixup or "") + ''
-        for module in $out/lib/modules/*/misc/*.ko; do
-          kmodigest "$module"
-        done
-      '';
-    });
-  });
+  boot.kernelPackages = pkgs.linuxPackages_latest;
 
   # Steam, with the extra parts games need.
   programs.steam.enable = have "steam";

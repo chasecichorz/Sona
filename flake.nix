@@ -185,7 +185,10 @@
             # changed.
             sona.flake = "/etc/nixos#${name}";
             sona.apps = readJSON dir "sona-apps.json" [ ];
-            sona.services = readJSON dir "sona-services.json" { };
+            # "vmware" was a service until VMware Workstation left Sona
+            # (2026-12-20); an older file that still names it must build.
+            sona.services = builtins.removeAttrs
+              (readJSON dir "sona-services.json" { }) [ "vmware" ];
             # Programs that come with Sona and were removed by this
             # computer's person (sona-programs.nix). No file: everything.
             sona.programChoice = readJSON dir "sona-programs.json" { };

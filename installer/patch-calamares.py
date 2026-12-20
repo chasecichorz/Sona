@@ -8,7 +8,7 @@ hardware = open(sys.argv[2]).read().split('\nif __name__ == "__main__":')[0]
 # 1. Choose Full Sona or Minimal Sona: keep packagechooser in settings.conf and
 #    offer the two Sona profiles in packagechooser.conf.
 #    The "Unfree software" page is left out: Sona always allows unfree
-#    programs (TeamTalk, VMware, Steam, Brave need it), and the page reads as
+#    programs (TeamTalk, Steam, Brave need it), and the page reads as
 #    unlabeled text to a screen reader.
 settings = root + "/etc/calamares/settings.conf"
 t = open(settings).read()

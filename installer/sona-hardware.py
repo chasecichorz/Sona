@@ -5,15 +5,14 @@
 #     python3 sona-hardware.py
 #
 # NixOS's own hardware scan (hardware-configuration.nix) already sets up
-# AMD and Intel processors, and VirtualBox, QEMU/KVM and Hyper-V virtual
-# machines. AMD and Intel graphics work with Sona's normal setup. This adds
-# what the scan leaves out:
+# AMD and Intel processors. AMD and Intel graphics work with Sona's normal
+# setup. This adds what the scan leaves out:
 #   - NVIDIA graphics: NVIDIA's own driver, and on a laptop that also has
 #     Intel or AMD graphics, PRIME offload, so the built-in graphics run
 #     the desktop and the NVIDIA card runs what is started with nvidia-offload
-#   - VMware virtual machines: VMware's guest tools
-#   - QEMU/KVM virtual machines: the guest agent, and shared clipboard and
-#     screen resizing (SPICE)
+#   - the guest tools of the virtual machine Sona is installed in (GUESTS
+#     below): shared clipboard, the screen size following the window, and
+#     a clean shut down from the virtual machine's program
 
 import os
 import subprocess
@@ -73,6 +72,50 @@ def is_laptop(sysfs="/sys"):
         return False
 
 
+# The guest tools for each kind of virtual machine, by the name
+# systemd-detect-virt gives it: what the installer writes into
+# configuration.nix, and what Sona Manager's Hardware category offers when
+# they are missing (findings). NixOS's own scan also turns on VirtualBox's
+# and Hyper-V's; saying it twice is allowed and changes nothing, and here
+# it is sure to happen.
+#   id       the switch in /etc/nixos/sona-hardware.json (sona-extra.nix)
+#   name     the virtual machine, as said to the person
+#   command  a program the tools bring: there, the tools are there
+#   what     what they give, for the comment and for Sona Manager
+#   lines    the lines for configuration.nix
+GUESTS = {
+    "vmware": {
+        "id": "vmware-guest", "name": "VMware", "command": "vmtoolsd",
+        "what": "VMware's guest tools (open-vm-tools): shared clipboard, screen "
+                "resizing and a clean shut down from VMware",
+        "lines": ["virtualisation.vmware.guest.enable = true;"],
+    },
+    # QEMU and KVM, also as made by virt-manager, GNOME Boxes, Proxmox and
+    # Sona's own vmctl. SPICE's agent is what virt-viewer and
+    # remote-viewer need for the shared clipboard and the screen size.
+    "kvm": {
+        "id": "qemu-guest", "name": "QEMU/KVM", "command": "qemu-ga",
+        "what": "the QEMU guest agent, and SPICE's agent for virt-viewer: shared "
+                "clipboard and screen resizing",
+        "lines": ["services.qemuGuest.enable = true;",
+                  "services.spice-vdagentd.enable = true;"],
+    },
+    "oracle": {
+        "id": "virtualbox-guest", "name": "VirtualBox", "command": "VBoxService",
+        "what": "VirtualBox's Guest Additions: shared clipboard, screen resizing, "
+                "shared folders and the right time",
+        "lines": ["virtualisation.virtualbox.guest.enable = true;"],
+    },
+    "microsoft": {
+        "id": "hyperv-guest", "name": "Hyper-V", "command": "hv_kvp_daemon",
+        "what": "Hyper-V's guest services: a clean shut down from Hyper-V, and "
+                "its network and memory drivers",
+        "lines": ["virtualisation.hypervGuest.enable = true;"],
+    },
+}
+GUESTS["qemu"] = GUESTS["kvm"]
+
+
 def virtual_machine():
     """The kind of virtual machine this is ("vmware", "kvm", ...), or "" on a
     real computer. systemd-detect-virt prints "none" there, which must not
@@ -83,6 +126,12 @@ def virtual_machine():
     except OSError:
         return ""
     return "" if kind == "none" else kind
+
+
+def wrap(text, width=70):
+    """Text cut into lines of at most width characters, for comments."""
+    import textwrap
+    return textwrap.wrap(text, width)
 
 
 def nvidia_driver(device):
@@ -190,19 +239,13 @@ def sona_hardware(sysfs="/sys"):
             lines += ["  };", "", ""]
             out.append("\n".join(lines))
 
-    if vm == "vmware":
+    guest = GUESTS.get(vm)
+    if guest:
         out.append(
-            "  # ===== VMware virtual machine (found by the installer) =====\n"
-            "  # VMware's guest tools: shared clipboard, screen resizing and a\n"
-            "  # clean shut down from VMware.\n"
-            "  virtualisation.vmware.guest.enable = true;\n\n")
-    elif vm in ("qemu", "kvm"):
-        out.append(
-            "  # ===== QEMU/KVM virtual machine (found by the installer) =====\n"
-            "  # The guest agent, and shared clipboard and screen resizing.\n"
-            "  services.qemuGuest.enable = true;\n"
-            "  services.spice-vdagentd.enable = true;\n\n")
-    # VirtualBox and Hyper-V are set up by NixOS's own hardware scan.
+            f"  # ===== {guest['name']} virtual machine (found by the installer) =====\n"
+            + "".join(f"  # {line}\n" for line in wrap(guest["what"][0].upper()
+                                                        + guest["what"][1:] + "."))
+            + "".join(f"  {line}\n" for line in guest["lines"]) + "\n")
 
     return "".join(out)
 
@@ -306,15 +349,11 @@ def findings(sysfs="/sys", have_command=None):
                     "Wi-Fi), but it's the only driver for this card. A USB Wi-Fi "
                     "adapter is the safer choice.",
                     "config": {"broadcom-wl": True}})
-    if vm == "vmware" and not have_command("vmtoolsd"):
-        out.append({"id": "vmware-guest", "title": "This is a VMware virtual machine "
-                    "without VMware's guest tools.", "fix": "Add the guest tools: shared "
-                    "clipboard, screen resizing and clean shutdown.",
-                    "config": {"vmware-guest": True}})
-    if vm in ("qemu", "kvm") and not have_command("qemu-ga"):
-        out.append({"id": "qemu-guest", "title": "This is a QEMU/KVM virtual machine "
-                    "without its guest agent.", "fix": "Add the guest agent, and shared "
-                    "clipboard and screen resizing.", "config": {"qemu-guest": True}})
+    guest = GUESTS.get(vm)
+    if guest and not have_command(guest["command"]):
+        out.append({"id": guest["id"], "title": f"This is a {guest['name']} virtual "
+                    "machine without its guest tools.", "fix": f"Add {guest['what']}.",
+                    "config": {guest["id"]: True}})
     missing = failed_firmware()
     if missing:
         shown = ", ".join(missing[:4]) + (" and more" if len(missing) > 4 else "")

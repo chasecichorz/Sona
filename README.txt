@@ -107,8 +107,7 @@ What you get
   to write, read aloud and publish stories, poems and novels, under
   Office; see
   Carol's repositories at https://github.com/sona-groop), VLC, Wine (Windows
-  programs talk with Linda), Steam, VMware
-  Workstation, Syncthing, MATE Terminal and Terminator, the Onboard on-screen
+  programs talk with Linda), Steam, Syncthing, MATE Terminal and Terminator, the Onboard on-screen
   keyboard, the AI coding helpers Claude Code and Codex for the terminal,
   which read their replies aloud, CodeRabbit's code reviewer, and many command line tools (git,
   yt-dlp, sox, wormhole and more).
@@ -421,8 +420,19 @@ graphics and so on.
 - If NVIDIA's driver didn't load from the stick, the computer starts on
   the free driver, and Sona Manager's Hardware category sets NVIDIA's
   driver up after installing, when the internet is connected.
-- In a virtual machine (VMware, VirtualBox, QEMU/KVM or Hyper-V), Sona gets
-  that machine's guest tools: shared clipboard and screen resizing.
+- In a virtual machine, Sona gets that machine's guest tools by itself:
+  shared clipboard, the screen size following the window, and a clean
+  shut down from the virtual machine's program.
+  - VMware: VMware's guest tools for Linux (open-vm-tools).
+  - QEMU/KVM, also from virt-manager, GNOME Boxes, Proxmox and vmctl:
+    the QEMU guest agent, and SPICE's agent, which virt-viewer and
+    remote-viewer need for the clipboard and the screen size.
+  - VirtualBox: VirtualBox's Guest Additions, with shared folders.
+  - Hyper-V: Hyper-V's guest services.
+  When Sona runs in a virtual machine without them (installed some other
+  way, or moved to another kind of virtual machine), it asks once at
+  login whether to add them, and Sona Manager's Hardware category offers
+  them too.
 The installer writes what it found into configuration.nix, under headings
 that say "found by the installer".
 
@@ -2550,9 +2560,6 @@ shortcuts for those same buttons.
   screen, sound, network, drives, battery, camera, fingerprint reader
   and USB devices. Copy the summary puts it on the clipboard, to paste
   into a message to someone helping you.
-- VMware Guest Tools: download the tools discs VMware needs for
-  "Install VMware Tools" in a virtual machine: the usual ones (Windows
-  10 and 11, and Linux) with one button, or others one at a time.
 - Disk Space (Alt+D): what is using the drive, and buttons to clean
   up old system versions, empty the trash and clear the cache.
   "Remove all older system versions" keeps only the version the
@@ -2691,8 +2698,7 @@ Sign-in and Security can enroll your face with an infrared camera and
 an existing Howdy setup. Manager does not change authentication rules.
 Turning Howdy on or off affects everyone and keeps saved faces. A
 password is safer. Sighted help requires an existing TeamViewer setup.
-VMware Guest Tools downloads checked ISO files. Connect the ISO in the
-virtual machine's CD drive settings. Disk Space can schedule
+Disk Space can schedule
 cleaning of old package downloads, logs, trash and cache. Cleaning is
 off until you choose it. Pick Never to turn it off. Advanced Software
 needs Nix. Other optional tools need their matching packages.
@@ -2746,7 +2752,7 @@ Installed Programs, such as linda or yaru):
 - brave, dictation, orca, talking-clock, terminal, calculator,
   developer-tools, claude-code, codex, antigravity, postroom,
   thunderbird, evolution, vlc, spotify, sona-studio, virtual-cables,
-  teamtalk, barnard, rs-games, wine, steam, vmware, appimage,
+  teamtalk, barnard, rs-games, wine, steam, appimage,
   cloud-storage, github-notifier, iphone, onboard, space-battles.
 
 - media-center: Sona Media Center, by Josh. Your music, recordings and
@@ -2833,7 +2839,6 @@ press Enter or Space; it asks before changing anything.
 - SSH: log in to this computer from another one. On.
 - Syncthing: keep folders in sync with your other devices. On.
 - Bluetooth, Printing, Fingerprint reader, Braille displays: On.
-- VMware: the background services VMware Workstation needs. On.
 - Flatpak: many more programs from Flathub. When it is on, Find programs
   also searches Flathub, and Flathub programs install for your account
   without a password. Off.
