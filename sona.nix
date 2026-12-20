@@ -48,6 +48,7 @@ let
   virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
   teamtalk = pkgs.callPackage ./teamtalk.nix { };
   rsgames = pkgs.callPackage ./rsgames.nix { };
+  brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
   coderabbit = pkgs.callPackage "${sonaApps.coderabbit}/package.nix" { };
   barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
   # Sona Chat's window, for Barnard without the terminal (barnard-window.nix).
@@ -1049,6 +1050,9 @@ in
   # RS Games, accessible online games, from its official Linux build
   # (rsgames.nix).
   ++ lib.optional (have "rs-games") rsgames
+  # BrailleBlaster, APH's braille transcription program, from its official
+  # Linux build (brailleblaster.nix). Offered, not installed by default.
+  ++ lib.optional (have "brailleblaster") brailleblaster
   # iPhone and iPad tools: idevicepair (pairing) and ifuse (the phone's
   # files).
   ++ lib.optionals (have "iphone") [ pkgs.libimobiledevice pkgs.ifuse ]

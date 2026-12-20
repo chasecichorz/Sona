@@ -59,6 +59,7 @@
   ["Office and study", "joplin-desktop", "Joplin", "notes and to-do lists that sync"],
   ["Office and study", "anki-bin", "Anki", "flash cards for studying"],
   ["Office and study", "simple-scan", "Document Scanner", "scan paper with your scanner"],
+  ["Office and study", "brailleblaster", "BrailleBlaster", "braille transcription from APH: turns documents into braille to read, emboss or save as BRF"],
   ["Passwords and privacy", "keepassxc", "KeePassXC", "keeps your passwords in one safe file"],
   ["Passwords and privacy", "bitwarden-desktop", "Bitwarden", "password manager that syncs"],
   ["Passwords and privacy", "proton-pass", "Proton Pass", "password manager from Proton"],

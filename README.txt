@@ -81,7 +81,9 @@ What you get
   (Mumble voice chat made for screen readers, with Sona's own server
   first in its list: Internet in the Main Menu, see "Sona Chat" below),
   RS Games
-  (accessible online games, under Games in the menu), Sona MUD (an
+  (accessible online games, under Games in the menu), BrailleBlaster
+  (APH's braille transcription program, under Office; not installed
+  unless added: sona add brailleblaster), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall
