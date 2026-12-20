@@ -764,8 +764,12 @@ in
   services.pipewire = {
     enable = true;
     alsa.enable = true;
-    # 32-bit sound, for Wine and Steam.
-    alsa.support32Bit = have "wine" || have "steam";
+    # 32-bit sound, for Wine and Steam. mkOverride 90, as for printing
+    # below: the installer's configuration.nix says alsa.support32Bit =
+    # true for every desktop, and on Minimal Sona (no Wine, no Steam) the
+    # two disagreed and the install stopped ("install failed"); a Full Sona
+    # with Wine and Steam both removed couldn't update either.
+    alsa.support32Bit = lib.mkOverride 90 (have "wine" || have "steam");
     # Lets PulseAudio programs (TeamTalk, pactl, pavucontrol) use PipeWire.
     pulse.enable = true;
   };

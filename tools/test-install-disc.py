@@ -51,6 +51,19 @@ CONFIGURATION = """{ config, pkgs, ... }:
   services.displayManager.autoLogin.enable = true;
   services.displayManager.autoLogin.user = "tester";
   nixpkgs.config.allowUnfree = true;
+  # As the installer writes them for every desktop, Sona's too (Calamares'
+  # nixos module, cfgmisc): Sona's own settings must agree with these, or
+  # the install stops. Until December 20, 2026 this test left them out, and
+  # Minimal Sona installs from the real installer failed unseen.
+  services.printing.enable = true;
+  services.pulseaudio.enable = false;
+  security.rtkit.enable = true;
+  services.pipewire = {
+    enable = true;
+    alsa.enable = true;
+    alsa.support32Bit = true;
+    pulse.enable = true;
+  };
   system.stateVersion = "26.11";
 }
 """
