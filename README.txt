@@ -2373,6 +2373,15 @@ as "Message sent to everyone: hello", or "File sent to everyone:
 notes.pdf" for files you picked with the chat's File button. Zoom
 itself is in Sona Manager's Popular Software.
 
+When someone shares their screen, Linda says "NAME has started screen
+sharing" and, when it ends, "NAME has stopped screen sharing", as the
+add-on does on Windows. Zoom also shows its small annotate toolbar then,
+and takes the keyboard into it each time you come back to the meeting
+window. Linda gives the keyboard straight back to the meeting, so Zoom's
+keys and Tab keep working there. That can be turned off in the settings.
+On the shared screen itself, Tab and Shift+Tab go on to the video tiles
+and the meeting's buttons, which Zoom alone does not do.
+
 Keep the Participants panel open for the most: Zoom for Linux only shows
 names, mute and video in that list. With it closed you still hear who
 joins and leaves, but not their state, and not someone giving up in the

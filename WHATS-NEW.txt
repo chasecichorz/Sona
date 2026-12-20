@@ -40,6 +40,22 @@ December 19, 2026
   - To go back, choose the Sona desktop or MATE again on the same page,
     or remove KDE or i3 there.
 
+- Zoom meetings, while someone shares their screen: Zoom's annotate
+  toolbar no longer takes the keyboard. Each time you came back to the
+  meeting window from another program, Zoom put you on its "Annotate
+  icon" button, in a small window of its own, and Zoom's keys and Tab did
+  nothing in the meeting. Linda now gives the keyboard straight back to
+  the meeting window, without reading the toolbar. Tab and Shift+Tab on
+  the shared screen itself, where Zoom kept them, now go on to the video
+  tiles and the meeting's buttons. To turn the first part off, open the
+  Zoom Enhancements settings
+  (Linda+Control+Shift+Z) and uncheck "Keep Zoom's annotate toolbar from
+  taking the keyboard while someone shares their screen".
+  - Screen sharing is now said as the Zoom add-on for NVDA on Windows
+    says it: "NAME has started screen sharing" and "NAME has stopped
+    screen sharing", once each, with no "viewing meeting" after it. The
+    start is said even when Zoom's own notice is missed.
+
 - The Sona desktop is back. Yesterday Sona switched to MATE; today it
   goes back to its own desktop, as it was before: the Sona Main Menu on a
   tap of the Super key, Alt+Tab read aloud as you go, the Desktop as one

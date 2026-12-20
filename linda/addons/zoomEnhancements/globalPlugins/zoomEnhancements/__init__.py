@@ -17,6 +17,13 @@ participant count changes and a video tile comes or goes. zoomWatch.py, run as a
 reading Zoom never holds Linda up, watches for those and hands this add-on a sentence for each.
 
 Each sentence is sorted into a kind (patterns.py) and, as the mode says, spoken, beeped or kept quiet.
+
+While someone shares their screen, Zoom shows a small window of its own over the meeting, the
+"annotate_toolbar", with one "Annotate icon" button in it. Each time the meeting window is come back to
+from another program, Zoom hands the keyboard to that window: Zoom's keys and Tab then do nothing in the
+meeting. The add-on gives the keyboard straight back to the meeting window, without reading the toolbar,
+unless that is turned off in its settings. On the shared screen itself Zoom keeps Tab and Shift+Tab; the
+add-on moves the focus on to the meeting's other controls then (SharedScreen).
 """
 
 import collections
@@ -43,6 +50,7 @@ import tones
 import ui
 import wx
 from logHandler import log
+from NVDAObjects import NVDAObject
 from scriptHandler import script
 
 from . import patterns
@@ -79,13 +87,33 @@ CHAT_FILE_BUTTON_PREFIX = "delete "
 #: Zoom to have emptied it (sent). When it has not by then, nothing is said.
 SEND_LOOK_MS = 200
 SEND_WAIT_MS = 4000
-#: Seconds within which Zoom's own "has stopped screen sharing" makes the watcher's say only "Viewing meeting".
+#: Screen sharing is said as the Zoom Accessibility Enhancements add-on reads it on Windows: "NAME has
+#: started screen sharing", "NAME has stopped screen sharing". Zoom and the watcher can both say it: the
+#: same person's start within SHARE_START_SECONDS, or stop within SHARE_STOP_SECONDS, is said once.
+_SHARE_RE = re.compile(r"^(.+?) has (started|stopped) screen sharing\b", re.IGNORECASE)
+SHARE_START_SECONDS = 30.0
 SHARE_STOP_SECONDS = 10.0
-_SHARE_STOPPED_RE = re.compile(r"\bstopped (the )?screen shar", re.IGNORECASE)
+#: The name of the small window Zoom shows over a shared screen, which takes the keyboard.
+ANNOTATE_TOOLBAR = "annotate_toolbar"
+#: What Zoom calls the shared screen in the meeting window. Zoom keeps Tab and Shift+Tab in it: pressed
+#: there, the focus never moves on, and nothing is said.
+SHARED_SCREEN_NAME = "share content item"
+#: Milliseconds after Tab on the shared screen reaches Zoom before the add-on moves the focus itself, if
+#: Zoom has not.
+SHARED_SCREEN_TAB_MS = 150
+#: Controls of the meeting window looked at at most, and how deep, to find the next one for Tab.
+MEETING_CONTROLS_LIMIT = 400
+MEETING_CONTROLS_DEPTH = 6
+#: When the keyboard has been given back this many times within TOOLBAR_LIMIT_SECONDS, the toolbar is
+#: left alone, and read as Linda would, so that Zoom and the add-on can never pass the keyboard back and
+#: forth for good.
+TOOLBAR_LIMIT = 4
+TOOLBAR_LIMIT_SECONDS = 10.0
 
 config.conf.spec["zoomEnhancements"] = {
 	"mode": 'option("all", "custom", "beep", "off", default="all")',
 	"logEvents": "boolean(default=False)",
+	"keepToolbarAway": "boolean(default=True)",
 	**{f"report_{key}": "boolean(default=True)" for key in patterns.KEYS},
 }
 
@@ -108,6 +136,121 @@ def _isZoomObject(obj) -> bool:
 
 def _isZoomForeground() -> bool:
 	return _isZoomObject(api.getForegroundObject())
+
+
+def isAnnotateToolbar(obj) -> bool:
+	"""Whether obj is Zoom's annotate toolbar window, or in it."""
+	try:
+		for _i in range(4):
+			if obj is None:
+				return False
+			if obj.name == ANNOTATE_TOOLBAR:
+				return _isZoomObject(obj)
+			obj = obj.parent
+	except Exception:
+		pass
+	return False
+
+
+# --- Windows, through X ---
+# Zoom's annotate toolbar is a window of its own, so the keyboard is given back to the meeting window the
+# way a taskbar does it: _NET_ACTIVE_WINDOW, asked of the window manager.
+
+
+def _xWindows():
+	"""The X display, and the windows on it, the top one last. (None, []) when it cannot be read."""
+	try:
+		from Xlib import X, display
+
+		d = display.Display()
+	except Exception:
+		return None, []
+	try:
+		root = d.screen().root
+		prop = root.get_full_property(d.intern_atom("_NET_CLIENT_LIST_STACKING"), X.AnyPropertyType)
+		return d, list(prop.value) if prop is not None else []
+	except Exception:
+		d.close()
+		return None, []
+
+
+def _xTitle(d, windowId) -> str:
+	try:
+		from Xlib import X
+
+		w = d.create_resource_object("window", windowId)
+		for atom, kind in (("_NET_WM_NAME", d.intern_atom("UTF8_STRING")), ("WM_NAME", X.AnyPropertyType)):
+			prop = w.get_full_property(d.intern_atom(atom), kind)
+			if prop is not None and prop.value:
+				value = prop.value
+				return value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value)
+	except Exception:
+		pass
+	return ""
+
+
+def _xPid(d, windowId):
+	try:
+		from Xlib import X
+
+		prop = d.create_resource_object("window", windowId).get_full_property(
+			d.intern_atom("_NET_WM_PID"), X.AnyPropertyType
+		)
+		return int(prop.value[0]) if prop is not None and len(prop.value) else None
+	except Exception:
+		return None
+
+
+def pickMeetingWindow(windows, remembered):
+	"""Which of Zoom's windows, as (id, title) with the top one last, the keyboard goes back to: the one it
+	was in before the toolbar took it, while that is still there; else the top meeting window; else the
+	top window of Zoom's that is not the toolbar. None when there is none."""
+	windows = [(w, t) for w, t in windows if t and t != ANNOTATE_TOOLBAR]
+	if remembered is not None and any(w == remembered for w, _t in windows):
+		return remembered
+	for w, t in reversed(windows):
+		if t.startswith("Meeting") or t.startswith("Zoom Meeting"):
+			return w
+	return windows[-1][0] if windows else None
+
+
+def activeXWindow():
+	try:
+		from linuxPlatform import x11Windows
+
+		return x11Windows.activeWindow()
+	except Exception:
+		return None
+
+
+def giveKeyboardBack(processID, remembered) -> bool:
+	"""Makes the window of Zoom's the keyboard was in before the annotate toolbar took it the active
+	window again. Returns whether it was asked for."""
+	d, stacking = _xWindows()
+	if d is None:
+		return False
+	try:
+		windows = [(w, _xTitle(d, w)) for w in stacking if _xPid(d, w) == processID]
+		target = pickMeetingWindow(windows, remembered)
+		if target is None:
+			return False
+		from Xlib import X, protocol
+
+		root = d.screen().root
+		event = protocol.event.ClientMessage(
+			window=d.create_resource_object("window", target),
+			client_type=d.intern_atom("_NET_ACTIVE_WINDOW"),
+			# 2: asked for by a pager or taskbar, for the person, which the window manager always grants.
+			data=(32, [2, X.CurrentTime, 0, 0, 0]),
+		)
+		root.send_event(event, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+		d.flush()
+		return True
+	except Exception:
+		log.debugWarning("zoomEnhancements: could not give the keyboard back to the meeting", exc_info=True)
+		return False
+	finally:
+		d.close()
 
 
 _ROW_RE = re.compile(r"^(.+?)\(([^()]*)\)$")
@@ -276,7 +419,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self.chatArea = None
 		self.chatDraft = ("", [])
 		self.sendCheck = None
-		self.lastZoomShareStop = -SHARE_STOP_SECONDS
+		self.shareSaid = {}  # (person, "started" or "stopped") -> when it was last said
+		# The window of Zoom's that had the keyboard last, other than the annotate toolbar; and when the
+		# keyboard was given back to it, for each time in the last while.
+		self.zoomWindow = None
+		self.toolbarBounces = collections.deque(maxlen=TOOLBAR_LIMIT)
 		self.hookLinda()
 		self.startWatcher()
 		inputCore.decide_executeGesture.register(self.enterPressed)
@@ -370,9 +517,6 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		if category == "panels" and text.endswith("closed"):
 			self.lastPanelClosed = time.monotonic()
-		if category == "screenShare" and time.monotonic() - self.lastZoomShareStop < SHARE_STOP_SECONDS:
-			# Zoom said who stopped sharing already; what is left to say is what is on show now.
-			text = "Viewing meeting"
 		if category not in patterns.KEYS:
 			category = None
 		self.handle(text, "watcher", None, sure=True, category=category)
@@ -465,6 +609,29 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				log.debugWarning("zoomEnhancements: could not read the chat's message box", exc_info=True)
 		self.fromObject(obj, nextHandler, "textChange", lambda: self.objectText(obj))
 
+	def event_foreground(self, obj, nextHandler):
+		# Not read, so that what was being said goes on: the annotate toolbar coming forward.
+		if self.toolbarAway(obj):
+			return
+		nextHandler()
+
+	def event_focusEntered(self, obj, nextHandler):
+		# Linda reads the window the focus enters by this, as "annotate_toolbar".
+		if self.toolbarAway(obj):
+			return
+		nextHandler()
+
+	def chooseNVDAObjectOverlayClasses(self, obj, clsList):
+		try:
+			if (
+				obj.role == controlTypes.Role.BUTTON
+				and obj.name == SHARED_SCREEN_NAME
+				and _isZoomObject(obj)
+			):
+				clsList.insert(0, SharedScreen)
+		except Exception:
+			pass
+
 	def event_gainFocus(self, obj, nextHandler):
 		try:
 			self.noteChatFocus(obj)
@@ -473,6 +640,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if not _isZoomObject(obj):
 			nextHandler()
 			return
+		if self.toolbarAway(obj):
+			if self.bounceToolbar(obj):
+				return
+			nextHandler()
+			return
+		self.noteZoomFocus(obj)
 		if self.isLeftBehind(obj):
 			# A panel that closed, such as Chat, leaves the focus on its own control, now hidden and
 			# unavailable: the panel closing is told instead of that.
@@ -504,6 +677,37 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			except Exception:
 				log.debugWarning("zoomEnhancements: could not read the chat's message box", exc_info=True)
 		nextHandler()
+
+	# --- Keeping the annotate toolbar out of the way ---
+
+	def toolbarAway(self, obj) -> bool:
+		"""Whether obj is Zoom's annotate toolbar, or in it, and it is to be kept from the keyboard."""
+		try:
+			return bool(_settings()["keepToolbarAway"]) and isAnnotateToolbar(obj)
+		except Exception:
+			return False
+
+	def noteZoomFocus(self, obj):
+		window = activeXWindow()
+		if window:
+			self.zoomWindow = window
+
+	def bounceToolbar(self, obj) -> bool:
+		"""Gives the keyboard back to the meeting window from the annotate toolbar. Returns False, so that
+		Linda reads the toolbar as usual, when that cannot be done, or has been done too often just now."""
+		now = time.monotonic()
+		bounces = self.toolbarBounces
+		if len(bounces) == TOOLBAR_LIMIT and now - bounces[0] < TOOLBAR_LIMIT_SECONDS:
+			return False
+		try:
+			processID = obj.processID
+		except Exception:
+			return False
+		if not giveKeyboardBack(processID, self.zoomWindow):
+			return False
+		bounces.append(now)
+		self.logEvent("toolbar", obj, "keyboard given back to the meeting window", None)
+		return True
 
 	# --- Saying what the chat sent ---
 	# Enter in the chat's message box sends what is in it, and the files picked to send with it, and Zoom
@@ -639,8 +843,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return False
 		key = category or patterns.OTHER
 		now = time.monotonic()
-		if key == "screenShare" and eventName != "watcher" and _SHARE_STOPPED_RE.search(text):
-			self.lastZoomShareStop = now
+		if key == "screenShare" and self.isShareRepeat(text, now):
+			return True
 		if text == self.lastText and now - self.lastTime < REPEAT_SECONDS:
 			return True
 		self.lastText = text
@@ -662,6 +866,21 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		else:
 			ui.message(text)
 		return True
+
+	def isShareRepeat(self, text, now) -> bool:
+		"""Whether a screen sharing start or stop was said just now already: Zoom says a start itself, and
+		the watcher sees it too, from the tab that comes."""
+		m = _SHARE_RE.match(text)
+		if not m:
+			return False
+		person, verb = m.group(1).strip(), m.group(2).lower()
+		said = self.shareSaid.get((person, verb))
+		other = self.shareSaid.get((person, "stopped" if verb == "started" else "started"))
+		limit = SHARE_START_SECONDS if verb == "started" else SHARE_STOP_SECONDS
+		if said is not None and now - said < limit and (other is None or other < said):
+			return True
+		self.shareSaid[(person, verb)] = now
+		return False
 
 	def logEvent(self, eventName, obj, text, category):
 		if not _settings()["logEvents"]:
@@ -742,6 +961,86 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		wx.CallAfter(gui.mainFrame.popupSettingsDialog, settingsDialogs.NVDASettingsDialog, ZoomSettingsPanel)
 
 
+def meetingControls(obj):
+	"""The controls of the window obj is in that Tab could go to, in order: focusable and showing, with
+	a name, but not the shared screen. With where obj is among them, or None when obj is not."""
+	window = obj
+	for _i in range(MEETING_CONTROLS_DEPTH + 2):
+		parent = window.parent
+		if parent is None or parent.role == controlTypes.Role.APPLICATION:
+			break
+		window = parent
+		if window.role in (controlTypes.Role.FRAME, controlTypes.Role.WINDOW, controlTypes.Role.DIALOG):
+			break
+	found = []
+	at = [None]
+	seen = [0]
+
+	def walk(node, depth):
+		for child in node.children:
+			seen[0] += 1
+			if seen[0] > MEETING_CONTROLS_LIMIT:
+				return
+			try:
+				if child == obj:
+					at[0] = len(found)
+					continue
+				if "showing" not in getattr(child, "atspiStates", ()):
+					continue
+				focusable = controlTypes.State.FOCUSABLE in child.states
+				name = (child.name or "").strip()
+				if focusable and name and name != SHARED_SCREEN_NAME:
+					found.append(child)
+					continue  # not what is in a control, such as the label in a tab
+				if depth < MEETING_CONTROLS_DEPTH and child.childCount:
+					walk(child, depth + 1)
+			except Exception:
+				continue
+
+	walk(window, 0)
+	return found, at[0]
+
+
+def nextControl(controls, at, forward):
+	"""The control Tab (forward) or Shift+Tab goes to from the shared screen, at where it is among
+	controls, going round at either end. None when there are none."""
+	if not controls:
+		return None
+	if at is None:
+		return controls[0] if forward else controls[-1]
+	return controls[at % len(controls)] if forward else controls[(at - 1) % len(controls)]
+
+
+class SharedScreen(NVDAObject):
+	"""Zoom's shared screen in the meeting window, which keeps Tab and Shift+Tab: Zoom gets them, and when
+	it has not moved the focus by a moment later, the add-on moves it to the next or previous control of
+	the meeting window."""
+
+	def _tab(self, gesture, forward):
+		# Linda gives Tab to Zoom as well as to this script (see linuxPlatform.keys), so it is not sent
+		# again here: Zoom has it already.
+		core.callLater(SHARED_SCREEN_TAB_MS, self._moveOn, forward)
+
+	def _moveOn(self, forward):
+		try:
+			if api.getFocusObject() != self:
+				return  # Zoom moved it
+			controls, at = meetingControls(self)
+			target = nextControl(controls, at, forward)
+			if target is not None:
+				target.setFocus()
+		except Exception:
+			log.debugWarning("zoomEnhancements: could not move on from the shared screen", exc_info=True)
+
+	def script_tab(self, gesture):
+		self._tab(gesture, True)
+
+	def script_shiftTab(self, gesture):
+		self._tab(gesture, False)
+
+	__gestures = {"kb:tab": "tab", "kb:shift+tab": "shiftTab"}
+
+
 def _makePanelClass():
 	from gui import guiHelper, settingsDialogs
 
@@ -767,6 +1066,13 @@ def _makePanelClass():
 				wx.CheckBox(self, label="Log Zoom events for tuning (to ~/.local/state/linda/zoom-events.log)")
 			)
 			self.logBox.SetValue(settings["logEvents"])
+			self.toolbarBox = helper.addItem(
+				wx.CheckBox(
+					self,
+					label="Keep Zoom's annotate toolbar from taking the keyboard while someone shares their screen",
+				)
+			)
+			self.toolbarBox.SetValue(settings["keepToolbarAway"])
 
 		def onSave(self):
 			settings = _settings()
@@ -774,6 +1080,7 @@ def _makePanelClass():
 			for key, box in self.checkBoxes.items():
 				settings[f"report_{key}"] = box.GetValue()
 			settings["logEvents"] = self.logBox.GetValue()
+			settings["keepToolbarAway"] = self.toolbarBox.GetValue()
 
 	return ZoomSettingsPanel
 
