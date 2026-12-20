@@ -1897,6 +1897,20 @@
               ${pkgs.murmur}/bin/mumble-server ${pkgs.xorg.xvfb}/bin/Xvfb $TMPDIR/t
             touch $out
           '';
+          # The talking login screen takes a password typed before LightDM
+          # asks for it (checks/login-screen-test.sh): its demo, on a hidden
+          # display, with no speech.
+          login-screen = pkgs.runCommand "sona-login-screen-check" {
+            nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pygobject3 ])) pkgs.xvfb pkgs.xdotool pkgs.dbus ];
+            GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+              [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out pkgs.gobject-introspection ];
+          } ''
+            export HOME=$TMPDIR/t/home XDG_RUNTIME_DIR=$TMPDIR/t/run DISPLAY=:87 NO_AT_BRIDGE=1 GDK_BACKEND=x11
+            mkdir -p $HOME $XDG_RUNTIME_DIR && chmod 700 $XDG_RUNTIME_DIR
+            dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+              bash ${./checks/login-screen-test.sh} ${./sona-tools/sona-login} $TMPDIR/t
+            touch $out
+          '';
           # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
           # Media Center's TeamTalk Bot page): every file compiles, nothing
           # copy protected can be downloaded, YouTube through yt-dlp, Media
