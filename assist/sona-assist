@@ -939,7 +939,12 @@ def voice_start(name):
         return None, ("Barnard is not on this computer, so voice help could not start. It is in "
                       "Sona Manager, Popular Software. The helper can still reach you the way "
                       "you wrote.")
-    command = [barnard, "-server", MUMBLE, "-username", voice_name(name), "-auto-transmit"]
+    # No certificate: with Sona Chat's (the one in ~/.barnard.toml) the
+    # server would take this Barnard and an open Sona Chat window for one
+    # person, throw one off for the other, and both would reconnect in a
+    # loop until the server bans the address (December 20, 2026).
+    command = [barnard, "-server", MUMBLE, "-username", voice_name(name), "-auto-transmit",
+               "-certificate", ""]
     terminal = shutil.which("terminator")
     if terminal:
         # Its own terminal process (no D-Bus), so ending it ends Barnard.
