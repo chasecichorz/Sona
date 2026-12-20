@@ -1343,6 +1343,12 @@
           deskKde = desk { desktops = [ "kde" ]; };
           deskI3 = desk { desktops = [ "i3" ]; };
           deskKidsCfg = made ./. { sona.desktopChoice = { desktops = [ "kde" ]; start = "kde"; }; sona.kids.users = [ "sona" ]; };
+          # A whole Sona Kids computer (sona.kids.enable): the display server
+          # must keep Control+Alt+Backspace and the text-console keys off. Xorg
+          # reads only the last ServerFlags section, so there must be one.
+          kidsWhole = made ./. { sona.kids.enable = true; sona.kids.users = [ "sona" ]; };
+          kidsFlags = lib.filter (l: l != "") (lib.splitString "\n" kidsWhole.services.xserver.config);
+          kidsFlagSections = lib.length (lib.filter (l: lib.hasInfix "Section \"ServerFlags\"" l) kidsFlags);
           desktopsChecked =
             assert lib.assertMsg (deskNone.sona.desktops.installed == [ "sona" "mate" ]
                 && deskNone.services.xserver.desktopManager.mate.enable
@@ -1376,6 +1382,10 @@
             assert lib.assertMsg (builtins.elem "sona" deskKidsCfg.sona.desktops.installed
                 && deskKidsCfg.services.displayManager.defaultSession == "sona")
               "Sona Kids accounts lost the Sona desktop when KDE was chosen";
+            assert lib.assertMsg (kidsFlagSections == 1
+                && lib.hasInfix "\"DontZap\" \"on\"" kidsWhole.services.xserver.config
+                && lib.hasInfix "\"DontVTSwitch\" \"on\"" kidsWhole.services.xserver.config)
+              "A Sona Kids computer lets Control+Alt+Backspace or the console keys out of the kids session";
             "desktops: each chosen desktop is built in alone, and the right one starts";
         in
         {

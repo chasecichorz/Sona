@@ -10,6 +10,10 @@ says.
 December 20, 2026
 -----------------
 
+- Fixed: on a Sona Kids computer, Control+Alt+Backspace ended the kids
+  session and left the child at the login screen. It does nothing there
+  now, like the text-console keys.
+
 - Fixed: installing Minimal Sona with the installer stopped with "install
   failed". A sound setting the installer writes disagreed with Sona's own.
   The same disagreement stopped updates on a Full Sona with both Wine and
