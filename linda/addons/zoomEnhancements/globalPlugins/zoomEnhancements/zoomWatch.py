@@ -20,6 +20,7 @@ What Zoom shows, as heard on Zoom 7.2 for Linux:
 - when a muted person's audio button is renamed "Ask to unmute" for a moment, then to nothing.
 - while someone shares their screen, two tabs in the meeting window: "Meeting" and "NAME's screen". Zoom
   says "NAME has started screen sharing", but nothing when it ends: then the tab goes, and that is told.
+  The tab coming is told as the start too, for when Zoom's own words are missed.
 
 With the panel open, the list is read every second, and what changed between two readings that agree is
 told. Who came and went is only told from the rows while the rows on show are as many as the count: in a
@@ -254,6 +255,7 @@ class Watcher:
 		# told against it. None while the rows cannot be trusted, and then the count tells instead.
 		self.rowsBase = None
 		self.sharing = {}  # person -> window: screens being shared, as last seen
+		self.sharesRead = False  # whether the shares have been read once, in this meeting
 
 	def forget(self):
 		"""Drops what was known of a meeting that is over, so that none of it is told of the next one: its
@@ -269,6 +271,7 @@ class Watcher:
 		self.members = set()
 		self.rowsBase = None
 		self.sharing = {}
+		self.sharesRead = False
 
 	def findApp(self):
 		desktop = Atspi.get_desktop(0)
@@ -425,14 +428,23 @@ class Watcher:
 			self.compareStates(old, snapshot)
 
 	def tellShares(self, snapshot):
-		"""Tells a shared screen ending: its tab has gone while the window it was in is still showing. With
-		that window hidden (minimized), its tabs are hidden too, which is no end: then it waits."""
+		"""Tells a shared screen starting and ending, in the words the Zoom Accessibility Enhancements
+		add-on for NVDA reads on Windows: "NAME has started screen sharing", "NAME has stopped screen
+		sharing". A share starts when its tab comes; Zoom for Linux says so itself too, mostly, and the
+		add-on says it once. It ends when the tab has gone while the window it was in is still showing.
+		With that window hidden (minimized), its tabs are hidden too, which is no end: then it waits. The
+		shares on show at the first reading were going before the watcher started, and are not told."""
 		for person, frame in list(self.sharing.items()):
 			if person in snapshot.shares:
 				continue
 			if frame in snapshot.framesShowing:
 				del self.sharing[person]
-				emit("screenShare", f"{person} has stopped screen sharing, viewing meeting")
+				emit("screenShare", f"{person} has stopped screen sharing")
+		if self.sharesRead:
+			for person in snapshot.shares:
+				if person not in self.sharing:
+					emit("screenShare", f"{person} has started screen sharing")
+		self.sharesRead = True
 		self.sharing.update(snapshot.shares)
 
 	def addsUp(self, snapshot):
