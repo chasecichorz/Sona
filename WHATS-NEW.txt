@@ -10,6 +10,12 @@ says.
 December 19, 2026
 -----------------
 
+Turning Bluetooth on works again where it said "it took too long".
+  Sona Manager's Bluetooth page now lifts airplane mode by itself, waits for
+  the adapter to wake up, and goes by what the adapter reports. If a key or
+  switch on the computer blocks Bluetooth, or it still won't turn on, it
+  says so in plain words instead.
+
 - RHVoice speaks with the voice you choose. Before, it always spoke with
   Alan, whatever was chosen in Sona Manager's Speech category, because
   Speech Dispatcher names English "en-us" and RHVoice only knew "en". All
