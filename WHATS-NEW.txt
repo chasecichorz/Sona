@@ -10,6 +10,13 @@ says.
 December 20, 2026
 -----------------
 
+- New in Audio Games, Fixes for the selected game: Run another installer
+  or program in this game's Windows folder. Pick an .exe or .msi file the
+  game needs, such as SAPI 5 voices, and it is installed for that game
+  only; every game keeps its own Windows folder, so other games don't
+  change. If Windows' own voices are off for the game, Sona offers to
+  turn them on afterwards. In a terminal: sona game install NAME FILE.
+
 - New: BrailleBlaster, APH's free braille transcription program, can be
   added to Sona. It turns Word, EPUB, NIMAS and text files into braille,
   to read on a braille display, emboss or save as BRF. It is not
