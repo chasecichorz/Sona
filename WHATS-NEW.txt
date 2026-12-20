@@ -58,6 +58,19 @@ December 19, 2026
   once. F1 opens its guide, Shift+F1 lists its keys. It is removed
   together with Sona Studio in Sona Manager.
 
+- On the Sona desktop on Arch, Control+Alt+H opens Get Support in
+  Sona Manager again. Press Alt+F4 to close it.
+
+- In Sona Manager, Family is now listed under Network and Accounts.
+  Search for Kids to find it. You can hide it in Categories.
+
+- Sona Manager on Arch adds Automatic login in Accounts for LightDM
+  and the Family page for Sona Kids. Change either setting there for
+  the next login. Sona Kids applies only to the Sona desktop. On the
+  Bluetooth page, choose Your phone on this computer to connect a phone.
+  Close the phone window to stop mirroring. In Sign-in and Security,
+  you can add a face or turn off an existing Howdy setup.
+
 - RHVoice speaks with the voice you choose. Before, it always spoke with
   Alan, whatever was chosen in Sona Manager's Speech category, because
   Speech Dispatcher names English "en-us" and RHVoice only knew "en". All
@@ -75,6 +88,17 @@ December 19, 2026
 
 December 18, 2026
 -----------------
+
+- Sona Manager on Arch now uses the same window and keyboard controls
+  as on NixOS. Press F1 for help. In Popular Software, pick individual
+  programs or a Minimal or Full set. You can also manage services,
+  accounts, devices and backups. Choose Categories to hide pages.
+  Installing programs also updates Arch. Updates lets you hold a package
+  that breaks speech and release it again. A hold stops the whole update
+  if that package would change. Restore points need a Snapper root.
+  Scheduled cleaning in Disk Space is off until you choose it.
+  VMware Guest Tools lets you download and remove guest discs. For
+  sighted help, set up TeamViewer first and use Get Support.
 
 - Alt+F4 Closer is no longer part of Sona. It let Alt+F4 close the
   window in front on desktops that could not do it themselves. MATE

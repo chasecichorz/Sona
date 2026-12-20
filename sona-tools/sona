@@ -220,6 +220,7 @@ MANAGER_TOPICS = [
      "cloud folders google drive dropbox onedrive nextcloud rclone sync"),
     ("accounts", "Accounts",
      "accounts users user password change password add user admin administrator auto login autologin"),
+    ("family", "Family", "family kids children child parent screen reader play mode"),
     ("security", "Security",
      "security fingerprint face login firewall ssh password sudo"),
     ("system", "System",
@@ -316,6 +317,8 @@ def flake():
 
 
 def load_apps(path=APPS_FILE):
+    if on_arch():
+        return [name for name, _, added, _ in backend.installed_rows() if added]
     try:
         with open(path) as f:
             apps = json.load(f)
@@ -328,6 +331,8 @@ def removable_programs():
     """The programs that come with Sona and can be removed: dicts with id,
     name, by, about, commands, with (what changes), installed, removed and
     neededBy (what keeps it installed though it was removed)."""
+    if on_arch():
+        return backend.catalog()
     try:
         with open(PROGRAMS_STATE) as f:
             items = json.load(f).get("programs", [])
@@ -339,6 +344,8 @@ def removable_programs():
 def state_info():
     """The parsed /etc/sona/programs.json metadata written when the system
     was built, or {}."""
+    if on_arch():
+        return {}
     try:
         with open(PROGRAMS_STATE) as f:
             data = json.load(f)
@@ -369,6 +376,8 @@ def is_installed(program_id):
 
 
 def load_choice(path=PROGRAMS_FILE):
+    if on_arch():
+        return {}
     try:
         with open(path) as f:
             data = json.load(f)
@@ -443,34 +452,9 @@ def save_apps(apps, path=APPS_FILE):
     write_file(path, json.dumps(sorted(set(apps)), indent=2) + "\n")
 
 
-# Groups in NixOS's package list that hold programs for people: every KDE
-# program is in kdePackages (kdePackages.okular), and so on. They are found
-# and added by that full name.
-PROGRAM_GROUPS = ("kdePackages", "lxqt", "pantheon", "enlightenment", "CuboCore",
-                  "eclipses", "jetbrains", "xfce", "mate")
-
-
 def search(words):
-    """Programs matching all the words, best matches first, as a list of
-    (name, version, description)."""
-    out = subprocess.run(["nix", "search", "nixpkgs", *words, "--json"],
-                         capture_output=True, text=True)
-    if out.returncode != 0:
-        raise RuntimeError(out.stderr.strip().splitlines()[-1] if out.stderr.strip()
-                           else "the search failed")
-    found, grouped = [], []
-    for key, info in json.loads(out.stdout or "{}").items():
-        name = key.split(".", 2)[-1]
-        item = (name, info.get("version", ""), info.get("description", ""))
-        if "." not in name:
-            found.append(item)
-        elif name.count(".") == 1 and name.split(".")[0] in PROGRAM_GROUPS:
-            grouped.append(item)
-        # Other names with a dot are skipped: programming libraries
-        # (pythonPackages.x and so on).
-    # A program that is listed by its own name as well is shown once, by that.
-    own = {name for name, _, _ in found}
-    found += [item for item in grouped if item[0].split(".")[1] not in own]
+    """Rank native packages consistently across distributions."""
+    found = backend.search(words)
     first = words[0].lower() if words else ""
 
     def rank(item):
@@ -839,6 +823,8 @@ def core_package_reason(name):
 
 
 def is_core_package(name):
+    if on_arch():
+        return backend.protected(name)
     return bool(core_package_reason(name))
 
 
@@ -1356,6 +1342,8 @@ def do_undo(log):
 
 
 def do_try(name, log, wait=True):
+    if on_arch():
+        return backend.try_program(name, log, wait)
     if not exists(name):
         raise RuntimeError(f"There is no program called {name}. Try sona find.")
     if name in SONA_PROGRAMS:
@@ -1441,6 +1429,8 @@ SERVICES_FILE = "/etc/nixos/sona-services.json"
 
 
 def service_states():
+    if on_arch():
+        return backend.service_states()
     try:
         with open(SERVICES_STATE) as f:
             return json.load(f)
@@ -1521,6 +1511,8 @@ def load_extra(path=EXTRA_FILE):
 def all_services(words=()):
     """(name, on, added here, description) for every service, or the ones
     matching all the words."""
+    if on_arch():
+        return backend.all_services(words)
     try:
         with open(ALL_STATE) as f:
             items = json.load(f)
@@ -2404,6 +2396,9 @@ def vmware_get(which, log):
         done.append(what)
     if not done:
         return "Those guest tools are already on this computer."
+    if on_arch():
+        return (f"Downloaded the guest tools to {VMWARE_TOOLS_DIR}. "
+                "Connect the ISO to the virtual machine's CD drive.")
     return ("Downloaded the guest tools for: " + "; ".join(done) + ". In VMware, "
             "start the virtual machine, then choose Install VMware Tools in the "
             "VM menu.")
@@ -3060,7 +3055,8 @@ def hardware_module():
     """The installer's hardware detection (installer/sona-hardware.py)."""
     import importlib.util
     here = os.path.dirname(os.path.realpath(__file__))
-    for path in (os.path.join(here, "..", "share", "sona", "sona_hardware.py"),
+    for path in (os.path.join(here, "sona_hardware.py"),
+                 os.path.join(here, "..", "share", "sona", "sona_hardware.py"),
                  os.path.join(here, "..", "installer", "sona-hardware.py")):
         if os.path.exists(path):
             spec = importlib.util.spec_from_file_location("sona_hardware", path)
@@ -3100,6 +3096,11 @@ def hardware_overview():
 
 
 def do_hardware_fix(fix_id, log):
+    if on_arch():
+        finding = next((f for f in hardware_findings() if f["id"] == fix_id), None)
+        if not finding:
+            raise RuntimeError("This hardware problem was not detected. Check again.")
+        return backend.hardware(finding, log)
     need_flake()
     found = next((f for f in hardware_findings() if f["id"] == fix_id), None)
     if not found:
@@ -3139,12 +3140,15 @@ def do_maker_pins(text, log):
     """Put the sound chip's pin settings from the maker's driver into the
     system (runs as root), and rebuild. text is checked line by line first:
     only a chip and its pins, nothing else, can get in."""
-    need_flake()
+    if not on_arch():
+        need_flake()
     try:
         patch = tune_module().parse_patch(text)
     except ValueError as e:
         raise RuntimeError(f"Those pin settings can't be used ({e}). Nothing was "
                            "changed.") from None
+    if on_arch():
+        return backend.maker_pins(patch)
     old = load_json(HARDWARE_FILE, {})
     new = dict(old, **{"maker-pins": {"patch": patch}})
     had_file = os.path.exists(HARDWARE_FILE)
@@ -3161,6 +3165,8 @@ def do_maker_pins(text, log):
 
 
 def undo_maker_pins(log):
+    if on_arch():
+        return backend.maker_pins(None)
     need_flake()
     old = load_json(HARDWARE_FILE, {})
     if "maker-pins" not in old:
@@ -3203,11 +3209,15 @@ def ir_camera():
 
 
 def face_state():
+    if on_arch():
+        return backend.face_status() == "on"
     return load_json(HARDWARE_FILE, {}).get("face")
 
 
 def do_face(on, log):
     """Switch face recognition (Howdy) on or off, and rebuild."""
+    if on_arch():
+        return backend.face(on)
     need_flake()
     old = load_json(HARDWARE_FILE, {})
     new = dict(old)
@@ -3233,6 +3243,11 @@ def do_face(on, log):
 
 def face_add(user, log):
     """Teach face recognition someone's face (runs as root)."""
+    if on_arch():
+        if user not in {n for n, *_ in people()} or not backend.is_caller(user):
+            raise RuntimeError("You can add a face only for your own account.")
+        if not face_state() or not ir_camera():
+            raise RuntimeError("Set up Howdy with an infrared camera first.")
     log("Look at the camera, about an arm's length away, until this finishes.")
     r = subprocess.run(["howdy", "-U", user, "add"], input="Sona\n",
                        capture_output=True, text=True, timeout=120)
@@ -3244,6 +3259,8 @@ def face_add(user, log):
                            "was too dark, the camera's IR light isn't on yet; a "
                            "sighted helper can switch it on with: sudo "
                            "linux-enable-ir-emitter configure")
+    if on_arch():
+        return "Howdy saved your face. Sign-in depends on your existing authentication settings."
     return "Your face is added. Next time you're asked for your password, look at the "\
            "camera; typing the password still works too."
 
@@ -3552,6 +3569,8 @@ def braille_chosen():
         return ("usb",)
     except OSError:
         return ("own",)
+    if on_arch() and not any(line.strip() and not line.lstrip().startswith("#") for line in text.splitlines()):
+        return ("usb",)
     if not text.startswith(BRLTTY_MARK):
         return ("own",)
     for line in text.splitlines():
@@ -3559,13 +3578,15 @@ def braille_chosen():
         if parts[:2] == ["#", "choice"] and len(parts) >= 3:
             if parts[2] == "bluetooth" and len(parts) >= 4:
                 return ("bluetooth", parts[3], parts[4] if len(parts) > 4 else parts[3])
-            if parts[2] == "auto":
-                return ("auto",)
+            if parts[2] in ("auto", "usb"):
+                return (parts[2],)
     return ("own",)
 
 
 def braille_on():
     """True if BRLTTY is switched on (Services, Braille displays)."""
+    if on_arch():
+        return service_states().get("braille", False)
     return os.path.exists("/etc/systemd/system/brltty.path")
 
 
@@ -3629,6 +3650,14 @@ def do_braille(choice, address="", name=""):
     if not braille_on():
         raise RuntimeError("Braille displays are switched off. Switch them on first: "
                            "Sona Manager, Services, Braille displays.")
+    if on_arch():
+        if braille_chosen()[0] == "own":
+            raise RuntimeError("Your existing BRLTTY configuration was left alone.")
+        text = braille_conf_text(choice, address, name) if choice != "usb" else (
+            BRLTTY_MARK + "\n# choice usb\nbraille-driver auto\nbraille-device usb:\n")
+        write_file(BRLTTY_CONF, text)
+        os.chmod(BRLTTY_CONF, 0o644)
+        return "Changed the braille settings for the next boot. Your current display stays connected."
     if choice == "usb":
         if braille_chosen()[0] == "own":
             raise RuntimeError(f"{BRLTTY_CONF} was written by someone else, so it was "
@@ -3785,6 +3814,10 @@ LOCALES = [
 
 
 def load_json(path, default):
+    if on_arch() and path == USERS_FILE:
+        return backend.accounts()
+    if on_arch() and path == SYSTEM_STATE:
+        return backend.system_state()
     try:
         with open(path) as f:
             return json.load(f)
@@ -3824,10 +3857,14 @@ def full_description(text):
 
 
 def settings_list():
+    if on_arch():
+        return backend.settings(SYSTEM_ROWS + DATETIME_ROWS)
     return load_json(SETTINGS_LIST, [])
 
 
 def changed_settings():
+    if on_arch():
+        return backend.changed()
     return load_json(SETTINGS_FILE, {})
 
 
@@ -3981,6 +4018,8 @@ REMOVE = object()
 
 def people():
     """(user name, full name, administrator, added here) for everyone."""
+    if on_arch():
+        return backend.people()
     added = load_json(USERS_FILE, {})
     out = []
     for p in load_json(PEOPLE_STATE, []):
@@ -4109,6 +4148,8 @@ def do_kids(name, on, log):
     """Turn Sona Kids on or off for an account. A kids account logs in to
     the locked, child-safe kids launcher instead of the normal desktop
     (kids.nix). Its home folder is kept like any account's."""
+    if on_arch():
+        return backend.kids(name, on)
     if not any(n == name for n, *_ in people()):
         raise RuntimeError(f"There is nobody called {name}.")
     users = load_json(USERS_FILE, {})
@@ -4130,6 +4171,8 @@ def do_kids(name, on, log):
 def do_kids_reader(name, on, log):
     """Turn the screen reader on or off for a kids account, so a blind
     parent can use Sona Kids too. Off by default."""
+    if on_arch():
+        return backend.kids_reader(name, on)
     users = load_json(USERS_FILE, {})
     info = dict(users.get(name, {}))
     if not info.get("kids"):
@@ -4146,6 +4189,9 @@ def do_kids_reader(name, on, log):
 
 def do_kids_add(name, full, password, accessibility, log):
     """Make a new account that logs in to Sona Kids, in one step."""
+    if on_arch():
+        return backend.account("user-add", [name, full, "user"], lambda: password,
+                               set_password, kids_reader=accessibility)
     import re
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", name):
         raise RuntimeError("A user name has to start with a small letter and have only "
@@ -4191,6 +4237,8 @@ def do_autologin(name, log):
     at Sona's talking login screen (login-screen.nix), which asks for the
     password out loud. (sona.consoleLogin, which this used to set, is
     taken out of the settings: it no longer does anything.)"""
+    if on_arch():
+        return backend.autologin(name)
     if name is None:
         done = do_set({"services.displayManager.autoLogin.enable": False,
                        "sona.consoleLogin": REMOVE}, log)
@@ -4354,6 +4402,9 @@ def fingerprint_reader():
 def installed_versions():
     """("Sona version", "from November 30, 2026 (ac6cc29)") and the same for
     Linda, from this computer's flake.lock. Empty on the live system."""
+    if on_arch():
+        return [(name, version) for name, version in backend.inventory()[0].items()
+                if name in ("sona-manager", "sona-desktop", "linda-git", "orca")]
     import datetime
     where = flake()
     if not where:
@@ -4543,7 +4594,7 @@ def popular_list():
     if items is None:
         items = load_json(os.path.join(os.path.dirname(os.path.realpath(__file__)),
                                        "popular.json"), [])
-    return items
+    return backend.popular(items) if on_arch() else items
 
 
 def popular(include_core=False):
@@ -4552,7 +4603,7 @@ def popular(include_core=False):
     apps = set(load_apps())
     installed = {i[0]: i for i in installed_programs()}
     programs = removable_programs()
-    services = {n: on for n, on, _, _ in all_services()}
+    services = {} if on_arch() else {n: on for n, on, _, _ in all_services()}
     out = []
     shown = set()
     for category, attr, label, desc in popular_list():
@@ -4603,6 +4654,8 @@ CORE_LABEL = "core part of Sona, recommended to keep"
 def removable_state(p):
     """How Popular Software and Installed Programs describe a program that
     comes with Sona and can be removed."""
+    if not p.get("installed") and p.get("available") is False:
+        return "not available in your Arch repositories"
     if p.get("installed") and not p.get("removed"):
         return CORE_LABEL if is_core_package(p["id"]) else REMOVABLE
     if p.get("installed"):
@@ -5487,6 +5540,8 @@ def folder_size(path):
 
 
 def system_versions():
+    if on_arch():
+        return []
     import glob
     links = glob.glob("/nix/var/nix/profiles/system-*-link")
     return sorted(links, key=lambda p: int(p.rsplit("-", 2)[-2]))
@@ -5521,6 +5576,8 @@ def disk_report():
         oldest = time.strftime("%d %B %Y", time.localtime(os.lstat(versions[0]).st_mtime))
         rows.append(("System versions kept", f"{len(versions)}, the oldest from {oldest}. "
                      "Old ones let Undo go back; cleaning up removes the old ones."))
+    if on_arch():
+        rows.append(("Downloaded packages", size_text(folder_size("/var/cache/pacman/pkg"))))
     rows.append(("Scheduled cleaning", clean_schedule_words()))
     home = os.path.expanduser("~")
     for name, path in (("Trash", os.path.join(home, ".local/share/Trash")),
@@ -5700,7 +5757,8 @@ def clean_schedule_words():
     system = clean_settings(CLEAN_SYSTEM_FILE, CLEAN_SYSTEM_DEFAULT)
     home = clean_settings(CLEAN_HOME_FILE, CLEAN_HOME_DEFAULT)
     out = []
-    for s, parts in ((system, (("system", "old system versions"), ("logs", "old system logs"))),
+    old = "old package downloads" if on_arch() else "old system versions"
+    for s, parts in ((system, (("system", old), ("logs", "old system logs"))),
                      (home, (("trash", "old files in the trash"),
                              ("cache", "cache files not used lately")))):
         what = [words for key, words in parts if s[key]]
@@ -5715,6 +5773,8 @@ def do_clean_schedule(every, system, logs):
         raise RuntimeError("How often has to be never, day, week or month.")
     os.makedirs(os.path.dirname(CLEAN_SYSTEM_FILE), exist_ok=True)
     save_json(CLEAN_SYSTEM_FILE, {"every": every, "system": bool(system), "logs": bool(logs)})
+    if on_arch():
+        backend.clean_timer(every != "never" and (system or logs), home=False)
     return "The cleaning schedule is saved."
 
 
@@ -5729,16 +5789,19 @@ def save_home_clean_schedule(every, trash, cache):
 def clean_system_scheduled(log=print):
     """Run by the daily timer as root: clean the system if it is due."""
     s = clean_settings(CLEAN_SYSTEM_FILE, CLEAN_SYSTEM_DEFAULT)
-    if not flake():
+    if not on_arch() and not flake():
         return "This is the live system, so there is nothing to clean."
     if not (s["system"] or s["logs"]) or not clean_due(CLEAN_SYSTEM_STAMP, s["every"]):
         return "Nothing is due for cleaning."
     done = []
     failed = []
-    if s["system"] and not running_newest():
+    if not on_arch() and s["system"] and not running_newest():
         # Tried again tomorrow (no stamp), after the restart.
         return ("Cleaning waits for a restart. " + NOT_NEWEST + " Nothing was removed.")
-    if s["system"]:
+    if s["system"] and on_arch():
+        backend.clean(False)
+        done.append("old package downloads")
+    elif s["system"]:
         # Keep the current system version and the two before it (for Undo
         # and the boot menu), then delete what nothing uses any more. Other
         # old versions (per-person installs, desktop settings) go after 30
@@ -5881,10 +5944,11 @@ def health_check():
     warn = lambda what, advice: out.append(("Warning", what, advice))
     bad = lambda what, advice: out.append(("Problem", what, advice))
 
+    host = "archlinux.org" if on_arch() else "cache.nixos.org"
     try:
-        socket.getaddrinfo("cache.nixos.org", 443)
+        socket.getaddrinfo(host, 443)
         try:
-            socket.create_connection(("cache.nixos.org", 443), timeout=8).close()
+            socket.create_connection((host, 443), timeout=8).close()
             ok("The internet works.")
         except OSError:
             bad("The internet doesn't work, but names can be looked up.",
@@ -5984,7 +6048,18 @@ def health_check():
         warn("The clock may be wrong.", "It sets itself once the internet works.")
 
     where = flake()
-    if not where:
+    if on_arch():
+        try:
+            pending = backend.updates()
+            if pending:
+                warn(f"{len(pending)} Arch updates are available.", "Go to Updates to review them.")
+            else:
+                ok("Arch packages are up to date.")
+        except (RuntimeError, OSError, subprocess.TimeoutExpired):
+            warn("Could not check Arch updates.", "Check your connection and try again in Updates.")
+        if backend.holds():
+            warn("Packages on hold.", ", ".join(sorted(backend.holds())))
+    elif not where:
         ok("This is the live system, so updates don't apply.")
     else:
         # The last time Update everything finished or the version list
@@ -6841,8 +6916,12 @@ def sighted_help_start(log):
     """Let a sighted helper (Aira, Be My Eyes, a friend) in with
     TeamViewer: installs it the first time, then sets a new password (root)."""
     import secrets
-    need_flake()
-    if not dict((n, on) for n, on, _, _ in all_services()).get("services.teamviewer"):
+    if on_arch():
+        if not shutil.which("teamviewer"):
+            raise RuntimeError("Install and set up TeamViewer first, then ask for sighted help.")
+    else:
+        need_flake()
+    if not on_arch() and not dict((n, on) for n, on, _, _ in all_services()).get("services.teamviewer"):
         log("Installing TeamViewer. The first time this takes a few minutes.")
         do_extra("services.teamviewer", True, log)
     if not shutil.which("teamviewer"):
@@ -6857,7 +6936,8 @@ def sighted_help_start(log):
             if login_change_waiting() else
             "TeamViewer's service is switched on, but TeamViewer isn't running on "
             "this computer yet. Restart the computer, then ask for sighted help again.")
-    subprocess.run(["teamviewer", "license", "accept"], capture_output=True)
+    if not on_arch():
+        subprocess.run(["teamviewer", "license", "accept"], capture_output=True)
     s = subprocess.run(["systemctl", "start", "teamviewerd"], capture_output=True, text=True)
     if s.returncode != 0:
         raise RuntimeError("TeamViewer's background service didn't start: "
@@ -6961,7 +7041,7 @@ def search_all(words, log=None):
     """Regular programs and, when Flatpak is on, Flathub programs, best
     matches first."""
     found = search(words)
-    if not flatpak_on():
+    if not backend.include_flatpak or not flatpak_on():
         return found
     try:
         found += flatpak_search(words)
@@ -7004,6 +7084,8 @@ HIDDEN = ("dummy-", "hm-session-vars", "home-configuration-reference", "ld-libra
 def installed_programs():
     """(name, version, added by you, description) for every program on the
     computer, made when the system was built, plus Flathub programs."""
+    if on_arch():
+        return backend.installed_rows() + [(n, "", True, d) for n, d in flatpak_installed()]
     try:
         with open(INSTALLED_STATE) as f:
             items = json.load(f)
@@ -7629,8 +7711,10 @@ def restore_words(done, partly, failed, links=()):
 def save_setup(dest, log):
     target = os.path.join(dest, "sona-setup")
     os.makedirs(target, exist_ok=True)
-    for path in (APPS_FILE, SERVICES_FILE, EXTRA_FILE, "/etc/nixos/sona-settings.json",
-                 PROGRAMS_FILE):
+    if on_arch():
+        backend.save_setup(target)
+    for path in (() if on_arch() else (APPS_FILE, SERVICES_FILE, EXTRA_FILE,
+                                        "/etc/nixos/sona-settings.json", PROGRAMS_FILE)):
         saved = os.path.join(target, os.path.basename(path))
         if os.path.exists(path):
             shutil.copy(path, target)
@@ -9345,6 +9429,12 @@ def one_change_at_a_time(argv):
 
 def as_root(argv):
     """Run this program again as root, for changes to the system."""
+    if on_arch():
+        if os.geteuid() != 0:
+            return subprocess.run(["/usr/bin/sudo", "--", "/usr/bin/sona", *argv]).returncode
+        one_change_at_a_time(argv)
+        backend.before_change(argv[0], argv[1:])
+        return None
     if os.geteuid() == 0:
         # In this order: once it is this change's turn, the system as it is
         # then is what root_signals and remember go by.
@@ -9369,6 +9459,9 @@ def print_safely(line=""):
 
 def result_out(text):
     """Say how a change went, and add it to Recent Changes."""
+    if on_arch():
+        print_safely(text)
+        return
     if WAITS_FOR_RESTART and "restart" not in text.lower():
         # Built for the next start only (see login_change_waiting), so
         # "Installed" or "Turned on" isn't true yet.
@@ -9416,7 +9509,131 @@ def support_key():
     return run_gui(tab="support")
 
 
+# Keep the NixOS backend in this executable so the recovery and installer copies
+# of sona can still run without a Python package on the import path.
+class NixOSBackend:
+    name = "NixOS"
+    commands = None  # Full Manager, including the desktop and system tools.
+    include_flatpak = True
+    search_message = "Searching. The first search takes about 15 seconds."
+    update_hint = " To update: sona update"
+    install_hint = ("To install one: sona add NAME. To try one: sona try NAME. "
+                    "Names starting with flatpak: come from Flathub.")
+
+    # Groups in NixOS's package list that hold programs for people: every KDE
+    # program is in kdePackages (kdePackages.okular), and so on. They are found
+    # and added by that full name.
+    PROGRAM_GROUPS = ("kdePackages", "lxqt", "pantheon", "enlightenment", "CuboCore",
+                      "eclipses", "jetbrains", "xfce", "mate")
+
+
+    @staticmethod
+    def search(words):
+        """Programs matching all the words, as a list of
+        (name, version, description)."""
+        out = subprocess.run(["nix", "search", "nixpkgs", *words, "--json"],
+                             capture_output=True, text=True)
+        if out.returncode != 0:
+            raise RuntimeError(out.stderr.strip().splitlines()[-1] if out.stderr.strip()
+                               else "the search failed")
+        found, grouped = [], []
+        for key, info in json.loads(out.stdout or "{}").items():
+            name = key.split(".", 2)[-1]
+            item = (name, info.get("version", ""), info.get("description", ""))
+            if "." not in name:
+                found.append(item)
+            elif name.count(".") == 1 and name.split(".")[0] in NixOSBackend.PROGRAM_GROUPS:
+                grouped.append(item)
+            # Other names with a dot are skipped: programming libraries
+            # (pythonPackages.x and so on).
+        # A program that is listed by its own name as well is shown once, by that.
+        own = {name for name, _, _ in found}
+        found += [item for item in grouped if item[0].split(".")[1] not in own]
+        return found
+
+    @staticmethod
+    def list_programs():
+        apps = sorted(set(load_apps()) | set(load_added()))
+        apps += [name for name, _ in flatpak_installed()]
+        print("\n".join(apps) if apps else "No programs added with Sona Manager yet.")
+        if program_base() == "minimal":
+            print("Minimal Sona is active (sona add NAME installs any Sona program).")
+        gone = [p for p in removable_programs() if p.get("removed")]
+        raw_gone = extra_removed()
+        if gone or raw_gone:
+            parts = [f"{p['name']} ({p['id']})" for p in gone] + raw_gone
+            print("Removed from the programs that come with Sona (sona add NAME puts "
+                  "one back): " + ", ".join(parts) + ".")
+
+    @staticmethod
+    def updates():
+        need_flake()
+        return check_updates()
+
+    add = staticmethod(do_add)
+    remove = staticmethod(do_remove)
+    update = staticmethod(do_update)
+    undo = staticmethod(do_undo)
+    try_program = staticmethod(do_try)
+
+
+class UnsupportedBackend:
+    name = "this distribution"
+    commands = set()
+
+
+def detect_backend():
+    import platform
+    try:
+        distro = platform.freedesktop_os_release().get("ID")
+    except OSError:
+        distro = None
+    # ID_LIKE does not guarantee compatible repositories or system tools.
+    if distro == "arch":
+        # Arch installs the module beside the executable. Do not search the
+        # working directory or PYTHONPATH for code used by the root helper.
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "sona_arch.py")
+        spec = importlib.util.spec_from_file_location("sona_arch", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.ArchBackend()
+    return NixOSBackend() if distro == "nixos" else UnsupportedBackend()
+
+
+backend = detect_backend()
+
+
+def on_arch():
+    return getattr(backend, "is_arch", False)
+
+
+if on_arch():
+    CLEAN_SYSTEM_DEFAULT = {"every": "never", "system": False, "logs": False}
+    CLEAN_HOME_DEFAULT = {"every": "never", "trash": False, "cache": False}
+    KEYBOARDS = "/usr/share/X11/xkb/rules/evdev.lst"
+    ZONES = "/usr/share/zoneinfo/zone1970.tab"
+    VMWARE_TOOLS_LIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "vmware-tools.json")
+    README = "/usr/share/doc/sona-manager/arch-guide.txt"
+    WHATS_NEW_FILE = "/usr/share/doc/sona-manager/WHATS-NEW.txt"
+    SERVICES = [row for row in SERVICES if row[0] in backend.recommended]
+
+
 def cli(argv):
+    if isinstance(backend, UnsupportedBackend):
+        print("Sona Manager does not yet support this distribution.")
+        return 1
+    if backend.commands is not None:
+        if argv and argv[0] not in backend.commands:
+            print("This command isn't available on Arch Linux. Run sona help.")
+            return 2
+        if argv and argv[0] in ("help", "-h", "--help"):
+            print(backend.help)
+            return 0
+        if argv and argv[0] in backend.actions and not (
+                argv[0] in ("add", "install", "remove", "uninstall") and flatpak_on()
+                and any(a.startswith("flatpak:") for a in argv[1:])):
+            return backend.change_cli(argv, print_safely)
     if not argv or argv[0] in ("gui", "window"):
         tab = argv[argv.index("--tab") + 1] if "--tab" in argv[:-1] else None
         return run_gui(update="--update" in argv, tab=tab)
@@ -9510,11 +9727,64 @@ def cli(argv):
         print("Say it like this: " + wants[cmd][1])
         return 2
     try:
-        if cmd in ("find", "search"):
+        if on_arch() and cmd == "health":
+            print(health_text(health_check()))
+        elif on_arch() and cmd == "holds":
+            print(", ".join(sorted(backend.holds())) or "No packages on hold.")
+        elif on_arch() and cmd == "edition":
+            for minimal in (True, False):
+                print("Minimal" if minimal else "Full")
+                for item in backend.edition(minimal):
+                    print(item["name"] + ": " + removable_state(item))
+        elif on_arch() and cmd == "restore-setup" and len(args) == 1:
+            text = backend.setup_text(args[0])
+            question = backend.restore_question(text) + " Type yes to continue. "
+            if not sys.stdin.isatty() or input(question).strip() != "yes":
+                return 1
+            if subprocess.run(["/usr/bin/sudo", "--", "/usr/bin/sona", "apply-setup"],
+                              input=text, text=True).returncode:
+                return 1
+            print(restore_user(args[0], log))
+        elif on_arch() and cmd == "apply-setup":
+            if os.geteuid() != 0:
+                raise RuntimeError("Use sona restore-setup FOLDER.")
+            as_root(argv)
+            print(backend.restore_setup(sys.stdin.read(1048577), log))
+        elif on_arch() and cmd == "download-trial":
+            if os.geteuid() != 0 or len(args) != 1:
+                raise RuntimeError("Use sona try NAME.")
+            as_root(argv)
+            backend.download_trial(args[0])
+        elif on_arch() and cmd == "password" and len(args) != 1:
+            print("Use sona password USER.")
+            return 2
+        elif on_arch() and cmd in ("user-add", "user-admin", "user-remove", "user-accessibility",
+                                  "passwd", "password") and args:
+            code = as_root(argv)
+            if code is not None:
+                return code
+            result_out(backend.account(cmd, args, read_password, set_password))
+        elif on_arch() and cmd in ("set", "unset"):
+            code = as_root(argv)
+            if code is not None:
+                return code
+            try:
+                value = json.loads(args[1]) if cmd == "set" else None
+            except ValueError:
+                value = args[1]
+            result_out(backend.set_setting(args[0], value, undo=cmd == "unset"))
+        elif on_arch() and cmd == "clean":
+            if args not in ([], ["all"]):
+                raise RuntimeError("Use sona clean or sona clean all.")
+            code = as_root(argv)
+            if code is not None:
+                return code
+            print(backend.clean(bool(args)))
+        elif cmd in ("find", "search"):
             if not args:
                 print("Say what to look for, for example: sona find email")
                 return 2
-            print("Searching. The first search takes about 15 seconds.")
+            print(backend.search_message)
             found = search_all(args, log)
             if not found:
                 print("Nothing found.")
@@ -9522,18 +9792,16 @@ def cli(argv):
                 print(f"{name}: {desc}" if desc else name)
             if len(found) > 40:
                 print(f"And {len(found) - 40} more. Try more words to narrow it down.")
-            if found:
-                print("To install one: sona add NAME. To try one: sona try NAME. "
-                      "Names starting with flatpak: come from Flathub.")
+            if found and backend.install_hint:
+                print(backend.install_hint)
         elif cmd in ("wifi", "wi-fi"):
             return subprocess.run(["sona-wifi", *args]).returncode
         elif cmd == "check":
-            need_flake()
             print("Checking for updates.")
-            changed = check_updates()
+            changed = backend.updates()
             if changed:
                 print("Updates are available for: " + ", ".join(changed) +
-                      ". To update: sona update")
+                      "." + backend.update_hint)
                 return 10
             print("Everything is up to date.")
         elif cmd == "fingerprint":
@@ -9554,17 +9822,7 @@ def cli(argv):
         elif cmd in ("info", "summary"):
             print(summary_text())
         elif cmd == "list":
-            apps = sorted(set(load_apps()) | set(load_added()))
-            apps += [name for name, _ in flatpak_installed()]
-            print("\n".join(apps) if apps else "No programs added with Sona Manager yet.")
-            if program_base() == "minimal":
-                print("Minimal Sona is active (sona add NAME installs any Sona program).")
-            gone = [p for p in removable_programs() if p.get("removed")]
-            raw_gone = extra_removed()
-            if gone or raw_gone:
-                parts = [f"{p['name']} ({p['id']})" for p in gone] + raw_gone
-                print("Removed from the programs that come with Sona (sona add NAME puts "
-                      "one back): " + ", ".join(parts) + ".")
+            backend.list_programs()
         elif cmd == "hardware":
             if args[:1] == ["fix"] and len(args) == 2:
                 code = as_root(argv)
@@ -9587,6 +9845,10 @@ def cli(argv):
             text = sys.stdin.read(65536) if args[0] == "apply" else ""
             result_out(do_maker_pins(text, log) if args[0] == "apply"
                        else undo_maker_pins(log))
+        elif on_arch() and cmd == "face" and not (
+                args in (["on"], ["off"]) or (len(args) == 2 and args[0] == "add")):
+            print("Use sona face on, sona face off or sona face add USER.")
+            return 2
         elif cmd == "face" and args[:1] in (["on"], ["off"], ["add"]):
             code = as_root(argv)
             if code is not None:
@@ -9602,7 +9864,6 @@ def cli(argv):
                 return code
             result_out(set_password(args[0], read_password()))
         elif cmd in ("service", "services"):
-            states = service_states()
             if args and args[0] == "--all":
                 found = all_services(args[1:])
                 for name, on, added, desc in found:
@@ -9612,6 +9873,7 @@ def cli(argv):
                       "(or off). Only switch on what you know you need.")
                 return 0
             if not args:
+                states = service_states()
                 for key, label, desc in SERVICES:
                     print(f"{key}: {label}, {'on' if states.get(key) else 'off'}: {desc}")
                 print("To switch one: sona service NAME on, or sona service NAME off")
@@ -9622,7 +9884,9 @@ def cli(argv):
             code = as_root(argv)
             if code is not None:
                 return code
-            if "." in args[0]:
+            if on_arch():
+                result_out(backend.service(args[0], args[1] == "on", log))
+            elif "." in args[0]:
                 result_out(do_extra(args[0], args[1] == "on", log))
             else:
                 result_out(do_service(args[0], args[1] == "on", log))
@@ -9636,7 +9900,8 @@ def cli(argv):
                 # Not result_out: the ID and password must not be kept in
                 # Recent Changes, which everyone on the computer can read.
                 print(sighted_help_start(log))
-                record("Set up TeamViewer for sighted help.")
+                if not on_arch():
+                    record("Set up TeamViewer for sighted help.")
         elif cmd in ("gethelp", "get-help"):
             # Only Sona Assist uses this now, with the key its helper chose.
             # Getting help from the developer by yourself was taken out on
@@ -9764,7 +10029,8 @@ def cli(argv):
                 if code is not None:
                     return code
                 result_out(do_kids_reader(args[1], args[2] == "on", log))
-            elif sub == "add" and len(args) in (3, 4):
+            elif sub == "add" and (len(args) == 3 or
+                                   (len(args) == 4 and args[3] in ("reader", "noreader"))):
                 code = as_root(argv)
                 if code is not None:
                     return code
@@ -9873,7 +10139,7 @@ def cli(argv):
             if len(args) != 1:
                 print("Say which program, for example: sona try audacity")
                 return 2
-            do_try(args[0], log)
+            backend.try_program(args[0], log)
         elif cmd in ("add", "install", "remove", "uninstall") and any(
                 a.startswith("flatpak:") for a in args):
             # Flathub programs are installed for your account, without sudo.
@@ -9891,13 +10157,13 @@ def cli(argv):
                     print_finish_advice()
                 return code
             if cmd in ("add", "install"):
-                result = do_add(args, log)
+                result = backend.add(args, log)
             elif cmd in ("remove", "uninstall"):
-                result = do_remove(args, log)
+                result = backend.remove(args, log)
             elif cmd in ("update", "upgrade"):
-                result = do_update(log)
+                result = backend.update(log)
             else:
-                result = do_undo(log)
+                result = backend.undo(log)
             result_out(result)
         elif cmd == "vmware-tools":
             if not args:
@@ -10328,7 +10594,8 @@ def run_gui(update=False, tab=None):
                 (None, None, None, None),
                 ("_Check for Updates", self.check, "<Control>u", accel),
                 ("Install _Pending Updates", self.install_pending, None, None),
-                ("U_ndo Last Change", self.undo, "<Control>z", accel),
+                ("Choose a Restore Poi_nt" if on_arch() else "U_ndo Last Change",
+                 self.undo, "<Control>z", accel),
                 ("_Linda Updates...", self.linda_updates, None, None),
                 (None, None, None, None),
                 ("Show _All Services (Advanced)...", self.show_all_services, "<Control>l", accel),
@@ -10447,6 +10714,10 @@ def run_gui(update=False, tab=None):
                 ("Pick or unpick the selected one", self.popular_selected),
                 ("Uninstall", self.popular_uninstall),
                 ("Try it", self.popular_try)])
+            if on_arch():
+                pop_btns += self.buttons(page, [
+                    ("Pick Minimal Sona programs", lambda: self.pick_edition(True)),
+                    ("Pick Full Sona programs", lambda: self.pick_edition(False))])
             pop_install = self.pick_button(page)
             self.add_tab(page, "_Popular Software",
                          [self.pop_find, self.pop_category, self.pop_show_core,
@@ -10527,6 +10798,8 @@ def run_gui(update=False, tab=None):
                               ("Keyring _password question...", self.keyring_blank),
                               ("Password for s_ystem changes...", self.admin_password),
                               ("Re_move person...", self.remove_person)):
+                if on_arch() and cb == self.admin_password:
+                    continue
                 b = Gtk.Button.new_with_label(nm(label))
                 b.connect("clicked", lambda w, f=cb: f())
                 pbox.pack_start(b, False, False, 0)
@@ -10538,7 +10811,15 @@ def run_gui(update=False, tab=None):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             page.pack_start(Gtk.Label(
                 xalign=0, wrap=True,
-                label="A kids account logs in to Sona Kids: a locked, full-screen "
+                label=("In the Sona session, a child's account opens the Sona Kids launcher. "
+                       "Choose Sona at the login screen. Other desktops and text consoles remain "
+                       "available outside Sona. This does not restrict the whole computer. "
+                       "Press Control+Alt+Shift+Q and enter the parent's password to leave. "
+                       "Control+Alt+N starts the screen reader. Use the screen reader button "
+                       "to have it start at every Sona Kids login. Install gcompris-qt or "
+                       "ktuberling for the Learn and Play or Stickers tiles."
+                       if on_arch() else
+                       "A kids account logs in to Sona Kids: a locked, full-screen "
                       "grid of big colourful tiles, each one a program a child may "
                       "use. There is no way from there to the terminal, the web, "
                       "files or another person's account. Its home folder is kept, "
@@ -10559,7 +10840,7 @@ def run_gui(update=False, tab=None):
                       "in Sona Kids, because it is made for a sighted child; "
                       "press Control+Alt+N to turn Linda on while you are in "
                       "there, or use the screen reader button below to have it "
-                      "on every time."), False, False, 4)
+                      "on every time.")), False, False, 4)
             self.family = self.make_list("Accounts", None, "Nobody found.")
             page.pack_start(self.titled("Accounts and their mode", self.family), True, True, 0)
             fbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -10616,7 +10897,8 @@ def run_gui(update=False, tab=None):
             # Settings category: every setting NixOS has.
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             note = Gtk.Label(xalign=0, label=(
-                "Every setting NixOS has with a simple value: on or off, a number, "
+                "Search Arch settings by name or description and press Enter to change one."
+                if on_arch() else "Every setting NixOS has with a simple value: on or off, a number, "
                 "words, or a choice. Type in the search box and press Enter. Then "
                 "select a setting and use the Change the selected setting button, or "
                 "press Enter on it. Undo last change puts things back if something "
@@ -10649,7 +10931,8 @@ def run_gui(update=False, tab=None):
             self.build_braille()
             self.build_hardware()
             self.build_tuning()
-            self.build_advanced()
+            if not on_arch() or shutil.which("nix"):
+                self.build_advanced()
             self.build_games()
             self.build_teamtalk()
             self.build_keyboard()
@@ -10659,7 +10942,8 @@ def run_gui(update=False, tab=None):
             self.build_display()
             self.build_defaults()
             self.build_cloud()
-            self.build_vmware()
+            if not on_arch() or vmware_discs():
+                self.build_vmware()
             self.build_security()
             self.build_printers()
             self.build_startup()
@@ -10677,7 +10961,7 @@ def run_gui(update=False, tab=None):
             self.pending_btn.set_no_show_all(True)
             for label, cb in (("_Check for updates", self.check),
                               (None, self.pending_btn),
-                              ("Und_o last change", self.undo),
+                              ("Choose a rest_ore point" if on_arch() else "Und_o last change", self.undo),
                               ("_Linda updates...", self.linda_updates),
                               ("What changed since last update...", self.show_whats_changed)):
                 if label is None:
@@ -10687,6 +10971,10 @@ def run_gui(update=False, tab=None):
                     b.connect("clicked", lambda w, f=cb: f())
                 page.pack_start(b, False, False, 0)
                 buttons.append(b)
+            if on_arch():
+                buttons += self.buttons(page, [
+                    ("Create restore point", self.make_snapshot),
+                    ("Hold a package or release a hold", self.manage_holds)])
             self.check_btn = buttons[0]
             self.refresh_pending()
             page.on_show = self.refresh_pending
@@ -10747,7 +11035,7 @@ def run_gui(update=False, tab=None):
             self.refill_settings()
             self.refresh_summary()
             self.refresh_popular()
-            if not flake():
+            if not on_arch() and not flake():
                 self.say("This is the live system: you can find and try programs. "
                          "Install Sona to add programs and update.", speak=False)
             # Not said: the screen reader is reading the new window just now.
@@ -10755,7 +11043,9 @@ def run_gui(update=False, tab=None):
                      "changes category. F1 for keyboard help, F10 for the menus.",
                      speak=False)
             self.find.grab_focus()
-            if update:
+            if update and on_arch():
+                GLib.idle_add(lambda: self.check() and False)
+            elif update:
                 GLib.idle_add(lambda: self.start_update() and False)
 
         # ----- building -----
@@ -11346,6 +11636,8 @@ def run_gui(update=False, tab=None):
                 GLib.idle_add(finish, result, error)
 
             def finish(result, error):
+                if on_arch():
+                    backend.refresh()
                 self.busy = False
                 self.progress_end(not error)
                 if done:
@@ -11367,7 +11659,9 @@ def run_gui(update=False, tab=None):
         def as_root(self, args, stdin=None, keep_all=False):
             """Run sona as root for a change, asking for the password with
             the desktop's password window when needed."""
-            me = os.path.realpath(sys.argv[0])
+            me = os.path.realpath(sys.argv[0]) if isinstance(backend, NixOSBackend) else "/usr/bin/sona"
+            if on_arch() and args[0] in backend.actions:
+                args = [args[0], "--confirmed", *args[1:]]
             if self.no_password_needed():
                 prefix = ["sudo", "-n"]
             else:
@@ -11450,10 +11744,11 @@ def run_gui(update=False, tab=None):
                     self.results.get_selected_row().grab_focus()
             def find(log):
                 return search_all(words, log)
-            self.work("Searching. The first search takes about 15 seconds.", find, done)
+            self.work(backend.search_message if on_arch() else
+                      "Searching. The first search takes about 15 seconds.", find, done)
 
         def need_installed(self):
-            if not flake():
+            if not on_arch() and not flake():
                 self.tell("This is the live system. Install Sona first, then you "
                           "can add programs and update.", True)
                 return False
@@ -11463,7 +11758,7 @@ def run_gui(update=False, tab=None):
             self.refresh_popular()
             self.refresh_mine()
             self.refill_all()
-            if not error and running_newest() and older_versions() > 0:
+            if not on_arch() and not error and running_newest() and older_versions() > 0:
                 count = older_versions()
                 if self.ask(
                         f"{result}\n\nIts files stay on the drive inside {count} older "
@@ -11515,6 +11810,8 @@ def run_gui(update=False, tab=None):
                                   message_type=Gtk.MessageType.QUESTION,
                                   buttons=Gtk.ButtonsType.YES_NO,
                                   text=f"Uninstall {name}?")
+            if on_arch():
+                d.set_default_response(Gtk.ResponseType.NO)
             answer = d.run()
             d.destroy()
             if answer == Gtk.ResponseType.YES and name.startswith("flatpak:"):
@@ -11536,6 +11833,9 @@ def run_gui(update=False, tab=None):
             if not self.free() or not self.need_installed():
                 return
             name = p["name"]
+            if on_arch() and backend.protected(p["id"]):
+                self.tell(f"{name} is protected by Sona Manager.")
+                return
             where = "Popular Software or Installed Programs"
             question = core_remove_warning(p["id"], name, where) or (
                 f"Remove {name}? You can put it back in {where} "
@@ -11555,7 +11855,10 @@ def run_gui(update=False, tab=None):
             if p is not None and (p.get("removed") or not p.get("installed")):
                 if not self.free() or not self.need_installed():
                     return
-                if self.ask(f"Install {p['name']}?"):
+                if p.get("available") is False:
+                    self.tell("This program is not available in your Arch repositories.", True)
+                    return
+                if self.ask(f"Install {p['name']}?" + (" This also updates Arch." if on_arch() else "")):
                     self.work(f"Installing {p['name']}. You may be asked for your password.",
                               self.as_root(["add", p["id"]]), self.after_popular)
                 return
@@ -11615,7 +11918,9 @@ def run_gui(update=False, tab=None):
                 return
             self.start_update()
 
-        def start_update(self):
+        def start_update(self, confirmed=False):
+            if on_arch() and not confirmed and not self.ask(backend.question("update", [])):
+                return
             if self.no_password_needed():
                 start = ("Passwordless mode is on for your account, so starting "
                          "the updates now. This can take a while.")
@@ -11633,6 +11938,9 @@ def run_gui(update=False, tab=None):
             if not error:
                 set_pending_updates(None)
             self.refresh_pending()
+            if on_arch():
+                self.tell(result, error)
+                return
             kind, words = ("", "") if error else finish_advice()
             if not kind:
                 if not error and not words and nothing_to_finish():
@@ -11681,6 +11989,8 @@ def run_gui(update=False, tab=None):
                 text = "Updates are available."
                 detail = ("New versions of: " + ", ".join(changed) + ". Install them "
                           "now? It can take a while, and asks for your password.")
+                if on_arch():
+                    detail += " This updates the entire Arch system."
                 self.say(text + " " + detail, speak=False)
                 d = Gtk.MessageDialog(transient_for=self, modal=True,
                                       message_type=Gtk.MessageType.QUESTION,
@@ -11688,12 +11998,12 @@ def run_gui(update=False, tab=None):
                 d.format_secondary_text(detail)
                 d.add_button("_Not now", Gtk.ResponseType.NO)
                 d.add_button("_Install now", Gtk.ResponseType.YES)
-                d.set_default_response(Gtk.ResponseType.YES)
+                d.set_default_response(Gtk.ResponseType.NO if on_arch() else Gtk.ResponseType.YES)
                 self.notice(d, text + " " + detail + " Go back to Sona Manager to answer.")
                 answer = d.run()
                 d.destroy()
                 if answer == Gtk.ResponseType.YES:
-                    self.start_update()
+                    self.start_update(confirmed=True)
                     return
                 # Not now: keep them, show the button for them, and say where it is.
                 set_pending_updates(changed)
@@ -11701,9 +12011,33 @@ def run_gui(update=False, tab=None):
                 self.tell("The updates were not installed. To install them later, go "
                           "to the Updates category and press Install pending updates. "
                           "The button is there now, after Check for updates.", False)
-            self.work("Checking for updates.", lambda log: check_updates(), found)
+            self.work("Checking for updates.", lambda log: backend.updates(), found)
+
+        def make_snapshot(self):
+            if self.free() and self.ask(backend.question("snapshot", [])):
+                self.work("Creating a restore point.", self.as_root(["snapshot"]),
+                          lambda r, e: self.tell(r, e))
+
+        def manage_holds(self):
+            if not self.free():
+                return
+            held = backend.holds()
+            choices = sorted(set(backend.inventory()[0]) | held, key=lambda n: (n not in held, n))
+            name = self.choose_from("Package updates", choices,
+                                    {n: n + (", on hold" if n in held else "") for n in choices})
+            if not name:
+                return
+            action = "unhold" if name in held else "hold"
+            if self.ask(backend.question(action, [name]) +
+                        " A hold stops the whole update when that package would change."):
+                self.work("Changing package holds.", self.as_root([action, name]),
+                          lambda r, e: self.tell(r, e))
 
         def linda_updates(self):
+            if on_arch():
+                self.tell("Linda updates with Arch. To pause a change, choose Hold a package "
+                          "or release a hold and search for Linda.")
+                return
             if not self.free() or not self.need_installed():
                 return
             now = linda_direct()
@@ -11741,6 +12075,10 @@ def run_gui(update=False, tab=None):
                           self.after_update)
 
         def undo(self):
+            if on_arch():
+                self.go_to_category("changes")
+                self.fetch_points()
+                return
             if not self.free() or not self.need_installed():
                 return
             d = Gtk.MessageDialog(transient_for=self, modal=True,
@@ -11811,6 +12149,9 @@ def run_gui(update=False, tab=None):
                                   message_type=Gtk.MessageType.QUESTION,
                                   buttons=Gtk.ButtonsType.YES_NO,
                                   text=f"Turn {label} {'on' if turn_on else 'off'}?")
+            if on_arch():
+                d.set_default_response(Gtk.ResponseType.NO)
+                d.format_secondary_text(backend.service_question(key, turn_on))
             answer = d.run()
             d.destroy()
             if answer != Gtk.ResponseType.YES:
@@ -11833,7 +12174,8 @@ def run_gui(update=False, tab=None):
             """Advanced mode: every service NixOS has, with a search box."""
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             note = Gtk.Label(xalign=0, label=(
-                "Every service and switch NixOS has. Most are for servers. Only "
+                "Installed system services. Enter changes whether a service starts at boot."
+                if on_arch() else "Every service and switch NixOS has. Most are for servers. Only "
                 "switch on what you know you need; some need more settings and "
                 "won't switch on from here. Services that are part of Sona can't "
                 "be switched off here. The button after the list, or Enter or Space, "
@@ -11858,7 +12200,7 @@ def run_gui(update=False, tab=None):
                 state = "on" if on else "off"
                 if on and added:
                     state = "on, switched on by you"
-                elif on and name not in SAME_AS:
+                elif on and not on_arch() and name not in SAME_AS:
                     state = "on, part of Sona"
                 return f"{name}, {state}: {desc}"
             keep = self.selected(self.all_list)
@@ -11884,8 +12226,11 @@ def run_gui(update=False, tab=None):
             if not name or not self.free() or not self.need_installed():
                 return
             info = {i[0]: i for i in all_services()}.get(name)
+            if not info:
+                self.refill_all()
+                return
             turn_on = not info[1]
-            if not turn_on and not info[2] and name not in SAME_AS:
+            if not on_arch() and not turn_on and not info[2] and name not in SAME_AS:
                 self.tell(f"{name} is part of Sona itself, so it can't be switched "
                           "off here.", True)
                 return
@@ -11893,6 +12238,9 @@ def run_gui(update=False, tab=None):
                                   message_type=Gtk.MessageType.QUESTION,
                                   buttons=Gtk.ButtonsType.YES_NO,
                                   text=f"Turn {name} {'on' if turn_on else 'off'}?")
+            if on_arch():
+                q.set_default_response(Gtk.ResponseType.NO)
+                q.format_secondary_text("This changes what starts at the next boot.")
             answer = q.run()
             q.destroy()
             if answer != Gtk.ResponseType.YES:
@@ -11966,7 +12314,17 @@ def run_gui(update=False, tab=None):
             src = self.choose_folder("Where is the saved setup?")
             if not src:
                 return
-            system = self.as_root(["restore-system", src])
+            if on_arch():
+                try:
+                    text = backend.setup_text(src)
+                    if not self.ask(backend.restore_question(text)):
+                        return
+                except (RuntimeError, OSError) as exc:
+                    self.tell(str(exc), True)
+                    return
+                system = self.as_root(["apply-setup"], stdin=text)
+            else:
+                system = self.as_root(["restore-system", src])
 
             def fn(log):
                 first = system(log)
@@ -11987,7 +12345,8 @@ def run_gui(update=False, tab=None):
             tv = Gtk.TextView()
             tv.set_editable(False)
             tv.set_wrap_mode(Gtk.WrapMode.WORD)
-            tv.get_buffer().set_text(HELP)
+            tv.get_buffer().set_text(HELP if not on_arch() else
+                                     read(README, backend.help) + "\n\n" + HELP.split("Recommended Services:")[0])
             tv.get_accessible().set_name("Keyboard help")
             sc = Gtk.ScrolledWindow()
             sc.add(tv)
@@ -12009,7 +12368,7 @@ def run_gui(update=False, tab=None):
             now = auto_user(load_json(SYSTEM_STATE, {}))
             # A change to automatic login waits for a restart; say so, so the
             # list doesn't look as if the change didn't happen.
-            nxt = load_json(NEXT_BOOT_STATE, None)
+            nxt = None if on_arch() else load_json(NEXT_BOOT_STATE, None)
             nxt = now if nxt is None else auto_user(nxt)
 
             def auto_words(name):
@@ -12050,6 +12409,8 @@ def run_gui(update=False, tab=None):
             q = Gtk.MessageDialog(transient_for=self, modal=True,
                                   message_type=Gtk.MessageType.QUESTION,
                                   buttons=Gtk.ButtonsType.YES_NO, text=text)
+            if on_arch():
+                q.set_default_response(Gtk.ResponseType.NO)
             answer = q.run()
             q.destroy()
             return answer == Gtk.ResponseType.YES
@@ -12238,7 +12599,15 @@ def run_gui(update=False, tab=None):
             name = self.selected(self.people)
             # What the computer does the next time it starts, which is what
             # a change here affects.
-            state = load_json(NEXT_BOOT_STATE, {}) or load_json(SYSTEM_STATE, {})
+            if on_arch():
+                try:
+                    backend.login_config()
+                except (RuntimeError, OSError) as exc:
+                    self.tell(str(exc), True)
+                    return
+                state = backend.system_state()
+            else:
+                state = load_json(NEXT_BOOT_STATE, {}) or load_json(SYSTEM_STATE, {})
             on = state.get("services.displayManager.autoLogin.enable")
             current = state.get("services.displayManager.autoLogin.user")
             d = Gtk.MessageDialog(transient_for=self, modal=True,
@@ -12248,6 +12617,9 @@ def run_gui(update=False, tab=None):
                                         "Automatic login is off: everyone types their "
                                         "password when the computer starts."))
             d.format_secondary_text(
+                "Automatic login lets anyone with this computer open the selected account. "
+                "With it off, LightDM asks for a password and may not speak. Make sure you "
+                "can use that screen first. Changes apply at the next start." if on_arch() else
                 ("If you turn it off: " if on else "") + LOGIN_SCREEN_HOW
                 + "\n\nChanging this builds a new system, which takes a few minutes. "
                 "Sona Manager says how far along it is. Don't restart the computer "
@@ -12255,6 +12627,8 @@ def run_gui(update=False, tab=None):
             d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
             if on:
                 d.add_button("Turn it _off", 2)
+            if on_arch():
+                d.set_default_response(Gtk.ResponseType.CANCEL)
             if name and (not on or name != current):
                 # A user name may have an underscore, which a button takes
                 # as "underline the next letter": jane_doe read as janedoe.
@@ -12419,6 +12793,17 @@ def run_gui(update=False, tab=None):
             self.fill(self.system, rows)
             self.reselect(self.system, keep)
 
+        def pick_edition(self, minimal):
+            items = backend.edition(minimal)
+            missing = [p["name"] for p in items if not p["installed"] and not p["available"]]
+            picks = {p["id"]: p["name"] for p in items if not p["installed"] and p["available"]}
+            self.picked.update(picks)
+            self.update_pick_buttons()
+            self.refresh_popular()
+            self.tell(f"Picked {len(picks)} programs. Control+Enter reviews all picks. "
+                      "Your other programs stay installed." +
+                      (" Unavailable in your repositories: " + ", ".join(missing) + "." if missing else ""))
+
         def refresh_popular(self, announce=False, announce_toggle=False):
             category = self.pop_category.get_active_id() or ""
             words = self.pop_find.get_text().lower().split()
@@ -12472,7 +12857,13 @@ def run_gui(update=False, tab=None):
             if not item:
                 return
             _, name, label, _, st = item
+            if st.startswith("not available"):
+                self.say(f"{label} is {st}.")
+                return
             if st == CORE_LABEL:
+                if on_arch():
+                    self.say(f"{label} is protected by Sona Manager.")
+                    return
                 self.say(f"{label} is a core part of Sona and is recommended to keep. "
                          "Delete removes it after a warning.")
                 return
@@ -12580,6 +12971,8 @@ def run_gui(update=False, tab=None):
                 return
             listing = "\n".join(f"- {self.picked[n]}" for n in names)
             one = len(names) == 1
+            if on_arch() and nix:
+                listing += "\n\nThis also updates the whole Arch system."
             if not self.ask(f"Install {'this program' if one else f'these {len(names)} programs'}"
                             f"?\n\n{listing}\n\nNo clears your picks."):
                 self.clear_picks()
@@ -12647,6 +13040,8 @@ def run_gui(update=False, tab=None):
             # the installed list can differ from that attribute.
             trial = next((attr for cat, attr, desc_name, _ in popular_list()
                           if (cat, desc_name) == (category, label)), "")
+            if on_arch():
+                trial = name
             if trial.startswith("service:"):
                 self.say("That one is a service, so it can't be tried.")
             elif not trial or trial == "teamtalk":
@@ -12761,7 +13156,7 @@ def run_gui(update=False, tab=None):
             d.set_default_size(560, 420)
             d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
             if name in changed_settings():
-                d.add_button("Put back Sona's _default", 2)
+                d.add_button("Restore previous value" if on_arch() else "Put back Sona's _default", 2)
             d.add_button("_Save", Gtk.ResponseType.OK)
             d.set_default_response(Gtk.ResponseType.OK)
             box = d.get_content_area()
@@ -13067,7 +13462,7 @@ def run_gui(update=False, tab=None):
             ("devices", "Devices", ["keyboard", "shortcuts", "display", "bluetooth", "braille",
                                     "headset", "printers", "hardware", "tuning"]),
             ("network", "Network and Accounts", ["network", "cloud", "accounts",
-                                                 "security"]),
+                                                 "family", "security"]),
             ("system", "System", ["system", "datetime", "power", "startup", "disk", "menu",
                                   "desktops",
                                   "recommended", "all", "vmware"]),
@@ -15526,7 +15921,11 @@ def run_gui(update=False, tab=None):
 
         def build_security(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            self.note(page, "How you get into this computer: your password, your "
+            self.note(page, "Change your password or enroll a fingerprint. Fingerprint sign-in "
+                      "requires fprintd and authentication support on this system. Face recognition "
+                      "requires an infrared camera and a configured Howdy installation. It is less "
+                      "safe than a password. Automatic login is in Accounts."
+                      if on_arch() else "How you get into this computer: your password, your "
                       "fingerprint, and your face with an IR camera. Face recognition "
                       "is handy but less safe than a password: a good photo can "
                       "sometimes fool it. Automatic login is in Accounts.")
@@ -15543,7 +15942,7 @@ def run_gui(update=False, tab=None):
 
         def refresh_security(self):
             def read_state():
-                return fingerprint_reader(), ir_camera(), face_state()
+                return fingerprint_reader(), ir_camera(), backend.face_status() if on_arch() else face_state()
 
             def done(result, error):
                 if error:
@@ -15553,7 +15952,7 @@ def run_gui(update=False, tab=None):
                 rows = [("finger", "Fingerprint reader: " + (finger or "none found")),
                         ("camera", "IR camera for face recognition: "
                                    + (cam[0] if cam else "none found")),
-                        ("face", "Face recognition: " + ("on" if face else "off"))]
+                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off")))]
                 keep = self.selected(self.sec_list)
                 self.fill(self.sec_list, rows)
                 self.reselect(self.sec_list, keep)
@@ -15561,6 +15960,9 @@ def run_gui(update=False, tab=None):
 
         def face_setup(self):
             if not self.need_installed():
+                return
+            if on_arch() and backend.face_status() not in ("on", "off"):
+                self.tell(backend.face_status() + ". Set up Howdy with an infrared camera first.")
                 return
             if not ir_camera():
                 self.say("This computer has no IR camera, which face recognition needs.")
@@ -15578,7 +15980,9 @@ def run_gui(update=False, tab=None):
                           lambda r2, e2: (self.tell(r2, e2), self.refresh_security()))
             if face_state():
                 add()
-            elif self.ask("Turn on face recognition? It takes a few minutes. Then "
+            elif self.ask("Enable Howdy for everyone and add your face? This also enables "
+                          "existing face models. A password is safer." if on_arch() else
+                          "Turn on face recognition? It takes a few minutes. Then "
                           "you'll look at the camera so it learns your face. It is "
                           "less safe than a password."):
                 self.work("Turning on face recognition. You may be asked for your "
@@ -15586,10 +15990,14 @@ def run_gui(update=False, tab=None):
                           lambda r, e: add(r, e))
 
         def face_off(self):
+            if on_arch() and backend.face_status() not in ("on", "off"):
+                self.tell(backend.face_status() + ".")
+                return
             if not face_state():
                 self.say("Face recognition is already off.")
                 return
-            if self.ask("Turn face recognition off?"):
+            if self.ask("Disable Howdy for everyone? Saved faces will be kept." if on_arch()
+                        else "Turn face recognition off?"):
                 self.work("Turning face recognition off.", self.as_root(["face", "off"]),
                           lambda r, e: (self.tell(r, e), self.refresh_security()))
 
@@ -15634,7 +16042,9 @@ def run_gui(update=False, tab=None):
 
         def build_vmware(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            self.note(page, "Guest tools give a virtual machine its drivers, the right "
+            self.note(page, f"Download the tools for your guest system. In the virtual machine's "
+                      f"CD drive settings, choose the ISO from {VMWARE_TOOLS_DIR}."
+                      if on_arch() else "Guest tools give a virtual machine its drivers, the right "
                       "screen size, a shared clipboard and shared folders. VMware "
                       "needs a tools disc for the kind of system in the virtual "
                       "machine, and can't download it by itself on Sona. Download it "
@@ -16177,8 +16587,9 @@ def run_gui(update=False, tab=None):
             f = getattr(self, "hw_found", {}).get(fid)
             if not f or not self.need_installed():
                 return
-            if self.ask(f"{f['title']}\n\n{f['fix']}\n\nFix it now? It takes a few "
-                        "minutes, and you can undo it in Updates."):
+            caution = ("This also updates the whole Arch system." if on_arch() else
+                       "It takes a few minutes, and you can undo it in Updates.")
+            if self.ask(f"{f['title']}\n\n{f['fix']}\n\nFix it now? {caution}"):
                 self.work("Fixing. This can take a few minutes. You may be asked for "
                           "your password.", self.as_root(["hardware", "fix", fid]),
                           lambda r, e: (self.tell(r, e), self.refresh_hardware()))
@@ -16318,6 +16729,8 @@ def run_gui(update=False, tab=None):
                       "then use Search for devices. "
                       + ("When a device asks to pair, its name and code are said aloud "
                          "and a window asks: Enter for yes, Escape for no." if pairing else
+                         "Use your Bluetooth pairing agent to confirm a code. Phone mirroring "
+                         "requires Sona Bluetooth Pairing." if on_arch() else
                          "When a device asks to pair, Blueman's own window asks. Sona "
                          "Bluetooth Pairing, which says the code aloud and asks in a "
                          "window made for the screen reader, was removed; Your phone on "
@@ -16516,7 +16929,13 @@ def run_gui(update=False, tab=None):
 
         def bt_phone(self):
             """Carol's window, opened at "Your phone on this computer"."""
-            if self.offer_pairing_back("Your phone on this computer"):
+            if on_arch() and not shutil.which("sona-bt-pair"):
+                if self.free() and self.ask("Install Sona Bluetooth Pairing and Android screen tools? "
+                                            "This also updates Arch. Choose this button again to connect."):
+                    self.work("Installing phone tools.", self.as_root(["add", "sona-bt-pair", "scrcpy",
+                                                                      "android-tools"]), self.after_popular)
+                return
+            if not on_arch() and self.offer_pairing_back("Your phone on this computer"):
                 return
             if not shutil.which("sona-bt-pair"):
                 self.say("Your phone on this computer comes with Bluetooth. Switch "
@@ -16535,11 +16954,14 @@ def run_gui(update=False, tab=None):
             """Switches iPhone screen mirroring (the airplay service) on or
             off: Avahi announces this computer and its ports are opened."""
             turn_on = not service_states().get("airplay")
-            if turn_on and self.offer_pairing_back("Letting an iPhone show its screen here"):
+            if not on_arch() and turn_on and self.offer_pairing_back("Letting an iPhone show its screen here"):
                 return
             if not self.free() or not self.need_installed():
                 return
-            if turn_on:
+            if on_arch():
+                question = (("Let an iPhone show its screen here? " if turn_on else
+                             "Turn off iPhone screen mirroring? ") + backend.service_question("airplay", turn_on))
+            elif turn_on:
                 question = ("Let an iPhone show its screen and play its sound here?\n\n"
                             "Phones on your home network can then find this computer "
                             "by its name, and the network ports AirPlay uses are opened "
@@ -17202,8 +17624,10 @@ def run_gui(update=False, tab=None):
             self.disk = self.make_list("Disk space", None, "Looking.")
             page.pack_start(self.titled("Disk space", self.disk), True, True, 0)
             btns = self.buttons(page, [
-                ("Clean up old system versions", self.disk_clean),
-                ("Remove all older system versions", self.disk_clean_all),
+                ("Clean old package downloads" if on_arch() else "Clean up old system versions",
+                 self.disk_clean),
+                ("Keep only the latest package downloads" if on_arch() else "Remove all older system versions",
+                 self.disk_clean_all),
                 ("Empty the trash", lambda: self.disk_user(
                     "Empty the trash? The files in it are gone for good.", empty_trash)),
                 ("Clear the cache", lambda: self.disk_user(
@@ -17242,7 +17666,15 @@ def run_gui(update=False, tab=None):
                 self.say("Disk space is ready.")
             self.background(disk_report, done)
 
+        def arch_clean(self, all_old):
+            keep = "one version" if all_old else "three versions"
+            if self.ask(f"Clear old package downloads, keeping {keep} of each? Restore points stay."):
+                self.work("Cleaning up.", self.as_root(["clean"] + (["all"] if all_old else [])),
+                          lambda r, e: (self.refresh_disk(), self.tell(r, e)))
+
         def disk_clean(self):
+            if on_arch():
+                return self.arch_clean(False)
             if not self.need_installed():
                 return
             if self.ask("Remove system versions older than two weeks? Undo and Recent "
@@ -17252,6 +17684,8 @@ def run_gui(update=False, tab=None):
                           lambda r, e: (self.refresh_disk(), self.tell(r, e)))
 
         def disk_clean_all(self):
+            if on_arch():
+                return self.arch_clean(True)
             if not self.need_installed():
                 return
             count = older_versions()
@@ -17288,7 +17722,8 @@ def run_gui(update=False, tab=None):
             every = system["every"] if (system["system"] or system["logs"]) else home["every"]
             got = self.form("Scheduled cleaning", [
                 ("_How often Sona cleans up by itself:", "choice", (CLEAN_EVERY, every)),
-                ("Old system _versions and files nothing uses (keeps this version "
+                ("Old package downloads (keep three versions)" if on_arch() else
+                 "Old system _versions and files nothing uses (keeps this version "
                  "and the two before it, for Undo)", "check", system["system"]),
                 (f"System _logs older than {CLEAN_OLDER_THAN} days", "check", system["logs"]),
                 (f"Files that have been in my _trash more than {CLEAN_OLDER_THAN} days",
@@ -17301,11 +17736,13 @@ def run_gui(update=False, tab=None):
             every, sys_on, logs_on, trash_on, cache_on = got
             try:
                 save_home_clean_schedule(every, trash_on, cache_on)
-            except OSError as e:
+                if on_arch():
+                    backend.clean_timer(every != "never" and (trash_on or cache_on), home=True)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
                 self.tell(f"Couldn't save the schedule: {e}", True)
                 return
             new_system = {"every": every, "system": sys_on, "logs": logs_on}
-            if new_system == system:
+            if new_system == system and not on_arch():
                 self.tell("The cleaning schedule is saved.")
                 self.refresh_disk()
                 return
@@ -17371,15 +17808,37 @@ def run_gui(update=False, tab=None):
         # ----- Recent Changes category -----
         def build_changes(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            self.note(page, "Changes made with Sona Manager, newest first. Undo the "
+            self.note(page, "Choose List restore points to read Snapper's root snapshots. "
+                      "Selecting one restores the whole system root at the next boot."
+                      if on_arch() else "Changes made with Sona Manager, newest first. Undo the "
                       "selected change, or Enter on one, goes back to how things were "
                       "before it.")
             self.changes = self.make_list("Recent changes", None, "No changes yet.")
             page.pack_start(self.titled("Recent changes", self.changes), True, True, 0)
             self.keyed(self.changes, {"Return": self.revert, "KP_Enter": self.revert})
-            btns = self.buttons(page, [("Undo the selected change", self.revert)])
-            page.on_show = self.refresh_changes
+            if on_arch():
+                btns = self.buttons(page, [("List restore points", self.fetch_points),
+                                           ("Create restore point", self.make_snapshot),
+                                           ("Restore the selected point", self.revert)])
+            else:
+                btns = self.buttons(page, [("Undo the selected change", self.revert)])
+                page.on_show = self.refresh_changes
             self.add_tab(page, "_Recent Changes", [self.changes] + btns, "changes")
+
+        def fetch_points(self):
+            if not self.free():
+                return
+
+            def done(lines, error):
+                if error:
+                    self.tell(lines, True)
+                    return
+                rows = [(line.split(":")[0], line) for line in lines if re.match(r"^[0-9]+:", line)]
+                self.fill(self.changes, list(reversed(rows)))
+                self.say(f"Found {len(rows)} restore points.")
+                if rows and self.current_id() == "changes":
+                    self.changes.get_row_at_index(0).grab_focus()
+            self.work("Reading restore points.", self.as_root(["snapshots"], keep_all=True), done)
 
         def refresh_changes(self):
             import time
@@ -17391,6 +17850,11 @@ def run_gui(update=False, tab=None):
         def revert(self):
             change_id = self.need(self.changes, "No changes yet.")
             if not change_id or not self.need_installed():
+                return
+            if on_arch():
+                if self.ask(backend.question("undo", [change_id])):
+                    self.work("Selecting the restore point.", self.as_root(["undo", change_id]),
+                              lambda r, e: self.tell(r, e))
                 return
             history = recent_changes()
             entry = next(h for h in history if h["id"] == change_id)
@@ -17407,6 +17871,13 @@ def run_gui(update=False, tab=None):
 
         # ----- sighted help (TeamViewer) -----
         def sighted_help(self):
+            if on_arch():
+                if not shutil.which("teamviewer"):
+                    self.tell("Install and set up TeamViewer before asking for sighted help.")
+                    return
+                if not self.ask("Start TeamViewer and create a password for a sighted helper? "
+                                "Only share it with someone you trust."):
+                    return
             if not self.need_installed():
                 return
             got = {}
@@ -17561,7 +18032,12 @@ def run_gui(update=False, tab=None):
 if __name__ == "__main__":
     # pkexec and sudo start us with a bare PATH; NixOS keeps its programs
     # (nix, nixos-rebuild, sudo, pkexec) here.
-    os.environ["PATH"] = "/run/wrappers/bin:/run/current-system/sw/bin:" + os.environ.get("PATH", "")
+    if isinstance(backend, NixOSBackend):
+        os.environ["PATH"] = "/run/wrappers/bin:/run/current-system/sw/bin:" + os.environ.get("PATH", "")
+    elif os.geteuid() == 0:
+        os.environ["PATH"] = "/usr/bin"
+    if on_arch():
+        os.environ.setdefault("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
     # Sona Manager's window reads what this program prints, line by line,
     # to say and show progress. Python holds printed lines back when they
     # go to another program instead of a terminal, so without this the
