@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About the Sona team</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1a1a1a;
+    --link: #0b5fff;
+    --link-visited: #6b3fa0;
+    --panel: #eef2ff;
+    --border: #c9d2e3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12131a;
+      --fg: #f0f0f3;
+      --link: #8ab4ff;
+      --link-visited: #c9a7ff;
+      --panel: #1d2030;
+      --border: #333a4d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font: 1.15rem/1.6 system-ui, "Segoe UI", Arial, sans-serif;
+    margin: 0 auto;
+    max-width: 44rem;
+    padding: 1rem 1.2rem 4rem;
+  }
+  a { color: var(--link); }
+  a:visited { color: var(--link-visited); }
+  a:focus { outline: 3px solid var(--link); outline-offset: 2px; }
+  h1 { font-size: 2.1rem; line-height: 1.2; margin: 1rem 0 0.2rem; }
+  h2 { font-size: 1.5rem; margin: 2.2rem 0 0.4rem; border-bottom: 2px solid var(--border); padding-bottom: 0.2rem; }
+  .tagline { font-size: 1.25rem; margin: 0 0 1rem; }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 1rem; top: 1rem; position: fixed; background: var(--panel); padding: 0.6rem 1rem; border: 2px solid var(--link); }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; }
+  code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.95rem; word-break: break-word; }
+  pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem 1rem; overflow-x: auto; }
+  ul, ol { padding-left: 1.4rem; }
+  li { margin: 0.3rem 0; }
+  figure.shot { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem; margin: 1rem 0 1.4rem; }
+  figure.shot img { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid var(--border); border-radius: 4px; }
+  figure.shot figcaption { font-size: 1rem; margin-top: 0.5rem; }
+  footer { margin-top: 3rem; border-top: 2px solid var(--border); padding-top: 1rem; font-size: 1rem; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the main content</a>
+<header>
+  <p><a href="index.html">Back to the Sona home page</a></p>
+  <h1>About the Sona team</h1>
+  <p class="tagline">Who makes Sona, and why.</p>
+</header>
+
+<main id="main">
+
+<section aria-labelledby="creator">
+  <h2 id="creator">The creator</h2>
+  <p>Sona was created by <strong>Chase Cichorz</strong>. Chase is a screen reader user, and Sona is the Linux he wanted for himself and for other blind people: one that talks from the very first moment, with everything set up, and nothing that needs sighted help.</p>
+  <p>Chase leads Sona's work and decides where it goes next.</p>
+</section>
+
+<section aria-labelledby="team">
+  <h2 id="team">The team</h2>
+  <p>Chase works with a small group of blind developers, testers and helpers. They build programs for Sona, try each new version on their own computers, and help people who use Sona through Sona Assist. Because the people who make Sona use a screen reader every day, speech and keyboard access come first in everything Sona does.</p>
+</section>
+
+<section aria-labelledby="join">
+  <h2 id="join">Get in touch or help out</h2>
+  <p>Questions, ideas and offers of help are all welcome.</p>
+  <ul>
+    <li>Email: <a href="mailto:support@sonalinux.com">support@sonalinux.com</a></li>
+    <li>Source code: <a href="https://github.com/chasecichorz/Sona">github.com/chasecichorz/Sona</a></li>
+  </ul>
+</section>
+
+</main>
+
+<footer>
+  <p><a href="index.html">Back to the Sona home page</a>. Source code: <a href="https://github.com/chasecichorz/Sona">github.com/chasecichorz/Sona</a>.</p>
+  <p>Sona is built on NixOS. It is not an official NixOS project.</p>
+</footer>
+
+</body>
+</html>
