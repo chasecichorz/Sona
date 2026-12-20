@@ -1254,6 +1254,8 @@
                 && vmAppsOn.virtualisation.waydroid.enable
                 && vmAppsOn.virtualisation.libvirtd.enable == true
                 && vmAppsOn.virtualisation.libvirtd.qemu.swtpm.enable
+                && vmAppsOn.users.groups.libvirtd.members == [ "sona" ]
+                && !(vmAppsFull.users.groups ? libvirtd && vmAppsFull.users.groups.libvirtd.members != [ ])
                 && vmAppsOn.systemd.services ? vmctl-forwards
                 && vmAppsOn.systemd.timers ? vmctl-snapshots
                 && lib.all (n: builtins.elem n (namesIn vmAppsOn)) [ "accessible-waydroid" "vmctl" ])
