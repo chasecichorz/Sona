@@ -2438,6 +2438,13 @@ Each fix changes that one game only:
   Visual Basic 6 runtime (many older audio games), .NET Framework 4.8,
   DirectX 9 extras, DirectMusic, XACT and XAudio, or DirectShow. These are
   downloaded from Microsoft.
+- Run another installer or program in the game's Windows folder: an
+  .exe or .msi file the game needs, such as SAPI 5 voices, a runtime of
+  its own, a patch or an update. It goes into that game's Windows folder
+  only. Its windows open on the desktop as usual. If Windows' own voices
+  are off for the game, Sona then offers to turn them on, because
+  installed voices can't be heard while they are off. In a terminal:
+  sona game install NAME FILE.
 - Open the game's folder.
 
 In a terminal: sona game (it lists what it can do).

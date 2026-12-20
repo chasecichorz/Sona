@@ -9222,6 +9222,43 @@ def game_add_component(slug, verb, log):
     return f"{what} is installed for {info['name']}."
 
 
+def game_run_installer(slug, path, log):
+    """Run another Windows installer or program (.exe or .msi) in a game's
+    own Windows folder: SAPI 5 voices, a runtime, a patch, an update. It
+    goes into this game's Windows folder only. Its windows open on the
+    desktop, where Linda reads them; this waits until it and everything
+    it started have finished."""
+    info = load_game(slug)
+    path = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isfile(path):
+        raise RuntimeError(f"There is no file called {path}.")
+    low = path.lower()
+    if not low.endswith((".exe", ".msi")):
+        raise RuntimeError("Pick a Windows installer or program: a file ending in .exe or .msi.")
+    if not shutil.which("wine"):
+        raise RuntimeError("Wine isn't installed, so Windows programs can't run.")
+    prefix = info["prefix"]
+    args = ["msiexec", "/i", path] if low.endswith(".msi") else [path]
+    log(f"Progress: Starting {os.path.basename(path)} in {info['name']}'s Windows folder. "
+        "Its windows open on the desktop.")
+    p = subprocess.run(["wine", *args], env=wine_env(prefix), cwd=os.path.dirname(path),
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    # An installer often starts another program and ends before it does:
+    # wait for everything in this Windows folder to finish.
+    subprocess.run(["wineserver", "-w"], env=wine_env(prefix))
+    info = load_game(slug)
+    name = os.path.basename(path)
+    if p.returncode != 0:
+        tail = (p.stdout + p.stderr).strip().splitlines()[-5:]
+        for line in tail:
+            log(line)
+        raise RuntimeError(f"{name} ended with an error (code {p.returncode}). If you "
+                           "cancelled it, that is why. Otherwise, the lines above may say more.")
+    info["installed"] = sorted(set(info.get("installed", [])) | {name})
+    save_game(slug, info)
+    return f"{name} has run in {info['name']}'s Windows folder."
+
+
 def game_log(slug):
     """What the game wrote the last time it ran."""
     try:
@@ -10280,6 +10317,8 @@ def cli(argv):
                 print(game_set_speed_fix(args[1], args[2] == "on"))
             elif sub == "component" and len(args) == 3 and args[2] in dict(GAME_COMPONENTS):
                 print(game_add_component(args[1], args[2], log))
+            elif sub == "install" and len(args) == 3:
+                print(game_run_installer(args[1], args[2], log))
             elif sub == "remove" and len(args) == 2:
                 print(game_remove(args[1]))
             else:
@@ -10288,7 +10327,9 @@ def cli(argv):
                 print("Fixes for one game: sona game debug NAME | log NAME | "
                       "windows NAME " + "/".join(v for v, _ in GAME_WINDOWS) + " | "
                       "voices NAME on/off | speedfix NAME on/off | component NAME "
-                      + "/".join(v for v, _ in GAME_COMPONENTS))
+                      + "/".join(v for v, _ in GAME_COMPONENTS)
+                      + " | install NAME FILE (another installer or program, such as "
+                      "SAPI 5 voices, run in the game's own Windows folder)")
                 return 2
         elif cmd == "try":
             if len(args) != 1:
@@ -15071,12 +15112,16 @@ def run_gui(update=False, tab=None, fix=None):
                 "speed": "Speed hack alert fix, for games like Ambush that wrongly say "
                          "Speed Hack: " + ("on" if game_speed_fix(slug) else "off"),
                 "folder": "Open the game's folder",
+                "install": "Run another installer or program in this game's Windows "
+                           "folder, such as SAPI 5 voices"
+                           + (" (run before: " + ", ".join(info["installed"]) + ")"
+                              if info.get("installed") else ""),
             }
             for verb, what in GAME_COMPONENTS:
                 labels["add:" + verb] = ("Install " + what
                                          + (", already installed" if verb in have else ""))
             order = (["log", "debug", "windows", "voices", "speed"]
-                     + ["add:" + v for v, _ in GAME_COMPONENTS] + ["folder"])
+                     + ["add:" + v for v, _ in GAME_COMPONENTS] + ["install", "folder"])
             got = self.choose_from(f"Fixes for {name}", order, labels)
             if got is None:
                 return
@@ -15110,6 +15155,8 @@ def run_gui(update=False, tab=None, fix=None):
                     self.tell(game_set_speed_fix(slug, on))
                 except (RuntimeError, OSError) as e:
                     self.tell(str(e), True)
+            elif got == "install":
+                self.game_install_extra(slug, name)
             elif got == "folder":
                 subprocess.Popen(["xdg-open", os.path.join(GAMES_DIR, slug)],
                                  start_new_session=True)
@@ -15122,6 +15169,44 @@ def run_gui(update=False, tab=None, fix=None):
                     self.work(f"Installing {what} for {name}.",
                               lambda log: game_add_component(slug, verb, log),
                               lambda r, e: self.tell(r, e))
+
+        def game_install_extra(self, slug, name):
+            """Fixes: run another Windows installer in this game's own
+            Windows folder (game_run_installer)."""
+            if not self.free():
+                return
+            d = Gtk.FileChooserDialog(title=f"Installer or program to run for {name}",
+                                      transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            d.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Run", Gtk.ResponseType.OK)
+            filt = Gtk.FileFilter()
+            filt.set_name("Windows installers and programs (exe, msi)")
+            for pattern in ("*.exe", "*.msi", "*.EXE", "*.MSI", "*.Exe", "*.Msi"):
+                filt.add_pattern(pattern)
+            d.add_filter(filt)
+            d.set_current_folder(os.path.expanduser("~/Downloads"))
+            path = d.get_filename() if d.run() == Gtk.ResponseType.OK else None
+            d.destroy()
+            if not path or not self.ask(
+                    f"Run {os.path.basename(path)} for {name}? It goes only into this "
+                    "game's Windows folder, not into other games. Its windows open on the "
+                    "desktop; answer them as usual, and come back here when it has finished."):
+                return
+
+            def done(result, error):
+                self.tell(result, error)
+                if error or game_sapi(slug):
+                    return
+                # SAPI 5 voices do nothing while Windows' own voices are off
+                # for this game (Sona turns them off for games that talk to
+                # a screen reader).
+                if self.ask(f"Windows' own voices (SAPI) are off for {name}, so voices "
+                            "you installed can't be heard in it. Turn them on now?"):
+                    self.work(f"Changing the voices for {name}.",
+                              lambda log: game_set_sapi(slug, True),
+                              lambda r, e: self.tell(r, e))
+
+            self.work(f"Running {os.path.basename(path)} for {name}.",
+                      lambda log: game_run_installer(slug, path, log), done)
 
         def game_delete(self):
             slug = self.need(self.games_list, "No games yet. Use Set up a game.")
