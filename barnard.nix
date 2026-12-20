@@ -1,18 +1,26 @@
 # barnard.nix: the recipe for Barnard, a talking-friendly terminal client
-# for Mumble voice chat.
+# for Mumble voice chat, as Sona Chat.
 #
-# NixOS doesn't have Barnard, so it is built here from Storm Dragon's
-# continuation of it on git.stormux.org (the original, by bmmcginty, has
-# not changed since 2023). It is written in Go, and uses OpenAL for sound,
-# Opus for Mumble's voice and RNNoise for noise suppression.
+# NixOS doesn't have Barnard, so it is built here, from Chase's Sona Chat
+# (github.com/chasecichorz/sona-chat, the "sona-chat" input in flake.nix):
+# Storm Dragon's continuation of Barnard (git.stormux.org/storm/barnard)
+# with Sona's changes, the same code Sona Chat for Windows is built from.
+# It is written in Go, and uses OpenAL for sound, Opus for Mumble's voice
+# and RNNoise for noise suppression.
 #
-# To update: change "rev" to the newest commit, set both hashes to "" and
-# rebuild; Nix prints the right ones.
+# Sona's changes live there now (they were patches here until December
+# 20, 2026): the event sounds work and a chat message can never run as a
+# command; the control link (--gui-fd, gui.go) that Sona Chat's window
+# (sona-barnard) drives; channel passwords, channel information, position
+# and links (channels.go).
+#
+# Sona's daily version refresh brings in new Sona Chat versions. When its
+# Go modules change, vendorHash must be set again: set it to "" and
+# rebuild; Nix prints the right one.
 
 {
   lib,
   buildGoModule,
-  fetchgit,
   pkg-config,
   openal,
   libopus,
@@ -27,38 +35,26 @@
   gnused,
   gnugrep,
   getent,
+  src,
 }:
 
 buildGoModule {
   pname = "barnard";
-  version = "2026.09.29-unstable-2026-11-11";
+  version = "sona-chat";
 
-  src = fetchgit {
-    url = "https://git.stormux.org/storm/barnard.git";
-    rev = "e5b3e15e61cbe8de420a1aafa002aba9088f3937";
-    hash = "sha256-eFIxZ1uboH2IABumV/LMgycVP0sq40J9OwG27eIpNjI=";
-  };
-  vendorHash = "sha256-1OvqzzrVff866uipgm9uMI9jIPZ6UMfxE6pFS19SXZU=";
+  inherit src;
+  vendorHash = "sha256-jIksvqa4zUesSIOzCPBK+Wj+3m6dhSrv13Bh/j9ESlU=";
 
   # barnard itself and barnard-ui, as Barnard's own build-barnard.sh builds.
   subPackages = [ "." "cmd/barnard-ui" ];
 
-  # Sona's changes (barnard-notify.patch): the event sounds work, and a
-  # chat message can never run as a command. Barnard's default notify
-  # command put quotes around %what, so "$(...)" in someone's message ran
-  # on the listener's computer; and barnard-sound.sh passed the message
-  # through eval. The default command and the old saved one
-  # (/usr/share/barnard/barnard-sound.sh, which NixOS does not have) now
-  # point at the copy installed here.
-  #
-  # barnard-gui.patch adds a control link (--gui-fd, in gui.go): Barnard
-  # tells a window what it says, its state, the channels and people and its
-  # actions menu, and takes the window's commands. Sona's Barnard window
-  # (sona-barnard) uses it; in the terminal nothing changes.
-  patches = [ ./barnard-notify.patch ./barnard-gui.patch ];
+  # Saved notify commands that name the usual place of the sound script
+  # (/usr/share/barnard, which NixOS does not have) run the copy
+  # installed here, and so does Barnard's default.
+  ldflags = [ "-X main.soundScript=${placeholder "out"}/share/barnard/barnard-sound.sh" ];
   postPatch = ''
-    substituteInPlace main.go config/notification_unix.go \
-      --replace-fail "@soundScript@" "$out/share/barnard/barnard-sound.sh"
+    substituteInPlace config/notification_unix.go \
+      --replace-fail "/usr/share/barnard/barnard-sound.sh" "$out/share/barnard/barnard-sound.sh"
   '';
 
   nativeBuildInputs = [ pkg-config makeWrapper ];
@@ -75,12 +71,12 @@ buildGoModule {
     wrapProgram $out/share/barnard/barnard-sound.sh \
       --prefix PATH : ${lib.makeBinPath [ sox coreutils ]}
     # barnard-ui runs openssl to generate, view and import client certificates.
-    # Sona Voice Chat (voice-chat/): Barnard straight onto Sona's Mumble
-    # server from the Main Menu, with Sona's starting settings the first
-    # time.
+    # sona-voice-chat (voice-chat/): Barnard in the terminal straight onto
+    # Sona's Mumble server, with Sona's starting settings the first time.
+    # Its own menu entry went on December 20, 2026: Sona Chat's window
+    # lists Sona's server first.
     install -Dm755 ${./voice-chat/sona-voice-chat} $out/bin/sona-voice-chat
     install -Dm644 ${./voice-chat/barnard.toml} $out/share/sona-voice-chat/barnard.toml
-    install -Dm644 ${./voice-chat/sona-voice-chat.desktop} $out/share/applications/sona-voice-chat.desktop
     wrapProgram $out/bin/sona-voice-chat \
       --prefix PATH : ${lib.makeBinPath [ coreutils gnused gnugrep getent ]}:$out/bin \
       --set-default SONA_VOICE_TEMPLATE $out/share/sona-voice-chat/barnard.toml

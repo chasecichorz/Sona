@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""checks/barnard-test.py: Barnard's control link (barnard-gui.patch), which
+"""checks/barnard-test.py: Barnard's control link (gui.go in Sona Chat), which
 the Barnard window (sona-barnard) uses.
 
 Two Barnards in tone-test mode (no sound card) on a Mumble server of the
 check's own, on 127.0.0.1 only: connecting, the channel and people list,
 the actions menu and its questions (an administrator makes a channel),
+channel passwords (set, refused, asked, wrong, right, saved, removed) and
+channel information,
 moving, channel and private messages, local mute and volume reset, self
 mute, transmission, "remember transmission state", the microphone level,
 and quitting, by command and by closing the link.
@@ -220,6 +222,77 @@ try:
     check("Request user comment for SuperUser" in labels, "user menu has information actions")
     check("Kick SuperUser" not in labels, "plain user does not get Kick")
     a.send("menuclose")
+
+    # Channel passwords (Sona Chat, channels.go): the admin makes a
+    # channel and puts a password on it; the other person is refused, is
+    # asked for the password with the typing hidden, a wrong one is
+    # refused and not kept, the right one lets them in and is saved.
+    b.send("menu channel 0")
+    pump_all(cl, 1.5)
+    item = find_item(b.menu["items"], "Create child channel")
+    b.send(f"menuact {item['id']} {item['label']}")
+    pump_all(cl, 1.5)
+    b.send("prompt Secret")
+    check(pump_all(cl, 3, lambda: find(a.tree, "channel", "Secret")), "channel Secret made")
+    secret = find(b.tree, "channel", "Secret")
+    b.send(f"menu channel {secret['id']}")
+    pump_all(cl, 1.5)
+    labels = json.dumps(b.menu)
+    check("Set channel password" in labels and "Remove channel password" in labels,
+          "admin menu has Set and Remove channel password")
+    check("Channel information for Secret" in labels, "menu has Channel information")
+    check("Set channel position" in labels, "menu has Set channel position")
+    n_prompts = sum(1 for m in b.msgs if m["t"] == "prompt")
+    item = find_item(b.menu["items"], "Set channel password")
+    b.send(f"menuact {item['id']} {item['label']}")
+    check(pump_all(cl, 3, lambda: any(m["t"] == "prompt" and m.get("secret")
+                                       for m in b.msgs[n_prompts:] if True)),
+          "Set channel password asks with the typing hidden")
+    b.send("prompt open-sesame")
+    check(pump_all(cl, 4, lambda: any("Channel password set for Secret" in l for l in b.lines())),
+          "the password is set")
+    check(not any("open-sesame" in l for l in b.lines() + a.lines()), "the password is never shown")
+    b.send("menuclose")
+    pump_all(cl, 1)
+
+    n_msgs = len(a.msgs)
+    a.send(f"join {secret['id']}")
+    check(pump_all(cl, 4, lambda: any(m["t"] == "prompt" and m.get("secret") and "password" in m["label"]
+                                       for m in a.msgs[n_msgs:])),
+          "refused at the door, the person is asked for the password")
+    check(a.state.get("channel") != "Secret", "without the password they stay out")
+    n_msgs = len(a.msgs)
+    a.send("prompt wrong-word")
+    check(pump_all(cl, 4, lambda: any(m["t"] == "prompt" and "wrong" in m["label"]
+                                       for m in a.msgs[n_msgs:])),
+          "a wrong password is refused and asked again")
+    a.send("prompt open-sesame")
+    check(pump_all(cl, 4, lambda: a.state.get("channel") == "Secret"), "the right password lets them in")
+    check(pump_all(cl, 2, lambda: any("password is saved" in l for l in a.lines())), "the password is saved")
+    toml = open(os.path.join(os.environ["HOME"], ".barnard.toml")).read()
+    check("open-sesame" in toml and "wrong-word" not in toml,
+          "the settings keep the right password and not the wrong one")
+
+    a.send(f"menu channel {secret['id']}")
+    pump_all(cl, 1.5)
+    item = find_item(a.menu["items"], "Channel information for Secret")
+    a.send(f"menuact {item['id']} {item['label']}")
+    check(pump_all(cl, 3, lambda: any(l.startswith("Channel Secret; 1 person;") for l in a.lines())),
+          "Channel information says the channel and its people")
+    check("Set channel password" not in json.dumps(a.menu), "a plain user can't set passwords")
+    a.send("menuclose")
+
+    b.send(f"menu channel {secret['id']}")
+    pump_all(cl, 1.5)
+    item = find_item(b.menu["items"], "Remove channel password")
+    b.send(f"menuact {item['id']} {item['label']}")
+    check(pump_all(cl, 4, lambda: any("Channel password removed for Secret" in l for l in b.lines())),
+          "the password is removed")
+    b.send("menuclose")
+    pump_all(cl, 1)
+    lobby_id = find(a.tree, "channel", "Lobby")["id"]
+    a.send(f"join {lobby_id}")
+    pump_all(cl, 2)
 
     # Leaving.
     n_b = len(b.lines())

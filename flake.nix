@@ -75,8 +75,13 @@
     virtual-cables.flake = false;
     sonobus-window.url = "github:chasecichorz/sonobus-window";
     sonobus-window.flake = false;
-    # The Barnard window (sona-barnard): Mumble voice chat in a window made
-    # for screen readers, driving Barnard (barnard-window.nix).
+    # Sona Chat: Chase's Barnard (Mumble voice chat for screen reader
+    # users, with channel passwords and the window's control link), the
+    # same code as Sona Chat for Windows (barnard.nix).
+    sona-chat.url = "github:chasecichorz/sona-chat";
+    sona-chat.flake = false;
+    # Sona Chat's window (sona-barnard, sona-chat), by Kevin: Mumble voice
+    # chat in a window made for screen readers (barnard-window.nix).
     barnard-window.url = "github:sona-groop/barnard-window";
     barnard-window.flake = false;
     teamtalk-bot.url = "github:chasecichorz/teamtalk-bot";
@@ -115,7 +120,7 @@
       lib = nixpkgs.lib;
 
       # The programs above that are not a core part of Sona, by name.
-      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" ] inputs;
+      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" ] inputs;
       # Sona's source with each of those programs in the folder it had
       # before it moved out, for the checks that read them from there.
       # (Carol's are left out: no check reads them, and her repositories
@@ -1099,9 +1104,9 @@
           rsgames = pkgs.callPackage ./rsgames.nix { };
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage "${sonaApps.coderabbit}/package.nix" { };
-          barnard = pkgs.callPackage ./barnard.nix { };
+          barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
           sona-barnard = pkgs.callPackage ./barnard-window.nix {
-            barnard = pkgs.callPackage ./barnard.nix { };
+            barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
             src = sonaApps.barnard-window;
           };
           fenrir = pkgs.callPackage ./fenrir.nix { };
@@ -1757,14 +1762,14 @@
               python3 ${./checks/studio-instruments-test.py} --engine ${sonaTestRoot} ${studio} ${studio.passthru.surge-xt} ${pkgs.x42-gmsynth} ${packArgs}
               touch $out
             '';
-          # Barnard's control link (barnard-gui.patch), which the Barnard
+          # Barnard's control link (gui.go in Sona Chat), which the Barnard
           # window drives: two Barnards that need no sound card, on a Mumble
           # server of the check's own on 127.0.0.1 (checks/barnard-test.py).
           barnard = pkgs.runCommand "sona-barnard-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
             export HOME=$TMPDIR/home
             mkdir -p $HOME $TMPDIR/t
             printf "NotifyCommand = '''\n" > $HOME/.barnard.toml
-            python3 ${./checks/barnard-test.py} ${pkgs.callPackage ./barnard.nix { }}/bin/barnard \
+            python3 ${./checks/barnard-test.py} ${pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; }}/bin/barnard \
               ${pkgs.murmur}/bin/mumble-server $TMPDIR/t
             touch $out
           '';
