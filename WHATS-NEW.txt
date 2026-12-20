@@ -10,6 +10,10 @@ says.
 December 20, 2026
 -----------------
 
+- Safer: Sona Repair's Wi-Fi password, and the one-time key a Sona helper
+  uses for Linda Remote, are no longer on a command line, where other
+  accounts on the same computer could read them while they were in use.
+
 - Fixed: with SSH switched off (Sona Manager, Services), a Sona helper
   could not connect through Sona Assist on a computer whose administrator
   account (root) has no password of its own. They can now.

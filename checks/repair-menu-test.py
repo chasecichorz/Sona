@@ -87,8 +87,11 @@ elif "list" in sys.argv:
     print("GuestOpen:40:--")
     print("HomeNet:60:WPA2")
 elif "connect" in sys.argv:
+    if "--ask" in sys.argv:
+        with open({log!r}, "a") as f:
+            f.write("nmcli input " + sys.stdin.readline().strip() + "\\n")
     print("Device 'wlan0' successfully activated.")
-""")
+""".replace("{log!r}", repr(log)))
         make_stub(bindir, "nixos-rebuild", common + """
 print("Generation  Build-date           NixOS version")
 print("42          2026-12-12 10:00:00  26.11 current")
@@ -147,8 +150,10 @@ print("Sona Assist help code: 123456")
         check("pactl set-default-sink alsa_output.usb" in calls and "pactl move-sink-input 42 alsa_output.usb" in calls,
               "action 2 switches default sink and moves running streams")
         check("spd-say -w Sound is now on USB Headphones." in calls, "action 2 speaks confirmation on chosen sink")
-        check("nmcli dev wifi connect HomeNet password secret123" in calls,
+        check("nmcli --ask dev wifi connect HomeNet" in calls and "nmcli input secret123" in calls,
               "action 3 scans, deduplicates, and connects to HomeNet")
+        check("password secret123" not in calls,
+              "action 3 never puts the Wi-Fi password on nmcli's command line")
         check("sudo sona undo" in calls, "action 4 runs sudo sona undo after confirmation")
         check("sona gethelp" in calls, "action 5 starts Sona Assist after confirmation")
         check("Leaving Sona Repair Menu." in r.stdout, "option 0 exits cleanly")
