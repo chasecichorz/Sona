@@ -3325,6 +3325,83 @@ def bt_adapter():
     return info
 
 
+def bt_rfkill():
+    """(soft, hard) blocks of the Bluetooth radios, from /sys: soft is the
+    switch software turns (airplane mode, rfkill), hard a key or switch on
+    the computer itself. (False, False) when there is nothing to read."""
+    import glob
+    soft = hard = False
+    for d in glob.glob("/sys/class/rfkill/rfkill*"):
+        try:
+            if read(os.path.join(d, "type")).strip() != "bluetooth":
+                continue
+            soft |= read(os.path.join(d, "soft")).strip() == "1"
+            hard |= read(os.path.join(d, "hard")).strip() == "1"
+        except OSError:
+            continue
+    return soft, hard
+
+
+def bt_set_power(on, wait=20):
+    """Turns Bluetooth on or off and waits until the adapter says it is.
+    "bluetoothctl power on" alone can hang for a long time (a radio blocked
+    by airplane mode or rfkill, an adapter still waking up after the block
+    is lifted), and then people only heard "it took too long". So: lift a
+    software block first, say plainly when a key or switch blocks it, give
+    the adapter time to come back, and judge by what the adapter reports,
+    not by whether bluetoothctl returned."""
+    import time
+    if on:
+        soft, hard = bt_rfkill()
+        if hard:
+            raise RuntimeError("Bluetooth is switched off by a key or switch on the "
+                               "computer, often the airplane mode key. Press it, "
+                               "then try again.")
+        if soft:
+            try:
+                subprocess.run(["rfkill", "unblock", "bluetooth"], timeout=10,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            if bt_rfkill()[0]:
+                raise RuntimeError("Bluetooth is blocked (airplane mode is on), and it "
+                                   "couldn't be unblocked from here. Turn airplane mode "
+                                   "off, then try again.")
+            time.sleep(2)   # the adapter comes back a moment after the block is lifted
+    want = "yes" if on else "no"
+    end = time.monotonic() + wait
+    tried = 0
+    last = ""
+    while True:
+        adapter = bt_adapter()
+        if adapter and adapter.get("Powered") == want:
+            return
+        if adapter and tried < 2:
+            tried += 1
+            try:
+                r = bt("power", "on" if on else "off", timeout=15)
+                last = r.stdout + r.stderr
+            except subprocess.TimeoutExpired:
+                pass    # what the adapter says below decides, not this
+            if "Blocked" in last or "rfkill" in last:
+                raise RuntimeError("Bluetooth is blocked (airplane mode). Turn "
+                                   "airplane mode off, then try again.")
+            if "No default controller" in last:
+                adapter = None
+        if time.monotonic() > end:
+            break
+        time.sleep(1)
+    if not adapter:
+        raise RuntimeError("this computer's Bluetooth wasn't found. Check that "
+                           "Bluetooth is switched on in Recommended Services, or "
+                           "restart the computer.")
+    state = adapter.get("PowerState", "")
+    raise RuntimeError(f"Bluetooth didn't turn {'on' if on else 'off'}"
+                       + (f" (it says {state})" if state else "")
+                       + ". Restarting the computer usually helps; if it keeps "
+                       "happening, the Bluetooth adapter may need a driver.")
+
+
 def bt_devices():
     """(address, name, kind, paired, connected) for every known device."""
     found = []
@@ -16337,6 +16414,9 @@ def run_gui(update=False, tab=None):
                     except (OSError, subprocess.TimeoutExpired):
                         pass    # the steps below say what is wrong
                 for args in steps:
+                    if tuple(args) == ("power", "on"):
+                        bt_set_power(True)   # waits for the adapter, lifts a block
+                        continue
                     try:
                         r = bt(*args, timeout=40)
                     except subprocess.TimeoutExpired:
@@ -16482,9 +16562,14 @@ def run_gui(update=False, tab=None):
 
         def bt_power(self):
             on = not getattr(self, "bt_on", False)
-            self.bt_run(f"Turning Bluetooth {'on' if on else 'off'}.",
-                        [("power", "on" if on else "off")],
-                        f"Bluetooth is {'on' if on else 'off'}.")
+            word = "on" if on else "off"
+            self.say(f"Turning Bluetooth {word}. This can take up to half a minute.")
+
+            def done(result, error):
+                self.say(("That didn't work: " + str(result)) if error
+                         else f"Bluetooth is {word}.")
+                self.refresh_bluetooth()
+            self.background(lambda: bt_set_power(on), done)
 
         # ----- Speech category -----
         def build_speech(self):

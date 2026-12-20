@@ -1076,6 +1076,10 @@
               # How the system tray names and reads the programs in it and
               # their menus (checks/tray-test.py).
               python3 ${./checks/tray-test.py} ${sonaTestRoot}
+              # Turning Bluetooth on: a hung bluetoothctl, airplane mode and
+              # blocked radios each end in a plain answer
+              # (checks/bluetooth-power-test.py).
+              python3 ${./checks/bluetooth-power-test.py} ${sonaTestRoot}
               # Sona's Orca extension, with stand-ins for Orca: what is
               # said, what is kept quiet, and its socket
               # (checks/orca-extension-test.py).
