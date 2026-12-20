@@ -216,10 +216,12 @@ in
     # never for one kids account on a computer a grown-up also uses.
     (lib.mkIf cfg.enable {
       services.xserver.enableCtrlAltBackspace = false;
-      services.xserver.config = lib.mkAfter ''
-        Section "ServerFlags"
-          Option "DontVTSwitch" "on"
-        EndSection
+      # In NixOS's own ServerFlags section: Xorg reads only the last one, and
+      # a second section of Sona's own made it forget DontZap, so
+      # Control+Alt+Backspace still ended the kids session (until December
+      # 20, 2026; flake.nix checks it).
+      services.xserver.serverFlagsSection = ''
+        Option "DontVTSwitch" "on"
       '';
     })
   ];
