@@ -664,6 +664,22 @@ check("a sign in that wasn't finished in time is said",
       data and data[0] and "wasn't finished in time" in data[0])
 check("no go-librespot is left running", all(p.poll() is not None for p in procs))
 
+# Your playlists A to Z (the Spotify tab's Sort choice): by name, without
+# minding capitals, "Mix 2" before "Mix 10"; other lists keep their order.
+mine = [{"name": n, "kind": "playlist"} for n in ("road trip", "Mix 10", "Chill", "Mix 2", "abba")]
+check("your playlists can be listed A to Z",
+      [i["name"] for i in mc.spotify_sort_items("Your playlists", mine, "az")]
+      == ["abba", "Chill", "Mix 2", "Mix 10", "road trip"])
+check("so can your albums and the artists you follow",
+      [i["name"] for i in mc.spotify_sort_items("Your albums", mine, "az")][0] == "abba"
+      and [i["name"] for i in mc.spotify_sort_items("Artists you follow", mine, "az")][0] == "abba")
+check("Spotify's order stays Spotify's order",
+      mc.spotify_sort_items("Your playlists", mine, "spotify") == mine
+      and mc.spotify_sort_items("Your playlists", mine, None) == mine)
+check("the songs in a playlist and search results keep their order",
+      mc.spotify_sort_items("Chill", mine, "az") == mine
+      and mc.spotify_sort_items("Spotify: abba", mine, "az") == mine)
+
 print()
 if failed:
     print(f"{len(failed)} failed:")

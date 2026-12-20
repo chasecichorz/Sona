@@ -10,6 +10,12 @@ says.
 December 20, 2026
 -----------------
 
+- New in Sona Media Center's Spotify tab: your playlists can be sorted A
+  to Z. Below the buttons Your playlists, Liked songs, Your albums and
+  Artists you follow, choose "Sort your playlists, albums and artists":
+  Spotify's order (as before) or A to Z. Your choice is remembered. Songs
+  inside a playlist keep their own order.
+
 - Better: laptops whose speakers seemed missing. Some laptops keep the
   speakers and the headphones in two separate settings of the sound card,
   so Control+Alt+S and the sound card chooser at login never reached the
