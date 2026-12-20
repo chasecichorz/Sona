@@ -22,7 +22,7 @@
     "name": "Dictation"
   },
   {
-    "about": "the second screen reader; Control+Alt+Shift+S switches between Linda and Orca",
+    "about": "the second screen reader; Control+Alt+O starts it, Control+Alt+N goes back to Linda",
     "by": "",
     "commands": [
       "orca"
@@ -31,7 +31,7 @@
     "mb": 50,
     "minimal": false,
     "name": "Orca",
-    "with": "Linda stays your screen reader, and Control+Alt+Shift+S no longer switches."
+    "with": "Linda stays your screen reader, and Control+Alt+O no longer starts Orca."
   },
   {
     "about": "chimes, alarms and timers that talk; Control+Alt+K says the time",

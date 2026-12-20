@@ -37,11 +37,12 @@ What you get
 - Linda, the screen reader. Linda is NVDA made to run on Linux, with the
   openevv voice. It starts by itself when you log in. Sona is made for
   Linda: its own programs and keys are built around it. Orca, the GNOME
-  screen reader, is there too for those who prefer it: Control+Alt+Shift+S
-  switches between Linda and Orca at once, and the one you switch to is
-  the one that starts when you log in. You can also choose in Sona
-  Manager's Speech category, under Screen reader. If Orca ever fails to
-  start, Linda starts in its place. Sona also watches the accessibility
+  screen reader, is there too for those who prefer it: Control+Alt+O
+  starts Orca at once, and Control+Alt+N goes back to Linda. Which one
+  starts when you log in is chosen in Sona Manager's Speech category,
+  under Screen reader. If Orca ever fails to start from Control+Alt+O or
+  Sona Manager, Linda starts in its place. In other desktops, such as
+  GNOME, the screen reader that starts is the one their own settings say. Sona also watches the accessibility
   bus, which every screen reader listens through: if it stops, it is
   started again by itself, and so is your screen reader, and Sona says
   so aloud. On the
@@ -177,11 +178,12 @@ These work anywhere on the desktop.
 
 - Super (the Windows key), tapped and let go, or Super+Space: the Sona
   Main Menu.
-- Control+Alt+N: start the screen reader, or start it again if it has
-  stopped talking. It starts the one you chose, Linda or Orca.
-- Control+Alt+Shift+S: switch the screen reader, from Linda to Orca or
-  from Orca to Linda. Sona says which one it switches to, and keeps it as
-  your choice. To go back, press it again.
+- Control+Alt+N: start Linda, or start it again if it has stopped
+  talking. If Orca is running, it quits first, so only one talks.
+- Control+Alt+O: start Orca, or start it again. If Linda is running, it
+  quits first. If Orca doesn't come up, Linda starts and says so. Neither
+  key changes which screen reader starts when you log in: that is chosen
+  in Sona Manager, Speech, Screen reader.
 - Control+Alt+S: go to the next sound output and say its name through it.
   Press it until you hear speech.
 - Control+Alt+H: get help from a person (Sona Manager's Get Support).

@@ -10,6 +10,20 @@ says.
 December 19, 2026
 -----------------
 
+- New screen reader keys. Control+Alt+N starts Linda, and Control+Alt+O
+  starts Orca. Each one quits the other first, so only one talks. If the
+  one you want is already running, it starts again. If Orca doesn't come
+  up, Linda starts and says so. Control+Alt+Shift+S is gone: use
+  Control+Alt+O and Control+Alt+N instead.
+  Which screen reader starts when you log in is now chosen only in Sona
+  Manager: Speech, Screen reader. The keys don't change it. If you chose
+  Orca before, Orca still starts when you log in.
+  In other desktops, such as GNOME or Cinnamon, Sona no longer starts
+  Linda at login: those desktops start the screen reader their own
+  settings say. This stops Linda and Orca both starting at once there.
+  In the Sona desktop, MATE, i3 and KDE, Linda still starts as before. To
+  stop it, switch it off in Sona Manager, Startup Programs.
+
 - Barnard, for Mumble voice chat, now has a window: Barnard in the
   menu (or sona-barnard). You don't need the terminal any more. Pick a
   saved server and press Enter; it is the same list as barnard-ui's.

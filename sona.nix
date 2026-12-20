@@ -581,24 +581,34 @@ in
   # instructions say it must be on.
   services.gnome.at-spi2-core.enable = true;
 
-  # Start the screen reader every time you log in. This makes a startup
-  # entry for it, which sona-session starts before the others.
-  # sona-reader (reader.nix) starts Linda, unless the person logging in
-  # chose Orca, and falls back to Linda if Orca doesn't come up.
+  # Linda starts at every login in Sona's own desktops: the Sona desktop
+  # (sona-session starts it before the other startup programs), MATE, i3
+  # and KDE. It is a plain startup entry, so the desktop itself starts it,
+  # and nothing stands between them. Other desktops (GNOME, Cinnamon and
+  # the rest) start the screen reader their own settings say.
+  #
+  # To turn it off for yourself: Sona Manager, Startup Programs, or a
+  # linda.desktop of your own in ~/.config/autostart with Hidden=true.
+  # Choosing Orca in Sona Manager (Speech, Screen reader) does exactly
+  # that, and adds an entry that starts Orca instead (sona-reader use,
+  # reader.nix). Control+Alt+N starts Linda and Control+Alt+O Orca at any
+  # time, whatever starts at login.
   environment.etc."xdg/autostart/linda.desktop".text = ''
     [Desktop Entry]
     Type=Application
     Name=Screen reader
-    Comment=Start the screen reader at login (Linda, unless you chose another)
-    Exec=sona-reader start
+    Comment=Starts Linda at login. To turn it off, choose another screen reader in Sona Manager, Speech, or switch it off in Startup Programs
+    Exec=linda
+    OnlyShowIn=Sona;MATE;i3;KDE;
     NoDisplay=true
   '';
 
   # Linda is the screen reader everyone starts with. Orca is installed
   # too, for people who choose it (Sona Manager's Speech category, or
-  # Control+Alt+Shift+S to switch at once); it never starts by itself
-  # (home.nix), only through sona-reader. (Orca was taken out on
-  # December 6, 2026, and came back as a choice on December 8.)
+  # Control+Alt+O to start it at once); GNOME's own setting that starts it
+  # is off (home.nix), so it starts only from the person's own entry or a
+  # key. (Orca was taken out on December 6, 2026, and came back as a
+  # choice on December 8.)
 
   # speech-dispatcher, the speech service other programs talk through:
   # Fenrir on the text consoles, RS Games, TeamTalk's announcements, spd-say.
