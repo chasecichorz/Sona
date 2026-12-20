@@ -7393,6 +7393,24 @@ def restart_linda(change, log):
     return was_running
 
 
+# Get Support's "Talk to a Sona helper by voice": Sona Chat on Sona's own
+# Mumble server. Whoever comes into its Support channel is told to the
+# helpers' phones by the server (sona-ntfy-voice there).
+VOICE_HELP_SERVER = "sonalinux.com:64738"
+
+
+def voice_help_name():
+    """The name Sona Chat gives the person on the server when they have
+    not set one in Sona Chat: their full name, else their login name."""
+    try:
+        name = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0]
+    except (KeyError, OSError):
+        name = ""
+    name = name.strip() or os.environ.get("USER", "") or "Sona user"
+    name = "".join(ch for ch in name if ch.isalnum() or ch in " -_.")
+    return " ".join(name.split())[:40] or "Sona user"
+
+
 ASSIST_REMOTE_NOTE = os.path.expanduser("~/.config/sona/assist-remote")
 ASSIST_SESSION_PID = "/run/sona-assist-session.pid"
 
@@ -10511,8 +10529,10 @@ anywhere on the computer, opens Sona Manager here. Ask a Sona helper to
 connect (Sona Assist) opens a window with a few fields: what you need,
 how to reach you, your name and your password. A trusted Sona helper is
 told you are waiting, and connects to fix the computer as its
-administrator. End the help session ends it. Get help from a sighted
-helper sets up TeamViewer for someone like Aira.
+administrator. End the help session ends it. Talk to a Sona helper by
+voice opens Sona Chat on Sona's server, in its Support channel: a helper
+is told on their phone and comes to talk with you (Control+T talks).
+Get help from a sighted helper sets up TeamViewer for someone like Aira.
 If nothing is talking at all, press Control+Alt+H twice: the Sona Assist
 window opens speaking by itself, and reads each field and key to you.
 
@@ -11078,6 +11098,7 @@ def run_gui(update=False, tab=None, fix=None):
             for label, cb in (
                     ("Ask a Sona helper to connect and fix this computer (Sona Assist)...",
                      self.sona_assist),
+                    ("Talk to a Sona helper by voice (Sona Chat)...", self.voice_help),
                     ("Get help from a sighted helper, such as Aira (TeamViewer)...",
                      self.sighted_help),
                     ("Done with sighted help", self.sighted_help_stop),
@@ -12357,6 +12378,26 @@ def run_gui(update=False, tab=None, fix=None):
                 return
             subprocess.Popen([program], start_new_session=True)
             self.say("Sona Assist is opening in a window of its own.", speak=False)
+
+        def voice_help(self):
+            """Sona Chat opens on Sona's Mumble server, in its Support
+            channel, as the person's name. The server tells the helpers'
+            phones whenever someone comes into Support, and a helper joins
+            them there (or takes them to a private room with a password)."""
+            program = shutil.which("sona-chat") or shutil.which("sona-barnard")
+            if not program:
+                if self.free() and self.need_installed() and self.ask(
+                        "Talking to a helper by voice needs Sona Chat, which isn't on this "
+                        "computer. Put it back now? Choose this button again when it is in."):
+                    self.work("Putting Sona Chat back. You may be asked for your password.",
+                              self.as_root(["add", "barnard"]), lambda r, e: self.tell(r, e))
+                return
+            subprocess.Popen([program, "--server", VOICE_HELP_SERVER, "--channel", "Support",
+                              "--username", voice_help_name()], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.tell("Sona Chat is opening on Sona's server, in the Support channel. A Sona "
+                      "helper is told on their phone and joins you there; it may take a few "
+                      "minutes. Press Control+T in Sona Chat to talk, and again to stop.")
 
         def choose_folder(self, title):
             d = Gtk.FileChooserDialog(title=title, transient_for=self,

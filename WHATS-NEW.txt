@@ -10,6 +10,14 @@ says.
 December 20, 2026
 -----------------
 
+- Talk to a Sona helper by voice: Sona Manager's Get Support
+  (Control+Alt+H) has a new button for it. Sona Chat opens on Sona's
+  server, in its Support channel, with your name. A Sona helper is told
+  on their phone that you are waiting, and comes to talk with you there,
+  or takes you to a private room with a password. Press Control+T in
+  Sona Chat to talk, and again to stop. If Sona Chat was removed, the
+  button offers to put it back.
+
 - Fixed: Sona in a QEMU or KVM virtual machine (virt-manager, GNOME
   Boxes, vmctl) no longer asks at login to add the guest tools when it
   already has them. Sona Manager's Hardware category no longer lists them
