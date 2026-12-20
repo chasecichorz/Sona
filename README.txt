@@ -58,7 +58,7 @@ What you get
   (about 550 MB); a file ~/.config/sona/dictate-model with the word
   small in it keeps the small one.
 - Programs made for Sona: Sona Manager (everything about the computer,
-  see below), Sona Media Center (radio, podcasts,
+  see below), the Sona Main Menu, Sona Media Center (radio, podcasts,
   YouTube, music, audiobooks, films and television with audio
   description from Audio Vault, free audiobooks from LibriVox, radio
   from all over the world, old time radio from the Internet Archive,
@@ -103,7 +103,7 @@ What you get
   Office; see
   Carol's repositories at https://github.com/sona-groop), VLC, Wine (Windows
   programs talk with Linda), Steam, VMware
-  Workstation, Syncthing, the Terminator terminal, the Onboard on-screen
+  Workstation, Syncthing, MATE Terminal and Terminator, the Onboard on-screen
   keyboard, the AI coding helpers Claude Code and Codex for the terminal,
   which read their replies aloud, CodeRabbit's code reviewer, and many command line tools (git,
   yt-dlp, sox, wormhole and more).
@@ -171,8 +171,8 @@ Keys worth knowing
 
 These work anywhere on the desktop.
 
-- Super (the Windows key), tapped and let go, or Alt+F1: the menu, with
-  every program from A to Z.
+- Super (the Windows key), tapped and let go, or Super+Space: the Sona
+  Main Menu.
 - Control+Alt+N: start the screen reader, or start it again if it has
   stopped talking. It starts the one you chose, Linda or Orca.
 - Control+Alt+Shift+S: switch the screen reader, from Linda to Orca or
@@ -189,12 +189,30 @@ These work anywhere on the desktop.
 - Control+Alt+E: email. Control+Alt+W: the web browser.
   Control+Shift+Alt+H: your home folder.
 - Super+D: the Desktop, where the Sona Manual and What's new in Sona are.
-- Alt+Tab: go to another window. Hold Alt and press Tab: the screen
-  reader reads the window you would go to, and each Tab goes one further.
-  Let go of Alt to go there.
-- Alt+F4: close the window. Alt+F2: run a command. Alt+F1: the menu, like
-  the Super key. Control+Alt+Tab: the panels (the clock, volume, the
-  tray).
+- Super+B: the System Tray, once it is installed (Sona Manager, Made by
+  the Sona team, or "sona add system-tray"). The programs that keep running in the
+  background after their window is closed (Zoom Workplace, Discord,
+  Slack...). Enter, the Applications key, Shift+F10 or a right click
+  opens a program's own menu, the one its tray icon has on Windows,
+  where Quit or Exit usually is. The Exit button chooses that Quit or
+  Exit for you;
+  its last line, "Quit completely", makes a program stop that has no
+  Quit. The Open button brings back its window. A program shows up here
+  only if it was started after the tray was. "sona-tray off" in a
+  terminal turns the tray off, "sona-tray on" back on.
+- Super+N: the list of notifications. Super+Shift+N says the newest one
+  again. Super+Control+N switches "do not disturb" on and off.
+- Alt+Tab: go to another window. Hold Alt and press Tab: a list of every
+  open window appears, the one you used last first, and the screen
+  reader reads the window you would go to. Each Tab goes one further,
+  Shift+Tab goes back, the arrow keys work too. Let go of Alt to go
+  there; Escape (with Alt still held) stays where you were. A quick
+  Alt+Tab goes back to the window you were in before. Two windows of the
+  same program are two lines, and minimized windows are there too.
+  Super+Tab does the same.
+- Alt+F4: close the window; on the Desktop it asks about shutting down,
+  as on Windows. Alt+F2: run a command. Alt+F1: the Sona Main Menu, like
+  the Super key.
 - Super+Page Down and Super+Page Up: the next and the previous
   workspace, for those who use more than one. Control+Alt with the arrow
   keys is left to Linda, which uses it to move through tables.
@@ -555,56 +573,159 @@ setting sona.textConsoleLogin (Sona Manager, Settings) and restart. After
 logging in there, type start-sona to start the desktop.
 
 
-The menu
---------
+The Sona Main Menu
+------------------
 
-Tap the Super key (the Windows key) and let go, or press Alt+F1. MATE's
-Applications menu opens, with every program in one list from A to Z.
-Type a letter to jump to the next program that starts with it, Enter
-opens it, Escape closes the menu. Right Arrow from Applications goes to
-Places (your folders) and System (Preferences, Administration, Log Out
-and Shut Down). Sona Manager is in Applications and under System.
+Tap the Super key (the Windows key) and let go, or press Super+Space. The
+Sona Main Menu opens. It is a plain menu, laid out like the Windows 2000
+Start menu:
 
-To change the menu (rename, hide or add entries), right-click
-Applications on the panel and choose Edit Menus, or run mozo. Your own
-menu is kept in .config/menus in your home folder.
+- Programs: your programs, in groups such as Internet and Office, or as
+  one list from A to Z. The last entry in Programs switches between the
+  two.
+- Settings: everything that changes how the computer works.
+- Places: as in MATE's Places menu. Home Folder, Desktop, Documents,
+  Downloads, Music, Pictures and Videos, then your bookmarks (the ones
+  you made in Caja, the file manager, or in any file window), Computer,
+  the USB sticks and drives that are plugged in, Network, and Connect to
+  Server. Each opens in Caja. Connect to Server opens Caja's window for
+  a shared folder on another computer or a server (Windows shares, SSH,
+  FTP, WebDAV); what you connect to is then in Caja and in Network.
+- Search: one list of everything with a "Type to search" box. Type a few
+  letters; when you stop, the best match is said. Enter starts it, and
+  Down Arrow goes into the list.
+- Help, Run, Log Out, and Shut Down or Restart.
+
+Arrow keys move. Right Arrow or Enter opens a submenu and Left Arrow goes
+back. A letter jumps to the entries that start with it. Escape closes,
+and so do Alt+F4 and the key that opened it (Super, Super+Space or
+Alt+F1).
+
+Sona Manager's Main Menu category chooses the style (this menu, or the
+search list straight away) and how Programs are shown. Alt+F1 opens the
+Sona Main Menu too.
+
+Arranging the menu your way. On any program, setting or group, press the
+Menu key or Shift+F10 (or right click, or hold a finger on it). A small
+menu of actions opens:
+
+- On a program or setting: Open; Rename; Edit (its name, the command that
+  starts it, its description, its group, and words to find it by); Move
+  up and Move down; Move to group; Add to Desktop; Hide from the menu; and
+  Delete, for an entry you made yourself.
+- On a group: New entry here; Rename group; Move group up and down; and
+  Delete group, for a group you made (its programs go back to the groups
+  they came from).
+- Everywhere: New program entry; New group; Show a hidden entry; and
+  Restore the original menu, which undoes all of it. Entries you made
+  yourself are kept.
+
+Keys that do the same at once: F2 renames, Alt+Enter edits, Alt+Up and
+Alt+Down move, Delete hides (or deletes an entry you made, after asking),
+and Control+N makes a new program entry. They work in the search list
+too. Each change is said aloud, and the menu opens again on the entry you
+were on.
+
+Your changes are kept the standard way, so every program that lists
+programs agrees: a .desktop file of your own in ~/.local/share/applications
+(Sona's own files are never changed). Your own order and your own groups
+are in ~/.config/sona/menu-layout.json. Add to Desktop puts a launcher in
+your Desktop folder; the Desktop starts it with Enter.
 
 
-The desktop
------------
+The Sona desktop
+----------------
 
-Sona's desktop is MATE. From December 5 to 18, 2026 Sona had a desktop
-of its own; what you chose there (the look, the sounds, keyboard, mouse,
-touchpad and power settings, the screen lock, keys you made) was copied
-back to MATE.
+Sona has a desktop of its own. It used to run inside the MATE desktop;
+what you chose there (the look, the sounds, keyboard, mouse and power
+settings, keys you made) was carried over.
 
-- The Desktop (Super+D) has icons: Computer, your home folder, the trash,
-  and USB drives. Arrow keys move between them, Enter opens one.
-- Files is Caja. It starts in its list view, one file on a line. Its left
-  pane has your folders, the trash, and USB sticks and drives.
-- Notifications are said aloud when they come.
-- A USB stick or drive is ready to use when you plug it in, and Sona says
-  so. Before you unplug it, choose Eject on it in Caja; Sona says when it
-  is removed.
-- The panel at the top has the menu, the clock, the sound volume and the
-  tray (programs that keep running in the background). Control+Alt+Tab
-  moves to the panels. The time is also said with Control+Alt+K.
-- Alt+Tab goes through the open windows (hold Alt, and each Tab reads the
-  next one). Alt+F2 is the Run window. Control+Alt+Delete asks: shut down,
-  restart, log out or sleep?
-- The look (theme, icons, window borders, text size) is in Sona Manager's
-  Display category, or System, Preferences, Appearance. High Contrast
-  themes are there.
+MATE is still installed, as a second choice. Sona Manager's Desktops
+category (in the System group) chooses which one starts when you log in:
+the Sona desktop or MATE. It works from your next log in, and only for
+your own account. In a terminal: sona desktop mate, or sona desktop
+sona. In MATE, Sona's keys are MATE keyboard shortcuts, a tap of the
+Super key opens MATE's menu, and USB drives are said aloud. Your
+settings in each desktop are kept apart. The login screen's list of
+sessions has "Sona desktop" and "MATE" too.
+
+- The Desktop (Super+D) is one plain list of what is in your Desktop
+  folder, with your home folder and the trash at the top. Enter opens
+  the selected one. The Menu key or Shift+F10 shows what else can be
+  done, and has "Shut down, restart or log out" too. Delete moves it
+  to the trash, F2 renames it, and a letter jumps to the next name that
+  starts with it.
+- Files is Caja, MATE's file manager. It starts in its list view, one
+  file on a line. Its side pane has your folders, the trash, and USB
+  sticks and drives. File, Connect to Server reaches shared folders on
+  other computers and servers. Caja's own Desktop of icons is only drawn
+  in MATE, never over the Sona desktop's list.
+- Notifications are said aloud when they come, and kept. Super+N opens
+  the list: Enter does what the notification offers, Tab goes to its
+  other buttons, Delete removes it, Escape closes the list.
+  Super+Control+N (or the Do not disturb box in that window) stops them
+  being said; they are still kept. Press it again to hear them again.
+  With Orca, Orca says them in its own voice and also keeps them in its
+  own list of notifications, for those who use Orca's keys for that.
+- A USB stick or drive is ready to use when you plug it in, and Sona
+  says so. It is on the Desktop, after the trash, and in Files; it no
+  longer opens a window by itself. Before you unplug it, press the Menu
+  key on it on the Desktop and choose Safely remove; Sona says when it
+  can be unplugged.
+- There is no panel. The time: Control+Alt+K. Sound, network, Bluetooth
+  and the battery: Sona Manager. Open windows: Alt+Tab (hold Alt, and
+  each Tab reads the next window).
+- The look (theme, icons, window borders, text size) is in Sona
+  Manager's Display category. High Contrast themes are there.
 - The programs: Pluma for text files, Atril for PDFs, Eye of MATE for
-  pictures, Engrampa for archives such as .zip files, and Calculator.
-- The screen lock is off unless you switch it on (System, Preferences,
-  Screensaver).
+  pictures, Engrampa for archives such as .zip files, MATE Terminal
+  (Control+Alt+T; Terminator is still installed), and Calculator. They
+  come with MATE.
+- The battery: Sona says when it is low (10 percent) and very low
+  (3 percent).
+- The screen lock is off unless you switch it on (Sona Manager, Power:
+  "Lock the screen when not in use"). A locked screen says
+  nothing: type your password and press Enter. A rising tone means it
+  is waiting for the password, a falling tone that the password was
+  wrong.
 - When a program needs the administrator's permission (installing,
-  changing the time, pkexec), MATE's password window comes up. Type your
-  password and press Enter, or press Escape to say no.
-- Your own keys: System, Preferences, Keyboard Shortcuts. Add one with
-  its command, then choose its key. Sona's own keys are listed there too,
-  and can be changed.
+  changing the time, pkexec), the window "Administrator password needed"
+  comes up and has the keyboard. It says what is asked. Type your
+  password and press Enter, or press Escape to say no. A wrong password
+  is said ("That password was not right. Try again."), and after three
+  wrong ones the window closes and nothing is done. If more than one
+  account may answer, Alt+A goes to the list of them (your own is
+  chosen). Alt+S shows the password as you type it. With a fingerprint
+  reader set up, the window first says "Place your finger on the
+  reader", and your finger is enough. If another program asks while the
+  window is open, its window comes next, after the first one has gone.
+- Keyboard shortcuts: Sona Manager's Keyboard Shortcuts category (in the
+  Devices group) lists every key of the Sona desktop as "what it does,
+  key", for example "Terminal, Control+Alt+T". Enter (or Change the key)
+  asks for the new key: press it. Escape cancels, and Backspace turns the
+  shortcut off. A key that is already used, by another shortcut or by the
+  window manager, is refused, and you hear which one has it. Add a
+  shortcut makes your own: a name, the command, or Choose a program from
+  the menu's programs, then the key. Remove my shortcut takes one of your
+  own away, and Back to Sona's key puts one of Sona's back. Changes work
+  at once. In MATE, the category opens MATE's own Keyboard Shortcuts
+  window instead.
+- Your own keys are kept in the file .config/sona/keys in your home
+  folder, and you can write it by hand too. Write the key on one line
+  and, under it, moved in by a few spaces, what it should run; a comment
+  line above it is its name. For example:
+
+      # Text editor
+      ctrl + alt + j
+          pluma
+
+  A key of yours wins over Sona's on the same key. To move one of Sona's
+  keys, the Keyboard Shortcuts category writes a line such as
+  "# sona: instead of ctrl + alt + t" above it, and "# sona: off ctrl +
+  alt + k" switches one of Sona's off. Sona's own list, /etc/sona/keys,
+  is never changed. Keys written by hand work after you log in again.
+  Keys you had made in MATE's Keyboard Shortcuts were put in that file
+  for you.
 
 
 The Claude Code Window
@@ -2329,7 +2450,13 @@ shortcuts for those same buttons.
 - Network (Alt+W): Wi-Fi networks in range; Connect to the selected
   network (or Enter) connects. Saved networks: Forget the selected
   saved network (or Delete) forgets one. Also turns Wi-Fi on or off.
-- Main Menu: how to change the menu, with MATE's menu editor.
+- Main Menu: the Sona Main Menu's style, and how its Programs are shown.
+- Desktops: which desktop starts when you log in, the Sona desktop or
+  MATE. Enter (or Use the selected desktop) chooses one; it starts the
+  next time you log in. In a terminal: sona desktop, sona desktop mate,
+  sona desktop sona.
+- Keyboard Shortcuts: every key of the Sona desktop, to change, switch
+  off or put back, and shortcuts of your own (see "The Sona desktop").
 - Printers and Scanners (Alt+C): add a printer (most printers on your
   network or plugged in work without a driver), print a test page,
   choose the default, and scan a page into your Documents folder.
@@ -2478,8 +2605,7 @@ Installed Programs, such as linda or yaru):
   system-tray"), and works from the next log in. Super+B, or System Tray
   in the Main Menu, lists the programs running in the background (see
   the Super+B key). Removed, Super+B does nothing and no tray is offered
-  to programs. Since Sona went back to MATE (December 18, 2026), MATE's
-  panel holds the tray and this one is not started.
+  to programs.
 
 Your choices (base, removed, added) are kept in
 /etc/nixos/sona-programs.json.

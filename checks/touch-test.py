@@ -60,7 +60,7 @@ start_all()
 with subtest("Sona reaches the desktop, with a touchscreen"):
     machine.wait_for_unit("multi-user.target")
     machine.wait_for_x()
-    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?mate-session'", timeout=180)
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=180)
     machine.wait_until_succeeds(person("xdotool search --onlyvisible --name '^Desktop$'"),
                                 timeout=180)
     machine.wait_until_succeeds(person("linda -k"), timeout=240)
@@ -96,9 +96,9 @@ with subtest("Desktop: a finger held on a line opens its menu, with the Main Men
 with subtest("Desktop: a double tap opens"):
     x, y, _w, _h = where("sona-desktop", "Home folder")
     finger(f"dtap {x} {y}")
-    machine.wait_until_succeeds(person("xdotool search --onlyvisible --class Thunar"), timeout=30)
+    machine.wait_until_succeeds(person("xdotool search --onlyvisible --class caja"), timeout=30)
     machine.screenshot("home-folder")
-    machine.succeed(person("xdotool search --onlyvisible --class Thunar windowclose"))
+    machine.succeed(person("xdotool search --onlyvisible --class caja windowclose"))
     machine.sleep(2)
 
 with subtest("Desktop: a finger drawn upward scrolls the list"):
@@ -200,7 +200,7 @@ with subtest("Leave window: a tap on Cancel closes it"):
     machine.wait_until_fails(person("xdotool search --onlyvisible --name '^Leave Sona$'"),
                              timeout=20)
     # Still here: Cancel was what was tapped.
-    machine.succeed("pgrep -u sona -f 'bin/[.]?mate-session'")
+    machine.succeed("pgrep -u sona -f 'bin/[.]?sona-session'")
 
 with subtest("Sona Studio's Touch pads: two fingers on two pads at once, the XY pad, a second finger's tap"):
     # What the window plays is written to its log (SONA_STUDIO_DEBUG):

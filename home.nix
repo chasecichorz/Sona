@@ -12,9 +12,10 @@
 #
 # What is a matter of taste is not written there: the look of the desktop,
 # the screen lock, Num Lock, the sounds, the keyboard and mouse. Those are
-# MATE's own settings (sona-desktop.nix says where a new account starts),
-# changed in Sona Manager or MATE's Control Center, and no update touches
-# what someone chose.
+# Sona's own settings (sona-tools/org.sona.desktop.gschema.xml says where
+# a new account starts), changed in Sona Manager, and no update touches
+# what someone chose. In MATE, the second choice of desktop, they are
+# MATE's own (sona-desktop.nix says where a new account starts there).
 
 { pkgs, lib, osConfig ? { }, sonaApps, ... }:
 
@@ -100,8 +101,7 @@ let
   # (sound-packs/april/SOURCES.txt). This is a hidden sound theme,
   # sona-april: the moos, and under every sound name any pack here uses a
   # link to one of them, so programs that play sounds by name through the
-  # desktop (libcanberra) moo too while it is the sound pack for the day
-  # (sona-sounds: aprilStep).
+  # desktop (libcanberra) moo too while sona-settings points them at it.
   # Sona Manager does not offer it as a pack (Hidden=true).
   aprilSounds = pkgs.runCommand "sona-april-sounds" { } ''
     theme=$out/share/sounds/sona-april
@@ -155,8 +155,44 @@ in
       screen-reader-enabled = false;
     };
 
-    # (MATE's own settings, Sona's keys among them, are defaults for every
-    # account in sona-desktop.nix, so that a person's own choices win.)
+    # ===== Keys =====
+
+    # Sona's keys (Control+Alt+T, Control+Alt+N and the rest) are listed
+    # in sona-desktop.nix. These are the window manager's own.
+    "org/gnome/desktop/wm/keybindings" = {
+      # Alt+F1 and Alt+F2 are let go of here, so that they reach Sona's
+      # keys: the Sona Main Menu and the Run window.
+      panel-main-menu = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
+      panel-run-dialog = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
+      # Super+D (Windows+D): show the desktop, as on Windows.
+      # Control+Alt+D does the same.
+      show-desktop = [ "<Super>d" "<Primary><Alt>d" ];
+      # Alt+Tab and Super+Tab are let go of here, so that they reach Sona's
+      # window switcher (sona-switch), which the screen reader reads.
+      # Metacity's own switchers are not read by any screen reader, and
+      # "switch-applications" put the windows of one program together, so
+      # a second window of the same program could not be reached.
+      # Alt+Escape (cycle-windows) and Alt+` (switch-group) stay Metacity's.
+      switch-applications = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
+      switch-applications-backward = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
+      # Control+Alt with the arrow keys belongs to Linda: it moves through
+      # the rows and columns of a table (in a web page, a document). The
+      # window manager took those keys for moving to another workspace,
+      # which left a person on an empty screen with no word said. Moving
+      # between workspaces stays on Super+Page Up and Super+Page Down.
+      switch-to-workspace-left = [ "<Super>Page_Up" "<Super><Alt>Left" ];
+      switch-to-workspace-right = [ "<Super>Page_Down" "<Super><Alt>Right" ];
+      switch-to-workspace-up = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
+      switch-to-workspace-down = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
+      move-to-workspace-left = [ "<Super><Shift>Page_Up" "<Super><Shift><Alt>Left" ];
+      move-to-workspace-right = [ "<Super><Shift>Page_Down" "<Super><Shift><Alt>Right" ];
+      move-to-workspace-up = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
+      move-to-workspace-down = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
+    };
+
+    # (MATE's own settings, Sona's keys in MATE among them, are defaults
+    # for every account in sona-desktop.nix, so that a person's own
+    # choices win. Until December 18, 2026 some were written here.)
 
     # ===== Log out, restart and shut down =====
     # Make sure nothing has hidden Log Out, Switch User or the command
@@ -394,22 +430,35 @@ in
     export GIO_USE_VFS=local
   '';
 
-  # ===== Settings carried back to MATE =====
+  # ===== Settings carried over from MATE =====
 
-  # From December 5 to 18, 2026 Sona had a desktop of its own, with its own
-  # settings (org.sona.desktop). Then it went back to MATE. The first time
-  # this runs for an account, each of those settings the person had chosen
-  # is copied to MATE's setting of the same meaning, and keys of their own
-  # become MATE keyboard shortcuts (sona-settings carry-back). Only once.
-  home.activation.carryBackToMate = lib.hm.dag.entryAfter [ "dconfSettings" ] ''
-    marker="''${XDG_STATE_HOME:-$HOME/.local/state}/sona/carried-back-to-mate"
+  # Sona used to run inside MATE and kept people's choices in MATE's
+  # settings: the look, the sound pack and Event sounds, the keyboard,
+  # mouse and touchpad, the power settings, the screen lock, Num Lock, and
+  # keys they made themselves. The first time this runs for an account,
+  # each of those is copied to Sona's own setting of the same meaning
+  # (sona-settings carry-over), so nobody's desktop changes by the change
+  # of desktop. Only once: after that, Sona's settings are the person's.
+  #
+  # Like sona-dconf above: the file helpers are off, there is a time
+  # limit, and what it prints is not waited for.
+  home.activation.carryOverFromMate = lib.hm.dag.entryAfter [ "dconfSettings" ] ''
+    marker="''${XDG_STATE_HOME:-$HOME/.local/state}/sona/carried-over-from-mate"
     if [ ! -e "$marker" ] && [ -x /run/current-system/sw/bin/sona-settings ]; then
       if GIO_USE_VFS=local ${pkgs.coreutils}/bin/timeout 120 \
-          /run/current-system/sw/bin/sona-settings carry-back > /dev/null 2>&1 < /dev/null; then
+          /run/current-system/sw/bin/sona-settings carry-over > /dev/null 2>&1 < /dev/null; then
         ${pkgs.coreutils}/bin/mkdir -p "''${marker%/*}"
         : > "$marker"
       fi
     fi
+  '';
+
+  # Where a new account's windows start: the title bar's buttons where
+  # MATE had them (menu on the left; minimize, maximize and close on the
+  # right) and its font. Set once, then left alone.
+  home.activation.windowDefaults = lib.hm.dag.entryAfter [ "carryOverFromMate" ] ''
+    ${sona-dconf} default /org/gnome/desktop/wm/preferences/button-layout "'menu:minimize,maximize,close'"
+    ${sona-dconf} default /org/gnome/desktop/wm/preferences/titlebar-font "'Sans Bold 10'"
   '';
 
   # Bluetooth pairing questions are asked by Sona Bluetooth Pairing

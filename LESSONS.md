@@ -31,15 +31,17 @@ means a free hidden display number such as :91 or :93, never :0.
   checks again on the joined version, not only on each branch.
 - Many notes about Sona in old handoff files are history. Linda's Wine
   Access add-on, "Get help from the developer" and the testing branch
-  were taken out. MATE was taken out on December 5, 2026 and came back
-  as Sona's desktop on December 18, 2026; Orca came back as a choice.
-  HOW-SONA-WORKS.txt describes what is there today.
-- Sona's desktop is MATE. Before writing a desktop part of Sona's own,
-  check whether MATE (or another standard program) already does it.
-  Sona's own desktop (December 5 to 18, 2026) added about 5,000 lines
-  only Sona had, and got in the way on other distributions. Sona's
-  choices go in MATE's settings as defaults (programs.dconf.profiles in
-  sona-desktop.nix), never written over what a person set.
+  were taken out. MATE was taken out on December 5, 2026, was Sona's
+  desktop again from December 18 to 19, and since December 19 is
+  installed next to the Sona desktop as a second choice; Orca came back
+  as a choice. HOW-SONA-WORKS.txt describes what is there today.
+- With MATE installed next to the Sona desktop, everything MATE puts in
+  /etc/xdg/autostart (its settings daemon, power manager, screen lock,
+  password window) says "only in MATE". sona-session used to count MATE
+  as its own name and would have started all of them; it now answers to
+  "Sona" only. A Sona part meant for MATE only says OnlyShowIn=MATE, and
+  one for the Sona desktop only says OnlyShowIn=Sona (the menu, the Super
+  key). Check both sessions when you add a startup entry.
 
 
 ## 2. Speech and the screen reader
@@ -225,8 +227,7 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   desktop, for example through the Run window.
 - NixOS restarts polkit whenever the installed programs change
   (restartTriggers = system.path), and a restarted polkit forgets every
-  password window. sona-password (Sona's own, until December 18, 2026)
-  registered only at login, so after the
+  password window. sona-password registered only at login, so after the
   first install every pkexec failed at once with "No authentication agent
   found" (exit 127), which Sona Manager called a wrong password. Anything
   that registers with a system service must watch its bus name and
@@ -344,6 +345,14 @@ a virtual machine.
   "kept-by-sona" and overwriteBackup, so the old file is kept aside. Keep
   that. Also, a restore of someone's files must never overwrite a link
   into /nix/store, and a backup must not follow such links.
+- "dconf read" gives the system's defaults too, not only what the person
+  chose. Since Sona's defaults for MATE are in a system database
+  (programs.dconf.profiles in sona-desktop.nix), carrying a person's MATE
+  settings over to the Sona desktop "carried over" those defaults for
+  every new account, and the vm-test caught it. sona-settings carry-over
+  now reads with a profile that has the person's own database only
+  (DCONF_PROFILE pointing at a file that says "user-db:user"). Do the
+  same wherever "set by the person" matters.
 - Changes to how a computer logs in (automatic login, the login screen,
   the text console) are applied with "nixos-rebuild boot", never live. A
   live switch killed the desktop in a test machine.
@@ -494,12 +503,36 @@ a virtual machine.
   for its new code and let it touch shared lines one line each. Keep
   README.txt and WHATS-NEW.txt out of their hands; the one who merges
   writes those. The merges then stay easy.
-- Sona's keys are MATE keyboard shortcuts (Marco's run-command-N and
-  command-N), set as defaults in sona-desktop.nix. Only Sona Kids'
-  session still uses sxhkd.
-- sona-super-tap (a tap of Super opens the menu) replaced xcape, which
-  lost taps. In MATE it runs with --mate-menu and sends MATE's panel the
-  same message Marco sends for Alt+F1. checks/vm-test.py records it.
+- The desktop's keys are run by sxhkd, which keeps each key where its
+  letter was on the layout it started with. sona-session starts it again
+  when the layout changes (ReloadKeys). Keep that if you touch keys.
+- sxhkd is not handed /etc/sona/keys and ~/.config/sona/keys side by side
+  any more: with the same key in both, which one wins is sxhkd's affair.
+  sona-session writes what they come to together (sona_keys.merged, the
+  person's key winning) into XDG_RUNTIME_DIR/sona-keys and starts sxhkd
+  on that. Sona Manager's Keyboard Shortcuts page writes only the
+  person's file, and asks for ReloadKeys after a change. checks/keys-test.py
+  tests the files.
+- A key that sxhkd holds never reaches a window, so a window that asks
+  "press the new key" cannot see Control+Alt+T while sxhkd runs. The page
+  asks the session to let go of the keys (PauseKeys true) while it asks,
+  and to take them back after (PauseKeys false); the session takes them
+  back by itself after two minutes in case the window never says so.
+- sona-super-tap (a tap of Super opens the Main Menu) replaced xcape,
+  which lost taps. With --mate-menu (in MATE) it sends MATE's panel the
+  same message Marco sends for Alt+F1. Check a change to it with
+  sona-desktop-keys-test.
+- Caja draws its own Desktop (a window of class desktop_window) only when
+  the desktop is MATE (it looks at XDG_CURRENT_DESKTOP), so on the Sona
+  desktop it opens folders without covering sona-desktop's list. The
+  menu's Places and the folder handler pass --no-desktop as well. The
+  vm-test and the desktop keys test check that no desktop_window appears.
+- MATE, when it is chosen: its media-keys "power" key is Control+Alt+Delete
+  and opens a shut down question that powers off by itself after 60
+  seconds (Sona sets it to nothing); MATE ignores Logout while it is
+  still starting; a MATE log out restarts the person's PipeWire and
+  D-Bus; Marco's process is plainly "marco"; and gsettings in an "su"
+  shell says "No schemas installed", so tests read with dconf.
 - sona-keyring sends the keyring program a harmless Ping first and tries
   again if it goes away, because gnome-keyring-daemon once aborted at
   login when the first real call came too early.

@@ -46,6 +46,7 @@ _sona() {
     'service:Start, stop, or inspect a system service'
     'hardware:Show hardware details'
     'linda-updates:Choose Linda update source'
+    'desktop:Choose the Sona desktop or MATE'
     'teamtalk-sounds:Manage TeamTalk sound packs'
     'kids:Manage Sona Kids mode'
     'gui:Open the Sona Manager window'
@@ -75,6 +76,11 @@ _sona() {
     linda-updates)
       if (( CURRENT == 3 )); then
         compadd direct sona status
+      fi
+      ;;
+    desktop)
+      if (( CURRENT == 3 )); then
+        compadd sona mate
       fi
       ;;
     gui|window)

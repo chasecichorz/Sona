@@ -10,6 +10,43 @@ says.
 December 19, 2026
 -----------------
 
+- The Sona desktop is back. Yesterday Sona switched to MATE; today it
+  goes back to its own desktop, as it was before: the Sona Main Menu on a
+  tap of the Super key, Alt+Tab read aloud as you go, the Desktop as one
+  plain list (Super+D), notifications said and kept (Super+N), the System
+  Tray (Super+B) and Control+Alt+Delete for shutting down. Please log out
+  and back in after this update, or restart.
+  - The file manager is now Caja, MATE's, instead of Thunar. Its File
+    menu has Connect to Server, for shared folders on other computers and
+    servers. Caja's own Desktop of icons is not drawn over the Sona
+    desktop.
+  - Text files open in Pluma, PDFs in Atril, pictures in Eye of MATE and
+    archives in Engrampa, as in MATE. Control+Alt+T opens MATE Terminal.
+  - The Main Menu has Places, as MATE's Places menu: Home Folder, Desktop,
+    Documents, Downloads, Music, Pictures, Videos, your bookmarks,
+    Computer, the USB sticks and drives plugged in, Network, and Connect
+    to Server. Each opens in Caja. Places takes the place of Files.
+  - MATE stays installed. If you prefer it, choose it in Sona Manager's
+    new Desktops category (System group), or type sona desktop mate in a
+    terminal; it starts the next time you log in. sona desktop sona
+    comes back. Your settings in each desktop are kept apart.
+  - Sona Manager has a new Keyboard Shortcuts category (Devices group).
+    It lists every key of the Sona desktop, such as "Terminal,
+    Control+Alt+T". Press Enter on one and press the new key; Backspace
+    turns it off, Escape changes nothing. Add a shortcut makes your own,
+    for any program in the menu or a command. A key that is already used
+    is refused, and you hear what uses it. Changes work at once, and
+    Back to Sona's key undoes one. Your changes are kept in
+    .config/sona/keys in your home folder.
+  - Sona Kids accounts are not changed: they keep yesterday's locked
+    session.
+
+- Turning Bluetooth on works again where it said "it took too long".
+  Sona Manager's Bluetooth page now lifts airplane mode by itself, waits for
+  the adapter to wake up, and goes by what the adapter reports. If a key or
+  switch on the computer blocks Bluetooth, or it still won't turn on, it
+  says so in plain words instead.
+
 - Sona Sound Editor is new: a calm sound editor for one file at a time,
   made for the keyboard and the screen reader. It comes with Sona Studio
   and is in the Main Menu under Sound and Video. Open a recording, move
@@ -87,7 +124,6 @@ December 18, 2026
     are under System, Preferences. Alt+F1 opens it too.
   - Alt+Tab is MATE's own, and the screen reader reads it.
   - Alt+F2 is MATE's Run window.
-  - Control+Alt+T opens MATE Terminal. Terminator is still installed.
   - Text files open in Pluma, PDFs in Atril, pictures in Eye of MATE,
     archives in Engrampa, and folders in Caja. The Calculator stays GNOME's. To pick others, use
     Default Programs in Sona Manager.
