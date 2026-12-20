@@ -15365,7 +15365,8 @@ def run_gui(update=False, tab=None, fix=None):
             k = keys_module()
             d = Gtk.Dialog(title=f"New key for {what}", transient_for=self, modal=True)
             d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
-            text = (f"Press the new keys for {what}, for example Control+Alt+P. "
+            text = (f"Press the new keys for {what}, for example Control+Alt+P, "
+                    "or the Copilot key, if this keyboard has one. "
                     "Escape cancels. Backspace turns the shortcut off.")
             lab = Gtk.Label(label=text, xalign=0)
             lab.set_line_wrap(True)
