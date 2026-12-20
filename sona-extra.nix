@@ -97,6 +97,12 @@ in
     ++ lib.optional (hardware.virtualbox-guest or false) {
       virtualisation.virtualbox.guest.enable = true;
     }
+    # Secure Boot (experimental): Ubuntu's signed shim, GRUB and kernel
+    # (secure-boot/installed.nix). The installer writes it when the
+    # computer starts with Secure Boot on.
+    ++ lib.optional (hardware.secure-boot or false) {
+      sona.secureBoot.enable = true;
+    }
     ++ lib.optional (hardware.hyperv-guest or false) {
       virtualisation.hypervGuest.enable = true;
     }
