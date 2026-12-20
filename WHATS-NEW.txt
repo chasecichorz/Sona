@@ -10,6 +10,12 @@ says.
 December 20, 2026
 -----------------
 
+- Fixed: installing Minimal Sona with the installer stopped with "install
+  failed". A sound setting the installer writes disagreed with Sona's own.
+  The same disagreement stopped updates on a Full Sona with both Wine and
+  Steam removed. The install test now writes the installer's own lines,
+  so it would catch this.
+
 - The install disc no longer carries NVIDIA's own graphics driver, so it
   is smaller. On a computer with an NVIDIA card, Sona asks once after
   installing whether to set NVIDIA's driver up (it downloads it), and
