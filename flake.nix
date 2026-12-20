@@ -1765,7 +1765,7 @@
           # Barnard's control link (gui.go in Sona Chat), which the Barnard
           # window drives: two Barnards that need no sound card, on a Mumble
           # server of the check's own on 127.0.0.1 (checks/barnard-test.py).
-          barnard = pkgs.runCommand "sona-barnard-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+          barnard = pkgs.runCommand "sona-barnard-check" { nativeBuildInputs = [ pkgs.python3 pkgs.openssl ]; } ''
             export HOME=$TMPDIR/home
             mkdir -p $HOME $TMPDIR/t
             printf "NotifyCommand = '''\n" > $HOME/.barnard.toml

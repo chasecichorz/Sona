@@ -2340,6 +2340,16 @@ and how many are in it, the limit, links, whether you may enter, the
 description), Set channel position (the order of channels), and Link or
 Unlink a channel with yours (linked channels hear each other).
 
+Roles and permissions: the Menu key on a registered person has Roles and
+permissions. There you make them a server administrator (they can run
+every channel) or an administrator of the channel they are in, or take
+it away. Permissions for them in that channel: go in, speak, write
+messages, make channels, move people, mute and deafen others, kick and
+ban, each allowed, denied, or left to the channel's usual rules. "Say
+their roles and permissions" reads back what they have. Someone who is
+not registered can be registered there first; they need a certificate
+(Settings makes one). On the server, Server administrators lists them.
+
 Sound quality: Sona Chat sends at the best quality the server allows, by
 itself. Sona's server allows Mumble's best.
 

@@ -5,8 +5,8 @@ the Barnard window (sona-barnard) uses.
 Two Barnards in tone-test mode (no sound card) on a Mumble server of the
 check's own, on 127.0.0.1 only: connecting, the channel and people list,
 the actions menu and its questions (an administrator makes a channel),
-channel passwords (set, refused, asked, wrong, right, saved, removed) and
-channel information,
+channel passwords (set, refused, asked, wrong, right, saved, removed),
+channel information, and roles and permissions for people,
 moving, channel and private messages, local mute and volume reset, self
 mute, transmission, "remember transmission state", the microphone level,
 and quitting, by command and by closing the link.
@@ -56,7 +56,7 @@ procs.append(murmur)
 time.sleep(1.5)
 
 class Client:
-    def __init__(self, name, password=""):
+    def __init__(self, name, password="", certificate=False):
         self.name = name
         self.msgs = []
         self.state = {}
@@ -67,6 +67,15 @@ class Client:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 160, 0, 0))
         args = [BARNARD, "-server", f"127.0.0.1:{PORT}", "-insecure", "-username", name,
                 "--tone-test", "--tone-out", f"{T}/{name}.pcm", "--gui-fd", str(theirs.fileno())]
+        if certificate:
+            # Registration needs one (roles and permissions).
+            pem = f"{T}/{name}.pem"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+                            "-subj", f"/CN={name}", "-keyout", pem, "-out", pem + ".crt"],
+                           check=True, capture_output=True)
+            with open(pem, "a") as f:
+                f.write(open(pem + ".crt").read())
+            args += ["-certificate", pem]
         if password:
             pf = f"{T}/{name}.pw"
             open(pf, "w").write(password)
@@ -122,7 +131,7 @@ def find(items, kind, name):
     return next((i for i in items if i["kind"] == kind and i["name"] == name), None)
 
 try:
-    a = Client("Tester")
+    a = Client("Tester", certificate=True)
     b = Client("SuperUser", "supersecret")
     cl = [a, b]
     ok = pump_all(cl, 15, lambda: a.state.get("connected") and b.state.get("connected"))
@@ -293,6 +302,50 @@ try:
     lobby_id = find(a.tree, "channel", "Lobby")["id"]
     a.send(f"join {lobby_id}")
     pump_all(cl, 2)
+
+    # Roles and permissions (Sona Chat, people.go): the admin registers
+    # Tester, makes them a server administrator, lists the administrators,
+    # denies them speaking in a channel, reads it back, and takes it all
+    # away again.
+    def act(c, target, label, wait=1.5):
+        c.send(f"menu {target}")
+        pump_all(cl, 1.5)
+        item = find_item(c.menu["items"], label) if c.menu else None
+        if not item:
+            c.send("menuclose")
+            return False
+        c.send(f"menuact {item['id']} {item['label']}")
+        pump_all(cl, wait)
+        c.send("menuclose")
+        pump_all(cl, 0.5)
+        return True
+    sess_a = a.state["session"]
+    check(act(b, f"user {sess_a}", "Register Tester", 2), "an unregistered person can be registered from Roles")
+    check(pump_all(cl, 4, lambda: act(b, f"user {sess_a}", "Make Tester a server administrator", 2)),
+          "a registered person can be made a server administrator")
+    check(pump_all(cl, 3, lambda: any("Tester is now a server administrator" in l for l in b.lines())),
+          "the admin hears that Tester is a server administrator")
+    act(b, "channel 0", "List server administrators", 2)
+    check(any(l.startswith("Server administrators (1): Tester") for l in b.lines()),
+          "List server administrators names Tester")
+    a.send("menu channel 0")
+    pump_all(cl, 2)
+    check("Create child channel" in json.dumps(a.menu), "as an administrator, Tester can make channels")
+    a.send("menuclose")
+    lobby_id = find(a.tree, "channel", "Lobby")["id"]
+    a.send(f"join {lobby_id}")
+    pump_all(cl, 2)
+    check(act(b, f"user {sess_a}", "Deny Tester to speak", 2), "Permissions has Deny Tester to speak")
+    check(any("Tester may no longer speak in Lobby" in l for l in b.lines()), "speaking denied for Tester in Lobby")
+    act(b, f"user {sess_a}", "Say Tester's roles and permissions in Lobby", 2)
+    check(any(l.startswith("Tester in Lobby:") and "may not speak" in l for l in b.lines()),
+          "Tester's roles and permissions are read back")
+    act(b, f"user {sess_a}", "Let the channel's usual rules decide whether Tester may speak", 2)
+    check(any("the channel's usual rules decide who may speak in Lobby" in l for l in b.lines()),
+          "a permission can be left to the channel's rules")
+    check(act(b, f"user {sess_a}", "Remove Tester as server administrator", 2) and
+          any("Tester is no longer a server administrator" in l for l in b.lines()),
+          "a server administrator can be removed")
 
     # Leaving.
     n_b = len(b.lines())

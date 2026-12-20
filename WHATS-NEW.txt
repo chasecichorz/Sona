@@ -23,6 +23,10 @@ December 20, 2026
   right one is remembered for that server, a wrong one is not. The menu
   also has Channel information, Set channel position, and Link or Unlink
   with your channel.
+  Also new: roles and permissions. The Menu key on a person has Roles
+  and permissions: make them a server administrator or an administrator
+  of their channel, and allow or deny them things in a channel (go in,
+  speak, write messages, make channels, move people, mute, kick, ban).
   Sona's Mumble server now allows Mumble's best sound quality, and Sona
   Chat uses it by itself.
 
