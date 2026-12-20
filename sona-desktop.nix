@@ -4,7 +4,8 @@
 #
 #   sona-session    starts everything at log in, and asks about shutting
 #                   down, restarting and logging out   (sona-tools/sona-session)
-#   Metacity        the window manager: windows, Alt+F4
+#   Marco           the window manager: windows, Alt+F4 (MATE's; Metacity
+#                   until December 20, 2026)
 #   sxhkd           the keys: Control+Alt+N and the rest (the list is below)
 #   sona-settings   makes the settings take effect: the look, keyboard,
 #                   mouse, touchpad, power, the lock   (sona-tools/sona-settings)
@@ -174,7 +175,7 @@ let
   # applets, menu editor, screen saver, notices and password window
   # (the Sona desktop has its own of each).
   mateParts = with pkgs; [
-    marco                       # Sona Kids' window manager
+    marco                       # the window manager (marco-sona.patch)
     mate-desktop                # MATE's settings, which Sona's look uses
     mate-settings-daemon
     mate-settings-daemon-wrapped
@@ -200,13 +201,47 @@ let
     yelp
   ];
 
-  # The window manager, with two small changes (metacity-sona.patch):
-  # Alt+F4 on the Desktop asks whether to shut down, as on Windows (it did
+  # The window manager is Marco, MATE's (Metacity until December 20,
+  # 2026: Marco is MATE's copy of it, looked after more, and Sona Kids and
+  # MATE use it anyway). It has two small changes (marco-sona.patch, in
+  # the overlay below, so MATE and Sona Kids get the same Marco): Alt+F4
+  # on Sona's Desktop asks whether to shut down, as on Windows (it did
   # nothing there, and said nothing), and the window menu (Alt+Space)
   # opens with its first line chosen, so the screen reader reads it.
-  metacity = pkgs.metacity.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./metacity-sona.patch ];
-  });
+  #
+  # Marco reads the same settings in the Sona desktop as in MATE, where
+  # Sona's keys are Marco's own (keyDefaults below). In the Sona desktop
+  # sxhkd has those keys, and two programs can't take the same key; so
+  # Marco alone (sona-session starts it so) reads a profile of its own,
+  # sona-desktop-wm: the person's settings, with Marco's copies of Sona's
+  # keys switched off and locked. MATE's own Marco is not touched by it.
+  wmOff = "disabled";
+  wmSettings = {
+    "org/mate/marco/global-keybindings" = {
+      # Sona's window switcher (sona-switch), the Main Menu, the Run
+      # window and the Desktop (Super+D, Control+Alt+D) are Sona's keys.
+      switch-windows = wmOff;
+      switch-windows-backward = wmOff;
+      panel-main-menu = wmOff;
+      panel-run-dialog = wmOff;
+      show-desktop = wmOff;
+      run-command-terminal = wmOff;
+      # Print Screen is Sona's (sona-settings screenshot).
+      run-command-screenshot = wmOff;
+      run-command-window-screenshot = wmOff;
+      # Control+Alt with the arrows belongs to the screen reader (tables).
+      switch-to-workspace-left = "<Mod4>Page_Up";
+      switch-to-workspace-right = "<Mod4>Page_Down";
+      switch-to-workspace-up = wmOff;
+      switch-to-workspace-down = wmOff;
+    } // lib.genAttrs (map (n: "run-command-${toString n}") (lib.range 1 12)) (_: wmOff);
+    "org/mate/marco/window-keybindings" = {
+      move-to-workspace-left = "<Mod4><Shift>Page_Up";
+      move-to-workspace-right = "<Mod4><Shift>Page_Down";
+      move-to-workspace-up = wmOff;
+      move-to-workspace-down = wmOff;
+    };
+  };
 
   # ===== The keys of the Sona desktop =====
   #
@@ -255,8 +290,8 @@ let
     # Alt+Tab: Sona's window switcher. Hold Alt: each Tab goes to the next
     # window in the list (the one used last first), Shift+Tab back, and the
     # screen reader reads each one. Letting go of Alt goes there; Escape
-    # stays where you were. Super+Tab does the same. Metacity's own
-    # switcher, which screen readers can't read, is let go of in home.nix.
+    # stays where you were. Super+Tab does the same. Marco's own switcher
+    # is switched off in the Sona desktop (wmSettings above).
     alt + Tab
         sona-switch next
     alt + shift + Tab
@@ -265,6 +300,18 @@ let
         sona-switch next
     super + shift + Tab
         sona-switch previous
+
+    # Super+D (Windows+D) and Control+Alt+D: the Desktop, as on Windows;
+    # pressed again, the windows come back.
+    super + d
+        sona-switch desktop
+    ctrl + alt + d
+        sona-switch desktop
+
+    # Super+H: hide (minimize) the window you are in, as on Windows.
+    # Alt+F9 does the same (the window manager's own key).
+    super + h
+        sona-switch minimize
 
     # Alt+F2: run a command.
     alt + F2
@@ -402,11 +449,16 @@ let
       switch-to-workspace-right = "<Mod4>Page_Down";
       switch-to-workspace-up = none;
       switch-to-workspace-down = none;
+    } // lib.listToAttrs (map (c: lib.nameValuePair "run-command-${toString c.n}" c.key) numbered);
+    # (Moving a window to another workspace is a window key in Marco: until
+    # December 20, 2026 these were written with the others above, where
+    # Marco never read them.)
+    "org/mate/marco/window-keybindings" = {
       move-to-workspace-left = "<Mod4><Shift>Page_Up";
       move-to-workspace-right = "<Mod4><Shift>Page_Down";
       move-to-workspace-up = none;
       move-to-workspace-down = none;
-    } // lib.listToAttrs (map (c: lib.nameValuePair "run-command-${toString c.n}" c.key) numbered);
+    };
     "org/mate/marco/keybinding-commands" =
       lib.listToAttrs (map (c: lib.nameValuePair "command-${toString c.n}" c.run) numbered);
     "org/mate/settings-daemon/plugins/media-keys" = {
@@ -557,6 +609,15 @@ in
     # The X11 graphics system, which Linda reads best. (Sona's talking
     # login screen runs on it too, also when KDE is the only desktop.)
     services.xserver.enable = true;
+    # One Marco for the Sona desktop, MATE and Sona Kids, with Sona's two
+    # changes (above).
+    nixpkgs.overlays = [
+      (final: prev: {
+        marco = prev.marco.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ./marco-sona.patch ];
+        });
+      })
+    ];
   }
 
   (lib.mkIf (xDesktop && !desks.mate) {
@@ -730,7 +791,7 @@ in
 
     # The Sona desktop's window manager, keys, settings and screen lock,
     # when it was chosen (MATE and KDE have their own).
-    environment.systemPackages = lib.optionals desks.sona [ metacity pkgs.sxhkd pkgs.xsettingsd pkgs.xsecurelock ] ++ (with pkgs; [
+    environment.systemPackages = lib.optionals desks.sona [ pkgs.marco pkgs.sxhkd pkgs.xsettingsd pkgs.xsecurelock ] ++ (with pkgs; [
       # (Num Lock, sticky keys and the other typing help, and how long
       # since a key was used, are Sona's own: sona-keyboard and
       # sona-settings. xkbset, numlockx and xprintidle did it before.)
@@ -754,6 +815,10 @@ in
     # ===== The services a desktop needs (MATE's module asks for most of them too) =====
 
     programs.dconf.enable = true;
+    # Marco's profile in the Sona desktop (wmSettings above).
+    programs.dconf.profiles.sona-desktop-wm.databases = lib.mkIf desks.sona [
+      { settings = wmSettings; lockAll = true; }
+    ];
     # Shell integration for VTE terminals (Terminator).
     programs.bash.vteIntegration = lib.mkDefault true;
     programs.zsh.vteIntegration = lib.mkDefault true;

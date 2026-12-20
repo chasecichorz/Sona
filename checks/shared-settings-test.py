@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# The Sona desktop's look is shared with GNOME's and Metacity's settings at login, so programs
+# The Sona desktop's look is shared with GNOME's, Metacity's and Marco's settings at login, so programs
 # that read those look the same (sona-tools/sona-settings: share_setting). Where Sona is one
 # desktop among others (Arch), a person's own GNOME theme, icons or font must never be
 # overwritten. This checks the rule against a stand-in for the settings store (dconf), in a

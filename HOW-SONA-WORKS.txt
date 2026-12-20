@@ -106,7 +106,7 @@ speed, the screen lock time) are not rebuilds. Sona keeps them in its own
 dconf schema, org.sona.desktop (the same names and values MATE had). The
 program sona-settings applies them live: xsettingsd for the look, xset and
 the X keyboard for repeat and screen blanking, sona-keyboard for Num Lock
-and the typing help, Metacity's settings for window themes. How long
+and the typing help, Marco's settings for window themes. How long
 nobody has typed (for the screen lock and sleep) it asks the X server
 itself. You can read them yourself with:
   gsettings list-recursively org.sona.desktop
@@ -133,7 +133,11 @@ desktop still gets the MATE programs it uses (Marco, Caja, Pluma and the
 rest: mateParts in sona-desktop.nix), but not MATE's session or panel. The Sona desktop is made of small standard parts, plus Sona's
 own programs to join them:
 
-  Metacity        the window manager (moves and draws windows)
+  Marco           the window manager (moves and draws windows); MATE's,
+                  with Sona's two small changes (marco-sona.patch). In
+                  the Sona desktop it reads a settings profile of its
+                  own, sona-desktop-wm, where its copies of Sona's keys
+                  are off. Metacity did this job until December 20, 2026.
   sxhkd           the global keys: /etc/sona/keys, with the person's own
                   and their changes from ~/.config/sona/keys (Sona
                   Manager's Keyboard Shortcuts writes that file; the
@@ -148,7 +152,7 @@ own programs to join them:
   sona-desktop    the Desktop as a list, the Run window, USB drives
   sona-notify     notifications, said aloud and kept
   sona-switch     Alt+Tab: the list of open windows, which the screen
-                  reader reads (Metacity's own switcher can't be read)
+                  reader reads, with every window on its own line
   sona-super-tap  a tap of the Super key alone opens the Main Menu
   sona-password   the "Administrator password needed" window: polkit's
                   authentication agent, built on polkit's own agent

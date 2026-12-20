@@ -743,7 +743,7 @@ CORE_GROUPS = (
     (
         {"sona-manager", "sona-session", "sona-desktop", "sona-settings",
          "sona-menu", "sona-switch", "sona-notify", "sona-login",
-         "sona-not-installed", "start-sona", "sona-assist", "metacity",
+         "sona-not-installed", "start-sona", "sona-assist", "marco",
          "sxhkd", "xsettingsd", "xkbset", "xprintidle", "numlockx",
          "xsecurelock", "lightdm", "polkit-gnome", "gnome-keyring",
          "libnotify", "playerctl", "thunar", "thunar-with-plugins", "gvfs",
@@ -8642,7 +8642,7 @@ def logout_needed():
         parts.append("the keyboard and screen setup")
     if changed_since_login("etc/set-environment"):
         parts.append("the desktop's start-up settings")
-    if changed_since_login("sw/bin/sona-session", "sw/bin/sona-settings", "sw/bin/metacity"):
+    if changed_since_login("sw/bin/sona-session", "sw/bin/sona-settings", "sw/bin/marco"):
         parts.append("the desktop")
     return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1] if parts else ""
 

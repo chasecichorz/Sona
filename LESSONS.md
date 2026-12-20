@@ -151,7 +151,7 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
      answers.
   5. DBUS_SYSTEM_BUS_ADDRESS=unix:path=/tmp/NAME/run/no-system-bus and
      PULSE_SERVER=unix:/nonexistent, so nothing reaches the real system.
-  6. dbus-run-session -- ./inner.sh, which starts Metacity, the program,
+  6. dbus-run-session -- ./inner.sh, which starts a window manager (Marco), the program,
      and then the key presses (xdotool) and checks.
   7. Stop Xvfb by its process number.
 - When the test needs what the screen reader would read, start the
@@ -163,7 +163,7 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   Sona's windows. To read what is on the screen, save a picture:
   nix shell nixpkgs#imagemagick -c import -window root FILE.png
 - Without a window manager, xdotool cannot give a window the keyboard.
-  Start Metacity in the rig, or use "xdotool windowfocus" first.
+  Start a window manager (Marco) in the rig, or use "xdotool windowfocus" first.
 - A stand-in on PATH does not help when a packaged program starts through
   a compiled wrapper that puts the real program first on its own PATH.
   Sona Media Center does this with mpv. Use the real program made silent

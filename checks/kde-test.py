@@ -51,7 +51,7 @@ with subtest("The computer logs in to KDE by itself"):
     machine.wait_until_succeeds("ls /run/user/$(id -u sona)/ | grep -E '^wayland-[0-9]+$'", timeout=120)
     print(machine.succeed("ls -la /run/user/$(id -u sona)/"))
     # The Sona desktop's own parts are not started in KDE.
-    machine.fail("pgrep -u sona -f 'bin/[.]?(sona-session|metacity|sxhkd|sona-super-tap)'")
+    machine.fail("pgrep -u sona -f 'bin/[.]?(sona-session|marco|sxhkd|sona-super-tap)'")
 
 with subtest("Linda's key service is running"):
     machine.wait_for_unit("linda-keyd.service")

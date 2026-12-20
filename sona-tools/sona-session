@@ -578,8 +578,15 @@ class Session:
             if argv:
                 self.run_and_wait(name, argv, 15)
 
-        # 2. The window manager.
-        self.add("the window manager", ["metacity"], restart=True)
+        # 2. The window manager: Marco (Metacity until December 20, 2026),
+        # with a settings profile of its own when there is one: in it,
+        # Marco's copies of Sona's keys are off, so that they reach Sona's
+        # (sona-desktop.nix, wmSettings). Without the profile, Marco would
+        # read no settings at all, so it is only named when it is there.
+        wm_env = {"DCONF_PROFILE": "sona-desktop-wm"} if any(
+            os.path.isfile(os.path.join(d, "dconf/profile/sona-desktop-wm"))
+            for d in ("/etc", "/usr/share", "/usr/local/share")) else None
+        self.add("the window manager", ["marco"], restart=True, extra_env=wm_env)
         self.window_manager_ready()
 
         # 3. Sona's own parts.

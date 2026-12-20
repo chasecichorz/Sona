@@ -224,7 +224,7 @@ start_all()
 machine.wait_for_unit("multi-user.target")
 machine.wait_for_x()
 machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=180)
-machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity'", timeout=180)
+machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=180)
 machine.wait_until_succeeds(person("linda -k"), timeout=240)
 machine.wait_for_file("/home/sona/.Xauthority")
 machine.succeed("xauth merge /home/sona/.Xauthority")
@@ -287,7 +287,7 @@ time.sleep(5)
 to_desktop()
 time.sleep(3)
 
-# ----- Metacity's own keys and the Desktop -----
+# ----- The window manager's keys and the Desktop -----
 
 
 def super_d():

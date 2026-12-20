@@ -89,9 +89,12 @@ with subtest("Sona reaches the desktop by itself"):
     machine.wait_for_file("/home/sona/.Xauthority")
     machine.succeed("xauth merge /home/sona/.Xauthority")
     machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=180)
-    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity' || pgrep -u sona -f metacity", timeout=180)
-    # Nothing of MATE is left to start.
-    machine.fail("pgrep -u sona -f 'mate-session|mate-panel|mate-settings-daemon|marco|caja'")
+    # The window manager is Marco (MATE's), with its own settings profile.
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=180)
+    wm = machine.succeed("pid=$(pgrep -u sona -f 'bin/[.]?marco' | head -1); tr '\\0' '\\n' < /proc/$pid/environ")
+    assert "DCONF_PROFILE=sona-desktop-wm" in wm, "Marco runs without its Sona desktop profile"
+    # Nothing else of MATE is left to start.
+    machine.fail("pgrep -u sona -f 'mate-session|mate-panel|mate-settings-daemon|caja'")
 
 with subtest("The person's own settings were put in place"):
     machine.wait_for_unit("home-manager-sona.service")
@@ -443,7 +446,7 @@ with subtest("The Sona desktop's own parts are up"):
     # say "only in MATE"): not its settings daemon, panel, power manager,
     # screen lock or password window.
     for part in ("mate-settings-daemon", "mate-panel", "mate-power-manager",
-                 "mate-screensaver", "polkit-mate-authentication-agent", "marco"):
+                 "mate-screensaver", "polkit-mate-authentication-agent"):
         machine.fail(f"pgrep -u sona -f 'bin/[.]?{part}'")
     # Notifications are Sona's own (said aloud and listed), not MATE's.
     owner = machine.succeed(person(
@@ -641,7 +644,7 @@ with subtest("Logging out to finish an update logs straight back in"):
     for pid in old:
         machine.wait_until_fails(f"kill -0 {pid}", timeout=60)
     machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=120)
-    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity'", timeout=120)
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=120)
     machine.succeed("systemctl is-active display-manager.service")
     # Orca started by the new session itself (its child), and no Linda.
     started = ("pgrep -u sona -x orca -P "
@@ -701,10 +704,10 @@ with subtest("MATE can be chosen instead of the Sona desktop, and back"):
     machine.succeed(person("sona-session relogin"))
     machine.wait_until_fails("pgrep -u sona -f 'mate-panel'", timeout=120)
     machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=120)
-    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity'", timeout=120)
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=120)
 
 SESSION = "pgrep -u sona -f 'bin/[.]?sona-session'"
-METACITY = "pgrep -u sona -f 'bin/[.]?metacity'"
+MARCO = "pgrep -u sona -f 'bin/[.]?marco'"
 
 with subtest("A log out that doesn't come back ends at the login screen, which talks"):
     # Here, one a program asks for. The login screen (login-screen.nix)
@@ -715,7 +718,7 @@ with subtest("A log out that doesn't come back ends at the login screen, which t
     record("login-screen")
     machine.succeed(person("sona-session logout"))
     machine.wait_until_fails(SESSION, timeout=60)
-    machine.wait_until_fails(METACITY, timeout=30)
+    machine.wait_until_fails(MARCO, timeout=30)
     machine.succeed("systemctl is-active display-manager.service")
     machine.wait_until_succeeds("pgrep -u lightdm -f 'sona-login(-wrapped)? greeter'", timeout=120)
     machine.wait_until_succeeds(f"[ $({greeted}) -gt {before} ]", timeout=120)
@@ -737,7 +740,7 @@ with subtest("Logging in at the login screen works"):
     machine.succeed("echo sona:sona | chpasswd")
     machine.send_chars("sona\n")
     machine.wait_until_succeeds(SESSION, timeout=120)
-    machine.wait_until_succeeds(METACITY, timeout=120)
+    machine.wait_until_succeeds(MARCO, timeout=120)
     machine.succeed("systemctl is-active display-manager.service")
     # Linda chosen again: Sona's own entry starts Linda, and no Orca.
     machine.wait_until_succeeds(person("linda -k"), timeout=240)
@@ -754,4 +757,4 @@ with subtest("After a log out, the next start logs in by itself"):
     machine.start()
     machine.wait_for_unit("display-manager.service", timeout=180)
     machine.wait_until_succeeds(SESSION, timeout=180)
-    machine.wait_until_succeeds(METACITY, timeout=120)
+    machine.wait_until_succeeds(MARCO, timeout=120)
