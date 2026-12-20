@@ -640,11 +640,23 @@ Sona has a desktop of its own. It used to run inside the MATE desktop;
 what you chose there (the look, the sounds, keyboard, mouse and power
 settings, keys you made) was carried over.
 
-MATE is still installed, as a second choice. Sona Manager's Desktops
-category (in the System group) chooses which one starts when you log in:
-the Sona desktop or MATE. It works from your next log in, and only for
-your own account. In a terminal: sona desktop mate, or sona desktop
-sona. In MATE, Sona's keys are MATE keyboard shortcuts, a tap of the
+MATE is still installed, as a second choice, and i3 with I38 (Stormux's
+accessible setup for the i3 window manager) and KDE Plasma can be
+installed too. Sona Manager's Desktops category (in the System group)
+lists the four, says which are installed, and chooses which one starts
+when you log in. Install the selected desktop and Remove the selected
+desktop rebuild Sona with only the desktops you keep (any one can go,
+even the Sona desktop, as long as one stays; Sona Kids accounts keep the
+Sona desktop). The Sona desktop, MATE or i3 is your own account's
+choice, from your next log in. In i3, Alt+F1 opens I38's menu and
+Alt+Escape its launcher keys; its guide opens at your first log in and
+with Alt+Shift+F1, and its settings are made for you then and are yours
+from then on (in .config/i3 in your home folder). KDE is chosen for the whole computer, because it
+runs on Wayland and the login screen starts it in another way. In KDE,
+Linda reads through its key service, and KDE's own keys and menu take
+the place of Sona's. In a terminal: sona desktop, sona desktop mate,
+sona desktop sona, sona desktop i3, sona desktop kde, sona desktop add
+kde, sona desktop remove mate. In MATE, Sona's keys are MATE keyboard shortcuts, a tap of the
 Super key opens MATE's menu, and USB drives are said aloud. Your
 settings in each desktop are kept apart. The login screen's list of
 sessions has "Sona desktop" and "MATE" too.
@@ -2451,10 +2463,13 @@ shortcuts for those same buttons.
   network (or Enter) connects. Saved networks: Forget the selected
   saved network (or Delete) forgets one. Also turns Wi-Fi on or off.
 - Main Menu: the Sona Main Menu's style, and how its Programs are shown.
-- Desktops: which desktop starts when you log in, the Sona desktop or
-  MATE. Enter (or Use the selected desktop) chooses one; it starts the
-  next time you log in. In a terminal: sona desktop, sona desktop mate,
-  sona desktop sona.
+- Desktops: which desktops this computer has (the Sona desktop, MATE,
+  i3 with I38, KDE Plasma), and which starts when you log in. Enter (or Use the
+  selected desktop) chooses one; it starts the next time you log in.
+  Install the selected desktop and Remove the selected desktop (or
+  Delete) rebuild Sona with only the desktops you keep. In a terminal:
+  sona desktop, sona desktop mate, sona desktop add kde, sona desktop
+  remove mate.
 - Keyboard Shortcuts: every key of the Sona desktop, to change, switch
   off or put back, and shortcuts of your own (see "The Sona desktop").
 - Printers and Scanners (Alt+C): add a printer (most printers on your

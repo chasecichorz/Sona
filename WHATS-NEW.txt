@@ -10,6 +10,36 @@ says.
 December 19, 2026
 -----------------
 
+- KDE Plasma, and i3 with I38, can now be installed as desktops, and you
+  choose which desktops your computer has. Sona Manager's Desktops
+  category (System group) lists the Sona desktop, MATE, i3 with I38 and
+  KDE Plasma, each installed or not. Install the selected desktop and Remove the selected desktop
+  rebuild Sona with only the desktops you keep, so a desktop you remove
+  takes its programs and login session with it instead of sitting on top
+  of the others. Any one of them can be removed, even the Sona desktop,
+  as long as one stays. Nothing changes on your computer until you
+  choose: it keeps the Sona desktop and MATE, as it has now.
+  - KDE runs on Wayland, since KDE no longer makes an X11 version. Linda
+    reads it through its own key service, which is switched on with KDE.
+    Sona's own keys (the Super key menu, Sona's Alt+Tab, Control+Alt+K and
+    the rest) are not in KDE; KDE's own keys and menu are. Linda's
+    makers have tested KDE only in virtual machines so far, so tell us
+    how it goes on your computer.
+  - i3 with I38 is the i3 window manager with Stormux's accessible setup
+    for it: programs fill the screen and everything is done with keys.
+    Alt+F1 opens its menu, Alt+Escape its launcher keys, and its guide
+    opens at your first log in (again with Alt+Shift+F1). Linda starts
+    there as everywhere else. Its settings are made for you the first
+    time you log in to it, and are yours from then on.
+  - KDE is chosen for the whole computer, because the login screen starts
+    it in a different way. The Sona desktop, MATE or i3 stays each
+    person's own choice. Sona Kids accounts always keep their own session.
+  - In a terminal: sona desktop (what is installed and what starts),
+    sona desktop add kde, sona desktop add i3, sona desktop remove mate,
+    sona desktop i3, sona desktop kde.
+  - To go back, choose the Sona desktop or MATE again on the same page,
+    or remove KDE or i3 there.
+
 - The Sona desktop is back. Yesterday Sona switched to MATE; today it
   goes back to its own desktop, as it was before: the Sona Main Menu on a
   tap of the Super key, Alt+Tab read aloud as you go, the Desktop as one

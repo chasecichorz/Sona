@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# sona-i3-session: starts i3 with I38 (Stormux's accessible i3 setup) for
+# a person who chose "i3 with I38" in Sona Manager's Desktops. The
+# session's start (sona-session-start, sona-desktop.nix) runs it; i38.nix
+# says how it is built.
+#
+# At the person's first log in to i3, I38's setup writes their i3
+# settings with its defaults (no questions). After that the settings are
+# theirs and never written again; a newer I38 from Sona only copies its
+# scripts over (i38.sh -u). If the settings can't be made, the person is
+# told aloud and the Sona desktop starts instead, so nobody is left at an
+# empty screen.
+
+set -u
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/sona"
+mkdir -p "$state"
+log="$state/i3-setup.log"
+have="$state/i38-rev"
+want=$(cat "$SONA_I38/sona-i38-rev")
+
+# I38's scripts start with "#!/usr/bin/env python3": they get the Python
+# that has their modules.
+export PATH="$SONA_I38_PYTHON_DIR:$PATH"
+
+run_i38() {
+    # I38's setup works in the folder it is run from (it keeps its answers
+    # and finds its scripts there), so it gets a copy of its own.
+    local work
+    work=$(mktemp -d "${TMPDIR:-/tmp}/sona-i38.XXXXXX") || return 1
+    cp -r "$SONA_I38/." "$work/" && chmod -R u+w "$work"
+    (cd "$work" && bash ./i38.sh "$@" < /dev/null) >> "$log" 2>&1
+    local code=$?
+    rm -rf "$work"
+    return $code
+}
+
+if [ ! -s "$config/i3/config" ]; then
+    echo "$(date): first log in to i3, making I38's settings" >> "$log"
+    if run_i38 -d && [ -s "$config/i3/config" ]; then
+        echo "$want" > "$have"
+    else
+        if grep -q '"sona"' /etc/sona/desktops.json 2>/dev/null; then
+            spd-say -w "I 3 could not be set up, so the Sona desktop starts instead." 2>/dev/null
+            exec sona-session
+        elif command -v mate-session >/dev/null; then
+            spd-say -w "I 3 could not be set up, so MATE starts instead." 2>/dev/null
+            exec mate-session
+        fi
+        spd-say -w "I 3 could not be set up. Its log is in your home folder, in .local/state/sona." 2>/dev/null
+    fi
+elif [ "$(cat "$have" 2>/dev/null)" != "$want" ] && [ -d "$config/i3/scripts" ]; then
+    # A newer I38 came with Sona: its scripts only.
+    echo "$(date): copying the scripts of I38 $want" >> "$log"
+    run_i38 -u && echo "$want" > "$have"
+fi
+
+exec i3

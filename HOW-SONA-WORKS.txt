@@ -115,11 +115,22 @@ itself. You can read them yourself with:
 Part 4: the desktop and the Main Menu, Sona's own
 
 Since December 5 Sona has had a desktop of its own (from December 18 to
-19 it was MATE again, then this desktop came back). MATE stays installed
-as a second choice: Sona Manager's Desktops category, or "sona desktop
-mate", writes "mate" into ~/.config/sona/desktop, and the session's start
-(sona-desktop.nix) starts MATE instead, with Sona's keys as MATE keyboard
-shortcuts. The Sona desktop is made of small standard parts, plus Sona's
+19 it was MATE again, then this desktop came back). Which desktops a
+computer has is chosen in Sona Manager's Desktops category and kept in
+/etc/nixos/sona-desktops.json (desktops.nix): the Sona desktop, MATE, i3
+with I38 and KDE Plasma are each built in only when chosen, and removing one rebuilds
+without it. No file means the Sona desktop and MATE. Between the Sona
+desktop and MATE each person chooses: "sona desktop mate" writes "mate"
+into ~/.config/sona/desktop, and the session's start (sona-desktop.nix)
+starts MATE instead, with Sona's keys as MATE keyboard shortcuts; "i3"
+starts sona-i3-session (i38.nix), which runs I38's setup with its
+defaults at the person's first log in to i3 and only copies I38's
+scripts over after that, then starts i3. KDE
+runs on Wayland (Plasma 6.8 has no X11 session), so it is chosen for the
+whole computer ("start": "kde" makes "plasma" the login's session), and
+Linda takes its keys there through linda-keyd. Without MATE, the Sona
+desktop still gets the MATE programs it uses (Marco, Caja, Pluma and the
+rest: mateParts in sona-desktop.nix), but not MATE's session or panel. The Sona desktop is made of small standard parts, plus Sona's
 own programs to join them:
 
   Metacity        the window manager (moves and draws windows)
