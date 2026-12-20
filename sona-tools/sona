@@ -743,7 +743,7 @@ CORE_GROUPS = (
     (
         {"sona-manager", "sona-session", "sona-desktop", "sona-settings",
          "sona-menu", "sona-switch", "sona-notify", "sona-login",
-         "sona-not-installed", "start-sona", "sona-assist", "marco",
+         "sona-not-installed", "start-sona", "sona-assist", "marco", "marco-sona",
          "sxhkd", "xsettingsd", "xkbset", "xprintidle", "numlockx",
          "xsecurelock", "lightdm", "polkit-gnome", "gnome-keyring",
          "libnotify", "playerctl", "thunar", "thunar-with-plugins", "gvfs",
