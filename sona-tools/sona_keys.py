@@ -112,6 +112,16 @@ ONLY_MODIFIERS = {"Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_
 
 # ----- keys -----
 
+# The Copilot key, on laptops made since 2024: it sends Super+Shift+F23 at
+# once. X's keymaps call that key XF86TouchpadOff (and, in newer ones,
+# XF86Assistant with Super and Shift held), and sxhkd only knows the first
+# name; it takes the key by where it is on the keyboard, so this way of
+# writing it catches the Copilot key with either keymap. It is always said
+# as "the Copilot key".
+COPILOT = "super + shift + XF86TouchpadOff"
+COPILOT_NAMES = ("XF86TouchpadOff", "XF86Assistant", "F23")
+
+
 def normal(key):
     """A key as one way of writing it: "Ctrl+Alt+T" and "alt + ctrl + t"
     are both "ctrl + alt + t". None for nothing."""
@@ -128,6 +138,10 @@ def normal(key):
         if word not in mods:
             mods.append(word)
     mods.sort(key=MODIFIERS.index)
+    if last.lower() == "copilot" and not mods:
+        return COPILOT
+    if last in COPILOT_NAMES and mods == ["super", "shift"]:
+        return COPILOT
     # A letter is written small; X calls the key by its small letter.
     if len(last) == 1:
         last = last.lower()
@@ -139,6 +153,8 @@ def say_key(key):
     key = normal(key)
     if not key:
         return "no key"
+    if key == COPILOT:
+        return "the Copilot key"
     *mods, last = key.split(" + ")
     if len(last) == 1:
         word = last.upper()

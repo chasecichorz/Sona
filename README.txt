@@ -736,8 +736,9 @@ sessions has "Sona desktop" and "MATE" too.
 - Keyboard shortcuts: Sona Manager's Keyboard Shortcuts category (in the
   Devices group) lists every key of the Sona desktop as "what it does,
   key", for example "Terminal, Control+Alt+T". Enter (or Change the key)
-  asks for the new key: press it. Escape cancels, and Backspace turns the
-  shortcut off. A key that is already used, by another shortcut or by the
+  asks for the new key: press it. The Copilot key of newer laptops works
+  too, and is called the Copilot key. Escape cancels, and Backspace turns
+  the shortcut off. A key that is already used, by another shortcut or by the
   window manager, is refused, and you hear which one has it. Add a
   shortcut makes your own: a name, the command, or Choose a program from
   the menu's programs, then the key. Remove my shortcut takes one of your

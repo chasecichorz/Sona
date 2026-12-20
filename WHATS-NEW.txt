@@ -10,6 +10,11 @@ says.
 December 20, 2026
 -----------------
 
+- The Copilot key, on laptops that have one, can now be given a job: Sona
+  Manager, Keyboard Shortcuts, choose a shortcut (or Add a shortcut), and
+  press the Copilot key when it asks for the new key. It is read as "the
+  Copilot key".
+
 - Fixed: on the talking login screen, a password typed and sent very
   quickly (or while a fingerprint reader was still waiting) was lost after
   "Checking", and nothing more was said. It now waits until the computer
