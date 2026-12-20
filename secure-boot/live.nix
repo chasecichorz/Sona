@@ -32,11 +32,10 @@ let
   '';
 in
 {
-  # Broadcom's wl and NVIDIA's own driver are not signed: Secure Boot would
-  # refuse them.
+  # Broadcom's wl is not signed: Secure Boot would refuse it. (NVIDIA's own
+  # driver left every disc on December 20, 2026.)
   disabledModules = [
     ../broadcom-wifi.nix
-    ../mega-hardware.nix
   ];
   sona.fromWindows.enable = lib.mkForce false;
   boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor ubuntu.kernel);

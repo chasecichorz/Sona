@@ -20,7 +20,7 @@
     ./broadcom-wifi.nix
     # The drivers only some computers may load (NVIDIA's), and how the
     # disc picks the right one at startup.
-    ./mega-hardware.nix
+    ./live-graphics.nix
     # Starting this disc from Windows, with no USB stick: the Sona Linux
     # Installer (github:chasecichorz/sona-linux-installer) puts the disc on
     # a partition of its own and restarts into it, and the disc then
@@ -116,8 +116,8 @@
   };
 
   # ===== Graphics =====
-  # NVIDIA's current driver and its 580 driver are both on the disc, and
-  # the right one (or nouveau) is chosen at startup: mega-hardware.nix.
+  # No NVIDIA driver on the disc; whether nouveau runs is chosen at
+  # startup: live-graphics.nix. NVIDIA's driver is offered after installing.
 
   system.stateVersion = "26.11";
 

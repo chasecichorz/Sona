@@ -164,7 +164,7 @@ def newest_nvidia(cards):
 
 def live_graphics(sysfs="/sys"):
     """Which graphics driver the install disc loads at startup
-    (mega-hardware.nix, sona-live-graphics): "stable" (NVIDIA's current
+    (live-graphics.nix, sona-live-graphics): "stable" (NVIDIA's current
     driver), "legacy_580" (NVIDIA's 580 driver), "nouveau" (an NVIDIA card
     too old for both), or "none" (no NVIDIA card: the usual drivers load
     by themselves). The newest NVIDIA card decides, as for the installed
@@ -213,16 +213,16 @@ def sona_hardware(sysfs="/sys"):
                 "  # The NVIDIA card here is too old for NVIDIA's current drivers, so it\n"
                 "  # uses the free nouveau driver.\n\n")
         elif not module_loaded("nvidia", sysfs):
-            # The install disc (mega-hardware.nix) runs NVIDIA's current
-            # driver or its 580 driver, whichever the card needs, and both
-            # are on the disc. When neither is running (it didn't load),
-            # setting it up would mean downloading and building it in the
-            # middle of the install, so that is left to Sona Manager
-            # afterwards.
+            # The install disc carries no NVIDIA driver since December 20,
+            # 2026 (live-graphics.nix), for a smaller disc: setting it up
+            # would mean downloading it in the middle of the install, so it
+            # is offered afterwards, at the first login and in Sona
+            # Manager's Hardware category. (A disc from before then that
+            # ran NVIDIA's driver gets the lines below.)
             out.append(
-                "  # This computer has NVIDIA graphics. The installer couldn't set\n"
-                "  # NVIDIA's driver up, so it starts on the free nouveau driver.\n"
-                "  # To set NVIDIA's driver up: Sona Manager, Hardware.\n\n")
+                "  # This computer has NVIDIA graphics. NVIDIA's own driver is not on\n"
+                "  # the install disc: Sona offers it at the first login, and in\n"
+                "  # Sona Manager, Hardware.\n\n")
         else:
             package, open_modules = driver
             prime = is_laptop(sysfs) and builtin
@@ -323,6 +323,12 @@ def hardware_json(sysfs="/sys"):
     config = {}
     if wl_cards(sysfs) and module_loaded("wl", sysfs):
         config["broadcom-wl"] = True
+    # A new NVIDIA card (GTX 16, RTX and later) without NVIDIA's driver: the
+    # free nouveau driver faults on these soon after the desktop starts, so
+    # the new computer keeps it off, as the disc did (live-graphics.nix),
+    # until NVIDIA's driver is set up (sona-extra.nix).
+    if live_graphics(sysfs) == "stable" and not module_loaded("nvidia", sysfs):
+        config["nvidia-basic"] = True
     # Started with Secure Boot on: the new computer starts the same way,
     # with Ubuntu's signed shim, GRUB and kernel (secure-boot/installed.nix),
     # and so without what Secure Boot refuses, such as Broadcom's wl.

@@ -411,22 +411,21 @@ Security. F12 picks the USB stick to start from.
 The installer finds your hardware by itself: disks, Wi-Fi, sound,
 graphics and so on.
 - AMD and Intel graphics work as they are.
-- NVIDIA graphics get NVIDIA's own driver, already on the USB stick, both
-  while Sona runs from the stick and on the installed computer. The stick
-  carries two NVIDIA drivers and picks the right one by itself when it
-  starts; there is nothing to choose. GTX 16, RTX and newer cards get
-  NVIDIA's current driver. GTX 750, GTX 900 and GTX 1000 cards get
-  NVIDIA's 580 driver, the last one made for them. On a laptop that also
-  has Intel or AMD graphics, the installer sets up PRIME offload: the
-  built-in graphics run the desktop, which saves battery, and a program
-  started with nvidia-offload (for example "nvidia-offload steam") runs
-  on the NVIDIA card.
+- NVIDIA graphics: NVIDIA's own driver is not on the USB stick, which
+  keeps it smaller. Sona runs without it: GTX 16, RTX and newer cards use
+  the basic display (the free nouveau driver can freeze the screen on
+  them), older cards use nouveau, and speech works either way. After
+  installing, Sona asks once whether to set NVIDIA's driver up, and Sona
+  Manager's Hardware category always offers it, when the internet is
+  connected. GTX 16, RTX and newer cards get NVIDIA's current driver; GTX
+  750, GTX 900 and GTX 1000 cards get NVIDIA's 580 driver, the last one
+  made for them. On a laptop that also has Intel or AMD graphics, it sets
+  up PRIME offload: the built-in graphics run the desktop, which saves
+  battery, and a program started with nvidia-offload (for example
+  "nvidia-offload steam") runs on the NVIDIA card.
 - NVIDIA cards older than the GTX 750 and GTX 900 series stay on the free
   nouveau driver. Their last NVIDIA driver no longer works with Sona's
   Linux kernel.
-- If NVIDIA's driver didn't load from the stick, the computer starts on
-  the free driver, and Sona Manager's Hardware category sets NVIDIA's
-  driver up after installing, when the internet is connected.
 - In a virtual machine, Sona gets that machine's guest tools by itself:
   shared clipboard, the screen size following the window, and a clean
   shut down from the virtual machine's program.
