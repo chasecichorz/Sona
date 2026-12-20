@@ -246,6 +246,18 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   after a change, was the only way to say anything about it. When a fault
   cannot be reproduced, say in the pull request that the fix is a
   safeguard that could not be proven.
+- In a NixOS test, a command that reads its input (ssh without -n, for
+  one) can swallow what the test driver sends the machine next, and the
+  test hangs with nothing in the log. It passed once and hung the next
+  time. Give every such command -n or "</dev/null".
+- sshd's UnusedConnectionTimeout ends a connection that holds tunnel
+  ports and has no open channel, but not one that keeps starting its
+  forced command again. Test a limit like that with a client that tries
+  to get around it (paramiko can), not only with "ssh -N".
+  checks/assist-desk-test.py does this for the help desk.
+- On NixOS, /etc/systemd/system is read only. A script written for Debian
+  that puts units there (assist/server-setup) writes them to
+  /run/systemd/system when it runs in a test machine.
 - checks/agent-windows-test.py "Copy conversation" has failed once by
   reading a stand-in's log line while it was still being written. It
   passed when run again. Fix it rather than ignore it if it comes back.

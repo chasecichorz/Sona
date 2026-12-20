@@ -26,9 +26,16 @@
 #   is closed, and the account as a whole may only run so many processes
 #   and use so much memory (a systemd drop-in for its slice, in
 #   /etc/systemd/system/user-NUMBER.slice.d/sona-assist.conf).
+# - A service, sona-assist-sweep, that runs "desk sweep" as root: it tells
+#   the help desk which connection holds which help line, and ends a
+#   connection that holds more than one, or holds one for a minute and a
+#   half without asking for help
+#   (/etc/systemd/system/sona-assist-sweep.service). Without it the help
+#   desk takes no requests at all.
 #
-# It needs a server with OpenSSH, python3 and useradd, whose sshd_config
-# includes /etc/ssh/sshd_config.d/*.conf (Debian and Ubuntu do).
+# It needs a server with OpenSSH (sshd and ssh-keyscan), python3, useradd
+# and systemd, whose sshd_config includes /etc/ssh/sshd_config.d/*.conf
+# (Debian and Ubuntu do).
 
 set -eu
 
@@ -41,6 +48,14 @@ desk=/opt/sona-assist/desk
 keys=/etc/ssh/sona-assist.keys
 conf=/etc/ssh/sshd_config.d/sona-assist.conf
 sshd=$(command -v sshd || echo /usr/sbin/sshd)
+
+command -v systemctl >/dev/null 2>&1 || { echo "This needs systemd, to run the help desk's sweeper."; exit 1; }
+command -v ssh-keyscan >/dev/null 2>&1 || { echo "ssh-keyscan is missing (it comes with OpenSSH's client). Install it, then run this again."; exit 1; }
+# Where systemd units of this server's own go. (Where /etc/systemd/system
+# is not the server's own to write, as on NixOS, they go where systemd
+# keeps them until the next restart.)
+units=/etc/systemd/system
+if [ -L "$units" ] || [ ! -w "$units" ]; then units=/run/systemd/system; fi
 
 for f in desk client_key helpers.pub relay.json; do
   [ -f "$here/$f" ] || { echo "$f is missing from $here."; exit 1; }
@@ -79,8 +94,8 @@ install -d -o "$user" -g "$user" -m 700 "$home/sona-assist"
 # start programs without end. (systemd keeps the logins of one account
 # together in a "slice"; Debian and Ubuntu work that way.)
 limits=no
-if command -v systemctl >/dev/null 2>&1 && [ -d /etc/systemd/system ]; then
-  slice="/etc/systemd/system/user-$(id -u "$user").slice.d"
+if [ -d "$units" ]; then
+  slice="$units/user-$(id -u "$user").slice.d"
   printf '%s\n' "# Made by Sona's assist/server-setup. Do not edit: run it again instead." \
     "[Slice]" "TasksMax=200" "MemoryMax=1G" > "$work/limits"
   install -d -o root -g root -m 755 "$slice"
@@ -173,7 +188,9 @@ put_back() {
 }
 # UnusedConnectionTimeout closes a connection that holds tunnel ports but
 # runs no program and has nothing passing through: someone keeping the
-# ports from everybody else. OpenSSH knows it from 9.2 on, and an older
+# ports from everybody else. (Only while nothing passes through them,
+# though, and anyone can pass something through: so the sweeper below does
+# it too, whatever passes.) OpenSSH knows it from 9.2 on, and an older
 # sshd would refuse the whole file over it. So it is tried with that line
 # first, and then without.
 unused="UnusedConnectionTimeout 60"
@@ -225,12 +242,53 @@ else
   echo "This sshd can't be asked what it would do for $user, so whether the settings took was not checked."
 fi
 
-if command -v systemctl >/dev/null 2>&1; then
-  systemctl reload ssh 2>/dev/null || systemctl reload sshd
-else
-  service ssh reload 2>/dev/null || service sshd reload
-fi
+# The sweeper, started again so that it runs the new help desk program.
+# It has to be running before sshd lets anyone in with the new keys: the
+# help desk asks it about every request.
+cat > "$work/sweep" <<EOF
+# Made by Sona's assist/server-setup. Do not edit: run it again instead.
+[Unit]
+Description=Sona Assist help desk: one help line for each connection
+After=network.target
+
+[Service]
+ExecStart=$(command -v python3) $desk sweep
+Restart=always
+RestartSec=5
+RuntimeDirectory=sona-assist
+RuntimeDirectoryMode=0755
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=CAP_KILL CAP_SYS_PTRACE CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH
+
+[Install]
+WantedBy=multi-user.target
+EOF
+install -o root -g root -m 644 "$work/sweep" "$units/sona-assist-sweep.service"
+systemctl daemon-reload
+[ "$units" != /etc/systemd/system ] || systemctl enable -q sona-assist-sweep.service
+systemctl restart sona-assist-sweep.service || true
+sleep 3
+systemctl is-active -q sona-assist-sweep.service || {
+  put_back
+  # The help desk program that is back may know no sweeper (one from
+  # before there was one): then the sweeper goes too.
+  if [ -f "$desk" ] && grep -q 'def sweep' "$desk"; then
+    systemctl restart sona-assist-sweep.service 2>/dev/null || true
+  else
+    systemctl disable --now -q sona-assist-sweep.service 2>/dev/null || true
+    rm -f "$units/sona-assist-sweep.service"
+    systemctl daemon-reload
+  fi
+  echo "The sweeper (sona-assist-sweep.service) did not start, and the new help desk would turn everyone away without it. So I put back what was there before (the sshd settings, the keys and the help desk program). Nothing was reloaded. journalctl -u sona-assist-sweep says why it did not start."
+  exit 1
+}
+
+systemctl reload ssh 2>/dev/null || systemctl reload sshd
 
 echo "The help desk is set up: account $user, $helpers helper key(s), ports $(echo $ports | cut -d' ' -f1) to $(echo $ports | awk '{print $NF}')."
 [ -n "$unused" ] || echo "This server's sshd is older than OpenSSH 9.2, so it can't close connections that only hold ports (UnusedConnectionTimeout). Everything else is in place."
-[ "$limits" = yes ] || echo "The limit on the account's processes and memory was not set: there is no systemd here to set it with."
+[ "$limits" = yes ] || echo "The limit on the account's processes and memory was not set."
+[ "$units" = /etc/systemd/system ] || echo "/etc/systemd/system is not this server's to write, so the sweeper and the limits are in $units, until the next restart."
