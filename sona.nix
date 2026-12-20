@@ -334,7 +334,7 @@ let
 in
 {
   # Sona Manager (sona-tools.nix).
-  imports = [ ./sona-tools.nix ./desktops.nix ./sona-desktop.nix ./login-screen.nix ./ready-built.nix ./braille.nix "${sonaApps.codex-access}/module.nix" ./kids.nix ./sona-programs.nix ./team-software/virtual-machines/module.nix ./secure-boot/installed.nix ];
+  imports = [ ./sona-tools.nix ./desktops.nix ./sona-desktop.nix ./login-screen.nix ./ready-built.nix ./braille.nix "${sonaApps.codex-access}/module.nix" ./kids.nix ./sona-programs.nix ./team-software/virtual-machines/module.nix ./secure-boot/installed.nix ./assist-login.nix ];
 
   sona.codexAccess.enable = lib.mkDefault (have "codex");
 
@@ -936,15 +936,6 @@ in
         # login screen still needs it.
         linger = true;
       };
-    }
-    # The "sshd" system account, for Sona Assist's own login service when
-    # SSH is switched off (see "SSH" further down).
-    // lib.optionalAttrs (!on.ssh) {
-      sshd = {
-        isSystemUser = true;
-        group = "sshd";
-        description = "SSH privilege separation, for Sona Assist";
-      };
     };
 
   # Evolution, for email, contacts and calendar. Turning it on this way
@@ -1263,12 +1254,9 @@ in
   # SSH, so you can log in to this computer from another one.
   services.openssh.enable = on.ssh;
 
-  # Sona Assist runs a small login service of its own for the time of a
-  # help session, and that service needs the "sshd" system account. With
-  # SSH on, NixOS makes the account. With SSH switched off it has to be
-  # made here, or nobody who switched SSH off could be helped.
-  # (The account itself is with the other accounts, further up.)
-  users.groups.sshd = lib.mkIf (!on.ssh) { };
+  # Sona Assist's own login service, also with SSH switched off
+  # (assist-login.nix).
+  sona.assistLogin.sshOff = !on.ssh;
 
   # Lets headsetcontrol talk to your headset without root.
   services.udev.packages = [ pkgs.headsetcontrol ];
