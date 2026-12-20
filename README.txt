@@ -73,11 +73,10 @@ What you get
   window, see below), and Sona Assist
   (help from a person, see below).
 - More programs: Brave (web browser), Evolution (email, contacts and
-  calendar), Thunderbird (email), Spotify, TeamTalk 5, Sona Voice Chat
-  (Barnard, the talking Mumble client, straight into Sona's voice chat
-  server: Internet in the Main Menu; Control+T talks, M mutes, Control+Q
-  quits, F1 helps; the first start gives Barnard Sona's settings with
-  your own name, and never changes settings you already have), RS Games
+  calendar), Thunderbird (email), Spotify, TeamTalk 5, Sona Chat
+  (Mumble voice chat made for screen readers, with Sona's own server
+  first in its list: Internet in the Main Menu, see "Sona Chat" below),
+  RS Games
   (accessible online games, under Games in the menu), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
@@ -2311,23 +2310,48 @@ one computer, and give the others its address as the server, for
 example 192.168.1.20:10998.
 
 
-Barnard: Mumble voice chat
---------------------------
+Sona Chat: Mumble voice chat
+----------------------------
 
 Mumble is voice chat on servers with channels: you go into a channel and
-talk with everyone in it, or write to them. Barnard is a Mumble program
-made for screen reader users. It runs in a terminal (type barnard), and
-barnard-ui keeps a list of servers for it.
+talk with everyone in it, or write to them. Sona Chat is a Mumble program
+made for screen reader users, based on Barnard by Storm Dragon. It is
+the same program as Sona Chat for Windows. It runs in a terminal (type
+barnard), and barnard-ui keeps a list of servers for it.
 
-The Barnard window (Barnard in the menu, or sona-barnard) does the same
-without the terminal. It runs Barnard for you, on a terminal it keeps
-hidden, so Barnard still does the talking, the sound and its settings.
-The window shows Barnard's list of channels and people and its log, and
-the screen reader speaks what Barnard says: connecting, who joins and
-leaves, messages, who mutes or records. Barnard's own sounds play as in
-the terminal. It comes with Barnard, which
-Full Sona has; if Barnard was removed, "sona add barnard" (or Sona
-Manager's Installed Programs) puts both back.
+Sona Chat in the menu (Internet), or sona-chat, is its window, by Kevin.
+It runs Sona Chat for you on a terminal it keeps hidden, shows the list
+of channels and people and the log, and the screen reader speaks what is
+said: connecting, who joins and leaves, messages, who mutes or records.
+The event sounds play as in the terminal. The first time, Sona's own
+server, Sona Community (sonalinux.com), is put first in the server list;
+remove it and it stays removed. It comes with Full Sona; if it was
+removed, "sona add barnard" (or Sona Manager's Installed Programs) puts
+it back. sona-voice-chat still starts the terminal version straight onto
+Sona's server.
+
+Channel passwords: on a channel you run, the actions menu (Menu key)
+has Set channel password and Remove channel password. The password is
+typed hidden and has no spaces. Someone who goes to that channel is asked
+for the password; the right one is saved for that server, so next time
+they go straight in, and a wrong one is not kept. The channel's
+administrators always get in. The same menu has Channel information (who
+and how many are in it, the limit, links, whether you may enter, the
+description), Set channel position (the order of channels), and Link or
+Unlink a channel with yours (linked channels hear each other).
+
+Roles and permissions: the Menu key on a registered person has Roles and
+permissions. There you make them a server administrator (they can run
+every channel) or an administrator of the channel they are in, or take
+it away. Permissions for them in that channel: go in, speak, write
+messages, make channels, move people, mute and deafen others, kick and
+ban, each allowed, denied, or left to the channel's usual rules. "Say
+their roles and permissions" reads back what they have. Someone who is
+not registered can be registered there first; they need a certificate
+(Settings makes one). On the server, Server administrators lists them.
+
+Sound quality: Sona Chat sends at the best quality the server allows, by
+itself. Sona's server allows Mumble's best.
 
 The window has views; Tab moves between them: Servers (the same list as
 barnard-ui), Channels and people, the Log, and the message box. F10
@@ -2351,7 +2375,8 @@ opens the menus, F1 lists every key. Barnard's own keys work anywhere:
   menu saves session logs (shared with barnard-ui) and shows past ones;
   the Settings menu makes, shows or imports your certificate.
 
-Barnard's settings stay in ~/.barnard.toml, the servers in
+Sona Chat's settings, and the channel passwords that worked, stay in
+~/.barnard.toml (only you can read it), the servers in
 ~/.config/barnard/servers.conf (only you can read it, as server
 passwords are in it), and the window's own choices in
 ~/.config/sona/barnard.json.

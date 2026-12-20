@@ -10,6 +10,26 @@ says.
 December 20, 2026
 -----------------
 
+- Barnard is now Sona Chat, the same program as Sona Chat for Windows.
+  It is in the Main Menu under Internet as Sona Chat (or sona-chat). The
+  window is the same one, with the same keys and settings, and your
+  servers are kept. Sona's own server, Sona Community, is put first in
+  its list once; remove it and it stays removed. The separate Sona Voice
+  Chat menu entry is gone; sona-voice-chat still starts the terminal
+  version.
+  New: channel passwords. On a channel you run, the actions menu (Menu
+  key) has Set channel password and Remove channel password. Anyone
+  going to that channel is asked for the password, typed hidden; the
+  right one is remembered for that server, a wrong one is not. The menu
+  also has Channel information, Set channel position, and Link or Unlink
+  with your channel.
+  Also new: roles and permissions. The Menu key on a person has Roles
+  and permissions: make them a server administrator or an administrator
+  of their channel, and allow or deny them things in a channel (go in,
+  speak, write messages, make channels, move people, mute, kick, ban).
+  Sona's Mumble server now allows Mumble's best sound quality, and Sona
+  Chat uses it by itself.
+
 - VMware Workstation is no longer part of Sona. Its program, its
   background services (the VMware switch in Services) and the VMware
   Guest Tools category in Sona Manager are gone, and the tools discs it

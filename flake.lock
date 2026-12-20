@@ -231,6 +231,7 @@
         "postroom": "postroom",
         "purple-desserts": "purple-desserts",
         "sona-bt-pair": "sona-bt-pair",
+        "sona-chat": "sona-chat",
         "sona-jukebox": "sona-jukebox",
         "sona-linux-installer": "sona-linux-installer",
         "sona-media-center": "sona-media-center",
@@ -260,6 +261,22 @@
       "original": {
         "owner": "carol-weeks",
         "repo": "sona-bt-pair",
+        "type": "github"
+      }
+    },
+    "sona-chat": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797757211,
+        "narHash": "sha256-LDDS6ibNwrbIcl9nqJUyke/KYTdKcwQHXIpvDXSQv0I=",
+        "owner": "chasecichorz",
+        "repo": "sona-chat",
+        "rev": "319f9aa7cd044a5693416e2f84268b37a5d5c5a8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "sona-chat",
         "type": "github"
       }
     },

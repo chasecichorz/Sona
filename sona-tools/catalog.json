@@ -287,16 +287,17 @@
     "name": "TeamTalk"
   },
   {
-    "about": "Mumble voice chat, in a window or in the terminal",
+    "about": "Mumble voice chat, in a window or in the terminal (Barnard), with the Sona community server",
     "by": "",
     "commands": [
       "barnard",
-      "sona-barnard"
+      "sona-barnard",
+      "sona-chat"
     ],
     "id": "barnard",
     "mb": 16,
     "minimal": false,
-    "name": "Barnard"
+    "name": "Sona Chat"
   },
   {
     "about": "accessible games to play online",
