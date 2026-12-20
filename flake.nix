@@ -1116,6 +1116,20 @@
             };
             testScript = builtins.readFile ./checks/mud-keys-test.py;
           };
+          # Sona Assist's own login service with SSH switched off
+          # (assist-login.nix, checks/assist-login-test.py):
+          #     nix build -L .#sona-assist-login-test
+          sona-assist-login-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-assist-login-with-ssh-off";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            nodes.machine = { pkgs, ... }: {
+              imports = [ ./assist-login.nix ];
+              services.openssh.enable = false;
+              sona.assistLogin.sshOff = true;
+              environment.systemPackages = [ pkgs.openssh ];
+            };
+            testScript = builtins.readFile ./checks/assist-login-test.py;
+          };
           # Sona Kids, in a virtual machine nobody sees (checks/kids-test.py):
           # it must boot straight into the locked kids launcher, show the
           # tiles, have no way to a terminal, browser or the normal menu,
