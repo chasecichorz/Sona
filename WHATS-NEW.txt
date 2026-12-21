@@ -10,6 +10,11 @@ says.
 December 21, 2026
 -----------------
 
+- Fixed: Postroom sometimes kept running after you closed it. The window
+  went away, but Postroom stayed open out of sight. Closing its main
+  window now always ends it, unless a message is still being sent or a
+  draft can't be saved, and then it says so.
+
 - New in Sona Media Center's Spotify tab: Sound quality. Choose
   Automatic, Low, Normal, High, Very high (as before) or Lossless, CD
   quality or better for Premium accounts where Spotify offers it. Lossless
