@@ -10,6 +10,11 @@ says.
 December 21, 2026
 -----------------
 
+- The installer no longer asks Full Sona or Minimal Sona: every new
+  Sona gets all of Sona's programs, and anything you don't want is
+  removed in Sona Manager, Installed Programs. A computer already
+  installed as Minimal Sona stays as it is.
+
 - New: a screen magnifier for low vision, on Sona's desktop and on MATE.
   Super+Alt+M turns it on and off in any program; Super+Alt+Equals and
   Minus zoom (up to 32 times), Super+Alt+V switches between full screen

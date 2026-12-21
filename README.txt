@@ -412,12 +412,12 @@ Installing Sona
    a network, or choose it and press Connect. The Wi-Fi network you join
    here is kept for the installed Sona, so it is online from its first
    start.
-2. Choose your location, keyboard, user name, and Programs: Full Sona
-   (recommended, every Sona program except Evolution, which you can add
-   later if you want it) or Minimal Sona (just the desktop, Linda, Sona
-   Manager, file manager, text editor, document and picture viewers,
-   archive manager, Dictation, and the Brave web browser; any other Sona
-   program can be added later in Sona Manager).
+2. Choose your location, keyboard and user name. Sona installs every
+   Sona program except Evolution (which you can add later). Anything you
+   don't want can be removed afterwards in Sona Manager, Installed
+   Programs. The programs come from the internet while installing, so
+   the computer needs a connection; Sona's big disc (sona-full.iso)
+   installs without one.
 3. Partitions: "Erase disk" removes everything on the chosen disk and
    installs Sona there. Check that it's the right disk: everything on it
    is gone afterwards. The pictures of the disk on this page (Current and
@@ -2835,9 +2835,10 @@ so they are not removed by mistake; check "Show core system packages
 recommended to keep, and removing one shows a warning explaining what that
 package handles before going ahead. Your choice stays through every update
 until you put the program back. Existing computers keep all of their
-programs until you remove one. New installations choose Full Sona
-(everything except Evolution) or Minimal Sona at install time, and can add
-or remove any program afterwards.
+programs until you remove one. New installations get Full Sona
+(everything except Evolution), and can add or remove any program
+afterwards. Computers installed as Minimal Sona before December 21, 2026
+stay Minimal Sona.
 
 To remove one, find it in Popular Software or Installed Programs and
 press Delete or Uninstall. After uninstalling, Sona Manager offers to remove older system
