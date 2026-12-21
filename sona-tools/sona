@@ -7414,6 +7414,10 @@ def voice_help_name():
     return " ".join(name.split())[:40] or "Sona user"
 
 
+# Sona's support, by phone and by email (Get Support, the website, README).
+SUPPORT_PHONE = "(832) 225-6145"
+SUPPORT_EMAIL = "support@sonalinux.com"
+
 ASSIST_REMOTE_NOTE = os.path.expanduser("~/.config/sona/assist-remote")
 ASSIST_SESSION_PID = "/run/sona-assist-session.pid"
 
@@ -11173,6 +11177,15 @@ def run_gui(update=False, tab=None, fix=None):
                 b.connect("clicked", lambda w, f=cb: f())
                 page.pack_start(b, False, False, 0)
                 buttons.append(b)
+            # Sona's support by phone and by email. Selectable, so it takes
+            # the focus with Tab and the screen reader reads it, and the
+            # number can be copied.
+            contact = Gtk.Label(label=f"Sona support by phone: {SUPPORT_PHONE}. "
+                                      f"By email: {SUPPORT_EMAIL}.", xalign=0)
+            contact.set_line_wrap(True)
+            contact.set_selectable(True)
+            page.pack_start(contact, False, False, 0)
+            buttons.append(contact)
             self.add_tab(page, "Get Support", buttons, "support")
 
             # Log category: everything Sona Manager has said.
