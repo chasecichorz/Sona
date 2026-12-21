@@ -35,11 +35,11 @@
     "coderabbit": {
       "flake": false,
       "locked": {
-        "lastModified": 1797527867,
-        "narHash": "sha256-7kBU0nQdtN6zprclqF4P8+LL1uo1d7voJ5DHlZKcTlU=",
+        "lastModified": 1797884623,
+        "narHash": "sha256-iHBV3jjWroqeEvQzw+RXJfiQVfv58TQMDcX706UIV90=",
         "owner": "chasecichorz",
         "repo": "coderabbit",
-        "rev": "2c03b5afe2bbeed4b5bc5fa93f4cf1a0e9991e41",
+        "rev": "98f4ad300db27e8e91b610d216c6291030f689fc",
         "type": "github"
       },
       "original": {
