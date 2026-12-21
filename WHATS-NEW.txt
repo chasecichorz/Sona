@@ -41,7 +41,9 @@ December 21, 2026
   Firefox is your web browser, Google Voice opens in a Firefox window of
   its own.
 
-- New: Sona support has a phone number, (832) 225-6145. It is on Sona
+- New: Sona support has a phone number, (832) 205-8101. A talking menu
+  answers: press 1 for help with your Sona computer, 2 to leave a message,
+  3 to hear how to get Sona, 9 to hear the choices again. It is on Sona
   Manager's Get Support page (Control+Alt+H), next to the email address
   support@sonalinux.com, and on the website.
 

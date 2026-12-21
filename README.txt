@@ -14,7 +14,7 @@ Download
 
 Website: https://sonalinux.com
 Download the ISO: https://sonalinux.com/sona.iso
-Contact: support@sonalinux.com, or by phone: (832) 225-6145
+Contact: support@sonalinux.com, or by phone: (832) 205-8101
 
 Write the ISO to a USB stick of 16 GB or more (on Windows with Rufus, in
 "DD Image mode", not "ISO Image mode"; balenaEtcher does not work at the
