@@ -6604,7 +6604,18 @@ SPEECHD_KEYS = ("DefaultRate", "DefaultPitch", "DefaultVolume", "DefaultVoiceTyp
                 "DefaultModule")
 # The engines Sona's speech-dispatcher has (sona.nix), in plain words.
 SPEECHD_ENGINES = {"openevv": "OpenEVV (Eloquence, the same voice as Linda)",
-                   "rhvoice": "RHVoice", "espeak-ng": "eSpeak NG"}
+                   "rhvoice": "RHVoice", "espeak-ng": "eSpeak NG",
+                   # Retro voices (the Retro TTS Pack)
+                   "sam-generic": "SAM (retro)",
+                   "stspeech-generic": "Atari ST Speech (retro)",
+                   "bestspeech-generic": "BeSTspeech (retro)",
+                   "truevoice-generic": "Centigram TruVoice (retro)",
+                   "microsoft-sapi5-generic": "Microsoft Sam, Mike and Mary (retro)",
+                   "sapi4-generic": "Microsoft SAPI 4 voices (retro)",
+                   "microsoft-speech-platform-generic": "Microsoft David, Zira and Mark (retro)",
+                   "tigerspeech-generic": "Apple Tiger voices (retro)",
+                   "leopardspeech-generic": "Apple Leopard voices (retro)",
+                   "lionspeech-generic": "Apple Lion voices (retro)"}
 
 
 def speechd_settings():
@@ -6660,7 +6671,7 @@ def speechd_engines():
         m = re.match(r'\s*AddModule\s+"?([^"\s]+)', line)
         if m and m.group(1) not in found:
             found.append(m.group(1))
-    return found or list(SPEECHD_ENGINES)
+    return found or ["openevv", "rhvoice", "espeak-ng"]
 
 
 def speechd_choices():

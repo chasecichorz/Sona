@@ -96,6 +96,10 @@
     sound-packs.flake = false;
     sona-media-center.url = "github:chasecichorz/sona-media-center";
     sona-media-center.flake = false;
+    # The Retro TTS Pack, by Devin Prater: old speech synthesizers for
+    # Speech Dispatcher (Retro voices in Sona Manager; retro-voices.nix).
+    retro-tts-pack.url = "github:devinprater/retro-tts-pack";
+    retro-tts-pack.inputs.nixpkgs.follows = "nixpkgs";
     # Carol Weeks's programs, from her repositories in sona-groop (carol.nix).
     purple-desserts.url = "github:sona-groop/purple-desserts";
     purple-desserts.flake = false;
@@ -122,7 +126,7 @@
       lib = nixpkgs.lib;
 
       # The programs above that are not a core part of Sona, by name.
-      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" ] inputs;
+      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" "retro-tts-pack" ] inputs;
       # Sona's source with each of those programs in the folder it had
       # before it moved out, for the checks that read them from there.
       # (Carol's are left out: no check reads them, and her repositories
@@ -154,7 +158,10 @@
         ++ lib.concatMap sources (builtins.attrValues (input.inputs or { }));
       sonaSources = lib.unique ([ self.outPath ]
         ++ lib.concatMap sources [ nixpkgs linda postroom sona-bt-pair station sonobus github-notifier space-battles sona-linux-installer home-manager ]
-        ++ lib.concatMap sources (builtins.attrValues sonaApps));
+        # Not the Retro TTS Pack's: it bundles engines that aren't free
+        # software, so the disc doesn't carry it; a computer that adds Retro
+        # voices fetches it itself.
+        ++ lib.concatMap sources (builtins.attrValues (removeAttrs sonaApps [ "retro-tts-pack" ])));
 
       readJSON = dir: name: default:
         if builtins.pathExists (dir + "/${name}")

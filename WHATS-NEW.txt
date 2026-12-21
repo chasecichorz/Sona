@@ -10,6 +10,17 @@ says.
 December 21, 2026
 -----------------
 
+- New: Retro voices can be added to Sona: old speech synthesizers from
+  Devin Prater's Retro TTS Pack. SAM, Atari ST Speech, BeSTspeech,
+  Centigram TruVoice, Microsoft Sam, Mike and Mary (SAPI 4 and SAPI 5),
+  Microsoft David, Zira and Mark, and Apple's Tiger, Leopard and Lion
+  voices, for every account on the computer. Choose one in Sona Manager's
+  Speech category, in Linda (Speech Dispatcher), Orca or Fenrir. They are
+  not installed unless you add them: Sona Manager, Popular Software,
+  Speech and voices, Retro voices, or in a terminal: sona add
+  retro-voices. They take about 1.3 GB, and your computer downloads them
+  itself.
+
 - Fixed: speech engines you install yourself, such as the Retro TTS Pack's
   voices, now work with Speech Dispatcher, so Linda, Orca and Fenrir can
   use them. Sona's speech settings used to stop Speech Dispatcher from

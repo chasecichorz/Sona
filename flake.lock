@@ -64,6 +64,24 @@
         "type": "github"
       }
     },
+    "flake-utils": {
+      "inputs": {
+        "systems": "systems"
+      },
+      "locked": {
+        "lastModified": 1731533236,
+        "narHash": "sha256-l0KFg5HjrsfsO/JpG+r7fRrqm12kzFHyUHqHCVpMMbI=",
+        "owner": "numtide",
+        "repo": "flake-utils",
+        "rev": "11707dc2f618dd54ca8739b309ec4fc024de578b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "numtide",
+        "repo": "flake-utils",
+        "type": "github"
+      }
+    },
     "github-notifier": {
       "flake": false,
       "locked": {
@@ -218,6 +236,27 @@
         "type": "github"
       }
     },
+    "retro-tts-pack": {
+      "inputs": {
+        "flake-utils": "flake-utils",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1791814898,
+        "narHash": "sha256-jSJD2M4GDXb8W2BeFR/k1NVS6MilZJs6OgRdx0nkh80=",
+        "owner": "devinprater",
+        "repo": "retro-tts-pack",
+        "rev": "b74b253805c5a4622ca1c9f3af154afc458f3ac0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "devinprater",
+        "repo": "retro-tts-pack",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "audiovault-desktop": "audiovault-desktop",
@@ -230,6 +269,7 @@
         "nixpkgs": "nixpkgs_2",
         "postroom": "postroom",
         "purple-desserts": "purple-desserts",
+        "retro-tts-pack": "retro-tts-pack",
         "sona-bt-pair": "sona-bt-pair",
         "sona-chat": "sona-chat",
         "sona-jukebox": "sona-jukebox",
@@ -457,6 +497,21 @@
       "original": {
         "owner": "sona-groop",
         "repo": "storyshelf",
+        "type": "github"
+      }
+    },
+    "systems": {
+      "locked": {
+        "lastModified": 1681028828,
+        "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
+        "owner": "nix-systems",
+        "repo": "default",
+        "rev": "da67096a3b9bf56a91d16901293e51ba5b49a27e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-systems",
+        "repo": "default",
         "type": "github"
       }
     },

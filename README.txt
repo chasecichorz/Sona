@@ -86,7 +86,13 @@ What you get
   unless added: sona add brailleblaster), Google Voice (calls, texts
   and voicemail with a Google Voice number, in an app window of your
   web browser, Brave first; calls ring while it is open; not installed
-  unless added: sona add google-voice), Sona MUD (an
+  unless added: sona add google-voice), Retro voices (Devin Prater's
+  Retro TTS Pack: SAM, Atari ST, BeSTspeech, TruVoice, Microsoft Sam,
+  Mike, Mary, David, Zira and Mark, and Apple's Tiger, Leopard and Lion
+  voices, for Linda's Speech Dispatcher choice, Orca and Fenrir; about
+  1.3 GB, downloaded and set up on your computer; not installed unless
+  added: sona add retro-voices; try one in a terminal: retro-tts
+  --engine lionspeech --text hello), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall
