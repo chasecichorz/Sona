@@ -644,6 +644,43 @@ check("Super held with another key does not open the menu", super_with_key_not_m
       tidy=["^Notifications$"])
 
 
+# ----- Sona Magnifier: the Super+Alt keys -----
+# The desktop owns the keys (sona-desktop.nix); the first press starts the
+# magnifier. Its messages are said by Linda (the agent speech socket), not
+# by speech-dispatcher beside her, and Linda keeps running.
+
+def magnifier_keys():
+    to_desktop()
+    before = linda_pid()
+    try:
+        since = mark()
+        key("super+alt+m")
+        machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-magnifier'", timeout=60)
+        said(since, "Magnifier on", timeout=40)
+        since = mark()
+        key("super+alt+equal")
+        said(since, "Zoom 2.5 times")
+        since = mark()
+        key("super+alt+i")
+        said(since, "Inverted colors on")
+        key("super+alt+i")
+        since = mark()
+        key("super+alt+m")
+        said(since, "Magnifier off")
+        after = linda_pid()
+    finally:
+        # Never leave it magnifying the screen for the checks after this one.
+        ok("sona-magnifier --quit")
+        # Inside the test machine only: if --quit did not reach it.
+        machine.execute("sleep 3; pkill -u sona -f 'bin/[.]?sona-magnifier'")
+    machine.wait_until_fails("pgrep -u sona -f 'bin/[.]?sona-magnifier'", timeout=30)
+    assert before and after == before, f"Linda changed: {before} -> {after}"
+    return "Super+Alt+M, Equals, I and M again: each said by Linda, who kept running"
+
+
+check("Super+Alt+M starts the magnifier; its keys work and Linda says them", magnifier_keys)
+
+
 # ----- Places in the Sona Main Menu -----
 # As MATE's Places menu: Home Folder, Desktop, Documents and the other
 # folders, the person's bookmarks, Computer, the drives plugged in,

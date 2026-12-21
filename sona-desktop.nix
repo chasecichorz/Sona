@@ -347,6 +347,50 @@ let
     super + b
         sona-tray
 
+    # Super+Alt: Sona Magnifier, the screen magnifier (when it is
+    # installed: Sona Manager, Installed Programs). The first press starts
+    # it; until then nothing runs. M turns magnification on and off, Equals
+    # and Minus zoom, V switches full screen and lens, I inverts colors, C
+    # is the next color scheme, S reads the highlighted text aloud (again:
+    # stop), the brackets make the lens bigger and smaller, P is the next
+    # pointer style (outlined, one color, opposite of the background,
+    # inverting; it works with magnification off too), Period and Comma
+    # make the pointer bigger and smaller, O opens its settings. Plus
+    # (Shift+Equals) and the keypad's Plus and Minus zoom too. Linda, Orca
+    # and Marco use no Super+Alt keys.
+    super + alt + m
+        sona-magnifier --toggle
+    super + alt + equal
+        sona-magnifier --zoom-in
+    super + alt + shift + equal
+        sona-magnifier --zoom-in
+    super + alt + KP_Add
+        sona-magnifier --zoom-in
+    super + alt + minus
+        sona-magnifier --zoom-out
+    super + alt + KP_Subtract
+        sona-magnifier --zoom-out
+    super + alt + v
+        sona-magnifier --view
+    super + alt + i
+        sona-magnifier --invert
+    super + alt + c
+        sona-magnifier --next-colors
+    super + alt + s
+        sona-magnifier --speak
+    super + alt + bracketright
+        sona-magnifier --lens-bigger
+    super + alt + bracketleft
+        sona-magnifier --lens-smaller
+    super + alt + p
+        sona-magnifier --next-pointer
+    super + alt + period
+        sona-magnifier --pointer-bigger
+    super + alt + comma
+        sona-magnifier --pointer-smaller
+    super + alt + o
+        sona-magnifier --settings
+
     # Control+Alt+E opens email, Control+Alt+W the web browser (the ones
     # chosen in Sona Manager's Default Programs) and Control+Shift+Alt+H
     # your home folder.
@@ -431,6 +475,9 @@ let
     # Control+Alt+Delete: shut down, restart, log out or sleep? Sona's
     # window, which also offers restarting into Windows next to Windows.
     { key = "<Primary><Alt>Delete"; run = "sona-session quit shutdown"; when = true; }
+    # Super+Alt+M: Sona Magnifier, on or off. Once it runs, it takes its
+    # other Super+Alt keys itself (on Sona's desktop sxhkd has them all).
+    { key = "<Mod4><Alt>m"; run = "sona-magnifier --toggle"; when = on "magnifier"; }
   ];
   numbered = lib.imap1 (n: c: c // { inherit n; }) commands;
 
@@ -647,6 +694,17 @@ in
     environment.etc."sona/keys".text =
       let
         off = id: !(config.sona.programs.${id}.enable);
+        magnifierKeys = map (k: "super + alt + ${k.key}\n    sona-magnifier --${k.run}\n") [
+          { key = "m"; run = "toggle"; } { key = "equal"; run = "zoom-in"; }
+          { key = "shift + equal"; run = "zoom-in"; } { key = "KP_Add"; run = "zoom-in"; }
+          { key = "minus"; run = "zoom-out"; } { key = "KP_Subtract"; run = "zoom-out"; }
+          { key = "v"; run = "view"; }
+          { key = "i"; run = "invert"; } { key = "c"; run = "next-colors"; }
+          { key = "s"; run = "speak"; } { key = "bracketright"; run = "lens-bigger"; }
+          { key = "bracketleft"; run = "lens-smaller"; } { key = "p"; run = "next-pointer"; }
+          { key = "period"; run = "pointer-bigger"; } { key = "comma"; run = "pointer-smaller"; }
+          { key = "o"; run = "settings"; }
+        ];
       in
       lib.replaceStrings
         (lib.optionals (off "dictation") [ "alt + shift + d\n    sona-dictate\n" ]
@@ -654,13 +712,15 @@ in
           ++ lib.optionals (off "calculator") [ "XF86Calculator\n    gnome-calculator\n" ]
           ++ lib.optionals (off "system-tray") [ "super + b\n    sona-tray\n" ]
           ++ lib.optionals (off "orca") [ "ctrl + alt + o\n    sona-reader orca\n" ]
-          ++ lib.optionals (off "cthulhu") [ "ctrl + alt + c\n    sona-reader cthulhu\n" ])
+          ++ lib.optionals (off "cthulhu") [ "ctrl + alt + c\n    sona-reader cthulhu\n" ]
+          ++ lib.optionals (off "magnifier") magnifierKeys)
         (lib.optionals (off "dictation") [ "" ]
           ++ lib.optionals (off "talking-clock") [ "" ]
           ++ lib.optionals (off "calculator") [ "" ]
           ++ lib.optionals (off "system-tray") [ "" ]
           ++ lib.optionals (off "orca") [ "" ]
-          ++ lib.optionals (off "cthulhu") [ "" ])
+          ++ lib.optionals (off "cthulhu") [ "" ]
+          ++ lib.optionals (off "magnifier") (map (_: "") magnifierKeys))
         keys;
   })
 

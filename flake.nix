@@ -98,6 +98,10 @@
     sona-media-center.flake = false;
     # The Retro TTS Pack, by Devin Prater: old speech synthesizers for
     # Speech Dispatcher (Retro voices in Sona Manager; retro-voices.nix).
+    # Sona Magnifier: the screen magnifier for low vision, part of Sona's
+    # desktop (sona-desktop.nix has its Super+Alt keys).
+    sona-magnifier.url = "github:chasecichorz/sona-magnifier";
+    sona-magnifier.flake = false;
     retro-tts-pack.url = "github:devinprater/retro-tts-pack";
     retro-tts-pack.inputs.nixpkgs.follows = "nixpkgs";
     # Carol Weeks's programs, from her repositories in sona-groop (carol.nix).
@@ -126,7 +130,7 @@
       lib = nixpkgs.lib;
 
       # The programs above that are not a core part of Sona, by name.
-      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" "retro-tts-pack" ] inputs;
+      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" "retro-tts-pack" "sona-magnifier" ] inputs;
       # Sona's source with each of those programs in the folder it had
       # before it moved out, for the checks that read them from there.
       # (Carol's are left out: no check reads them, and her repositories
@@ -1235,6 +1239,7 @@
           rsgames = pkgs.callPackage ./rsgames.nix { };
           brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
           google-voice = pkgs.callPackage ./google-voice.nix { };
+          sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage "${sonaApps.coderabbit}/package.nix" { };
           barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };

@@ -212,6 +212,23 @@ These work anywhere on the desktop.
 - Control+Alt+E: email. Control+Alt+W: the web browser.
   Control+Shift+Alt+H: your home folder.
 - Super+D: the Desktop, where the Sona Manual and What's new in Sona are.
+- Super+Alt+M: the magnifier, on or off, for low vision (Sona
+  Magnifier). While it is on: Super+Alt+Equals and Super+Alt+Minus
+  zoom in and out (up to 32 times), Super+Alt+V switches between full
+  screen and a lens that follows the pointer, Super+Alt+I inverts the
+  colors, Super+Alt+C goes to the next color scheme (grayscale, black on
+  white, yellow on black and others), Super+Alt+Right and Left Bracket
+  make the lens bigger and smaller, Super+Alt+S reads the highlighted
+  text aloud (again: stop), Super+Alt+O opens its settings. Super+Alt+P
+  changes the style of the mouse pointer (with an outline, one color,
+  the opposite color of what is under it, or inverting it), and
+  Super+Alt+Period and Comma make it bigger and smaller; a chosen pointer
+  stays, also when the magnification is off and after you log in again.
+  It follows the mouse, the keyboard focus and the text cursor, and Linda
+  says each change. Its settings (also in Sona Manager, Display) can turn
+  it on when you log in. On MATE, Super+Alt+M starts it, and its other
+  keys work from then on; on KDE (Wayland) it does not work. It can be
+  removed in Sona Manager, Installed Programs; its keys go with it.
 - Super+B: the System Tray, once it is installed (Sona Manager, Made by
   the Sona team, or "sona add system-tray"). The programs that keep running in the
   background after their window is closed (Zoom Workplace, Discord,
