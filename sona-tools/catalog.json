@@ -339,6 +339,19 @@
     "with": "Your BrailleBlaster settings in your home folder stay."
   },
   {
+    "about": "calls, texts and voicemail with your Google Voice number, in a window of its own (Google's web page, in your web browser)",
+    "by": "",
+    "commands": [
+      "sona-google-voice"
+    ],
+    "id": "google-voice",
+    "mb": 1,
+    "minimal": false,
+    "name": "Google Voice",
+    "optional": true,
+    "with": "Your Google sign-in stays in your web browser."
+  },
+  {
     "about": "accessible MUD and MOO client with Steam Audio 3D HRTF and MUSHclient soundpack support (Prometheus, Cosmic Rage, Alter Aeon and more)",
     "by": "Chase",
     "commands": [

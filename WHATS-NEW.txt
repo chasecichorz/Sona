@@ -10,6 +10,13 @@ says.
 December 21, 2026
 -----------------
 
+- New: Google Voice can be added to Sona. It opens Google Voice's page in
+  a window of its own, in your web browser (Brave, or Chrome or
+  Chromium), so you can make and take calls, text and hear voicemail with
+  your Google Voice number. Calls ring while the window is open. It is not
+  installed unless you add it: Sona Manager, Popular Software, Chat and
+  calls, Google Voice, or in a terminal: sona add google-voice.
+
 - New: Sona support has a phone number, (832) 225-6145. It is on Sona
   Manager's Get Support page (Control+Alt+H), next to the email address
   support@sonalinux.com, and on the website.

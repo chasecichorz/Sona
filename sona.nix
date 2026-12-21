@@ -49,6 +49,7 @@ let
   teamtalk = pkgs.callPackage ./teamtalk.nix { };
   rsgames = pkgs.callPackage ./rsgames.nix { };
   brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
+  google-voice = pkgs.callPackage ./google-voice.nix { };
   coderabbit = pkgs.callPackage "${sonaApps.coderabbit}/package.nix" { };
   barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
   # Sona Chat's window, for Barnard without the terminal (barnard-window.nix).
@@ -1053,6 +1054,9 @@ in
   # BrailleBlaster, APH's braille transcription program, from its official
   # Linux build (brailleblaster.nix). Offered, not installed by default.
   ++ lib.optional (have "brailleblaster") brailleblaster
+  # Google Voice in a window of its own (google-voice.nix). Offered, not
+  # installed by default.
+  ++ lib.optional (have "google-voice") google-voice
   # iPhone and iPad tools: idevicepair (pairing) and ifuse (the phone's
   # files).
   ++ lib.optionals (have "iphone") [ pkgs.libimobiledevice pkgs.ifuse ]
