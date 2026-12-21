@@ -61,6 +61,7 @@
   ["Office and study", "anki-bin", "Anki", "flash cards for studying"],
   ["Office and study", "simple-scan", "Document Scanner", "scan paper with your scanner"],
   ["Office and study", "brailleblaster", "BrailleBlaster", "braille transcription from APH: turns documents into braille to read, emboss or save as BRF"],
+  ["Speech and voices", "retro-voices", "Retro voices", "old speech synthesizers for Linda, Orca and Fenrir: SAM, Atari ST, BeSTspeech, TruVoice, Microsoft Sam, Mike, Mary, David, Zira and Mark, and Apple's Tiger, Leopard and Lion voices"],
   ["Passwords and privacy", "keepassxc", "KeePassXC", "keeps your passwords in one safe file"],
   ["Passwords and privacy", "bitwarden-desktop", "Bitwarden", "password manager that syncs"],
   ["Passwords and privacy", "proton-pass", "Proton Pass", "password manager from Proton"],
