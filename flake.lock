@@ -189,11 +189,11 @@
     "postroom": {
       "flake": false,
       "locked": {
-        "lastModified": 1797740930,
-        "narHash": "sha256-GRvlggDW4fV4vrWfV2kHe/MsiDLCaof5I84TofX2uok=",
+        "lastModified": 1797844057,
+        "narHash": "sha256-eqQyHBEoN4X/gi4s9EcwZSUuSN1VL+GQhh0o26ZYy28=",
         "owner": "chasecichorz",
         "repo": "postroom",
-        "rev": "a7b602fb90a4803dc101d8eee8f21d129663ff74",
+        "rev": "325c4d82e8877aa304ef166171584cd8be417dfd",
         "type": "github"
       },
       "original": {
