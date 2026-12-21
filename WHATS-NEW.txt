@@ -7,6 +7,16 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 21, 2026
+-----------------
+
+- New in Sona Media Center's Spotify tab: Sound quality. Choose
+  Automatic, Low, Normal, High, Very high (as before) or Lossless, CD
+  quality or better for Premium accounts where Spotify offers it. Lossless
+  plays through Spotify's own app, which Sona Media Center runs out of
+  sight when Spotify won't let its own player play. A change starts with
+  the next song you play.
+
 December 20, 2026
 -----------------
 

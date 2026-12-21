@@ -664,6 +664,29 @@ check("a sign in that wasn't finished in time is said",
       data and data[0] and "wasn't finished in time" in data[0])
 check("no go-librespot is left running", all(p.poll() is not None for p in procs))
 
+# Sound quality (the Spotify tab's choice): Very high at first; written into
+# Spotify's own app's prefs (0 Automatic up to 5 Lossless) without losing
+# its other settings; go-librespot gets the nearest of 96, 160 and 320.
+check("sound quality is Very high until you choose", mc.spotify_quality_choice()[0] == "very_high")
+check("go-librespot is asked for 320 then", "bitrate: 320" in mc.spotify_config(41235, "x"))
+mc.save_json(mc.PREFS, dict(mc.load_json(mc.PREFS, {}), spotify_quality="lossless"))
+check("Lossless is remembered", mc.spotify_quality_choice()[0] == "lossless")
+user = os.path.join(mc.SPOTIFY_APP_DIR, "spotify", "Users", "someone-user")
+os.makedirs(user, exist_ok=True)
+with open(os.path.join(user, "prefs"), "w") as f:
+    f.write('audio.play_bitrate_enumeration=1\nui.track_notifications_enabled=false\n')
+check("one account's settings are written", mc.spotify_app_set_quality(5) == 1)
+prefs = open(os.path.join(user, "prefs")).read().splitlines()
+check("Spotify's app gets Lossless (5) for streaming",
+      "audio.play_bitrate_enumeration=5" in prefs
+      and "audio.play_bitrate_non_metered_enumeration=5" in prefs
+      and "audio.play_bitrate_enumeration=1" not in prefs)
+check("and its other settings stay", "ui.track_notifications_enabled=false" in prefs)
+mc.save_json(mc.PREFS, dict(mc.load_json(mc.PREFS, {}), spotify_quality="high"))
+check("High asks go-librespot for 160", "bitrate: 160" in mc.spotify_config(41235, "x"))
+mc.save_json(mc.PREFS, dict(mc.load_json(mc.PREFS, {}), spotify_quality="nonsense"))
+check("an unknown choice counts as Very high", mc.spotify_quality_choice()[0] == "very_high")
+
 # Your playlists A to Z (the Spotify tab's Sort choice): by name, without
 # minding capitals, "Mix 2" before "Mix 10"; other lists keep their order.
 mine = [{"name": n, "kind": "playlist"} for n in ("road trip", "Mix 10", "Chill", "Mix 2", "abba")]
