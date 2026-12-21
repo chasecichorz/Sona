@@ -9,6 +9,7 @@
   ["Chat and calls", "zoom-us", "Zoom", "video meetings"],
   ["Chat and calls", "teams-for-linux", "Teams for Linux", "Microsoft Teams (not made by Microsoft)"],
   ["Chat and calls", "teamtalk", "TeamTalk 5", "voice and text chat"],
+  ["Chat and calls", "google-voice", "Google Voice", "calls, texts and voicemail with your Google Voice number, in a window of its own"],
   ["Chat and calls", "mumble", "Mumble", "voice chat for groups"],
   ["Chat and calls", "teamspeak6-client", "TeamSpeak", "voice chat for groups and games"],
   ["Web browsers", "google-chrome", "Google Chrome", "Google's web browser"],

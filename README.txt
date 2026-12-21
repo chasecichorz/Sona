@@ -83,7 +83,10 @@ What you get
   RS Games
   (accessible online games, under Games in the menu), BrailleBlaster
   (APH's braille transcription program, under Office; not installed
-  unless added: sona add brailleblaster), Sona MUD (an
+  unless added: sona add brailleblaster), Google Voice (calls, texts
+  and voicemail with a Google Voice number, in an app window of your
+  web browser, Brave first; calls ring while it is open; not installed
+  unless added: sona add google-voice), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall
