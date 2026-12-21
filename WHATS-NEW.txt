@@ -10,6 +10,10 @@ says.
 December 21, 2026
 -----------------
 
+- New: Sona support has a phone number, (832) 225-6145. It is on Sona
+  Manager's Get Support page (Control+Alt+H), next to the email address
+  support@sonalinux.com, and on the website.
+
 - Fixed: Postroom sometimes kept running after you closed it. The window
   went away, but Postroom stayed open out of sight. Closing its main
   window now always ends it, unless a message is still being sent or a
