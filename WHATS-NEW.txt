@@ -37,7 +37,9 @@ December 21, 2026
   Chromium), so you can make and take calls, text and hear voicemail with
   your Google Voice number. Calls ring while the window is open. It is not
   installed unless you add it: Sona Manager, Popular Software, Chat and
-  calls, Google Voice, or in a terminal: sona add google-voice.
+  calls, Google Voice, or in a terminal: sona add google-voice. If
+  Firefox is your web browser, Google Voice opens in a Firefox window of
+  its own.
 
 - New: Sona support has a phone number, (832) 225-6145. It is on Sona
   Manager's Get Support page (Control+Alt+H), next to the email address
