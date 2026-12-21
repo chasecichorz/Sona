@@ -5,8 +5,12 @@ root = sys.argv[1]
 # sona-hardware.py, which finds NVIDIA graphics and virtual machines.
 hardware = open(sys.argv[2]).read().split('\nif __name__ == "__main__":')[0]
 
-# 1. Choose Full Sona or Minimal Sona: keep packagechooser in settings.conf and
-#    offer the two Sona profiles in packagechooser.conf.
+# 1. No Programs page: every new Sona is Full Sona (since December 21,
+#    2026; the choice of Minimal Sona was taken out, and anything not
+#    wanted is removed in Sona Manager, Installed Programs). The run()
+#    below picks "sona" when nothing was chosen. Computers that chose
+#    Minimal Sona before keep it ("sona-minimal" below, and base
+#    "minimal" in sona-programs.nix).
 #    The "Unfree software" page is left out: Sona always allows unfree
 #    programs (TeamTalk, Steam, Brave need it), and the page reads as
 #    unlabeled text to a screen reader.
@@ -14,23 +18,9 @@ settings = root + "/etc/calamares/settings.conf"
 t = open(settings).read()
 assert t.count("  - notesqml@unfree\n") == 1
 t = t.replace("  - notesqml@unfree\n", "", 1)
-assert "  - packagechooser\n" in t
+assert t.count("  - packagechooser\n") == 1
+t = t.replace("  - packagechooser\n", "", 1)
 open(settings, "w").write(t)
-
-chooser = root + "/etc/calamares/modules/packagechooser.conf"
-open(chooser, "w").write('''mode: required
-method: legacy
-labels:
-    step: "Programs"
-default: sona
-items:
-    - id: sona
-      name: "Full Sona (recommended)"
-      description: "Every Sona program: office, email, media, games, studio, voice chat, Windows and Android tools, and coding helpers. Anything you don't want can be removed later in Sona Manager."
-    - id: sona-minimal
-      name: "Minimal Sona"
-      description: "Just the desktop, the Linda screen reader, Sona Manager, the file manager, text editor, document and picture viewers, archive manager, Dictation, and the Brave web browser. Every other Sona program can be added later in Sona Manager."
-''')
 
 # 2. What Sona adds to the configuration.nix the installer writes.
 py = root + "/lib/calamares/modules/nixos/main.py"
