@@ -10,6 +10,17 @@ says.
 December 21, 2026
 -----------------
 
+- Fixed: speech engines you install yourself, such as the Retro TTS Pack's
+  voices, now work with Speech Dispatcher, so Linda, Orca and Fenrir can
+  use them. Sona's speech settings used to stop Speech Dispatcher from
+  finding them. Sona now names every engine in your own modules folder
+  (~/.config/speech-dispatcher/modules) the next time the computer starts
+  or updates. If you made your own speech settings file, nothing in it
+  changes: Sona only adds the engines between two lines of its own.
+
+- Fixed: RetroArch's menu reading (accessibility on) talks now. RetroArch
+  speaks with the espeak command, which Sona now has.
+
 - New: Google Voice can be added to Sona. It opens Google Voice's page in
   a window of its own, in your web browser (Brave, or Chrome or
   Chromium), so you can make and take calls, text and hear voicemail with
