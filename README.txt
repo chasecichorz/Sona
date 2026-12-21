@@ -508,6 +508,16 @@ sona-session windows. From Windows, just restart to come back to Sona.
 If BitLocker is on, Windows may ask for its recovery key when started
 from Sona's boot menu: save the key first, or turn BitLocker off.
 
+Sona opens Windows' drives (NTFS) and exFAT USB sticks, in Files and in
+the terminal. If Windows' drive opens read only, or can't be opened,
+Windows didn't fully shut down (Fast Startup or hibernation). Start
+Windows and shut it down while holding Shift, or turn Fast Startup off
+for good: Control Panel, Power Options, "Choose what the power buttons
+do", "Change settings that are currently unavailable", then clear "Turn
+on fast startup". Never force such a drive open for writing: Windows
+can lose files. Opening Windows' own drive inside the computer asks for
+your password; that is normal.
+
 
 If you hear nothing: more than one sound card
 ---------------------------------------------
@@ -725,7 +735,8 @@ sessions has "Sona desktop" and "MATE" too.
   says so. It is on the Desktop, after the trash, and in Files; it no
   longer opens a window by itself. Before you unplug it, press the Menu
   key on it on the Desktop and choose Safely remove; Sona says when it
-  can be unplugged.
+  can be unplugged. Sticks and drives formatted on Windows (NTFS, exFAT,
+  FAT32) work too.
 - There is no panel. The time: Control+Alt+K. Sound, network, Bluetooth
   and the battery: Sona Manager. Open windows: Alt+Tab (hold Alt, and
   each Tab reads the next window).

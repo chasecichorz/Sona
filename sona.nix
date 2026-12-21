@@ -794,6 +794,17 @@ in
   # 2026). On a computer without VMD it does nothing.
   boot.initrd.availableKernelModules = [ "vmd" ];
 
+  # Windows drives: NTFS (Windows' own disks and many external drives) and
+  # exFAT (most USB sticks and memory cards over 32 GB). Files opens both
+  # with the kernel's own drivers already; this adds the tools to check,
+  # format and name them in a terminal, and mounting them there too
+  # (December 21, 2026: a Windows drive could not be opened in a terminal).
+  # mkDefault: one computer can still turn either off.
+  boot.supportedFilesystems = {
+    ntfs = lib.mkDefault true;
+    exfat = lib.mkDefault true;
+  };
+
   # ===== Graphics =====
 
   # Graphics support, plus 32-bit graphics for Wine and Steam.

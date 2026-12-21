@@ -10,6 +10,12 @@ says.
 December 21, 2026
 -----------------
 
+- New: Windows drives (NTFS) and exFAT USB sticks and memory cards can
+  also be opened, checked and formatted in a terminal, on every Sona
+  computer; Files already opened them. If Windows' drive opens read only,
+  Windows didn't fully shut down: the Sona Manual's "Sona next to Windows"
+  says how to turn off Windows' Fast Startup.
+
 - New: Retro voices can be added to Sona: old speech synthesizers from
   Devin Prater's Retro TTS Pack. SAM, Atari ST Speech, BeSTspeech,
   Centigram TruVoice, Microsoft Sam, Mike and Mary (SAPI 4 and SAPI 5),
