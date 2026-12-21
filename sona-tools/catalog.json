@@ -540,5 +540,17 @@
     "mb": 30,
     "minimal": false,
     "name": "On-screen keyboard (Onboard)"
+  },
+  {
+    "about": "the screen magnifier for low vision: full screen or a lens, zoom up to 32 times, inverted and high contrast colors, follows the focus and the text cursor, reads highlighted text aloud. Super+Alt+M turns it on",
+    "by": "",
+    "commands": [
+      "sona-magnifier"
+    ],
+    "id": "magnifier",
+    "mb": 60,
+    "minimal": false,
+    "name": "Magnifier",
+    "with": "Its Super+Alt keys go too. Your magnifier settings in your home folder stay."
   }
 ]

@@ -25,7 +25,7 @@ repeats the last reply; pressed twice, it opens it in a window to read
 with the arrow keys.
 
 What comes over the socket, one line of JSON, then the answer "ok":
-    {"kind": "alert" or "reply", "text": "...", "source": "Claude",
+    {"kind": "alert", "status" or "reply", "text": "...", "source": "Claude",
      "pids": [the sender's parent processes]}
 
 Orca only loads an extension it has been told to trust, by the file's
@@ -263,7 +263,7 @@ class SonaAgentSpeech(Extension):
             return
         kind = request.get("kind")
         text = request.get("text")
-        if kind not in ("alert", "reply") or not isinstance(text, str) or not text.strip():
+        if kind not in ("alert", "status", "reply") or not isinstance(text, str) or not text.strip():
             return
         source = request.get("source")
         source = source if isinstance(source, str) else None
@@ -290,8 +290,9 @@ class SonaAgentSpeech(Extension):
             manager.present_message(text)
             notification_presenter.get_presenter().save_notification(text)
             return
-        if kind == "alert":
-            # Cuts in on whatever is being read.
+        if kind in ("alert", "status"):
+            # Cuts in on whatever is being read (a status: also the last
+            # status, so quick presses do not pile up).
             log(f"{source or 'helper'}'s alert spoken")
             manager.interrupt_presentation()
             manager.present_message(text)

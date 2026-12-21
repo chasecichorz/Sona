@@ -15923,9 +15923,23 @@ def run_gui(update=False, tab=None, fix=None):
                                         "KP_Enter": self.look_change})
             look_btns = self.buttons(page, [("Change the selected look setting",
                                              self.look_change)])
+            # Sona Magnifier, when it is installed.
+            mag_btns = []
+            # It needs X: on KDE (Wayland) it cannot start, so it is not offered.
+            if shutil.which("sona-magnifier") and os.environ.get("XDG_SESSION_TYPE") != "wayland":
+                self.note(page, "The magnifier: Super+Alt+M turns it on and off in every "
+                          "program; Super+Alt+Equals and Minus zoom, Super+Alt+V switches "
+                          "full screen and lens, Super+Alt+I inverts colors, Super+Alt+C "
+                          "changes the color scheme, Super+Alt+S reads highlighted text "
+                          "aloud. Super+Alt+P changes the pointer's style (outlined, one "
+                          "color, inverting), Super+Alt+Period and Comma make it bigger "
+                          "and smaller. Its settings include turning it on when you log in.")
+                mag_btns = self.buttons(page, [
+                    ("Magnifier settings", lambda: self.open_program(
+                        ["sona-magnifier", "--settings"], "Sona Magnifier"))])
             page.on_show = lambda: (self.refresh_display(), self.refresh_look())
             self.add_tab(page, "Display", [self.screen_list] + btns
-                         + [self.look_list] + look_btns, "display")
+                         + [self.look_list] + look_btns + mag_btns, "display")
 
         def look_settings(self):
             st = desktop_settings("interface")

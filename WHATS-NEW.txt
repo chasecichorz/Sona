@@ -10,6 +10,23 @@ says.
 December 21, 2026
 -----------------
 
+- New: a screen magnifier for low vision, on Sona's desktop and on MATE.
+  Super+Alt+M turns it on and off in any program; Super+Alt+Equals and
+  Minus zoom (up to 32 times), Super+Alt+V switches between full screen
+  and a lens, Super+Alt+I inverts colors, Super+Alt+C changes the color
+  scheme, Super+Alt+S reads highlighted text aloud, Super+Alt+O opens its
+  settings. Super+Alt+P changes the style of the mouse pointer: with an
+  outline, one color, the opposite color of what is under it, or
+  inverting it. Super+Alt+Period and Comma make the pointer bigger and
+  smaller. A chosen pointer stays, also with the magnification off. It
+  follows the mouse, the keyboard focus and the text cursor, and Linda
+  says each change. Nothing runs until the first Super+Alt+M. To turn it
+  on at every log in, tick "Turn the magnifier on when I log in" in its
+  settings (Sona Manager, Display, Magnifier settings). On MATE the other
+  Super+Alt keys work once Super+Alt+M has started it. It does not work
+  on KDE, which runs on Wayland. To remove it with its keys: Sona
+  Manager, Installed Programs, Magnifier.
+
 - New: Windows drives (NTFS) and exFAT USB sticks and memory cards can
   also be opened, checked and formatted in a terminal, on every Sona
   computer; Files already opened them. If Windows' drive opens read only,

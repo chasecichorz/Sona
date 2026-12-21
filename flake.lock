@@ -274,6 +274,7 @@
         "sona-chat": "sona-chat",
         "sona-jukebox": "sona-jukebox",
         "sona-linux-installer": "sona-linux-installer",
+        "sona-magnifier": "sona-magnifier",
         "sona-media-center": "sona-media-center",
         "sona-mud": "sona-mud",
         "sona-studio": "sona-studio",
@@ -353,6 +354,22 @@
       "original": {
         "owner": "chasecichorz",
         "repo": "sona-linux-installer",
+        "type": "github"
+      }
+    },
+    "sona-magnifier": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797883557,
+        "narHash": "sha256-WLmV/EBSBRLxGC5sSQqaU87zmi/Uo6j15UWunOf9QNU=",
+        "owner": "chasecichorz",
+        "repo": "sona-magnifier",
+        "rev": "af0151357f744aba03c45018281b201c962d94ed",
+        "type": "github"
+      },
+      "original": {
+        "owner": "chasecichorz",
+        "repo": "sona-magnifier",
         "type": "github"
       }
     },

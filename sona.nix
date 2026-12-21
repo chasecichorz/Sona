@@ -50,6 +50,8 @@ let
   rsgames = pkgs.callPackage ./rsgames.nix { };
   brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
   google-voice = pkgs.callPackage ./google-voice.nix { };
+  # Sona Magnifier, the screen magnifier (its keys: sona-desktop.nix).
+  sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
   coderabbit = pkgs.callPackage "${sonaApps.coderabbit}/package.nix" { };
   barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
   # Sona Chat's window, for Barnard without the terminal (barnard-window.nix).
@@ -1026,6 +1028,7 @@ in
     virtual-cables
     postroom-mail
     sona-media-center-app
+    sona-magnifier
     audiovault-desktop
     talking-maps-app
     sona-jukebox-app
@@ -1072,6 +1075,10 @@ in
   # Google Voice in a window of its own (google-voice.nix). Offered, not
   # installed by default.
   ++ lib.optional (have "google-voice") google-voice
+  # Sona Magnifier: full screen or a lens, color filters, following the
+  # focus, reading highlighted text aloud. Waits for Super+Alt+M; nothing
+  # runs until then (the desktop's key starts it).
+  ++ lib.optional (have "magnifier") sona-magnifier
   # iPhone and iPad tools: idevicepair (pairing) and ifuse (the phone's
   # files).
   ++ lib.optionals (have "iphone") [ pkgs.libimobiledevice pkgs.ifuse ]

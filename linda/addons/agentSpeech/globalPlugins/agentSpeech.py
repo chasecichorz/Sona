@@ -18,8 +18,10 @@ With Orca, Sona's Orca extension (orca/extensions/sona_agent_speech.py)
 listens at the same place and does the same; keep the two alike.
 
 What comes over the socket, one line of JSON, then the answer "ok":
-    {"kind": "alert" or "reply", "text": "...", "source": "Claude",
+    {"kind": "alert", "status" or "reply", "text": "...", "source": "Claude",
      "pids": [the sender's parent processes]}
+"status" is a short message about a change (Sona Magnifier's "Zoom 3
+times"): it stops what is being said, so quick presses do not pile up.
 """
 
 import json
@@ -228,7 +230,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		request = json.loads(data.decode("utf-8"))
 		kind = request.get("kind")
 		text = request.get("text")
-		if kind not in ("alert", "reply") or not isinstance(text, str) or not text.strip():
+		if kind not in ("alert", "status", "reply") or not isinstance(text, str) or not text.strip():
 			return
 		source = request.get("source")
 		pids = request.get("pids")
@@ -244,6 +246,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		connection.sendall(b"ok\n")
 
 	def present(self, kind, text, source, pids):
+		if kind == "status":
+			# Replaces whatever is being said, the last status too.
+			log.info(f"agentSpeech: {source or 'helper'}'s status spoken")
+			speech.cancelSpeech()
+			ui.message(text)
+			return
 		if kind == "alert":
 			# Cuts in on whatever is being read, which then carries on.
 			log.info(f"agentSpeech: {source or 'helper'}'s alert spoken")
