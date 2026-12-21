@@ -6590,6 +6590,16 @@ def set_sound_switch(kind, on):
 
 SPEECHD_CHOICES = os.path.expanduser("~/.config/sona/speechd.json")
 SPEECHD_MARK = "# Set by Sona Manager's Speech category"
+# Speech engines a person installs themselves (the Retro TTS Pack, say) put
+# their settings in their own modules folder, and Speech Dispatcher only
+# finds them by itself when its settings name no engine at all. Sona's
+# settings name its own (AddModule), so Sona names these too
+# (speechd_own_modules). In a settings file the person made, only between
+# these two lines.
+SPEECHD_OWN_MODULES = os.path.expanduser("~/.config/speech-dispatcher/modules")
+SPEECHD_OWN_BINARIES = os.path.expanduser("~/.local/libexec/speech-dispatcher-modules")
+SPEECHD_BLOCK_START = "# Sona: speech engines in your own modules folder (rewritten by Sona)"
+SPEECHD_BLOCK_END = "# Sona: end of the speech engines in your own modules folder"
 SPEECHD_KEYS = ("DefaultRate", "DefaultPitch", "DefaultVolume", "DefaultVoiceType",
                 "DefaultModule")
 # The engines Sona's speech-dispatcher has (sona.nix), in plain words.
@@ -6608,10 +6618,45 @@ def speechd_settings():
     return vals
 
 
-def speechd_engines():
-    """The engines speech-dispatcher has loaded (AddModule lines)."""
+def speechd_registered(lines):
+    """The engine names that lines (a speechd.conf) name with AddModule."""
     found = []
-    for line in read(SPEECHD_SYSTEM).splitlines():
+    for line in lines:
+        m = re.match(r'\s*AddModule\s+"?([^"\s]+)', line)
+        if m and m.group(1) not in found:
+            found.append(m.group(1))
+    return found
+
+
+def speechd_own_modules(registered):
+    """AddModule lines for the engines in the person's own modules folder
+    that registered (engine names) doesn't have yet: a NAME-generic.conf
+    runs through Speech Dispatcher's generic module, any other NAME.conf
+    through sd_NAME in their own folder of engines, if it is there."""
+    try:
+        names = sorted(f for f in os.listdir(SPEECHD_OWN_MODULES) if f.endswith(".conf"))
+    except OSError:
+        return []
+    lines = []
+    for conf in names:
+        name = conf[:-len(".conf")]
+        if not name or name in registered or '"' in name:
+            continue
+        if name.endswith("-generic"):
+            binary = "sd_generic"
+        else:
+            binary = os.path.join(SPEECHD_OWN_BINARIES, f"sd_{name}")
+            if not os.access(binary, os.X_OK):
+                continue
+        lines.append(f'AddModule "{name}" "{binary}" "{conf}"')
+    return lines
+
+
+def speechd_engines():
+    """The engines speech-dispatcher has loaded (AddModule lines): Sona's,
+    and the ones in your own modules folder."""
+    found = []
+    for line in read(SPEECHD_SYSTEM).splitlines() + read(SPEECHD_USER).splitlines():
         m = re.match(r'\s*AddModule\s+"?([^"\s]+)', line)
         if m and m.group(1) not in found:
             found.append(m.group(1))
@@ -6654,13 +6699,17 @@ def write_speechd(choices):
     with open(SPEECHD_CHOICES, "w") as f:
         json.dump(choices, f, indent=2)
         f.write("\n")
-    if not choices:
+    system = read(SPEECHD_SYSTEM).splitlines()
+    own = speechd_own_modules(speechd_registered(system))
+    if not choices and not own:
         if os.path.exists(SPEECHD_USER):
             os.remove(SPEECHD_USER)
         return
     os.makedirs(os.path.dirname(SPEECHD_USER), exist_ok=True)
-    lines = [ln for ln in read(SPEECHD_SYSTEM).splitlines()
+    lines = [ln for ln in system
              if not (ln.split(None, 1)[:1] and ln.split(None, 1)[0] in choices)]
+    if own:
+        lines += [SPEECHD_BLOCK_START] + own + [SPEECHD_BLOCK_END]
     lines.append(SPEECHD_MARK)
     for k, v in choices.items():
         lines.append(f'{k} "{v}"' if k == "DefaultVoiceType" else f"{k} {v}")
@@ -6786,9 +6835,27 @@ def speechd_refresh():
     """After an update: rebuild the personal file from the new system one.
     Only a file Sona Manager wrote: the person's own is left as it is."""
     if speechd_own_file():
+        speechd_own_file_modules()
         return
-    if os.path.exists(SPEECHD_USER) or os.path.exists(SPEECHD_CHOICES):
+    if (os.path.exists(SPEECHD_USER) or os.path.exists(SPEECHD_CHOICES)
+            or speechd_own_modules(speechd_registered(read(SPEECHD_SYSTEM).splitlines()))):
         write_speechd(speechd_choices())
+
+
+def speechd_own_file_modules():
+    """A settings file the person made (or an installer copied): nothing in
+    it changes, but the engines in their own modules folder that it doesn't
+    name are named between Sona's two lines, rewritten each time."""
+    lines = read(SPEECHD_USER).splitlines()
+    if SPEECHD_BLOCK_START in lines and SPEECHD_BLOCK_END in lines[lines.index(SPEECHD_BLOCK_START):]:
+        start = lines.index(SPEECHD_BLOCK_START)
+        end = lines.index(SPEECHD_BLOCK_END, start)
+        lines = lines[:start] + lines[end + 1:]
+    own = speechd_own_modules(speechd_registered(lines))
+    new = lines + ([SPEECHD_BLOCK_START] + own + [SPEECHD_BLOCK_END] if own else [])
+    if new != read(SPEECHD_USER).splitlines():
+        with open(SPEECHD_USER, "w") as f:
+            f.write("\n".join(new) + "\n")
 
 
 def speechd_say(text, **trying):

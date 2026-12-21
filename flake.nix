@@ -1703,6 +1703,9 @@
               # carried over to the installed system) and 70% live disc volume
               # (checks/installer-speech-rate-test.py).
               python3 ${./checks/installer-speech-rate-test.py} ${sonaTestRoot}
+              # Speech engines in your own modules folder reach Speech Dispatcher
+              # (checks/speechd-own-modules-test.py).
+              python3 ${./checks/speechd-own-modules-test.py} ${sonaTestRoot}
               # Sona Bluetooth Pairing (Carol Weeks's sona-bt-pair): its
               # pairing helper against a made-up Bluetooth service on a
               # private message bus: it registers, says the code aloud, asks,

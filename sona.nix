@@ -1041,6 +1041,10 @@ in
     (pkgs.writeTextDir "share/doc/sona/how-sona-works.txt" (builtins.readFile ./HOW-SONA-WORKS.txt))
     # Linda, from its own flake (sona-linda above).
     sona-linda
+    # eSpeak NG's own commands, espeak and espeak-ng. Programs that speak by
+    # running "espeak" need them: RetroArch's menu reading (accessibility
+    # on) was silent without (December 21, 2026).
+    pkgs.espeak-ng
   ]
   # Wine and winetricks.
   ++ lib.optionals (have "wine") [ wine pkgs.winetricks ]
