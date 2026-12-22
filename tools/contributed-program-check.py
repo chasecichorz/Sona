@@ -87,6 +87,8 @@ MAINTAINER = "This change touches Sona itself; a maintainer must review it."
 FREE_SPDX = ("MIT", "Apache-2.0", "AGPL-3.0", "GPL-2.0", "GPL-3.0", "LGPL-2.1",
              "LGPL-3.0", "MPL-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD",
              "Unlicense", "CC0-1.0", "Zlib", "BSL-1.0", "EUPL-1.2", "Artistic-2.0")
+# Download progress in a build log says nothing about what went wrong.
+NOISE = re.compile(r"% Total|Dload|^\S*>\s+[0-9]+\s+[0-9.]+[kMG]?\s|^\S*>\s*$")
 LICENSE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|UNLICENSE)([._-].*)?$", re.I)
 
 
@@ -240,7 +242,9 @@ def run(cmd, timeout=None):
         return False, "", f"It took longer than {timeout // 60} minutes and was stopped."
     except OSError as e:
         return False, "", str(e)
-    tail = "\n".join((r.stderr or "").strip().splitlines()[-30:])
+    lines = [line for line in (r.stderr or "").strip().splitlines()
+             if not NOISE.search(line)]
+    tail = "\n".join(lines[-30:])
     return r.returncode == 0, r.stdout, tail
 
 
@@ -478,7 +482,10 @@ def online(rep, head, changed):
             rep.bad(f"{pid}: {problem}")
             if store is None:
                 continue
+            # With a wrong hash it cannot build; the license is still read.
+            hash_wrong = True
         else:
+            hash_wrong = False
             rep.ok(f"{pid}: commit {app['rev'][:12]} of {app['repo']} was fetched, and its hash matches.")
         file_name, spdx = license_in(store)
         problem = license_problem(file_name, spdx, meta_licenses(pid))
@@ -486,6 +493,8 @@ def online(rep, head, changed):
             rep.bad(f"{pid}: {problem}")
         else:
             rep.ok(f"{pid}: it has a license file ({file_name}), and the license is free.")
+        if hash_wrong:
+            continue
         ok, out, err = run(["nix", "build", "--no-link", "--print-out-paths", "-L",
                             f".#lib.teamPrograms.{pid}"], timeout=45 * 60)
         if ok:
