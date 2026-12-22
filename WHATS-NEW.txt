@@ -10,6 +10,16 @@ says.
 December 21, 2026
 -----------------
 
+- New: DECtalk, the classic speech synthesizer, as a voice for Speech
+  Dispatcher: Perfect Paul, Beautiful Betty, Huge Harry, Frank, Dennis,
+  Kit the Kid, Ursula, Rita and Wendy. Linda (with its voice set to
+  Speech Dispatcher), Orca and Fenrir can use it, and Sona Manager's
+  Speech category can make it Speech Dispatcher's voice. It is not
+  installed unless you add it: Sona Manager, Popular Software, Speech
+  and voices, DECtalk (or: sona add dectalk). Your computer builds it
+  from DECtalk's source, which takes a minute or two. Try a voice in a
+  terminal: dectalk-say betty hello.
+
 - Fixed: the retro voices in Sona Manager's Speech category. Choosing a
   Speech Dispatcher voice for a retro engine changed nothing: every
   choice spoke the engine's one default voice. Now each choice is a real
