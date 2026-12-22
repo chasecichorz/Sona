@@ -4873,6 +4873,20 @@ def sink_channels(dev):
         return None
 
 
+def sink_channel_volumes(dev):
+    """[(channel name, percent)] in the output's own channel order."""
+    vol = dev.get("volume") or {}
+    order = [c for c in str(dev.get("channel_map") or "").split(",") if c in vol]
+    order += [c for c in vol if c not in order]
+    out = []
+    for c in order:
+        try:
+            out.append((c, int(str(vol[c].get("value_percent", "0%")).rstrip("%"))))
+        except (AttributeError, ValueError):
+            out.append((c, 0))
+    return out
+
+
 def sink_balance_words(dev):
     """Describe left-right balance if uneven, or '' when centered."""
     ch = sink_channels(dev)
@@ -4917,7 +4931,18 @@ def set_sink_balance(name, direction):
             new_l, new_r = max(0, left - 10), right
     else:
         return "Unknown balance direction."
-    run_quick(["pactl", "set-sink-volume", name, f"{new_l}%", f"{new_r}%"])
+    # pactl wants one value, or one per channel. On a 5.1 or 7.1 output
+    # two values fail, so every channel gets its own: the left ones move
+    # with left, the right ones with right, the others (centre, bass) stay.
+    values = []
+    for chan, v in sink_channel_volumes(dev):
+        if chan.endswith("left"):
+            v += new_l - left
+        elif chan.endswith("right"):
+            v += new_r - right
+        values.append(f"{max(0, min(100, v))}%")
+    if not run_quick(["pactl", "set-sink-volume", name, *values]):
+        return "The balance could not be changed. It is as it was."
     if new_l == new_r:
         return f"Balance centered at {new_l} percent."
     return f"Balance set to left {new_l} percent, right {new_r} percent."
@@ -14734,13 +14759,19 @@ def run_gui(update=False, tab=None, fix=None):
             name = self.need(self.outputs, "No speakers or headphones found.")
             if not name:
                 return
+            # No current= here: choosing the current choice would return
+            # nothing, and Center must always work. The list says how the
+            # balance is now instead.
+            dev = next((d for d in pactl_json("list", "sinks")
+                        if d.get("name") == name), {})
+            uneven = sink_balance_words(dev)
             got = self.choose_from(
                 "Speaker left-right balance",
                 ["left", "center", "right"],
                 {"left": "Shift balance left by 10 percent",
-                 "center": "Center balance (equal left and right)",
+                 "center": (f"Center balance, now {uneven}" if uneven else
+                            "Center balance (equal left and right), now centered"),
                  "right": "Shift balance right by 10 percent"},
-                current="center",
             )
             if not got:
                 return
