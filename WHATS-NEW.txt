@@ -10,6 +10,11 @@ says.
 December 22, 2026
 -----------------
 
+- Fixed: in MATE, the Talking Clock, the desktop sounds (USB devices and
+  the log out sound) and the Wi-Fi drop watcher are started again if they
+  stop, as they already were in Sona's own desktop. Before, in MATE they
+  stayed stopped until the next login.
+
 - Speaker balance in Sona Manager: Center works again, and says what it
   did. Before, choosing Center did nothing and said nothing. The list
   now says how the balance is. On 5.1 and 7.1 outputs the balance can

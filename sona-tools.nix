@@ -235,6 +235,9 @@ let
       Categories=Utility;
       EOF
       mkdir -p $out/etc/xdg/autostart
+      # X-Sona-AutoRestart is read by the Sona desktop (sona-session),
+      # X-MATE-AutoRestart by MATE: entries that run in both carry both, so
+      # a program that stops is started again in either.
       cat > $out/etc/xdg/autostart/sona-clock.desktop <<EOF
       [Desktop Entry]
       Type=Application
@@ -242,6 +245,7 @@ let
       Exec=sona-clock daemon
       NoDisplay=true
       X-Sona-AutoRestart=true
+      X-MATE-AutoRestart=true
       EOF
       # Sona Main Menu: kept ready from login on, so it opens at once, and
       # sona-super-tap, which opens it when the Super (Windows) key is
@@ -287,6 +291,7 @@ let
       Exec=sona-wifi watch
       NoDisplay=true
       X-Sona-AutoRestart=true
+      X-MATE-AutoRestart=true
       EOF
       # With automatic login no password is typed, so a keyring with a
       # password would ask for it at every login. This gives a new login
