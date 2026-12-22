@@ -1,0 +1,358 @@
+Adding your program to Sona
+===========================
+
+This file is for people who made a program and want Sona to offer it.
+Your program then shows up in Sona Manager, under Popular Software, Made
+by the Sona team, and anyone with Sona can install it with one key press,
+or with "sona add ID" in a terminal.
+
+You do not need to ask anyone first. You open a pull request on GitHub,
+automatic checks try it, a trusted Sona reviewer reads it and approves
+it, and then it is merged by itself. Nobody has to be awake at the same
+time as you.
+
+This file is plain text, so it reads well with a screen reader. The
+headings are underlined with dashes.
+
+
+What can be added
+-----------------
+
+- A program that works with a screen reader and the keyboard. It is for
+  blind people first, so try it with Linda or Orca before you offer it.
+- With a free license, such as GPL-3.0, MIT, Apache-2.0, BSD or MPL-2.0.
+  The license file (LICENSE or COPYING) must be at the top of the
+  program's repository.
+- In its own public repository on GitHub. Sona never holds your program's
+  code. It only names one exact commit of your repository, and a
+  fingerprint (the hash) of it, so nobody can swap in other code later.
+- That builds on Linux with Nix from that commit, without reaching the
+  internet while it builds. Python, shell and other script programs are
+  the easiest. A program that downloads things while it builds will not
+  pass.
+
+What cannot be added this way: changes to Sona itself (its desktop, Sona
+Manager, keys, settings, the flake). Those are welcome too, but a
+maintainer must read them; open a pull request and say what it does.
+
+
+What you need
+-------------
+
+- A GitHub account.
+- Your program, pushed to a public repository on GitHub. In this file,
+  OWNER/REPO means your repository, for example someone/talking-dice.
+- An id for your program: 2 to 40 small letters, digits or dashes, like
+  talking-dice. It is also the name for "sona add" and "sona remove", so
+  pick one that no other program or package uses. The check tells you if
+  it is taken.
+- Either the gh command (GitHub's own command line program; on Sona it is
+  already installed), or a web browser. Both ways are below.
+- Nix, to get the hash. Sona has it. Without Nix, see "No Nix?" below.
+
+
+The two files you change
+------------------------
+
+1. One entry in team-software/catalog.json. That file is a list of every
+   team program. Your entry looks like this:
+
+   "talking-dice": {
+     "name": "Talking Dice",
+     "about": "a dice game that speaks every roll",
+     "by": "Your Name",
+     "version": "1.0.0",
+     "repo": "someone/talking-dice",
+     "rev": "0123456789abcdef0123456789abcdef01234567",
+     "hash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+     "commands": [ "talking-dice" ]
+   }
+
+   What each field means:
+   - The id ("talking-dice" above) comes first, before the colon.
+   - name: what Sona Manager calls it. At most 60 characters.
+   - about: one short line on what it is. At most 300 characters.
+   - by: who made it. At most 100 characters.
+   - version: your version, without spaces, like 1.0.0.
+   - repo: your repository as OWNER/REPO.
+   - rev: the full commit id, all 40 characters. A tag, a branch name or
+     a short commit id is not enough.
+   - hash: the fingerprint of that commit, from nix flake prefetch (see
+     below). It starts with sha256- and has 44 more characters.
+   - commands (you may leave it out): the commands your program puts on
+     the computer, as a list.
+   - with (you may leave it out): one short sentence on what else changes
+     when someone removes your program. Sona Manager says it before it
+     removes the program.
+
+   The entries are separated by commas. Put yours after the last entry,
+   before the final closing brace, and put a comma after the entry that
+   was last before you. A missing comma is the most common mistake; the
+   check names the line if it happens.
+
+2. Your recipe, team-software/ID.nix, for example
+   team-software/talking-dice.nix. It tells Nix how to install your
+   program. It may use "app" (your entry from the catalog) and "src"
+   (your repository at that commit, already checked against the hash).
+
+   For one Python program, started by the command talking-dice:
+
+   { lib, stdenvNoCC, makeWrapper, python3, app, src }:
+
+   stdenvNoCC.mkDerivation {
+     pname = "talking-dice";
+     inherit (app) version;
+     inherit src;
+     nativeBuildInputs = [ makeWrapper ];
+     dontBuild = true;
+     installPhase = ''
+       install -Dm644 talking_dice.py $out/share/talking-dice/talking_dice.py
+       makeWrapper ${python3}/bin/python3 $out/bin/talking-dice \
+         --add-flags $out/share/talking-dice/talking_dice.py
+     '';
+     meta = {
+       description = app.about;
+       homepage = "https://github.com/${app.repo}";
+       license = lib.licenses.gpl3Plus;
+       mainProgram = "talking-dice";
+     };
+   }
+
+   If your repository already has its own package.nix (a recipe written
+   like a nixpkgs package), the recipe can be just this:
+
+   { callPackage, src }:
+   callPackage "${src}/package.nix" { }
+
+   Put your license in meta.license, from nixpkgs' list of licenses
+   (lib.licenses.gpl3Plus, lib.licenses.mit, lib.licenses.asl20 and so
+   on). The check reads it.
+
+   A menu entry: install a .desktop file to
+   $out/share/applications/ID.desktop in installPhase, and Sona's Main
+   Menu finds it.
+
+You may also add a line about your program to WHATS-NEW.txt, under
+today's date at the top. If you don't, a reviewer may add one later.
+Nothing else may change in a contributed program's pull request.
+
+
+Getting the rev and the hash
+----------------------------
+
+The rev is the full id of the commit you want Sona to use, normally the
+newest one. In a terminal, in your program's own folder:
+
+  git rev-parse HEAD
+
+Or without a copy of your program:
+
+  gh api repos/OWNER/REPO/commits/main --jq .sha
+
+Push that commit to GitHub first. Then the hash:
+
+  nix flake prefetch --json github:OWNER/REPO/REV --extra-experimental-features "nix-command flakes"
+
+(On Sona, "nix flake prefetch --json github:OWNER/REPO/REV" is enough.)
+It prints a short line of JSON. The hash is the part after "hash":,
+starting with sha256-. Copy it without the quotes.
+
+No Nix? Put this made-up hash in, and the check tells you the right one
+in its comment:
+
+  sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+Then put the right hash in and push again.
+
+
+Step by step with gh
+--------------------
+
+The commands are the indented lines. Replace talking-dice with your id.
+
+1. Sign in to GitHub, if you have not yet:
+   gh auth login
+2. Make your own copy (a fork) of Sona and download it:
+   gh repo fork chasecichorz/Sona --clone
+   cd Sona
+3. Start a branch for your change, from Sona's newest main. (gh named
+   your fork "origin" and Sona itself "upstream".)
+   git fetch upstream
+   git switch -c add-talking-dice upstream/main
+4. Add your entry to team-software/catalog.json, and your recipe as
+   team-software/talking-dice.nix, with any text editor.
+5. Save your change in git:
+   git add team-software/catalog.json team-software/talking-dice.nix
+   git commit -m "Add Talking Dice"
+6. If you have Nix, you can run the same check GitHub runs, before you
+   send anything. It prints its report. It takes a while, because it
+   builds your program and checks Sona.
+   python3 tools/contributed-program-check.py check --base upstream/main
+   Then send your change to your fork:
+   git push -u origin add-talking-dice
+7. Open the pull request:
+   gh pr create --repo chasecichorz/Sona --base main --fill
+   It prints the address of your pull request. Keep it.
+
+To fix something later: change the file, then git commit -a and git push
+again. The same pull request is updated, and the check runs again by
+itself.
+
+
+Step by step on the GitHub website
+----------------------------------
+
+1. Sign in on github.com and open github.com/chasecichorz/Sona.
+2. Press the Fork button, then Create fork. You now have your own copy,
+   github.com/YOU/Sona.
+3. In your copy, open the team-software folder, then catalog.json. Press
+   the Edit this file button (the pencil). Add your entry as described
+   above.
+4. Press Commit changes. Choose "Create a new branch for this commit",
+   name it add-talking-dice, and commit.
+5. On that new branch, in the team-software folder, choose Add file, then
+   Create new file. Name it talking-dice.nix, type or paste your recipe,
+   and commit it to the same branch.
+6. GitHub offers Compare and pull request. Press it, make sure the base
+   repository is chasecichorz/Sona and the base branch is main, write a
+   line about your program, and press Create pull request.
+
+
+What the checks test
+--------------------
+
+The "Contributed program check" runs on GitHub by itself each time you
+push to your pull request. It tries, in this order:
+
+1. Scope: the pull request changes only team-software/catalog.json, your
+   recipe team-software/ID.nix and WHATS-NEW.txt. If anything else
+   changes, it says "a maintainer must review this", and the pull request
+   is not merged by itself.
+2. Your catalog entry has every field, in the right form: a full
+   40-character rev, a hash that starts with sha256-, an id and commands
+   nobody else uses, and the same repository as before (moving a program
+   to another repository needs a maintainer).
+3. That commit can be fetched from GitHub, and its hash matches. If not,
+   it tells you the right hash.
+4. Your id and commands are not the names of packages Sona already has.
+5. Your repository has a license file, and the license is free (or your
+   recipe's meta.license says a free one).
+6. Your program builds.
+7. Sona's own programs check still passes.
+8. A whole Sona computer with your program installed still works out.
+
+The first time you open a pull request on Sona, GitHub waits for a
+reviewer to allow the checks to run. That is GitHub's own rule for new
+contributors. After that they start by themselves.
+
+
+Reading the result
+------------------
+
+The check puts one comment on your pull request, and updates that same
+comment each time it runs. It starts with a heading:
+
+- "Contributed program check: passed". Nothing to do; a reviewer comes
+  next.
+- "Contributed program check: needs fixing". Each line starting with
+  "Problem:" says what is wrong and how to fix it. Fix it in your fork
+  and push again.
+- "Contributed program check: a maintainer must review this". The change
+  touches Sona itself. A maintainer reads it; it is not merged by itself.
+
+Lines starting with "Passed:" are things that are fine, and lines
+starting with "Note:" are for your information only. When a build fails,
+the last lines of the build log follow the problem.
+
+With gh, in your Sona folder:
+
+  gh pr checks          shows whether the check passed, failed or still runs
+  gh pr view --comments reads the pull request with its comments
+
+On the website, the comment is on the pull request's Conversation tab,
+and the check is in the list of checks near the end of that page. Its
+Details link shows the whole log.
+
+
+What happens next
+-----------------
+
+When the check has passed, a trusted Sona reviewer reads your pull
+request and your program's repository, tries the program if they want,
+and approves it. They may also ask for changes in a review; answer them
+and push again.
+
+Once a reviewer has approved your newest commit, and the check passed on
+that same commit, Sona merges it by itself, usually within 15 minutes. If
+you push a new commit after the approval, it needs a new approval.
+
+After the merge, every Sona computer offers your program with its next
+update: Sona Manager, Popular Software, Made by the Sona team, or "sona
+add ID" in a terminal.
+
+
+Updating your program
+---------------------
+
+Push your new version to your own repository first. Then start a new
+branch of your Sona fork from Sona's newest main:
+
+  git fetch upstream
+  git switch -c update-talking-dice upstream/main
+
+On the website, press Sync fork on your fork's page first, then edit as
+before.
+
+1. In your entry in team-software/catalog.json, change version, rev and
+   hash to the new ones. Change the recipe too if the new version needs
+   it.
+2. Commit, push and open a pull request, as above. The same check and an
+   approval are needed again.
+
+Computers that have your program get the new version with their next
+update. Until then, nothing changes for them: Sona only ever uses the
+exact commit named in the catalog.
+
+
+Taking your program out
+-----------------------
+
+Remove your entry from team-software/catalog.json and delete your recipe
+file, team-software/ID.nix, in one pull request. The check says that the
+program is taken out of Sona. After a reviewer approves it, it is merged,
+and the program goes from Sona Manager and from computers that installed
+it at their next update.
+
+If your program has a serious problem and nobody answers, email
+support@sonalinux.com.
+
+
+For reviewers
+-------------
+
+Reviewers are the collaborators on github.com/chasecichorz/Sona. Before
+you approve a contributed program:
+
+- Read the Contributed program check's comment. It must say "passed".
+- For a first-time contributor, GitHub first asks you to press "Approve
+  and run workflows" on the pull request, so that the check can run.
+  Read the change before you press it.
+- Read the recipe, team-software/ID.nix, line by line. It is code that
+  runs when the program is built.
+- Look at the program's repository at that rev: is it what the entry
+  says, is it accessible, is the license free, is there anything that
+  sends data away or does harm?
+- For an update or a take-down, check that the person who opened the
+  pull request is the program's own author (the "by" and the repository
+  owner).
+- Then approve the newest commit: on the website, Files changed, Review
+  changes, Approve, Submit review. Or with gh:
+  gh pr review NUMBER --approve
+  To ask for changes instead:
+  gh pr review NUMBER --request-changes --body "what to change"
+
+Sona merges it by itself within about 15 minutes. It never merges a pull
+request from a fork when the check did not pass on the newest commit,
+when it changes anything outside the allowed files, when the approval is
+for an older commit, when it is a draft, or while a reviewer still asks
+for changes. Those are for a maintainer to merge by hand, as before.
