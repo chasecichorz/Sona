@@ -32,6 +32,7 @@ _sona() {
     'repair:Open the talking console repair menu'
     'whats-new:Show what changed in Sona since your last update'
     'speech-rate:Set or pick the default speech speed (10 to 100)'
+    'mic-effects:Microphone effects: noise and echo removal, even volume, voice effects'
     'wifi:Open the Wi-Fi connection helper'
     'braille:Manage Braille display support'
     'fingerprint:Manage fingerprint login'
@@ -69,6 +70,20 @@ _sona() {
     speech-rate)
       if (( CURRENT == 3 )); then
         compadd pick 10 20 30 40 50 60 70 80 90 100
+      fi
+      ;;
+    mic-effects)
+      if (( CURRENT == 3 )); then
+        compadd status list on off strength hear
+      elif (( CURRENT == 4 )); then
+        case "${words[3]}" in
+          on) compadd noise echo volume none robot deep high chipmunk hall radio ;;
+          off) compadd all noise echo volume voice hear ;;
+          strength) compadd noise volume voice ;;
+          hear) compadd on off ;;
+        esac
+      elif (( CURRENT == 5 )); then
+        compadd light medium strong
       fi
       ;;
     braille)

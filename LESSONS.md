@@ -125,6 +125,30 @@ means a free hidden display number such as :91 or :93, never :0.
   This is how a MIDI rescan that stopped Sona Studio songs after about
   three seconds was found, and how Virtual Cables' on-air modes were
   checked tone by tone.
+- A sound filter of Sona's own (microphone effects, sona-mic-effects)
+  runs as a second, small PipeWire: "pipewire -c FILE" with only the
+  filter modules in FILE. A file in ~/.config/pipewire/pipewire.conf.d
+  would only work after restarting the person's PipeWire, and that
+  silences the screen reader for a moment and can leave it silent.
+  checks/mic-effects-test.py shows how to test such a filter:
+  - "wireplumber -p policy": the policy without the sound card monitors,
+    so the private session never opens a real sound card. Where the
+    computer has sound cards, the test also hides /dev/snd with bwrap.
+    PIPEWIRE_CONFIG_DIR and WIREPLUMBER_CONFIG_DIR point at the programs'
+    own settings, so /etc/pipewire of the computer is not used either.
+  - A made-up microphone that hears what is played into it: a null sink
+    NAME_in, and module-remap-source master=NAME_in.monitor
+    source_name=NAME. Playing into an Audio/Source/Virtual null sink
+    (pw-play --target) links nothing and records silence.
+  - Unloading those two modules is a microphone being unplugged.
+  - node.dont-fallback = true on a filter's capture stream makes
+    WirePlumber end the stream when its microphone goes away, and
+    filter-chain then takes itself away completely. Leave it out:
+    WirePlumber never links a filter to itself or to anything that
+    leads back to it (node.link-group, checked along the chain), so no
+    loop can happen.
+  - In a build box there is no /etc/dbus-1: give dbus-run-session
+    --config-file with the session.conf of its own package.
 - To test the real sound cards being absent, the hardware can be hidden
   from a test with an empty /dev/snd in a bubblewrap box.
 - mpv and VLC can be told to play to nothing: mpv --ao=null (or ao=null
