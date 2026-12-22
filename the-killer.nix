@@ -31,7 +31,7 @@
   libxcb, libxkbcommon, wayland, libGL, libdecor, zlib, openssl, curl, libdrm, mesa }:
 
 let
-  version = "1.95.0-20261217.8";
+  version = "1.95.0-20261217.9";
   libs = lib.makeLibraryPath [
     stdenv.cc.cc.lib dbus libarchive speechd alsa-lib libpulseaudio pipewire libx11 libxext
     libxcursor libxi libxrandr libxfixes libxrender libxscrnsaver libxcb libxkbcommon
@@ -43,7 +43,7 @@ stdenvNoCC.mkDerivation {
   inherit version;
   src = fetchurl {
     url = "https://sonalinux.com/games/the-killer-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-FPtsPxbEqQlv24yc39xUzQFptUw3DYPJfBe/0ZCvSQE=";
+    hash = "sha256-KCuebmkWGrRLSeeOAkIejMDn7yrCzKrh4bfEQjvK3g8=";
   };
   sourceRoot = "the-killer";
   dontConfigure = true;
