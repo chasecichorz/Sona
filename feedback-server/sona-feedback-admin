@@ -1,0 +1,120 @@
+#!/usr/bin/python3
+"""sona-feedback-admin: read and look after Sona's feedback on this server.
+Run it as root (sudo). See README.txt beside it, and /root/SERVICES.txt.
+
+    sona-feedback-admin list            the private queue, and what waits to be posted
+    sona-feedback-admin list all        everything, newest first (the last 50)
+    sona-feedback-admin show NUMBER     one in full: title, text, details, and why
+    sona-feedback-admin publish NUMBER  let a private one go public after all
+                                        (only one that was held as doubtful)
+    sona-feedback-admin delete NUMBER   remove one: its words are wiped, it is
+                                        never posted, and its status address ends
+    sona-feedback-admin done NUMBER     a private one is read and dealt with
+                                        (its words are wiped too)
+"""
+
+import datetime
+import os
+import sqlite3
+import sys
+
+DB = os.environ.get("SONA_FEEDBACK_DB", "/var/lib/private/sona-feedback/feedback.sqlite")
+KINDS = {"problem": "Problem", "feature": "Feature request"}
+WHY = {"asked": "the sender asked for private", "secret": "may hold private details",
+       "doubtful": "doubtful, may be spam"}
+
+
+def when(t):
+    return datetime.datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")
+
+
+def line(row):
+    what = KINDS.get(row["kind"], row["kind"])
+    state = row["state"]
+    if state == "private":
+        state += ", " + WHY.get(row["why"], row["why"])
+    elif state == "posted":
+        state += f", issue {row['issue_number']}"
+    count = f", {row['count']} people" if row["count"] > 1 else ""
+    return f"{row['id']}: {when(row['created'])}, {what}, {state}{count}: {row['title']}"
+
+
+def open_db():
+    if not os.path.exists(DB):
+        sys.exit(f"There is no feedback yet ({DB} is missing). Is sona-feedback running?")
+    db = sqlite3.connect(DB, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def get(db, number):
+    try:
+        ident = int(number)
+    except ValueError:
+        sys.exit("Give the number from sona-feedback-admin list.")
+    row = db.execute("SELECT * FROM items WHERE id=?", (ident,)).fetchone()
+    if row is None:
+        sys.exit(f"There is no number {ident}.")
+    return row
+
+
+def main(argv):
+    if os.geteuid() != 0 and not os.environ.get("SONA_FEEDBACK_DB"):
+        sys.exit("Run it as root: sudo sona-feedback-admin " + " ".join(argv))
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    db = open_db()
+    cmd = argv[0]
+    if cmd == "list":
+        if argv[1:2] == ["all"]:
+            rows = db.execute("SELECT * FROM items WHERE state!='deleted' "
+                              "ORDER BY id DESC LIMIT 50").fetchall()
+        else:
+            rows = db.execute("SELECT * FROM items WHERE state IN ('private', 'approved') "
+                              "ORDER BY id").fetchall()
+        for row in rows:
+            print(line(row))
+        print(f"{len(rows)} listed." if rows else "Nothing waiting.")
+        return 0
+    if len(argv) != 2:
+        print(__doc__.strip())
+        return 2
+    row = get(db, argv[1])
+    if cmd == "show":
+        print(line(row))
+        if row["reason"]:
+            print("Why private: " + row["reason"])
+        if row["issue_url"]:
+            print("On GitHub: " + row["issue_url"])
+        print("\nTitle: " + row["title"] + "\n\n" + row["text"])
+        if row["details"]:
+            print("\nAbout the computer:\n" + row["details"])
+        for extra in db.execute("SELECT * FROM extras WHERE item=? ORDER BY id", (row["id"],)):
+            print(f"\nAlso, {when(extra['created'])}:\n{extra['text']}")
+        return 0
+    if cmd == "publish":
+        if row["state"] != "private" or row["why"] != "doubtful":
+            sys.exit("Only a private one that was held as doubtful can be published. "
+                     "One that may hold private details, or that the sender asked to be "
+                     "private, stays private.")
+        db.execute("UPDATE items SET state='approved', why='', reason='', "
+                   "token=lower(hex(randomblob(18))) WHERE id=?", (row["id"],))
+        print(f"Number {row['id']} will be posted on GitHub at the next run (about 15 minutes).")
+        return 0
+    if cmd in ("delete", "done"):
+        if cmd == "done" and row["state"] != "private":
+            sys.exit("done is for private ones. Use delete.")
+        db.execute("UPDATE items SET state='deleted', title='(removed)', text='', details='', "
+                   "token=NULL WHERE id=?", (row["id"],))
+        db.execute("UPDATE extras SET text='', token=NULL WHERE item=?", (row["id"],))
+        print(f"Number {row['id']} is removed." + (
+            f" It was already on GitHub ({row['issue_url']}); close that issue there."
+            if row["issue_url"] else ""))
+        return 0
+    print(__doc__.strip())
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
