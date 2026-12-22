@@ -490,6 +490,7 @@ in
     Exec=${sona-sounds}/bin/sona-sounds session
     NoDisplay=true
     X-Sona-AutoRestart=true
+    X-MATE-AutoRestart=true
   '';
 
   # The Home Manager release this file was first written for. Like
