@@ -248,6 +248,27 @@ check(text == 'SONA_CLOUD_FOLDER="odd \\"name\\" \\$HOME \\`x\\` back\\\\slash"\
       f"and is escaped for systemd: {text.strip()}")
 check(m.cloud_folder_problem("a\nb") is not None, "a folder over two lines is refused")
 
+# 8b. A settings file edited by hand, or encrypted, is reported plainly,
+# as a ValueError the callers turn into a message, and is not changed.
+for what, text in (("edited by hand", "[box]\ntype = sftp\nthis line has no equals\n[box\n"),
+                   ("encrypted", "# Encrypted rclone configuration File\n\n"
+                                 "RCLONE_ENCRYPT_V0:\nAbCdEf0123==\n"),
+                   ("without the account", "[other]\ntype = sftp\n")):
+    bad = os.path.join(scratch, "bad.conf")
+    with open(bad, "w") as f:
+        f.write(text)
+    try:
+        m.cloud_set_hidden("box", {"pass": "x"}, path=bad)
+        e = None
+    except ValueError as err:
+        e = str(err)
+    except Exception as err:   # noqa: BLE001 - anything else is the bug
+        e = f"not caught: {type(err).__name__}"
+    with open(bad) as f:
+        same = f.read() == text
+    check(e is not None and "not caught" not in e and "rclone" in e and same,
+          f"a settings file {what} is said plainly and left alone ({e})")
+
 # 9. Other accounts are left alone; removing takes the start folder away.
 check(settings("other") == other_before, "the other account was not touched")
 m.cloud_remove("box")
