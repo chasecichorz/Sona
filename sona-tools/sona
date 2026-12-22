@@ -6196,6 +6196,14 @@ def linda_speech():
     }
 
 
+# The lowest volume and speed Linda can be given here, as the speed picker.
+LINDA_LOWEST = 10
+# Speech Dispatcher's volume (speechd.conf DefaultVolume, spd-say -i) runs
+# from -100 (softest) to 100 (loudest, the engine's own volume). -80 is the
+# same 10 percent as Linda's lowest, so Orca and the rest are never silenced.
+SPEECHD_LOWEST_VOLUME = -80
+
+
 def set_linda_speech(values, log):
     def change():
         if "synth" in values:
@@ -6203,7 +6211,12 @@ def set_linda_speech(values, log):
         synth = values.get("synth") or ini_get(["speech"], "synth", "openevv")
         for key in ("rate", "pitch", "volume"):
             if key in values:
-                ini_set(["speech", synth], key, str(int(values[key])))
+                value = int(values[key])
+                if key in ("rate", "volume"):
+                    # Never silent or too slow to undo: at 0 Linda restarts
+                    # with no voice, and a blind person cannot set it back.
+                    value = max(LINDA_LOWEST, value)
+                ini_set(["speech", synth], key, str(value))
         if "punctuation" in values:
             ini_set(["speech"], "symbolLevel", str(int(values["punctuation"])))
     restart_linda(change, log)
@@ -6920,9 +6933,9 @@ def speechd_say(text, **trying):
                       "-t", sd["DefaultVoiceType"].lower(),
                       "-r", str(int(float(sd["DefaultRate"]))),
                       "-p", str(int(float(sd["DefaultPitch"]))),
-                      # spd-say's volume runs from -100 to 100, the setting's
-                      # from 0 to 100.
-                      "-i", str(int(float(sd["DefaultVolume"])) * 2 - 100),
+                      # spd-say's volume and the setting's (DefaultVolume)
+                      # both run from -100 to 100: the same number.
+                      "-i", str(int(float(sd["DefaultVolume"]))),
                       text])
 
 
@@ -18183,7 +18196,8 @@ def run_gui(update=False, tab=None, fix=None):
                           "punctuation": "Punctuation Linda reads"}
                 choices = SYNTHS if key == "synth" else (
                     [(v, l) for v, l in PUNCTUATION] if key == "punctuation" else None)
-                got = self.pick_value(titles[key], linda[key], choices)
+                got = self.pick_value(titles[key], linda[key], choices,
+                                      LINDA_LOWEST if key in ("rate", "volume") else 0)
                 if got is None or str(got) == str(linda[key]):
                     return
                 value = got if key == "synth" else int(got)
@@ -18211,7 +18225,7 @@ def run_gui(update=False, tab=None, fix=None):
                     if got == sd[key]:
                         return
                 else:
-                    low = 0 if key == "DefaultVolume" else -100
+                    low = SPEECHD_LOWEST_VOLUME if key == "DefaultVolume" else -100
                     got = self.pick_value({"DefaultRate": "Speech Dispatcher speed",
                                            "DefaultPitch": "Speech Dispatcher pitch",
                                            "DefaultVolume": "Speech Dispatcher volume"}[key],
