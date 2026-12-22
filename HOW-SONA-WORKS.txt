@@ -153,6 +153,10 @@ own programs to join them:
   sona-notify     notifications, said aloud and kept
   sona-switch     Alt+Tab: the list of open windows, which the screen
                   reader reads, with every window on its own line
+  sona-task-manager  Control+Shift+Escape: the open programs, "not
+                  responding" from the window manager's own question
+                  (_NET_WM_PING), End task and Force close; never the
+                  screen reader, its voices, the sound or the desktop
   sona-super-tap  a tap of the Super key alone opens the Main Menu
   sona-password   the "Administrator password needed" window: polkit's
                   authentication agent, built on polkit's own agent

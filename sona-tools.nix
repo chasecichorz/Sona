@@ -119,6 +119,9 @@ let
       install -Dm755 sona-desktop $out/bin/sona-desktop
       install -Dm755 sona-notify $out/bin/sona-notify
       install -Dm755 sona-switch $out/bin/sona-switch
+      # Sona Task Manager (Control+Shift+Escape): the open programs, and
+      # ending one that is stuck. It runs with python-xlib (postFixup).
+      install -Dm755 sona-task-manager $out/bin/sona-task-manager
       install -Dm644 org.sona.desktop.gschema.xml \
         $out/share/gsettings-schemas/$name/glib-2.0/schemas/org.sona.desktop.gschema.xml
       glib-compile-schemas --strict $out/share/gsettings-schemas/$name/glib-2.0/schemas
@@ -180,6 +183,18 @@ let
       Categories=Development;Utility;
       Keywords=AI;Claude;Anthropic;assistant;helper;chat;
       StartupWMClass=sona-claude
+      EOF
+      cat > $out/share/applications/sona-task-manager.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Task Manager
+      Comment=The programs that are open, and ending one that is stuck (Control+Shift+Escape)
+      Exec=sona-task-manager
+      Icon=utilities-system-monitor
+      Terminal=false
+      Categories=System;Monitor;
+      Keywords=task manager;end task;force close;not responding;stuck;frozen;kill;process;
+      StartupWMClass=sona-task-manager
       EOF
       # Claude Chat: a plain conversation with Claude, as in the Claude app,
       # through the same Claude Code and sign-in, with no files or commands
@@ -363,6 +378,9 @@ let
       for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
         [ -e $out/bin/$f ] && sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/$f
       done
+      # The Task Manager reads the windows and asks them whether their
+      # programs answer with python-xlib, as the System Tray does.
+      sed -i '1s|.*|#!${trayPython}/bin/python3|' $out/bin/.sona-task-manager-wrapped
     '';
     meta.mainProgram = "sona";
   };

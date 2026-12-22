@@ -16,6 +16,8 @@
 #                   reader as you go   (sona-tools/sona-switch)
 #   sona-tray       the system tray, with no panel: Super+B lists the
 #                   programs running in the background   (sona-tools/sona-tray)
+#   sona-task-manager  Control+Shift+Escape: the open programs, and
+#                   ending one that is stuck   (sona-tools/sona-task-manager)
 #   sona-password   the password window for administrator tasks (polkit's
 #                   agent)   (sona-tools/sona-password)
 #   sona-menu       the Sona Main Menu, on a tap of the Super key, with
@@ -347,6 +349,13 @@ let
     super + b
         sona-tray
 
+    # Control+Shift+Escape: the Task Manager, as on Windows: the open
+    # programs, "not responding" for one that is stuck, and End task and
+    # Force close for it (sona-task-manager). Pressed while it is open, it
+    # comes forward. Linda, Orca and Marco use no Control+Shift+Escape.
+    ctrl + shift + Escape
+        sona-task-manager
+
     # Super+Alt: Sona Magnifier, the screen magnifier (when it is
     # installed: Sona Manager, Installed Programs). The first press starts
     # it; until then nothing runs. M turns magnification on and off, Equals
@@ -478,6 +487,8 @@ let
     # Super+Alt+M: Sona Magnifier, on or off. Once it runs, it takes its
     # other Super+Alt keys itself (on Sona's desktop sxhkd has them all).
     { key = "<Mod4><Alt>m"; run = "sona-magnifier --toggle"; when = on "magnifier"; }
+    # Control+Shift+Escape: the Task Manager, as on Windows.
+    { key = "<Primary><Shift>Escape"; run = "sona-task-manager"; when = true; }
   ];
   numbered = lib.imap1 (n: c: c // { inherit n; }) commands;
 

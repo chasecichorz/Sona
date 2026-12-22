@@ -2047,6 +2047,24 @@
               ${pkgs.xdotool}/bin/xdotool $TMPDIR/m wm=${pkgs.mate.marco}/bin/marco
             touch $out
           '';
+          # Sona Task Manager (Control+Shift+Escape, sona-task-manager): stand-in
+          # programs are listed, ended, force closed, seen not responding,
+          # and one named like the screen reader is refused, on a hidden
+          # display under Marco with a session bus of its own and no speech
+          # (checks/task-manager-test.py).
+          task-manager = pkgs.runCommand "sona-task-manager-check" {
+            nativeBuildInputs = [ pkgs.dbus ];
+            GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+              [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out pkgs.gobject-introspection ];
+            XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.marco}/share/gsettings-schemas/${pkgs.marco.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.mate-desktop}/share/gsettings-schemas/${pkgs.mate-desktop.name}";
+          } ''
+            mkdir -p $TMPDIR/t
+            dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+              ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.xlib ])}/bin/python3 \
+              ${./checks/task-manager-test.py} ${./sona-tools/sona-task-manager} ${pkgs.xvfb}/bin/Xvfb \
+              ${pkgs.xdotool}/bin/xdotool $TMPDIR/t wm=${pkgs.marco}/bin/marco
+            touch $out
+          '';
           # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
           # Media Center's TeamTalk Bot page): every file compiles, nothing
           # copy protected can be downloaded, YouTube through yt-dlp, Media

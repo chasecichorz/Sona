@@ -10,6 +10,15 @@ says.
 December 22, 2026
 -----------------
 
+- New: the Task Manager, on Control+Shift+Escape, as on Windows. It
+  lists your open programs, says "not responding" for one that is stuck,
+  and ends it: Delete asks the program to close, and Shift+Delete makes
+  it stop when it won't. The Background programs tab (Alt+B) lists your
+  programs without a window. It never ends the screen reader, its
+  voices, the sound or the desktop, and says why. It is also in the Main
+  Menu, under System Tools. You can give it another key, or none, in
+  Sona Manager, Keyboard Shortcuts.
+
 - The Claude Code Window and Claude Chat have Reasoning effort, as the
   Codex and Antigravity Windows do: the button next to Model, or
   Control+Shift+E. It chooses how long Claude thinks before it answers:

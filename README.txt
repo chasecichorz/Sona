@@ -250,6 +250,21 @@ These work anywhere on the desktop.
   started after the tray was, except the older kind, which shows up at
   once. "sona-tray off" in a terminal turns the tray off, "sona-tray on"
   back on.
+- Control+Shift+Escape: the Task Manager, as on Windows, for a program
+  that is stuck. It opens on the program you were in. The Programs tab
+  lists the open programs, one line each: the name, the window's title,
+  "not responding" when the program has stopped answering, and the
+  memory and processor it uses. Delete (or Alt+E, End task) asks the
+  program to close; after five seconds you hear whether it has ended.
+  If it has not, Shift+Delete (or Alt+F, Force close) makes it stop at
+  once, with the helpers it started; anything not saved in it is lost.
+  Enter (or Alt+S) switches to the program. The Background programs tab
+  (Alt+B) lists your other programs, the ones without a window. Only
+  your own programs are listed. The screen reader, its voices, the
+  sound system and the desktop itself are listed too, but the Task
+  Manager won't end them, and says why. Pressed while it is open,
+  Control+Shift+Escape brings it forward. It is also in the Main Menu
+  (System Tools, Task Manager), and in MATE on the same key.
 - Super+N: the list of notifications. Super+Shift+N says the newest one
   again. Super+Control+N switches "do not disturb" on and off.
 - Alt+Tab: go to another window. Hold Alt and press Tab: a list of every
