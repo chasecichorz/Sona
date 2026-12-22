@@ -988,6 +988,14 @@ in
   # also starts the background services it needs.
   programs.evolution.enable = have "evolution";
 
+  # The GnuPG agent, with a password window that the screen reader reads
+  # (GNOME's prompt, GTK 3), so that pass and Storm Dragon's Password
+  # Manager (i38-tools.nix) can unlock a GnuPG key outside a terminal.
+  programs.gnupg.agent = {
+    enable = true;
+    pinentryPackage = pkgs.pinentry-gnome3;
+  };
+
   # Fingerprint readers: once you set up your finger (Sona Manager, Set Up
   # Fingerprint, or "sona fingerprint"), it works instead of typing your
   # password for sudo and password windows. Harmless without a reader.
@@ -1216,6 +1224,10 @@ in
     magic-wormhole
     # Storm Dragon's Magic Wormhole window, from I38.
     (callPackage ./magic-wormhole-window.nix { })
+    # More of Storm Dragon's I38 programs: Notes, Password Manager,
+    # Reminders, AI Assistant, Create Desktop Shortcut and Record Sound as
+    # Video (i38-tools.nix).
+    (callPackage ./i38-tools.nix { })
     translate-shell
     xdotool
     python3

@@ -2084,6 +2084,40 @@
               ${pkgs.xdotool}/bin/xdotool $TMPDIR/t wm=${pkgs.marco}/bin/marco
             touch $out
           '';
+          # Storm Dragon's I38 programs that everyone gets (i38-tools.nix):
+          # each starts, opens its window and stays open (Password Manager
+          # its first question, which has no title), on a hidden display
+          # with a session bus of its own, no accessibility bus, no sound
+          # server and no speech (checks/i38-tools-test.py). And Reminders'
+          # remind starts in the background once, and only with reminders.
+          i38-tools =
+            let tools = pkgs.callPackage ./i38-tools.nix { };
+            in pkgs.runCommand "sona-i38-tools-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}";
+            } ''
+              mkdir -p $TMPDIR/t
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${pkgs.python3.withPackages (ps: [ ps.xlib ])}/bin/python3 \
+                ${./checks/i38-tools-test.py} ${pkgs.xvfb}/bin/Xvfb $TMPDIR/t \
+                ${tools}/bin/i38-notes="I38 Notes" \
+                ${tools}/bin/i38-passwords="(no title)" \
+                ${tools}/bin/i38-reminders="Reminders" \
+                ${tools}/bin/i38-ai-assistant="AI Assistant" \
+                ${tools}/bin/i38-desktop-shortcut="Create Desktop Shortcut" \
+                ${tools}/bin/i38-record-video="I38"
+              # What says your reminders: nothing without ~/.reminders; with
+              # it, remind waits in the background, and only once.
+              export HOME=$TMPDIR/r; mkdir -p $HOME
+              ${tools}/bin/i38-reminders-daemon
+              echo 'REM Jan 1 2099 AT 9:00 MSG A test reminder' > $HOME/.reminders
+              ${tools}/bin/i38-reminders-daemon & first=$!
+              sleep 3
+              kill -0 $first
+              timeout 10 ${tools}/bin/i38-reminders-daemon
+              kill $first
+              touch $out
+            '';
           # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
           # Media Center's TeamTalk Bot page): every file compiles, nothing
           # copy protected can be downloaded, YouTube through yt-dlp, Media
