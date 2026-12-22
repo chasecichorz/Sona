@@ -86,9 +86,15 @@ let
       runHook postBuild
     '';
     # The Sona desktop's own settings (org.sona.desktop.gschema.xml), so
-    # that Sona Manager and sona-settings find them.
+    # that Sona Manager and sona-settings find them. The folder is taken
+    # from what installPhase made, not from $name: since the December 21
+    # nixpkgs update $name is empty by the time preFixup runs, the path
+    # stopped at gsettings-schemas/, and the sound pack, theme and other
+    # desktop settings were lost.
     preFixup = ''
-      gappsWrapperArgs+=(--prefix XDG_DATA_DIRS : "$out/share/gsettings-schemas/$name")
+      for schemas in $out/share/gsettings-schemas/*/glib-2.0/schemas; do
+        gappsWrapperArgs+=(--prefix XDG_DATA_DIRS : "''${schemas%/glib-2.0/schemas}")
+      done
       # These programs are also run where almost nothing is set up (at
       # startup and in an update, by home.nix), so the tools they call
       # are found even there.

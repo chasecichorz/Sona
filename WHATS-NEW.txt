@@ -10,6 +10,13 @@ says.
 December 21, 2026
 -----------------
 
+- Fixed: after today's update, Sona's desktop settings were lost. The
+  sound pack fell back to the plain one (a water drop instead of the
+  usual ding at the end of a list), Sona Manager's Sound page showed no
+  sound pack, and the theme, fonts and key repeat could be lost too.
+  Your choices were kept and come back after this update; log out and
+  in once.
+
 - Fixed: Accessible Waydroid (Android with BackTalk) could not be
   installed: BackTalk's download link moved to its new version 0.3.0.
   Sona now keeps the BackTalk it uses on sonalinux.com, so a new BackTalk
