@@ -2024,6 +2024,29 @@
               bash ${./checks/login-screen-test.sh} ${./sona-tools/sona-login} $TMPDIR/t
             touch $out
           '';
+          # The System Tray takes the older X11 tray too (sona-tray): a
+          # GtkStatusIcon and a wxPython icon (as Linda's is) are listed, and
+          # Enter opens their own menus, on a hidden display with a session
+          # bus of its own and no speech (checks/tray-x11-test.py).
+          tray-x11 = pkgs.runCommand "sona-tray-x11-check" {
+            nativeBuildInputs = [ pkgs.dbus ];
+            GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+              [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out pkgs.gobject-introspection ];
+            XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.mate.marco}/share/gsettings-schemas/${pkgs.mate.marco.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.mate.mate-desktop}/share/gsettings-schemas/${pkgs.mate.mate-desktop.name}";
+          } ''
+            mkdir -p $TMPDIR/t
+            dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+              ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.xlib ps.wxpython ])}/bin/python3 \
+              ${./checks/tray-x11-test.py} ${./sona-tools/sona-tray} ${pkgs.xvfb}/bin/Xvfb \
+              ${pkgs.xdotool}/bin/xdotool $TMPDIR/t wx
+            # Once more under Marco, the Sona desktop's window manager.
+            mkdir -p $TMPDIR/m
+            dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+              ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.xlib ])}/bin/python3 \
+              ${./checks/tray-x11-test.py} ${./sona-tools/sona-tray} ${pkgs.xvfb}/bin/Xvfb \
+              ${pkgs.xdotool}/bin/xdotool $TMPDIR/m wm=${pkgs.mate.marco}/bin/marco
+            touch $out
+          '';
           # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
           # Media Center's TeamTalk Bot page): every file compiles, nothing
           # copy protected can be downloaded, YouTube through yt-dlp, Media

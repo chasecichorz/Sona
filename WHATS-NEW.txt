@@ -15,6 +15,16 @@ December 22, 2026
   stop, as they already were in Sona's own desktop. Before, in MATE they
   stayed stopped until the next login.
 
+- The System Tray (Super+B) now lists the programs with an older kind of
+  tray icon too: Linda's own icon, GTK and wxWidgets programs, and Wine
+  programs. Enter opens the program's own menu, and the screen reader
+  reads it. On Linda that is the Linda menu, the same one NVDA+N opens.
+  "Quit completely" is not offered for Linda: use Exit in its menu.
+  Some of these programs now hide in the tray when their window is
+  closed, as they do on Windows; Super+B finds them. Where a panel
+  already has the tray (MATE's), it is left to the panel. "sona-tray
+  off" turns this off as well.
+
 - Speaker balance in Sona Manager: Center works again, and says what it
   did. Before, choosing Center did nothing and said nothing. The list
   now says how the balance is. On 5.1 and 7.1 outputs the balance can
