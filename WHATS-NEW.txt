@@ -10,6 +10,27 @@ says.
 December 22, 2026
 -----------------
 
+- Speaker balance in Sona Manager: Center works again, and says what it
+  did. Before, choosing Center did nothing and said nothing. The list
+  now says how the balance is. On 5.1 and 7.1 outputs the balance can
+  be changed too, and a change that fails is said, not reported done.
+
+- Linda's volume and speed can no longer be set below 10 in Sona
+  Manager's Speech page. At 0 Linda came back silent, and there was no
+  way to hear how to undo it. Speech Dispatcher's volume now runs from
+  -100 to 100, as Speech Dispatcher itself counts it, so what you hear
+  with Preview is what you get after OK. Its lowest is -80.
+
+- "sona user-admin NAME" now takes only on or off. Before, any other
+  word, such as yes, took the account's admin rights away. Now it says
+  how to say it and changes nothing. Tab completion knows user-admin
+  and user-accessibility too.
+
+- Braille: when you change how BRLTTY finds your braille display, and a
+  step along the way fails or takes too long, BRLTTY is now started
+  again anyway. Before, the display could be left without BRLTTY until
+  the computer was restarted.
+
 - Syncthing's web page can now be opened only by the person Syncthing
   runs for. Before, any other account on the computer could open it,
   with no password, and share that person's home folder. Syncthing Web
