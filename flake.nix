@@ -47,8 +47,6 @@
 
     # GitHub Notifier: tells people who use GitHub what happens in their
     # repositories, from its own GitHub. Its package.nix says how it is built.
-    github-notifier.url = "github:chasecichorz/github-notifier";
-    github-notifier.flake = false;
 
     # Audio game by Josh (jhdrummer3 / sona-groop), from its own GitHub:
     # Open World is not an input: its 2 GB of sounds made every update
@@ -125,7 +123,7 @@
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = inputs@{ self, nixpkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, space-battles, sona-linux-installer, home-manager, ... }:
+  outputs = inputs@{ self, nixpkgs, linda, postroom, sona-bt-pair, station, sonobus, space-battles, sona-linux-installer, home-manager, ... }:
     let
       lib = nixpkgs.lib;
 
@@ -161,7 +159,7 @@
       sources = input: [ input.outPath ]
         ++ lib.concatMap sources (builtins.attrValues (input.inputs or { }));
       sonaSources = lib.unique ([ self.outPath ]
-        ++ lib.concatMap sources [ nixpkgs linda postroom sona-bt-pair station sonobus github-notifier space-battles sona-linux-installer home-manager ]
+        ++ lib.concatMap sources [ nixpkgs linda postroom sona-bt-pair station sonobus space-battles sona-linux-installer home-manager ]
         # Not the Retro TTS Pack's: it bundles engines that aren't free
         # software, so the disc doesn't carry it; a computer that adds Retro
         # voices fetches it itself.
@@ -187,7 +185,7 @@
       };
       # What Sona's files are handed besides the usual: where Linda and
       # Sona's own programs come from.
-      sonaArgs = { inherit linda postroom sona-bt-pair station sonobus github-notifier space-battles sonaApps; };
+      sonaArgs = { inherit linda postroom sona-bt-pair station sonobus space-battles sonaApps; };
       # The files a Sona computer is made of. (The test in a virtual machine
       # further down is made of the same ones.)
       sonaModules = { name ? "sona", dir, users ? [ ], modules ? [ ], homeModules ? { } }:
@@ -305,7 +303,7 @@
       nixosConfigurations.sona-iso = lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {
-          inherit linda postroom sona-bt-pair station sonobus github-notifier space-battles sona-linux-installer sonaApps;
+          inherit linda postroom sona-bt-pair station sonobus space-battles sona-linux-installer sonaApps;
           sonaInputs = sonaSources;
           sonaSelf = self;
         };
@@ -333,7 +331,7 @@
       nixosConfigurations.sona-kids-iso = lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {
-          inherit linda postroom sona-bt-pair station sonobus github-notifier space-battles sonaApps;
+          inherit linda postroom sona-bt-pair station sonobus space-battles sonaApps;
           sonaInputs = sonaSources;
           sonaSelf = self;
         };
@@ -1394,7 +1392,6 @@
           sona-studio-instruments-gm-musescore = pkgs.sona-studio-instruments-gm-musescore;
           sona-media-center = pkgs.callPackage "${sonaApps.sona-media-center}/package.nix" { };
           audiovault-desktop = pkgs.callPackage "${sonaApps.audiovault-desktop}/package.nix" { };
-          github-notifier = pkgs.callPackage "${github-notifier}/package.nix" { };
           open-world =
             (pkgs.callPackage ./open-world.nix { }).overrideAttrs (old: {
               # Universal Access is checked before Games in sona-menu. Keep

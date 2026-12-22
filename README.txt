@@ -3083,7 +3083,7 @@ Installed Programs, such as linda or yaru):
   developer-tools, claude-code, codex, antigravity, postroom,
   thunderbird, evolution, vlc, spotify, sona-studio, virtual-cables,
   teamtalk, barnard, rs-games, wine, steam, appimage,
-  cloud-storage, github-notifier, iphone, onboard, space-battles.
+  cloud-storage, iphone, onboard, space-battles.
 
 - media-center: Sona Media Center, by Josh. Your music, recordings and
   bookmarks stay in your home folder when you remove it.

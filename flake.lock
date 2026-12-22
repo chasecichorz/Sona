@@ -82,22 +82,6 @@
         "type": "github"
       }
     },
-    "github-notifier": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796587624,
-        "narHash": "sha256-GxU/KPAMRU24UrSm0KV1c2f+0fxQEpBO0ggpvqF7gz8=",
-        "owner": "chasecichorz",
-        "repo": "github-notifier",
-        "rev": "856f70396dac371251d8a5e2f12734ad3187072c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "chasecichorz",
-        "repo": "github-notifier",
-        "type": "github"
-      }
-    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -263,7 +247,6 @@
         "barnard-window": "barnard-window",
         "coderabbit": "coderabbit",
         "codex-access": "codex-access",
-        "github-notifier": "github-notifier",
         "home-manager": "home-manager",
         "linda": "linda",
         "nixpkgs": "nixpkgs_2",
