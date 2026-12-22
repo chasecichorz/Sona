@@ -7,6 +7,18 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 22, 2026
+-----------------
+
+- Sona Media Center plays everything as one sound stream, called "Sona
+  Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
+  each song or station was a new stream, so a Virtual Cable had to be
+  moved to it again and again. Now move "Sona Media Center" to a cable
+  once (in Virtual Cables), and it stays there, for every song and the
+  next time too. Sound Output in the Now Playing menu chooses where it
+  goes.
+
+
 December 21, 2026
 -----------------
 
