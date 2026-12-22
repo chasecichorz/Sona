@@ -208,23 +208,44 @@ def action_restart_speech():
 
 # ---------- Wi-Fi ----------
 
+def nm_fields(line):
+    """Split one line of nmcli -t output. nmcli puts ':' between fields and
+    escapes a ':' or a '\\' inside a field with a backslash (the same as
+    nm_fields in sona-wifi). A plain split would show "a\\b" wrongly and
+    lose a name that ends in a backslash."""
+    fields, cur, i = [], "", 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\" and i + 1 < len(line):
+            cur += line[i + 1]
+            i += 2
+            continue
+        if c == ":":
+            fields.append(cur)
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    fields.append(cur)
+    return fields
+
+
 def parse_wifi_list(raw):
     best = {}
     for line in raw.splitlines():
         if not line.strip():
             continue
-        # nmcli -t escapes colons inside fields as \:
-        parts = re.split(r"(?<!\\):", line)
+        parts = nm_fields(line)
         if len(parts) < 3:
             continue
-        ssid = parts[0].replace("\\:", ":").strip()
-        if not ssid:
+        ssid = parts[0]
+        if not ssid.strip():
             continue
         try:
             sig = int(parts[1].strip())
         except ValueError:
             sig = 0
-        sec = parts[2].replace("\\:", ":").strip()
+        sec = parts[2].strip()
         if ssid not in best or sig > best[ssid]["signal"]:
             best[ssid] = {"ssid": ssid, "signal": sig, "security": sec}
     return sorted(best.values(), key=lambda x: (-x["signal"], x["ssid"].lower()))
@@ -239,7 +260,7 @@ def action_join_wifi():
     if status:
         print("Current network devices:")
         for line in status.splitlines():
-            parts = line.split(":")
+            parts = nm_fields(line)
             if len(parts) >= 4:
                 conn = parts[3] or "none"
                 print(f"  {parts[0]} ({parts[1]}): {parts[2]}, network {conn}")
@@ -256,7 +277,9 @@ def action_join_wifi():
         return
     ssid = ""
     secured = True
+    typed = False
     if choice.lower() == "h":
+        typed = True
         ssid = ask("Wi-Fi network name: ")
         if not ssid:
             return
@@ -274,7 +297,10 @@ def action_join_wifi():
         print("That is not one of the choices.")
         return
 
-    cmd = ["nmcli", "dev", "wifi", "connect", ssid]
+    # A name typed by hand is often a hidden network, which the scan does
+    # not list: "hidden yes" makes nmcli look for it by name.
+    extra = ["hidden", "yes"] if typed else []
+    cmd = ["nmcli", "dev", "wifi", "connect", ssid] + extra
     pw = ""
     if secured:
         pw = getpass.getpass(f"Password for {ssid} (not echoed): ") if sys.stdin.isatty() else ask(f"Password for {ssid}: ")
@@ -284,7 +310,7 @@ def action_join_wifi():
         # does: on its command line, any account on this computer could
         # read it in the list of running programs while it connects.
         try:
-            r = subprocess.run(["nmcli", "--ask", "dev", "wifi", "connect", ssid],
+            r = subprocess.run(["nmcli", "--ask", "dev", "wifi", "connect", ssid] + extra,
                                input=pw + "\n", capture_output=True, text=True, timeout=45)
         except (OSError, subprocess.TimeoutExpired) as e:
             r = subprocess.CompletedProcess(cmd, 127, "", str(e))
@@ -299,31 +325,31 @@ def action_join_wifi():
 
 # ---------- roll back ----------
 
-def list_generations():
-    r = run_cmd(["nixos-rebuild", "list-generations"], timeout=15)
-    if r.returncode != 0 or not r.stdout.strip():
+def list_changes():
+    """Sona Manager's Recent Changes, newest first: [(number, line)].
+    sona revert takes these numbers, not NixOS's generation numbers."""
+    r = run_cmd(["sona", "changes"], timeout=15)
+    if r.returncode != 0:
         return []
-    lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
-    # Skip header line if present
-    gens = []
-    for ln in lines:
-        m = re.match(r"^(\d+)\s+(.+)$", ln)
+    found = []
+    for ln in r.stdout.splitlines():
+        m = re.match(r"^Change ([0-9]+), ", ln.strip())
         if m:
-            gens.append((m.group(1), m.group(2).strip()))
-    return gens
+            found.append((m.group(1), ln.strip()))
+    return found
 
 
 def action_rollback():
     print()
-    print("Recent Sona system versions:")
-    gens = list_generations()
-    if gens:
-        for num, desc in gens[:10]:
-            print(f"  Version {num}: {desc}")
+    print("Recent changes made with Sona Manager, newest first:")
+    changes = list_changes()
+    if changes:
+        for _num, line in changes[:10]:
+            print(f"  {line}")
     else:
-        print("Could not list versions directly. You can still undo the last change.")
+        print("No changes to list. You can still undo the last change.")
     print("1. Undo the last change (sudo sona undo)")
-    print("2. Revert to a specific version number (sudo sona revert NUMBER)")
+    print("2. Go back to before a change, by its number (sudo sona revert NUMBER)")
     print("0. Back to repair menu")
     choice = ask("Choose 1, 2, or 0: ")
     if choice == "1":
@@ -336,16 +362,16 @@ def action_rollback():
         else:
             print("Undo did not finish cleanly.")
     elif choice == "2":
-        num = ask("Version number to switch back to: ")
-        if not num.isdigit():
-            print("Please enter a whole number.")
+        num = ask("Number of the change to go back before: ")
+        if num not in {n for n, _line in changes}:
+            print("That is not one of the changes listed.")
             return
-        if not confirm(f"Switch back to version {num} now?"):
+        if not confirm(f"Go back to before change {num} now? Later changes are undone too."):
             print("Cancelled.")
             return
         r = run_cmd(["sudo", "sona", "revert", num], timeout=300, capture=False)
         if r.returncode == 0:
-            print(f"Switched back to version {num}.")
+            print(f"Went back to before change {num}.")
         else:
             print("Revert did not finish cleanly.")
 
@@ -463,7 +489,7 @@ def menu_loop():
         print("1. Restart desktop speech and accessibility bus")
         print("2. Pick sound card and unmute volume")
         print("3. Join a Wi-Fi network")
-        print("4. Roll back to an earlier Sona version")
+        print("4. Undo changes made with Sona Manager")
         print("5. Start or stop Sona Assist remote help")
         print("6. Check speech, sound, network, and disk status")
         print("7. Start the Sona desktop")
