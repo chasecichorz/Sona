@@ -11,6 +11,10 @@ CHOICE    "minimal" or "full": Minimal Sona or Full Sona, as in the
 NETWORK   "net" (the internet works), "nogithub" (it works, but GitHub
           cannot be reached) or "nonet" (the machine has no network card).
           Left out: net.
+keep      (after NETWORK) keep the installed disk, DISK.qcow2 in the
+          folder it prints, to start it again (tools/test-reset-e2e.py
+          does). The account "tester" then has the password "testerpw" and
+          root "rootpw", and the installed system talks on its serial line.
 
 The disc is started with no window and no sound card, so nothing is seen or
 heard on this computer. On its serial line the script does what the
@@ -47,7 +51,17 @@ CONFIGURATION = """{ config, pkgs, ... }:
   time.timeZone = "America/Chicago";
   i18n.defaultLocale = "en_US.UTF-8";
   services.xserver.xkb = { layout = "us"; variant = ""; };
-  users.users.tester = { isNormalUser = true; description = "Tester"; extraGroups = [ "networkmanager" "wheel" "audio" "video" "brlapi" ]; };
+  # Define a user account. Don't forget to set a password with ‘passwd’.
+  users.users."tester" = {
+    isNormalUser = true;
+    description = "Tester";
+    extraGroups = [ "networkmanager" "wheel" "audio" "video" "brlapi" ];
+    packages = with pkgs; [
+    #  thunderbird
+    ];
+  };
+
+  # Enable automatic login for the user.
   services.displayManager.autoLogin.enable = true;
   services.displayManager.autoLogin.user = "tester";
   nixpkgs.config.allowUnfree = true;
@@ -80,7 +94,9 @@ GITHUB = ("for h in github.com codeload.github.com api.github.com raw.githubuser
 
 
 def main():
-    if len(sys.argv) < 3 or sys.argv[2] not in PROGRAMS or (len(sys.argv) > 3 and sys.argv[3] not in ("net", "nogithub", "nonet")):
+    keep = sys.argv[4:5] == ["keep"]
+    if len(sys.argv) < 3 or sys.argv[2] not in PROGRAMS or (len(sys.argv) > 3 and sys.argv[3] not in ("net", "nogithub", "nonet")) \
+            or len(sys.argv) > 5 or (len(sys.argv) == 5 and not keep):
         print(__doc__)
         return 2
     iso = os.path.abspath(sys.argv[1])
@@ -130,14 +146,14 @@ def main():
          "-device", "virtio-rng-pci"],
         env=env, stdin=subprocess.DEVNULL)
     try:
-        return install(machine, line, choice, net, say, log)
+        return install(machine, line, choice, net, say, log, keep)
     finally:
         if machine.poll() is None:
             machine.kill()       # the one process this script started
             machine.wait()
-        # Only the log is kept.
+        # Only the log is kept (and the disk, with keep).
         for name in os.listdir(work):
-            if name != "machine.log":
+            if name != "machine.log" and not (keep and name == "disk.qcow2"):
                 path = os.path.join(work, name)
                 if os.path.isdir(path) and not os.path.islink(path):
                     shutil.rmtree(path, ignore_errors=True)
@@ -148,7 +164,7 @@ def main():
                         pass
 
 
-def install(machine, line, choice, net, say, log):
+def install(machine, line, choice, net, say, log, keep=False):
     for _ in range(100):
         if os.path.exists(line):
             break
@@ -233,7 +249,10 @@ def install(machine, line, choice, net, say, log):
         "cp -r /run/current-system/sw/share/sona-install/. /mnt/etc/nixos/ && chmod -R u+w /mnt/etc/nixos"
         " && sed -i 's/@@username@@/tester/' /mnt/etc/nixos/flake.nix",
         "echo '" + PROGRAMS[choice] + "' > /mnt/etc/nixos/sona-programs.json",
-        "echo " + base64.b64encode(CONFIGURATION.encode()).decode() + " | base64 -d > /mnt/etc/nixos/configuration.nix",
+        "echo " + base64.b64encode((CONFIGURATION.replace(
+            "  system.stateVersion",
+            '  boot.kernelParams = [ "console=tty0" "console=ttyS0,115200" ];\n  system.stateVersion')
+            if keep else CONFIGURATION).encode()).decode() + " | base64 -d > /mnt/etc/nixos/configuration.nix",
     ]
     for step in steps:
         status, out = run(step)
@@ -252,6 +271,14 @@ def install(machine, line, choice, net, say, log):
         say("RESULT: %s Sona, %s: NOT INSTALLED" % (choice.capitalize(), net))
         return 1
     say("RESULT: %s Sona, %s: installed in %.0f minutes" % (choice.capitalize(), net, minutes))
+    if keep:
+        # As the installer sets the person's password (and root's, for the
+        # test's serial line).
+        status, out = run("nixos-enter --root /mnt -c 'echo tester:testerpw | chpasswd && echo root:rootpw | chpasswd'", 120)
+        if status != 0:
+            say("FAIL: the passwords could not be set\n" + out[-1500:])
+            return 1
+        say("Kept the installed disk: " + os.path.join(os.path.dirname(line), "disk.qcow2"))
     run("poweroff", 5)
     time.sleep(4)
     return 0

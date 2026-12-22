@@ -84,7 +84,11 @@ in
       unitConfig.ConditionPathExists = "/var/lib/sona/first-start";
       path = [ pkgs.shadow pkgs.util-linux pkgs.coreutils pkgs.networkmanager pkgs.kbd
                pkgs.speechd "/run/current-system/sw" ];
-      environment.PYTHONPATH = "${pkgs.speechd}/${pkgs.python3.sitePackages}";
+      environment = {
+        PYTHONPATH = "${pkgs.speechd}/${pkgs.python3.sitePackages}";
+        # nixos-rebuild and nix want a home folder (their cache).
+        HOME = "/root";
+      };
       serviceConfig = {
         Type = "simple";
         ExecStartPre = "-${pkgs.kbd}/bin/chvt 1";

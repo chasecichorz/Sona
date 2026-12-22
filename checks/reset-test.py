@@ -549,6 +549,45 @@ with open(os.path.join(ROOT, "var", "lib", "sona", "first-start.json"), "w") as 
 check("cut short after its system was set and started: only the end is left",
       fs.resume() is True)
 
+# A build that fails: the setup says why and tries again with the same
+# account, which is not made a second time (found on December 22, 2026,
+# in a real reset in a virtual machine: the second try stopped at "there
+# is already an account called kim").
+made, builds, spoken = [], [], []
+fs.make_account = lambda a, pw: made.append(a["account"])
+fs.write_setup = lambda a: None
+fs.remove_account = lambda name: None
+results = [(None, "syntax error."), ("/nix/store/kims-system", "")]
+fs.build_system = lambda say: builds.append(1) or results[len(builds) - 1]
+
+
+class FakeScreen:
+    def show(self, *a):
+        pass
+
+    def key(self, timeout=None):
+        return fs.ENTER
+
+
+class FakeVoice:
+    def say(self, text, interrupt=True):
+        spoken.append(text)
+
+
+class FakeSetup:
+    answers = {"account": "kim", "name": "Kim Lee"}
+    password = "pw"
+
+
+check("a failed build is tried again, and the setup goes on",
+      fs.make(FakeSetup(), FakeVoice(), FakeScreen()) is True and len(builds) == 2)
+check("the account is made once only", made == ["kim"])
+check("what went wrong is said, and how to go on",
+      any("syntax error" in t and "Press Enter to try again" in t for t in spoken))
+with open(os.path.join(ROOT, "var", "lib", "sona", "first-start.json")) as f:
+    check("the system made is noted, for a restart cut short",
+          json.load(f).get("system") == "/nix/store/kims-system")
+
 print()
 if failures:
     print(f"{len(failures)} FAILED:")

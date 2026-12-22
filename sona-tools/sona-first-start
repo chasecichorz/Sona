@@ -275,13 +275,13 @@ def booted_system():
 
 def build_system(say):
     """Build the system for the new account and set it as the one the
-    computer starts with. Its store path, or None. Said every half minute
-    while it builds."""
+    computer starts with. (Its store path, None) or (None, why in words).
+    Said every half minute while it builds."""
     if os.environ.get("SONA_FIRST_START_BUILD") == "stand-in":
         # The test in a virtual machine (checks/reset-everything-test.py):
         # nothing is built there.
         log("stand-in build")
-        return booted_system()
+        return booted_system(), ""
     stop = threading.Event()
 
     def heartbeat():
@@ -293,23 +293,43 @@ def build_system(say):
             say(f"Still setting up, {words} so far.", interrupt=False)
     beat = threading.Thread(target=heartbeat, daemon=True)
     beat.start()
+    last_error = ""
     try:
         os.makedirs(BUILD_DIR, exist_ok=True)
-        r = run(["nixos-rebuild", "build", "--flake", SETUP], cwd=BUILD_DIR,
-                stdout=sys.stderr, stderr=subprocess.STDOUT)
+        result = os.path.join(BUILD_DIR, "result")
+        if os.path.lexists(result):
+            os.remove(result)
+        p = subprocess.Popen(["nixos-rebuild", "build", "--flake", SETUP], cwd=BUILD_DIR,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             errors="replace")
+        for line in p.stdout:
+            sys.stderr.write(line)
+            if line.strip().startswith("error:"):
+                last_error = line.strip()
+        code = p.wait()
     finally:
         stop.set()
-    result = os.path.join(BUILD_DIR, "result")
-    if r.returncode != 0 or not os.path.exists(result):
-        return None
+    why = plain_error(last_error)
+    if code != 0 or not os.path.exists(result):
+        return None, why
     system = os.path.realpath(result)
     if run(["nix-env", "-p", SYSTEM_PROFILE, "--set", system]).returncode != 0:
-        return None
+        return None, "the new system couldn't be set as the one the computer starts with."
     if run([os.path.join(system, "bin", "switch-to-configuration"), "boot"],
            stdout=sys.stderr, stderr=subprocess.STDOUT).returncode != 0:
         run(["nix-env", "-p", SYSTEM_PROFILE, "--rollback"])
-        return None
-    return system
+        return None, "the start menu couldn't be written."
+    return system, ""
+
+
+def plain_error(line):
+    """The first words of a build's error, short enough to say."""
+    line = re.sub(r"\x1b\[[0-9;]*m", "", line).removeprefix("error:").strip()
+    if not line:
+        return ""
+    if "network" in line.lower() or "download" in line.lower() or "resolve" in line.lower():
+        return "something it needed couldn't be downloaded."
+    return line[:160].rstrip(".") + "."
 
 
 def resume():
@@ -807,36 +827,58 @@ class Setup:
 
 
 def make(setup, voice, screen):
-    """Make the account and the system for it. True when done."""
+    """Make the account, then the system for it. True when done; False to
+    ask the questions again (the account is taken out again then)."""
     a = setup.answers
+    screen.show("Setting up", "Making your account. This takes a few minutes. Don't "
+                "switch the computer off.")
+    voice.say("Making your account, and the system for it. This takes a few minutes. "
+              "Don't switch the computer off.")
+    write_json(at(STATE), {"account": a["account"], "time": time.time()}, 0o600)
+    try:
+        make_account(a, setup.password)
+        write_setup(a)
+    except (RuntimeError, OSError) as e:
+        log(str(e))
+        start_over(a)
+        voice.say(f"{e} Press Enter to start the questions again.")
+        while screen.key() != ENTER:
+            pass
+        return False
     while True:
-        screen.show("Setting up", "Making your account. This takes a few minutes. Don't "
-                    "switch the computer off.")
-        voice.say("Making your account, and the system for it. This takes a few minutes. "
-                  "Don't switch the computer off.")
-        write_json(at(STATE), {"account": a["account"], "time": time.time()}, 0o600)
-        try:
-            make_account(a, setup.password)
-            write_setup(a)
-        except (RuntimeError, OSError) as e:
-            log(str(e))
-            remove_account(a["account"])
-            undo_setup(a["account"])
-            os.remove(at(STATE))
-            voice.say(f"{e} Press Enter to start the questions again.")
-            while screen.key() != ENTER:
-                pass
-            return False
-        system = build_system(voice.say)
+        system, why = build_system(voice.say)
         if system:
             write_json(at(STATE), {"account": a["account"], "system": system,
                                    "time": time.time()}, 0o600)
             return True
-        voice.say("Making the system didn't work. The computer may need the internet "
-                  "for it. Press Enter to try again.")
-        screen.show("Setting up", "That didn't work. Press Enter to try again.")
-        while screen.key() != ENTER:
-            pass
+        # The account is made and has its password; only its system isn't.
+        # Nothing is lost by trying again, and a restart starts the setup
+        # again from the beginning.
+        words = ("Making the system didn't work. " + (f"It says: {why} " if why else "")
+                 + "If the computer needs the internet for it, connect a network cable. "
+                 "Press Enter to try again, or Escape to start the questions again.")
+        voice.say(words)
+        screen.show("Setting up", words)
+        while True:
+            k = screen.key()
+            if k == ENTER:
+                voice.say("Trying again. This takes a few minutes.")
+                screen.show("Setting up", "Trying again. This takes a few minutes.")
+                break
+            if k == ESCAPE:
+                start_over(a)
+                return False
+            if k == HELP:
+                voice.say(words)
+
+
+def start_over(a):
+    remove_account(a["account"])
+    undo_setup(a["account"])
+    try:
+        os.remove(at(STATE))
+    except FileNotFoundError:
+        pass
 
 
 def main():

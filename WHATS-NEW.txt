@@ -10,6 +10,12 @@ says.
 December 22, 2026
 -----------------
 
+- The first-start setup after Remove everything: when making the system
+  for the new account fails (no internet, say), it now says what went
+  wrong and tries again with Enter, keeping the account and its password.
+  Before, trying again stopped with "there is already an account". Escape
+  starts the questions again.
+
 - New: Reset this computer, Remove everything, next to Keep my files in
   Sona Manager (or "sona reset everything" in a terminal). Every account
   and all its files are removed, and Sona goes back to how it was

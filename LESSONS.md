@@ -283,6 +283,17 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   sona-login-test (the talking login screen), sona-touch-test (a made-up
   touchscreen), sona-braille-test, sona-kids-vm-test. Run each with:
   env -u DISPLAY -u WAYLAND_DISPLAY nix build -L --no-link .#NAME
+- Stand-ins for nixos-rebuild prove the files, not the rebuild. The first
+  real Reset this computer (tools/test-reset-e2e.py: a Sona installed from
+  the disc in a hidden machine, real builds, real restarts, keys typed on
+  the machine's keyboard with QEMU's sendkey, its sound written to a wav
+  file) found a bug every stand-in test had passed: a failed build in the
+  first-start setup could not be tried again. Run it for changes to reset
+  or the first-start setup.
+- "linda -k" asks the desktop's X server, so from a text console or SSH
+  (no DISPLAY) it says Linda isn't running even when it is. A change made
+  to Linda's settings from there is written over when Linda quits. Give
+  such commands DISPLAY=:0 (tools/test-reset-e2e.py does).
 - A NixOS test machine has no switch-to-configuration (the test framework
   turns system.switch.enable off). A test of something that runs it, even
   as a stand-in put over it with mount --bind, must set
