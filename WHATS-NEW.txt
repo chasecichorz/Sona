@@ -10,6 +10,12 @@ says.
 December 22, 2026
 -----------------
 
+- Sona Repair Menu (on the text console) now shows and joins Wi-Fi
+  networks whose name has a backslash in it. Before, such a name was shown
+  wrong and could not be joined, and one ending in a backslash was not
+  listed at all. A network name you type by hand is now looked for as a
+  hidden network, so hidden networks can be joined that way too.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be

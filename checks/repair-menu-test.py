@@ -84,6 +84,9 @@ elif "status" in sys.argv:
     print("wlan0:wifi:disconnected:--")
 elif "list" in sys.argv:
     print("HomeNet:85:WPA2")
+    # nmcli -t escapes a backslash and a colon inside a name.
+    print(r"Back\\\\slash\\:Net:70:WPA2")
+    print("Ends\\\\\\\\:50:--")
     print("GuestOpen:40:--")
     print("HomeNet:60:WPA2")
 elif "connect" in sys.argv:
@@ -161,6 +164,27 @@ print("Sona Assist help code: 123456")
         # 3. Check sona.nix loginShellInit mentions sona-repair
         sona_nix = open(os.path.join(sona, "sona.nix"), encoding="utf-8").read()
         check("sona-repair" in sona_nix, "sona.nix announces sona-repair on text consoles")
+        # 4. Wi-Fi names with backslashes, and a hidden network typed by hand.
+        open(log, "w").close()
+        script_in = "\n".join([
+            "3", "2", "pw2",
+            "3", "3",
+            "3", "h", "Hidden Cafe", "yes", "cafepw",
+            "0",
+        ]) + "\n"
+        r = subprocess.run([sys.executable, repair], input=script_in, env=env, capture_output=True, text=True, timeout=20)
+        calls = open(log).read()
+        check("2. Back\\slash:Net (signal 70" in r.stdout and "3. Ends\\ (signal 50" in r.stdout,
+              "Wi-Fi names with a backslash are shown as they are")
+        check("nmcli --ask dev wifi connect Back\\slash:Net\n" in calls,
+              "a name with a backslash and a colon is joined by its real name")
+        check("nmcli dev wifi connect Ends\\\n" in calls,
+              "an open network whose name ends in a backslash is joined")
+        check("nmcli --ask dev wifi connect Hidden Cafe hidden yes" in calls
+              and "nmcli input cafepw" in calls,
+              "a name typed by hand is joined with hidden yes")
+        check("connect HomeNet hidden" not in calls and "connect Back\\slash:Net hidden" not in calls,
+              "networks picked from the scan are not marked hidden")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
