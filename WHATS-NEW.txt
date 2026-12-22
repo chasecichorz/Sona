@@ -16,6 +16,10 @@ December 21, 2026
   it is installed. Searching also finds Sona's own programs now, such as
   The Killer and Mega City, and works without the internet.
 
+- The Killer, build 9: items beep only when they are within 20 tiles (the
+  sounds no longer pile up), Shift+Up and Shift+Down step through your
+  inventory, and game controllers are supported (not much tested yet).
+
 - The Sona Main Menu's Settings lists every category of Sona Manager
   again (Sound, Speech, Network and Wi-Fi, Accounts, Desktops, Updates,
   Keyboard Shortcuts and the rest), each opening Sona Manager there, and
