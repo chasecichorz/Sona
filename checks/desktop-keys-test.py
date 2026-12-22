@@ -1394,6 +1394,38 @@ def system_tray():
 check("Super+B opens the System Tray, read", system_tray, tidy=["^System Tray$"])
 
 
+def task_manager():
+    """Control+Shift+Escape in a program: the Task Manager opens on that
+    program's line, and is read. Pressed again while it is open, it comes
+    forward: still one window. Delete ends the program, and Linda says so."""
+    to_desktop()
+    background("pluma /home/sona/Desktop/task-manager-test.txt")
+    wait_active("task-manager-test")
+    time.sleep(3)
+    m = mark()
+    key("ctrl+shift+Escape")
+    wait_active("^Task Manager$", timeout=30)
+    said(m, "task manager", "task-manager-test")
+    key("ctrl+shift+Escape")
+    time.sleep(3)
+    n = count("^Task Manager$")
+    assert n == 1, f"Control+Shift+Escape twice made {n} windows"
+    wait_active("^Task Manager$", timeout=10)
+    m2 = mark()
+    key("Delete")
+    said(m2, "has ended", timeout=20)
+    wait_gone("task-manager-test")
+    got = spoken(m)
+    key("Escape")
+    wait_gone("^Task Manager$")
+    assert ok("linda -k"), "Linda is not running after the Task Manager"
+    return got
+
+
+check("Control+Shift+Escape opens the Task Manager on the program you were in; Delete ends it",
+      task_manager, tidy=["^Task Manager$", "task-manager-test"])
+
+
 def support():
     to_desktop()
     m = mark()

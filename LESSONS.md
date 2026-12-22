@@ -201,6 +201,19 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   GtkStatusIcon and a wxPython icon, with and without Marco.
 - Xvfb -displayfd FD picks a free display number itself and writes it
   to FD. No number to guess, and no clash with :0 or another helper's.
+  Inside a Nix build's sandbox it often picks :0, which there is the
+  sandbox's own; do not make a test fail on that.
+- GTK takes a window's class (WM_CLASS, which a menu entry's
+  StartupWMClass names) from the program's name when GTK starts, that
+  is, at "from gi.repository import Gtk". GLib.set_prgname after that
+  changes nothing; set it before. Without it a program started from the
+  Nix store gets a class like "0rcn...-sona-task-manager".
+- Whether a program still answers can be asked the window manager's
+  way: a _NET_WM_PING message to its window. The answer goes to the root
+  window, and any client that selects SubstructureNotify on the root
+  sees it, so a second program (sona-task-manager) can ask too, without
+  disturbing the window manager. checks/task-manager-test.py makes a
+  stand-in stop answering by sleeping in its main loop.
 
 
 ## 5. Hidden virtual machines
@@ -221,6 +234,10 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
     $d/bin/nixos-test-driver --test-script SCRIPT -o /tmp/NAME/out
   The output folder gets Linda's log, the recordings and a picture of the
   screen for each failed check.
+- A shortened copy of checks/desktop-keys-test.py (to try one new
+  check) must keep the part that starts "linda --debug-logging": without
+  it Linda writes nothing of what it says, and every "Linda said" check
+  fails, old ones too.
 - In the machine, "sona-test-as 'COMMAND'" runs a command as the logged-in
   person inside their desktop, and "sona-test-loudness FILE.wav" says how
   loud a recording is (0 is silence). Both are defined in flake.nix.
