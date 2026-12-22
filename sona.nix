@@ -597,12 +597,17 @@ in
   # reader.nix); so does choosing Cthulhu. Control+Alt+N starts Linda,
   # Control+Alt+O Orca and Control+Alt+C Cthulhu at any time, whatever
   # starts at login.
+  #
+  # "sona-reader at-login linda" (reader.nix) starts nothing for an account
+  # with accessibility off in Sona Manager's Accounts tab
+  # (/etc/sona/no-reader-users, sona-extra.nix), in every one of these
+  # desktops, and is Linda itself (exec) for everyone else.
   environment.etc."xdg/autostart/linda.desktop".text = ''
     [Desktop Entry]
     Type=Application
     Name=Screen reader
     Comment=Starts Linda at login. To turn it off, choose another screen reader in Sona Manager, Speech, or switch it off in Startup Programs
-    Exec=linda
+    Exec=sona-reader at-login linda
     OnlyShowIn=Sona;MATE;i3;KDE;
     NoDisplay=true
   '';
