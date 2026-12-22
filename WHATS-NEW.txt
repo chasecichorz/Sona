@@ -10,6 +10,11 @@ says.
 December 22, 2026
 -----------------
 
+- GitHub Notifier is no longer part of Sona. It ran in the background
+  for people signed in to GitHub, and it is taken out of every Sona
+  computer with this update. Nothing else changes; its settings file in
+  your home folder is simply no longer used.
+
 - The first-start setup after Remove everything: when making the system
   for the new account fails (no internet, say), it now says what went
   wrong and tries again with Enter, keeping the account and its password.

@@ -106,11 +106,12 @@ ids += list(optional)
 # Josh took these games down for good (December 2026; LifePulse Atlas
 # on December 17). They must never
 # come back into Sona's catalog or its optional team software.
-TAKEN_DOWN = {"open-road-trucker", "road-ready", "lifepulse-atlas", "pet-pals"}
+TAKEN_DOWN = {"open-road-trucker", "road-ready", "lifepulse-atlas", "pet-pals",
+              "github-notifier"}
 TEAM_IDS = {"clock-sounds", "media-center", "talking-maps", "jukebox",
             "open-world", "bluetooth-pairing",
             "purple-desserts", "storyshelf", "space-battles",
-            "sona-studio", "github-notifier", "audiovault-desktop", "sona-teamtalk-bot",
+            "sona-studio", "audiovault-desktop", "sona-teamtalk-bot",
             "postroom"} | set(optional)
 MINIMAL_IDS = {"brave", "dictation", "audiovault-desktop"}
 

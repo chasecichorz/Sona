@@ -520,17 +520,6 @@
     "with": "Your cloud folders stop showing until it is put back; nothing in the cloud is touched."
   },
   {
-    "about": "tells people who use GitHub what happens in their repositories",
-    "by": "Chase and Kevin",
-    "commands": [
-      "github-notifier"
-    ],
-    "id": "github-notifier",
-    "mb": 1,
-    "minimal": false,
-    "name": "GitHub Notifier"
-  },
-  {
     "about": "internet through the phone, and the phone's files",
     "by": "",
     "commands": [

@@ -8,7 +8,7 @@
 # Things that only fit Chase (his account and password-free sudo) are in
 # configuration.nix, not here.
 
-{ config, lib, options, pkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, space-battles, sonaApps, ... }:
+{ config, lib, options, pkgs, linda, postroom, sona-bt-pair, station, sonobus, space-battles, sonaApps, ... }:
 
 let
   # Which services are on (Sona Manager's Services list, sona-tools.nix).
@@ -248,21 +248,6 @@ let
   storyshelf-app = carolApps.storyshelf;
   purple-desserts-game = carolApps.purple-desserts;
 
-  # GitHub Notifier (github.com/chasecichorz/github-notifier), a helper
-  # that runs in the background from login. For someone signed in to
-  # GitHub (gh auth login) it opens a window, which the screen reader
-  # reads, when anything happens in their repositories. For everyone else
-  # it does nothing. It has no menu entry: the github-notifier command
-  # opens its window. To bring a new version into Sona:
-  #     nix flake update github-notifier
-  github-notifier-app = (pkgs.callPackage "${github-notifier}/package.nix" { }).overrideAttrs (old: {
-    postFixup = (old.postFixup or "") + ''
-      rm -f $out/share/applications/github-notifier.desktop
-      # Listed in Sona Manager's Startup Programs, so it can be switched off.
-      sed -i -e '/^NoDisplay=/d' -e '$ a Comment=Tells you what happens in your GitHub repositories, once you are signed in with gh' \
-        $out/etc/xdg/autostart/github-notifier.desktop
-    '';
-  });
   # Josh's audio game, from its own GitHub. To bring new versions in:
   #     tools/update-open-world.sh (open-world.nix says why it is built here)
   open-world-game = pkgs.callPackage ./open-world.nix { };
@@ -1070,7 +1055,6 @@ in
     # (Carol's programs are left out until she has given them a license;
     # see carol/LICENSE-PENDING.txt. They are quick to make on each
     # computer.)
-    github-notifier-app
     open-world-game
     space-battles-game
     sona-dictate
@@ -1146,8 +1130,6 @@ in
   # Sona MUD: native Linux accessible MUD/MOO client with Steam Audio 3D HRTF
   # and MUSHclient / MUSH-Z soundpack support (the sona-mud folder).
   ++ lib.optional (have "sona-mud") sona-mud-app
-  # GitHub Notifier, in the background, for people who use GitHub.
-  ++ lib.optional (have "github-notifier") github-notifier-app
   # Josh's audio game: Open World (removable).
   ++ lib.optional (have "open-world") open-world-game
   # Chase's audio space combat game, Space Battles.
