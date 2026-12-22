@@ -130,7 +130,6 @@ in
   };
   health-access = pythonApp "health-access" spelling;
   museum-mystery = pythonApp "museum-mystery" { };
-  pet-pals = pythonApp "pet-pals" { };
   pink-rainbows-fantasy = jsApp "pink-rainbows-fantasy" "pink-rainbows-fantasy" {
     desktop = "";
     extraInstall = ''

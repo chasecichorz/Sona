@@ -78,15 +78,6 @@
     "rev": "fc0879e4aea60ee24862c8dd1682e32430fd7bed",
     "hash": "sha256-MkshV25vty8xtrUMpy5cYYgrsCCjGoAbyouUNHkZMo8="
   },
-  "pet-pals": {
-    "name": "Pet Pals",
-    "about": "an accessible pet simulator",
-    "by": "Carol Weeks and Josh",
-    "version": "1.1.0",
-    "repo": "sona-groop/pet-pals",
-    "rev": "3876b73cc29c3873379074e2decefe1558c0f4c5",
-    "hash": "sha256-OopbyrsxZaGJC+H3espG0dYxtzJYUrC56GJOzERz6as="
-  },
   "pink-rainbows-fantasy": {
     "name": "Pink Rainbows Fantasy",
     "about": "an accessible fantasy story with baking, music and minigames",
