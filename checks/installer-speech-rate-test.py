@@ -77,6 +77,20 @@ check("sample asks if speed is too slow or too fast",
       and "too slow" in inst.speech_rate_sample(30).lower()
       and "too fast" in inst.speech_rate_sample(30).lower())
 
+# Enter during the introduction, before any sample, picked 10 percent and
+# the installed system kept it (bug hunt, December 18, 2026). Now nothing
+# is picked then.
+check("Enter during the introduction picks no speed",
+      inst.speech_rate_pick(-1, -1, False, 0.0, 100.0) is None)
+check("Enter picks the sample being heard",
+      inst.speech_rate_pick(3, 2, True, 100.0, 105.0) == 3
+      and inst.speech_rate_pick(3, 2, False, 100.0, 100.1) == 3)
+check("Enter just after an automatic step picks the one before",
+      inst.speech_rate_pick(3, 2, True, 100.0, 100.2) == 2)
+check("the installer's window goes to the first sample on an early Enter",
+      "if idx is None:" in open(os.path.join(TOP, "installer", "sona-start-installer.py"),
+                                encoding="utf-8").read())
+
 check("prompt runs once on a fresh live session", inst.should_ask_speech_rate())
 inst.mark_speech_rate_asked()
 check("prompt does not ask again once answered", not inst.should_ask_speech_rate())
@@ -131,6 +145,34 @@ with open(sm.INSTALL_SPEECH_RATE, encoding="utf-8") as f:
 check("install-speech-rate.json records percent, linda_rate, and speechd_rate",
       carried == {"percent": 40, "linda_rate": 40, "speechd_rate": -20}, repr(carried))
 
+# 2b. Linda's volume and speed never go below 10 (at 0 Linda restarts
+#     silent), and Speech Dispatcher's preview uses the saved scale.
+orig_restart = sm.restart_linda
+sm.restart_linda = lambda change, log: change()
+try:
+    sm.set_linda_speech({"volume": 0, "rate": 3, "pitch": 0}, lambda _t: None)
+finally:
+    sm.restart_linda = orig_restart
+synth = sm.ini_get(["speech"], "synth", "openevv")
+check("Linda volume 0 is raised to 10",
+      sm.ini_get(["speech", synth], "volume") == "10",
+      repr(sm.ini_get(["speech", synth], "volume")))
+check("Linda rate 3 is raised to 10",
+      sm.ini_get(["speech", synth], "rate") == "10",
+      repr(sm.ini_get(["speech", synth], "rate")))
+check("Linda pitch 0 is kept", sm.ini_get(["speech", synth], "pitch") == "0")
+said = []
+orig_popen = sm.subprocess.Popen
+sm.subprocess.run = lambda *a, **kw: subprocess.CompletedProcess(a[0], 0, "", "")
+sm.subprocess.Popen = lambda cmd, *a, **kw: said.append(cmd)
+try:
+    sm.speechd_say("test", DefaultVolume=40)
+finally:
+    sm.subprocess.Popen = orig_popen
+    sm.subprocess.run = orig_subproc_run
+check("Speech Dispatcher preview plays volume 40 as 40 (same scale as speechd.conf)",
+      said and said[0][said[0].index("-i") + 1] == "40", repr(said))
+
 # 3. Verify sona-home.nix carry-over snippet works on a fresh home folder and
 #    never touches an existing user's files.
 with open(os.path.join(TOP, "sona-home.nix"), encoding="utf-8") as f:
@@ -155,6 +197,11 @@ check("iso.nix raises WirePlumber default sink volume to 70% (0.343)",
 # 6. Verify Sona Manager Speech category exposes the listening picker too.
 with open(os.path.join(TOP, "sona-tools", "sona"), encoding="utf-8") as f:
     sona_src = f.read()
+check("Sona Manager's speed picker picks no speed during its introduction",
+      sm.speech_rate_pick(-1, -1, False, 0.0, 100.0) is None
+      and sm.speech_rate_pick(4, 3, True, 100.0, 100.2) == 3
+      and sm.speech_rate_pick(4, 3, True, 100.0, 105.0) == 4
+      and "if idx is None:" in sona_src)
 check("Sona Manager Speech category has Choose speech speed by listening",
       "Choose speech speed by listening" in sona_src
       and "def speech_rate_picker():" in sona_src

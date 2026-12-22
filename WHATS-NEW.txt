@@ -10,6 +10,77 @@ says.
 December 22, 2026
 -----------------
 
+- Speaker balance in Sona Manager: Center works again, and says what it
+  did. Before, choosing Center did nothing and said nothing. The list
+  now says how the balance is. On 5.1 and 7.1 outputs the balance can
+  be changed too, and a change that fails is said, not reported done.
+
+- Linda's volume and speed can no longer be set below 10 in Sona
+  Manager's Speech page. At 0 Linda came back silent, and there was no
+  way to hear how to undo it. Speech Dispatcher's volume now runs from
+  -100 to 100, as Speech Dispatcher itself counts it, so what you hear
+  with Preview is what you get after OK. Its lowest is -80.
+
+- "sona user-admin NAME" now takes only on or off. Before, any other
+  word, such as yes, took the account's admin rights away. Now it says
+  how to say it and changes nothing. Tab completion knows user-admin
+  and user-accessibility too.
+
+- Braille: when you change how BRLTTY finds your braille display, and a
+  step along the way fails or takes too long, BRLTTY is now started
+  again anyway. Before, the display could be left without BRLTTY until
+  the computer was restarted.
+
+- Syncthing's web page can now be opened only by the person Syncthing
+  runs for. Before, any other account on the computer could open it,
+  with no password, and share that person's home folder. Syncthing Web
+  UI in the menu works as before.
+
+- Fixed: leaving Sona Kids with the parent's password could say the
+  password was wrong when it was right, and the window froze for up to
+  15 seconds while it checked. Sona Kids now waits until the computer
+  asks for the password before giving it, keeps the window working while
+  it checks, and says "Checking the password" meanwhile.
+
+- Fixed: in Sona Manager's Family page, a child's name with a colon in
+  it was only refused after a long wait. Now Sona Manager says at once
+  that the name can't have a colon.
+
+- Fixed: pressing Enter while the speech speed chooser was still
+  explaining itself picked the slowest speed, 10 percent, and the
+  installed system kept it. This was in the install disc and in Sona
+  Manager's "Choose speech speed by listening". Now Enter at that point
+  only skips to the first sample, and the speed stays as it was until
+  you pick one.
+
+- Fixed: on the install disc, a Wi-Fi password that starts or ends with
+  a space was saved without that space, so the network turned it down.
+  Such passwords are now kept exactly as typed.
+
+- Sona Repair Menu (on the text console) now shows and joins Wi-Fi
+  networks whose name has a backslash in it. Before, such a name was shown
+  wrong and could not be joined, and one ending in a backslash was not
+  listed at all. A network name you type by hand is now looked for as a
+  hidden network, so hidden networks can be joined that way too.
+
+- Recent Changes in Sona Manager now shows each change's number, and
+  the new command "sona changes" lists them. "sona revert NUMBER" takes
+  that number, and says so before the password if there is no such
+  change. Sona Repair's menu item 4 now lists these changes too. Before,
+  it showed NixOS's version numbers, which sona revert does not take.
+
+- Sona Manager, a few small fixes. In the Google key window, Alt+G now
+  opens Google's Cloud console (before, two buttons shared Alt+O, so it
+  pressed neither). In Network, the "Offer a fix when Wi-Fi keeps
+  dropping" box no longer says Alt+F, which goes to Family; the keyboard
+  help (F1) now lists Alt+F Family. Changing your own password says
+  plainly when the new password was refused, and why, instead of saying
+  the old one was wrong. Cloud Storage says so plainly when rclone's
+  settings file is encrypted or was changed by hand, instead of stopping
+  halfway, and adding an SFTP account with a key file now checks its
+  start folder too. Startup Programs no longer stops silently when a
+  program went away while the list was open.
+
 - Audio Games in Sona Manager, small fixes. A game that talks to screen
   readers through nvdaControllerClient.dll is now found when it was
   installed under Program Files too, so it talks through Linda instead of
