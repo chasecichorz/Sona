@@ -638,6 +638,11 @@ in
   # English voices) and eSpeak NG are there too, for programs that let you
   # pick a voice. Only these three are loaded, so speech-dispatcher can never
   # fall back to the Pico voice, which is hard to understand.
+  # Its sound goes out through libao, the package's first choice. Its own
+  # PipeWire output is a little quicker to stop (16 instead of 39 ms) but
+  # goes silent for good when PipeWire restarts, and also wherever there is
+  # no PipeWire of its own (Fenrir's and the login screen's), so it is not
+  # used (LESSONS.md, section 2; the "programs" check keeps it out).
   services.speechd.config =
     builtins.readFile "${config.services.speechd.package}/etc/speech-dispatcher/speechd.conf"
     + ''
@@ -983,6 +988,14 @@ in
   # also starts the background services it needs.
   programs.evolution.enable = have "evolution";
 
+  # The GnuPG agent, with a password window that the screen reader reads
+  # (GNOME's prompt, GTK 3), so that pass and Storm Dragon's Password
+  # Manager (i38-tools.nix) can unlock a GnuPG key outside a terminal.
+  programs.gnupg.agent = {
+    enable = true;
+    pinentryPackage = pkgs.pinentry-gnome3;
+  };
+
   # Fingerprint readers: once you set up your finger (Sona Manager, Set Up
   # Fingerprint, or "sona fingerprint"), it works instead of typing your
   # password for sudo and password windows. Harmless without a reader.
@@ -1211,6 +1224,10 @@ in
     magic-wormhole
     # Storm Dragon's Magic Wormhole window, from I38.
     (callPackage ./magic-wormhole-window.nix { })
+    # More of Storm Dragon's I38 programs: Notes, Password Manager,
+    # Reminders, AI Assistant, Create Desktop Shortcut and Record Sound as
+    # Video (i38-tools.nix).
+    (callPackage ./i38-tools.nix { })
     # Storm Dragon's Clipboard History (Super+V) and Game Controller
     # Battery, from I38; both off at login until switched on
     # (i38-background.nix).
