@@ -475,6 +475,34 @@ Sona Manager does it for you:
 
 In a terminal: sona sighted-help, and sona sighted-help stop.
 
+Telling the Sona team about a problem, or asking for a feature
+--------------------------------------------------------------
+
+Sona Manager's Feedback category (Control+J, then type feedback,
+bug, report a problem, feature request or suggest) sends a problem report
+or a feature request to the Sona team. No account is needed.
+
+1. Choose Report a problem or Request a feature.
+2. Type a title (5 to 120 characters) and a description (20 to 5000
+   characters; Enter starts a new line, Tab leaves the box).
+3. "Include basic details about this computer" is checked at first. The
+   read-only box under it shows exactly what is sent: the versions of
+   Sona, Linda and Linux, and the main hardware. Never the computer's
+   name, your name, your files or your network addresses.
+4. Check "This is private: send it only to the Sona team" if it is not
+   for everyone. Otherwise it becomes public: it is posted on GitHub
+   (github.com/chasecichorz/Sona/issues), with a label, within about 15
+   minutes, for anyone to read.
+5. Press Send. The answer is said and shown in the Result box.
+
+Sona's server keeps a report private by itself, and says why, when it
+seems to hold a password, a key, a card number, a phone number or an
+email address, or when it looks like spam. If many people send the same
+thing, it is counted as one report with a "+1". At most 5 can be sent in
+an hour, and 20 in a day, from one internet address.
+
+In a terminal: sona feedback asks the same questions.
+
 
 Installing Sona
 ---------------
@@ -2892,6 +2920,9 @@ shortcuts for those same buttons.
   who connects and fixes the computer (Sona Assist), or a sighted helper
   with TeamViewer. Control+Alt+H opens
   Sona Manager here from anywhere.
+- Feedback (Control+J, feedback): report a problem or request a feature for the Sona
+  team, publicly on GitHub or privately. See "Telling the Sona team
+  about a problem" above.
 - Updates (Alt+T): check for updates, undo the last change, and choose
   how Sona and Linda update. Check for updates looks for new versions and, if there
   are any, asks whether to install them now. If you say not now, an

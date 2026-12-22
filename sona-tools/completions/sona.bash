@@ -4,7 +4,7 @@ _sona_complete() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  commands="add install remove uninstall update check undo revert changes reset clean find search list info manual repair whats-new speech-rate mic-effects wifi braille fingerprint face game gethelp stophelp sighted-help backup restore-files save-setup restore-setup service hardware linda-updates desktop teamtalk-sounds kids user-admin user-accessibility gui tour help"
+  commands="add install remove uninstall update check undo revert changes reset clean find search list info manual repair whats-new speech-rate mic-effects wifi braille fingerprint face game gethelp stophelp sighted-help feedback backup restore-files save-setup restore-setup service hardware linda-updates desktop teamtalk-sounds kids user-admin user-accessibility gui tour help"
 
   if [ "$COMP_CWORD" -eq 1 ]; then
     # shellcheck disable=SC2207

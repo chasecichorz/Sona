@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# server-setup: sets up, or brings up to date, Sona's feedback service on
+# Sona's own server (sonalinux.com). Run it there, as root, from a copy of
+# this folder:
+#
+#     sudo ./server-setup
+#
+# It is safe to run again whenever a file here changes. It changes nothing
+# of the other services, and keeps the secrets it made before.
+#
+# What it does
+# - Makes the feed's shared secret, /root/secrets/sona-feedback-feed-secret,
+#   if there is none yet (GitHub's "Feedback to issues" job has the same one,
+#   as the secret SONA_FEEDBACK_SECRET; this script never prints it).
+# - Makes the ntfy account feedback-watch, which may only send to the topic
+#   sona-feedback, with its token in /root/secrets/ntfy-token-feedback-watch,
+#   and lets Chase's account read that topic. Only if they are not there yet.
+# - Copies the service to /usr/local/lib/sona-feedback, the admin command to
+#   /usr/local/bin, the unit to /etc/systemd/system, and (re)starts it.
+# - Puts nginx's two small files in place (/etc/nginx/conf.d/sona-feedback.conf
+#   and /etc/nginx/snippets/sona-feedback.conf), adds one include line to the
+#   sonalinux.com HTTPS block if it is missing, and reloads nginx only if
+#   "nginx -t" passes. If it does not pass, every nginx change is taken back.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+[ "$(id -u)" = 0 ] || { echo "Run this as root (sudo)." >&2; exit 1; }
+
+LIB=/usr/local/lib/sona-feedback
+SECRET=/root/secrets/sona-feedback-feed-secret
+TOKEN=/root/secrets/ntfy-token-feedback-watch
+# The file nginx really reads. On this server sites-enabled/cichorzhosting
+# is a file of its own, not a link to sites-available (which is older).
+SITE=$(readlink -f /etc/nginx/sites-enabled/cichorzhosting)
+SNIPPET=/etc/nginx/snippets/sona-feedback.conf
+ZONE=/etc/nginx/conf.d/sona-feedback.conf
+INCLUDE="    include /etc/nginx/snippets/sona-feedback.conf;"
+
+umask 077
+install -d -m 0700 /root/secrets
+if [ ! -s "$SECRET" ]; then
+  echo "The feed's shared secret"
+  python3 -c 'import secrets; print(secrets.token_urlsafe(48))' > "$SECRET"
+  chmod 600 "$SECRET"
+fi
+
+# Read the list first: grep -q stopping early would fail the pipe (pipefail).
+users=$(ntfy user list 2>&1 || true)
+if ! grep -q '^user feedback-watch ' <<<"$users"; then
+  echo "ntfy account feedback-watch"
+  NTFY_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))') \
+    ntfy user add feedback-watch >/dev/null
+fi
+ntfy access feedback-watch sona-feedback write-only >/dev/null
+ntfy access chase sona-feedback read-only >/dev/null
+if [ ! -s "$TOKEN" ]; then
+  echo "ntfy token for feedback-watch"
+  ntfy token add --label "sona-feedback service" feedback-watch 2>&1 \
+    | grep -o 'tk_[a-z0-9]*' | head -n 1 > "$TOKEN"
+  chmod 600 "$TOKEN"
+  [ -s "$TOKEN" ] || { echo "Could not make the ntfy token." >&2; exit 1; }
+  if ! grep -q 'feedback-watch' /root/secrets/ntfy.txt 2>/dev/null; then
+    printf 'Sender Sona feedback on the server (write only to sona-feedback): user feedback-watch, token in ntfy-token-feedback-watch\n' \
+      >> /root/secrets/ntfy.txt
+  fi
+fi
+
+echo "The service"
+umask 022
+install -d -m 0755 "$LIB"
+install -m 0755 sona-feedback-server "$LIB/"
+install -m 0755 sona-feedback-admin /usr/local/bin/sona-feedback-admin
+install -m 0644 sona-feedback.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable sona-feedback.service >/dev/null 2>&1
+systemctl restart sona-feedback.service
+
+echo "nginx"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp -a "$SITE" "$work/site"
+had_snippet=no; had_zone=no
+[ -e "$SNIPPET" ] && { cp -a "$SNIPPET" "$work/snippet"; had_snippet=yes; }
+[ -e "$ZONE" ] && { cp -a "$ZONE" "$work/zone"; had_zone=yes; }
+install -m 0644 nginx-location.conf "$SNIPPET"
+install -m 0644 nginx-zone.conf "$ZONE"
+if ! grep -qF "$INCLUDE" "$SITE"; then
+  # After the keeper's include, which is only in the sonalinux.com HTTPS block.
+  python3 - "$SITE" "$INCLUDE" <<'PY'
+import sys
+path, include = sys.argv[1], sys.argv[2]
+text = open(path).read()
+anchor = "    include /etc/nginx/snippets/sona-keeper.conf;\n"
+if text.count(anchor) != 1:
+    sys.exit("The sonalinux.com HTTPS block was not found (no single sona-keeper include).")
+open(path, "w").write(text.replace(anchor, anchor + include + "\n"))
+PY
+fi
+if nginx -t 2>"$work/test"; then
+  systemctl reload nginx
+else
+  cat "$work/test" >&2
+  cp -a "$work/site" "$SITE"
+  if [ $had_snippet = yes ]; then cp -a "$work/snippet" "$SNIPPET"; else rm -f "$SNIPPET"; fi
+  if [ $had_zone = yes ]; then cp -a "$work/zone" "$ZONE"; else rm -f "$ZONE"; fi
+  echo "nginx did not accept it; nginx was put back as it was and not reloaded." >&2
+  exit 1
+fi
+
+sleep 1
+if curl -fsS http://127.0.0.1:2590/feedback/health >/dev/null; then
+  echo "Done. It answers. Its log:  journalctl -u sona-feedback"
+else
+  echo "It does not answer yet. See:  journalctl -u sona-feedback -n 30" >&2
+  exit 1
+fi

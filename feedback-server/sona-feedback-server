@@ -1,0 +1,766 @@
+#!/usr/bin/python3
+"""sona-feedback-server: Sona's feedback and feature requests, on Sona's own
+server (sonalinux.com/feedback/). See README.txt in this folder.
+
+People send a problem report or a feature request from Sona Manager's
+Feedback category, or with "sona feedback". No account is needed. This
+program checks each one and keeps it:
+
+- refused, with a plain reason, when it is too short, too long, not text,
+  has more than 3 links, or comes too often from one address;
+- private, when the sender asked for that, when it seems to hold a
+  password, a key, a card number, a phone number or an email address, or
+  when it looks like spam. Private ones never go public. Chase's phone is
+  told that one came in (ntfy topic sona-feedback), never what it says;
+  he reads it on the server with sona-feedback-admin;
+- approved, otherwise. GitHub's "Feedback to issues" job in the Sona
+  repository fetches the approved ones (with a shared secret), makes
+  GitHub issues of them, and says which issue each became. This server
+  holds no GitHub credential at all.
+
+A report whose title is like one sent in the last days is counted with
+it ("+1"), not posted again.
+
+Python's standard library only. It listens on 127.0.0.1; nginx passes
+https://sonalinux.com/feedback/ to it.
+"""
+
+import datetime
+import difflib
+import hashlib
+import hmac
+import http.server
+import ipaddress
+import json
+import os
+import re
+import secrets
+import socketserver
+import sqlite3
+import sys
+import threading
+import time
+import unicodedata
+import urllib.request
+
+# ---------- the rules ----------
+
+KINDS = {"problem": "Problem", "feature": "Feature request"}
+TITLE_MIN, TITLE_MAX = 5, 120
+TEXT_MIN, TEXT_MAX = 20, 5000
+DETAILS_MAX = 3000
+MAX_LINKS = 3
+MAX_BODY = 64 * 1024
+# Per address (an IPv6 address counts as its /64): what is kept.
+PER_HOUR, PER_DAY = 5, 20
+# Per address, every try at all, kept or not.
+TRIES_PER_HOUR = 30
+# Similar titles of the same kind within this many days are counted
+# together.
+DEDUP_DAYS = 14
+SIMILAR = 0.85
+# The same text again within this many days is doubtful.
+REPEAT_DAYS = 7
+# Wrong secrets for the feed from one address, in 10 minutes.
+FEED_FAILS = 10
+# Chase's phone is told about private ones at most this often.
+NOTIFY_EVERY = int(os.environ.get("SONA_FEEDBACK_NOTIFY_EVERY", "600"))
+
+LINK = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
+SHORTENERS = ("bit.ly", "tinyurl.", "t.co/", "goo.gl", "is.gd", "ow.ly", "cutt.ly",
+              "rebrand.ly", "shorturl.", "tiny.cc")
+# Sona's own addresses may be named in feedback.
+SONA_PHONE_DIGITS = "8322058101"
+SONA_EMAIL_DOMAINS = ("sonalinux.com",)
+# A small list: spam words and strong swearing. A hit is not refused, it
+# goes to the private queue for a person to look at.
+BAD_WORDS = ("viagra", "cialis", "casino", "porn", "xxx", "escort", "crypto giveaway",
+             "free bitcoin", "forex signals", "seo services", "backlinks", "buy followers",
+             "fuck", "cunt", "motherfucker", "kill yourself", "kys")
+
+
+class Refused(Exception):
+    """Not kept. The message is said to the person as it is."""
+
+
+def plain_lines(value):
+    """Text with its lines kept, \r\n made \n."""
+    return value.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def has_control(value, lines_ok):
+    for ch in value:
+        if lines_ok and ch in "\n\t":
+            continue
+        cat = unicodedata.category(ch)
+        # Cc: control characters. Cf: invisible format characters, among
+        # them the ones that turn text around (U+202E) and zero widths,
+        # which hide what a title really says. Cs: half a character.
+        if cat in ("Cc", "Cs") or (cat == "Cf" and ch not in "‍"):
+            return True
+    return False
+
+
+def validate(payload):
+    """The submission, cleaned, or Refused with a plain reason."""
+    if not isinstance(payload, dict):
+        raise Refused("The feedback could not be read.")
+    kind = payload.get("kind")
+    if kind not in KINDS:
+        raise Refused("Choose Report a problem or Request a feature.")
+    out = {"kind": kind}
+    for key, low, high, name, lines in (("title", TITLE_MIN, TITLE_MAX, "The title", False),
+                                         ("text", TEXT_MIN, TEXT_MAX, "The description", True)):
+        value = payload.get(key)
+        if not isinstance(value, str):
+            raise Refused(f"{name} is missing.")
+        value = plain_lines(value).strip() if lines else " ".join(value.split())
+        if has_control(value, lines):
+            raise Refused(f"{name} has characters that are not text. Please type it again.")
+        if len(value) < low:
+            raise Refused(f"{name} is too short: at least {low} characters, please.")
+        if len(value) > high:
+            raise Refused(f"{name} is too long: at most {high} characters, please.")
+        out[key] = value
+    details = payload.get("details") or ""
+    if not isinstance(details, str):
+        raise Refused("The details about the computer could not be read.")
+    details = plain_lines(details).strip()
+    if has_control(details, True):
+        raise Refused("The details about the computer have characters that are not text.")
+    if len(details) > DETAILS_MAX:
+        raise Refused(f"The details about the computer are too long (at most {DETAILS_MAX}).")
+    out["details"] = details
+    out["private"] = payload.get("private") is True
+    links = len(LINK.findall(out["title"] + "\n" + out["text"]))
+    if links > MAX_LINKS:
+        raise Refused(f"There are {links} links. At most {MAX_LINKS}, please.")
+    return out
+
+
+# ---------- secrets and personal details ----------
+
+def luhn(digits):
+    total = 0
+    for i, d in enumerate(reversed(digits)):
+        n = int(d)
+        if i % 2:
+            n *= 2
+            if n > 9:
+                n -= 9
+        total += n
+    return total % 10 == 0
+
+
+PASSWORD = re.compile(
+    r"(?i)(\b(pass ?words?|passwd|passphrase|pass ?code|pwd|pw|pin code|kennwort|contrase[nñ]a|"
+    r"mot de passe)\s*(is|was|are|=|:|->)\s*\S"
+    r"|\b(root|sudo|admin|administrator|login|wi-?fi|account|my|user) pass ?words?\b"
+    r"|\bpass ?words? (for|of) (root|sudo|my|the admin|the account)\b)")
+PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|PuTTY-User-Key-File|"
+                         r"-----BEGIN PGP PRIVATE|\bAGE-SECRET-KEY-1")
+TOKENS = re.compile(
+    r"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|"
+    r"sk_(live|test)_[A-Za-z0-9]{10,}|rk_live_[A-Za-z0-9]{10,}|xox[abposr]-[A-Za-z0-9-]{10,}|"
+    r"(AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|glpat-[A-Za-z0-9_-]{16,}|"
+    r"npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,}|tk_[a-z0-9]{25,}|"
+    r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})")
+BEARER = re.compile(r"(?i)\b(bearer|token|api[ _-]?key|secret)\s*[:=]?\s*[A-Za-z0-9_\-.]{20,}")
+CARD = re.compile(r"(?<![\d.])(?:\d[ -]?){12,18}\d(?![\d.])")
+PHONE = re.compile(r"(?<![\w.:/-])(\+?\(?\d[\d ().-]{7,}\d)(?![\w.:/-])")
+DOTTED = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
+EMAIL = re.compile(r"(?i)\b[a-z0-9._%+-]+@([a-z0-9-]+\.)+[a-z]{2,}\b")
+# A long run of letters and digits mixed in both cases, as keys are.
+LONG_CODE = re.compile(r"\b[A-Za-z0-9+/_-]{32,}\b")
+
+
+def secret_hits(text):
+    """What in this text must never be public: [(what, plain reason)]."""
+    hits = []
+    if PASSWORD.search(text):
+        hits.append(("password", "it seems to mention a password"))
+    if PRIVATE_KEY.search(text):
+        hits.append(("key", "it seems to hold a private key"))
+    if TOKENS.search(text) or BEARER.search(text):
+        hits.append(("token", "it seems to hold a key or token for a web service"))
+    else:
+        for code in LONG_CODE.findall(text):
+            if (re.search(r"[a-z]", code) and re.search(r"[A-Z]", code)
+                    and re.search(r"\d", code) and "/" not in code):
+                hits.append(("token", "it seems to hold a key or token"))
+                break
+    for match in CARD.finditer(text):
+        digits = re.sub(r"\D", "", match.group())
+        if 13 <= len(digits) <= 19 and luhn(digits):
+            hits.append(("card", "it seems to hold a card number"))
+            break
+    for match in PHONE.finditer(text):
+        raw = match.group(1).strip()
+        digits = re.sub(r"\D", "", raw)
+        if DOTTED.match(raw) or not 10 <= len(digits) <= 15:
+            continue
+        if digits.endswith(SONA_PHONE_DIGITS):
+            continue
+        # A run of digits with no space, dash or bracket is more likely a
+        # number from a log than a phone number, unless it starts with +.
+        if raw.isdigit() and len(digits) > 11:
+            continue
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", raw):
+            continue                                    # a date
+        hits.append(("phone", "it seems to hold a phone number"))
+        break
+    for match in EMAIL.finditer(text):
+        domain = match.group().split("@", 1)[1].lower()
+        if domain not in SONA_EMAIL_DOMAINS:
+            hits.append(("email", "it seems to hold an email address"))
+            break
+    return hits
+
+
+# ---------- spam and abuse ----------
+
+def norm_text(text):
+    return " ".join(re.sub(r"[^\w\s]", " ", text.lower()).split())
+
+
+def text_hash(text):
+    return hashlib.sha256(norm_text(text).encode()).hexdigest()
+
+
+def spam_doubts(item):
+    """Why this may be spam or abuse: [(what, plain reason)]."""
+    doubts = []
+    both = item["title"] + "\n" + item["text"]
+    low = " " + norm_text(both) + " "
+    links = LINK.findall(both)
+    if links:
+        link_chars = sum(len(x) for x in links)
+        if any(s in x.lower() for x in links for s in SHORTENERS):
+            doubts.append(("links", "it has a shortened link"))
+        elif len(links) >= 2 and link_chars > 0.3 * len(both):
+            doubts.append(("links", "it is mostly links"))
+        elif LINK.search(item["title"]):
+            doubts.append(("links", "its title is a link"))
+    for word in BAD_WORDS:
+        if f" {word} " in low:
+            doubts.append(("words", "it has words that need a person to look first"))
+            break
+    letters = [c for c in both if c.isalpha()]
+    if letters and len(letters) > 40 and sum(c.isupper() for c in letters) > 0.7 * len(letters):
+        doubts.append(("shouting", "it is mostly capital letters"))
+    if re.search(r"(.)\1{19,}", both):
+        doubts.append(("repeats", "it repeats one character many times"))
+    if len(letters) < 0.3 * len(both.replace(" ", "")):
+        doubts.append(("letters", "it has few words in it"))
+    return doubts
+
+
+# ---------- addresses ----------
+
+def address_key(ip, salt):
+    """The sender's address, as a salted hash: an IPv4 address, or the /64
+    an IPv6 address is in. The address itself is never kept."""
+    try:
+        addr = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        addr = None
+    if addr is None:
+        base = "unknown"
+    elif addr.version == 6 and addr.ipv4_mapped:
+        base = str(addr.ipv4_mapped)
+    elif addr.version == 6:
+        base = str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    else:
+        base = str(addr)
+    return hmac.new(salt, base.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def similar_titles(a, b):
+    a, b = norm_text(a), norm_text(b)
+    if not a or not b:
+        return False
+    if a == b or difflib.SequenceMatcher(None, a, b).ratio() >= SIMILAR:
+        return True
+    wa, wb = set(a.split()), set(b.split())
+    return len(wa) >= 3 and len(wb) >= 3 and len(wa & wb) / len(wa | wb) >= 0.8
+
+
+def reason_text(hits):
+    reasons = []
+    for _what, why in hits:
+        if why not in reasons:
+            reasons.append(why)
+    if len(reasons) > 1:
+        return ", ".join(reasons[:-1]) + " and " + reasons[-1]
+    return reasons[0] if reasons else ""
+
+
+# ---------- the store ----------
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS items (
+    id INTEGER PRIMARY KEY,
+    state TEXT NOT NULL,          -- private, approved, posted, deleted
+    why TEXT NOT NULL DEFAULT '', -- private: asked, secret, doubtful
+    reason TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    text TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    sender TEXT NOT NULL,
+    created REAL NOT NULL,
+    updated REAL NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    posted_count INTEGER NOT NULL DEFAULT 0,
+    posted_extra INTEGER NOT NULL DEFAULT 0,
+    issue_number INTEGER,
+    issue_url TEXT,
+    closed INTEGER NOT NULL DEFAULT 0,
+    token TEXT,
+    told INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS extras (
+    id INTEGER PRIMARY KEY,
+    item INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    created REAL NOT NULL,
+    token TEXT
+);
+CREATE TABLE IF NOT EXISTS hits (
+    sender TEXT NOT NULL,
+    what TEXT NOT NULL,
+    at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS texts (
+    hash TEXT NOT NULL,
+    at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hits_sender ON hits (sender, what, at);
+CREATE INDEX IF NOT EXISTS items_token ON items (token);
+CREATE INDEX IF NOT EXISTS extras_token ON extras (token);
+"""
+
+
+class Store:
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        # The default rollback journal, not WAL: root's admin command opens
+        # this file too, and a -wal file it made would belong to root.
+        self.db.executescript(SCHEMA)
+        row = self.db.execute("SELECT value FROM meta WHERE key='salt'").fetchone()
+        if row is None:
+            salt = secrets.token_hex(32)
+            self.db.execute("INSERT INTO meta VALUES ('salt', ?)", (salt,))
+        else:
+            salt = row["value"]
+        self.salt = bytes.fromhex(salt)
+
+    # rate limits
+    def count_hits(self, sender, what, since):
+        return self.db.execute("SELECT COUNT(*) FROM hits WHERE sender=? AND what=? AND at>?",
+                               (sender, what, since)).fetchone()[0]
+
+    def add_hit(self, sender, what, now):
+        self.db.execute("INSERT INTO hits VALUES (?, ?, ?)", (sender, what, now))
+
+    def tidy(self, now):
+        self.db.execute("DELETE FROM hits WHERE at<?", (now - 2 * 86400,))
+        self.db.execute("DELETE FROM texts WHERE at<?", (now - REPEAT_DAYS * 86400,))
+
+    def submit(self, payload, ip, now=None):
+        """(HTTP status, answer) for one submission."""
+        now = time.time() if now is None else now
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                answer = self._submit(payload, ip, now)
+                self.db.execute("COMMIT")
+                return answer
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def _submit(self, payload, ip, now):
+        sender = address_key(ip, self.salt)
+        self.tidy(now)
+        if self.count_hits(sender, "try", now - 3600) >= TRIES_PER_HOUR:
+            return 429, {"status": "refused", "message":
+                         "Too many tries from your internet address. Please try again in an hour."}
+        self.add_hit(sender, "try", now)
+        try:
+            item = validate(payload)
+        except Refused as err:
+            return 400, {"status": "refused", "message": str(err)}
+        if self.count_hits(sender, "kept", now - 3600) >= PER_HOUR:
+            return 429, {"status": "refused", "message":
+                         f"You have sent {PER_HOUR} in the last hour, the most for one hour. "
+                         "Please try again later."}
+        if self.count_hits(sender, "kept", now - 86400) >= PER_DAY:
+            return 429, {"status": "refused", "message":
+                         f"You have sent {PER_DAY} today, the most for one day. "
+                         "Please try again tomorrow."}
+        self.add_hit(sender, "kept", now)
+
+        hits = secret_hits(item["title"] + "\n" + item["text"] + "\n" + item["details"])
+        doubts = spam_doubts(item)
+        h = text_hash(item["text"])
+        if self.db.execute("SELECT 1 FROM texts WHERE hash=? AND at>?",
+                           (h, now - REPEAT_DAYS * 86400)).fetchone():
+            doubts.append(("repeat", "the same text was sent before"))
+        self.db.execute("INSERT INTO texts VALUES (?, ?)", (h, now))
+
+        if item["private"] or hits or doubts:
+            why = "secret" if hits else ("asked" if item["private"] else "doubtful")
+            reason = reason_text(hits or doubts)
+            cur = self.db.execute(
+                "INSERT INTO items (state, why, reason, kind, title, text, details, sender, "
+                "created, updated) VALUES ('private', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (why, reason, item["kind"], item["title"], item["text"], item["details"],
+                 sender, now, now))
+            if why == "asked":
+                message = ("Thank you. It was sent privately to the Sona team. "
+                           "It will not be made public.")
+            elif why == "secret":
+                message = ("Thank you. It was sent privately to the Sona team, and will not "
+                           f"be made public, because {reason}. If that was a real password, "
+                           "change it.")
+            else:
+                message = ("Thank you. It was sent privately to the Sona team, and will not "
+                           f"be made public for now, because {reason}. A person reads it first.")
+            return 200, {"status": "private", "id": cur.lastrowid, "why": why,
+                         "message": message}
+
+        # Like one sent in the last days? Then it is counted with that one.
+        since = now - DEDUP_DAYS * 86400
+        for row in self.db.execute(
+                "SELECT * FROM items WHERE state IN ('approved', 'posted') AND kind=? "
+                "AND closed=0 AND updated>? ORDER BY id DESC", (item["kind"], since)).fetchall():
+            if not similar_titles(row["title"], item["title"]):
+                continue
+            token = secrets.token_urlsafe(18)
+            same_person = row["sender"] == sender or self.db.execute(
+                "SELECT 1 FROM extras WHERE item=? AND sender=?", (row["id"], sender)).fetchone()
+            self.db.execute("INSERT INTO extras (item, text, sender, created, token) "
+                            "VALUES (?, ?, ?, ?, ?)", (row["id"], item["text"], sender, now, token))
+            if not same_person:
+                self.db.execute("UPDATE items SET count=count+1, updated=? WHERE id=?",
+                                (now, row["id"]))
+            answer = {"status": "public", "id": row["id"], "merged": True, "token": token}
+            if row["issue_url"]:
+                answer["issue_url"] = row["issue_url"]
+                answer["message"] = ("Thank you. Others reported this too, so it was added to "
+                                     "the report that is already on GitHub.")
+            else:
+                answer["message"] = ("Thank you. Others reported this too, so it was added to "
+                                     "their report. It will be on GitHub within about 15 minutes.")
+            return 200, answer
+
+        token = secrets.token_urlsafe(18)
+        cur = self.db.execute(
+            "INSERT INTO items (state, kind, title, text, details, sender, created, updated, token) "
+            "VALUES ('approved', ?, ?, ?, ?, ?, ?, ?, ?)",
+            (item["kind"], item["title"], item["text"], item["details"], sender, now, now, token))
+        return 200, {"status": "public", "id": cur.lastrowid, "token": token,
+                     "message": "Thank you. It will be on GitHub, for everyone to read, within "
+                                "about 15 minutes."}
+
+    def status(self, token):
+        """None, or (state, issue address)."""
+        with self.lock:
+            row = self.db.execute("SELECT state, issue_url FROM items WHERE token=?",
+                                  (token,)).fetchone()
+            if row is None:
+                row = self.db.execute(
+                    "SELECT items.state, items.issue_url FROM extras JOIN items "
+                    "ON items.id=extras.item WHERE extras.token=?", (token,)).fetchone()
+            if row is None or row["state"] in ("private", "deleted"):
+                return None
+            return row["state"], row["issue_url"]
+
+    def feed(self):
+        """What GitHub's job should post: new approved ones, and posted ones
+        that more people reported since (their new words in "more")."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT * FROM items WHERE state='approved' OR (state='posted' AND closed=0 "
+                "AND (count>posted_count OR EXISTS (SELECT 1 FROM extras WHERE "
+                "extras.item=items.id AND extras.id>items.posted_extra))) ORDER BY id").fetchall()
+            out = []
+            for row in rows:
+                extras = self.db.execute(
+                    "SELECT id, text FROM extras WHERE item=? AND id>? ORDER BY id",
+                    (row["id"], row["posted_extra"])).fetchall()
+                out.append({
+                    "id": row["id"], "kind": row["kind"], "title": row["title"],
+                    "text": row["text"], "details": row["details"], "count": row["count"],
+                    "posted_count": row["posted_count"], "issue_number": row["issue_number"],
+                    "created": datetime.datetime.fromtimestamp(
+                        row["created"], datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "more": [{"id": e["id"], "text": e["text"]} for e in extras],
+                })
+            return out
+
+    def ack(self, body):
+        """GitHub's job says what an item became. True if it was taken."""
+        if not isinstance(body, dict):
+            return False
+        ident, count, number = body.get("id"), body.get("count"), body.get("issue_number")
+        url, last_extra = body.get("issue_url"), body.get("last_extra", 0)
+        if not (isinstance(ident, int) and isinstance(count, int) and isinstance(number, int)
+                and isinstance(last_extra, int) and isinstance(url, str)
+                and url.startswith("https://github.com/")):
+            return False
+        with self.lock:
+            row = self.db.execute("SELECT state FROM items WHERE id=?", (ident,)).fetchone()
+            if row is None or row["state"] not in ("approved", "posted"):
+                return False
+            self.db.execute("UPDATE items SET state='posted', issue_number=?, issue_url=?, "
+                            "posted_count=MAX(posted_count, ?), posted_extra=MAX(posted_extra, ?), "
+                            "closed=? WHERE id=?",
+                            (number, url, count, last_extra, 1 if body.get("closed") else 0, ident))
+            return True
+
+    def untold_private(self):
+        with self.lock:
+            return self.db.execute("SELECT id, kind, why FROM items WHERE state='private' "
+                                   "AND told=0 ORDER BY id").fetchall()
+
+    def mark_told(self, ids):
+        with self.lock:
+            self.db.executemany("UPDATE items SET told=1 WHERE id=?", [(i,) for i in ids])
+
+    def feed_fails(self, sender, now):
+        with self.lock:
+            return self.count_hits(sender, "feed-fail", now - 600)
+
+    def add_feed_fail(self, sender, now):
+        with self.lock:
+            self.add_hit(sender, "feed-fail", now)
+
+
+# ---------- Chase's phone ----------
+
+def credential(name):
+    folder = os.environ.get("CREDENTIALS_DIRECTORY", "")
+    try:
+        with open(os.path.join(folder, name)) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def log(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+def ntfy_send(message, title):
+    """One message on the sona-feedback topic, as sona-ntfy-help sends them
+    (/usr/local/lib/sona-ntfy/sonantfy.py). True if ntfy took it."""
+    token = credential("ntfy-token")
+    if not token:
+        log("ntfy: no token")
+        return False
+    body = json.dumps({"topic": os.environ.get("NTFY_TOPIC", "sona-feedback"),
+                       "message": message, "title": title, "priority": 3,
+                       "tags": ["speech_balloon"]}).encode()
+    for server in os.environ.get("NTFY_URLS", "http://127.0.0.1:2586 https://ntfy.sonalinux.com").split():
+        req = urllib.request.Request(server.rstrip("/") + "/", data=body, method="POST", headers={
+            "Authorization": "Bearer " + token, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                if r.status == 200:
+                    return True
+        except Exception as err:  # noqa: BLE001
+            log(f"ntfy: {server}: {type(err).__name__}")
+    return False
+
+
+def notice(rows):
+    """What Chase's phone is told: how many, their numbers, why in one word.
+    Never the title or the text: they may hold a password."""
+    whys = {"asked": "asked to be private", "secret": "may hold private details",
+            "doubtful": "may be spam"}
+    parts = [f"number {r['id']} ({KINDS.get(r['kind'], r['kind']).lower()}, "
+             f"{whys.get(r['why'], 'private')})" for r in rows[:10]]
+    if len(rows) > 10:
+        parts.append(f"and {len(rows) - 10} more")
+    first = "A private feedback came in" if len(rows) == 1 else f"{len(rows)} private feedbacks came in"
+    return (f"{first}: " + "; ".join(parts) + ". Read on the server: "
+            "sudo sona-feedback-admin list")
+
+
+def teller(store, stop):
+    last = 0.0
+    while not stop.wait(5):
+        if time.time() - last < NOTIFY_EVERY:
+            continue
+        rows = store.untold_private()
+        if not rows:
+            continue
+        last = time.time()
+        if ntfy_send(notice(rows), "Sona feedback"):
+            store.mark_told([r["id"] for r in rows])
+            log(f"told about {len(rows)} private feedback")
+
+
+# ---------- the web side ----------
+
+ABOUT = """Sona's feedback service.
+
+Send a problem report or a feature request from Sona Manager (category
+Feedback), or with the command: sona feedback
+
+Public ones become GitHub issues at https://github.com/chasecichorz/Sona/issues
+Private ones are read by the Sona team only.
+"""
+
+
+def make_handler(store, feed_secret):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        server_version = "sona-feedback"
+        sys_version = ""
+
+        def log_message(self, fmt, *args):
+            # No addresses and no paths (they hold status tokens) in the log.
+            pass
+
+        def client_ip(self):
+            # nginx sets X-Real-IP; nothing else can reach 127.0.0.1.
+            return self.headers.get("X-Real-IP") or self.client_address[0]
+
+        def reply(self, code, data, content_type="application/json; charset=utf-8",
+                  headers=()):
+            body = (json.dumps(data) if not isinstance(data, (str, bytes)) else data)
+            body = body.encode() if isinstance(body, str) else body
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in headers:
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def body(self):
+            try:
+                length = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                raise Refused("The feedback could not be read.")
+            if length < 0 or length > MAX_BODY:
+                raise Refused("The feedback is too big.")
+            raw = self.rfile.read(length)
+            try:
+                return json.loads(raw.decode("utf-8", errors="strict"))
+            except (UnicodeDecodeError, ValueError):
+                raise Refused("The feedback is not valid text (UTF-8 JSON).")
+
+        def authorized(self):
+            now = time.time()
+            sender = address_key(self.client_ip(), store.salt)
+            if store.feed_fails(sender, now) >= FEED_FAILS:
+                self.reply(429, {"error": "too many wrong tries"})
+                return False
+            got = self.headers.get("Authorization", "")
+            want = "Bearer " + feed_secret
+            if feed_secret and hmac.compare_digest(got.encode(), want.encode()):
+                return True
+            store.add_feed_fail(sender, now)
+            self.reply(401, {"error": "wrong or missing secret"})
+            return False
+
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path in ("/feedback", "/feedback/"):
+                return self.reply(200, ABOUT, "text/plain; charset=utf-8")
+            if path == "/feedback/health":
+                return self.reply(200, "ok\n", "text/plain; charset=utf-8")
+            if path.startswith("/feedback/status/"):
+                found = store.status(path.rsplit("/", 1)[1])
+                if found is None:
+                    return self.reply(404, "Nothing is known by that address.\n",
+                                      "text/plain; charset=utf-8")
+                state, url = found
+                if "format=json" in self.path:
+                    return self.reply(200, {"state": "public" if url else "waiting",
+                                            "issue_url": url})
+                if url:
+                    return self.reply(302, f"It is on GitHub: {url}\n", "text/plain; charset=utf-8",
+                                      headers=[("Location", url)])
+                return self.reply(200, "It is not on GitHub yet. It will be within about "
+                                       "15 minutes. Try this address again then.\n",
+                                  "text/plain; charset=utf-8")
+            if path == "/feedback/approved":
+                if self.authorized():
+                    self.reply(200, {"items": store.feed()})
+                return None
+            return self.reply(404, "Not here.\n", "text/plain; charset=utf-8")
+
+        def do_POST(self):
+            path = self.path.split("?", 1)[0]
+            if path == "/feedback/submit":
+                try:
+                    payload = self.body()
+                except Refused as err:
+                    return self.reply(400, {"status": "refused", "message": str(err)})
+                try:
+                    code, answer = store.submit(payload, self.client_ip())
+                except Exception as err:  # noqa: BLE001
+                    log(f"submit failed: {type(err).__name__}: {err}")
+                    return self.reply(500, {"status": "refused", "message":
+                                            "Something went wrong on Sona's server. "
+                                            "Please try again later."})
+                if answer.get("token"):
+                    answer["status_url"] = (os.environ.get("SONA_FEEDBACK_PUBLIC",
+                                                           "https://sonalinux.com/feedback")
+                                            + "/status/" + answer.pop("token"))
+                log(f"submission: {answer.get('status')} {answer.get('id', '')}")
+                return self.reply(code, answer)
+            if path == "/feedback/ack":
+                if not self.authorized():
+                    return None
+                try:
+                    body = self.body()
+                except Refused as err:
+                    return self.reply(400, {"error": str(err)})
+                if store.ack(body):
+                    return self.reply(200, {"ok": True})
+                return self.reply(409, {"error": "not taken"})
+            return self.reply(404, "Not here.\n", "text/plain; charset=utf-8")
+
+    return Handler
+
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def main():
+    state = os.environ.get("STATE_DIRECTORY", "/var/lib/sona-feedback")
+    store = Store(os.environ.get("SONA_FEEDBACK_DB", os.path.join(state, "feedback.sqlite")))
+    feed_secret = credential("feed-secret")
+    if len(feed_secret) < 32:
+        log("No feed secret (at least 32 characters): the feed is closed.")
+        feed_secret = ""
+    host = os.environ.get("SONA_FEEDBACK_HOST", "127.0.0.1")
+    port = int(os.environ.get("SONA_FEEDBACK_PORT", "2590"))
+    server = Server((host, port), make_handler(store, feed_secret))
+    stop = threading.Event()
+    threading.Thread(target=teller, args=(store, stop), daemon=True).start()
+    log(f"listening on {host}:{port}")
+    try:
+        server.serve_forever()
+    finally:
+        stop.set()
+
+
+if __name__ == "__main__":
+    main()

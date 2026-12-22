@@ -18,6 +18,15 @@ December 22, 2026
   in Sona Manager, under Popular Software, Made by the Sona team, for
   you to install if you want.
 
+- New: Feedback, in Sona Manager (Control+J, then type
+  feedback, bug or feature request). Report a problem or ask for a
+  feature, with a title and a description. No account is needed. A box
+  shows exactly which details about the computer go with it, and a check
+  box turns them off. Unless you choose private, it is posted on GitHub
+  for everyone to read. Anything that looks like a password or personal
+  details is kept private by Sona's server, and you are told why. In a
+  terminal: sona feedback.
+
 - Sona Manager's Get Support page shows Sona's support phone number
   and email address each in its own box. Tab to it, and read it
   a character at a time with Left and Right. Beside them, Copy phone
