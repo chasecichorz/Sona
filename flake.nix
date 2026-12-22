@@ -1503,6 +1503,17 @@
                 && lib.hasInfix "\"DontVTSwitch\" \"on\"" kidsWhole.services.xserver.config)
               "A Sona Kids computer lets Control+Alt+Backspace or the console keys out of the kids session";
             "desktops: each chosen desktop is built in alone, and the right one starts";
+          # Speech Dispatcher must keep its libao sound output (sona.nix,
+          # LESSONS.md section 2). Its own PipeWire output, even as
+          # "pipewire,libao", never notices that there is no PipeWire to
+          # talk to: Fenrir's and the login screen's Speech Dispatcher went
+          # silent with it, and the person's own went silent for good after
+          # PipeWire restarted. Measured December 22, 2026.
+          speechdLines = lib.splitString "\n" (made ./. { }).services.speechd.config;
+          speechdChecked =
+            assert lib.assertMsg (!lib.any (l: builtins.match "[[:space:]]*AudioOutputMethod.*pipewire.*" l != null) speechdLines)
+              "Speech Dispatcher's settings choose its PipeWire sound output, which goes silent without PipeWire and after PipeWire restarts";
+            "speech-dispatcher: keeps libao, not its PipeWire output";
         in
         {
           # Every Python program parses and uses no name that isn't there,
@@ -1519,6 +1530,7 @@
               # were checked when this was evaluated (removableChecked).
               echo "${removableChecked}"
               echo "${desktopsChecked}"
+              echo "${speechdChecked}"
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
               # Sona Voice Chat: Barnard onto Sona's Mumble server, with
               # Sona's starting settings (checks/voice-chat-test.sh).
