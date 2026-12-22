@@ -10,6 +10,13 @@ says.
 December 22, 2026
 -----------------
 
+- Fixed: pressing Enter while the speech speed chooser was still
+  explaining itself picked the slowest speed, 10 percent, and the
+  installed system kept it. This was in the install disc and in Sona
+  Manager's "Choose speech speed by listening". Now Enter at that point
+  only skips to the first sample, and the speed stays as it was until
+  you pick one.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be
