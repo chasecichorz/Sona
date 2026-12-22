@@ -15,6 +15,12 @@ December 22, 2026
   now says how the balance is. On 5.1 and 7.1 outputs the balance can
   be changed too, and a change that fails is said, not reported done.
 
+- Linda's volume and speed can no longer be set below 10 in Sona
+  Manager's Speech page. At 0 Linda came back silent, and there was no
+  way to hear how to undo it. Speech Dispatcher's volume now runs from
+  -100 to 100, as Speech Dispatcher itself counts it, so what you hear
+  with Preview is what you get after OK. Its lowest is -80.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be
