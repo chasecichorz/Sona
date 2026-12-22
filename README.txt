@@ -652,7 +652,10 @@ Start menu:
 - Programs: your programs, in groups such as Internet and Office, or as
   one list from A to Z. The last entry in Programs switches between the
   two.
-- Settings: everything that changes how the computer works.
+- Settings: everything that changes how the computer works, with every
+  category of Sona Manager (Sound, Speech, Network and Wi-Fi, Accounts,
+  Desktops, Updates and the others), each opening Sona Manager there.
+  Sona Manager itself is in Settings and in Programs, System Tools.
 - Places: as in MATE's Places menu. Home Folder, Desktop, Documents,
   Downloads, Music, Pictures and Videos, then your bookmarks (the ones
   you made in Caja, the file manager, or in any file window), Computer,
