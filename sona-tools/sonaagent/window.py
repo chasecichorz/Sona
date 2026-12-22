@@ -15,9 +15,9 @@ import time
 import warnings
 
 from .permissions import RulesError
-from .common import (TEST_UPDATE, clip, end_all, for_speech, full_link, links_in, names,
-                     lines_of, load_json, one_line, plain, reap, save_json, short_path,
-                     spd_say, to_reader, when_words, Plain)
+from .common import (TEST_UPDATE, clip, effort_name, end_all, for_speech, full_link,
+                     links_in, names, lines_of, load_json, one_line, plain, reap, save_json,
+                     short_path, spd_say, to_reader, when_words, Plain)
 
 HISTORY_KEPT = 300
 SESSIONS_KEPT = 1000
@@ -107,6 +107,8 @@ def load_settings(agent):
            "speak": data.get("speak") if data.get("speak") in names(speak_choices(agent.name))
            else None,
            "suggest": data.get("suggest") is not False}
+    if agent.effort:
+        out["effort"] = data.get("effort") if isinstance(data.get("effort"), str) else "default"
     out.update(agent.load_settings(data))
     return out
 
@@ -1358,6 +1360,18 @@ def run(agent, folder):
                 return
             self.change("model", got)
 
+        def choose_effort(self):
+            """Reasoning effort (Control+Shift+E): Default, and the levels
+            the backend says the model has."""
+            if not agent.effort:
+                return
+            now = self.settings.get("effort", "default")
+            rows = [("default", f"Default: what {P} is set to use")] + [
+                (e, line or effort_name(e)) for e, line in self.backend.effort_rows()]
+            got = self.choose("Reasoning effort", rows, now)
+            if got is not None and got != now:
+                self.change("effort", got)
+
         def choose_mode(self):
             got = self.choose(agent.mode_title, lines_of(agent.modes), self.mode_now)
             if got is None:
@@ -1760,7 +1774,13 @@ def run(agent, folder):
                 self.permissions_dialog()
                 return True
             if mods(event):
-                return bool(agent.window_key(self, name, mods(event)))
+                if agent.window_key(self, name, mods(event)):
+                    return True
+                if (agent.effort and name in ("e", "E") and mods(event)
+                        == Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK):
+                    self.choose_effort()
+                    return True
+                return False
             if name == "F6":
                 (self.out if self.box.is_focus() else self.box).grab_focus()
                 return True
@@ -1801,6 +1821,8 @@ def run(agent, folder):
                                  else f" {n} messages are queued."))
             else:
                 self.announce(f"{self.status_text} Model: {self.model_name()}. "
+                              + (f"Reasoning effort: {effort_name(self.settings.get('effort'))}. "
+                                 if agent.effort else "")
                               + agent.status_extra(self)
                               + ("" if agent.chat else f"Folder: {short_path(self.folder)}."))
 

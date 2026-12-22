@@ -45,6 +45,17 @@ The keys (F1 in the window reads them):
                         (/rc or /remote-control in the message box does the
                         same; /rc NAME gives the conversation a name there)
     Control+Shift+L     copy the conversation's Remote Control link
+    Control+Shift+E     Reasoning effort: how long Claude thinks before it
+                        answers (Default, or one of the levels the model has)
+
+Reasoning effort. Default passes nothing, so Claude Code uses its own
+(the effortLevel in your settings, or the model's). Another level is
+passed for this window only, never written to your settings.json: as
+--effort LEVEL when claude starts, and, chosen in the middle of a
+conversation, as Claude Code's apply_flag_settings request with
+effortLevel (null for Default), which counts from the next message on.
+The levels each model has come from Claude Code's answer to
+"initialize" (supportedEffortLevels).
 
 Speech. A reply is handed to the screen reader, which says it in its own
 voice (Linda's agentSpeech add-on, or Sona's Orca extension
@@ -61,11 +72,12 @@ fastest model after each reply. It gets your last message and the reply,
 nothing else, and is not part of the conversation. "Suggest follow-ups"
 switches it off.
 
-Kept in ~/.config/sona: claude.json (the folder, model, permission mode
-and switches chosen in the window), claude-history.json (the messages you
-sent, for Up and Down; only you can read it) and claude-sessions.json
-(which conversations were started here, so Resume can list them without
-the many that other programs start in the background).
+Kept in ~/.config/sona: claude.json (the folder, model, reasoning effort,
+permission mode and switches chosen in the window), claude-history.json
+(the messages you sent, for Up and Down; only you can read it) and
+claude-sessions.json (which conversations were started here, so Resume
+can list them without the many that other programs start in the
+background).
 """
 
 import collections
@@ -154,6 +166,14 @@ MODES = [("default", "Ask first", "Ask first: before each change or command"),
 # The models offered before Claude Code has said which ones it has.
 MODELS = [("default", "Default: the model Claude Code is set to use"),
           ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
+
+# The effort levels Claude Code takes (claude --help, --effort), in its
+# order, and what each is, for the Reasoning effort list.
+EFFORTS = [("low", "Low: quick answers, with little thinking"),
+           ("medium", "Medium: some thinking"),
+           ("high", "High: thinks things through"),
+           ("xhigh", "Extra high: thinks longer, for hard work"),
+           ("max", "Maximum: thinks the longest, and uses the most of your plan")]
 
 # Slash commands worth a plain description, shown first in Commands.
 # (Tried with Claude Code 2.1.331 in the mode this window uses.)
@@ -586,9 +606,10 @@ class Claude:
         self.errors = collections.deque(maxlen=30)
         self.closing = False
 
-    def start(self, folder, model, mode, resume=None, chat=False):
+    def start(self, folder, model, mode, resume=None, chat=False, effort=None):
         """Starts it. Returns None, or what went wrong in words. chat: as
-        Claude Chat (CHAT_PROMPT above)."""
+        Claude Chat (CHAT_PROMPT above). effort: a level for --effort, or
+        None or "default" for Claude Code's own."""
         program = claude_program()
         if not program:
             return ("Claude Code is not installed on this computer: there is no program "
@@ -601,6 +622,8 @@ class Claude:
                "--replay-user-messages", "--permission-prompt-tool", "stdio"]
         if model and model != "default":
             cmd += ["--model", model]
+        if effort and effort != "default":
+            cmd += ["--effort", effort]
         if chat:
             cmd += ["--safe-mode", "--tools", CHAT_TOOLS, "--allowedTools", CHAT_TOOLS,
                     "--strict-mcp-config", "--disable-slash-commands",
@@ -745,6 +768,7 @@ class ClaudeBackend(Backend):
         self.claude = None
         self.waiting = {}          # our requests to Claude Code not yet answered
         self.commands = []         # Claude Code's commands: (name, what it does)
+        self.efforts = {}          # model -> the effort levels it has ([] for none)
         self.slash = []            # their names, as each turn reports them
         self.terminal_only = set()
         self.problem = None        # what Claude Code said went wrong, this message
@@ -766,7 +790,8 @@ class ClaudeBackend(Backend):
         self.claude = Claude(self.ui.post, self.on_line, self.on_exit)
         wrong = self.claude.start(folder, self.ui.settings["model"],
                                   self.ui.settings["mode"], resume,
-                                  chat=self.ui.agent.chat)
+                                  chat=self.ui.agent.chat,
+                                  effort=self.ui.settings.get("effort"))
         if wrong:
             self.claude = None
             return wrong
@@ -803,8 +828,15 @@ class ClaudeBackend(Backend):
         self.rc_reset()
 
     def change(self, kind, value):
-        request = ({"subtype": "set_model", "model": value} if kind == "model"
-                   else {"subtype": "set_permission_mode", "mode": value})
+        if kind == "model":
+            request = {"subtype": "set_model", "model": value}
+        elif kind == "effort":
+            # For this conversation only, as --effort is: nothing is
+            # written to settings.json. None goes back to Claude Code's own.
+            request = {"subtype": "apply_flag_settings", "settings": {
+                "effortLevel": None if value == "default" else value}}
+        else:
+            request = {"subtype": "set_permission_mode", "mode": value}
         number = self.claude.ask(request) if self.claude is not None else None
         if number:
             self.waiting[number] = (kind, value)
@@ -813,6 +845,12 @@ class ClaudeBackend(Backend):
 
     def request_id(self, request):
         return request.get("request_id")
+
+    def effort_rows(self):
+        known = self.efforts.get(self.ui.settings["model"])
+        if known is None:
+            known = [e for e, _line in EFFORTS]
+        return [(e, line) for e, line in EFFORTS if e in known]
 
     def list_conversations(self, done):
         # Chats in Claude Chat, and none of them in the Claude Code Window.
@@ -978,12 +1016,17 @@ class ClaudeBackend(Backend):
                       if isinstance(x, dict) and isinstance(x.get("value"), str)]
             if models:
                 self.ui.models = models
+            self.efforts = {
+                str(x["value"]): [str(e) for e in x.get("supportedEffortLevels") or []]
+                if x.get("supportsEffort") else []
+                for x in body.get("models") or []
+                if isinstance(x, dict) and isinstance(x.get("value"), str)}
             self.commands = [(str(c["name"]), str(c.get("description") or ""))
                              for c in body.get("commands") or []
                              if isinstance(c, dict) and isinstance(c.get("name"), str)]
             self.ui.relabel()
             self.rc_at_start(body)
-        elif kind in ("model", "mode"):
+        elif kind in ("model", "mode", "effort"):
             self.ui.changed(kind, extra, ok, response.get("error"))
         elif kind == "rc":
             self.rc_answer(extra, ok, body, response.get("error"))
@@ -1326,6 +1369,7 @@ class ClaudeAgent(Agent):
     settings_file, history_file, sessions_file = SETTINGS, HISTORY, SESSIONS
     modes = MODES
     models = MODELS
+    effort = True
     sign_in_label = "Sign _in to Claude Code"
     welcome = ("This is the Claude Code Window. Type a message below and press Enter. "
                "F1 reads the keys.")
@@ -1342,7 +1386,9 @@ class ClaudeAgent(Agent):
     help_keys = ("\nControl+Shift+R, or the Remote Control button, turns Remote Control on or "
                  "off."
                  "\nControl+Shift+L, or the Copy Remote Control link button, copies the link "
-                 "to this conversation at claude.ai/code while Remote Control is on.")
+                 "to this conversation at claude.ai/code while Remote Control is on."
+                 "\nControl+Shift+E, or the Reasoning effort button, chooses how long Claude "
+                 "thinks before it answers.")
     help_does = (
         "Each thing Claude does is a line in the conversation, such as \"Claude is editing "
         "sona.nix, in ~/Projects/Sona\", \"Claude is deleting old.txt, in ~/Documents\" or "
@@ -1368,9 +1414,12 @@ class ClaudeAgent(Agent):
         "Resume lists earlier conversations, from this window and from the terminal, to "
         "carry on with one.\n"
         "My messages lists what you sent before, to put one back in the message box.\n"
-        "Model, Permission mode and Folder show what is chosen, and change it. The folder "
-        "is where Claude works: the files it sees first, and where commands run. Changing "
-        "the folder starts a new conversation.\n"
+        "Model, Reasoning effort, Permission mode and Folder show what is chosen, and "
+        "change it. The folder is where Claude works: the files it sees first, and where "
+        "commands run. Changing the folder starts a new conversation. Reasoning effort is "
+        "how long Claude thinks before it answers: Default is what Claude Code is set to "
+        "use; the higher levels think longer and use more of your Claude plan. It counts "
+        "from your next message, for this window only.\n"
         "Commands lists Claude Code's slash commands, such as compact and context.\n"
         "Copy last reply puts Claude's last reply on the clipboard.\n"
         "Save conversation writes the conversation to a text file.\n"
@@ -1431,6 +1480,7 @@ class ClaudeAgent(Agent):
         return [[ui.rc_button, copy]]
 
     def relabel(self, ui):
+        super().relabel(ui)
         button = getattr(ui, "rc_button", None)
         if button is not None:
             button.set_label("Remote contro_l: " + RC_WORDS[ui.backend.rc])
@@ -1507,7 +1557,8 @@ class ClaudeChatAgent(ClaudeAgent):
         "The buttons:\n"
         "Send, and Stop. New conversation starts afresh; the one you leave is kept. Resume "
         "lists your earlier chats, to carry on with one. My messages lists what you sent "
-        "before. Model chooses which Claude answers. Copy last reply puts Claude's last "
+        "before. Model chooses which Claude answers. Reasoning effort, Control+Shift+E, "
+        "chooses how long Claude thinks before it answers. Copy last reply puts Claude's last "
         "reply on the clipboard. Save conversation writes the chat to a text file. Read "
         "aloud chooses what is spoken. Suggest follow-ups switches the suggestions on or "
         "off. Sign in is there when Claude is not signed in yet.\n\n"
@@ -1524,7 +1575,7 @@ class ClaudeChatAgent(ClaudeAgent):
         return []
 
     def relabel(self, ui):
-        pass
+        Agent.relabel(self, ui)
 
     def window_key(self, ui, name, held):
         return False

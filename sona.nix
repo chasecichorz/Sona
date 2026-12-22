@@ -1209,6 +1209,8 @@ in
     yt-dlp
     sox
     magic-wormhole
+    # Storm Dragon's Magic Wormhole window, from I38.
+    (callPackage ./magic-wormhole-window.nix { })
     translate-shell
     xdotool
     python3

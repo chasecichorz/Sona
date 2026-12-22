@@ -225,6 +225,19 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   GtkStatusIcon and a wxPython icon, with and without Marco.
 - Xvfb -displayfd FD picks a free display number itself and writes it
   to FD. No number to guess, and no clash with :0 or another helper's.
+  Inside a Nix build's sandbox it often picks :0, which there is the
+  sandbox's own; do not make a test fail on that.
+- GTK takes a window's class (WM_CLASS, which a menu entry's
+  StartupWMClass names) from the program's name when GTK starts, that
+  is, at "from gi.repository import Gtk". GLib.set_prgname after that
+  changes nothing; set it before. Without it a program started from the
+  Nix store gets a class like "0rcn...-sona-task-manager".
+- Whether a program still answers can be asked the window manager's
+  way: a _NET_WM_PING message to its window. The answer goes to the root
+  window, and any client that selects SubstructureNotify on the root
+  sees it, so a second program (sona-task-manager) can ask too, without
+  disturbing the window manager. checks/task-manager-test.py makes a
+  stand-in stop answering by sleeping in its main loop.
 
 
 ## 5. Hidden virtual machines
@@ -245,6 +258,10 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
     $d/bin/nixos-test-driver --test-script SCRIPT -o /tmp/NAME/out
   The output folder gets Linda's log, the recordings and a picture of the
   screen for each failed check.
+- A shortened copy of checks/desktop-keys-test.py (to try one new
+  check) must keep the part that starts "linda --debug-logging": without
+  it Linda writes nothing of what it says, and every "Linda said" check
+  fails, old ones too.
 - In the machine, "sona-test-as 'COMMAND'" runs a command as the logged-in
   person inside their desktop, and "sona-test-loudness FILE.wav" says how
   loud a recording is (0 is silence). Both are defined in flake.nix.
@@ -292,9 +309,18 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - On NixOS, /etc/systemd/system is read only. A script written for Debian
   that puts units there (assist/server-setup) writes them to
   /run/systemd/system when it runs in a test machine.
-- checks/agent-windows-test.py "Copy conversation" has failed once by
-  reading a stand-in's log line while it was still being written. It
-  passed when run again. Fix it rather than ignore it if it comes back.
+- checks/agent-windows-test.py "Copy conversation" failed now and then
+  with JSON cut short: several stand-ins (a second app server, a
+  suggestion run) append to the same log, and the test read a line that
+  was still being written. Fixed 2026-12-22: each stand-in writes a log
+  line in one os.write in append mode, and the test leaves an unfinished
+  last line for the next read. Do the same in any new stand-in.
+- Claude Code takes a reasoning effort per run with --effort LEVEL, and
+  in a stream-json conversation with the control request
+  apply_flag_settings, settings {"effortLevel": LEVEL} (null for its own
+  default). Neither writes settings.json; "update_settings" would, so
+  the window never uses it. The levels each model has are in the
+  "initialize" answer (supportedEffortLevels).
 
 ### Hand-made QEMU, for the install discs
 
