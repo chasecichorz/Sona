@@ -10,6 +10,11 @@ says.
 December 22, 2026
 -----------------
 
+- Speaker balance in Sona Manager: Center works again, and says what it
+  did. Before, choosing Center did nothing and said nothing. The list
+  now says how the balance is. On 5.1 and 7.1 outputs the balance can
+  be changed too, and a change that fails is said, not reported done.
+
 - Linda's volume and speed can no longer be set below 10 in Sona
   Manager's Speech page. At 0 Linda came back silent, and there was no
   way to hear how to undo it. Speech Dispatcher's volume now runs from

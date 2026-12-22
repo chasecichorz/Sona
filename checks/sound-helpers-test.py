@@ -64,7 +64,15 @@ def main():
                         "front-left": {"value_percent": "80%"},
                         "front-right": {"value_percent": "80%"},
                     },
-                }
+                },
+                {
+                    "name": "alsa_output.surround51",
+                    "description": "Surround 5.1",
+                    "mute": False,
+                    "channel_map": "front-left,front-right,rear-left,rear-right,front-center,lfe",
+                    "volume": {c: {"value_percent": "50%"} for c in (
+                        "front-left", "front-right", "rear-left", "rear-right", "front-center", "lfe")},
+                },
             ],
             "sink_inputs": [
                 {
@@ -115,12 +123,16 @@ elif args == ["-f", "json", "list", "modules"]:
 elif args == ["list", "short", "modules"]:
     for m in st["modules"]:
         print(f"{{m['index']}}\\tmodule-remap-sink\\t{{m['argument']}}")
-elif len(args) == 4 and args[0] == "set-sink-volume":
-    name, lvol, rvol = args[1], args[2], args[3]
+elif len(args) >= 3 and args[0] == "set-sink-volume":
+    # As the real pactl: one value, or exactly one per channel.
+    name, vals = args[1], args[2:]
     for s in st["sinks"]:
         if s["name"] == name:
-            s["volume"]["front-left"]["value_percent"] = lvol
-            s["volume"]["front-right"]["value_percent"] = rvol
+            chans = list(s["volume"])
+            if len(vals) not in (1, len(chans)):
+                sys.exit(1)
+            for c, v in zip(chans, vals * len(chans) if len(vals) == 1 else vals):
+                s["volume"][c]["value_percent"] = v
     json.dump(st, open(STATE, "w"))
 elif len(args) == 3 and args[0] == "set-sink-input-mute":
     for si in st["sink_inputs"]:
@@ -198,6 +210,21 @@ elif len(args) == 2 and args[0] == "set-default-sink":
         check(bals.get("alsa_output.speakers") == "balance left 80% right 70%", f"balance reported in list: {bals}")
         msg_c = mod.set_sink_balance("alsa_output.speakers", "center")
         check("centered at 80 percent" in msg_c and mod.sound_sink_balances() == {}, f"center balance: {msg_c}")
+        msg_c2 = mod.set_sink_balance("alsa_output.speakers", "center")
+        check("centered at 80 percent" in msg_c2, f"center again still answers: {msg_c2}")
+        # A 5.1 output: one value per channel, centre and bass left alone.
+        msg_51 = mod.set_sink_balance("alsa_output.surround51", "left")
+        vol51 = {c: v["value_percent"] for c, v in json.load(open(state_path))["sinks"][1]["volume"].items()}
+        check("left 50 percent, right 40 percent" in msg_51 and vol51 == {
+            "front-left": "50%", "front-right": "40%", "rear-left": "50%",
+            "rear-right": "40%", "front-center": "50%", "lfe": "50%"},
+            f"5.1 balance sets every channel: {msg_51} {vol51}")
+        # A pactl that fails: said, not reported as done.
+        real_run_quick = mod.run_quick
+        mod.run_quick = lambda cmd: False
+        msg_fail = mod.set_sink_balance("alsa_output.speakers", "left")
+        mod.run_quick = real_run_quick
+        check("could not be changed" in msg_fail, f"failed balance change is reported: {msg_fail}")
 
         # 4. Bluetooth music vs call mode
         cards = mod.bluetooth_audio_cards()
