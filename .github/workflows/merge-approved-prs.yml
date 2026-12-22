@@ -1,7 +1,7 @@
 # Automatically merges pull requests on Sona when a maintainer approves
 # them.
 #
-# It runs in two ways:
+# It runs in these ways:
 #
 #   1. Whenever a review is submitted on a pull request from a branch in
 #      this repository, if an owner, collaborator or member approves it
@@ -11,10 +11,25 @@
 #      or with: gh workflow run merge-approved-prs.yml
 #      In that case it checks every currently open pull request and
 #      merges each approved one that is ready.
+#   3. Contributed programs, from forks (CONTRIBUTING.txt): when the
+#      "Contributed program check" (contributed-program-check.yml) ends,
+#      and every 15 minutes. GitHub gives a review on a pull request from
+#      a fork only a token that can read, so way 1 cannot merge those;
+#      these runs can. A pull request from a fork is merged only when
+#      tools/contributed-program-check.py gate says so: it is not a draft
+#      and is for main; it changes nothing but team-software/catalog.json,
+#      team-software/ID.nix and WHATS-NEW.txt (read from GitHub, not from
+#      the pull request); the Contributed program check passed on its
+#      newest commit; an owner, collaborator or member approved that very
+#      commit; and none of them still asks for changes. It is merged at
+#      that commit only. A fork's pull request that changes anything else
+#      waits for a maintainer, as before.
+#      When the check ends, this also puts the check's report on the pull
+#      request as a comment (the check itself may not write one).
 #
-# Pull requests from forks and draft pull requests are skipped, and
-# branches are left alone after merging. No code from a pull request is
-# checked out or run here.
+# Draft pull requests are skipped, and branches are left alone after
+# merging. No code from a pull request is checked out or run here: the
+# only checkout is of main, for the gate.
 #
 # Merges made with GitHub's own token (GITHUB_TOKEN) do not start
 # workflows that listen for a "push" to main (such as Ready-built parts
@@ -25,15 +40,18 @@ on:
   pull_request_review:
     types: [submitted]
   workflow_dispatch:
+  workflow_run:
+    workflows: [ "Contributed program check" ]
+    types: [ completed ]
+  schedule:
+    - cron: "*/15 * * * *"
 
 permissions:
   contents: write
   pull-requests: write
-
-# One merge at a time, so two pull requests approved together don't race.
-concurrency:
-  group: merge-approved-prs
-  cancel-in-progress: false
+  issues: write
+  # To read the Contributed program check's runs and its report.
+  actions: read
 
 # Naming the shell makes a step fail when a command inside a pipe fails.
 defaults:
@@ -41,30 +59,115 @@ defaults:
     shell: bash
 
 jobs:
-  merge:
-    name: Merge approved pull requests
+  report:
+    name: Put the Contributed program check's report on the pull request
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: >-
       github.repository == 'chasecichorz/Sona' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled'
+    steps:
+      # main, never the pull request: only the gate's scope rule is used.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Write or update the comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -u
+          # The pull request is found by its newest commit, from GitHub's
+          # own list, not from anything the check left behind.
+          pr=$(gh pr list --state open --limit 200 --json number,headRefOid \
+            --jq ".[] | select(.headRefOid == \"$HEAD_SHA\") | .number" | head -n 1)
+          if [ -z "$pr" ]; then
+            echo "No open pull request has commit $HEAD_SHA as its newest; nothing to say."
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/report"
+          mkdir -p "$dir"
+          gh run download "$RUN_ID" -n contributed-program-report -D "$dir" || true
+          marker="<!-- contributed-program-check -->"
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo "$marker"
+            mapfile -t paths < <(gh api --paginate "repos/$GH_REPO/pulls/$pr/files" \
+              --jq '.[] | .filename, (.previous_filename // empty)')
+            if [ "${#paths[@]}" -gt 0 ] && ! python3 tools/contributed-program-check.py scope "${paths[@]}" > "$RUNNER_TEMP/scope.txt"; then
+              echo "**This change touches Sona itself; a maintainer must review it.** It is not merged by itself."
+              echo
+            fi
+            if [ -s "$dir/report.md" ]; then
+              # What the check wrote, at most 60,000 characters.
+              head -c 60000 "$dir/report.md"
+            else
+              echo "## Contributed program check: $CONCLUSION"
+              echo
+              echo "The check stopped before it wrote its report. Open the check's details on this pull request to read what happened."
+            fi
+            echo
+            echo "This comment is updated each time the check runs."
+          } > "$body"
+          existing=$(gh api --paginate "repos/$GH_REPO/issues/$pr/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$existing" -F "body=@$body" > /dev/null
+          else
+            gh pr comment "$pr" --body-file "$body"
+          fi
+
+  merge:
+    name: Merge approved pull requests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [ report ]
+    # One merge at a time, so two pull requests approved together don't
+    # race. Contributed programs have a line of their own, so the runs
+    # every 15 minutes never push a maintainer's merge out of the queue.
+    concurrency:
+      group: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_run') && 'merge-contributed-programs' || 'merge-approved-prs' }}
+      cancel-in-progress: false
+    if: >-
+      !cancelled() &&
+      github.repository == 'chasecichorz/Sona' &&
       (github.event_name == 'workflow_dispatch' ||
-       (github.event.review.state == 'approved' &&
+       github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success') ||
+       (github.event_name == 'pull_request_review' &&
+        github.event.review.state == 'approved' &&
         contains(fromJSON('["OWNER","COLLABORATOR","MEMBER"]'), github.event.review.author_association) &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         !github.event.pull_request.draft))
     steps:
+      # main, never the pull request: the gate for pull requests from forks
+      # (tools/contributed-program-check.py gate) reads them only through
+      # GitHub's API.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: main
+          persist-credentials: false
       - name: Merge approved pull requests
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -u
 
           merge_one() {
             local pr="$1"
-            local attempt state cross draft approved changes_requested mergeable title
+            local attempt state cross draft approved changes_requested mergeable title head_sha
+            head_sha=""
 
             for attempt in 1 2 3 4 5 6; do
               IFS=$'\t' read -r state cross draft approved changes_requested mergeable < <(
@@ -84,9 +187,18 @@ jobs:
                 return 0
               fi
 
-              if [ "$cross" != "false" ] || [ "$draft" != "false" ]; then
-                echo "Pull request #$pr is from a fork or is a draft, skipping."
+              if [ "$draft" != "false" ]; then
+                echo "Pull request #$pr is a draft, skipping."
                 return 0
+              fi
+
+              if [ "$cross" != "false" ]; then
+                # A contributed program from a fork (CONTRIBUTING.txt).
+                if ! head_sha=$(python3 tools/contributed-program-check.py gate "$pr"); then
+                  echo "Pull request #$pr is from a fork and is not ready to merge by itself."
+                  return 0
+                fi
+                break
               fi
 
               if [ "$approved" != "true" ] || [ "$changes_requested" != "false" ]; then
@@ -103,6 +215,25 @@ jobs:
             done
 
             title=$(gh pr view "$pr" --json title --jq .title)
+            if [ -n "$head_sha" ]; then
+              # From a fork: wait for GitHub to know whether it merges
+              # cleanly, then merge exactly the commit that was approved
+              # and checked. A conflict is left for the contributor to see
+              # on the pull request, without failing every 15 minutes.
+              for attempt in 1 2 3 4 5 6; do
+                mergeable=$(gh pr view "$pr" --json mergeable --jq .mergeable)
+                [ "$mergeable" != "UNKNOWN" ] && break
+                sleep 5
+              done
+              if [ "$mergeable" != "MERGEABLE" ]; then
+                echo "::warning::Pull request #$pr ($title) from a fork cannot be merged yet ($mergeable)."
+                return 0
+              fi
+              echo "Merging contributed pull request #$pr at $head_sha: $title"
+              gh pr merge "$pr" --merge --match-head-commit "$head_sha"
+              return
+            fi
+
             if [ "$mergeable" = "CONFLICTING" ]; then
               echo "::error::Pull request #$pr ($title) has merge conflicts and could not be merged."
               return 1
@@ -112,33 +243,75 @@ jobs:
             gh pr merge "$pr" --merge
           }
 
-          failed=0
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            mapfile -t prs < <(
-              gh pr list --state open --limit 100 \
-                --json number,isCrossRepository,isDraft,latestReviews \
-                --jq '[
-                  .[] | select(
-                    .isCrossRepository == false and
-                    .isDraft == false and
-                    ([.latestReviews[] | select((.authorAssociation == "OWNER" or .authorAssociation == "COLLABORATOR" or .authorAssociation == "MEMBER") and .state == "APPROVED")] | length > 0) and
-                    ([.latestReviews[] | select((.authorAssociation == "OWNER" or .authorAssociation == "COLLABORATOR" or .authorAssociation == "MEMBER") and .state == "CHANGES_REQUESTED")] | length == 0)
-                  )
-                ] | sort_by(.number) | .[].number'
-            )
-            if [ "${#prs[@]}" -eq 0 ]; then
-              echo "No approved open pull requests from Sona branches to merge."
-              exit 0
+          # Open pull requests from forks with an approval from an owner,
+          # collaborator or member, oldest first; the gate decides each
+          # one. With a commit given, only the one whose newest commit it is.
+          fork_candidates() {
+            gh pr list --state open --limit 100 \
+              --json number,isCrossRepository,isDraft,latestReviews,headRefOid \
+              --jq '[
+                .[] | select(
+                  .isCrossRepository == true and
+                  .isDraft == false and
+                  ([.latestReviews[] | select((.authorAssociation == "OWNER" or .authorAssociation == "COLLABORATOR" or .authorAssociation == "MEMBER") and .state == "APPROVED")] | length > 0)
+                )
+              ] | sort_by(.number) | .[] | "\(.number)\t\(.headRefOid)"' |
+              while IFS=$'\t' read -r number sha; do
+                if [ -z "${1:-}" ] || [ "$sha" = "$1" ]; then
+                  echo "$number"
+                fi
+              done
+          }
+
+          merge_forks() {
+            local forks pr
+            mapfile -t forks < <(fork_candidates "${1:-}")
+            if [ "${#forks[@]}" -eq 0 ]; then
+              echo "No approved open pull requests from forks."
             fi
-            for pr in "${prs[@]}"; do
+            for pr in "${forks[@]}"; do
               if ! merge_one "$pr"; then
                 failed=1
               fi
             done
-          else
-            if ! merge_one "$PR_NUMBER"; then
-              failed=1
-            fi
-          fi
+          }
+
+          failed=0
+          case "$EVENT_NAME" in
+            workflow_dispatch)
+              mapfile -t prs < <(
+                gh pr list --state open --limit 100 \
+                  --json number,isCrossRepository,isDraft,latestReviews \
+                  --jq '[
+                    .[] | select(
+                      .isCrossRepository == false and
+                      .isDraft == false and
+                      ([.latestReviews[] | select((.authorAssociation == "OWNER" or .authorAssociation == "COLLABORATOR" or .authorAssociation == "MEMBER") and .state == "APPROVED")] | length > 0) and
+                      ([.latestReviews[] | select((.authorAssociation == "OWNER" or .authorAssociation == "COLLABORATOR" or .authorAssociation == "MEMBER") and .state == "CHANGES_REQUESTED")] | length == 0)
+                    )
+                  ] | sort_by(.number) | .[].number'
+              )
+              if [ "${#prs[@]}" -eq 0 ]; then
+                echo "No approved open pull requests from Sona branches to merge."
+              fi
+              for pr in "${prs[@]}"; do
+                if ! merge_one "$pr"; then
+                  failed=1
+                fi
+              done
+              merge_forks
+              ;;
+            schedule)
+              merge_forks
+              ;;
+            workflow_run)
+              merge_forks "$HEAD_SHA"
+              ;;
+            *)
+              if ! merge_one "$PR_NUMBER"; then
+                failed=1
+              fi
+              ;;
+          esac
 
           exit "$failed"
