@@ -134,6 +134,8 @@ What you get
 - More of Storm Dragon's programs from I38: Notes, Password Manager,
   Reminders, AI Assistant, Create Desktop Shortcut and Record Sound as
   Video (see "Storm Dragon's programs from I38" below).
+- From Storm Dragon's I38 too: Clipboard History (Super+V) and Game
+  Controller Battery (see "Storm Dragon's programs from I38" below).
 - Programs made by members of the Sona team, which come with Sona and can
   be removed if you don't want them (see "Programs made by the Sona
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
@@ -228,6 +230,12 @@ his, as they are in I38, and get newer with it.
   microphone. Start it again to stop: it makes a video of the sound,
   with Stormux pictures, in your Videos folder, for sites such as
   YouTube.
+- Clipboard History: Super+V (see "Keys worth knowing").
+- Game Controller Battery: says the battery of a PlayStation controller
+  (DualShock 4 or DualSense), over USB or Bluetooth. To hear it by
+  itself every ten minutes when it has changed, and when it is low or
+  full, switch on "Game Controller Battery" in Sona Manager, Startup; it
+  is off until then, and says nothing while no controller is connected.
 
 Keys worth knowing
 ------------------
@@ -274,6 +282,16 @@ These work anywhere on the desktop.
   it on when you log in. On MATE, Super+Alt+M starts it, and its other
   keys work from then on; on KDE (Wayland) it does not work. It can be
   removed in Sona Manager, Installed Programs; its keys go with it.
+- Super+V: Clipboard History, as on Windows: the last 50 things you
+  copied. Up and Down go through them, Enter puts the one you are on
+  back on the clipboard, to paste with Control+V (1 to 9 and 0 do it
+  for the first ten), and typing searches.
+  It keeps what you copy only once it has started: Super+V starts it,
+  and Sona Manager, Startup, "Clipboard History" starts it at every log
+  in. It is off until then, because what you copy (a password too) is
+  kept in .local/share/i38-clipboard in your home folder. It is Storm
+  Dragon's, from his I38 project (see "Storm Dragon's programs from
+  I38").
 - Super+B: the System Tray, once it is installed (Sona Manager, Made by
   the Sona team, or "sona add system-tray"). The programs that keep running in the
   background after their window is closed (Zoom Workplace, Discord,

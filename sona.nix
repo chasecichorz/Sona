@@ -1228,6 +1228,10 @@ in
     # Reminders, AI Assistant, Create Desktop Shortcut and Record Sound as
     # Video (i38-tools.nix).
     (callPackage ./i38-tools.nix { })
+    # Storm Dragon's Clipboard History (Super+V) and Game Controller
+    # Battery, from I38; both off at login until switched on
+    # (i38-background.nix).
+    (callPackage ./i38-background.nix { })
     translate-shell
     xdotool
     python3
