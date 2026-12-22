@@ -822,6 +822,49 @@
             };
             testScript = builtins.readFile ./checks/teamtalk-test.py;
           };
+          # Sona Manager's All Software on NixOS, read by Linda
+          # (checks/all-software-test.py). Not run by GitHub; by hand:
+          #     nix build -L .#sona-all-software-test
+          sona-all-software-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-all-software";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testMachine ];
+              };
+              # As on an installed Sona (lib.nixosSystem does this): this system's
+              # own nixpkgs in /etc/nix/registry.json, which All Software reads
+              # without the internet.
+              nix.registry.nixpkgs.flake = nixpkgs;
+              virtualisation.memorySize = 6144;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 12288;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/all-software-test.py;
+          };
           sona-desktop-keys-test = nixpkgs.lib.nixos.runTest {
             name = "sona-desktop-keys";
             hostPkgs = nixpkgs.legacyPackages.x86_64-linux;

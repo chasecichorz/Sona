@@ -484,10 +484,18 @@ SONA_PROGRAMS.update({f"sona-studio-instruments-{pack}": "sona-studio" for pack 
                       ("obxd-tal", "string-machine", "helm", "jc303", "synthv1", "gm-fluidr3", "gm-musescore")})
 
 
+def sona_extras():
+    """Sona's own packages that are not in nixpkgs (SONA_PROGRAMS), with what
+    Popular Software says about them: [(name, about)]."""
+    said = {attr: f"{label}: {desc}" for _, attr, label, desc in popular_list()
+            if attr in SONA_PROGRAMS}
+    return [(name, said.get(name, "part of Sona")) for name in sorted(SONA_PROGRAMS)]
+
+
 def exists(name):
     if name in SONA_PROGRAMS:
         return True
-    out = subprocess.run(["nix", "eval", "--raw", f"nixpkgs#{name}.name"],
+    out = subprocess.run(["nix", "eval", "--raw", f"{nixpkgs_ref()}#{name}.name"],
                          capture_output=True, text=True)
     return out.returncode == 0
 
@@ -495,7 +503,7 @@ def exists(name):
 def main_program(name):
     if name in SONA_PROGRAMS:
         return SONA_PROGRAMS[name]
-    out = subprocess.run(["nix", "eval", "--raw", f"nixpkgs#{name}.meta.mainProgram"],
+    out = subprocess.run(["nix", "eval", "--raw", f"{nixpkgs_ref()}#{name}.meta.mainProgram"],
                          capture_output=True, text=True)
     if out.returncode == 0 and out.stdout.strip():
         return out.stdout.strip()
@@ -1352,7 +1360,7 @@ def do_try(name, log, wait=True):
     # Sona lets programs that are not free software be installed (sona.nix),
     # so they can be tried too. Nix wants both of these said for that.
     env = dict(os.environ, NIXPKGS_ALLOW_UNFREE="1")
-    ref = f"nixpkgs#{name}"
+    ref = f"{nixpkgs_ref()}#{name}"
     # The program is fetched first, and waited for, so that one that can't
     # be had (no internet, a broken package) is said. Started straight away
     # in the background, it failed without a word. Of what Nix prints, only
@@ -9748,6 +9756,28 @@ def support_key():
 
 # Keep the NixOS backend in this executable so the recovery and installer copies
 # of sona can still run without a Python package on the import path.
+def nixpkgs_ref():
+    """The flake reference of this system's own nixpkgs: the copy the system was
+    built from (/etc/nix/registry.json), so that searching works without the
+    internet. Plain "nixpkgs" makes nix download its global list of names first,
+    which fails offline."""
+    try:
+        with open("/etc/nix/registry.json") as f:
+            for entry in json.load(f).get("flakes", []):
+                if entry.get("from", {}).get("id") == "nixpkgs":
+                    to = entry.get("to", {})
+                    if to.get("type") == "path" and os.path.isdir(to.get("path", "")):
+                        return "path:" + to["path"]
+    except (OSError, ValueError, AttributeError):
+        pass
+    found = subprocess.run(["nix-instantiate", "--find-file", "nixpkgs"],
+                           capture_output=True, text=True)
+    path = os.path.realpath(found.stdout.strip()) if found.returncode == 0 else ""
+    if path and os.path.isfile(os.path.join(path, "flake.nix")):
+        return "path:" + path
+    return "nixpkgs"
+
+
 class NixOSBackend:
     name = "NixOS"
     commands = None  # Full Manager, including the desktop and system tools.
@@ -9768,7 +9798,7 @@ class NixOSBackend:
     def search(words):
         """Programs matching all the words, as a list of
         (name, version, description)."""
-        out = subprocess.run(["nix", "search", "nixpkgs", *words, "--json"],
+        out = subprocess.run(["nix", "search", nixpkgs_ref(), *words, "--json"],
                              capture_output=True, text=True)
         if out.returncode != 0:
             raise RuntimeError(out.stderr.strip().splitlines()[-1] if out.stderr.strip()
@@ -9786,6 +9816,12 @@ class NixOSBackend:
         # A program that is listed by its own name as well is shown once, by that.
         own = {name for name, _, _ in found}
         found += [item for item in grouped if item[0].split(".")[1] not in own]
+        # Sona's own packages (The Killer, Mega City and others): not in nixpkgs.
+        have = {name for name, _, _ in found}
+        low = [w.lower() for w in words]
+        for name, about in sona_extras():
+            if name not in have and all(w in (name + " " + about).lower() for w in low):
+                found.append((name, "", about))
         return found
 
     @staticmethod
@@ -9807,11 +9843,232 @@ class NixOSBackend:
         need_flake()
         return check_updates()
 
+    tools = staticmethod(lambda: NixSoftware)
     add = staticmethod(do_add)
     remove = staticmethod(do_remove)
     update = staticmethod(do_update)
     undo = staticmethod(do_undo)
     try_program = staticmethod(do_try)
+
+
+class NixSoftware:
+    """All Software on NixOS: every nixpkgs package, Sona's own programs, what is
+    installed, Flathub, and what a package needs. The same rows as Arch's
+    (sona_arch_software.py): dicts with repo, name, version, about, installed and,
+    for installed ones, reason."""
+
+    CACHE = os.path.join(os.path.expanduser("~"), ".cache", "sona-manager", "nixpkgs-all.json")
+    STORE = "https://cache.nixos.org"
+
+    @staticmethod
+    def repositories():
+        return []
+
+    @staticmethod
+    def nixpkgs_key():
+        ref = nixpkgs_ref()
+        if ref.startswith("path:/nix/store/"):
+            return ref      # a store path names exactly one nixpkgs
+        out = subprocess.run(["nix", "flake", "metadata", ref, "--json"],
+                             capture_output=True, text=True, timeout=120)
+        try:
+            return json.loads(out.stdout).get("locked", {}).get("narHash", "")
+        except ValueError:
+            return ""
+
+    @classmethod
+    def everything(cls, libraries=False):
+        """Every package of the nixpkgs this computer uses. Read once (about 15
+        seconds) and kept until nixpkgs changes. libraries: also the
+        programming libraries (python3Packages.x and so on)."""
+        key = cls.nixpkgs_key()
+        data = None
+        try:
+            with open(cls.CACHE) as f:
+                saved = json.load(f)
+            if saved.get("key") == key and key:
+                data = saved["packages"]
+        except (OSError, ValueError, KeyError, AttributeError):
+            pass
+        if data is None:
+            out = subprocess.run(["nix", "search", nixpkgs_ref(), "^", "--json"],
+                                 capture_output=True, text=True, timeout=900)
+            if out.returncode != 0:
+                raise RuntimeError(out.stderr.strip().splitlines()[-1] if out.stderr.strip()
+                                   else "nixpkgs could not be read.")
+            data = [[k.split(".", 2)[-1], v.get("version", ""),
+                     " ".join((v.get("description") or "").split())]
+                    for k, v in json.loads(out.stdout or "{}").items()]
+            try:
+                os.makedirs(os.path.dirname(cls.CACHE), exist_ok=True)
+                with open(cls.CACHE + ".new", "w") as f:
+                    json.dump({"key": key, "packages": data}, f)
+                os.replace(cls.CACHE + ".new", cls.CACHE)
+            except OSError:
+                pass
+        installed = {i[0] for i in installed_programs()}
+        rows = [{"repo": "Sona", "name": name, "version": "", "about": about,
+                 "installed": name in installed} for name, about in sona_extras()]
+        for name, version, about in data:
+            program = "." not in name or (name.count(".") == 1 and
+                                          name.split(".")[0] in NixOSBackend.PROGRAM_GROUPS)
+            if program or libraries:
+                rows.append({"repo": "nixpkgs" if program else "nixpkgs, library",
+                             "name": name, "version": version, "about": about,
+                             "installed": name in installed})
+        return rows
+
+    @staticmethod
+    def sona_programs():
+        rows = []
+        for p in removable_programs():
+            rows.append({"repo": "Sona", "name": p["id"], "version": "",
+                         "about": (p.get("name", "") + ": " + p.get("about", "")).strip(": "),
+                         "installed": bool(p.get("installed")) and not p.get("removed"),
+                         "sona": True})
+        return rows
+
+    @staticmethod
+    def installed():
+        sona_ids = {p["id"] for p in removable_programs()}
+        rows = []
+        for name, version, added, about in installed_programs():
+            rows.append({"repo": "Flathub" if name.startswith("flatpak:") else
+                         "Sona" if name in sona_ids else "nixpkgs",
+                         "name": name, "version": version, "about": about, "installed": True,
+                         "reason": "you" if added else "sona"})
+        return rows
+
+    @staticmethod
+    def flathub(words):
+        return [{"repo": "Flathub", "name": n, "version": v, "about": d, "installed": False}
+                for n, v, d in flatpak_search(words)]
+
+    @staticmethod
+    def search(words, rows):
+        words = [w.lower() for w in words if w]
+        if not words:
+            return list(rows)
+        found = [r for r in rows if all(w in (r["name"] + " " + r["about"]).lower() for w in words)]
+        first = words[0]
+
+        def rank(r):
+            short = r["name"].rsplit(".", 1)[-1].lower()
+            # Sona's own come first among matches alike: they are what Sona is for.
+            return (short != first, r["repo"] != "Sona", not short.startswith(first),
+                    first not in r["name"].lower(), r["name"].lower())
+        return sorted(found, key=rank)
+
+    @staticmethod
+    def describe(row):
+        parts = [f"{row['name']} {row['version']}".strip(), row["repo"]]
+        if row.get("reason") == "you":
+            parts.append("installed, you added it")
+        elif row.get("reason") == "sona":
+            parts.append("installed, it came with Sona")
+        elif row.get("installed"):
+            parts.append("installed")
+        text = ", ".join(parts)
+        return text + (": " + row["about"] if row.get("about") else "")
+
+    @classmethod
+    def _closure(cls, name):
+        """The package's store path, and everything it needs, from NixOS's cache:
+        {path: info}. Nothing is downloaded or built."""
+        if not re.fullmatch(r"[A-Za-z0-9_+][A-Za-z0-9_+.\-]*", name):
+            raise RuntimeError("Not a package name.")
+        out = subprocess.run(["nix", "eval", "--raw", f"{nixpkgs_ref()}#{name}.outPath"],
+                             capture_output=True, text=True, timeout=300)
+        if out.returncode != 0:
+            raise RuntimeError(f"nixpkgs has no package called {name}.")
+        path = out.stdout.strip()
+        info = subprocess.run(["nix", "path-info", "-r", "--json", "--store", cls.STORE, path],
+                              capture_output=True, text=True, timeout=300)
+        if info.returncode != 0 and re.search(r"resolve|unable to download|timed out|connect",
+                                              info.stderr, re.I):
+            raise RuntimeError("NixOS's cache couldn't be reached, so what it needs and downloads "
+                               "isn't known. Is the internet on?")
+        try:
+            data = json.loads(info.stdout) if info.returncode == 0 else {}
+        except ValueError:
+            data = {}
+        if isinstance(data, list):
+            data = {d["path"]: d for d in data}
+        return path, data
+
+    @staticmethod
+    def _pretty(path):
+        return os.path.basename(path).split("-", 1)[-1]
+
+    @classmethod
+    def needs(cls, name):
+        if name.startswith("flatpak:"):
+            return f"{name} comes from Flathub, with its own runtime. Flathub says what it needs."
+        sona = {p["id"]: p for p in removable_programs()}
+        if name in sona:
+            p = sona[name]
+            text = f"{p.get('name', name)}, part of Sona: {p.get('about', '')}"
+            if p.get("with"):
+                text += "\n\n" + p["with"]
+            if p.get("neededBy"):
+                text += "\n\nNeeded by: " + ", ".join(p["neededBy"])
+            return text
+        path, closure = cls._closure(name)
+        meta = subprocess.run(["nix", "eval", "--json", f"{nixpkgs_ref()}#{name}.meta", "--apply",
+                               "m: { d = m.description or \"\"; h = m.homepage or \"\"; }"],
+                              capture_output=True, text=True, timeout=300)
+        try:
+            m = json.loads(meta.stdout)
+        except ValueError:
+            m = {}
+        lines = [f"{name}, nixpkgs: {m.get('d', '')}"]
+        if m.get("h"):
+            lines.append("Home page: " + str(m["h"]))
+        lines.append("")
+        top = closure.get(path, {})
+        direct = [cls._pretty(r) for r in top.get("references", []) if r != path]
+        if closure:
+            lines.append("It needs: " + (", ".join(sorted(direct)) or "nothing else"))
+            lines.append(f"With what those need, {len(closure)} parts in all, "
+                         f"{size_text(sum(d.get('narSize', 0) for d in closure.values()))} on disk.")
+        else:
+            lines.append("NixOS's cache doesn't have it ready made, so it would be built on this "
+                         "computer (unfree programs and some large ones are built here).")
+        here = subprocess.run(["nix-store", "--check-validity", path], capture_output=True).returncode == 0
+        if here:
+            system = set(subprocess.run(["nix-store", "-qR", "/run/current-system"],
+                                        capture_output=True, text=True).stdout.split())
+            users = [cls._pretty(r) for r in subprocess.run(
+                ["nix-store", "-q", "--referrers", path], capture_output=True, text=True).stdout.split()
+                if r in system and r != path]
+            lines.append("On this computer. Used by: " + (", ".join(sorted(set(users))[:20]) or "nothing else"))
+        else:
+            lines.append("Not on this computer.")
+        return "\n".join(lines)
+
+    @classmethod
+    def plan_add(cls, names):
+        """What adding these brings: [(part, version, where)], and the download."""
+        rows, total = [], 0
+        for name in names:
+            if name.startswith("flatpak:") or name in {p["id"] for p in removable_programs()}:
+                rows.append((name, "", "Sona" if not name.startswith("flatpak:") else "Flathub"))
+                continue
+            path, closure = cls._closure(name)
+            if not closure:
+                rows.append((name, "", "built on this computer"))
+                continue
+            missing = subprocess.run(["nix-store", "--check-validity", "--print-invalid", *closure],
+                                     capture_output=True, text=True).stdout.split()
+            for p in missing:
+                rows.append((cls._pretty(p), "", "NixOS's cache"))
+                total += closure[p].get("downloadSize", 0)
+            rows.sort(key=lambda r: not r[0].startswith(name))
+        return rows, size_text(total)
+
+    @staticmethod
+    def plan_remove(names, with_unneeded=True):
+        return [(n, "") for n in names]
 
 
 class UnsupportedBackend:
@@ -11240,8 +11497,7 @@ def run_gui(update=False, tab=None, fix=None):
             self.build_tuning()
             if not on_arch() or shutil.which("nix"):
                 self.build_advanced()
-            if on_arch():
-                self.build_all_software()
+            self.build_all_software()
             self.build_games()
             self.build_teamtalk()
             self.build_keyboard()
@@ -14972,29 +15228,46 @@ def run_gui(update=False, tab=None, fix=None):
 
         def build_all_software(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            self.note(page, "Every package pacman can install, from every repository this "
-                      "computer uses, and the AUR. Show picks what to list: everything, one "
-                      "repository, the AUR, or what is installed. The search box searches what "
-                      "Show lists; with Everything it searches the AUR too. Before anything is "
-                      "installed or removed, Sona Manager says what comes or goes with it. "
-                      "AUR packages are built on this computer from recipes anyone can write: "
-                      "read the recipe first.")
+            if on_arch():
+                self.note(page, "Every package pacman can install, from every repository this "
+                          "computer uses, and the AUR. Show picks what to list: everything, one "
+                          "repository, the AUR, or what is installed. The search box searches what "
+                          "Show lists; with Everything it searches the AUR too. Before anything is "
+                          "installed or removed, Sona Manager says what comes or goes with it. "
+                          "AUR packages are built on this computer from recipes anyone can write: "
+                          "read the recipe first.")
+            else:
+                self.note(page, "Every package in nixpkgs, Sona's own programs, what is "
+                          "installed, and Flathub when Flatpak is on. Show picks what to list. "
+                          "The search box searches what Show lists; with Everything it searches "
+                          "Flathub too. Enter says what a package needs and what uses it. Before "
+                          "anything is installed, Sona Manager says what it downloads. The first "
+                          "time, reading nixpkgs takes about 15 seconds.")
             cbox = Gtk.Box(spacing=6)
             clabel = Gtk.Label(label=nm("Sho_w:"))
             self.sw_show = Gtk.ComboBoxText()
-            self.sw_show.append("all", "Everything: every repository and the AUR")
-            try:
-                repos = backend.tools().repositories()
-            except (RuntimeError, OSError):
-                repos = []
-            for repo in repos:
-                self.sw_show.append("repo:" + repo, "Repository: " + repo)
-            self.sw_show.append("aur", "The AUR (type in the search box)")
-            self.sw_show.append("installed", "Installed: all of it")
-            self.sw_show.append("you", "Installed: what you asked for")
-            self.sw_show.append("dependency", "Installed: what came as a dependency")
-            self.sw_show.append("unneeded", "Installed: what nothing needs any more")
-            self.sw_show.append("foreign", "Installed: from the AUR or a file")
+            if on_arch():
+                self.sw_show.append("all", "Everything: every repository and the AUR")
+                try:
+                    repos = backend.tools().repositories()
+                except (RuntimeError, OSError):
+                    repos = []
+                for repo in repos:
+                    self.sw_show.append("repo:" + repo, "Repository: " + repo)
+                self.sw_show.append("aur", "The AUR (type in the search box)")
+                self.sw_show.append("installed", "Installed: all of it")
+                self.sw_show.append("you", "Installed: what you asked for")
+                self.sw_show.append("dependency", "Installed: what came as a dependency")
+                self.sw_show.append("unneeded", "Installed: what nothing needs any more")
+                self.sw_show.append("foreign", "Installed: from the AUR or a file")
+            else:
+                self.sw_show.append("all", "Everything: nixpkgs programs and Sona's programs")
+                self.sw_show.append("libs", "nixpkgs: everything, programming libraries too")
+                self.sw_show.append("sona", "Sona's programs")
+                self.sw_show.append("flathub", "Flathub (type in the search box)")
+                self.sw_show.append("installed", "Installed: all of it")
+                self.sw_show.append("you", "Installed: what you added")
+                self.sw_show.append("sona-installed", "Installed: what came with Sona")
             self.sw_show.set_active_id("all")
             self.sw_show.connect("changed", lambda w: self.sw_refill(announce=True))
             self.name_combo(self.sw_show, "Show")
@@ -15012,21 +15285,38 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Install the selected one", self.sw_install),
                 ("Remove the selected one", self.sw_remove),
                 ("What it needs, and what needs it", self.sw_needs),
+            ] + ([
                 ("Read its AUR recipe", self.sw_recipe),
                 ("Remove what nothing needs", self.sw_remove_unneeded),
                 ("Update AUR packages", self.sw_aur_update),
-            ])
+            ] if on_arch() else []))
             self.sw_rows = {}
             self.sw_cache = {}
             self.sw_aur_found = []
             page.on_show = lambda: self.sw_refill() if not self.sw_cache else None
             page.search_widget = self.sw_find
-            self.add_tab(page, "_All Software", [self.sw_show, self.sw_find, self.sw_list] + btns,
+            self.add_tab(page, "A_ll Software", [self.sw_show, self.sw_find, self.sw_list] + btns,
                          "all-software")
 
         def sw_load(self, view):
-            """The rows a view lists (read from pacman once until something changes)."""
+            """The rows a view lists (read once until something changes)."""
             sw = backend.tools()
+            if not on_arch():
+                if view in ("installed", "you", "sona-installed"):
+                    if "local" not in self.sw_cache:
+                        self.sw_cache["local"] = sw.installed()
+                    rows = self.sw_cache["local"]
+                    want = {"you": "you", "sona-installed": "sona"}.get(view)
+                    return [r for r in rows if want is None or r["reason"] == want]
+                if view == "flathub":
+                    return []
+                if view == "sona":
+                    return sw.sona_programs()
+                key = "libs" if view == "libs" else "sync"
+                if key not in self.sw_cache:
+                    self.sw_cache[key] = sw.everything(libraries=view == "libs")
+                rows = self.sw_cache[key]
+                return sw.sona_programs() + rows if view == "all" else rows
             if view in ("installed", "you", "dependency", "unneeded", "foreign"):
                 if "local" not in self.sw_cache:
                     self.sw_cache["local"] = sw.installed()
@@ -15057,11 +15347,13 @@ def run_gui(update=False, tab=None, fix=None):
             def fn(log):
                 rows = sw.search(words, self.sw_load(view))
                 found_aur = []
-                if aur and words and view in ("all", "aur"):
+                extra = ("all", "aur") if on_arch() else ("all", "flathub")
+                if aur and words and view in extra and (on_arch() or flatpak_on()):
                     try:
-                        found_aur = sw.aur_search(words)
+                        found_aur = sw.aur_search(words) if on_arch() else sw.flathub(words)
                     except RuntimeError as e:
-                        log(f"The AUR couldn't be searched, so only the repositories are listed. {e}")
+                        where = "The AUR" if on_arch() else "Flathub"
+                        log(f"{where} couldn't be searched, so only the others are listed. {e}")
                     have = {r["name"] for r in rows}
                     found_aur = [r for r in found_aur if r["name"] not in have]
                 return rows, found_aur
@@ -15071,11 +15363,12 @@ def run_gui(update=False, tab=None, fix=None):
                     self.tell(result, True)
                     return
                 rows, found_aur = result
+                extra = ("all", "aur") if on_arch() else ("all", "flathub")
                 if aur:
                     self.sw_aur_found = found_aur
-                elif view not in ("all", "aur"):
+                elif view not in extra:
                     self.sw_aur_found = []
-                shown = rows + [r for r in self.sw_aur_found if view in ("all", "aur")]
+                shown = rows + [r for r in self.sw_aur_found if view in extra]
                 self.sw_rows = {}
                 items = []
                 for r in shown[:self.SW_LIMIT]:
@@ -15084,15 +15377,16 @@ def run_gui(update=False, tab=None, fix=None):
                     items.append((key, backend.tools().describe(r)))
                 self.fill(self.sw_list, items)
                 if announce:
-                    if view == "aur" and not words:
+                    if view in ("aur", "flathub") and not words:
                         self.say("Type what to look for in the search box, then press Enter.")
                     elif not shown:
                         self.say("Nothing found." if words else "Nothing here.")
                     else:
                         more = f" Showing the first {self.SW_LIMIT}; search to find the others." \
                             if len(shown) > self.SW_LIMIT else ""
-                        aurs = f", {len(self.sw_aur_found)} of them from the AUR" \
-                            if self.sw_aur_found and view in ("all", "aur") else ""
+                        aurs = (f", {len(self.sw_aur_found)} of them from "
+                                f"{'the AUR' if on_arch() else 'Flathub'}") \
+                            if self.sw_aur_found and view in extra else ""
                         self.say(f"{len(shown)} packages{aurs}.{more}")
                         if self.current_id() == "all-software":
                             row = self.sw_list.get_selected_row()
@@ -15100,8 +15394,10 @@ def run_gui(update=False, tab=None, fix=None):
                                 row.grab_focus()
             if not self.free():
                 return
-            self.work("Searching the AUR and the repositories." if aur and words else
-                      "Reading the package lists.", fn, done)
+            self.work(("Searching the AUR and the repositories." if on_arch() else "Searching.")
+                      if aur and words else
+                      "Reading the package lists." if on_arch() or self.sw_cache.get("sync")
+                      else "Reading nixpkgs. The first time takes about 15 seconds.", fn, done)
 
         def sw_selected(self):
             key = self.selected(self.sw_list)
@@ -15152,6 +15448,9 @@ def run_gui(update=False, tab=None, fix=None):
                 self.sw_aur_install([row["name"]])
                 return
             name = row["name"]
+            if not on_arch():
+                self.sw_nix_install(row)
+                return
 
             def asked(result, error):
                 if error:
@@ -15167,6 +15466,38 @@ def run_gui(update=False, tab=None, fix=None):
                 if self.ask(text):
                     self.work(f"Installing {name}.", self.as_root(["add", name]), self.sw_changed)
             self.work(f"Working out what {name} needs.", lambda log: sw.plan_add([name]), asked)
+
+        def sw_nix_install(self, row):
+            name = row["name"]
+            if row["repo"] == "Flathub":
+                app = name.removeprefix("flatpak:")
+                if self.ask(f"Install {row['about'].split(',')[0] or app} from Flathub?"):
+                    self.work(f"Installing {app} from Flathub.", lambda log: flatpak_add(app, log),
+                              self.sw_changed)
+                return
+            if not self.need_installed():
+                return
+
+            def asked(result, error):
+                if error:
+                    self.tell(result, True)
+                    return
+                rows, size = result
+                new = [n for n, v, w in rows if w == "NixOS's cache"]
+                built = any(w == "built on this computer" for n, v, w in rows)
+                text = (f"Install {name}?\n\n" + (
+                    "NixOS's cache doesn't have it ready made, so it is built on this computer, "
+                    "which can take a long time.\n\n" if built else
+                    f"It downloads {len(new)} part{'s' if len(new) != 1 else ''} not on this "
+                    f"computer yet, {size}: " + ", ".join(new[:25]) +
+                    (f", and {len(new) - 25} more" if len(new) > 25 else "") + ".\n\n" if new else
+                    "Everything it needs is on this computer already.\n\n") +
+                    "Sona Manager then rebuilds the system with it, which takes a few minutes.")
+                if self.ask(text):
+                    self.work(f"Installing {name}. You may be asked for your password.",
+                              self.as_root(["add", name]), self.sw_changed)
+            self.work(f"Working out what {name} needs.", lambda log: backend.tools().plan_add([name]),
+                      asked)
 
         def sw_aur_install(self, names, update=False):
             sw = backend.tools()
@@ -15204,6 +15535,22 @@ def run_gui(update=False, tab=None, fix=None):
                 return
             if not row.get("installed"):
                 self.say(f"{row['name']} isn't installed.")
+                return
+            if not on_arch():
+                name = row["name"]
+                if name.startswith("flatpak:"):
+                    app = name.removeprefix("flatpak:")
+                    if self.ask(f"Remove {app}, from Flathub?"):
+                        self.work(f"Removing {app}.", lambda log: flatpak_remove(app, log),
+                                  self.sw_changed)
+                    return
+                if not self.need_installed():
+                    return
+                question = core_remove_warning(name, name, "All Software") or (
+                    f"Remove {name}? You can put it back here, or with sona add {name}.")
+                if self.ask(question):
+                    self.work(f"Removing {name}. You may be asked for your password.",
+                              self.as_root(["remove", name]), self.sw_changed)
                 return
             self.sw_remove_names([row["name"]])
 

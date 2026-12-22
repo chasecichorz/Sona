@@ -57,7 +57,7 @@ done < <(find . -type f \
   -not -path './checks/studio-keys-test.py' -not -path './checks/mud-keys-test.py' \
   -not -path './checks/sound-editor-keys-test.py' -not -path './checks/assist-login-test.py' \
   -not -path './checks/assist-desk-test.py' \
-  -not -path './checks/teamtalk-test.py' -not -path './checks/kde-test.py' -not -path './checks/i3-test.py' \
+  -not -path './checks/teamtalk-test.py' -not -path './checks/kde-test.py' -not -path './checks/i3-test.py' -not -path './checks/all-software-test.py' \
   -not -path './teamtalk-bot/*' -print0 | sort -z)
 # (checks/vm-test.py, checks/touch-test.py, checks/login-test.py, checks/braille-test.py, checks/kids-test.py,
 # checks/desktop-keys-test.py, checks/studio-keys-test.py, checks/mud-keys-test.py,
