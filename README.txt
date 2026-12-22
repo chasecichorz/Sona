@@ -92,7 +92,12 @@ What you get
   voices, for Linda's Speech Dispatcher choice, Orca and Fenrir; about
   1.3 GB, downloaded and set up on your computer; not installed unless
   added: sona add retro-voices; try one in a terminal: retro-tts
-  --engine lionspeech --text hello), Sona MUD (an
+  --engine lionspeech --text hello), DECtalk (the classic DECtalk
+  voices, Perfect Paul, Beautiful Betty, Huge Harry, Frank, Dennis, Kit
+  the Kid, Ursula, Rita and Wendy, for Linda's Speech Dispatcher choice,
+  Orca and Fenrir; built from its source on your computer; not
+  installed unless added: sona add dectalk; try one in a terminal:
+  dectalk-say betty hello), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall

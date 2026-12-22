@@ -10,6 +10,14 @@ says.
 December 22, 2026
 -----------------
 
+- Sona Media Center plays everything as one sound stream, called "Sona
+  Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
+  each song or station was a new stream, so a Virtual Cable had to be
+  moved to it again and again. Now move "Sona Media Center" to a cable
+  once (in Virtual Cables), and it stays there, for every song and the
+  next time too. Sound Output in the Now Playing menu chooses where it
+  goes.
+
 - Fixed: some Windows audio games quit a second after they start, with
   "system exception", even though they talk to Linda. Raw Life, by
   FILTALK, is one. Wine's own Windows voices are only half made, and the
@@ -22,8 +30,19 @@ December 22, 2026
   this off for one game, turn Windows' own voices on for it
   (sona game voices NAME on).
 
+
 December 21, 2026
 -----------------
+
+- New: DECtalk, the classic speech synthesizer, as a voice for Speech
+  Dispatcher: Perfect Paul, Beautiful Betty, Huge Harry, Frank, Dennis,
+  Kit the Kid, Ursula, Rita and Wendy. Linda (with its voice set to
+  Speech Dispatcher), Orca and Fenrir can use it, and Sona Manager's
+  Speech category can make it Speech Dispatcher's voice. It is not
+  installed unless you add it: Sona Manager, Popular Software, Speech
+  and voices, DECtalk (or: sona add dectalk). Your computer builds it
+  from DECtalk's source, which takes a minute or two. Try a voice in a
+  terminal: dectalk-say betty hello.
 
 - Fixed: the retro voices in Sona Manager's Speech category. Choosing a
   Speech Dispatcher voice for a retro engine changed nothing: every
