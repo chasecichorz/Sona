@@ -182,10 +182,21 @@ def reset_user_settings(home, linda_ini):
             old = f.read()
         with open(linda_ini, newline="") as f:
             fresh = f.read()
-        write_private(ini, linda_settings(old, fresh))
+        new = linda_settings(old, fresh)
+        write_private(ini, new)
         for name in LINDA_SETTINGS:
             remove(os.path.join(linda, name))
-        done.append("Linda's settings, with its voice and speed kept")
+        # Said in the log, for whoever helps: the speeds that were kept.
+        rates = re.findall(r"(?m)^\s*\[\[(\w+)\]\]\s*$|^\s*rate\s*=\s*(\d+)", 
+                           "\n".join(lines for name, part in ini_sections(new) if name == "speech"
+                                     for lines in part))
+        kept, synth = [], ""
+        for section, rate in rates:
+            synth = section or synth
+            if rate:
+                kept.append(f"{synth} {rate}")
+        done.append("Linda's settings, with its voice and speed kept ("
+                    + (", ".join(kept) or "no speed was set") + ")")
     return done
 
 
