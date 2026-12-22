@@ -1,0 +1,343 @@
+#!/usr/bin/python3
+"""Sona updates bot: tells everyone on Sona's Mumble server when a change
+goes into Sona.
+
+When a pull request is merged into main of github.com/chasecichorz/Sona,
+the bot says so in every Mumble channel, as a text message and out loud:
+"Hey, Sona updates bot here. Just changed: (the pull request's title)."
+Merges close together (about two minutes) are told as one; more than five
+are told as the first five and how many more.
+
+How it hears of a merge: GitHub's webhook already reaches sona-ntfy-github
+on this server. That service hands each closed pull request on to this bot,
+at 127.0.0.1:2589, as GitHub sent it, with GitHub's signature. The bot
+checks the signature again with the same secret, so nothing else on the
+server can make it talk. The daily automatic refreshes ("Refresh the
+system", "Refresh programs") and other robots' pull requests are not told.
+
+Speech is made here with Piper (/opt/piper), or eSpeak NG if Piper is
+missing, turned into Opus and whispered to the root channel and every
+channel under it. The bot itself sits in the root channel, registered with
+its own certificate so its name stays its own. If Mumble goes away it
+connects again by itself.
+
+Settings come from the environment (see sona-updates-bot.service).
+Secrets come from systemd (LoadCredential): github-secret, mumble-cert.
+"""
+
+import array
+import hashlib
+import hmac
+import html
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mumble  # noqa: E402
+
+BOT_NAME = os.environ.get("BOT_NAME", "Sona updates bot")
+MUMBLE_HOST = os.environ.get("MUMBLE_HOST", "127.0.0.1")
+MUMBLE_PORT = int(os.environ.get("MUMBLE_PORT", "64738"))
+MUMBLE_SERVER_NAME = os.environ.get("MUMBLE_SERVER_NAME", "sonalinux.com")
+LISTEN = ("127.0.0.1", int(os.environ.get("LISTEN_PORT", "2589")))
+REPO = os.environ.get("REPO", "chasecichorz/Sona").lower()
+BRANCH = os.environ.get("BRANCH", "main")
+GROUP_SECONDS = float(os.environ.get("GROUP_SECONDS", "120"))   # quiet time before telling
+GROUP_MAX_SECONDS = float(os.environ.get("GROUP_MAX_SECONDS", "360"))
+MOST_TOLD = 5
+PIPER = os.environ.get("PIPER", "/opt/piper/piper")
+PIPER_VOICE = os.environ.get("PIPER_VOICE", "/opt/piper/voices/en_US-lessac-medium.onnx")
+ESPEAK = os.environ.get("ESPEAK", "espeak-ng")
+VOICE_TARGET = 1
+RATE = 48000
+FRAME = 960                 # 20 ms at 48 kHz
+COMMENT = ("I am Sona's updates bot. When a change goes into Sona, I tell every "
+           "channel here, in writing and out loud.")
+NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight",
+           "nine", "ten", "eleven", "twelve"]
+ROBOT_BRANCHES = ("refresh-programs", "refresh-system")
+ROBOT_TITLES = ("refresh the system", "refresh programs", "refresh versions")
+
+
+def log(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+def credential(name):
+    return os.path.join(os.environ.get("CREDENTIALS_DIRECTORY", ""), name)
+
+
+def plain(value, limit=200):
+    value = value if isinstance(value, str) else ""
+    value = "".join(ch if ch.isprintable() else " " for ch in value)
+    return " ".join(value.split())[:limit]
+
+
+def number_word(n, capital=False):
+    word = NUMBERS[n] if n < len(NUMBERS) else str(n)
+    return word.capitalize() if capital else word
+
+
+# Which merges to tell.
+
+def change_from(payload):
+    """(number, title) of a merge into Sona's main, or None."""
+    if not isinstance(payload, dict) or payload.get("action") != "closed":
+        return None
+    pr = payload.get("pull_request") or {}
+    if not pr.get("merged"):
+        return None
+    base = pr.get("base") or {}
+    repo = str(((base.get("repo") or {}).get("full_name")
+                or (payload.get("repository") or {}).get("full_name") or "")).lower()
+    if repo != REPO or base.get("ref") != BRANCH:
+        return None
+    user = pr.get("user") or {}
+    if user.get("type") == "Bot" or str(user.get("login", "")).endswith("[bot]"):
+        return None
+    head = str((pr.get("head") or {}).get("ref", ""))
+    title = plain(pr.get("title"))
+    if head.startswith(ROBOT_BRANCHES) or title.lower().startswith(ROBOT_TITLES) or not title:
+        return None
+    return pr.get("number"), title
+
+
+# What to say.
+
+def sentence(title):
+    return title.rstrip(" .!?;:,") + "."
+
+
+def announcement(titles):
+    """(text message as Mumble's HTML, words to speak)."""
+    told, more = titles[:MOST_TOLD], len(titles) - MOST_TOLD
+    hello = "Hey, Sona updates bot here."
+    if len(titles) == 1:
+        return (f"{hello} Just changed: {html.escape(sentence(titles[0]))}",
+                f"{hello} Just changed: {sentence(titles[0])}")
+    head = f"{hello} {number_word(len(titles), True)} changes just went in"
+    lines = [f"{i}. {html.escape(sentence(t))}" for i, t in enumerate(told, 1)]
+    spoken = [f"{number_word(i, True)}: {sentence(t)}" for i, t in enumerate(told, 1)]
+    if more > 0:
+        head_spoken = head + f". The first {number_word(MOST_TOLD)}."
+        lines.append(f"And {more} more.")
+        spoken.append(f"And {number_word(more)} more.")
+    else:
+        head_spoken = head + "."
+    return head + ":<br>" + "<br>".join(lines), " ".join([head_spoken] + spoken)
+
+
+# Speech.
+
+def synthesise(words):
+    """Mono 16-bit samples at 48 kHz, or None."""
+    rate, raw = None, None
+    if os.path.exists(PIPER) and os.path.exists(PIPER_VOICE):
+        try:
+            with open(PIPER_VOICE + ".json") as f:
+                rate = int(json.load(f)["audio"]["sample_rate"])
+            raw = subprocess.run([PIPER, "--model", PIPER_VOICE, "--output_raw", "--quiet"],
+                                 input=words.encode(), capture_output=True, timeout=120,
+                                 check=True).stdout
+        except Exception as err:  # noqa: BLE001
+            log(f"Piper did not speak: {type(err).__name__}")
+            raw = None
+    if not raw:
+        try:
+            wav = subprocess.run([ESPEAK, "-v", "en-us", "-s", "165", "--stdout", words],
+                                 capture_output=True, timeout=60, check=True).stdout
+            rate, raw = 22050, wav[44:]
+        except Exception as err:  # noqa: BLE001
+            log(f"eSpeak NG did not speak either: {type(err).__name__}")
+            return None
+    samples = array.array("h")
+    samples.frombytes(raw[:len(raw) // 2 * 2])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return resample(samples, rate)
+
+
+def resample(samples, rate):
+    """Straight-line steps from rate to 48 kHz, made a little louder if quiet."""
+    if not samples:
+        return samples
+    step = rate / RATE
+    count = int(len(samples) / step)
+    last = len(samples) - 1
+    out = array.array("h", bytes(2 * count))
+    peak = max(1, max(abs(s) for s in samples))
+    gain = min(3.0, 0.8 * 32767 / peak)
+    for i in range(count):
+        pos = i * step
+        j = int(pos)
+        frac = pos - j
+        a = samples[j]
+        b = samples[j + 1] if j < last else a
+        value = int((a + (b - a) * frac) * gain)
+        out[i] = max(-32768, min(32767, value))
+    return out
+
+
+def opus_frames(samples):
+    import opuslib
+    encoder = opuslib.Encoder(RATE, 1, opuslib.APPLICATION_VOIP)
+    encoder.bitrate = 40000
+    silence = array.array("h", bytes(2 * FRAME * 10))     # a breath at the start and end
+    samples = silence + samples + silence
+    frames = []
+    for start in range(0, len(samples), FRAME):
+        chunk = samples[start:start + FRAME]
+        if len(chunk) < FRAME:
+            chunk.extend([0] * (FRAME - len(chunk)))
+        frames.append(encoder.encode(chunk.tobytes(), FRAME))
+    return frames
+
+
+# Mumble.
+
+class Bot:
+    def __init__(self):
+        self.client = None
+        self.ready = threading.Event()
+        self.pending = []           # (number, title)
+        self.seen = set()
+        self.first_at = self.last_at = 0.0
+        self.lock = threading.Condition()
+
+    def add(self, number, title):
+        with self.lock:
+            if number in self.seen:
+                return
+            self.seen.add(number)
+            if not self.pending:
+                self.first_at = time.monotonic()
+            self.last_at = time.monotonic()
+            self.pending.append((number, title))
+            self.lock.notify_all()
+        log(f"merged: pull request {number}, will tell it soon")
+
+    def announcer(self):
+        while True:
+            with self.lock:
+                while True:
+                    if self.pending:
+                        now = time.monotonic()
+                        due = min(self.last_at + GROUP_SECONDS, self.first_at + GROUP_MAX_SECONDS)
+                        if now >= due:
+                            break
+                        self.lock.wait(due - now)
+                    else:
+                        self.lock.wait()
+                batch, self.pending = self.pending, []
+            if not self.ready.wait(600):
+                log(f"Mumble was away for 10 minutes; {len(batch)} changes were not told")
+                continue
+            try:
+                self.tell([title for _, title in batch])
+                log("told: pull request " + ", ".join(str(n) for n, _ in batch))
+            except Exception as err:  # noqa: BLE001
+                log(f"could not tell: {type(err).__name__}: {err}")
+
+    def tell(self, titles):
+        text, words = announcement(titles)
+        client = self.client
+        client.send_text(text, sorted(client.channels))
+        samples = synthesise(words)
+        if not samples:
+            return
+        frames = opus_frames(samples)
+        client.set_voice_target(VOICE_TARGET, 0, children=True)
+        start = time.monotonic()
+        for i, frame in enumerate(frames):
+            wait = start + i * 0.02 - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            client.send_voice(frame, target=VOICE_TARGET, last=(i == len(frames) - 1))
+        log(f"spoke {len(frames) * 0.02:.1f} seconds")
+
+    def keep_connected(self):
+        delay = 5
+        while True:
+            client = mumble.Client(MUMBLE_HOST, MUMBLE_PORT, BOT_NAME, server_name=MUMBLE_SERVER_NAME,
+                                   certfile=credential("mumble-cert"), log=log)
+            try:
+                client.connect()
+                if client.me.get("user_id") is None:
+                    client.set_own_state(register=True)
+                    log("asked Mumble to register the bot's name")
+                if client.me.get("channel", 0) != 0:
+                    client.set_own_state(channel_id=0)
+                client.set_own_state(comment=COMMENT)
+                client.set_voice_target(VOICE_TARGET, 0, children=True)
+                log(f"in Mumble as {BOT_NAME}, {len(client.channels)} channels")
+                self.client = client
+                self.ready.set()
+                delay = 5
+                client.closed.wait()
+            except Exception as err:  # noqa: BLE001
+                log(f"Mumble: {type(err).__name__}: {err}")
+            finally:
+                self.ready.clear()
+                client.close()
+            time.sleep(delay)
+            delay = min(delay * 2, 60)
+
+
+def make_handler(bot, secret):
+    class Hook(BaseHTTPRequestHandler):
+        server_version = "sona-updates-bot"
+
+        def answer(self, code, text):
+            body = (text + "\n").encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            if self.path.rstrip("/") != "/merged":
+                return self.answer(404, "not here")
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                size = -1
+            if size < 0 or size > 5 * 1024 * 1024:
+                return self.answer(413, "too big")
+            body = self.rfile.read(size)
+            good = "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(self.headers.get("X-Hub-Signature-256", ""), good):
+                log("refused a hand-off without GitHub's signature")
+                return self.answer(401, "bad signature")
+            try:
+                change = change_from(json.loads(body))
+            except ValueError:
+                return self.answer(400, "not JSON")
+            self.answer(200, "will tell" if change else "not one to tell")
+            if change:
+                bot.add(*change)
+
+        def log_message(self, *args):
+            pass
+
+    return Hook
+
+
+def main():
+    with open(credential("github-secret")) as f:
+        secret = f.read().strip().encode()
+    bot = Bot()
+    threading.Thread(target=bot.keep_connected, daemon=True).start()
+    threading.Thread(target=bot.announcer, daemon=True).start()
+    server = ThreadingHTTPServer(LISTEN, make_handler(bot, secret))
+    server.daemon_threads = True
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

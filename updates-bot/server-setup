@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# server-setup: sets up, or brings up to date, the Sona updates bot on
+# Sona's own server (sonalinux.com). Run it there, as root, from a copy of
+# this folder:
+#
+#     sudo ./server-setup
+#
+# It is safe to run again whenever a file here changes.
+#
+# What it does
+# - Installs python3-opuslib (Opus for Python, from Debian).
+# - Puts Piper (a speech program that works offline) in /opt/piper with
+#   one English voice, en_US lessac medium. Both are checked against the
+#   checksums below; nothing is used if they do not match.
+# - Makes the bot's Mumble certificate, /root/secrets/mumble-updates-bot.pem,
+#   if there is none yet. Mumble keeps the bot's name for that
+#   certificate, so it is never made again over an old one.
+# - Copies the bot to /usr/local/lib/sona-updates-bot and its service to
+#   /etc/systemd/system, and (re)starts it.
+#
+# What it does not do: the hand-off from sona-ntfy-github, which hears
+# GitHub's webhooks, is a few lines in that program (see README.txt). It
+# only checks that they are there.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+[ "$(id -u)" = 0 ] || { echo "Run this as root (sudo)." >&2; exit 1; }
+
+PIPER_URL=https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz
+PIPER_SHA=a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992
+VOICE_URL=https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx
+VOICE_SHA=5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f
+VOICE_JSON_SHA=efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0
+VOICE=/opt/piper/voices/en_US-lessac-medium.onnx
+CERT=/root/secrets/mumble-updates-bot.pem
+LIB=/usr/local/lib/sona-updates-bot
+
+fetch() {   # fetch URL SHA256 DESTINATION
+  local tmp
+  tmp=$(mktemp)
+  curl -sSfL --retry 3 -o "$tmp" "$1"
+  if ! echo "$2  $tmp" | sha256sum -c --quiet; then
+    rm -f "$tmp"
+    echo "Download did not match its checksum: $1" >&2
+    exit 1
+  fi
+  install -m 0644 "$tmp" "$3"
+  rm -f "$tmp"
+}
+
+echo "Opus for Python"
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-opuslib >/dev/null
+
+if [ ! -x /opt/piper/piper ] || [ "$(cat /opt/piper/.release 2>/dev/null)" != "$PIPER_SHA" ]; then
+  echo "Piper"
+  tmp=$(mktemp -d)
+  fetch "$PIPER_URL" "$PIPER_SHA" "$tmp/piper.tar.gz"
+  tar -xzf "$tmp/piper.tar.gz" -C "$tmp"
+  rm -rf /opt/piper.new
+  mv "$tmp/piper" /opt/piper.new
+  mkdir -p /opt/piper.new/voices
+  if [ -d /opt/piper/voices ]; then cp -a /opt/piper/voices/. /opt/piper.new/voices/; fi
+  echo "$PIPER_SHA" > /opt/piper.new/.release
+  chown -R root:root /opt/piper.new
+  chmod -R go-w,a+rX /opt/piper.new
+  rm -rf /opt/piper
+  mv /opt/piper.new /opt/piper
+  rm -rf "$tmp"
+fi
+mkdir -p /opt/piper/voices
+if ! echo "$VOICE_SHA  $VOICE" | sha256sum -c --quiet >/dev/null 2>&1; then
+  echo "Piper's voice"
+  fetch "$VOICE_URL" "$VOICE_SHA" "$VOICE"
+fi
+if ! echo "$VOICE_JSON_SHA  $VOICE.json" | sha256sum -c --quiet >/dev/null 2>&1; then
+  fetch "$VOICE_URL.json" "$VOICE_JSON_SHA" "$VOICE.json"
+fi
+
+if [ ! -s "$CERT" ]; then
+  echo "The bot's Mumble certificate"
+  umask 077
+  tmp=$(mktemp -d)
+  openssl req -x509 -newkey rsa:2048 -nodes -days 7300 -subj "/CN=Sona updates bot" \
+    -keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null
+  cat "$tmp/cert.pem" "$tmp/key.pem" > "$CERT"
+  rm -rf "$tmp"
+  chmod 600 "$CERT"
+fi
+
+echo "The bot"
+install -d -m 0755 "$LIB"
+install -m 0755 sona-updates-bot listen-test "$LIB/"
+install -m 0644 mumble.py "$LIB/"
+install -m 0644 sona-updates-bot.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable sona-updates-bot.service >/dev/null 2>&1
+systemctl restart sona-updates-bot.service
+
+if ! grep -q '127.0.0.1:2589' /usr/local/lib/sona-ntfy/sona-ntfy-github 2>/dev/null; then
+  echo "Note: sona-ntfy-github does not hand pull requests to the bot yet (see README.txt)."
+fi
+echo "Done. Its log:  journalctl -u sona-updates-bot"
