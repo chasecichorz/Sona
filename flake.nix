@@ -2144,6 +2144,23 @@
               kill $first
               touch $out
             '';
+          # Storm Dragon's Read Screen Text (Super+O, i38-ocr.nix) says the
+          # words of a window on a hidden display, to a stand-in spd-say,
+          # and puts them on the clipboard (checks/i38-ocr-test.py).
+          i38-ocr =
+            let ocr = pkgs.callPackage ./i38-ocr.nix { };
+            in pkgs.runCommand "sona-i38-ocr-check" {
+              nativeBuildInputs = [ pkgs.dbus pkgs.xclip ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out pkgs.gobject-introspection ];
+              FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+            } ''
+              mkdir -p $TMPDIR/t
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ])}/bin/python3 \
+                ${./checks/i38-ocr-test.py} ${pkgs.xvfb}/bin/Xvfb ${ocr}/bin/i38-ocr $TMPDIR/t
+              touch $out
+            '';
           # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
           # Media Center's TeamTalk Bot page): every file compiles, nothing
           # copy protected can be downloaded, YouTube through yt-dlp, Media

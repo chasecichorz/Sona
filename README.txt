@@ -136,6 +136,8 @@ What you get
   Video (see "Storm Dragon's programs from I38" below).
 - From Storm Dragon's I38 too: Clipboard History (Super+V) and Game
   Controller Battery (see "Storm Dragon's programs from I38" below).
+- From Storm Dragon's I38 too: Read Screen Text, on Super+O (see "Storm
+  Dragon's programs from I38" below).
 - Programs made by members of the Sona team, which come with Sona and can
   be removed if you don't want them (see "Programs made by the Sona
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
@@ -236,6 +238,8 @@ his, as they are in I38, and get newer with it.
   itself every ten minutes when it has changed, and when it is low or
   full, switch on "Game Controller Battery" in Sona Manager, Startup; it
   is off until then, and says nothing while no controller is connected.
+- Read Screen Text: Super+O and Super+Shift+O (see "Keys worth
+  knowing").
 
 Keys worth knowing
 ------------------
@@ -292,6 +296,13 @@ These work anywhere on the desktop.
   kept in .local/share/i38-clipboard in your home folder. It is Storm
   Dragon's, from his I38 project (see "Storm Dragon's programs from
   I38").
+- Super+O: Read Screen Text. It takes a picture of the window you are
+  in, finds the words in it (OCR, English) and says them; Super+Shift+O
+  does the whole screen. The words go on the clipboard too, to paste
+  into a text editor. It is for what the screen reader can't read: a
+  picture, a game, a program that tells Linda nothing. It is Storm
+  Dragon's, from his I38 project (see "Storm Dragon's programs from
+  I38"), and in the Main Menu as Read Screen Text (the whole screen).
 - Super+B: the System Tray, once it is installed (Sona Manager, Made by
   the Sona team, or "sona add system-tray"). The programs that keep running in the
   background after their window is closed (Zoom Workplace, Discord,

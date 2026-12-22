@@ -1232,6 +1232,9 @@ in
     # Battery, from I38; both off at login until switched on
     # (i38-background.nix).
     (callPackage ./i38-background.nix { })
+    # Storm Dragon's Read Screen Text (OCR), from I38: Super+O and
+    # Super+Shift+O (i38-ocr.nix).
+    (callPackage ./i38-ocr.nix { })
     translate-shell
     xdotool
     python3
