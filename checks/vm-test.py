@@ -217,6 +217,12 @@ with subtest("The keyring was made without asking for a password, and only once"
     after = machine.succeed(person(ask.format("", get + "Service Collections")))
     assert before == after, f"Logging in again made another keyring:\n{before}\n{after}"
     assert default == machine.succeed(person(ask.format("", "Secret.Service.ReadAlias default")))
+    # The question about a keyring password comes later, after the screen
+    # reader (sona-keyring ask). With a keyring that has no password there
+    # is nothing to ask, and it ends at once, without a window.
+    machine.succeed("test -e /etc/xdg/autostart/sona-keyring-ask.desktop")
+    machine.succeed(person("timeout 10 sona-keyring ask"))
+    machine.fail("pgrep -u sona -f gcr-prompter")
 
 with subtest("The welcome tour opens for a new person"):
     machine.wait_for_window("Sona tour", timeout=180)
