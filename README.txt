@@ -2731,6 +2731,26 @@ programs and keeps your other programs. Some Sona programs have no
 Arch build yet. Manager says which ones are missing. Try sona edition
 to read both lists. If Flatpak is installed, you can also use Flathub.
 
+All Software (Alt+A) lists every package pacman can install. Show picks
+what is listed: everything, one repository (core, extra, multilib, Sona's
+and any other this computer uses), the AUR, or what is installed: all of
+it, what you asked for, what came as a dependency, what nothing needs any
+more, and what came from the AUR or a file. Each line says the name, the
+version, where it is from, whether it is installed, and what it is. The
+search box searches what Show lists; with Everything it searches the AUR
+too. Enter on a package says what it needs and what needs it. Before
+installing or removing, Sona Manager says what comes with it (and how much
+it downloads) or what goes with it, and asks. Remove what nothing needs
+takes away the dependencies no package needs any more.
+
+AUR packages are built on this computer, as you and never as root, from
+recipes (PKGBUILDs) that anyone can write and nobody checks. Read its AUR
+recipe shows the recipe before you build it. What an AUR package needs
+from the repositories is installed first, then the AUR packages it needs,
+then the package. Update AUR packages builds the newer versions. In a
+terminal: sona aur-find WORDS, sona aur-add NAME, sona aur-updates, and
+sona needs NAME for what a package needs.
+
 Recommended Services and All Services change what starts at the next
 boot. Turning on a missing recommended service can install its package
 and update Arch. Accounts can add people, set passwords, change wheel
