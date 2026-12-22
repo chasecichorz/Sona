@@ -376,11 +376,11 @@
     "sona-media-center": {
       "flake": false,
       "locked": {
-        "lastModified": 1797919099,
-        "narHash": "sha256-BSBYCvwY2599JHI/35pJ4cw3ITX3Tw2q2mq21teSp+A=",
+        "lastModified": 1797934901,
+        "narHash": "sha256-wTuggIbO72ecbSQIkaCGRD3fj+zcLQNGdGaZAtx7MjI=",
         "owner": "chasecichorz",
         "repo": "sona-media-center",
-        "rev": "1a3f1037362873444d6dc32cb418c63c7bace05c",
+        "rev": "3f9464256b71d87fdc43b8badf3711a4fec92ef5",
         "type": "github"
       },
       "original": {
