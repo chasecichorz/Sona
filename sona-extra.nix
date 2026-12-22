@@ -49,8 +49,9 @@ in
       sona.kids.readerUsers = lib.attrNames
         (lib.filterAttrs (_: p: (p.kids or false) && (p.accessibility or false)) people);
       # Normal accounts with accessibility turned off in the Accounts tab
-      # ("readerAtLogin": false): sona-session doesn't start the screen
-      # reader when they log in. Everyone else gets it, as always.
+      # ("readerAtLogin": false): the screen reader doesn't start
+      # when they log in (sona-reader at-login, in every desktop).
+      # Everyone else gets it, as always.
       # (Not "accessibility": older Sona Managers wrote false there when a
       # kids account became a normal one.)
       environment.etc."sona/no-reader-users".text = lib.concatMapStrings (n: n + "\n")

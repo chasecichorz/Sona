@@ -335,6 +335,17 @@ let
     noDisplay = true;
     mimeTypes = windows-program-types;
   };
+
+  # Syncthing's web page for its own person only (see services.syncthing).
+  syncthingGui = config.services.syncthing.guiAddress;
+  syncthingGuiOwnOnly = config.services.syncthing.enable
+    && !(lib.hasPrefix "unix://" syncthingGui);
+  syncthingGuiPort = lib.last (lib.splitString ":" syncthingGui);
+  syncthingGuiRulesOff = ''
+    ip46tables -D OUTPUT -o lo -p tcp --dport ${syncthingGuiPort} -j sona-syncthing-gui 2>/dev/null || true
+    ip46tables -F sona-syncthing-gui 2>/dev/null || true
+    ip46tables -X sona-syncthing-gui 2>/dev/null || true
+  '';
 in
 {
   # Sona Manager (sona-tools.nix).
@@ -597,12 +608,17 @@ in
   # reader.nix); so does choosing Cthulhu. Control+Alt+N starts Linda,
   # Control+Alt+O Orca and Control+Alt+C Cthulhu at any time, whatever
   # starts at login.
+  #
+  # "sona-reader at-login linda" (reader.nix) starts nothing for an account
+  # with accessibility off in Sona Manager's Accounts tab
+  # (/etc/sona/no-reader-users, sona-extra.nix), in every one of these
+  # desktops, and is Linda itself (exec) for everyone else.
   environment.etc."xdg/autostart/linda.desktop".text = ''
     [Desktop Entry]
     Type=Application
     Name=Screen reader
     Comment=Starts Linda at login. To turn it off, choose another screen reader in Sona Manager, Speech, or switch it off in Startup Programs
-    Exec=linda
+    Exec=sona-reader at-login linda
     OnlyShowIn=Sona;MATE;i3;KDE;
     NoDisplay=true
   '';
@@ -1314,6 +1330,19 @@ in
     dataDir = "/home/${user}";
     configDir = "/home/${user}/.local/state/syncthing";
   };
+  # Syncthing's web page has no password, and it can see and share the
+  # whole home folder. Only its own person (and root) may open it: other
+  # accounts on this computer get "connection refused". The menu's
+  # Syncthing Web UI keeps working, as it opens the page as that person.
+  networking.firewall.extraCommands = lib.mkIf syncthingGuiOwnOnly ''
+    ${syncthingGuiRulesOff}
+    ip46tables -N sona-syncthing-gui
+    ip46tables -A sona-syncthing-gui -m owner --uid-owner ${config.services.syncthing.user} -j RETURN
+    ip46tables -A sona-syncthing-gui -m owner --uid-owner 0 -j RETURN
+    ip46tables -A sona-syncthing-gui -p tcp -j REJECT --reject-with tcp-reset
+    ip46tables -A OUTPUT -o lo -p tcp --dport ${syncthingGuiPort} -j sona-syncthing-gui
+  '';
+  networking.firewall.extraStopCommands = lib.mkIf syncthingGuiOwnOnly syncthingGuiRulesOff;
 
   # ===== Keeping NixOS tidy =====
 
