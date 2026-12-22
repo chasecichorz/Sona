@@ -10,6 +10,9 @@ says.
 December 22, 2026
 -----------------
 
+- Sona Manager is now on the desktop, for every account. If you delete
+  it, it stays deleted: no update puts it back.
+
 - Fixed: in MATE, the Talking Clock, the desktop sounds (USB devices and
   the log out sound) and the Wi-Fi drop watcher are started again if they
   stop, as they already were in Sona's own desktop. Before, in MATE they
