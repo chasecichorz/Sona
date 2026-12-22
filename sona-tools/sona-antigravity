@@ -72,8 +72,8 @@ for _folder in (_here, os.path.join(_here, "..", "lib", "sona-agent")):
 
 from sonaagent.agent import Agent, Backend  # noqa: E402
 from sonaagent.common import (  # noqa: E402
-    SUGGEST, clip, command_words, file_words, one_line, reap, short_path, started,
-    suggest_request, suggestions_in, wanted)
+    SUGGEST, clip, command_words, effort_name, file_words, one_line, reap, short_path,
+    started, suggest_request, suggestions_in, wanted)
 from sonaagent import window as agent_window  # noqa: E402
 from sonaagent.permissions import AntigravityRules  # noqa: E402
 
@@ -107,8 +107,6 @@ MODES = [("default", "Ask first",
           "Full access: Antigravity can do anything on this computer, and never asks")]
 
 MODELS = [("default", "Default: the model Antigravity is set to use")]
-EFFORT_NAMES = {"default": "Default", "minimal": "Minimal", "low": "Low", "medium": "Medium",
-                "high": "High", "xhigh": "Extra high", "max": "Maximum"}
 
 # A reply that is only Antigravity saying something went wrong starts so.
 TROUBLE = "⚠"
@@ -1535,13 +1533,12 @@ class AntigravityBackend(Backend):
             self.ui.announce(("1 file goes" if n == 1 else f"{n} files go")
                              + " with your next message.")
 
-    def choose_effort(self):
+    def effort_rows(self):
         efforts = self.efforts() or [(e, effort_name(e)) for e in ("low", "medium", "high")]
-        rows = [("default", "Default: what Antigravity is set to use")] + [
-            (e, name if name.lower() != e else effort_name(e)) for e, name in efforts]
-        got = self.ui.choose("Reasoning effort", rows, self.ui.settings.get("effort", "default"))
-        if got is not None and got != self.ui.settings.get("effort", "default"):
-            self.ui.change("effort", got)
+        return [(e, name if name.lower() != e else effort_name(e)) for e, name in efforts]
+
+    def choose_effort(self):
+        self.ui.choose_effort()
 
     def skills(self):
         if not self.commands:
@@ -1855,10 +1852,6 @@ def choices_of(field):
     return []
 
 
-def effort_name(effort):
-    return EFFORT_NAMES.get(effort or "default", str(effort).capitalize())
-
-
 # Antigravity's own things: (key, its name, what it does, its key, the
 # function). Where the Codex Window has the same thing, the key is the same.
 ACTIONS = [
@@ -1915,6 +1908,7 @@ class AntigravityAgent(Agent):
     modes = MODES
     default_mode = "default"
     models = MODELS
+    effort = True
     sign_in_label = "Sign _in to Antigravity"
     welcome = ("This is the Antigravity Window. Type a message below and press Enter. "
                "F1 reads the keys.")
@@ -1988,9 +1982,7 @@ class AntigravityAgent(Agent):
 
     def load_settings(self, data):
         dirs = data.get("dirs") if isinstance(data.get("dirs"), list) else []
-        return {"effort": data.get("effort") if isinstance(data.get("effort"), str)
-                else "default",
-                "sandbox": data.get("sandbox") is True,
+        return {"sandbox": data.get("sandbox") is True,
                 "agent": data.get("agent") if isinstance(data.get("agent"), str) else "",
                 "dirs": [d for d in dirs if isinstance(d, str)],
                 # Off until switched on: see the program's description.
@@ -2036,8 +2028,6 @@ class AntigravityAgent(Agent):
         return suggestions_for(prompt, reply, holder)
 
     def changed_words(self, ui, kind):
-        if kind == "effort":
-            return "Reasoning effort: " + effort_name(ui.settings.get("effort"))
         if kind == "sandbox":
             return "Sandbox " + ("on." if ui.settings.get("sandbox") else "off.")
         if kind == "agent":
@@ -2053,10 +2043,6 @@ class AntigravityAgent(Agent):
         return mode != "full" or ui.confirm(
             "Full access lets Antigravity change anything on this computer and run any "
             "command, without ever asking. Use it?")
-
-    def model_row(self, ui):
-        ui.effort_button = ui.button("", ui.backend.choose_effort)
-        return [ui.effort_button]
 
     def more_rows(self, ui):
         b = ui.backend
@@ -2087,9 +2073,7 @@ class AntigravityAgent(Agent):
                  ui.sandbox_check]]
 
     def relabel(self, ui):
-        if getattr(ui, "effort_button", None) is not None:
-            ui.effort_button.set_label("Reasoning _effort: "
-                                       + effort_name(ui.settings.get("effort")))
+        super().relabel(ui)
         if getattr(ui, "agent_button", None) is not None:
             ui.agent_button.set_label("Agent: " + (ui.settings.get("agent")
                                                    or "Antigravity's own").replace("_", "__"))
@@ -2108,8 +2092,7 @@ class AntigravityAgent(Agent):
         return True
 
     def status_extra(self, ui):
-        return (f"Reasoning effort: {effort_name(ui.settings.get('effort'))}. "
-                f"Permission mode: {ui.mode_name()}. "
+        return (f"Permission mode: {ui.mode_name()}. "
                 + (f"Agent: {ui.settings['agent']}. " if ui.settings.get("agent") else "")
                 + ("Sandbox on. " if ui.settings.get("sandbox") else ""))
 

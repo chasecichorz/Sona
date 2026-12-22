@@ -285,9 +285,18 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - On NixOS, /etc/systemd/system is read only. A script written for Debian
   that puts units there (assist/server-setup) writes them to
   /run/systemd/system when it runs in a test machine.
-- checks/agent-windows-test.py "Copy conversation" has failed once by
-  reading a stand-in's log line while it was still being written. It
-  passed when run again. Fix it rather than ignore it if it comes back.
+- checks/agent-windows-test.py "Copy conversation" failed now and then
+  with JSON cut short: several stand-ins (a second app server, a
+  suggestion run) append to the same log, and the test read a line that
+  was still being written. Fixed 2026-12-22: each stand-in writes a log
+  line in one os.write in append mode, and the test leaves an unfinished
+  last line for the next read. Do the same in any new stand-in.
+- Claude Code takes a reasoning effort per run with --effort LEVEL, and
+  in a stream-json conversation with the control request
+  apply_flag_settings, settings {"effortLevel": LEVEL} (null for its own
+  default). Neither writes settings.json; "update_settings" would, so
+  the window never uses it. The levels each model has are in the
+  "initialize" answer (supportedEffortLevels).
 
 ### Hand-made QEMU, for the install discs
 

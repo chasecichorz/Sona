@@ -3,9 +3,10 @@
 # checks/agent-windows-test.py. It speaks just enough of Claude Code's
 # stream-json for the Claude Code Window's Remote Control: "initialize",
 # messages (written back out, as --replay-user-messages does, then a
-# reply), and the "remote_control" control request, with the answers and
+# reply), the "remote_control" control request, with the answers and
 # the bridge_state lines Claude Code 2.1.331 gives (see "Remote Control"
-# in sona-tools/sona-claude).
+# in sona-tools/sona-claude), and "apply_flag_settings" with effortLevel
+# (Reasoning effort), answered as Claude Code 2.1.331 does.
 #
 # It never reaches the network and has no account. What it is to do is in
 # the JSON file named by STANDIN_CLAUDE_SCENE:
@@ -15,11 +16,14 @@
 #     available what it answers for remote_control_available (true)
 #     rc        "ok" (the default), "error" (the words of a person
 #               without a claude.ai plan), or "nolink"
+#     models    true: "initialize" lists two models, "default" with all
+#               five effort levels and "haiku" with none (else no models)
 # Everything it is given is written to STANDIN_CLAUDE_LOG, a JSON line
-# each. A control request of its own, {"subtype": "standin_event",
-# "event": ...}, makes it say what the phone side would make Claude Code
-# say: "phone" (a message typed on the phone, and the reply), "drop" (the
-# connection lost and back), "ended" (turned off on the phone), "policy".
+# each (the first: its arguments, such as --effort). A control request
+# of its own, {"subtype": "standin_event", "event": ...}, makes it say
+# what the phone side would make Claude Code say: "phone" (a message
+# typed on the phone, and the reply), "drop" (the connection lost and
+# back), "ended" (turned off on the phone), "policy".
 
 import json
 import os
@@ -27,6 +31,7 @@ import sys
 import uuid
 
 SESSION = "11111111-2222-3333-4444-555555555555"
+EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 
 
 def scene():
@@ -40,8 +45,12 @@ def scene():
 def log(entry):
     path = os.environ.get("STANDIN_CLAUDE_LOG")
     if path:
-        with open(path, "a") as f:
-            f.write(json.dumps(entry) + "\n")
+        # One write of the whole line, so the test never reads half of it.
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        try:
+            os.write(fd, (json.dumps(entry) + "\n").encode())
+        finally:
+            os.close(fd)
 
 
 def out(message):
@@ -99,7 +108,20 @@ def main():
                     "remote_control_available": s.get("available", True)}
             if "auto" in s:
                 body["remote_control_auto_enable"] = s["auto"]
+            if s.get("models"):
+                body["models"] = [
+                    {"value": "default", "displayName": "Default (recommended)",
+                     "description": "Stand-in Opus", "supportsEffort": True,
+                     "supportedEffortLevels": EFFORTS},
+                    {"value": "haiku", "displayName": "Haiku", "description": "Fastest"}]
             answer(number, body)
+        elif sub == "apply_flag_settings":
+            settings = request.get("settings") or {}
+            level = settings.get("effortLevel", "missing")
+            if level is None or level in EFFORTS:
+                answer(number)
+            else:
+                answer(number, error="apply_flag_settings: unrecognized effortLevel")
         elif sub == "remote_control":
             s = scene()
             if not request.get("enabled"):

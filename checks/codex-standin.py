@@ -27,8 +27,17 @@ lock = threading.Lock()
 
 
 def log(kind, **more):
-    with lock, open(LOG, "a") as f:
-        f.write(json.dumps({"what": kind, "pid": os.getpid(), **more}) + "\n")
+    # One write of the whole line, appended: other stand-ins (a second app
+    # server, a suggestion run) write the same log at the same time, and
+    # the test reads it while they do. Written in pieces, lines got mixed
+    # or read cut short.
+    line = (json.dumps({"what": kind, "pid": os.getpid(), **more}) + "\n").encode()
+    with lock:
+        fd = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        try:
+            os.write(fd, line)
+        finally:
+            os.close(fd)
 
 
 def scene():

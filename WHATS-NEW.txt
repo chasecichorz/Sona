@@ -19,6 +19,15 @@ December 22, 2026
   Menu, under System Tools. You can give it another key, or none, in
   Sona Manager, Keyboard Shortcuts.
 
+- The Claude Code Window and Claude Chat have Reasoning effort, as the
+  Codex and Antigravity Windows do: the button next to Model, or
+  Control+Shift+E. It chooses how long Claude thinks before it answers:
+  Default (what Claude Code is set to use), Low, Medium, High, Extra high
+  or Maximum, as the model has them. F2 says it, for example "Reasoning
+  effort: High". It counts from your next message and is kept for next
+  time, in the window's own settings. Your Claude Code settings are not
+  changed.
+
 - Sona Manager is now on the desktop, for every account. If you delete
   it, it stays deleted: no update puts it back.
 

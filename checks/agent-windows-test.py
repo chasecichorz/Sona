@@ -108,11 +108,21 @@ def scene(words=""):
         f.write(words)
 
 
+def log_lines(path):
+    """The stand-ins' log, a JSON line each. A stand-in may be writing a
+    line while it is read: a last line not finished yet is left for the
+    next read (reading it once cut the Copy conversation check short)."""
+    with open(path) as f:
+        for line in f:
+            if not line.endswith("\n"):
+                break
+            yield json.loads(line)
+
+
 def standin(what=None):
     out = []
     try:
-        for line in open(os.environ["STANDIN_LOG"]):
-            entry = json.loads(line)
+        for entry in log_lines(os.environ["STANDIN_LOG"]):
             if what is None or entry.get("what") == what:
                 out.append(entry)
     except OSError:
@@ -154,12 +164,14 @@ class FakeWindow:
         self.folder = folder
         self.settings = {"folder": folder, "model": "default", "mode": agent.default_mode or
                          agent.modes[0][0], "speak": None, "suggest": False,
+                         **({"effort": "default"} if agent.effort else {}),
                          **agent.load_settings({})}
         self.own, self.session, self.busy, self.stream = [], None, False, None
         self.tests, self.last_reply, self.last_prompt, self.loading = {}, "", "", False
         self.models, self.signed_in, self.stopping = list(agent.models), None, False
         self.mode_now = self.settings["mode"]
         self.box = FakeWidget()
+        self.effort_button = None   # the window makes it (Agent.model_row)
         self.calls = []
         self.answers = []          # what the dialogs answer, in turn
         self.queue = queue.Queue()
@@ -965,10 +977,10 @@ check("the files it keeps", [os.path.basename(p) for p in (ag.SETTINGS, ag.HISTO
 # ---------- Claude ----------
 print("== Claude Code Window: unchanged by the move to sonaagent")
 # The help as it was before the move (its SHA-256), with Remote Control's
-# lines added since. When the help is changed on purpose, put the new
-# one's here.
+# and Reasoning effort's lines added since. When the help is changed on
+# purpose, put the new one's here.
 check("its help is word for word as before", hashlib.sha256(cl.HELP.encode()).hexdigest() ==
-      "fbd790bc9885f53b5788340e3122150b14d06056a8aea1c384c39e72b4b97b8a",
+      "dcef22f103964b19f5def5bc5a5ac944727cbee5fae6b87bc9a0e17e1f51581a",
       hashlib.sha256(cl.HELP.encode()).hexdigest())
 check("the files it keeps are where they were", [os.path.basename(p) for p in (
     cl.SETTINGS, cl.HISTORY, cl.SESSIONS)] == ["claude.json", "claude-history.json",
@@ -1026,8 +1038,7 @@ def claude_scene(**given):
 def claude_in(subtype=None):
     out = []
     try:
-        for line in open(os.environ["STANDIN_CLAUDE_LOG"]):
-            entry = json.loads(line)
+        for entry in log_lines(os.environ["STANDIN_CLAUDE_LOG"]):
             if entry.get("what") != "in":
                 continue
             m = entry["message"]
@@ -1252,6 +1263,86 @@ check("one from the phone while Claude works is shown, and waits its turn",
       any("From your phone or the web: Also this" in str(a[0]) for a in w.called("entry"))
       and not w.called("work"))
 w.backend.claude = None
+
+# ---------- Claude Code: Reasoning effort ----------
+print("== Claude Code Window: Reasoning effort")
+
+
+def claude_args():
+    return json.loads(open(os.environ["STANDIN_CLAUDE_LOG"]).readline())["args"]
+
+
+w = fresh(cl.CLAUDE)
+started_claude(w, {"auto": False, "models": True})
+check("Default passes no effort to Claude Code", "--effort" not in claude_args(),
+      str(claude_args()))
+check("the levels each model has are taken from its answer",
+      w.backend.efforts == {"default": ["low", "medium", "high", "xhigh", "max"], "haiku": []},
+      str(w.backend.efforts))
+check("and offered: all five for the default model",
+      [e for e, _ in w.backend.effort_rows()] == ["low", "medium", "high", "xhigh", "max"],
+      str(w.backend.effort_rows()))
+w.settings["model"] = "haiku"
+check("none for a model that has none", w.backend.effort_rows() == [])
+w.settings["model"] = "sonnet-unknown"
+check("and all five for a model Claude Code did not list",
+      len(w.backend.effort_rows()) == 5)
+w.settings["model"] = "default"
+check("changed in a conversation, Claude Code is asked",
+      w.backend.change("effort", "max") == "asked")
+check("with apply_flag_settings, for this session only", w.pump(
+    lambda: claude_in("apply_flag_settings")) and
+    claude_in("apply_flag_settings")[-1]["request"]["settings"] == {"effortLevel": "max"},
+    str(claude_in("apply_flag_settings")))
+check("and its yes is taken", w.pump(lambda: ("effort", "max", True, None) in
+                                     w.called("changed")), str(w.called("changed")))
+w.backend.change("effort", "default")
+check("Default in a conversation goes back to Claude Code's own (null)", w.pump(
+    lambda: len(claude_in("apply_flag_settings")) == 2) and
+    claude_in("apply_flag_settings")[-1]["request"]["settings"] == {"effortLevel": None})
+w.backend.change("effort", "ultra")
+check("a level Claude Code refuses is told, with its words", w.pump(
+    lambda: w.called("changed")[-1][:3] == ("effort", "ultra", False)) and
+    "effortLevel" in str(w.called("changed")[-1][3]), str(w.called("changed")[-1]))
+w.backend.end()
+check("said as Reasoning effort, with its name", cl.CLAUDE.changed_words(
+    type("U", (), {"settings": {"effort": "xhigh"}})(), "effort") ==
+    "Reasoning effort: Extra high")
+w = fresh(cl.CLAUDE)
+w.settings["effort"] = "high"
+started_claude(w, {"auto": False})
+args = claude_args()
+check("a chosen level is passed with --effort when Claude Code starts",
+      "--effort" in args and args[args.index("--effort") + 1] == "high", str(args))
+w.backend.end()
+w = fresh(cl.ClaudeChatAgent(), cl.CHAT_FOLDER)
+w.settings["effort"] = "low"
+started_claude(w, {"auto": False})
+args = claude_args()
+check("and in Claude Chat too", "--effort" in args and args[args.index("--effort") + 1] ==
+      "low", str(args))
+w.backend.end()
+check("the settings files were never Claude Code's own settings.json",
+      not os.path.exists(os.path.join(HOME, ".claude", "settings.json")))
+
+print("== Reasoning effort: kept in each window's own file, in every window")
+for agent in (cl.CLAUDE, cx.CODEX, ag.ANTIGRAVITY):
+    name = os.path.basename(agent.settings_file)
+    check(f"{name}: the window has Reasoning effort", agent.effort is True)
+    cl.save_json(agent.settings_file, {"model": "default", "effort": "high"})
+    check(f"{name}: a chosen level is read back",
+          cl.agent_window.load_settings(agent)["effort"] == "high")
+    cl.save_json(agent.settings_file, {"effort": 3})
+    check(f"{name}: an odd one is Default", cl.agent_window.load_settings(agent)["effort"] ==
+          "default")
+    os.remove(agent.settings_file)
+    check(f"{name}: with no file, Default", cl.agent_window.load_settings(agent)["effort"] ==
+          "default")
+check("all in ~/.config/sona", {os.path.dirname(a.settings_file) for a in
+                                (cl.CLAUDE, cx.CODEX, ag.ANTIGRAVITY)} ==
+      {os.path.join(HOME, ".config", "sona")})
+check("Control+Shift+E is said in each help", all(
+    "Control+Shift+E" in h for h in (cl.HELP, cx.HELP, ag.HELP)))
 
 # ---------- Permissions (Control+Shift+U), in every window ----------
 print("== Permissions: rules and folders, in each agent's own files")
