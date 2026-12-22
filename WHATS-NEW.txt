@@ -10,6 +10,13 @@ says.
 December 22, 2026
 -----------------
 
+- Fixed: the "What changed in Sona" window, which opens by itself about
+  a minute after login when Sona has updated, now comes to the front and
+  gets the keyboard, so the screen reader reads it. Before, it could open
+  behind other windows, unread. Escape in its first second or two no
+  longer closes it, so a key pressed for something else doesn't mark
+  every note as read unseen. Escape closes it as before after that.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be

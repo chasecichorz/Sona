@@ -8488,13 +8488,38 @@ def whats_new_window(unseen_only=False):
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
 
-    close_btn.connect("clicked", finish)
+    # After an update the window opens by itself, about a minute after
+    # login, while the person may be typing in something else. For its
+    # first moment Escape and closing do nothing, so a stray key doesn't
+    # send it away unread and mark every note as read (as no_stray_answer
+    # does for questions). Opened by hand, it closes at once.
+    import time
+    opened = time.monotonic()
+
+    def too_soon():
+        return unseen_only and time.monotonic() - opened < 1.5
+
+    def on_delete(*_a):
+        if too_soon():
+            return True
+        mark_whats_new_seen(text=text)
+        return False
+
+    def on_key(_w, ev):
+        if Gdk.keyval_name(ev.keyval) != "Escape":
+            return False
+        if not too_soon():
+            finish()
+        return True
+
+    close_btn.connect("clicked", lambda *a: None if too_soon() else finish())
     full_btn.connect("clicked", open_full)
-    win.connect("delete-event", lambda *a: (mark_whats_new_seen(text=text), False)[1])
+    win.connect("delete-event", on_delete)
     win.connect("destroy", Gtk.main_quit)
-    win.connect("key-press-event", lambda w, ev: (finish(), True)[1]
-                if Gdk.keyval_name(ev.keyval) == "Escape" else False)
-    win.show_all()
+    win.connect("key-press-event", on_key)
+    # With the time of right now on it, so the desktop puts it in front
+    # and gives it the keyboard, and the screen reader reads it.
+    bring_forward(win)
     tv.grab_focus()
     Gtk.main()
     return 0
