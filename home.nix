@@ -442,6 +442,32 @@ in
     fi
   '';
 
+  # Sona Manager on the desktop, for every account. Given once: a marker
+  # says it was, so someone who deletes it never gets it back. An account
+  # that already has one, under either name, is left as it is.
+  home.activation.sonaManagerOnDesktop = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    marker="''${XDG_STATE_HOME:-$HOME/.local/state}/sona/desktop-sona-manager-given"
+    if [ ! -e "$marker" ]; then
+      desk="$HOME/Desktop"
+      if [ ! -e "$desk/Sona Manager.desktop" ] && [ ! -e "$desk/sona-manager.desktop" ]; then
+        ${pkgs.coreutils}/bin/mkdir -p "$desk"
+        ${pkgs.coreutils}/bin/cat > "$desk/Sona Manager.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Application
+    Name=Sona Manager
+    Comment=Find, install, try and remove programs, update Sona, and undo changes
+    Exec=sona gui
+    Icon=system-software-install
+    Terminal=false
+    Categories=Settings;System;PackageManager;
+    EOF
+        ${pkgs.coreutils}/bin/chmod 755 "$desk/Sona Manager.desktop"
+      fi
+      ${pkgs.coreutils}/bin/mkdir -p "''${marker%/*}"
+      : > "$marker"
+    fi
+  '';
+
   # Where a new account's windows start: the title bar's buttons where
   # MATE had them (menu on the left; minimize, maximize and close on the
   # right) and its font. Set once, then left alone.

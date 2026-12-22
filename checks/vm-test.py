@@ -99,6 +99,13 @@ with subtest("Sona reaches the desktop by itself"):
 with subtest("The person's own settings were put in place"):
     machine.wait_for_unit("home-manager-sona.service")
     machine.succeed("test -e '/home/sona/Desktop/Sona Manual.desktop'")
+    # Sona Manager on the desktop, given once: deleted, it stays deleted.
+    machine.succeed("test -x '/home/sona/Desktop/Sona Manager.desktop'")
+    machine.succeed("grep -qx 'Exec=sona gui' '/home/sona/Desktop/Sona Manager.desktop'")
+    machine.succeed("test -e /home/sona/.local/state/sona/desktop-sona-manager-given")
+    machine.succeed("rm '/home/sona/Desktop/Sona Manager.desktop'")
+    machine.succeed("systemctl restart home-manager-sona.service")
+    machine.fail("test -e '/home/sona/Desktop/Sona Manager.desktop'")
     machine.fail("test -e '/home/sona/Desktop/Sona README.txt'")
     machine.succeed("test -f /etc/sona/manual/index.html")
     machine.succeed("test -e \"/home/sona/Desktop/What's new in Sona.txt\"")
