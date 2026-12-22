@@ -145,6 +145,34 @@ with open(sm.INSTALL_SPEECH_RATE, encoding="utf-8") as f:
 check("install-speech-rate.json records percent, linda_rate, and speechd_rate",
       carried == {"percent": 40, "linda_rate": 40, "speechd_rate": -20}, repr(carried))
 
+# 2b. Linda's volume and speed never go below 10 (at 0 Linda restarts
+#     silent), and Speech Dispatcher's preview uses the saved scale.
+orig_restart = sm.restart_linda
+sm.restart_linda = lambda change, log: change()
+try:
+    sm.set_linda_speech({"volume": 0, "rate": 3, "pitch": 0}, lambda _t: None)
+finally:
+    sm.restart_linda = orig_restart
+synth = sm.ini_get(["speech"], "synth", "openevv")
+check("Linda volume 0 is raised to 10",
+      sm.ini_get(["speech", synth], "volume") == "10",
+      repr(sm.ini_get(["speech", synth], "volume")))
+check("Linda rate 3 is raised to 10",
+      sm.ini_get(["speech", synth], "rate") == "10",
+      repr(sm.ini_get(["speech", synth], "rate")))
+check("Linda pitch 0 is kept", sm.ini_get(["speech", synth], "pitch") == "0")
+said = []
+orig_popen = sm.subprocess.Popen
+sm.subprocess.run = lambda *a, **kw: subprocess.CompletedProcess(a[0], 0, "", "")
+sm.subprocess.Popen = lambda cmd, *a, **kw: said.append(cmd)
+try:
+    sm.speechd_say("test", DefaultVolume=40)
+finally:
+    sm.subprocess.Popen = orig_popen
+    sm.subprocess.run = orig_subproc_run
+check("Speech Dispatcher preview plays volume 40 as 40 (same scale as speechd.conf)",
+      said and said[0][said[0].index("-i") + 1] == "40", repr(said))
+
 # 3. Verify sona-home.nix carry-over snippet works on a fresh home folder and
 #    never touches an existing user's files.
 with open(os.path.join(TOP, "sona-home.nix"), encoding="utf-8") as f:
