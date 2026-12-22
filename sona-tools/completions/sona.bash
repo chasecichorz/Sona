@@ -4,7 +4,7 @@ _sona_complete() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  commands="add install remove uninstall update check undo revert changes reset clean find search list info manual repair whats-new speech-rate mic-effects wifi braille fingerprint face game gethelp stophelp sighted-help feedback backup restore-files save-setup restore-setup service hardware linda-updates desktop teamtalk-sounds kids user-admin user-accessibility gui tour help"
+  commands="add install remove uninstall update check undo revert changes reset clean find search list info manual repair whats-new speech-rate mic-effects wifi braille fingerprint face game gethelp stophelp sighted-help feedback backup restore-files save-setup restore-setup service hardware linda-updates desktop teamtalk-sounds community kids user-admin user-accessibility gui tour help"
 
   if [ "$COMP_CWORD" -eq 1 ]; then
     # shellcheck disable=SC2207
@@ -50,6 +50,23 @@ _sona_complete() {
       elif [ "$COMP_CWORD" -eq 4 ]; then
         # shellcheck disable=SC2207
         COMPREPLY=( $(compgen -W "light medium strong" -- "$cur") )
+      fi
+      ;;
+    community)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        # shellcheck disable=SC2207
+        COMPREPLY=( $(compgen -W "list search install remove update submit" -- "$cur") )
+      elif [ "$COMP_CWORD" -eq 3 ]; then
+        case "$prev" in
+          install|remove|update)
+            local index="${XDG_CACHE_HOME:-$HOME/.cache}/sona/community/index.json"
+            if [ -r "$index" ]; then
+              words=$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(" ".join(p["name"] for p in d.get("programs", []) if p.get("name")))' "$index" 2>/dev/null)
+              # shellcheck disable=SC2207
+              COMPREPLY=( $(compgen -W "$words" -- "$cur") )
+            fi
+            ;;
+        esac
       fi
       ;;
     braille)

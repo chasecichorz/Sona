@@ -11,6 +11,19 @@ _sona_program_ids() {
   fi
 }
 
+# The names of Sona Community's programs, from the list Sona Manager keeps
+# (~/.cache/sona/community/index.json): for install, remove and update.
+_sona_community_names() {
+  local -a names
+  local index="${XDG_CACHE_HOME:-$HOME/.cache}/sona/community/index.json"
+  if [[ -r $index ]]; then
+    names=(${(f)"$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print("\n".join(p["name"] for p in d.get("programs", []) if p.get("name")))' "$index" 2>/dev/null)"})
+  fi
+  if (( ${#names} )); then
+    compadd -a names
+  fi
+}
+
 _sona() {
   local -a commands
   commands=(
@@ -52,6 +65,7 @@ _sona() {
     'linda-updates:Choose Linda update source'
     'desktop:Choose, install or remove the Sona desktop, MATE, i3 or KDE'
     'teamtalk-sounds:Manage TeamTalk sound packs'
+    'community:Programs from the Sona community, for your account: list, search, install, remove, update, submit'
     'kids:Manage Sona Kids mode'
     'user-admin:Give or take admin rights: USERNAME on, or off'
     'user-accessibility:Turn the screen reader on or off for an account: USERNAME on, or off'
@@ -91,6 +105,15 @@ _sona() {
         esac
       elif (( CURRENT == 5 )); then
         compadd light medium strong
+      fi
+      ;;
+    community)
+      if (( CURRENT == 3 )); then
+        compadd list search install remove update submit
+      elif (( CURRENT == 4 )); then
+        case "${words[3]}" in
+          install|remove|update) _sona_community_names ;;
+        esac
       fi
       ;;
     braille)

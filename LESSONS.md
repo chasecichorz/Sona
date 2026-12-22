@@ -747,3 +747,8 @@ a virtual machine.
   and big jobs badly. Give big jobs to a bigger model.
 - Give each helper its own scratch folders, display number and log
   folder, written down in its brief, so two helpers never meet.
+- Sona Manager (sona-tools/sona) puts /run/wrappers/bin and
+  /run/current-system/sw/bin first on PATH when it starts. A stand-in
+  nix or gh put first on PATH by a test is then bypassed, and the real
+  one runs. Sona Community's tests hand stand-ins over by name instead
+  (SONA_COMMUNITY_NIX, SONA_COMMUNITY_GH), and check that they are used.
