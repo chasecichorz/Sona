@@ -130,8 +130,10 @@ GROUP_CATEGORIES = set().union(*(c for g, c in GROUPS)) | {"Settings"}
 # Where an entry is, in menu-layout.json: a group's name (above), one of
 # these, or "custom:" and the name of a group the person made.
 SETTINGS_KEY = "@settings"
-# Settings programs that are also listed among the programs.
-BOTH = {"sona-manager.desktop"}
+# Programs marked Settings that the menu lists among the programs instead:
+# Sona Manager (Chase, December 21, 2026: in Programs, and Settings has its
+# categories, one entry each).
+NOT_SETTINGS = {"sona-manager.desktop"}
 LIST_KEY = "@list"          # Programs as one list, A to Z
 CUSTOM = "custom:"
 MARK = "X-Sona-Menu"        # "changed": a copy made by the menu; "own": made by the person
@@ -487,6 +489,8 @@ def group_of(item, layout):
     placed = place.get(item.id)
     if placed in custom_groups(layout):
         return placed
+    if item.id in NOT_SETTINGS:
+        return default_group(item.categories - {"Settings"})
     return default_group(item.categories)
 
 
@@ -515,10 +519,6 @@ def classic_tree(items, layout=None):
         key = group_of(item, layout)
         if key == SETTINGS_KEY:
             settings.append(item)
-            if item.id in BOTH:
-                # Sona Manager is in Settings and among the programs too (System
-                # Tools), as Chase asked on December 21, 2026: it installs programs.
-                groups.setdefault(default_group(item.categories - {"Settings"}), []).append(item)
         else:
             groups.setdefault(key, []).append(item)
     order = layout.get("order") if isinstance(layout.get("order"), dict) else {}

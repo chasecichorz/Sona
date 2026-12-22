@@ -13,7 +13,7 @@ December 21, 2026
 - The Sona Main Menu's Settings lists every category of Sona Manager
   again (Sound, Speech, Network and Wi-Fi, Accounts, Desktops, Updates,
   Keyboard Shortcuts and the rest), each opening Sona Manager there, and
-  Sona Manager is in Programs too (System Tools). Only in Sona's own
+  Sona Manager itself moved to Programs (System Tools). Only in Sona's own
   desktop: MATE's menus stay as they are.
 
 - Sona on Arch: Sona Manager has a new category, All Software (Alt+A).
