@@ -2072,6 +2072,32 @@
               ${pkgs.xdotool}/bin/xdotool $TMPDIR/t wm=${pkgs.marco}/bin/marco
             touch $out
           '';
+          # Storm Dragon's Clipboard History (Super+V, i38-background.nix)
+          # starts what keeps the clipboard and shows its list, under Marco
+          # (the list hides when it loses the keyboard), on a hidden display
+          # with a session bus of its own, no accessibility bus and
+          # no speech (checks/i38-tools-test.py); and Game Controller
+          # Battery says there is none, to a stand-in spd-say.
+          i38-background =
+            let tools = pkgs.callPackage ./i38-background.nix { };
+            in pkgs.runCommand "sona-i38-background-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.marco}/share/gsettings-schemas/${pkgs.marco.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.mate-desktop}/share/gsettings-schemas/${pkgs.mate-desktop.name}";
+            } ''
+              mkdir -p $TMPDIR/t $TMPDIR/c/bin
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${pkgs.python3.withPackages (ps: [ ps.xlib ])}/bin/python3 \
+                ${./checks/i38-tools-test.py} ${pkgs.xvfb}/bin/Xvfb $TMPDIR/t \
+                wm=${pkgs.marco}/bin/marco ${tools}/bin/i38-clipboard-history="Clipboard History"
+              printf '#!%s\necho "$*" >> %s\n' ${pkgs.runtimeShell} $TMPDIR/c/said > $TMPDIR/c/bin/spd-say
+              chmod 755 $TMPDIR/c/bin/spd-say
+              PATH=$TMPDIR/c/bin:$PATH ${tools}/bin/i38-controller-battery
+              grep -q "Battery not found" $TMPDIR/c/said
+              for f in ${tools}/etc/xdg/autostart/*.desktop; do
+                grep -q '^X-Sona-Autostart-enabled=false$' $f
+              done
+              touch $out
+            '';
           # Sona's TeamTalk bot (the teamtalk-bot folder: StreamerBot, run by
           # Media Center's TeamTalk Bot page): every file compiles, nothing
           # copy protected can be downloaded, YouTube through yt-dlp, Media

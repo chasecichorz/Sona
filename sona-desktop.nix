@@ -341,6 +341,12 @@ let
     super + ctrl + n
         sona-notify quiet toggle
 
+    # Super+V: Clipboard History, as on Windows: the last things you
+    # copied, to paste again (Storm Dragon's, from I38,
+    # i38-background.nix). Linda, Orca and Marco use no Super+V.
+    super + v
+        i38-clipboard-history
+
     # Super+B: the System Tray window, as on Windows (when the System Tray
     # is installed: Sona Manager, Made by the Sona team). The programs that
     # keep running in the background after their window is closed (Zoom
@@ -489,6 +495,8 @@ let
     { key = "<Mod4><Alt>m"; run = "sona-magnifier --toggle"; when = on "magnifier"; }
     # Control+Shift+Escape: the Task Manager, as on Windows.
     { key = "<Primary><Shift>Escape"; run = "sona-task-manager"; when = true; }
+    # Super+V: Clipboard History, as on Windows.
+    { key = "<Mod4>v"; run = "i38-clipboard-history"; when = true; }
   ];
   numbered = lib.imap1 (n: c: c // { inherit n; }) commands;
 
