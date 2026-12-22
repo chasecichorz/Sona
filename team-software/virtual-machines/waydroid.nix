@@ -11,9 +11,17 @@ let
     hash = "sha256-Cngi/sVNf3rnWf/tya/qp3+AlYexcfshAZmHh4Iex5A=";
   };
   backtalk = pkgs.fetchurl {
-    # This build includes native x86_64 libraries and runs without Google Play services.
-    url = "https://github.com/trypsynth/backtalk/releases/download/stable/backtalk-nogms.apk";
-    hash = "sha256-Z86AYwaXRBDeHbR2hniIowBLJ03yMYURxMgREdSaOZc=";
+    # BackTalk 0.3.0 (build 633). This build includes native x86_64 libraries and runs
+    # without Google Play services. BackTalk's own links move to each new release
+    # ("stable"), which broke installing whenever it changed, so Sona keeps each
+    # version it uses on sonalinux.com/android (BackTalk is Apache 2.0); GitHub's
+    # link is the second place to look. For a newer BackTalk: put it there under
+    # its version, and change the name and hash here.
+    urls = [
+      "https://sonalinux.com/android/backtalk-0.3.0-633-nogms.apk"
+      "https://github.com/trypsynth/backtalk/releases/download/stable/backtalk-nogms.apk"
+    ];
+    hash = "sha256-s00PdonYHQZs8SZb1nYfNQ7VTVzPmdKJ7bb/wbd3Qx0=";
   };
   window = pkgs.writeShellApplication {
     name = "sona-android-window";
