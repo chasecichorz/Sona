@@ -10,6 +10,12 @@ says.
 December 22, 2026
 -----------------
 
+- Recent Changes in Sona Manager now shows each change's number, and
+  the new command "sona changes" lists them. "sona revert NUMBER" takes
+  that number, and says so before the password if there is no such
+  change. Sona Repair's menu item 4 now lists these changes too. Before,
+  it showed NixOS's version numbers, which sona revert does not take.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be

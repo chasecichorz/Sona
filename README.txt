@@ -2856,6 +2856,7 @@ On NixOS these commands work in a terminal:
     sona check
     sona update
     sona undo
+    sona changes
 
 The programs you add are kept in /etc/nixos/sona-apps.json.
 

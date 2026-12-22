@@ -6,7 +6,9 @@ scratch HOME and real interactive PTYs.
     python3 checks/shell-completion-test.py SONA
 """
 
+import contextlib
 import importlib.machinery
+import io
 import importlib.util
 import os
 import pty
@@ -119,6 +121,29 @@ def main():
 
     # 2. Core package protection includes zsh and its completions
     mod = load_sona_module(sona)
+    # sona changes lists the numbers sona revert takes, and sona revert
+    # refuses "²" (a digit to isdigit()) and unknown numbers before it asks
+    # for the password.
+    hist_dir = tempfile.mkdtemp(prefix="sona-history-test-")
+    mod.HISTORY = os.path.join(hist_dir, "history.json")
+    with open(mod.HISTORY, "w") as f:
+        f.write('[{"id": 3, "time": 0, "text": "Installed Firefox", "before": {}}]')
+    mod.backend = mod.NixOSBackend()
+    asked = []
+    mod.as_root = lambda argv: asked.append(argv) or 0
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = mod.cli(["changes"])
+    lines = out.getvalue().splitlines()
+    check(code == 0 and lines and lines[0].startswith("Change 3, ")
+          and lines[0].endswith(": Installed Firefox"), f"sona changes shows the number: {lines}")
+    for word in ("\u00b2", "3a", "4"):
+        check(mod.cli(["revert", word]) != 0 and not asked,
+              f"sona revert {word!r} refused before the password")
+    shutil.rmtree(hist_dir, ignore_errors=True)
+    zsh_text = open(os.path.join(sona, "sona-tools", "completions", "_sona"), encoding="utf-8").read()
+    check("generation" not in zsh_text and "'changes:" in zsh_text,
+          "Zsh completion describes revert by change number, and offers changes")
     for pkg in ("zsh", "zsh-completions", "nix-zsh-completions"):
         check(mod.core_package_reason(pkg) is not None, f"CORE_GROUPS protects {pkg}")
 
