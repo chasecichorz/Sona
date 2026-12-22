@@ -738,6 +738,22 @@ a virtual machine.
   available". The Grok Window takes that as "not signed in", so the
   person hears how to sign in, not an error.
 
+- Sona Manager's Alt and a letter goes to the category with that
+  underlined letter before GTK looks at anything else, the menu bar
+  included (Alt+A Actions, Alt+B Backup, Alt+H Help). A new category, or a
+  new mnemonic on a page, must use a letter that no category and no menu
+  uses, or none at all. Feedback has none for that reason.
+- Text people send in from Sona (the Feedback category) is posted on
+  GitHub by a GitHub job, never by Sona's server, so the server holds no
+  GitHub key. Anything that may be a password or personal detail stays
+  private, and the phone message about it never holds its words: a
+  notification can show on a locked phone.
+- On Sona's own web server, the file in nginx's sites-enabled is a file
+  of its own, not a link to sites-available, and the two differ. A setup
+  script that edited sites-available changed nothing, and "nginx -t"
+  passed anyway. Edit what nginx really reads (readlink -f on the
+  sites-enabled file), and check the new address answers from outside.
+
 ## 12. Working with other AI helpers
 
 - Codex in its sandbox can write only inside its worktree, and the
@@ -754,3 +770,8 @@ a virtual machine.
   and big jobs badly. Give big jobs to a bigger model.
 - Give each helper its own scratch folders, display number and log
   folder, written down in its brief, so two helpers never meet.
+- Sona Manager (sona-tools/sona) puts /run/wrappers/bin and
+  /run/current-system/sw/bin first on PATH when it starts. A stand-in
+  nix or gh put first on PATH by a test is then bypassed, and the real
+  one runs. Sona Community's tests hand stand-ins over by name instead
+  (SONA_COMMUNITY_NIX, SONA_COMMUNITY_GH), and check that they are used.

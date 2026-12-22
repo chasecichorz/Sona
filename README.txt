@@ -480,6 +480,34 @@ Sona Manager does it for you:
 
 In a terminal: sona sighted-help, and sona sighted-help stop.
 
+Telling the Sona team about a problem, or asking for a feature
+--------------------------------------------------------------
+
+Sona Manager's Feedback category (Control+J, then type feedback,
+bug, report a problem, feature request or suggest) sends a problem report
+or a feature request to the Sona team. No account is needed.
+
+1. Choose Report a problem or Request a feature.
+2. Type a title (5 to 120 characters) and a description (20 to 5000
+   characters; Enter starts a new line, Tab leaves the box).
+3. "Include basic details about this computer" is checked at first. The
+   read-only box under it shows exactly what is sent: the versions of
+   Sona, Linda and Linux, and the main hardware. Never the computer's
+   name, your name, your files or your network addresses.
+4. Check "This is private: send it only to the Sona team" if it is not
+   for everyone. Otherwise it becomes public: it is posted on GitHub
+   (github.com/chasecichorz/Sona/issues), with a label, within about 15
+   minutes, for anyone to read.
+5. Press Send. The answer is said and shown in the Result box.
+
+Sona's server keeps a report private by itself, and says why, when it
+seems to hold a password, a key, a card number, a phone number or an
+email address, or when it looks like spam. If many people send the same
+thing, it is counted as one report with a "+1". At most 5 can be sent in
+an hour, and 20 in a day, from one internet address.
+
+In a terminal: sona feedback asks the same questions.
+
 
 Installing Sona
 ---------------
@@ -3028,6 +3056,9 @@ shortcuts for those same buttons.
   who connects and fixes the computer (Sona Assist), or a sighted helper
   with TeamViewer. Control+Alt+H opens
   Sona Manager here from anywhere.
+- Feedback (Control+J, feedback): report a problem or request a feature for the Sona
+  team, publicly on GitHub or privately. See "Telling the Sona team
+  about a problem" above.
 - Updates (Alt+T): check for updates, undo the last change, and choose
   how Sona and Linda update. Check for updates looks for new versions and, if there
   are any, asks whether to install them now. If you say not now, an
@@ -3186,6 +3217,57 @@ screen reader whether you install it or choose Try. To turn this off,
 open Telegram's Settings, then Advanced, and choose "Disable screen
 reader mode".
 
+Community programs
+------------------
+
+Sona Community is a list of programs made by people in Sona's community,
+a little like Arch's AUR. It lives at
+https://github.com/chasecichorz/sona-community. In Sona Manager it is the
+Community Programs category, under Software.
+
+Each program there is labelled "Community program, not checked by the
+Sona team". Automatic checks only make sure it is free software, that it
+builds from an exact commit of its own repository, and that it is a
+plain program: no system service, nothing that runs as root, nothing
+written outside the program itself. Once installed, a program can do
+whatever your account can do, so install only programs you trust. The
+first time you install one, Sona Manager asks once whether you want to
+go on.
+
+Programs from here are installed for your account only (with Nix's
+profile), not for everyone on the computer, and need no password. If one
+has a window, it is in the menu. Enter installs the selected program,
+Delete removes it. Updates are offered on the page, never made by
+themselves. If the Sona team takes a program down, Sona Manager warns
+you and offers to remove it. The list is kept, so it still shows when
+GitHub can't be reached.
+
+Submit a program, on the same page, adds your own. Fill in its name, one
+line about it, your name and the address of its public GitHub
+repository, and a branch or tag if you want one. Sona Manager reads the
+license from the repository (it stops if there is none), works out the
+exact commit and its hash, and tries the build, saying how far it has
+got. Then it opens the pull request on GitHub for you, and gives you its
+address to open or copy. If you aren't signed in to GitHub, Sign in to
+GitHub opens a terminal and shows GitHub's one-time code in a box, with
+a Copy button. When the checks pass, the pull request is merged by
+itself. Sona Community's README.txt says how to write a program's file
+by hand.
+
+A community program can later be promoted into Sona's own programs: a
+Sona team reviewer opens the promotion pull request in Sona, using the
+community entry's pinned commit and hash. Then Sona Manager prefers
+Sona's own one, and offers to switch your community copy to it.
+
+In a terminal:
+
+    sona community list
+    sona community search WORDS
+    sona community install NAME
+    sona community remove NAME
+    sona community update
+    sona community submit https://github.com/YOUR-NAME/PROGRAM
+
 Removing and putting back programs that come with Sona
 ------------------------------------------------------
 
@@ -3253,6 +3335,32 @@ Installed Programs, such as linda or yaru):
 
 Your choices (base, removed, added) are kept in
 /etc/nixos/sona-programs.json.
+
+Fun with Language
+-----------------
+
+Optional, under Popular Software, Made by the Sona team; or in a
+terminal: sona add fun-with-language (and sona remove fun-with-language
+to take it away). It is Chase's talking word tool with word games
+(github.com/chasecichorz/fun-with-language). Open it from the menu
+(Education or Games, Fun with Language) or with fun-with-language WORD.
+
+- The main menu: D Dictionary, T Thesaurus, S Spelling Help, I Word Info,
+  G Grammar Guide, A Games, E Settings, Q Quit.
+- Escape goes back, F1 gives help, Control+R repeats, Control+C copies a
+  definition, Control+Q quits. In the Dictionary, Alt+S spells the word
+  letter by letter and Alt+P with the phonetic alphabet.
+- Spelling Help finds words you can only spell by ear: fonetik finds
+  phonetic.
+- Games: Hangman, Anagrams, Word Builder, Jumble, Spelling Bee, Word Quiz
+  and Letter Race, each easy, medium or hard. Best scores are kept in
+  ~/.local/share/fun-with-language.
+- Your screen reader reads every screen. Its own voice speaks game words
+  and answers; in Settings it can speak everything, or nothing but the
+  Spelling Bee's words. It uses Keynote Gold when Retro voices are
+  installed, with its own rate and pitch.
+- Word data: WordNet 3.0, the CMU Pronouncing Dictionary and Hunspell
+  en_US, all free; the licenses are in its README.
 
 Android and virtual machines
 ----------------------------

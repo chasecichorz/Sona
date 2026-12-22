@@ -29,6 +29,33 @@ December 22, 2026
   in Sona Manager, under Popular Software, Made by the Sona team, for
   you to install if you want.
 
+- New: Feedback, in Sona Manager (Control+J, then type
+  feedback, bug or feature request). Report a problem or ask for a
+  feature, with a title and a description. No account is needed. A box
+  shows exactly which details about the computer go with it, and a check
+  box turns them off. Unless you choose private, it is posted on GitHub
+  for everyone to read. Anything that looks like a password or personal
+  details is kept private by Sona's server, and you are told why. In a
+  terminal: sona feedback.
+
+- New, and optional: Fun with Language, a talking word tool with word
+  games. It has a Dictionary, a Thesaurus, Spelling Help that finds
+  words you can only spell by ear (fonetik finds phonetic), Word Info
+  with syllables and rhymes, a short Grammar Guide, and seven games:
+  Hangman, Anagrams, Word Builder, Jumble, Spelling Bee, Word Quiz and
+  Letter Race. Your screen reader reads it; its own voice speaks the
+  games, in Keynote Gold when Retro voices are installed. Add it in
+  Sona Manager, Popular Software, Made by the Sona team, or with "sona
+  add fun-with-language"; remove it the same way.
+
+- New: Community Programs, in Sona Manager under Software. These are
+  programs made by people in Sona's community, a little like Arch's
+  AUR, each one plainly labelled as not checked by the Sona team. They
+  are installed for your account only. Submit a program, on the same
+  page, adds your own from its GitHub repository: Sona Manager checks it
+  builds and opens the pull request for you. In a terminal: sona
+  community list, search, install, remove, update and submit.
+
 - Sona Manager's Get Support page shows Sona's support phone number
   and email address each in its own box. Tab to it, and read it
   a character at a time with Left and Right. Beside them, Copy phone

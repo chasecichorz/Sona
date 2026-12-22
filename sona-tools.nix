@@ -165,6 +165,10 @@ let
       # The keyboard shortcuts' files, read by sona-session and Sona
       # Manager's Keyboard Shortcuts page (checks/keys-test.py).
       install -Dm644 sona_keys.py $out/share/sona/sona_keys.py
+      # Sona Community: programs from Sona's community, for one person
+      # (Sona Manager's Community Programs page, sona community;
+      # checks/community-test.py).
+      install -Dm644 sona_community.py $out/share/sona/sona_community.py
       install -Dm755 sona-keyring $out/bin/sona-keyring
       install -Dm755 sona-super-tap $out/bin/sona-super-tap
       install -Dm755 sona-keyboard $out/bin/sona-keyboard
