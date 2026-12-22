@@ -57,6 +57,7 @@ NAMES = {
     "sona-notify last": "Say the newest notification again",
     "sona-notify quiet toggle": "Do not disturb, on or off",
     "sona-tray": "System Tray",
+    "i38-clipboard-history": "Clipboard History",
     "i38-ocr": "Read the text in the window (OCR)",
     "i38-ocr --screen": "Read the text on the whole screen (OCR)",
     "sona-task-manager": "Task Manager",

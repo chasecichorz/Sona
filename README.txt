@@ -131,6 +131,11 @@ What you get
   which read their replies aloud, CodeRabbit's code reviewer, and many command line tools (git,
   yt-dlp, sox, wormhole and more), and Magic Wormhole, Storm Dragon's window for
   sending a file to someone with a short code (from his I38 project).
+- More of Storm Dragon's programs from I38: Notes, Password Manager,
+  Reminders, AI Assistant, Create Desktop Shortcut and Record Sound as
+  Video (see "Storm Dragon's programs from I38" below).
+- From Storm Dragon's I38 too: Clipboard History (Super+V) and Game
+  Controller Battery (see "Storm Dragon's programs from I38" below).
 - From Storm Dragon's I38 too: Read Screen Text, on Super+O (see "Storm
   Dragon's programs from I38" below).
 - Programs made by members of the Sona team, which come with Sona and can
@@ -202,6 +207,37 @@ his, as they are in I38, and get newer with it.
 
 - Magic Wormhole: send a file to someone, or receive one, with a short
   code.
+- Notes: short notes, kept in .config/stormux/I38 in your home folder.
+- Password Manager: your passwords in pass, the standard Unix password
+  store (.password-store in your home folder), locked with your own
+  GnuPG key. The first time, it asks for that key: its email address or
+  ID. If you have no key yet, make one in a terminal with
+  gpg --quick-generate-key "Your Name <you@example.com>". Copy password
+  puts it on the clipboard for 45 seconds. A window asks for the key's
+  password when it is needed.
+- Reminders: reminders for one day and time, or every day, week or
+  month, kept in the file .reminders in your home folder (for the remind
+  program). When one is due it comes as a notification, which Sona says
+  aloud. What tells you starts at login when you have reminders; Sona
+  Manager, Startup, "Reminders" switches it off.
+- AI Assistant: ask Claude Code, Codex or Ollama (a local AI on your own
+  computer) a question, or about the screen, a picture or a file. It
+  uses your own sign-in to Claude Code or Codex (type claude or codex in
+  a terminal once to sign in); Sona has no account of its own for it.
+  Choose which in its Settings tab.
+- Create Desktop Shortcut: a shortcut on the Desktop (Super+D) to a web
+  page, a file, a folder, a program or a Windows program in Wine.
+- Record Sound as Video: start it from the menu and, after a count of
+  three, it records what the computer plays together with your
+  microphone. Start it again to stop: it makes a video of the sound,
+  with Stormux pictures, in your Videos folder, for sites such as
+  YouTube.
+- Clipboard History: Super+V (see "Keys worth knowing").
+- Game Controller Battery: says the battery of a PlayStation controller
+  (DualShock 4 or DualSense), over USB or Bluetooth. To hear it by
+  itself every ten minutes when it has changed, and when it is low or
+  full, switch on "Game Controller Battery" in Sona Manager, Startup; it
+  is off until then, and says nothing while no controller is connected.
 - Read Screen Text: Super+O and Super+Shift+O (see "Keys worth
   knowing").
 
@@ -250,6 +286,16 @@ These work anywhere on the desktop.
   it on when you log in. On MATE, Super+Alt+M starts it, and its other
   keys work from then on; on KDE (Wayland) it does not work. It can be
   removed in Sona Manager, Installed Programs; its keys go with it.
+- Super+V: Clipboard History, as on Windows: the last 50 things you
+  copied. Up and Down go through them, Enter puts the one you are on
+  back on the clipboard, to paste with Control+V (1 to 9 and 0 do it
+  for the first ten), and typing searches.
+  It keeps what you copy only once it has started: Super+V starts it,
+  and Sona Manager, Startup, "Clipboard History" starts it at every log
+  in. It is off until then, because what you copy (a password too) is
+  kept in .local/share/i38-clipboard in your home folder. It is Storm
+  Dragon's, from his I38 project (see "Storm Dragon's programs from
+  I38").
 - Super+O: Read Screen Text. It takes a picture of the window you are
   in, finds the words in it (OCR, English) and says them; Super+Shift+O
   does the whole screen. The words go on the clipboard too, to paste
