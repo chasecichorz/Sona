@@ -112,9 +112,24 @@ def package(name):
     return PACKAGES.get(name, name)
 
 
+def software():
+    """sona_arch_software.py, beside this file (loaded by its path, as Sona Manager loads
+    this one: Python runs isolated, so the folder is not on its path)."""
+    import importlib.util
+    if "sona_arch_software" not in sys.modules:
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "sona_arch_software.py")
+        spec = importlib.util.spec_from_file_location("sona_arch_software", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["sona_arch_software"] = module
+        spec.loader.exec_module(module)
+    return sys.modules["sona_arch_software"]
+
+
 class ArchBackend:
     name = "Arch Linux"
     is_arch = True
+    # All Software and the AUR (sona_arch_software.py).
+    tools = staticmethod(software)
     recommended = frozenset(UNITS) | frozenset(ON_DEMAND)
     commands = {"find", "search", "list", "check", "gui", "window", "help", "-h", "--help",
                 "add", "install", "remove", "uninstall", "update", "upgrade", "snapshot",
@@ -127,7 +142,9 @@ class ArchBackend:
                 "fingerprint", "game", "teamtalk-sounds",
                 "printer-find", "printer-add", "printer-remove", "clean",
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
-                "hold", "unhold", "holds", "try", "download-trial", "edition"}
+                "hold", "unhold", "holds", "try", "download-trial", "edition",
+                "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
+                "needs"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -184,7 +201,10 @@ class ArchBackend:
 
     actions = {"add": "add", "install": "add", "remove": "remove", "uninstall": "remove",
                "update": "update", "upgrade": "update", "snapshot": "snapshot",
-               "snapshots": "snapshots", "undo": "undo", "hold": "hold", "unhold": "unhold"}
+               "snapshots": "snapshots", "undo": "undo", "hold": "hold", "unhold": "unhold",
+               # For the AUR (sona_arch_software.py): its repository dependencies, and the
+               # packages built from it by the person.
+               "add-deps": "add-deps", "add-built": "add-built", "add-built-deps": "add-built-deps"}
     help = """Sona Manager for Arch Linux
     sona gui            open Sona Manager
     sona try NAME       run a program without installing it
@@ -206,6 +226,10 @@ class ArchBackend:
     sona hold NAME      block transactions that would change this package
     sona unhold NAME    allow updates to this package again
     sona find WORDS     search configured repositories
+    sona aur-find WORDS search the AUR
+    sona aur-add NAME   build a package from the AUR as you, then install it
+    sona aur-updates    list AUR packages with a newer version
+    sona needs NAME     what a package needs, and what needs it
     sona list           list explicitly installed packages
     sona add NAME...    install packages and update the system
     sona remove NAME... remove only the packages named
@@ -217,7 +241,24 @@ class ArchBackend:
 Recovery requires a configured Snapper root. See the Arch guide for boot requirements."""
 
     @staticmethod
+    def invoker():
+        """The person a root change was asked for by (pkexec or sudo)."""
+        for key in ("PKEXEC_UID", "SUDO_UID"):
+            if os.environ.get(key, "").isdigit():
+                return int(os.environ[key])
+        return None
+
+    @staticmethod
     def validate(action, args):
+        if action in ("add-built", "add-built-deps"):
+            allowed_built = software().allowed_built
+            uid = ArchBackend.invoker() if os.geteuid() == 0 else os.getuid()
+            if not args or uid is None or not all(allowed_built(a, uid) for a in args):
+                raise RuntimeError("Only packages Sona Manager built from the AUR for you can be "
+                                   "installed this way.")
+            return
+        if action == "add-deps":
+            action = "add"
         if action in ("add", "remove", "hold", "unhold"):
             if not args or any(not re.fullmatch(r"[a-z0-9@_+][a-z0-9@_+.\-]*", n) for n in args):
                 raise RuntimeError("Give one or more exact Arch package names, without options or paths.")
@@ -239,6 +280,9 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             "hold": f"Block updates that would change {names}?",
             "unhold": f"Allow changes to {names} again?",
             "add": f"Install {names} and update the whole Arch system?",
+            "add-deps": f"Install {names}, needed to build from the AUR, and update the whole Arch system?",
+            "add-built": f"Install {names}, built from the AUR?",
+            "add-built-deps": f"Install {names}, built from the AUR as dependencies?",
             "remove": f"Remove {names} from this computer?",
             "update": "Update the whole Arch system from its configured repositories?",
             "snapshot": "Create a Snapper restore point for the root filesystem?",
@@ -298,7 +342,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         if action == "undo":
             return self.restore(args[0])
         # Do not let a group, virtual provider or file path expand a request.
-        if args:
+        if args and action not in ("add-built", "add-built-deps"):
             available = set(self.query(["pacman", "-Qq" if action == "remove" else "-Slq"]))
             missing = [n for n in args if n not in available]
             if missing:
@@ -316,6 +360,10 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         warning = self.transaction(action, args, log)
         if action == "remove":
             result = "Removed " + ", ".join(args) + "."
+        elif action in ("add-built", "add-built-deps"):
+            result = "Installed " + ", ".join(os.path.basename(a) for a in args) + "."
+        elif action == "add-deps":
+            result = "Installed what the AUR package needs: " + ", ".join(args) + "."
         elif action == "add":
             result = "Installed or already up to date: " + ", ".join(args) + "."
         else:
@@ -344,7 +392,9 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             # Keep the administrator's hooks even on systems with custom HookDir.
             folders = [d for d in self.query(["pacman-conf", "HookDir"]) if os.path.isdir(d)]
             flags = [part for folder in [*folders, hooks] for part in ("--hookdir", folder)]
-            operation = ["-R"] if action == "remove" else ["-Syu", "--needed"]
+            operation = {"remove": ["-R"], "add-deps": ["-Syu", "--needed", "--asdeps"],
+                         "add-built": ["-U", "--needed"],
+                         "add-built-deps": ["-U", "--needed", "--asdeps"]}.get(action, ["-Syu", "--needed"])
             command = ["pacman", *operation, *flags, "--color", "never", "--noconfirm",
                        "--noprogressbar", "--", *args]
             log("Progress: " + ("Removing packages." if action == "remove" else

@@ -10,6 +10,12 @@ says.
 December 21, 2026
 -----------------
 
+- Sona on Arch: Sona Manager has a new category, All Software (Alt+A).
+  Browse every repository and everything installed, search all of it
+  and the AUR at once, and see what a package needs and what comes or
+  goes with it before anything changes. AUR packages are built and
+  installed for you, after you read their recipe if you want.
+
 - The installer no longer asks Full Sona or Minimal Sona: every new
   Sona gets all of Sona's programs, and anything you don't want is
   removed in Sona Manager, Installed Programs. A computer already
