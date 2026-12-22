@@ -39,6 +39,9 @@ The rules every agent window keeps (Chase's, for the Claude Code Window):
 - A dialog that came by itself takes no key for its first second, and
   the first button is always the one with focus.
 - Only the window's own programs are ever stopped, by their numbers.
+- Reasoning effort (Agent.effort) is held here once for all: its button
+  after Model, Control+Shift+E, "Reasoning effort: High" in F2, and
+  "effort" in the settings file; "default" passes nothing.
 - Settings in ~/.config/sona/AGENT.json, the messages sent in
   AGENT-history.json, the conversations started here in
   AGENT-sessions.json (the last two readable only by their owner).
@@ -54,6 +57,7 @@ The Backend interface, in short (agent.py has every method's details):
     handle_request(request);  request_id(request)
     list_conversations(done);  conversation_text(conversation, done)
     command_rows() -> [(key, line)];  command_chosen(key)
+    effort_rows() -> [(level, line)]  Reasoning effort, when Agent.effort
 
 and it tells the window: session_started, reply_piece, finish_reply,
 tool_line, tool_finished, turn_done, request, withdraw, mode_changed,

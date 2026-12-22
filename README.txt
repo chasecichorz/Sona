@@ -129,7 +129,8 @@ What you get
   programs talk with Linda), Steam, Syncthing, MATE Terminal and Terminator, the Onboard on-screen
   keyboard, the AI coding helpers Claude Code and Codex for the terminal,
   which read their replies aloud, CodeRabbit's code reviewer, and many command line tools (git,
-  yt-dlp, sox, wormhole and more).
+  yt-dlp, sox, wormhole and more), and Magic Wormhole, Storm Dragon's window for
+  sending a file to someone with a short code (from his I38 project).
 - Programs made by members of the Sona team, which come with Sona and can
   be removed if you don't want them (see "Programs made by the Sona
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
@@ -614,6 +615,57 @@ hear, the computer seems dead.
   terminal, the same is done by the headsetcontrol command.
 
 
+Microphone effects: noise removal and voice effects
+---------------------------------------------------
+
+Sona Manager's Microphone Effects category (in the Sound and Speech
+group, after Sound) cleans up your voice, or changes it, in every
+program that records: TeamTalk, Mumble and Sona Chat, Zoom, and
+recorders. While an effect is on, programs use a microphone called
+"Sona microphone (with effects)", made from your own microphone. When
+all effects are off it goes away, and your own microphone is used again.
+Your speakers and headphones are never changed, so Linda sounds as
+before.
+
+- Noise removal (RNNoise) takes away fans, typing and traffic. Its
+  strength is Light, Medium or Strong; Strong also silences everything
+  between your words.
+- Echo removal (WebRTC) is for talking with speakers instead of a
+  headset: what the other people say is taken out of your microphone.
+- Even volume makes soft and loud speech come out at the same level,
+  and never too loud. Light, Medium or Strong.
+- One voice effect at a time: Robot, Deep voice, High voice, Chipmunk,
+  Big hall, and Radio or telephone. Voice effect strength makes it
+  stronger. None turns it off.
+- "Hear yourself in your headphones" plays the microphone, with its
+  effects, into the output in use, so you can try them. It is off by
+  default. Use headphones or a headset: on speakers the microphone hears
+  itself and can howl loudly. Sona asks first when the output in use
+  doesn't look like headphones.
+- The effects follow your microphone: choose another one (in Sona
+  Manager's Sound category, or anywhere else), or plug in a headset you
+  chose before, and they come from that one. Programs keep using Sona
+  microphone (with effects). If your microphone is unplugged, the effects
+  use the next one until it is back.
+- Each effect adds a little delay: about 20 milliseconds for echo
+  removal, 35 for noise removal and 60 for a deep or high voice, which
+  is fine for talking to people.
+- "Turn all effects off" switches every effect off and gives your
+  microphone back.
+
+In a terminal: "sona mic-effects" says what is on; "sona mic-effects on
+noise" (or echo, volume, robot, deep, high, chipmunk, hall, radio) turns
+one on, "sona mic-effects on deep strong" with a strength, "sona
+mic-effects off noise" turns one off and "sona mic-effects off" all of
+them; "sona mic-effects hear on" (or off) is Hear yourself, and "sona
+mic-effects list" lists them. What you chose is kept in
+~/.config/sona/mic-effects.json. The effects run as a small PipeWire of
+their own (the sona-mic-effects user service), only while an effect is
+on; your own PipeWire is not restarted and its settings are not
+written. On Arch, the category is there once the sona-manager package
+includes sona-mic-effects.
+
+
 Logging in
 ----------
 
@@ -891,6 +943,14 @@ with the arrow keys, like a document. The message box is where you type.
   Folder (where Claude works), Commands (Claude Code's slash commands),
   Copy last reply and Save conversation. Each has an Alt key, and F1
   reads all of this in the window.
+- Reasoning effort, next to Model (Control+Shift+E): how long Claude
+  thinks before it answers. Default is what Claude Code is set to use;
+  Low, Medium, High, Extra high and Maximum are offered as the model has
+  them. Higher levels think longer and use more of your Claude plan. The
+  choice counts from your next message, also in a conversation already
+  going. It is passed to Claude Code for this window only (claude
+  --effort), and never written to your Claude Code settings. The button
+  and F2 say what is chosen.
 - Remote Control lets you carry on the conversation from the Claude app
   on your phone, or at claude.ai/code in a web browser, while Claude
   keeps working on this computer with its files. Control+Shift+R, or the
@@ -913,8 +973,8 @@ It uses your own Claude account. If Claude Code is not signed in yet, the
 window says so, and its Sign in button opens a terminal where Claude Code
 asks you to sign in.
 
-What you chose in the window (folder, model, permission mode, what is
-read aloud) is kept in claude.json in the folder .config/sona in your
+What you chose in the window (folder, model, reasoning effort,
+permission mode, what is read aloud) is kept in claude.json in the folder .config/sona in your
 home folder. Next to it are claude-history.json, the messages you sent,
 and claude-sessions.json, which conversations were started in the
 window. The conversations themselves are kept by Claude Code, as always.
@@ -929,8 +989,8 @@ Claude Chat is a plain conversation with Claude, as in the Claude app or
 at claude.ai: ask questions, talk things through, have something written
 or explained. It is in the menu as Claude Chat, or type sona-claude --chat.
 It is the same window as the Claude Code Window (the same keys, replies
-read aloud, Resume, Copy last reply, Save conversation and suggested
-follow-ups), but Claude can't see or change anything on the computer: it
+read aloud, Resume, Reasoning effort, Copy last reply, Save conversation
+and suggested follow-ups), but Claude can't see or change anything on the computer: it
 has no files and runs no commands. It can search the web and read web
 pages. It uses Claude Code's sign-in, so it comes with your Claude plan
 and costs nothing more; the first time, Sign in (Alt+I) opens a terminal

@@ -159,6 +159,30 @@ means a free hidden display number such as :91 or :93, never :0.
   This is how a MIDI rescan that stopped Sona Studio songs after about
   three seconds was found, and how Virtual Cables' on-air modes were
   checked tone by tone.
+- A sound filter of Sona's own (microphone effects, sona-mic-effects)
+  runs as a second, small PipeWire: "pipewire -c FILE" with only the
+  filter modules in FILE. A file in ~/.config/pipewire/pipewire.conf.d
+  would only work after restarting the person's PipeWire, and that
+  silences the screen reader for a moment and can leave it silent.
+  checks/mic-effects-test.py shows how to test such a filter:
+  - "wireplumber -p policy": the policy without the sound card monitors,
+    so the private session never opens a real sound card. Where the
+    computer has sound cards, the test also hides /dev/snd with bwrap.
+    PIPEWIRE_CONFIG_DIR and WIREPLUMBER_CONFIG_DIR point at the programs'
+    own settings, so /etc/pipewire of the computer is not used either.
+  - A made-up microphone that hears what is played into it: a null sink
+    NAME_in, and module-remap-source master=NAME_in.monitor
+    source_name=NAME. Playing into an Audio/Source/Virtual null sink
+    (pw-play --target) links nothing and records silence.
+  - Unloading those two modules is a microphone being unplugged.
+  - node.dont-fallback = true on a filter's capture stream makes
+    WirePlumber end the stream when its microphone goes away, and
+    filter-chain then takes itself away completely. Leave it out:
+    WirePlumber never links a filter to itself or to anything that
+    leads back to it (node.link-group, checked along the chain), so no
+    loop can happen.
+  - In a build box there is no /etc/dbus-1: give dbus-run-session
+    --config-file with the session.conf of its own package.
 - To test the real sound cards being absent, the hardware can be hidden
   from a test with an empty /dev/snd in a bubblewrap box.
 - mpv and VLC can be told to play to nothing: mpv --ao=null (or ao=null
@@ -319,9 +343,18 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - On NixOS, /etc/systemd/system is read only. A script written for Debian
   that puts units there (assist/server-setup) writes them to
   /run/systemd/system when it runs in a test machine.
-- checks/agent-windows-test.py "Copy conversation" has failed once by
-  reading a stand-in's log line while it was still being written. It
-  passed when run again. Fix it rather than ignore it if it comes back.
+- checks/agent-windows-test.py "Copy conversation" failed now and then
+  with JSON cut short: several stand-ins (a second app server, a
+  suggestion run) append to the same log, and the test read a line that
+  was still being written. Fixed 2026-12-22: each stand-in writes a log
+  line in one os.write in append mode, and the test leaves an unfinished
+  last line for the next read. Do the same in any new stand-in.
+- Claude Code takes a reasoning effort per run with --effort LEVEL, and
+  in a stream-json conversation with the control request
+  apply_flag_settings, settings {"effortLevel": LEVEL} (null for its own
+  default). Neither writes settings.json; "update_settings" would, so
+  the window never uses it. The levels each model has are in the
+  "initialize" answer (supportedEffortLevels).
 
 ### Hand-made QEMU, for the install discs
 

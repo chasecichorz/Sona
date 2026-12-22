@@ -218,6 +218,7 @@ def main():
                 home,
                 [
                     (b"sona sp\t", 0.6),
+                    (b"\x15sona mic-effects on chi\t", 0.6),
                 ],
             )
             check("ZPROMPT>" in outs[0] and "zsh-newuser-install" not in outs[0],
@@ -227,6 +228,8 @@ def main():
                   f"Zsh ambiguous single-Tab immediately lists matches (got {outs[2]!r})")
             check("speech-rate" in outs2[1],
                   f"Zsh completes 'sona sp<Tab>' to 'sona speech-rate' (got {outs2[1]!r})")
+            check("chipmunk" in outs2[2],
+                  f"Zsh completes 'sona mic-effects on chi<Tab>' to chipmunk (got {outs2[2]!r})")
 
         # 3b. Live Bash PTY test
         bash_bin = shutil.which("bash")
@@ -250,6 +253,7 @@ def main():
                     (b"echo doc\t\n", 0.6),
                     (b"ls ap\t", 0.6),
                     (b"\x15sona sp\t", 0.6),
+                    (b"\x15sona mic-effects on chi\t", 0.6),
                 ],
             )
             check("BPROMPT>" in outs[0], "Bash starts cleanly with Sona readline settings")
@@ -258,6 +262,8 @@ def main():
                   f"Bash ambiguous single-Tab immediately lists matches (got {outs[2]!r})")
             check("speech-rate" in outs[3],
                   f"Bash completes 'sona sp<Tab>' to 'sona speech-rate' (got {outs[3]!r})")
+            check("chipmunk" in outs[4],
+                  f"Bash completes 'sona mic-effects on chi<Tab>' to chipmunk (got {outs[4]!r})")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 

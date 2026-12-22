@@ -1802,6 +1802,13 @@
               python3 ${./checks/repair-menu-test.py} ${sonaTestRoot}
               # Sound helpers in Sona Manager (checks/sound-helpers-test.py).
               python3 ${./checks/sound-helpers-test.py} ${sonaTestRoot}
+              # Microphone effects in a private PipeWire with made-up
+              # microphones: the effects microphone made, made the default,
+              # following the chosen microphone, and given back; each
+              # effect measured on test sounds (checks/mic-effects-test.py).
+              PATH=${lib.makeBinPath [ pkgs.pipewire pkgs.wireplumber pkgs.pulseaudio pkgs.dbus ]}:$PATH \
+              SONA_LADSPA_PATH=${pkgs.rnnoise-plugin.ladspa}/lib/ladspa:${pkgs.ladspaPlugins}/lib/ladspa:${pkgs.rubberband}/lib/ladspa \
+                python3 ${./checks/mic-effects-test.py} ${sonaTestRoot}
               # Speakers and headphones in another setting of the sound card, a
               # stuck headphone socket, and following unplugged headphones
               # (checks/sound-outputs-test.py; stand-in pactl and amixer).
