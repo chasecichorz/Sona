@@ -10,6 +10,16 @@ says.
 December 22, 2026
 -----------------
 
+- Fixed: leaving Sona Kids with the parent's password could say the
+  password was wrong when it was right, and the window froze for up to
+  15 seconds while it checked. Sona Kids now waits until the computer
+  asks for the password before giving it, keeps the window working while
+  it checks, and says "Checking the password" meanwhile.
+
+- Fixed: in Sona Manager's Family page, a child's name with a colon in
+  it was only refused after a long wait. Now Sona Manager says at once
+  that the name can't have a colon.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be
