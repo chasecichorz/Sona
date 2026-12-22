@@ -1129,6 +1129,19 @@ def only_one():
     return True
 
 
+def speech_rate_pick(index, last, auto_stepped, since, now):
+    """Which speed Enter (or Space, or "Use this speed") picks: the index
+    of the sample being heard, or the one before it when an automatic step
+    came less than SPEECH_RATE_LATE seconds ago. None while nothing is
+    selected yet (the introduction is still playing): Enter must not pick
+    a speed then, or it would pick the first one, 10 percent."""
+    if index < 0:
+        return None
+    if auto_stepped and last >= 0 and now - since <= SPEECH_RATE_LATE:
+        return last
+    return index
+
+
 def speech_rate_window():
     """Initial speech speed chooser on the live install disc.
 
@@ -1297,12 +1310,13 @@ def speech_rate_window():
     def choose_current():
         if state["closed"]:
             return
-        idx = state["index"]
-        if idx < 0:
-            idx = 0
-        elif (state["auto_stepped"] and state["last"] >= 0
-              and time.monotonic() - state["since"] <= SPEECH_RATE_LATE):
-            idx = state["last"]
+        idx = speech_rate_pick(state["index"], state["last"], state["auto_stepped"],
+                               state["since"], time.monotonic())
+        if idx is None:
+            # Still in the introduction: go on to the first sample now,
+            # and keep the speed as it is.
+            play_index(0, auto_stepped=False)
+            return
         state["chosen"] = SPEECH_RATES[idx]
         finish()
 
