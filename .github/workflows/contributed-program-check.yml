@@ -1,0 +1,85 @@
+# The Contributed program check. Anyone may offer Sona a program by pull
+# request (CONTRIBUTING.txt says how): one entry in
+# team-software/catalog.json and, if needed, one recipe file,
+# team-software/ID.nix. This job looks at such a pull request and says, in
+# plain words, whether it is ready for a trusted reviewer, or what to fix.
+# tools/contributed-program-check.py does the work; its top says what it
+# checks, and anyone can run it in their own copy of Sona.
+#
+# It runs on "pull_request", so a pull request from a fork runs here with
+# a token that can only read, and with no secrets. It cannot write a
+# comment itself: it leaves its report behind, and the job that merges
+# approved pull requests (merge-approved-prs.yml), which runs none of the
+# pull request's code, puts the report on the pull request as a comment.
+#
+# That job merges a pull request from a fork only when this check passed on
+# its newest commit, it changes nothing but the paths allowed here, and a
+# trusted reviewer approved that commit. It reads the changed paths from
+# GitHub itself, so a pull request that changes this file or the script
+# is never merged by itself.
+name: Contributed program check
+
+on:
+  pull_request:
+    paths:
+      - "team-software/**"
+
+permissions:
+  contents: read
+
+# A new push to the same pull request replaces the check that was running.
+concurrency:
+  group: contributed-program-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Naming the shell makes a step fail when a command inside a pipe fails.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Contributed program check
+    runs-on: ubuntu-latest
+    # Building one program, Sona's programs check and evaluating a whole
+    # Sona computer.
+    timeout-minutes: 150
+    steps:
+      # Outside actions are named by their exact fingerprint, so a moved
+      # version label can't swap in different code. These are checkout v5,
+      # install-nix-action v31 and upload-artifact v7.0.2.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          # The pull request merged into main, and main before it (HEAD^1),
+          # to see what the pull request changes.
+          fetch-depth: 2
+          # This job only reads; it needs no access token left behind.
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check the program
+        env:
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          flag=()
+          if [ "$SAME_REPO" = true ]; then
+            flag=(--same-repo)
+          fi
+          mkdir -p report
+          code=0
+          python3 tools/contributed-program-check.py check --base HEAD^1 "${flag[@]}" \
+            --report report/report.md --result report/result.json --quiet || code=$?
+          if [ -f report/report.md ]; then
+            cat report/report.md
+            cat report/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$code"
+      - name: Keep the report for the comment
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: contributed-program-report
+          path: report/
+          retention-days: 7
+          if-no-files-found: warn

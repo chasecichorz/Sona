@@ -295,9 +295,32 @@
         ];
         system.stateVersion = "26.11";
       };
+
+      # For the "Contributed program check" (CONTRIBUTING.txt,
+      # tools/contributed-program-check.py), which GitHub runs on a pull
+      # request that adds or changes a program in team-software/. A Sona
+      # computer whose person installed the given optional programs:
+      #   nix eval --raw .#lib.systemWithPrograms --apply 'f: (f [ "ID" ]).config.system.build.toplevel.drvPath'
+      # and lib.teamPrograms.ID is one program from team-software/, built
+      # with the same packages as on a Sona computer:
+      #   nix build .#lib.teamPrograms.ID
+      systemWithPrograms = added: sonaSystem {
+        dir = ./.;
+        users = [ "sona" ];
+        modules = [ testPerson {
+          fileSystems."/" = { device = "/dev/disk/by-label/root"; fsType = "ext4"; };
+          boot.loader.grub.enable = false;
+          sona.programChoice = { base = "full"; removed = [ ]; inherit added; };
+        } ];
+      };
     in
     {
-      lib = { inherit sonaSystem; };
+      lib = {
+        inherit sonaSystem systemWithPrograms;
+        teamPrograms = import ./team-software/packages.nix {
+          inherit (systemWithPrograms [ ]) pkgs;
+        };
+      };
 
       # The live ISO (iso.nix), with the installer (installer.nix).
       nixosConfigurations.sona-iso = lib.nixosSystem {
@@ -1591,7 +1614,7 @@
           # the shell scripts pass shellcheck, the JSON files are valid,
           # and no merge markers are left in a file (checks/programs.sh).
           programs = pkgs.runCommand "sona-programs-check"
-            { nativeBuildInputs = [ pkgs.python3 pkgs.python3Packages.pyflakes pkgs.shellcheck ]; }
+            { nativeBuildInputs = [ pkgs.python3 pkgs.python3Packages.pyflakes pkgs.shellcheck pkgs.git ]; }
             ''
               bash ${./checks/programs.sh} ${sonaTestRoot}
               # Programs that come with Sona and can be removed and put back
@@ -1603,6 +1626,10 @@
               echo "${desktopsChecked}"
               echo "${speechdChecked}"
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
+              # The Contributed program check (CONTRIBUTING.txt) on made-up
+              # pull requests, with stand-ins for nix and GitHub
+              # (checks/contributed-program-test.py).
+              python3 ${./checks/contributed-program-test.py} ${sonaTestRoot}
               # Reset this computer: who can be reset, what Keep my files
               # puts back and keeps, and the part done at the next start
               # (checks/reset-test.py).

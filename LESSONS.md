@@ -715,6 +715,22 @@ a virtual machine.
   checks/installer-wifi-test.py's stand-in nmcli trims as the real one
   does. Never put a password on a command line: every program can read it.
 
+- Sona Manager's Alt and a letter goes to the category with that
+  underlined letter before GTK looks at anything else, the menu bar
+  included (Alt+A Actions, Alt+B Backup, Alt+H Help). A new category, or a
+  new mnemonic on a page, must use a letter that no category and no menu
+  uses, or none at all. Feedback has none for that reason.
+- Text people send in from Sona (the Feedback category) is posted on
+  GitHub by a GitHub job, never by Sona's server, so the server holds no
+  GitHub key. Anything that may be a password or personal detail stays
+  private, and the phone message about it never holds its words: a
+  notification can show on a locked phone.
+- On Sona's own web server, the file in nginx's sites-enabled is a file
+  of its own, not a link to sites-available, and the two differ. A setup
+  script that edited sites-available changed nothing, and "nginx -t"
+  passed anyway. Edit what nginx really reads (readlink -f on the
+  sites-enabled file), and check the new address answers from outside.
+
 ## 12. Working with other AI helpers
 
 - Codex in its sandbox can write only inside its worktree, and the
