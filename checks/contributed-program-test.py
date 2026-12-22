@@ -56,8 +56,8 @@ loader.exec_module(m)
 REPO = os.path.join(scratch, "sona")
 os.makedirs(os.path.join(REPO, "team-software"))
 os.makedirs(os.path.join(REPO, "sona-tools"))
-shutil.copy(os.path.join(TOP, "team-software", "catalog.json"), os.path.join(REPO, "team-software"))
-shutil.copy(os.path.join(TOP, "sona-tools", "catalog.json"), os.path.join(REPO, "sona-tools"))
+shutil.copyfile(os.path.join(TOP, "team-software", "catalog.json"), os.path.join(REPO, "team-software", "catalog.json"))
+shutil.copyfile(os.path.join(TOP, "sona-tools", "catalog.json"), os.path.join(REPO, "sona-tools", "catalog.json"))
 with open(os.path.join(REPO, "WHATS-NEW.txt"), "w") as f:
     f.write("What's new\n")
 with open(os.path.join(REPO, "sona.nix"), "w") as f:
