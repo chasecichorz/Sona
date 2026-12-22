@@ -283,6 +283,10 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   sona-login-test (the talking login screen), sona-touch-test (a made-up
   touchscreen), sona-braille-test, sona-kids-vm-test. Run each with:
   env -u DISPLAY -u WAYLAND_DISPLAY nix build -L --no-link .#NAME
+- A NixOS test machine has no switch-to-configuration (the test framework
+  turns system.switch.enable off). A test of something that runs it, even
+  as a stand-in put over it with mount --bind, must set
+  system.switch.enable = true (checks/reset-keep-test.py).
 - Only one test driver at a time on a computer. A second one hangs at
   "start all VLans".
 - To try a changed test script without rebuilding the machine:
@@ -445,6 +449,15 @@ a virtual machine.
 
 ## 7. Nix, Home Manager and startup
 
+- A person's settings can't be put back while they are logged in: Linda,
+  the desktop and Sona's programs write theirs back when they close, so
+  the old ones return at the log out. Reset this computer (reset.nix,
+  sona-tools/sona-reset) does it at the next start instead, in a service
+  ordered before systemd-user-sessions.service (no login, and no
+  "linger" sound server, yet) and before each home-manager-NAME.service,
+  so that Home Manager then puts Sona's own settings in. It runs as the
+  person (runuser), so a link in their home folder can't make root
+  write somewhere else.
 - Anything that runs while a person logs in must have a time limit and
   must never wait on something that might not answer. Home Manager's step
   once read a setting through "dbus-run-session dconf read". It hung, the

@@ -10,6 +10,20 @@ says.
 December 22, 2026
 -----------------
 
+- New: Reset this computer, as on Windows, in Sona Manager under
+  Updates and Help, Reset This Computer (Control+J and "reset", "factory
+  reset" or "refresh" find it), or "sona reset keep-files" in a
+  terminal. Keep my files puts Sona back to how it was right after it
+  was installed: programs you added are removed, programs you removed
+  come back, and the services, desktops and settings you changed go back
+  to Sona's own. Each account's desktop, Sona and Linda settings go back
+  to Sona's starting ones, but Linda keeps its voice and speed. Your
+  files, accounts, passwords and Wi-Fi networks stay. It says exactly
+  what it will do and asks first, then asks for your password, makes the
+  new system and restarts. Recent Changes can undo the system part. It
+  is only for a Sona installed from the install disc: a computer whose
+  setup was changed by hand is told so, and nothing is changed.
+
 - New: more of Storm Dragon's programs from his I38 project for
   Stormux, in the menu, for everyone: Notes, for short notes; Password
   Manager, for passwords kept in pass with your own GnuPG key; Reminders,

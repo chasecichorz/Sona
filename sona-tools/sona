@@ -24,6 +24,10 @@ Terminal:
     sona undo            go back to the system before the last change
     sona changes         list the changes made with Sona Manager, with their
                          numbers; sona revert NUMBER goes back to before one
+    sona reset keep-files
+                         reset this computer: Sona goes back to how it was
+                         installed, and settings to Sona's own; your files,
+                         accounts and Wi-Fi networks stay
     sona service         list services; sona service NAME on (or off)
     sona service --all [WORDS]
                          advanced: every service NixOS has (or the ones
@@ -253,6 +257,9 @@ MANAGER_TOPICS = [
      "updates windows update upgrade check for updates undo roll back linda updates whats new what changed"),
     ("changes", "Recent Changes",
      "recent changes history generations roll back revert undo update"),
+    ("reset", "Reset This Computer",
+     "reset reset this computer factory reset refresh reinstall start again start over "
+     "fresh start keep my files remove everything wipe erase"),
     ("health", "Health Check",
      "health check diagnostics troubleshoot fix problem check computer"),
     ("support", "Get Support",
@@ -7197,6 +7204,278 @@ def do_revert(change_id, log):
     raise RuntimeError("Going back didn't work, so nothing was changed. The log says why.")
 
 
+# ---------- Reset this computer ----------
+
+# "Reset this computer", as in Windows: Sona goes back to how it was right
+# after it was installed. What that is: configuration.nix and
+# hardware-configuration.nix, which the installer wrote and Sona Manager
+# never changes; flake.nix and flake.lock as they are (Sona stays at the
+# version it has now, and on the same updates); and none of the sona-*.json
+# files Sona Manager keeps, except the ones the installer wrote:
+# sona-programs.json as the installer writes it, sona-hardware.json (the
+# fixes that make the Wi-Fi, sound and graphics work) and
+# sona-speech-rate.json (the speech speed chosen on the install disc).
+# Sona Manager's changes are all in those files (sona-extra.nix and
+# sonaModules in flake.nix read them), so without them the system is the
+# installed one again.
+#
+# Keep my files also keeps sona-users.json (the accounts made in Sona
+# Manager) and, in sona-settings.json, how people log in, the password for
+# system changes and the keyboard layout (RESET_KEEP_SETTINGS): a password
+# typed on another layout is not the same password.
+#
+# The new system is made and set as the one the computer starts next; the
+# rest is done at that start, before anyone can log in (reset.nix,
+# sona-tools/sona-reset): each account's settings are put back then, when
+# nothing of theirs is running to write the old ones back.
+RESET_PENDING = "/var/lib/sona/reset-pending.json"
+# What an installed Sona's setup is called (/etc/sona/flake).
+PLAIN_SETUP = "/etc/nixos#sona"
+RESET_BUILD_DIR = "/var/lib/sona/reset-build"
+RESET_KEEP_SETTINGS = ("services.displayManager.autoLogin.", "sona.textConsoleLogin",
+                       "sona.consoleLogin", "security.sudo.wheelNeedsPassword",
+                       "services.xserver.xkb.", "console.keyMap", "console.useXkbConfig")
+# The flake.nix the installer writes (installer/flake.nix), with its
+# comments and spaces taken out. Only the stable or testing line and the
+# name of the account may differ, and Linda may come straight from its
+# developers (LINDA_DIRECT_LINES).
+PLAIN_FLAKE = re.compile(
+    r'\{ description = "A Sona computer"; '
+    r'inputs\.sona\.url = "github:chasecichorz/Sona(?:/main|/testing)?"; '
+    r'outputs = \{ sona, \.\.\. \}: \{ nixosConfigurations\.sona = sona\.lib\.sonaSystem \{ '
+    r'dir = \./\.; users = \[ (?:"[a-z_][a-z0-9_-]*" )*\]; '
+    r'modules = \[ \./configuration\.nix \]; \}; \}; \}')
+NOT_PLAIN = ("Reset this computer is only for a Sona installed from the Sona install "
+             "disc, with its setup as the installer made it. ")
+RESET_WORDS = {
+    "keep-files": (
+        "Reset this computer, keeping your files. Sona goes back to how it was right "
+        "after it was installed: programs you added are removed, programs you removed "
+        "come back, and the services, desktops and settings you changed in Sona Manager "
+        "go back to Sona's own. For every account, the desktop's settings, Sona's "
+        "settings and Linda's settings go back to the ones Sona starts with. Linda's "
+        "voice and speed stay as they are, and so do the screen reader you chose and the "
+        "sound output. Your files stay: Documents, Desktop, Downloads, Music, Pictures, "
+        "Videos and everything else in your home folder. The accounts and their "
+        "passwords stay, and so do how you log in, the keyboard layout, the Wi-Fi "
+        "networks and the hardware fixes. Sona stays at the version it has now. Sona "
+        "makes the new system, which takes some minutes, and then restarts the computer "
+        "to finish."),
+}
+
+
+def nixos_dir():
+    return (flake() or "/etc/nixos#").split("#")[0]
+
+
+def plain_flake_text(text):
+    """flake.nix without its comments, Linda's lines and extra spaces."""
+    text = LINDA_DIRECT_RE.sub("", text)
+    text = "\n".join(line for line in text.splitlines() if not line.strip().startswith("#"))
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def reset_problem():
+    """Why this computer can't be reset, in words; None when it can. Only a
+    plain installed Sona can: one whose /etc/nixos is still the one the
+    installer made, with Sona Manager's files. A computer set up by hand
+    (more files of its own, a flake.nix with more in it) would lose what
+    its person made, so it is turned down, and nothing is changed."""
+    if on_arch():
+        return ("Reset this computer is for Sona on NixOS. On this computer, use your "
+                "distribution's own way to start again.")
+    if not flake():
+        return "This is the live system. There is nothing to reset."
+    if flake() != PLAIN_SETUP:
+        return NOT_PLAIN + f"This computer's setup is {flake()}, so it was not reset."
+    directory = nixos_dir()
+    try:
+        with open(os.path.join(directory, "flake.nix")) as f:
+            text = f.read()
+    except OSError:
+        return NOT_PLAIN + "This computer has no /etc/nixos/flake.nix, so it was not reset."
+    if not PLAIN_FLAKE.fullmatch(plain_flake_text(text)):
+        return (NOT_PLAIN + "This computer's /etc/nixos/flake.nix was changed by hand "
+                "(it has parts of its own), so Sona can't tell what to keep, and it "
+                "was not reset.")
+    own = sorted(n for n in os.listdir(directory) if n.endswith(".nix")
+                 and n not in ("flake.nix", "configuration.nix", "hardware-configuration.nix"))
+    if own:
+        return (NOT_PLAIN + "This computer's /etc/nixos has files of its own ("
+                + ", ".join(own) + "), so it was not reset.")
+    if not os.path.isfile(os.path.join(directory, "configuration.nix")):
+        return NOT_PLAIN + "This computer has no /etc/nixos/configuration.nix, so it was not reset."
+    if os.path.exists(RESET_PENDING):
+        return ("A reset is already waiting for the computer to restart. Restart it to "
+                "finish the reset.")
+    return None
+
+
+def normal_accounts():
+    """The people's accounts: [{"name", "uid", "home"}]. (Not the system's
+    own, and not Nix's builders, which are numbered from 30000.)"""
+    out = []
+    for p in pwd.getpwall():
+        if 1000 <= p.pw_uid < 30000 and p.pw_dir.startswith("/home/"):
+            out.append({"name": p.pw_name, "uid": p.pw_uid, "home": p.pw_dir})
+    return sorted(out, key=lambda u: u["uid"])
+
+
+def reset_files(mode):
+    """{file in /etc/nixos: its text after the reset, or None for no file}."""
+    files = {path: None for path in (APPS_FILE, PREVIOUS_FILE, SERVICES_FILE, EXTRA_FILE,
+                                     DESKTOPS_FILE, SETTINGS_FILE)}
+    base = program_base()
+    files[PROGRAMS_FILE] = json.dumps(
+        {"base": base, "removed": ["evolution"] if base == "full" else [], "added": []},
+        indent=2, sort_keys=True) + "\n"
+    if mode == "keep-files":
+        kept = {k: v for k, v in changed_settings().items() if k.startswith(RESET_KEEP_SETTINGS)}
+        if kept:
+            files[SETTINGS_FILE] = json.dumps(kept, indent=2, sort_keys=True) + "\n"
+    return files
+
+
+def read_or_none(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def run_with_heartbeat(cmd, log, what, cwd=None):
+    """Run a long command, passing its output to log as Progress would,
+    and saying every half minute that it is still going. Its exit code."""
+    import threading
+    stop = threading.Event()
+
+    def heartbeat():
+        seconds = 0
+        while not stop.wait(30):
+            seconds += 30
+            try:
+                log(f"Progress: Still {what}, {how_long(seconds)} so far.")
+            except OSError:
+                pass
+    beat = threading.Thread(target=heartbeat, daemon=True)
+    beat.start()
+    old = os.getcwd()
+    try:
+        if cwd:
+            os.makedirs(cwd, exist_ok=True)
+            os.chdir(cwd)
+        return run_logged(cmd, Progress(log), codes=True)
+    finally:
+        os.chdir(old)
+        stop.set()
+        beat.join()
+
+
+def make_reset_system(log):
+    """Build the system the files now describe. Its store path, or None."""
+    log("Progress: Making the reset system. This can take a few minutes.")
+    code = run_with_heartbeat(["nixos-rebuild", "build", "--flake", flake()], log,
+                              "making the reset system", cwd=RESET_BUILD_DIR)
+    result = os.path.join(RESET_BUILD_DIR, "result")
+    if code != 0 or not os.path.exists(result):
+        return None
+    return os.path.realpath(result)
+
+
+def start_next_with(system, log):
+    """Make system the one the computer starts next (what nixos-rebuild boot
+    does, without working it all out again). True if it worked."""
+    log("Progress: Setting the reset system as the one the computer starts with.")
+    if not run_logged(["nix-env", "-p", SYSTEM_PROFILE, "--set", system], log):
+        return False
+    if run_logged([os.path.join(system, "bin", "switch-to-configuration"), "boot"], log):
+        return True
+    run_logged(["nix-env", "-p", SYSTEM_PROFILE, "--rollback"], log)
+    return False
+
+
+def do_reset(mode, log, restart=True):
+    import time
+    global REBUILT
+    problem = reset_problem()
+    if problem:
+        raise RuntimeError(problem)
+    files = reset_files(mode)
+    before = {path: read_or_none(path) for path in files}
+    log("Progress: Putting Sona's setup back to how it was installed.")
+    put_back(files)
+    system = None
+    try:
+        system = make_reset_system(log)
+    except BaseException:
+        put_back(before)
+        raise
+    if not system:
+        put_back(before)
+        raise RuntimeError("Making the reset system didn't work, so nothing was changed. "
+                           "The log says why.")
+    # Written before the new system is set to start: if the power goes
+    # before that, the computer starts the old system, and sona-reset sees
+    # that it isn't this one and leaves everything as it is.
+    pending = {"mode": mode, "time": time.time(), "system": system,
+               "users": normal_accounts()}
+    os.makedirs(os.path.dirname(RESET_PENDING), exist_ok=True)
+    write_file(RESET_PENDING, json.dumps(pending, indent=2) + "\n")
+    os.chmod(RESET_PENDING, 0o600)
+    if not start_next_with(system, log):
+        os.remove(RESET_PENDING)
+        put_back(before)
+        raise RuntimeError("The reset system couldn't be set as the one the computer "
+                           "starts with, so nothing was changed. The log says why.")
+    shutil.rmtree(RESET_BUILD_DIR, ignore_errors=True)
+    REBUILT = True
+    record("Reset this computer, keeping the files")
+    done = ("Sona is reset. When the computer starts again, each account's settings are "
+            "put back to Sona's own, before anyone logs in.")
+    if not restart:
+        log(done + " Restart the computer to finish.")
+        return done + " Restart the computer to finish."
+    log("Progress: " + done + " The computer restarts in 15 seconds.")
+    time.sleep(15)
+    subprocess.run(["systemctl", "reboot"])
+    return done
+
+
+def reset_cli(args, log):
+    """sona reset keep-files: say what happens, ask, then reset as root."""
+    modes = ("keep-files",)
+    if not args or args[0] not in modes:
+        print("Reset this computer puts Sona back to how it was right after it was "
+              "installed. Type: sona reset keep-files. Programs you added are removed and "
+              "settings go back to Sona's own; your files and accounts stay. "
+              "Sona Manager has it too, under Updates and Help, Reset This Computer.")
+        return 2
+    mode = args[0]
+    flags = set(args[1:])
+    if flags - {"--confirmed", "--no-restart"}:
+        print("Say it like this: sona reset keep-files")
+        return 2
+    problem = reset_problem()
+    if problem:
+        print(problem)
+        return 1
+    if "--confirmed" not in flags:
+        print(RESET_WORDS[mode])
+        if not sys.stdin.isatty():
+            print("Nothing was changed: the question can only be answered in a terminal.")
+            return 1
+        if input("Type yes to reset this computer, or just press Enter to stop: ").strip().lower() != "yes":
+            print("Nothing was changed.")
+            return 1
+        flags.add("--confirmed")
+    code = as_root(["reset", mode, *sorted(flags)])
+    if code is not None:
+        return code
+    print_safely(do_reset(mode, log, restart="--no-restart" not in flags))
+    return 0
+
+
 # ---------- Sighted help with TeamViewer ----------
 
 TEAMVIEWER_CONF = "/var/lib/teamviewer/global.conf"
@@ -10655,6 +10934,8 @@ def cli(argv):
             print(summary_text())
         elif cmd == "list":
             backend.list_programs()
+        elif cmd == "reset":
+            return reset_cli(args, log)
         elif cmd == "changes":
             print("\n".join(change_line(h) for h in recent_changes())
                   or "No changes made with Sona Manager yet.")
@@ -11809,6 +12090,7 @@ def run_gui(update=False, tab=None, fix=None):
             self.build_disk()
             self.build_health()
             self.build_changes()
+            self.build_reset()
 
             # Updates category: the buttons.
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -14359,7 +14641,7 @@ def run_gui(update=False, tab=None, fix=None):
             ("system", "System", ["system", "datetime", "power", "startup", "disk", "menu",
                                   "desktops",
                                   "recommended", "all"]),
-            ("help", "Updates and Help", ["update", "changes", "health", "support",
+            ("help", "Updates and Help", ["update", "changes", "reset", "health", "support",
                                           "settings", "log"]),
         ]
         TAB_ORDER = [t for _gid, _name, ids in GROUPS for t in ids]
@@ -19379,6 +19661,33 @@ def run_gui(update=False, tab=None, fix=None):
         def after_revert(self, result, error):
             self.refresh_changes()
             self.after_setting(result, error)
+
+        # ----- Reset This Computer category -----
+        def build_reset(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.note(page, "Reset this computer puts Sona back to how it was right after it "
+                      "was installed, as in Windows. Keep my files: programs you added are "
+                      "removed, and the settings go back to Sona's own, but your files, "
+                      "accounts, passwords and Wi-Fi networks stay, and so do Linda's voice "
+                      "and speed. Each choice says exactly what it does, and asks, before "
+                      "anything is changed.")
+            btns = self.buttons(page, [("Reset, keeping my files", self.reset_keep_files)])
+            self.add_tab(page, "Reset This Computer", btns, "reset")
+
+        def reset_keep_files(self):
+            if not self.need_installed():
+                return
+            problem = reset_problem()
+            if problem:
+                self.tell(problem, True)
+                return
+            if not self.ask(RESET_WORDS["keep-files"] + " Reset this computer now?"):
+                self.say("Nothing was changed.")
+                return
+            self.work("Resetting this computer, keeping your files. This takes some "
+                      "minutes, then the computer restarts.",
+                      self.as_root(["reset", "keep-files", "--confirmed"]),
+                      lambda r, e: self.tell(r, e))
 
         # ----- sighted help (TeamViewer) -----
         def sighted_help(self):
