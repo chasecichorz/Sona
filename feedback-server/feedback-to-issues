@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""feedback-to-issues: turns the feedback that Sona's server approved into
+GitHub issues. GitHub's "Feedback to issues" job runs it every 15 minutes
+(.github/workflows/feedback-to-issues.yml), with the repository's own
+GITHUB_TOKEN; Sona's server holds no GitHub credential at all.
+
+For each approved submission it fetches from https://sonalinux.com/feedback/:
+- a new one becomes an issue, labelled "feedback: problem" or
+  "feedback: feature" (the labels are made if missing);
+- one more people reported gets a comment on its issue, "+1 (n more
+  people)", with what they wrote; if that issue was closed, a new issue is
+  made that points to it;
+then it tells the server which issue each became, so nothing is posted
+twice. Each issue and comment carries a hidden mark with the server's
+number, so a run that stopped half-way does not post again either. Only
+issues made by GitHub's own job account are trusted to carry the mark.
+
+    feedback-to-issues                 for real (in GitHub's job)
+    feedback-to-issues --dry-run       a made-up GitHub in memory: says what
+                                       it would post; still tells the server,
+                                       unless --no-ack is given too
+    feedback-to-issues --dry-run --state FILE
+                                       the made-up GitHub kept in FILE between runs
+
+Settings, from the environment: SONA_FEEDBACK_URL (https://sonalinux.com/feedback),
+SONA_FEEDBACK_SECRET (the feed's shared secret), GITHUB_TOKEN,
+GITHUB_REPOSITORY (chasecichorz/Sona), GITHUB_API_URL (https://api.github.com).
+"""
+
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+LABELS = {"problem": ("feedback: problem", "d73a4a", "A problem reported with Sona's feedback form"),
+          "feature": ("feedback: feature", "a2eeef", "A feature requested with Sona's feedback form")}
+BOT = "github-actions[bot]"
+MARK = re.compile(r"<!-- sona-feedback-id: (\d+) -->")
+
+
+def say(text):
+    print(text, flush=True)
+
+
+# ---------- making user words safe on GitHub ----------
+
+def safe(text):
+    """User words as GitHub shows them, but harmless: an @name notifies
+    nobody (a word joiner after @), and nobody can write our hidden marks."""
+    text = re.sub(r"@(?=[A-Za-z0-9_-])", "@⁠", text)
+    return text.replace("<!--", "&lt;!--").replace("-->", "--&gt;")
+
+
+def quoted(text):
+    return "\n".join("> " + line if line else ">" for line in safe(text).splitlines())
+
+
+def indented(text):
+    """An indented block: GitHub shows it as it is, links and @ included."""
+    return "\n".join("    " + line for line in text.splitlines())
+
+
+def people(n):
+    return f"{n} more {'person' if n == 1 else 'people'}"
+
+
+def issue_body(item):
+    parts = [safe(item["text"]), "", "---", ""]
+    kind = "problem report" if item["kind"] == "problem" else "feature request"
+    line = f"A {kind} sent with Sona's feedback form (Sona Manager, Feedback; or sona feedback)."
+    if item["count"] > 1:
+        line += f" {item['count']} people sent it."
+    parts.append(line)
+    if item.get("details"):
+        parts += ["", "About the computer:", "", indented(item["details"])]
+    more = item.get("more") or []
+    if more:
+        parts += ["", "Others wrote:"]
+        for extra in more:
+            parts += ["", quoted(extra["text"])]
+    parts += ["", f"<!-- sona-feedback-id: {item['id']} -->"]
+    return "\n".join(parts)
+
+
+def comment_body(item, mark):
+    new = item["count"] - item["posted_count"]
+    parts = [f"+1 ({people(new)})" if new > 0 else
+             "More from someone who already reported this:"]
+    for extra in item.get("more") or []:
+        parts += ["", quoted(extra["text"])]
+    parts += ["", "Sent with Sona's feedback form.", "", mark]
+    return "\n".join(parts)
+
+
+def again_body(item, old):
+    new = max(1, item["count"] - item["posted_count"])
+    parts = [f"Reported again by {people(new)} after #{old} was closed.", ""]
+    for extra in item.get("more") or []:
+        parts += [quoted(extra["text"]), ""]
+    parts += ["The first report: #" + str(old), "",
+              f"<!-- sona-feedback-id: {item['id']} -->"]
+    return "\n".join(parts)
+
+
+# ---------- the server ----------
+
+class Feed:
+    def __init__(self, url, secret):
+        self.url = url.rstrip("/")
+        self.secret = secret
+
+    def call(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        for attempt in range(5):
+            req = urllib.request.Request(self.url + path, data=data, method=method, headers={
+                "Authorization": "Bearer " + self.secret, "Content-Type": "application/json",
+                "User-Agent": "sona-feedback-to-issues"})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return json.load(r)
+            except urllib.error.HTTPError as err:
+                if err.code == 429 and attempt < 4:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                raise
+
+    def approved(self):
+        return self.call("GET", "/approved")["items"]
+
+    def ack(self, **body):
+        try:
+            self.call("POST", "/ack", body)
+            return True
+        except urllib.error.HTTPError as err:
+            say(f"The server did not take what number {body.get('id')} became ({err.code}).")
+            return False
+
+
+# ---------- GitHub ----------
+
+class GitHub:
+    def __init__(self, repo, token, api):
+        self.repo, self.token, self.api = repo, token, api.rstrip("/")
+
+    def call(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.api + path, data=data, method=method, headers={
+            "Authorization": "Bearer " + self.token, "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sona-feedback-to-issues",
+            "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            text = r.read()
+            return json.loads(text) if text else None
+
+    def pages(self, path):
+        out, page = [], 1
+        while True:
+            sep = "&" if "?" in path else "?"
+            got = self.call("GET", f"{path}{sep}per_page=100&page={page}")
+            out += got
+            if len(got) < 100 or page >= 20:
+                return out
+            page += 1
+
+    def ensure_label(self, name, color, description):
+        try:
+            self.call("GET", f"/repos/{self.repo}/labels/{urllib.request.quote(name)}")
+        except urllib.error.HTTPError as err:
+            if err.code != 404:
+                raise
+            self.call("POST", f"/repos/{self.repo}/labels",
+                      {"name": name, "color": color, "description": description})
+            say(f"Made the label {name}.")
+
+    def our_issues(self):
+        """{server number: issue} for issues our job made, open or closed."""
+        found = {}
+        for name, _color, _d in LABELS.values():
+            for issue in self.pages(f"/repos/{self.repo}/issues?state=all&labels="
+                                    + urllib.request.quote(name)):
+                if (issue.get("user") or {}).get("login") != BOT or "pull_request" in issue:
+                    continue
+                for ident in MARK.findall(issue.get("body") or ""):
+                    # The newest issue for a number wins (one made again
+                    # after a close).
+                    old = found.get(int(ident))
+                    if old is None or issue["number"] > old["number"]:
+                        found[int(ident)] = issue
+        return found
+
+    def issue(self, number):
+        return self.call("GET", f"/repos/{self.repo}/issues/{number}")
+
+    def create(self, title, body, label):
+        return self.call("POST", f"/repos/{self.repo}/issues",
+                         {"title": title, "body": body, "labels": [label]})
+
+    def has_comment(self, number, mark):
+        return any(mark in (c.get("body") or "") and (c.get("user") or {}).get("login") == BOT
+                   for c in self.pages(f"/repos/{self.repo}/issues/{number}/comments"))
+
+    def comment(self, number, body):
+        return self.call("POST", f"/repos/{self.repo}/issues/{number}/comments", {"body": body})
+
+
+class MadeUpGitHub(GitHub):
+    """--dry-run: a GitHub in memory (or in a file), which says what would be done."""
+
+    def __init__(self, repo, state_file=None):
+        self.repo, self.state_file = repo, state_file
+        self.state = {"labels": [], "issues": [], "comments": []}
+        if state_file and os.path.exists(state_file):
+            with open(state_file) as f:
+                self.state = json.load(f)
+
+    def save(self):
+        if self.state_file:
+            with open(self.state_file, "w") as f:
+                json.dump(self.state, f, indent=1)
+
+    def ensure_label(self, name, color, description):
+        if name not in self.state["labels"]:
+            self.state["labels"].append(name)
+            say(f"[dry run] would make the label {name}")
+            self.save()
+
+    def our_issues(self):
+        found = {}
+        for issue in self.state["issues"]:
+            for ident in MARK.findall(issue["body"]):
+                if int(ident) not in found or issue["number"] > found[int(ident)]["number"]:
+                    found[int(ident)] = issue
+        return found
+
+    def issue(self, number):
+        return next(i for i in self.state["issues"] if i["number"] == number)
+
+    def create(self, title, body, label):
+        number = 1000 + len(self.state["issues"]) + 1
+        issue = {"number": number, "title": title, "body": body, "labels": [label],
+                 "state": "open", "user": {"login": BOT},
+                 "html_url": f"https://github.com/{self.repo}/issues/{number}"}
+        self.state["issues"].append(issue)
+        self.save()
+        say(f"[dry run] would make issue {number}: {title}\n{body}\n")
+        return issue
+
+    def has_comment(self, number, mark):
+        return any(c["issue"] == number and mark in c["body"] for c in self.state["comments"])
+
+    def comment(self, number, body):
+        self.state["comments"].append({"issue": number, "body": body})
+        self.save()
+        say(f"[dry run] would comment on issue {number}:\n{body}\n")
+
+
+# ---------- the run ----------
+
+def run(feed, gh, ack=True):
+    """Post what is waiting. The number of items dealt with."""
+    items = feed.approved()
+    say(f"{len(items)} waiting on the server.")
+    if not items:
+        return 0
+    for name, color, description in LABELS.values():
+        gh.ensure_label(name, color, description)
+    known = gh.our_issues()
+    done = 0
+    for item in items:
+        ident = item["id"]
+        label = LABELS.get(item["kind"], LABELS["problem"])[0]
+        last_extra = max([e["id"] for e in item.get("more") or []], default=0)
+        title = safe(item["title"])[:250]
+        issue = known.get(ident)
+        if issue is None and not item.get("issue_number"):
+            issue = gh.create(title, issue_body(item), label)
+            say(f"Number {ident} is now issue {issue['number']}.")
+        elif issue is None:
+            issue = gh.issue(item["issue_number"])
+        elif not item.get("issue_number") or item["issue_number"] != issue["number"]:
+            # Made in a run that stopped before the server was told (the
+            # first issue, or a new one after a close): it holds all of it.
+            say(f"Number {ident} was already issue {issue['number']}.")
+            if ack and feed.ack(id=ident, issue_number=issue["number"],
+                                issue_url=issue["html_url"], count=item["count"],
+                                last_extra=last_extra):
+                done += 1
+            continue
+        if item["posted_count"] > 0 or (item.get("issue_number") and
+                                        item["issue_number"] == issue["number"]):
+            # Posted before: more people reported it since.
+            if issue.get("state") == "closed":
+                old = issue["number"]
+                issue = gh.create(title, again_body(item, old), label)
+                say(f"Number {ident}: issue {old} is closed, so new reports are issue "
+                    f"{issue['number']}.")
+            else:
+                mark = f"<!-- sona-feedback-update: {ident}-{item['count']}-{last_extra} -->"
+                if not gh.has_comment(issue["number"], mark):
+                    gh.comment(issue["number"], comment_body(item, mark))
+                    say(f"Number {ident}: a +1 on issue {issue['number']}.")
+        if ack and feed.ack(id=ident, issue_number=issue["number"], issue_url=issue["html_url"],
+                            count=item["count"], last_extra=last_extra):
+            done += 1
+    return done
+
+
+def main(argv):
+    if "-h" in argv or "--help" in argv:
+        print(__doc__.strip())
+        return 0
+    url = os.environ.get("SONA_FEEDBACK_URL", "https://sonalinux.com/feedback")
+    secret = os.environ.get("SONA_FEEDBACK_SECRET", "")
+    repo = os.environ.get("GITHUB_REPOSITORY", "chasecichorz/Sona")
+    if not secret:
+        # Not an error: a fork, or the secret is not set yet. A failed job
+        # every 15 minutes would only fill Chase's phone.
+        say("No SONA_FEEDBACK_SECRET: nothing to do.")
+        return 0
+    if "--dry-run" in argv:
+        state = argv[argv.index("--state") + 1] if "--state" in argv[:-1] else None
+        gh = MadeUpGitHub(repo, state)
+    else:
+        token = os.environ.get("GITHUB_TOKEN", "")
+        if not token:
+            say("No GITHUB_TOKEN.")
+            return 1
+        gh = GitHub(repo, token, os.environ.get("GITHUB_API_URL", "https://api.github.com"))
+    feed = Feed(url, secret)
+    try:
+        items = run(feed, gh, ack="--no-ack" not in argv)
+    except urllib.error.HTTPError as err:
+        if err.url and err.url.startswith(feed.url):
+            say(f"Sona's server said {err.code}. Trying again next time.")
+            return 0 if err.code >= 500 or err.code == 429 else 1
+        raise
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as err:
+        say(f"Sona's server or GitHub could not be reached ({err}). Trying again next time.")
+        return 0
+    say(f"Done: {items} dealt with.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
