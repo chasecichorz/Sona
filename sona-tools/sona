@@ -37,6 +37,10 @@ Terminal:
                          usb, sona braille auto, or sona braille bluetooth
                          ADDRESS NAME changes it (sona braille list shows
                          the paired Bluetooth devices)
+    sona mic-effects     microphone effects for every program: sona mic-effects
+                         on noise (or echo, volume, robot, deep, high,
+                         chipmunk, hall, radio), sona mic-effects off, and
+                         sona mic-effects list
     sona sighted-help    let a sighted helper in with TeamViewer (sighted-help stop
                          ends it)
     sona support         open Sona Manager on Get Support (Control+Alt+H)
@@ -199,6 +203,11 @@ MANAGER_TOPICS = [
      "teamtalk sound packs chat sounds"),
     ("sound", "Sound",
      "sound volume speaker speakers headphones microphone mic audio mute unmute balance left right mono bluetooth music call mode sound card per app volume apps playing sound"),
+    ("miceffects", "Microphone Effects",
+     "microphone effects mic effects noise noise removal noise suppression noise cancelling "
+     "background noise echo echo removal echo cancellation even volume automatic gain "
+     "compressor voice changer voice effects robot deep voice high voice chipmunk hall "
+     "radio telephone hear yourself monitor rnnoise"),
     ("speech", "Speech",
      "speech voice linda orca screen reader speech rate speech speed talking eloquence tts openevv speech dispatcher"),
     ("keyboard", "Keyboard",
@@ -4801,12 +4810,24 @@ def sound_devices():
         if dev["name"].endswith(".monitor") or dev.get("monitor_source") == "" and \
                 dev.get("monitor_of_sink") not in (None, "n/a"):
             continue
+        # The microphone effects' own steps (sona-mic-effects): only their
+        # end, "Sona microphone (with effects)", is a microphone to use.
+        if dev["name"].startswith("sona_mic_effects_"):
+            continue
         out.append(("input", dev["name"], dev.get("description", dev["name"]),
                     volume_of(dev), dev.get("mute", False), dev["name"] == default_source))
     return out
 
 
 def sound_set_default(kind, name):
+    """Use this output or microphone. Returns "effects" when microphone
+    effects are on and now come from this microphone (they stay the
+    microphone programs use), else ""."""
+    if kind == "input" and not name.startswith("sona_mic_effects") and mic_effects_running():
+        # sona-mic-effects follows the default microphone: the effects now
+        # come from this one, and programs keep recording through them.
+        run_quick(["pactl", "set-default-source", name])
+        return "effects"
     if kind == "output":
         run_quick(["pactl", "set-default-sink", name])
         for stream in pactl_json("list", "sink-inputs"):
@@ -4815,6 +4836,63 @@ def sound_set_default(kind, name):
         run_quick(["pactl", "set-default-source", name])
         for stream in pactl_json("list", "source-outputs"):
             run_quick(["pactl", "move-source-output", str(stream["index"]), name])
+    return ""
+
+
+# ---------- Microphone effects (sona-mic-effects) ----------
+
+_MIC_EFFECTS = []
+
+
+def mic_effects_module():
+    """The microphone effects' program (sona-mic-effects), to use its parts
+    here, or None where it isn't installed (Arch, until its package has
+    it)."""
+    if _MIC_EFFECTS:
+        return _MIC_EFFECTS[0]
+    import importlib.machinery
+    import importlib.util
+    here = os.path.dirname(os.path.realpath(__file__))
+    module = None
+    for path in (os.path.join(here, "..", "share", "sona", "sona_mic_effects.py"),
+                 os.path.join(here, "sona-mic-effects")):
+        if os.path.exists(path):
+            loader = importlib.machinery.SourceFileLoader("sona_mic_effects", path)
+            spec = importlib.util.spec_from_loader("sona_mic_effects", loader)
+            module = importlib.util.module_from_spec(spec)
+            loader.exec_module(module)
+            break
+    _MIC_EFFECTS.append(module)
+    return module
+
+
+def mic_effects_running():
+    """Whether "Sona microphone (with effects)" is in the sound system."""
+    mod = mic_effects_module()
+    return bool(mod) and mod.SOURCE in {d.get("name") for d in pactl_json("list", "sources")}
+
+
+def mic_effects_usable():
+    """Whether this computer can have microphone effects: the program, and
+    PipeWire with its pactl."""
+    return mic_effects_module() is not None and bool(shutil.which("pipewire")) \
+        and bool(shutil.which("pactl"))
+
+
+def output_is_headphones():
+    """(True if the output in use is headphones or a headset, its name)."""
+    name = run_text(["pactl", "get-default-sink"]).strip()
+    for dev in pactl_json("list", "sinks"):
+        if dev.get("name") != name:
+            continue
+        props = dev.get("properties") or {}
+        port = str(dev.get("active_port") or "").lower()
+        form = str(props.get("device.form_factor") or "").lower()
+        bus = str(props.get("device.bus") or "").lower()
+        heads = (form in ("headset", "headphone", "hands-free") or "headphone" in port
+                 or "headset" in port or (bus == "bluetooth" and form != "speaker"))
+        return heads, dev.get("description") or name
+    return False, name or "the output in use"
 
 
 def sound_volume(kind, name, change):
@@ -10704,6 +10782,12 @@ def cli(argv):
         newest = [(d, e) for d, e in all_items if all_items and d == all_items[0][0]]
         print(format_whats_new_items(newest, heading="You are caught up. Newest changes in Sona:"))
         return 0
+    if argv[0] == "mic-effects":
+        mod = mic_effects_module()
+        if mod is None:
+            print("Microphone effects aren't installed on this computer.")
+            return 1
+        return mod.main(argv[1:])
     if argv[0] == "speech-rate":
         if len(argv) == 2 and argv[1] == "pick":
             return speech_rate_picker()
@@ -11978,6 +12062,8 @@ def run_gui(update=False, tab=None, fix=None):
 
             # The tabs for the rest of the computer.
             self.build_sound()
+            if mic_effects_usable():
+                self.build_mic_effects()
             self.build_speech()
             self.build_network()
             self.build_power()
@@ -14547,7 +14633,7 @@ def run_gui(update=False, tab=None, fix=None):
         GROUPS = [
             ("software", "Software", ["find", "popular", "installed", "advanced",
                                       "defaults", "games", "teamtalk"]),
-            ("soundspeech", "Sound and Speech", ["sound", "speech"]),
+            ("soundspeech", "Sound and Speech", ["sound", "miceffects", "speech"]),
             ("devices", "Devices", ["keyboard", "shortcuts", "display", "bluetooth", "braille",
                                     "headset", "printers", "hardware", "tuning"]),
             ("network", "Network and Accounts", ["network", "cloud", "accounts",
@@ -15243,9 +15329,11 @@ def run_gui(update=False, tab=None, fix=None):
             name = self.need(lb, "No speakers or headphones found." if kind == "output"
                              else "No microphones found.")
             if name:
-                sound_set_default(kind, name)
+                how = sound_set_default(kind, name)
                 self.refresh_sound()
-                self.say("Using it now.")
+                self.say("Microphone effects now come from this microphone. Programs keep "
+                         "using Sona microphone (with effects)." if how == "effects"
+                         else "Using it now.")
 
         def sound_vol(self, kind, lb, change):
             name = self.need(lb, "No speakers or headphones found." if kind == "output"
@@ -15279,6 +15367,161 @@ def run_gui(update=False, tab=None, fix=None):
                           "distorting, and play it back.")
                 self.background(lambda: mic_test(name), lambda r, e: self.say(
                     "The microphone test didn't work: " + r if e else r[1]))
+
+        # ----- Microphone Effects category (sona-mic-effects) -----
+        def build_mic_effects(self):
+            mod = mic_effects_module()
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.note(page, "Clean up your voice, or change it, in every program that "
+                      "records: TeamTalk, Mumble and Sona Chat, Zoom, and recorders. While an "
+                      "effect is on, programs use a microphone called Sona microphone (with "
+                      "effects), made from your own microphone; when all are off, your own "
+                      "microphone is used again. Your speakers and headphones are not changed.")
+            self.mfx_sync = False
+            self.mfx_checks = {}
+            self.mfx_level = {}
+            stops = []
+
+            def level_combo(key, name):
+                box = Gtk.Box(spacing=6)
+                combo = Gtk.ComboBoxText()
+                for lid, words in mod.LEVELS:
+                    combo.append(lid, words)
+                combo.connect("changed", lambda w, k=key: self.mfx_changed("strength", k, w))
+                self.name_combo(combo, name)
+                box.pack_start(Gtk.Label(label=name + ":"), False, False, 6)
+                box.pack_start(combo, False, False, 0)
+                page.pack_start(box, False, False, 0)
+                self.mfx_level[key] = combo
+                stops.append(combo)
+
+            for key, words in (("noise", "Noise removal (fans, typing, traffic)"),
+                               ("echo", "Echo removal (for speakers instead of a headset)"),
+                               ("volume", "Even volume (soft and loud speech come out the same)")):
+                cb = Gtk.CheckButton.new_with_label(words)
+                cb.connect("toggled", lambda w, k=key: self.mfx_changed("check", k, w))
+                page.pack_start(cb, False, False, 0)
+                self.mfx_checks[key] = cb
+                stops.append(cb)
+                if key in mod.WITH_STRENGTH:
+                    level_combo(key, dict(mod.CLEANUP)[key] + " strength")
+            box = Gtk.Box(spacing=6)
+            self.mfx_voice = Gtk.ComboBoxText()
+            for vid, words in mod.VOICES:
+                self.mfx_voice.append(vid, words)
+            self.mfx_voice.connect("changed", lambda w: self.mfx_changed("voice", "voice", w))
+            self.name_combo(self.mfx_voice, "Voice effect")
+            box.pack_start(Gtk.Label(label="Voice effect:"), False, False, 6)
+            box.pack_start(self.mfx_voice, False, False, 0)
+            page.pack_start(box, False, False, 0)
+            stops.append(self.mfx_voice)
+            level_combo("voice", "Voice effect strength")
+            self.mfx_hear = Gtk.CheckButton.new_with_label(
+                "Hear yourself in your headphones (to try the effects)")
+            self.mfx_hear.connect("toggled", lambda w: self.mfx_changed("hear", "hear", w))
+            page.pack_start(self.mfx_hear, False, False, 0)
+            stops.append(self.mfx_hear)
+            self.mfx_status = self.note(page, "")
+            stops += self.buttons(page, [
+                ("Turn all effects off", self.mfx_all_off),
+                ("Say what is on", lambda: self.say(" ".join(mod.status_lines()))),
+            ])
+            page.on_show = self.refresh_mic_effects
+            self.add_tab(page, "Microphone Effects", stops, "miceffects")
+
+        def refresh_mic_effects(self):
+            mod = mic_effects_module()
+            st = mod.load_state()
+            self.mfx_sync = True
+            try:
+                for key, cb in self.mfx_checks.items():
+                    cb.set_active(st[key])
+                    cb.set_sensitive(mod.available(key) or st[key])
+                for key, combo in self.mfx_level.items():
+                    combo.set_active_id(st["strength"][key])
+                    combo.set_sensitive(st["voice"] != "none" if key == "voice" else st[key])
+                self.mfx_voice.set_active_id(st["voice"])
+                self.mfx_hear.set_active(st["hear"])
+            finally:
+                self.mfx_sync = False
+            self.background(mod.status_lines,
+                            lambda lines, e: e or self.mfx_status.set_text(" ".join(lines)))
+
+        def mfx_changed(self, what, key, widget):
+            if self.mfx_sync:
+                return
+            mod = mic_effects_module()
+            st = mod.load_state()
+            was_on = mod.any_on(st)
+            if what == "check":
+                if widget.get_active():
+                    err = mod.turn_on(st, key, None, was_on)
+                    if err:
+                        self.say(err)
+                        self.refresh_mic_effects()
+                        return
+                else:
+                    st[key] = False
+            elif what == "voice":
+                vid = widget.get_active_id() or "none"
+                if vid == st["voice"]:
+                    return
+                err = mod.turn_on(st, vid, None, was_on)
+                if err:
+                    self.say(err)
+                    self.refresh_mic_effects()
+                    return
+            elif what == "strength":
+                level = widget.get_active_id()
+                if not level or level == st["strength"][key]:
+                    return
+                st["strength"][key] = level
+                if not (st["voice"] != "none" if key == "voice" else st[key]):
+                    mod.save_state(st)
+                    return
+            elif what == "hear":
+                if widget.get_active() and not st["hear"]:
+                    heads, out = output_is_headphones()
+                    if not heads and not self.ask(
+                            f"Hear yourself plays your microphone in {out}. If that is a "
+                            "speaker, the microphone hears it again and it can howl loudly "
+                            "(feedback). Use headphones or a headset. Turn Hear yourself on?"):
+                        self.refresh_mic_effects()
+                        return
+                st["hear"] = widget.get_active()
+            self.mfx_apply(st, was_on)
+
+        def mfx_all_off(self):
+            mod = mic_effects_module()
+            st = mod.load_state()
+            was_on = mod.any_on(st)
+            for key, _w in mod.CLEANUP:
+                st[key] = False
+            st["voice"] = "none"
+            self.mfx_apply(st, was_on)
+
+        def mfx_apply(self, st, was_on):
+            """Save what was chosen, start or stop the effects in the
+            background, and say what is on now."""
+            mod = mic_effects_module()
+            mod.save_state(st)
+            self.refresh_mic_effects()
+            if not mod.any_on(st) and not was_on:
+                # Nothing was on and nothing is: only Hear yourself, or All off.
+                lines = mod.status_lines(st)
+                self.say(" ".join([lines[0]] + [x for x in lines if x.startswith("Hear yourself")]))
+                return
+
+            def done(ok, error):
+                self.refresh_mic_effects()
+                if error or not ok:
+                    self.say("The microphone effects could not be started. "
+                             + (ok if error else ""))
+                    return
+                lines = mod.status_lines(st)
+                self.say(" ".join([lines[0]] + [x for x in lines if x.startswith("Hear yourself")
+                                                and st["hear"]]))
+            self.background(lambda: mod.apply(st), done)
 
         def on_speak_toggled(self, w):
             prefs = manager_prefs()

@@ -1,10 +1,10 @@
 # Bash tab completion for the "sona" command (Sona Manager).
 _sona_complete() {
-  local cur prev commands
+  local cur prev commands words
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  commands="add install remove uninstall update check undo revert changes reset clean find search list info manual repair whats-new speech-rate wifi braille fingerprint face game gethelp stophelp sighted-help backup restore-files save-setup restore-setup service hardware linda-updates desktop teamtalk-sounds kids user-admin user-accessibility gui tour help"
+  commands="add install remove uninstall update check undo revert changes reset clean find search list info manual repair whats-new speech-rate mic-effects wifi braille fingerprint face game gethelp stophelp sighted-help backup restore-files save-setup restore-setup service hardware linda-updates desktop teamtalk-sounds kids user-admin user-accessibility gui tour help"
 
   if [ "$COMP_CWORD" -eq 1 ]; then
     # shellcheck disable=SC2207
@@ -31,6 +31,25 @@ _sona_complete() {
       if [ "$COMP_CWORD" -eq 2 ]; then
         # shellcheck disable=SC2207
         COMPREPLY=( $(compgen -W "pick 10 20 30 40 50 60 70 80 90 100" -- "$cur") )
+      fi
+      ;;
+    mic-effects)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        # shellcheck disable=SC2207
+        COMPREPLY=( $(compgen -W "status list on off strength hear" -- "$cur") )
+      elif [ "$COMP_CWORD" -eq 3 ]; then
+        case "$prev" in
+          on) words="noise echo volume none robot deep high chipmunk hall radio" ;;
+          off) words="all noise echo volume voice hear" ;;
+          strength) words="noise volume voice" ;;
+          hear) words="on off" ;;
+          *) words="" ;;
+        esac
+        # shellcheck disable=SC2207
+        COMPREPLY=( $(compgen -W "$words" -- "$cur") )
+      elif [ "$COMP_CWORD" -eq 4 ]; then
+        # shellcheck disable=SC2207
+        COMPREPLY=( $(compgen -W "light medium strong" -- "$cur") )
       fi
       ;;
     braille)

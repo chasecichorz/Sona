@@ -90,6 +90,40 @@ means a free hidden display number such as :91 or :93, never :0.
   on purpose: it is hard to understand, and its module crashed and held
   spd-say for ten seconds at a time. To restart it:
   systemctl --user restart speech-dispatcher.service
+- Speech Dispatcher's speed was measured on December 22, 2026, in a
+  private sound system with a null output (section 3), ten times each,
+  from the SPEAK command to the first sound. OpenEVV, as Sona sets it up:
+  a short word 12 ms, a long paragraph 15 ms, a cold start of the whole
+  server 184 ms (213 ms with the ten retro voices), CANCEL then new
+  speech (what arrowing feels like) 73 ms, CANCEL to silence 39 ms.
+  eSpeak NG: 8, 22, and 51 ms to new speech after CANCEL. What did not
+  help, and why:
+  1. Timeout: the person's Speech Dispatcher is started by systemd's
+     socket with "-s -t 0", so it never quits after 5 seconds. Cold start
+     happens once a login, and after a voice change in Sona Manager.
+  2. AudioOutputMethod "pipewire": stop 39 to 16 ms and new speech after
+     CANCEL 73 to 58 ms, a short word 13 to 18 ms. But its PipeWire
+     output never checks that it reached PipeWire. With no PipeWire of
+     its own (Fenrir runs as root, the login voice has its own runtime
+     folder) it says it is fine and is silent; "pipewire,libao" does not
+     fall back for the same reason. After PipeWire restarts it stays
+     silent until Speech Dispatcher restarts (libao comes back by itself).
+     RHVoice has no PipeWire output and needs libao anyway. Never use it.
+     The "pulse" output is not built into the NixOS package.
+  3. Smaller libao buffers (buffer_time 10 or 5 ms in libao.conf, 20 is
+     the default): no steady gain (110 and 68 ms after CANCEL).
+  4. LogLevel 1 instead of 3, and no symbol dictionaries: no difference
+     (within 3 ms). The symbol lookup costs nothing you can measure.
+  5. Smaller OpenEVV audio pieces (512 instead of 2048 samples): no
+     difference. OpenEVV already streams: it hands over each piece as it
+     is made, it does not make the whole message first.
+  6. The retro voices' engines add about 30 ms to a cold start only, and
+     are only there when the retro voices are installed.
+  Still open: after a CANCEL in the middle of OpenEVV speech, OpenEVV's
+  next messages start about 30 ms later than usual (40 to 45 ms instead
+  of 10 to 12, eSpeak NG 20 instead of 8) for as long as was measured.
+  That is in OpenEVV or sd_openevv (Linda's OpenEVV), not in Sona's
+  settings.
 
 
 ## 3. Sound
@@ -125,6 +159,30 @@ means a free hidden display number such as :91 or :93, never :0.
   This is how a MIDI rescan that stopped Sona Studio songs after about
   three seconds was found, and how Virtual Cables' on-air modes were
   checked tone by tone.
+- A sound filter of Sona's own (microphone effects, sona-mic-effects)
+  runs as a second, small PipeWire: "pipewire -c FILE" with only the
+  filter modules in FILE. A file in ~/.config/pipewire/pipewire.conf.d
+  would only work after restarting the person's PipeWire, and that
+  silences the screen reader for a moment and can leave it silent.
+  checks/mic-effects-test.py shows how to test such a filter:
+  - "wireplumber -p policy": the policy without the sound card monitors,
+    so the private session never opens a real sound card. Where the
+    computer has sound cards, the test also hides /dev/snd with bwrap.
+    PIPEWIRE_CONFIG_DIR and WIREPLUMBER_CONFIG_DIR point at the programs'
+    own settings, so /etc/pipewire of the computer is not used either.
+  - A made-up microphone that hears what is played into it: a null sink
+    NAME_in, and module-remap-source master=NAME_in.monitor
+    source_name=NAME. Playing into an Audio/Source/Virtual null sink
+    (pw-play --target) links nothing and records silence.
+  - Unloading those two modules is a microphone being unplugged.
+  - node.dont-fallback = true on a filter's capture stream makes
+    WirePlumber end the stream when its microphone goes away, and
+    filter-chain then takes itself away completely. Leave it out:
+    WirePlumber never links a filter to itself or to anything that
+    leads back to it (node.link-group, checked along the chain), so no
+    loop can happen.
+  - In a build box there is no /etc/dbus-1: give dbus-run-session
+    --config-file with the session.conf of its own package.
 - To test the real sound cards being absent, the hardware can be hidden
   from a test with an empty /dev/snd in a bubblewrap box.
 - mpv and VLC can be told to play to nothing: mpv --ao=null (or ao=null

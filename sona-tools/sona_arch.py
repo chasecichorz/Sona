@@ -144,7 +144,7 @@ class ArchBackend:
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
                 "hold", "unhold", "holds", "try", "download-trial", "edition",
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
-                "needs"}
+                "needs", "mic-effects"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -219,6 +219,7 @@ class ArchBackend:
     sona hardware       check for missing drivers
     sona health         check speech, sound, services and updates
     sona braille        check the braille display settings
+    sona mic-effects    microphone effects: on noise, off, list (when installed)
     sona backup DIR     back up files. Use restore-files DIR to put them back
     sona save-setup DIR save programs and settings. Restore with restore-setup DIR
     sona whats-new      read what changed in Sona

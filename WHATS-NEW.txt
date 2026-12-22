@@ -24,6 +24,35 @@ December 22, 2026
   is only for a Sona installed from the install disc: a computer whose
   setup was changed by hand is told so, and nothing is changed.
 
+- New: more of Storm Dragon's programs from his I38 project for
+  Stormux, in the menu, for everyone: Notes, for short notes; Password
+  Manager, for passwords kept in pass with your own GnuPG key; Reminders,
+  for reminders on a day or every day, week or month, said as
+  notifications when they are due; AI Assistant, to ask Claude Code,
+  Codex or Ollama about the screen, a picture or a file, with your own
+  sign-in; Create Desktop Shortcut, for a web page, file, folder or
+  program on the Desktop; and Record Sound as Video, which records what
+  the computer plays and your microphone and makes a video of it. The
+  README's "Storm Dragon's programs from I38" says more. What says your
+  reminders can be switched off in Sona Manager, Startup, "Reminders".
+
+- New: Clipboard History on Super+V, as on Windows: the last things you
+  copied, to put one back on the clipboard and paste it again. It is off
+  until you press Super+V, because it keeps what you copy on the disk;
+  to have it at every log in, switch on "Clipboard History" in Sona
+  Manager, Startup. Super+V can be changed in Sona Manager, Keyboard
+  Shortcuts. And Game Controller Battery, in the menu, says the battery
+  of a PlayStation controller; switched on in Sona Manager, Startup, it
+  says it by itself when it changes. Both are Storm Dragon's, from his
+  I38 project for Stormux.
+
+- New: Read Screen Text, on Super+O. It finds the words in a picture of
+  the window you are in and says them, for what the screen reader can't
+  read, such as a picture or a game; Super+Shift+O reads the whole
+  screen. The words go on the clipboard too. It is Storm Dragon's OCR,
+  from his I38 project for Stormux, and reads English. The keys can be
+  changed in Sona Manager, Keyboard Shortcuts.
+
 - New: Magic Wormhole, in the menu. It sends a file to someone, or
   receives one, with a short code like 7-crossover-clockwork: Send picks
   the file and shows the code to give them; Receive asks for their code
@@ -48,6 +77,16 @@ December 22, 2026
   effort: High". It counts from your next message and is kept for next
   time, in the window's own settings. Your Claude Code settings are not
   changed.
+
+- New: microphone effects, for every program that records (TeamTalk,
+  Mumble and Sona Chat, Zoom, recorders). In Sona Manager, Microphone
+  Effects (after Sound): noise removal, echo removal for speakers, even
+  volume, and one voice effect at a time: robot, deep voice, high voice,
+  chipmunk, big hall, and radio or telephone. "Hear yourself in your
+  headphones" lets you try them. While one is on, programs use "Sona
+  microphone (with effects)"; when all are off, your own microphone is
+  used again. Your speakers and headphones are not changed. Everything is
+  off until you turn it on. In a terminal: sona mic-effects.
 
 - Sona Manager is now on the desktop, for every account. If you delete
   it, it stays deleted: no update puts it back.

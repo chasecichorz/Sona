@@ -131,6 +131,13 @@ What you get
   which read their replies aloud, CodeRabbit's code reviewer, and many command line tools (git,
   yt-dlp, sox, wormhole and more), and Magic Wormhole, Storm Dragon's window for
   sending a file to someone with a short code (from his I38 project).
+- More of Storm Dragon's programs from I38: Notes, Password Manager,
+  Reminders, AI Assistant, Create Desktop Shortcut and Record Sound as
+  Video (see "Storm Dragon's programs from I38" below).
+- From Storm Dragon's I38 too: Clipboard History (Super+V) and Game
+  Controller Battery (see "Storm Dragon's programs from I38" below).
+- From Storm Dragon's I38 too: Read Screen Text, on Super+O (see "Storm
+  Dragon's programs from I38" below).
 - Programs made by members of the Sona team, which come with Sona and can
   be removed if you don't want them (see "Programs made by the Sona
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
@@ -190,6 +197,50 @@ There is also a dedicated "Sona Kids" image that boots straight into kids
 mode. Build it in the Sona folder with: nix build .#sona-kids-iso
 
 
+Storm Dragon's programs from I38
+--------------------------------
+
+Storm Dragon makes I38, the accessible setup of the i3 desktop for
+Stormux (https://git.stormux.org/storm/I38, GPL 3). Sona has some of its
+programs for everyone, whatever the desktop, in the Main Menu. They are
+his, as they are in I38, and get newer with it.
+
+- Magic Wormhole: send a file to someone, or receive one, with a short
+  code.
+- Notes: short notes, kept in .config/stormux/I38 in your home folder.
+- Password Manager: your passwords in pass, the standard Unix password
+  store (.password-store in your home folder), locked with your own
+  GnuPG key. The first time, it asks for that key: its email address or
+  ID. If you have no key yet, make one in a terminal with
+  gpg --quick-generate-key "Your Name <you@example.com>". Copy password
+  puts it on the clipboard for 45 seconds. A window asks for the key's
+  password when it is needed.
+- Reminders: reminders for one day and time, or every day, week or
+  month, kept in the file .reminders in your home folder (for the remind
+  program). When one is due it comes as a notification, which Sona says
+  aloud. What tells you starts at login when you have reminders; Sona
+  Manager, Startup, "Reminders" switches it off.
+- AI Assistant: ask Claude Code, Codex or Ollama (a local AI on your own
+  computer) a question, or about the screen, a picture or a file. It
+  uses your own sign-in to Claude Code or Codex (type claude or codex in
+  a terminal once to sign in); Sona has no account of its own for it.
+  Choose which in its Settings tab.
+- Create Desktop Shortcut: a shortcut on the Desktop (Super+D) to a web
+  page, a file, a folder, a program or a Windows program in Wine.
+- Record Sound as Video: start it from the menu and, after a count of
+  three, it records what the computer plays together with your
+  microphone. Start it again to stop: it makes a video of the sound,
+  with Stormux pictures, in your Videos folder, for sites such as
+  YouTube.
+- Clipboard History: Super+V (see "Keys worth knowing").
+- Game Controller Battery: says the battery of a PlayStation controller
+  (DualShock 4 or DualSense), over USB or Bluetooth. To hear it by
+  itself every ten minutes when it has changed, and when it is low or
+  full, switch on "Game Controller Battery" in Sona Manager, Startup; it
+  is off until then, and says nothing while no controller is connected.
+- Read Screen Text: Super+O and Super+Shift+O (see "Keys worth
+  knowing").
+
 Keys worth knowing
 ------------------
 
@@ -235,6 +286,23 @@ These work anywhere on the desktop.
   it on when you log in. On MATE, Super+Alt+M starts it, and its other
   keys work from then on; on KDE (Wayland) it does not work. It can be
   removed in Sona Manager, Installed Programs; its keys go with it.
+- Super+V: Clipboard History, as on Windows: the last 50 things you
+  copied. Up and Down go through them, Enter puts the one you are on
+  back on the clipboard, to paste with Control+V (1 to 9 and 0 do it
+  for the first ten), and typing searches.
+  It keeps what you copy only once it has started: Super+V starts it,
+  and Sona Manager, Startup, "Clipboard History" starts it at every log
+  in. It is off until then, because what you copy (a password too) is
+  kept in .local/share/i38-clipboard in your home folder. It is Storm
+  Dragon's, from his I38 project (see "Storm Dragon's programs from
+  I38").
+- Super+O: Read Screen Text. It takes a picture of the window you are
+  in, finds the words in it (OCR, English) and says them; Super+Shift+O
+  does the whole screen. The words go on the clipboard too, to paste
+  into a text editor. It is for what the screen reader can't read: a
+  picture, a game, a program that tells Linda nothing. It is Storm
+  Dragon's, from his I38 project (see "Storm Dragon's programs from
+  I38"), and in the Main Menu as Read Screen Text (the whole screen).
 - Super+B: the System Tray, once it is installed (Sona Manager, Made by
   the Sona team, or "sona add system-tray"). The programs that keep running in the
   background after their window is closed (Zoom Workplace, Discord,
@@ -613,6 +681,57 @@ hear, the computer seems dead.
   what your headset allows: sidetone (hearing your own voice), the
   microphone noise filter, lights, voice prompts and more. In a
   terminal, the same is done by the headsetcontrol command.
+
+
+Microphone effects: noise removal and voice effects
+---------------------------------------------------
+
+Sona Manager's Microphone Effects category (in the Sound and Speech
+group, after Sound) cleans up your voice, or changes it, in every
+program that records: TeamTalk, Mumble and Sona Chat, Zoom, and
+recorders. While an effect is on, programs use a microphone called
+"Sona microphone (with effects)", made from your own microphone. When
+all effects are off it goes away, and your own microphone is used again.
+Your speakers and headphones are never changed, so Linda sounds as
+before.
+
+- Noise removal (RNNoise) takes away fans, typing and traffic. Its
+  strength is Light, Medium or Strong; Strong also silences everything
+  between your words.
+- Echo removal (WebRTC) is for talking with speakers instead of a
+  headset: what the other people say is taken out of your microphone.
+- Even volume makes soft and loud speech come out at the same level,
+  and never too loud. Light, Medium or Strong.
+- One voice effect at a time: Robot, Deep voice, High voice, Chipmunk,
+  Big hall, and Radio or telephone. Voice effect strength makes it
+  stronger. None turns it off.
+- "Hear yourself in your headphones" plays the microphone, with its
+  effects, into the output in use, so you can try them. It is off by
+  default. Use headphones or a headset: on speakers the microphone hears
+  itself and can howl loudly. Sona asks first when the output in use
+  doesn't look like headphones.
+- The effects follow your microphone: choose another one (in Sona
+  Manager's Sound category, or anywhere else), or plug in a headset you
+  chose before, and they come from that one. Programs keep using Sona
+  microphone (with effects). If your microphone is unplugged, the effects
+  use the next one until it is back.
+- Each effect adds a little delay: about 20 milliseconds for echo
+  removal, 35 for noise removal and 60 for a deep or high voice, which
+  is fine for talking to people.
+- "Turn all effects off" switches every effect off and gives your
+  microphone back.
+
+In a terminal: "sona mic-effects" says what is on; "sona mic-effects on
+noise" (or echo, volume, robot, deep, high, chipmunk, hall, radio) turns
+one on, "sona mic-effects on deep strong" with a strength, "sona
+mic-effects off noise" turns one off and "sona mic-effects off" all of
+them; "sona mic-effects hear on" (or off) is Hear yourself, and "sona
+mic-effects list" lists them. What you chose is kept in
+~/.config/sona/mic-effects.json. The effects run as a small PipeWire of
+their own (the sona-mic-effects user service), only while an effect is
+on; your own PipeWire is not restarted and its settings are not
+written. On Arch, the category is there once the sona-manager package
+includes sona-mic-effects.
 
 
 Logging in
