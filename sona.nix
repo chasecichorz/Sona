@@ -1211,6 +1211,9 @@ in
     magic-wormhole
     # Storm Dragon's Magic Wormhole window, from I38.
     (callPackage ./magic-wormhole-window.nix { })
+    # Storm Dragon's Read Screen Text (OCR), from I38: Super+O and
+    # Super+Shift+O (i38-ocr.nix).
+    (callPackage ./i38-ocr.nix { })
     translate-shell
     xdotool
     python3

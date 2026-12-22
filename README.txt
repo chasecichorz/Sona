@@ -131,6 +131,8 @@ What you get
   which read their replies aloud, CodeRabbit's code reviewer, and many command line tools (git,
   yt-dlp, sox, wormhole and more), and Magic Wormhole, Storm Dragon's window for
   sending a file to someone with a short code (from his I38 project).
+- From Storm Dragon's I38 too: Read Screen Text, on Super+O (see "Storm
+  Dragon's programs from I38" below).
 - Programs made by members of the Sona team, which come with Sona and can
   be removed if you don't want them (see "Programs made by the Sona
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
@@ -190,6 +192,19 @@ There is also a dedicated "Sona Kids" image that boots straight into kids
 mode. Build it in the Sona folder with: nix build .#sona-kids-iso
 
 
+Storm Dragon's programs from I38
+--------------------------------
+
+Storm Dragon makes I38, the accessible setup of the i3 desktop for
+Stormux (https://git.stormux.org/storm/I38, GPL 3). Sona has some of its
+programs for everyone, whatever the desktop, in the Main Menu. They are
+his, as they are in I38, and get newer with it.
+
+- Magic Wormhole: send a file to someone, or receive one, with a short
+  code.
+- Read Screen Text: Super+O and Super+Shift+O (see "Keys worth
+  knowing").
+
 Keys worth knowing
 ------------------
 
@@ -235,6 +250,13 @@ These work anywhere on the desktop.
   it on when you log in. On MATE, Super+Alt+M starts it, and its other
   keys work from then on; on KDE (Wayland) it does not work. It can be
   removed in Sona Manager, Installed Programs; its keys go with it.
+- Super+O: Read Screen Text. It takes a picture of the window you are
+  in, finds the words in it (OCR, English) and says them; Super+Shift+O
+  does the whole screen. The words go on the clipboard too, to paste
+  into a text editor. It is for what the screen reader can't read: a
+  picture, a game, a program that tells Linda nothing. It is Storm
+  Dragon's, from his I38 project (see "Storm Dragon's programs from
+  I38"), and in the Main Menu as Read Screen Text (the whole screen).
 - Super+B: the System Tray, once it is installed (Sona Manager, Made by
   the Sona team, or "sona add system-tray"). The programs that keep running in the
   background after their window is closed (Zoom Workplace, Discord,

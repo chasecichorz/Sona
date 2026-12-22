@@ -341,6 +341,15 @@ let
     super + ctrl + n
         sona-notify quiet toggle
 
+    # Super+O: Read Screen Text (OCR) of the window you are in, said
+    # aloud and put on the clipboard; Super+Shift+O the whole screen
+    # (Storm Dragon's, from I38, i38-ocr.nix). Linda, Orca and Marco use
+    # no Super+O.
+    super + o
+        i38-ocr
+    super + shift + o
+        i38-ocr --screen
+
     # Super+B: the System Tray window, as on Windows (when the System Tray
     # is installed: Sona Manager, Made by the Sona team). The programs that
     # keep running in the background after their window is closed (Zoom
@@ -489,6 +498,10 @@ let
     { key = "<Mod4><Alt>m"; run = "sona-magnifier --toggle"; when = on "magnifier"; }
     # Control+Shift+Escape: the Task Manager, as on Windows.
     { key = "<Primary><Shift>Escape"; run = "sona-task-manager"; when = true; }
+    # Super+O: Read Screen Text (OCR) of the window; Super+Shift+O the
+    # whole screen.
+    { key = "<Mod4>o"; run = "i38-ocr"; when = true; }
+    { key = "<Mod4><Shift>o"; run = "i38-ocr --screen"; when = true; }
   ];
   numbered = lib.imap1 (n: c: c // { inherit n; }) commands;
 

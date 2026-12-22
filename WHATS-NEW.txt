@@ -10,6 +10,13 @@ says.
 December 22, 2026
 -----------------
 
+- New: Read Screen Text, on Super+O. It finds the words in a picture of
+  the window you are in and says them, for what the screen reader can't
+  read, such as a picture or a game; Super+Shift+O reads the whole
+  screen. The words go on the clipboard too. It is Storm Dragon's OCR,
+  from his I38 project for Stormux, and reads English. The keys can be
+  changed in Sona Manager, Keyboard Shortcuts.
+
 - New: Magic Wormhole, in the menu. It sends a file to someone, or
   receives one, with a short code like 7-crossover-clockwork: Send picks
   the file and shows the code to give them; Receive asks for their code
