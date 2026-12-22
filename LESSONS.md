@@ -191,6 +191,16 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - Menus can be tested without keys at all: pyatspi doAction on the menu
   (ShowMenu). An early real-keys test of TeamTalk knocked the screen
   reader out and needed a restart of the computer.
+- Clicking an X11 tray icon for someone (sona-tray): GTK 3 programs,
+  wxPython and Linda among them, do not ask for the core button events
+  XSendEvent can send; GTK 3 listens for XInput 2 events instead (KDE's
+  xembedsniproxy says the same). Only a real click reaches them. Move the icon's window under the pointer, on
+  top, and click with XTEST where the pointer already is; never move the
+  pointer, or the screen reader reads whatever is under it. Wine and
+  GTK 2 do take sent events. checks/tray-x11-test.py tries both a
+  GtkStatusIcon and a wxPython icon, with and without Marco.
+- Xvfb -displayfd FD picks a free display number itself and writes it
+  to FD. No number to guess, and no clash with :0 or another helper's.
 
 
 ## 5. Hidden virtual machines

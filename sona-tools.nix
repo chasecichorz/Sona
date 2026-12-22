@@ -42,12 +42,15 @@ let
   # own, so that it can be installed and removed in Sona Manager (id
   # system-tray in sona-programs.nix): sona-session starts its tray only
   # when it is installed.
+  # python-xlib: the older X11 tray (XEmbed), for GtkStatusIcon, wxWidgets
+  # (Linda's own icon) and Wine programs.
+  trayPython = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.xlib ]);
   sona-tray = pkgs.stdenv.mkDerivation {
     pname = "sona-tray";
-    version = "2026.12.12";
+    version = "2026.12.22";
     dontUnpack = true;
     nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 ];
-    buildInputs = [ pkgs.gtk3 python ];
+    buildInputs = [ pkgs.gtk3 trayPython ];
     installPhase = ''
       install -Dm755 ${./sona-tools/sona-tray} $out/bin/sona-tray
       mkdir -p $out/share/applications
@@ -64,7 +67,7 @@ let
       EOF
     '';
     postFixup = ''
-      sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/.sona-tray-wrapped
+      sed -i '1s|.*|#!${trayPython}/bin/python3|' $out/bin/.sona-tray-wrapped
     '';
     meta.mainProgram = "sona-tray";
   };

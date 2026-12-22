@@ -114,6 +114,27 @@ check("a broken file is on", m.tray_wanted(), True)
 # ----- Processes -----
 check("this process is alive", m.alive(os.getpid()), True)
 check("its name", bool(m.proc_name(os.getpid())), True)
+check("its command line", bool(m.proc_cmdline(os.getpid())), True)
+
+# ----- X11 tray icons: their names -----
+linda = ["/nix/store/x-python3-env/bin/python3", "-I", "-B",
+         "/nix/store/x-linda/share/linda/linda.py", "-f", "/home/a/nvda.log"]
+check("Linda's program", m.program_word(linda, "python3.13"), "linda")
+check("a plain program", m.program_word(["/usr/bin/pidgin"], "pidgin"), "pidgin")
+check("a Windows program", m.program_word(["C:\\Games\\game.exe"], "game.exe"), "game")
+check("java -jar", m.program_word(["java", "-jar", "/opt/tux/tuxguitar.jar"]), "tuxguitar")
+check("python -m", m.program_word(["python3", "-m", "someapp"]), "someapp")
+check("no command line", m.program_word([], "xchat"), "xchat")
+check("the icon's title first", m.xembed_name("Stand-in Status", ("x", "X"), linda), "Stand-in Status")
+check("GTK's title from the file", m.xembed_name("Linda.py", ("linda.py", "Linda.py"), linda), "Linda")
+check("then its class", m.xembed_name("", ("pidgin", "Pidgin"), []), "Pidgin")
+check("a class of a script", m.xembed_name("", ("linda.py", "Linda.py"), linda), "Linda")
+check("an interpreter's class is passed over", m.xembed_name("", ("python3", "Python3"), linda), "Linda")
+check("python -c says nothing", m.xembed_name("", ("-c", "-c"), ["python3", "-c", "x"], "python3"), "")
+check("small letters get a capital", m.xembed_name("", None, ["/usr/bin/xchat"]), "Xchat")
+check("Linda is a screen reader", m.is_screen_reader(linda, "python3.13"), True)
+check("Orca is a screen reader", m.is_screen_reader(["/usr/bin/python3", "/usr/bin/orca"]), True)
+check("Pidgin is not", m.is_screen_reader(["/usr/bin/pidgin"], "pidgin"), False)
 
 if failures:
     print("\n".join(failures))
