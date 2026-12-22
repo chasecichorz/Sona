@@ -9106,22 +9106,26 @@ def rank_programs(found, name):
     return sorted(found, key=score)
 
 
+# The files and folders of the ways a game talks to a screen reader.
+SCREEN_READER_ROUTES = {"nvdacontrollerclient64.dll", "nvdacontrollerclient32.dll",
+                        "nvdacontrollerclient.dll", "tolk.dll", "accessible_output2"}
+
+
 def has_screen_reader_route(base):
     """Whether the game can talk to a screen reader itself (the NVDA
-    controller, Tolk or accessible_output2), which Linda answers."""
-    for folder, dirs, files in os.walk(os.path.join(base, "game")):
-        names = {f.lower() for f in files} | {d.lower() for d in dirs}
-        if names & {"nvdacontrollerclient64.dll", "nvdacontrollerclient32.dll",
-                    "nvdacontrollerclient.dll", "tolk.dll", "accessible_output2"}:
-            return True
+    controller, Tolk or accessible_output2), which Linda answers. The game's
+    own folder and the Windows folder's Program Files are looked through
+    the same way; Linda's own folder there (from linda --setup-wine) is not
+    the game's."""
     drive = os.path.join(base, "prefix", "drive_c")
-    for sub in ("Program Files", "Program Files (x86)"):
-        for folder, dirs, files in os.walk(os.path.join(drive, sub)):
-            if "Linda" in folder:
-                continue
+    roots = [os.path.join(base, "game")] + [os.path.join(drive, sub) for sub in
+                                            ("Program Files", "Program Files (x86)")]
+    for root in roots:
+        for folder, dirs, files in os.walk(root):
+            if root != roots[0]:
+                dirs[:] = [d for d in dirs if d.lower() != "linda"]
             names = {f.lower() for f in files} | {d.lower() for d in dirs}
-            if names & {"nvdacontrollerclient64.dll", "nvdacontrollerclient32.dll",
-                        "tolk.dll", "accessible_output2"}:
+            if names & SCREEN_READER_ROUTES:
                 return True
     return False
 
@@ -9153,7 +9157,14 @@ def games():
     return sorted(out, key=lambda g: g[1].lower())
 
 
+def one_line(text):
+    """Text without line breaks or other control characters, for a menu
+    entry's Name= line, which ends at the first line break."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
+
+
 def game_menu_entry(slug, name):
+    name = one_line(name) or slug
     folder = os.path.expanduser("~/.local/share/applications")
     os.makedirs(folder, exist_ok=True)
     me = shutil.which("sona") or "sona"
@@ -9180,7 +9191,9 @@ def game_setup(source, log, name=None):
         raise RuntimeError(f"There is no file or folder called {source}.")
     if not shutil.which("wine"):
         raise RuntimeError("Wine isn't installed, so Windows games can't run.")
-    name = (name or game_name_from(source)).strip()
+    name = one_line(name or game_name_from(source))
+    if not name:
+        raise RuntimeError("Give the game a name.")
     slug = game_slug(name)
     base = os.path.join(GAMES_DIR, slug)
     prefix = os.path.join(base, "prefix")
@@ -9279,15 +9292,17 @@ def game_run(slug, detailed=False):
     game's log (last-run.log), to see why a game crashes."""
     info = load_game(slug)
     program = info["program"]
-    log = open(os.path.join(GAMES_DIR, slug, "last-run.log"), "w")
     env = wine_env(info["prefix"])
     if game_overrides(info):
         env["WINEDLLOVERRIDES"] = game_overrides(info)
     if detailed:
         env["WINEDEBUG"] = "fixme-all"      # errors and warnings, not the noise
-    subprocess.Popen(["wine", program], env=env,
-                     cwd=os.path.dirname(program), stdin=subprocess.DEVNULL,
-                     stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    # The game keeps its own copy of the log file; this window's is closed
+    # once the game has started, or each game played left one open.
+    with open(os.path.join(GAMES_DIR, slug, "last-run.log"), "w") as log:
+        subprocess.Popen(["wine", program], env=env,
+                         cwd=os.path.dirname(program), stdin=subprocess.DEVNULL,
+                         stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
 
 
 # ----- fixes for one game -----
@@ -16062,24 +16077,31 @@ def run_gui(update=False, tab=None, fix=None):
             slug = self.need(self.games_list, "Pick a game first.")
             if not slug:
                 return
-            info = load_game(slug)
-            name = info.get("name", slug)
-            have = set(info.get("components", []))
-            labels = {
-                "log": "Read the log from the last time it ran",
-                "debug": "Run it once with a detailed log, to see why it crashes",
-                "windows": "Windows version the game sees: "
-                           + dict(GAME_WINDOWS).get(game_windows(slug), "Windows 10"),
-                "voices": "Windows' own voices (SAPI) for this game: "
-                          + ("on" if game_sapi(slug) else "off, it talks through Linda"),
-                "speed": "Speed hack alert fix, for games like Ambush that wrongly say "
-                         "Speed Hack: " + ("on" if game_speed_fix(slug) else "off"),
-                "folder": "Open the game's folder",
-                "install": "Run another installer or program in this game's Windows "
-                           "folder, such as SAPI 5 voices"
-                           + (" (run before: " + ", ".join(info["installed"]) + ")"
-                              if info.get("installed") else ""),
-            }
+            try:
+                info = load_game(slug)
+                name = info.get("name", slug)
+                have = set(info.get("components", []))
+                labels = {
+                    "log": "Read the log from the last time it ran",
+                    "debug": "Run it once with a detailed log, to see why it crashes",
+                    "windows": "Windows version the game sees: "
+                               + dict(GAME_WINDOWS).get(game_windows(slug), "Windows 10"),
+                    "voices": "Windows' own voices (SAPI) for this game: "
+                              + ("on" if game_sapi(slug) else "off, it talks through Linda"),
+                    "speed": "Speed hack alert fix, for games like Ambush that wrongly say "
+                             "Speed Hack: " + ("on" if game_speed_fix(slug) else "off"),
+                    "folder": "Open the game's folder",
+                    "install": "Run another installer or program in this game's Windows "
+                               "folder, such as SAPI 5 voices"
+                               + (" (run before: " + ", ".join(info["installed"]) + ")"
+                                  if info.get("installed") else ""),
+                }
+            except (OSError, ValueError, KeyError):
+                # Removed, or its settings file broken, since the list was
+                # filled.
+                self.refresh_games()
+                self.say("That game is not set up any more. The list is up to date now.")
+                return
             for verb, what in GAME_COMPONENTS:
                 labels["add:" + verb] = ("Install " + what
                                          + (", already installed" if verb in have else ""))
