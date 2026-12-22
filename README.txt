@@ -2645,6 +2645,7 @@ shortcuts for those same buttons.
   "Password for system changes" chooses whether administrators type
   their password before changing the system; Sona asks for it unless
   you turn that off.
+- Family (Alt+F): kids accounts and Sona Kids, see Sona Kids above.
 - Sound (Alt+S): speakers, headphones and microphones. Each list has
   buttons to use the selected one, make it louder or quieter, mute it
   and test it; in the list, Enter uses it, Plus and Minus change its
@@ -2856,6 +2857,7 @@ On NixOS these commands work in a terminal:
     sona check
     sona update
     sona undo
+    sona changes
 
 The programs you add are kept in /etc/nixos/sona-apps.json.
 
@@ -3371,6 +3373,7 @@ Good to know
 - SSH is on, so you can log in to your computer from another computer on
   your network with your user name and password.
 - Syncthing runs for your user. Open it from the menu (Syncthing Web UI).
+  Only you can open its page; other accounts on the computer cannot.
 - Old system versions are cleaned up once a week (you can change this in
   Sona Manager, Disk Space, Scheduled cleaning): the current version and
   the two before it are kept, so the boot menu has those three. Other old
