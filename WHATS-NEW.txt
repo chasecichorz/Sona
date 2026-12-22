@@ -10,6 +10,14 @@ says.
 December 22, 2026
 -----------------
 
+- New: Community Programs, in Sona Manager under Software. These are
+  programs made by people in Sona's community, a little like Arch's
+  AUR, each one plainly labelled as not checked by the Sona team. They
+  are installed for your account only. Submit a program, on the same
+  page, adds your own from its GitHub repository: Sona Manager checks it
+  builds and opens the pull request for you. In a terminal: sona
+  community list, search, install, remove, update and submit.
+
 - Sona Manager's Get Support page shows Sona's support phone number
   and email address each in its own box. Tab to it, and read it
   a character at a time with Left and Right. Beside them, Copy phone

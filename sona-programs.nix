@@ -55,6 +55,9 @@ let
     optional = true;
     commands = app.commands or [ ];
     "with" = app."with" or "";
+    # A program that came from Sona Community (its name there): Sona
+    # Manager then prefers this one, and offers to switch to it.
+    fromCommunity = app.fromCommunity or "";
     minimal = false;
     mb = 0;
   }) teamSoftware;
@@ -183,6 +186,7 @@ in
           "with" = e."with" or "";
           optional = e.optional or false;
           follows = e.follows or "";
+          fromCommunity = e.fromCommunity or "";
           installed = on.${e.id}.enable;
           removed = entryRemoved e;
           neededBy = on.${e.id}.neededBy;
