@@ -9135,6 +9135,14 @@ def game_setup(source, log, name=None):
         # that asking later (game_sapi) doesn't have to start Wine.
         info = {"name": name, "program": found[0], "prefix": prefix, "source": source,
                 "sapi": not talks}
+        if talks:
+            # Taking away the SAPI.SpVoice name is not enough for every
+            # game: Raw Life (FILTALK) asks for the voice by its CLSID,
+            # then calls ISpVoice::GetOutputStream, a stub in Wine that
+            # gives back nothing, and quits with "system exception".
+            # With Wine's sapi.dll switched off the voice can't be made
+            # at all, and the game talks through Linda.
+            info["overrides"] = {"sapi": "d"}
         save_game(slug, info)
         game_menu_entry(slug, name)
     except BaseException:
@@ -9308,6 +9316,16 @@ def game_set_sapi(slug, on):
             wine_run(["reg", "delete", key, "/f"], prefix)
     subprocess.run(["wineserver", "-k"], env=wine_env(prefix))
     info["sapi"] = bool(on)
+    # Wine's sapi.dll itself goes with them (game_setup says why).
+    overrides = dict(info.get("overrides") or {})
+    if on:
+        overrides.pop("sapi", None)
+    else:
+        overrides["sapi"] = "d"
+    if overrides:
+        info["overrides"] = overrides
+    else:
+        info.pop("overrides", None)
     save_game(slug, info)
     return (f"Windows' own voices are on for {info['name']}." if on else
             f"Windows' own voices are off for {info['name']}, so it talks through Linda.")

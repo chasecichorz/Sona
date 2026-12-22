@@ -2476,8 +2476,10 @@ Each fix changes that one game only:
   games only start when they think they are on an older Windows.
 - Windows' own voices (SAPI): off or on. Sona turns them off for games
   that talk to a screen reader, because Wine's own voices make some of
-  those crash at the start, and Linda reads them anyway. Turn them on for
-  a game that only talks with SAPI voices.
+  those crash at the start, and Linda reads them anyway. Off also
+  switches off Wine's speech part (sapi.dll) for that game, which some
+  games, like Raw Life, need to start at all. Turn them on for a game
+  that only talks with SAPI voices.
 - Speed hack alert fix: off or on. Some games (Ambush, by Altai Studio)
   say "Security Alert, Speed Hack" about half a minute after starting,
   and stop. They are wrong: their cheat check trips over how Wine keeps

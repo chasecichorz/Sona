@@ -7,6 +7,21 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 22, 2026
+-----------------
+
+- Fixed: some Windows audio games quit a second after they start, with
+  "system exception", even though they talk to Linda. Raw Life, by
+  FILTALK, is one. Wine's own Windows voices are only half made, and the
+  game trips over them while it looks for a backup voice. Sona now
+  switches Wine's voices off fully for games that talk to a screen
+  reader, so they start and Linda reads them. This is for games set up
+  from now on, and games you turn Windows' own voices off for. If a
+  game you set up before crashes this way, open it in Sona Manager's
+  Audio Games, turn Windows' own voices on, then off again. To turn
+  this off for one game, turn Windows' own voices on for it
+  (sona game voices NAME on).
+
 December 21, 2026
 -----------------
 
