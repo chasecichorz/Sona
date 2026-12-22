@@ -293,7 +293,7 @@ def open_manual():
                              start_new_session=True)
             return True
     if os.path.exists(README):
-        viewer = shutil.which("xed") or shutil.which("xdg-open") or "xdg-open"
+        viewer = shutil.which("xdg-open") or "xdg-open"
         subprocess.Popen([viewer, README], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
@@ -8482,7 +8482,7 @@ def whats_new_window(unseen_only=False):
     def open_full(*_a):
         mark_whats_new_seen(text=text)
         path = WHATS_NEW_FILE if os.path.isfile(WHATS_NEW_FILE) else os.path.expanduser("~/Desktop/What's new in Sona.txt")
-        viewer = shutil.which("xed") or shutil.which("xdg-open")
+        viewer = shutil.which("xdg-open")
         if viewer and os.path.isfile(path):
             subprocess.Popen([viewer, path], stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

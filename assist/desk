@@ -248,7 +248,10 @@ def note_recent(entries):
 
 def admission(seconds=45):
     """The lock that lets one newcomer at a time be checked, as an open
-    file to close when done; None if it could not be had in time."""
+    file to close when done; None if it could not be had in time. The
+    person's computer waits longer than this, and the key check after it,
+    for the desk's first answer (RELAY_ANSWER_WAIT in assist/sona-assist):
+    keep it so if this changes."""
     try:
         fd = os.open(os.path.join(HOME, "admission.lock"), os.O_RDWR | os.O_CREAT, 0o600)
     except OSError:
