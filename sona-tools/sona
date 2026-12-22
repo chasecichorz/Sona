@@ -2788,17 +2788,34 @@ def cloud_set_hidden(name, values, path=None):
     if path is None:
         out = subprocess.run(["rclone", "config", "file"], capture_output=True,
                              text=True, timeout=30).stdout
+        if not out.strip():
+            raise ValueError("rclone didn't say where its settings file is")
         path = out.strip().splitlines()[-1]
     conf = configparser.RawConfigParser(strict=False, delimiters=("=",),
                                         comment_prefixes=("#", ";"))
     conf.optionxform = str
-    with open(path) as f:
-        conf.read_file(f)
-    for k, v in values.items():
-        if v is None:
-            conf.remove_option(name, k)    # None: take the setting away
-        else:
-            conf[name][k] = v
+    # A settings file edited by hand, or one rclone keeps encrypted, may
+    # not read as plain settings. Say so plainly (as a ValueError, which
+    # every caller catches and reports) instead of stopping halfway.
+    try:
+        with open(path) as f:
+            text = f.read()
+        if "RCLONE_ENCRYPT_V" in text:
+            raise ValueError("rclone's settings file is encrypted with a password, "
+                             "and Sona Manager can't change an encrypted one")
+        conf.read_string(text, source=path)
+        if not conf.has_section(name):
+            raise ValueError(f"there is no account called {name} in rclone's "
+                             "settings file")
+        for k, v in values.items():
+            if v is None:
+                conf.remove_option(name, k)    # None: take the setting away
+            else:
+                conf[name][k] = v
+    except configparser.Error:
+        raise ValueError("rclone's settings file could not be read; it may have "
+                         "been changed by hand. rclone config shows what is in "
+                         "it") from None
     tmp = path + ".sona-new"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
@@ -3293,6 +3310,14 @@ def is_administrator():
         pwd.getpwuid(os.getuid()).pw_name in wheel.gr_mem
 
 
+# What passwd (pam_unix, pam_pwquality, shadow) says when it refuses the
+# new password, as against the one the person has now.
+PASSWORD_REFUSED = ("BAD PASSWORD", "Bad password", "choose a shorter", "choose a longer",
+                    "already used", "has not been changed", "wait longer",
+                    "No password has been supplied", "too short", "too simple",
+                    "too similar", "palindrome", "case changes only", "dictionary")
+
+
 def own_password(old, new):
     """Change the password of the person running this, the way the passwd
     command does: by giving the password they have now. set_password,
@@ -3312,6 +3337,17 @@ def own_password(old, new):
     if r.returncode == 0:
         return "Your password is changed."
     said = r.stdout + r.stderr
+    # A new password that is refused (too short, used before, the same as
+    # the old one) also ends in "Authentication token manipulation error",
+    # the same words as a wrong old password. Look for the reason first.
+    refused = next((line.strip() for line in said.splitlines()
+                    if any(w in line for w in PASSWORD_REFUSED)), "")
+    if refused:
+        # Take off the questions passwd asked on the same line
+        # ("Current password: New password: ") and its "BAD PASSWORD:".
+        reason = re.sub(r"^(?:[^:]*:\s+)+", "", refused) or refused
+        raise RuntimeError("The new password was refused, so nothing was changed. "
+                           + reason)
     if "Permission denied" in said or "Authentication" in said:
         raise RuntimeError("The password you have now wasn't right, so nothing was "
                            "changed.")
@@ -5512,7 +5548,10 @@ def startup_add(path):
 
 
 def startup_remove(file):
-    os.remove(os.path.join(USER_AUTOSTART, file))
+    try:
+        os.remove(os.path.join(USER_AUTOSTART, file))
+    except FileNotFoundError:
+        pass    # already gone: what was asked for is done
 
 
 # ---------- Disk space ----------
@@ -10913,6 +10952,7 @@ Alt+O Startup Programs
 Alt+M Recommended Services
 Alt+V All Services
 Alt+U Accounts
+Alt+F Family
 Alt+S Sound
 Alt+E Speech
 Alt+W Network
@@ -12844,6 +12884,7 @@ def run_gui(update=False, tab=None, fix=None):
             info = {i[0]: i for i in all_services()}.get(name)
             if not info:
                 self.refill_all()
+                self.say(f"{name} is not there any more. The list is up to date now.")
                 return
             turn_on = not info[1]
             if not on_arch() and not turn_on and not info[2] and name not in SAME_AS:
@@ -17346,7 +17387,9 @@ def run_gui(update=False, tab=None, fix=None):
                     if problem:
                         return problem
                 if typed.get("key_file"):
-                    return key_file(typed["key_file"])[1]
+                    problem = key_file(typed["key_file"])[1]
+                    if problem:
+                        return problem
                 if how != "browser":
                     return cloud_folder_problem(values[-1])
                 return None
@@ -17511,7 +17554,7 @@ def run_gui(update=False, tab=None, fix=None):
             copy.connect("clicked", lambda *_: (
                 Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(GOOGLE_KEY_STEPS, -1),
                 self.say("Copied the steps.")))
-            web = Gtk.Button.new_with_mnemonic("Open Google's Cloud c_onsole")
+            web = Gtk.Button.new_with_mnemonic("Open _Google's Cloud console")
             web.connect("clicked", lambda *_: (
                 subprocess.Popen(["xdg-open", "https://console.cloud.google.com/projectcreate"],
                                  start_new_session=True, stdout=subprocess.DEVNULL,
@@ -18250,8 +18293,8 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Wi-Fi band...", self.wifi_band),
                 ("Test the internet speed", self.wifi_speed),
             ])
-            self.wifi_ask = Gtk.CheckButton.new_with_mnemonic(
-                "Offer a _fix when Wi-Fi keeps dropping")
+            self.wifi_ask = Gtk.CheckButton.new_with_label(nm(
+                "Offer a _fix when Wi-Fi keeps dropping"))
             self.wifi_ask_setting = False
             self.wifi_ask_show()
             self.wifi_ask.connect("toggled", self.wifi_ask_toggled)
@@ -18642,7 +18685,13 @@ def run_gui(update=False, tab=None, fix=None):
             f = self.need(self.startup, "No program starts at login.")
             if not f:
                 return
-            item = {i[0]: i for i in startup_programs()}[f]
+            item = {i[0]: i for i in startup_programs()}.get(f)
+            if not item:
+                # It went away since the list was filled (removed in
+                # another window, or by its program's removal).
+                self.refresh_startup()
+                self.say("That one is not there any more. The list is up to date now.")
+                return
             if item[2] == GONE:
                 # Switching it "on" would say it starts at login, and it
                 # can't.
@@ -18677,13 +18726,22 @@ def run_gui(update=False, tab=None, fix=None):
             f = self.need(self.startup, "No program starts at login.")
             if not f:
                 return
-            item = {i[0]: i for i in startup_programs()}[f]
+            item = {i[0]: i for i in startup_programs()}.get(f)
+            if not item:
+                self.refresh_startup()
+                self.say("That one is not there any more. The list is up to date now.")
+                return
             if not item[4]:
                 self.tell(f"{item[1]} came with Sona or a program, so it can only be "
                           "switched off.", True)
                 return
             if self.ask(f"Stop starting {item[1]} at login, and take it off this list?"):
-                startup_remove(f)
+                try:
+                    startup_remove(f)
+                except OSError as e:
+                    self.refresh_startup()
+                    self.tell(f"{item[1]} couldn't be removed: {e.strerror or e}.", True)
+                    return
                 self.refresh_startup()
                 self.say(f"{item[1]} is removed. It does not start at login now.")
 

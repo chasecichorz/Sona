@@ -2645,6 +2645,7 @@ shortcuts for those same buttons.
   "Password for system changes" chooses whether administrators type
   their password before changing the system; Sona asks for it unless
   you turn that off.
+- Family (Alt+F): kids accounts and Sona Kids, see Sona Kids above.
 - Sound (Alt+S): speakers, headphones and microphones. Each list has
   buttons to use the selected one, make it louder or quieter, mute it
   and test it; in the list, Enter uses it, Plus and Minus change its

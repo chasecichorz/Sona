@@ -10,6 +10,18 @@ says.
 December 22, 2026
 -----------------
 
+- Sona Manager, a few small fixes. In the Google key window, Alt+G now
+  opens Google's Cloud console (before, two buttons shared Alt+O, so it
+  pressed neither). In Network, the "Offer a fix when Wi-Fi keeps
+  dropping" box no longer says Alt+F, which goes to Family; the keyboard
+  help (F1) now lists Alt+F Family. Changing your own password says
+  plainly when the new password was refused, and why, instead of saying
+  the old one was wrong. Cloud Storage says so plainly when rclone's
+  settings file is encrypted or was changed by hand, instead of stopping
+  halfway, and adding an SFTP account with a key file now checks its
+  start folder too. Startup Programs no longer stops silently when a
+  program went away while the list was open.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be
