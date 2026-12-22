@@ -22,6 +22,8 @@ Terminal:
                          mate, and so on) rebuilds with only the desktops
                          you keep
     sona undo            go back to the system before the last change
+    sona changes         list the changes made with Sona Manager, with their
+                         numbers; sona revert NUMBER goes back to before one
     sona service         list services; sona service NAME on (or off)
     sona service --all [WORDS]
                          advanced: every service NixOS has (or the ones
@@ -7046,6 +7048,14 @@ def recent_changes():
     return list(reversed(load_json(HISTORY, [])))
 
 
+def change_line(h):
+    """One change in Recent Changes, with the number sona revert takes."""
+    import time
+    return (f"Change {h['id']}, "
+            + time.strftime("%A %d %B, %H:%M", time.localtime(h["time"]))
+            + f": {h['text']}")
+
+
 def put_back(snap):
     """Write the managed files back as a snapshot has them."""
     for path, text in snap.items():
@@ -10358,7 +10368,7 @@ def cli(argv):
     # password is asked for, so a slip gets a plain answer and not an error
     # from deep inside.
     wants = {
-        "revert": (1, "sona revert NUMBER, with a change's number from Recent Changes"),
+        "revert": (1, "sona revert NUMBER, with a change's number from sona changes (or Recent Changes)"),
         "printer-add": (2, "sona printer-add ADDRESS NAME"),
         "printer-remove": (1, "sona printer-remove NAME"),
         "set": (2, "sona set SETTING VALUE"),
@@ -10378,7 +10388,9 @@ def cli(argv):
     if cmd in wants and (len(args) != wants[cmd][0]
                          and not (cmd == "user-add" and len(args) == 4
                                   and args[3] == "no-accessibility")
-                         or (cmd == "revert" and not args[0].isdigit())
+                         # Plain 0 to 9 only: "²" is a digit to isdigit(),
+                         # and int() then failed after the password.
+                         or (cmd == "revert" and not re.fullmatch(r"[0-9]+", args[0]))
                          or (cmd in ("user-admin", "user-accessibility")
                              and args[1] not in ("on", "off"))):
         print("Say it like this: " + wants[cmd][1])
@@ -10480,6 +10492,9 @@ def cli(argv):
             print(summary_text())
         elif cmd == "list":
             backend.list_programs()
+        elif cmd == "changes":
+            print("\n".join(change_line(h) for h in recent_changes())
+                  or "No changes made with Sona Manager yet.")
         elif cmd == "hardware":
             if args[:1] == ["fix"] and len(args) == 2:
                 code = as_root(argv)
@@ -10606,6 +10621,10 @@ def cli(argv):
             else:
                 print(do_clean_schedule(args[0], args[1] == "on", args[2] == "on"))
         elif cmd in ("revert", "clean", "printer-find", "printer-add", "printer-remove"):
+            if cmd == "revert" and int(args[0]) not in {h["id"] for h in recent_changes()}:
+                # Said before the password is asked, not after.
+                print(f"There is no change {args[0]}. sona changes lists them.")
+                return 1
             code = as_root(argv)
             if code is not None:
                 return code
@@ -18988,11 +19007,8 @@ def run_gui(update=False, tab=None, fix=None):
             self.work("Reading restore points.", self.as_root(["snapshots"], keep_all=True), done)
 
         def refresh_changes(self):
-            import time
-            self.fill(self.changes, [
-                (h["id"], time.strftime("%A %d %B, %H:%M", time.localtime(h["time"])) +
-                 f": {h['text']}") for h in recent_changes()]
-                or [("", "No changes yet.")])
+            self.fill(self.changes, [(h["id"], change_line(h)) for h in recent_changes()]
+                      or [("", "No changes yet.")])
 
         def revert(self):
             change_id = self.need(self.changes, "No changes yet.")
