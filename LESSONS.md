@@ -725,6 +725,11 @@ a virtual machine.
   GitHub key. Anything that may be a password or personal detail stays
   private, and the phone message about it never holds its words: a
   notification can show on a locked phone.
+- On Sona's own web server, the file in nginx's sites-enabled is a file
+  of its own, not a link to sites-available, and the two differ. A setup
+  script that edited sites-available changed nothing, and "nginx -t"
+  passed anyway. Edit what nginx really reads (readlink -f on the
+  sites-enabled file), and check the new address answers from outside.
 
 ## 12. Working with other AI helpers
 
