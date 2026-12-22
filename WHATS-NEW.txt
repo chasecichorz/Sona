@@ -10,6 +10,11 @@ says.
 December 21, 2026
 -----------------
 
+- Fixed: Accessible Waydroid (Android with BackTalk) could not be
+  installed: BackTalk's download link moved to its new version 0.3.0.
+  Sona now keeps the BackTalk it uses on sonalinux.com, so a new BackTalk
+  release can't break it again, and installs BackTalk 0.3.0.
+
 - New in Sona Manager: All Software (Alt+L). Browse every package in
   nixpkgs, Sona's own programs, what is installed and Flathub, search
   all of it at once, and hear what a package needs and downloads before
