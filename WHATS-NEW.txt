@@ -10,6 +10,11 @@ says.
 December 22, 2026
 -----------------
 
+- Braille: when you change how BRLTTY finds your braille display, and a
+  step along the way fails or takes too long, BRLTTY is now started
+  again anyway. Before, the display could be left without BRLTTY until
+  the computer was restarted.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be
