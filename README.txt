@@ -2733,6 +2733,26 @@ shortcuts for those same buttons.
 - Recent Changes (Alt+R): the changes made with Sona Manager, newest
   first. Undo the selected change (or Enter on one) goes back to how
   things were before it.
+- Reset This Computer: puts Sona back to how it was right after it was
+  installed, as Windows' "Reset this PC" does. "Reset, keeping my files"
+  (or "sona reset keep-files" in a terminal) removes the programs you
+  added, brings back the ones you removed, and puts the services,
+  desktops and settings you changed in Sona Manager back to Sona's own.
+  For every account, the desktop's settings, Sona's settings and Linda's
+  settings go back to Sona's starting ones; Linda keeps its voice,
+  speed, sound output, braille display and keyboard layout, and Sona
+  keeps the speech settings, the screen reader you chose and the sound
+  output. What stays: your files (Documents, Desktop, Downloads, Music,
+  Pictures, Videos and everything else that isn't a setting), the
+  accounts and passwords, how you log in, the keyboard layout, the Wi-Fi
+  networks, the hardware fixes, and Sona's version. It explains all of
+  this and asks before anything changes, then asks for your password,
+  makes the new system and restarts the computer; the accounts' settings
+  are put back at that start, before anyone logs in. Recent Changes can
+  undo the system part afterwards (not the accounts' settings). Only for
+  a Sona installed from the install disc: a computer whose /etc/nixos was
+  changed by hand (more files of its own, or a flake.nix with parts of
+  its own) is told so, and nothing is changed.
 - Get Support: every way of getting help from a person: a Sona helper
   who connects and fixes the computer (Sona Assist), or a sighted helper
   with TeamViewer. Control+Alt+H opens

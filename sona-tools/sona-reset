@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""sona-reset: the part of "Reset this computer" (Sona Manager, sona reset)
+that is done when the computer starts again, before anyone can log in.
+
+    sona-reset finish --linda-ini FILE
+        As root, from sona-reset-finish.service (reset.nix), when
+        /var/lib/sona/reset-pending.json is there. Sona Manager wrote that
+        file just before it made the new system. Nothing else runs it.
+    sona-reset user-settings --linda-ini FILE
+        As one person, run by "finish" for each account: puts that
+        account's Sona and desktop settings back to Sona's own.
+
+Why at the start of the computer, and not at once: the person who asked
+for the reset is logged in, and their desktop, Linda and Sona's programs
+write their settings back when they close. Put back while they run, the
+old settings would come back at the log out. At the start nothing of
+theirs runs yet: this runs before anyone can log in and before Home
+Manager puts Sona's settings in place (reset.nix), so Home Manager then
+puts Sona's own starting settings where the old ones were.
+
+What "Keep my files" puts back, for each account:
+  - the desktop's settings (the dconf settings store, ~/.config/dconf/user):
+    the look, the keys, the sounds of the Sona desktop. Home Manager writes
+    Sona's own in at this start.
+  - Sona's settings in ~/.config/sona, except the speech settings, the
+    screen reader chosen, the sound output, cloud folders, and the history
+    of the AI helper windows (those are the person's, not settings).
+  - the notes Sona keeps of what it did once (~/.local/state/sona), so
+    that what Sona does once for a new account (the welcome, the desktop
+    icons) is done again.
+  - Linda's settings (~/.config/linda): back to the ones Sona starts with,
+    but Linda's voice and speed, its sound output, braille display and
+    keyboard layout stay as they were, so nobody is left with a voice they
+    can't follow. Its add-ons and speech dictionaries stay too.
+Files are never touched: Documents, Desktop, Downloads, Music, Pictures,
+Videos and everything else that isn't one of the settings above.
+
+The work is done again from the start if the power goes halfway: the
+pending file is only removed at the very end, and every step can be done
+twice.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+# Everything is found under ROOT, so that the test (checks/reset-test.py)
+# can run all of it in a scratch folder.
+ROOT = os.environ.get("SONA_RESET_ROOT", "/")
+
+
+def at(path):
+    return os.path.join(ROOT, path.lstrip("/"))
+
+
+PENDING = "/var/lib/sona/reset-pending.json"
+
+# In ~/.config/sona: what stays. Speech and the screen reader, so that the
+# person can still hear their computer; the sound output (sound sent to the
+# wrong output means silence); cloud folders, which are connections to the
+# person's own files; and the history of the AI helper windows, which is
+# the person's own writing.
+KEEP_SONA = {"speechd.json", "reader", "sound.json", "install-speech-rate.json", "cloud",
+             "speech-rate-asked"}
+KEEP_SONA_ENDINGS = ("-history.json", "-sessions.json")
+
+# Linda's settings (nvda.ini): the sections that stay as the person had
+# them. Everything else comes from Sona's starting settings.
+KEEP_LINDA = ("speech", "audio", "braille", "keyboard")
+# Linda's other settings files that go: its own key changes and its
+# configuration profiles.
+LINDA_SETTINGS = ("gestures.ini", "profileTriggers.ini", "profiles")
+
+
+def log(text):
+    print(f"sona-reset: {text}", flush=True)
+
+
+# ---------- one account's settings (run as that person) ----------
+
+def remove(path):
+    """Remove a file or a folder (not what a link points to). True if
+    something was there."""
+    if os.path.islink(path) or os.path.isfile(path):
+        os.remove(path)
+        return True
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+        return True
+    return False
+
+
+def keep_in_sona(name):
+    return name in KEEP_SONA or name.endswith(KEEP_SONA_ENDINGS) or name.startswith("assist-")
+
+
+def ini_sections(text):
+    """nvda.ini cut into its top-level sections: [(name or None, [lines])].
+    The first part (name None) is what comes before any section, like
+    schemaVersion. A top-level section starts with [name] at the start of
+    a line; [[sub]] sections are inside it."""
+    parts = [(None, [])]
+    for line in text.splitlines():
+        m = re.match(r"^\[([^\[\]]+)\]\s*$", line)
+        if m:
+            parts.append((m.group(1).strip(), [line]))
+        else:
+            parts[-1][1].append(line)
+    return parts
+
+
+def linda_settings(old_text, fresh_text):
+    """Sona's starting nvda.ini, with the sections in KEEP_LINDA as the
+    person had them."""
+    kept = {name: lines for name, lines in ini_sections(old_text) if name in KEEP_LINDA}
+    out = []
+    used = set()
+    for name, lines in ini_sections(fresh_text):
+        if name in kept:
+            out.extend(kept[name])
+            used.add(name)
+        else:
+            out.extend(lines)
+    for name in KEEP_LINDA:
+        if name in kept and name not in used:
+            out.extend(kept[name])
+    newline = "\r\n" if "\r\n" in old_text else "\n"
+    return newline.join(out) + newline
+
+
+def write_private(path, text):
+    """Write a file only its owner can read, in one step."""
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", newline="") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def reset_user_settings(home, linda_ini):
+    """Put one account's Sona and desktop settings back to Sona's own.
+    Returns what was done, in words, for the log."""
+    done = []
+    dconf = os.path.join(home, ".config", "dconf", "user")
+    if remove(dconf):
+        done.append("desktop settings")
+    sona = os.path.join(home, ".config", "sona")
+    if os.path.isdir(sona) and not os.path.islink(sona):
+        gone = [n for n in sorted(os.listdir(sona)) if not keep_in_sona(n)]
+        for name in gone:
+            remove(os.path.join(sona, name))
+        if gone:
+            done.append("Sona's settings")
+    state = os.path.join(home, ".local", "state", "sona")
+    if os.path.isdir(state) and not os.path.islink(state):
+        for name in os.listdir(state):
+            remove(os.path.join(state, name))
+    linda = os.path.join(home, ".config", "linda")
+    ini = os.path.join(linda, "nvda.ini")
+    if os.path.isfile(ini) and not os.path.islink(ini):
+        with open(ini, newline="") as f:
+            old = f.read()
+        with open(linda_ini, newline="") as f:
+            fresh = f.read()
+        write_private(ini, linda_settings(old, fresh))
+        for name in LINDA_SETTINGS:
+            remove(os.path.join(linda, name))
+        done.append("Linda's settings, with its voice and speed kept")
+    return done
+
+
+# ---------- the whole computer (root) ----------
+
+def booted_system():
+    try:
+        return os.path.realpath(at("/run/booted-system"))
+    except OSError:
+        return ""
+
+
+def reset_one_account(user, linda_ini):
+    """Run reset_user_settings as that person, so that nothing in their home
+    folder (a link to somewhere else, say) can make root write elsewhere."""
+    name, home = user["name"], user["home"]
+    if not os.path.isdir(at(home)):
+        log(f"{name} has no home folder at {home}, nothing to put back")
+        return
+    if os.environ.get("SONA_RESET_AS_USER") == "here":
+        # The test: the scratch home folder is the test's own.
+        done = reset_user_settings(at(home), linda_ini)
+        log(f"{name}: put back " + (", ".join(done) or "nothing"))
+        return
+    r = subprocess.run(["runuser", "-u", name, "--", sys.executable, os.path.realpath(__file__),
+                        "user-settings", "--linda-ini", linda_ini, "--home", home],
+                       capture_output=True, text=True)
+    for line in (r.stdout + r.stderr).splitlines():
+        log(f"{name}: {line}")
+    if r.returncode != 0:
+        log(f"{name}: putting the settings back did not work (exit {r.returncode})")
+
+
+def finish(linda_ini):
+    path = at(PENDING)
+    try:
+        with open(path) as f:
+            pending = json.load(f)
+    except FileNotFoundError:
+        return 0
+    except (OSError, ValueError) as e:
+        log(f"{PENDING} can't be read ({e}); nothing was reset")
+        os.remove(path)
+        return 1
+    want = pending.get("system")
+    if want and os.path.realpath(at(want)) != booted_system():
+        # The power went before the new system was in place, or an older
+        # version was chosen at the start: that system has the old
+        # setup, so its settings stay as they are.
+        log("This is not the system the reset made (an older one was started), so "
+            "nothing was reset. Reset again in Sona Manager if it is still wanted.")
+        os.remove(path)
+        return 0
+    mode = pending.get("mode")
+    users = [u for u in pending.get("users", []) if isinstance(u, dict)
+             and isinstance(u.get("name"), str) and isinstance(u.get("home"), str)]
+    if mode == "keep-files":
+        log("Putting each account's Sona settings back. Files stay as they are.")
+        for user in users:
+            try:
+                reset_one_account(user, linda_ini)
+            except OSError as e:
+                log(f"{user['name']}: {e}")
+    else:
+        log(f"Unknown kind of reset {mode!r}; nothing was reset")
+    os.remove(path)
+    log("Done.")
+    return 0
+
+
+def main(argv):
+    def option(name):
+        if name in argv[:-1]:
+            return argv[argv.index(name) + 1]
+        return None
+    linda_ini = option("--linda-ini")
+    if argv[:1] == ["finish"] and linda_ini:
+        return finish(linda_ini)
+    if argv[:1] == ["user-settings"] and linda_ini:
+        import pwd
+        mine = pwd.getpwuid(os.getuid()).pw_dir
+        home = option("--home") or mine
+        if os.path.realpath(home) != os.path.realpath(mine):
+            print("Only your own settings can be put back.")
+            return 2
+        for line in reset_user_settings(home, linda_ini):
+            print(f"put back {line}")
+        return 0
+    print(__doc__.split("\n\n")[1])
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

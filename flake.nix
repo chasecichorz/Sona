@@ -680,6 +680,37 @@
             };
             testScript = builtins.readFile ./checks/login-test.py;
           };
+          # Reset this computer, Keep my files (sona reset, reset.nix), in a
+          # virtual machine nobody sees: a Sona that was used (a file, a
+          # changed desktop setting, Linda at another speed, a program and a
+          # setting added in Sona Manager) is reset; after the restart the
+          # file and the account are there, the desktop setting and Sona's
+          # settings are back to Sona's own, Linda keeps its speed, and the
+          # program and the setting are out of the setup. Nothing is really
+          # built: nixos-rebuild, nix-env and switch-to-configuration are
+          # stand-ins inside the machine (checks/reset-keep-test.py).
+          #     nix build -L .#sona-reset-test
+          sona-reset-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-reset-keep-my-files";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testMachine ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              # The flake.nix the installer writes, to put in /etc/nixos.
+              environment.etc."sona-test/flake.nix".source = ./installer/flake.nix;
+              environment.systemPackages = [ pkgs.dconf pkgs.dbus pkgs.python3 ];
+              # As on a real computer: Sona Manager sets the next start with it.
+              system.switch.enable = true;
+            };
+            testScript = builtins.readFile ./checks/reset-keep-test.py;
+          };
           # Braille displays (braille.nix, and "sona braille" in Sona
           # Manager), in a small virtual machine nobody sees: BRLTTY must
           # start for a USB braille plug and for the display chosen in Sona
@@ -1520,6 +1551,10 @@
               echo "${removableChecked}"
               echo "${desktopsChecked}"
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
+              # Reset this computer: who can be reset, what Keep my files
+              # puts back and keeps, and the part done at the next start
+              # (checks/reset-test.py).
+              python3 ${./checks/reset-test.py} ${sonaTestRoot}
               # Sona Voice Chat: Barnard onto Sona's Mumble server, with
               # Sona's starting settings (checks/voice-chat-test.sh).
               bash ${./checks/voice-chat-test.sh} ${sonaTestRoot}

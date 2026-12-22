@@ -23,6 +23,7 @@ _sona() {
     'undo:Undo the last system change'
     'revert:Go back to before a change, by its number from sona changes'
     'changes:List the changes made with Sona Manager, with their numbers'
+    'reset:Reset this computer to how Sona was installed (keep-files)'
     'clean:Clean old system versions to free disk space'
     'find:Search for programs to install'
     'search:Search for programs to install'
@@ -65,6 +66,11 @@ _sona() {
   case "${words[2]}" in
     add|install|remove|uninstall)
       _sona_program_ids
+      ;;
+    reset)
+      if (( CURRENT == 3 )); then
+        compadd keep-files
+      fi
       ;;
     speech-rate)
       if (( CURRENT == 3 )); then

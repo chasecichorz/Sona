@@ -4,7 +4,7 @@ _sona_complete() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  commands="add install remove uninstall update check undo revert changes clean find search list info manual repair whats-new speech-rate wifi braille fingerprint face game gethelp stophelp sighted-help backup restore-files save-setup restore-setup service hardware linda-updates desktop teamtalk-sounds kids user-admin user-accessibility gui tour help"
+  commands="add install remove uninstall update check undo revert changes reset clean find search list info manual repair whats-new speech-rate wifi braille fingerprint face game gethelp stophelp sighted-help backup restore-files save-setup restore-setup service hardware linda-updates desktop teamtalk-sounds kids user-admin user-accessibility gui tour help"
 
   if [ "$COMP_CWORD" -eq 1 ]; then
     # shellcheck disable=SC2207
@@ -19,6 +19,12 @@ _sona_complete() {
         ids=$(python3 -c 'import json; d = json.load(open("/etc/sona/programs.json")); print(" ".join(p["id"] for p in d.get("programs", []) if p.get("id")))' 2>/dev/null)
         # shellcheck disable=SC2207
         COMPREPLY=( $(compgen -W "$ids" -- "$cur") )
+      fi
+      ;;
+    reset)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        # shellcheck disable=SC2207
+        COMPREPLY=( $(compgen -W "keep-files" -- "$cur") )
       fi
       ;;
     speech-rate)
