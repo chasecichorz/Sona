@@ -94,6 +94,13 @@ December 22, 2026
   your computer now waits up to a minute and a half for it, instead of
   giving up after 45 seconds and saying the internet may be down.
 
+- Fixed: turning accessibility off for an account in Sona Manager's
+  Accounts tab now works in every desktop. Before, only Sona's own
+  desktop listened to it, and MATE, i3 and KDE started the screen reader
+  anyway. Everyone else's screen reader starts just as before. To have
+  it start again for that account, turn accessibility back on there.
+  Control+Alt+N still starts Linda at any time.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be

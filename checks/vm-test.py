@@ -275,7 +275,7 @@ with subtest("Orca can be chosen instead, and Linda chosen back"):
     # Linda entry switched off, and one that starts Orca.
     machine.succeed(f"grep -qx Hidden=true {ENTRIES}/linda.desktop")
     machine.succeed(f"grep -qx {MARK} {ENTRIES}/linda.desktop")
-    machine.succeed(f"grep -qx 'Exec=orca --replace' {ENTRIES}/sona-orca.desktop")
+    machine.succeed(f"grep -qx 'Exec=sona-reader at-login orca' {ENTRIES}/sona-orca.desktop")
     machine.succeed(f"grep -qx {MARK} {ENTRIES}/sona-orca.desktop")
     machine.sleep(5)
     # Another program this time: the text editor is still open, and would
@@ -348,7 +348,7 @@ with subtest("Cthulhu can be chosen, Control+Alt+C starts it, and it speaks"):
     assert "Cthulhu is now your screen reader" in said, said
     machine.succeed(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'")
     machine.fail(person("linda -k"))
-    machine.succeed(f"grep -qx 'Exec=cthulhu --replace' {ENTRIES}/sona-cthulhu.desktop")
+    machine.succeed(f"grep -qx 'Exec=sona-reader at-login cthulhu' {ENTRIES}/sona-cthulhu.desktop")
     machine.succeed(f"grep -qx Hidden=true {ENTRIES}/linda.desktop")
     machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
     machine.sleep(5)
