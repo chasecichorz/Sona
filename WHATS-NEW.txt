@@ -10,6 +10,14 @@ says.
 December 22, 2026
 -----------------
 
+- Fixed: with automatic login, a keyring that has a password could make
+  every login start with a long silent wait. Sona asked about the
+  keyring password before the screen reader was running, so nobody heard
+  the question, and it came back at every login. Now the question comes
+  after the screen reader starts, about 15 seconds after login, and gets
+  the keyboard, so it is read aloud. Answer it once, or check "Don't ask
+  again". Sona Manager, Accounts, can still take the password away later.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be

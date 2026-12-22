@@ -289,10 +289,13 @@ let
       X-Sona-AutoRestart=true
       EOF
       # With automatic login no password is typed, so a keyring with a
-      # password would ask for it at every login. This gives a new login
-      # keyring a blank password, and offers once to blank an old one's
-      # (sona-keyring). Early, before programs open the keyring. Only used
-      # when automatic login is on (below).
+      # password would ask for it at every login. The first entry gives a
+      # new login keyring a blank password (sona-keyring login), early,
+      # before programs open the keyring, and asks nothing: the session
+      # waits for it, and the screen reader isn't running yet. The second
+      # offers once to blank an old keyring's password (sona-keyring ask),
+      # with the other startup programs, after the screen reader, so the
+      # question is heard. Only used when automatic login is on (below).
       cat > $out/etc/xdg/autostart/sona-keyring.desktop <<EOF
       [Desktop Entry]
       Type=Application
@@ -301,6 +304,13 @@ let
       NoDisplay=true
       X-Sona-Autostart-Phase=Initialization
       X-MATE-Autostart-Phase=Initialization
+      EOF
+      cat > $out/etc/xdg/autostart/sona-keyring-ask.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Offer to take away the keyring password at automatic login
+      Exec=sona-keyring ask
+      NoDisplay=true
       EOF
       cat > $out/etc/xdg/autostart/sona-menu-key.desktop <<EOF
       [Desktop Entry]
@@ -612,6 +622,10 @@ in
       environment.etc."xdg/autostart/sona-keyring.desktop" = lib.mkIf
         config.services.displayManager.autoLogin.enable {
           source = "${sona-manager}/etc/xdg/autostart/sona-keyring.desktop";
+        };
+      environment.etc."xdg/autostart/sona-keyring-ask.desktop" = lib.mkIf
+        config.services.displayManager.autoLogin.enable {
+          source = "${sona-manager}/etc/xdg/autostart/sona-keyring-ask.desktop";
         };
       environment.etc."xdg/autostart/sona-clock.desktop" =
         lib.mkIf config.sona.programs.talking-clock.enable {

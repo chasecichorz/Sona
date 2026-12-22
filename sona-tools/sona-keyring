@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 """The keyring without a password question at every login.
 
-    sona-keyring login    runs at login when automatic login is on (see
-                          sona-tools.nix): makes a new login keyring with a
-                          blank password, or offers once to blank the
-                          password of one that has one
+    sona-keyring login    runs early at login when automatic login is on
+                          (see sona-tools.nix): makes a new login keyring
+                          with a blank password. It never asks anything.
+    sona-keyring ask      runs later at login, once the screen reader is
+                          up: offers once to blank the password of a
+                          keyring that has one
     sona-keyring blank    the same offer, at any time (Sona Manager, Accounts)
+
+Why two steps at login: the early one runs before the window manager and
+the screen reader, and the session waits for it. Until December 22, 2026
+it also asked the question there, in a window nobody could hear, so it was
+never answered, "Don't ask again" was never saved, and every automatic
+login began with the same long silent wait.
 
 Programs keep saved passwords and sign-ins in the login keyring (GNOME
 Keyring). It is normally opened with the password typed at login. With
@@ -42,6 +50,11 @@ DECLINED = os.path.join(STATE, "sona", "keyring-declined")
 ENCRYPTED = b"GnomeKeyring\n\r\0\n"
 
 TITLE = "Keyring password"
+
+# How long "ask" waits before its question, so the screen reader is up and
+# talking when the window comes (it is started with the other startup
+# programs, a moment after the screen reader).
+ASK_DELAY = float(os.environ.get("SONA_KEYRING_ASK_DELAY", "15"))
 
 # How many times to try to reach the keyring, and how long to let it
 # settle before the first real question to it (see Keyring.__init__).
@@ -112,11 +125,38 @@ def has_password():
         return False
 
 
+def bring_forward(window):
+    """Show a window opened by a background program, and give it the
+    keyboard so the screen reader reads it (the same as bring_forward in
+    sona-tools/sona). Without the time of right now on it, the desktop
+    leaves such a window behind whatever is in front, unread."""
+    window.show_all()
+    try:
+        gi.require_version("GdkX11", "3.0")
+        from gi.repository import GdkX11
+        window.present_with_time(GdkX11.x11_get_server_time(window.get_window()))
+    except Exception:  # noqa: BLE001
+        window.present()
+
+
+def no_stray_answer(d):
+    """For its first moment an answer doesn't count and the window can't be
+    closed, so a key typed for something else doesn't answer it unread (the
+    same as no_stray_answer in sona-tools/sona)."""
+    opened = time.monotonic()
+
+    def too_soon():
+        return time.monotonic() - opened < 1.5
+    d.connect("response", lambda w, r: too_soon() and w.stop_emission_by_name("response"))
+    d.connect("delete-event", lambda w, e: too_soon())
+
+
 def message(kind, text, detail=""):
     d = Gtk.MessageDialog(modal=True, message_type=kind, buttons=Gtk.ButtonsType.OK,
                           text=text, title=TITLE)
     if detail:
         d.format_secondary_text(detail)
+    bring_forward(d)
     d.run()
     d.destroy()
 
@@ -149,7 +189,9 @@ def offer(keyring, at_login):
             "_Don't ask again (Sona Manager, Accounts, can still do it)")
         box.pack_start(never, False, False, 0)
     d.get_accessible().set_description(intro.get_text())
-    d.show_all()
+    if at_login:
+        no_stray_answer(d)
+    bring_forward(d)
     entry.grab_focus()
     try:
         while True:
@@ -190,15 +232,20 @@ def login_mode():
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
-    if mode not in ("login", "blank"):
+    if mode not in ("login", "ask", "blank"):
         print(__doc__, file=sys.stderr)
         return 2
-    if mode == "login" and login_mode() != "automatic":
+    if mode in ("login", "ask") and login_mode() != "automatic":
         # A password was typed at the login screen, and it opened the
         # keyring (and made it, the first time): nothing to do. This can be
         # started anyway, because the entry is also in Sona Manager's own
         # folder of startup entries.
         return 0
+    if mode == "ask":
+        # Most logins: nothing to ask, so nothing waits.
+        if not has_password() or os.path.exists(DECLINED):
+            return 0
+        time.sleep(ASK_DELAY)
     # If the keyring program goes away in the middle (it has been seen to
     # crash, see Keyring.__init__), the desktop starts it again when it is
     # next asked for. So a failure is tried again a few times, a little
@@ -220,14 +267,18 @@ def main():
                     message(Gtk.MessageType.ERROR, "The keyring isn't running.", e.message)
                 return 1
             time.sleep(1 + attempt)
+    if mode == "login":
+        # Early at login nothing is asked: the screen reader isn't running
+        # yet, and the session waits for this. "ask" asks later.
+        return 0
     if not has_password():
         if mode == "blank":
             message(Gtk.MessageType.INFO, "The keyring already has no password, so it "
                     "doesn't ask for one.")
         return 0
-    if mode == "login" and os.path.exists(DECLINED):
+    if mode == "ask" and os.path.exists(DECLINED):
         return 0
-    return offer(keyring, mode == "login")
+    return offer(keyring, mode == "ask")
 
 
 if __name__ == "__main__":
