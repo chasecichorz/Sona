@@ -6623,7 +6623,8 @@ SPEECHD_ENGINES = {"openevv": "OpenEVV (Eloquence, the same voice as Linda)",
                    "microsoft-speech-platform-generic": "Microsoft David, Zira and Mark (retro)",
                    "tigerspeech-generic": "Apple Tiger voices (retro)",
                    "leopardspeech-generic": "Apple Leopard voices (retro)",
-                   "lionspeech-generic": "Apple Lion voices (retro)"}
+                   "lionspeech-generic": "Apple Lion voices (retro)",
+                   "dectalk-generic": "DECtalk"}
 
 
 def speechd_settings():
