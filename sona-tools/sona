@@ -3679,31 +3679,42 @@ def do_braille(choice, address="", name=""):
     # BRLTTY's own units can't be started or stopped by hand
     # (RefuseManualStart): brltty.path starts its BRLTTY, and stopping the
     # path lets that BRLTTY go, because nothing else needs it.
-    subprocess.run(["systemctl", "stop", "brltty.path"], capture_output=True, timeout=30)
-    for _ in range(40):
-        if "brltty@-etc-brltty.conf.service" not in brltty_running():
-            break
-        time.sleep(0.25)
-    if choice == "usb":
-        # A display that is plugged in now gets its own BRLTTY again, as
-        # if it had been pulled out and plugged in. (Only "add" would do
-        # nothing: the unit that starts BRLTTY for it is still there from
-        # when it was plugged in, and BRLTTY's units can't be started by
-        # hand.) Only for devices BRLTTY's rules know as braille displays.
-        for path in brltty_usb_devices():
-            for action in ("remove", "add"):
-                subprocess.run(["udevadm", "trigger", "--settle", f"--action={action}", path],
-                               capture_output=True, timeout=20)
-    else:
-        # The BRLTTY started for a USB display goes: the chosen one looks
-        # on USB too, and two would fight over the display.
-        for unit in brltty_running():
-            if unit.startswith(("brltty@-sys-", "brltty@-dev-")):
-                subprocess.run(["systemctl", "kill", unit], capture_output=True, timeout=10)
-    r = subprocess.run(["systemctl", "start", "brltty.path"], capture_output=True,
-                       text=True, timeout=30)
-    if r.returncode != 0:
-        raise RuntimeError("BRLTTY didn't start: " + (r.stderr.strip() or "no reason given."))
+    # Whatever happens in between (a command that takes too long, one that
+    # fails), BRLTTY is started again: a braille reader must not be left
+    # without their display.
+    try:
+        subprocess.run(["systemctl", "stop", "brltty.path"], capture_output=True, timeout=30)
+        for _ in range(40):
+            if "brltty@-etc-brltty.conf.service" not in brltty_running():
+                break
+            time.sleep(0.25)
+        if choice == "usb":
+            # A display that is plugged in now gets its own BRLTTY again, as
+            # if it had been pulled out and plugged in. (Only "add" would do
+            # nothing: the unit that starts BRLTTY for it is still there from
+            # when it was plugged in, and BRLTTY's units can't be started by
+            # hand.) Only for devices BRLTTY's rules know as braille displays.
+            for path in brltty_usb_devices():
+                for action in ("remove", "add"):
+                    subprocess.run(["udevadm", "trigger", "--settle", f"--action={action}", path],
+                                   capture_output=True, timeout=20)
+        else:
+            # The BRLTTY started for a USB display goes: the chosen one looks
+            # on USB too, and two would fight over the display.
+            for unit in brltty_running():
+                if unit.startswith(("brltty@-sys-", "brltty@-dev-")):
+                    subprocess.run(["systemctl", "kill", unit], capture_output=True, timeout=10)
+    finally:
+        try:
+            r = subprocess.run(["systemctl", "start", "brltty.path"], capture_output=True,
+                               text=True, timeout=30)
+            why = r.stderr.strip() if r.returncode != 0 else ""
+            if r.returncode != 0 and not why:
+                why = "no reason given."
+        except (OSError, subprocess.TimeoutExpired) as e:
+            why = str(e) or "it took too long."
+    if why:
+        raise RuntimeError("BRLTTY didn't start: " + why)
     if brltty_others():
         # Not stopped here: someone started it on purpose, and it may be the
         # braille they are reading right now.
