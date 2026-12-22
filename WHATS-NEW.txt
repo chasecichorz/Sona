@@ -89,6 +89,11 @@ December 22, 2026
   log file open for each. Fixes for a game removed meanwhile says so
   instead of doing nothing.
 
+- Sona Assist: a helper can now copy files to and from the computer
+  with scp or sftp during a help session. When the help desk is busy,
+  your computer now waits up to a minute and a half for it, instead of
+  giving up after 45 seconds and saying the internet may be down.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be
