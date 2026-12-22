@@ -105,6 +105,9 @@ December 11, 2026
             ("aira", {"support"}),
             ("sticky keys", {"keyboard"}),
             ("start menu", {"menu"}),
+            ("noise", {"miceffects"}),
+            ("mic effects", {"miceffects"}),
+            ("voice changer", {"miceffects"}),
         ):
             hits = mod.search_manager_topics(query)
             top2 = {h[0] for h in hits[:2]}

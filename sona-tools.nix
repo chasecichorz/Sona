@@ -72,6 +72,12 @@ let
     meta.mainProgram = "sona-tray";
   };
 
+  # The plugins of the microphone effects (sona-mic-effects): RNNoise's
+  # noise removal (only its LADSPA part), the SWH plugins (compressor,
+  # limiter, ring modulator, reverb) and Rubber Band's pitch shifter.
+  micEffectsLadspa = lib.concatMapStringsSep ":" (p: "${p}/lib/ladspa")
+    [ pkgs.rnnoise-plugin.ladspa pkgs.ladspaPlugins pkgs.rubberband ];
+
   sona-manager = pkgs.stdenv.mkDerivation {
     pname = "sona-manager";
     version = "2026.11.29";
@@ -105,6 +111,10 @@ let
       # Maker Tuning (sona-tune) opens the maker's Windows driver to read
       # it; these only unpack files, nothing in the driver is run.
       gappsWrapperArgs+=(--suffix PATH : "${lib.makeBinPath [ pkgs.innoextract pkgs.cabextract pkgs._7zz ]}")
+      # Microphone effects (sona-mic-effects): the plugins, and PipeWire's
+      # own programs after the system's (which match the running PipeWire).
+      gappsWrapperArgs+=(--prefix SONA_LADSPA_PATH : "${micEffectsLadspa}")
+      gappsWrapperArgs+=(--suffix PATH : "${lib.makeBinPath [ pkgs.pipewire pkgs.pulseaudio ]}")
     '';
     installPhase = ''
       install -Dm755 sona $out/bin/sona
@@ -140,6 +150,11 @@ let
       # Tuning page reads it from share/sona).
       install -Dm755 sona-tune $out/bin/sona-tune
       install -Dm644 sona-tune $out/share/sona/sona_tune.py
+      # Microphone effects: noise and echo removal, even volume and voice
+      # effects for every program (sona-mic-effects; Sona Manager's
+      # Microphone Effects page reads it from share/sona).
+      install -Dm755 sona-mic-effects $out/bin/sona-mic-effects
+      install -Dm644 sona-mic-effects $out/share/sona/sona_mic_effects.py
       # The keyboard shortcuts' files, read by sona-session and Sona
       # Manager's Keyboard Shortcuts page (checks/keys-test.py).
       install -Dm644 sona_keys.py $out/share/sona/sona_keys.py
@@ -360,7 +375,7 @@ let
       install -Dm644 sona-welcome.desktop $out/etc/xdg/autostart/sona-welcome.desktop
     '';
     postFixup = ''
-      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
+      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-mic-effects-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
         [ -e $out/bin/$f ] && sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/$f
       done
     '';
@@ -651,6 +666,23 @@ in
         "${sona-manager}/etc/xdg/autostart/sona-sound-watch.desktop";
       environment.etc."xdg/autostart/sona-wifi-watch.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-wifi-watch.desktop";
+
+      # Microphone effects (sona-mic-effects): a small PipeWire of its own
+      # that makes "Sona microphone (with effects)" from the real one. It
+      # runs only while an effect is on (ExecCondition), starts and stops
+      # with the person's PipeWire, and never restarts that PipeWire.
+      systemd.user.services.sona-mic-effects = {
+        description = "Sona microphone effects";
+        after = [ "pipewire.service" "pipewire-pulse.service" "wireplumber.service" ];
+        partOf = [ "pipewire.service" ];
+        wantedBy = [ "pipewire.service" ];
+        serviceConfig = {
+          ExecCondition = "${sona-manager}/bin/sona-mic-effects wanted";
+          ExecStart = "${sona-manager}/bin/sona-mic-effects run";
+          Restart = "on-failure";
+          RestartSec = 3;
+        };
+      };
 
       environment.etc."sona/flake" = lib.mkIf (config.sona.flake != "") {
         text = config.sona.flake;

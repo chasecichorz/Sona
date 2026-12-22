@@ -599,6 +599,57 @@ hear, the computer seems dead.
   terminal, the same is done by the headsetcontrol command.
 
 
+Microphone effects: noise removal and voice effects
+---------------------------------------------------
+
+Sona Manager's Microphone Effects category (in the Sound and Speech
+group, after Sound) cleans up your voice, or changes it, in every
+program that records: TeamTalk, Mumble and Sona Chat, Zoom, and
+recorders. While an effect is on, programs use a microphone called
+"Sona microphone (with effects)", made from your own microphone. When
+all effects are off it goes away, and your own microphone is used again.
+Your speakers and headphones are never changed, so Linda sounds as
+before.
+
+- Noise removal (RNNoise) takes away fans, typing and traffic. Its
+  strength is Light, Medium or Strong; Strong also silences everything
+  between your words.
+- Echo removal (WebRTC) is for talking with speakers instead of a
+  headset: what the other people say is taken out of your microphone.
+- Even volume makes soft and loud speech come out at the same level,
+  and never too loud. Light, Medium or Strong.
+- One voice effect at a time: Robot, Deep voice, High voice, Chipmunk,
+  Big hall, and Radio or telephone. Voice effect strength makes it
+  stronger. None turns it off.
+- "Hear yourself in your headphones" plays the microphone, with its
+  effects, into the output in use, so you can try them. It is off by
+  default. Use headphones or a headset: on speakers the microphone hears
+  itself and can howl loudly. Sona asks first when the output in use
+  doesn't look like headphones.
+- The effects follow your microphone: choose another one (in Sona
+  Manager's Sound category, or anywhere else), or plug in a headset you
+  chose before, and they come from that one. Programs keep using Sona
+  microphone (with effects). If your microphone is unplugged, the effects
+  use the next one until it is back.
+- Each effect adds a little delay: about 20 milliseconds for echo
+  removal, 35 for noise removal and 60 for a deep or high voice, which
+  is fine for talking to people.
+- "Turn all effects off" switches every effect off and gives your
+  microphone back.
+
+In a terminal: "sona mic-effects" says what is on; "sona mic-effects on
+noise" (or echo, volume, robot, deep, high, chipmunk, hall, radio) turns
+one on, "sona mic-effects on deep strong" with a strength, "sona
+mic-effects off noise" turns one off and "sona mic-effects off" all of
+them; "sona mic-effects hear on" (or off) is Hear yourself, and "sona
+mic-effects list" lists them. What you chose is kept in
+~/.config/sona/mic-effects.json. The effects run as a small PipeWire of
+their own (the sona-mic-effects user service), only while an effect is
+on; your own PipeWire is not restarted and its settings are not
+written. On Arch, the category is there once the sona-manager package
+includes sona-mic-effects.
+
+
 Logging in
 ----------
 

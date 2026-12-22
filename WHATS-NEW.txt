@@ -10,6 +10,16 @@ says.
 December 22, 2026
 -----------------
 
+- New: microphone effects, for every program that records (TeamTalk,
+  Mumble and Sona Chat, Zoom, recorders). In Sona Manager, Microphone
+  Effects (after Sound): noise removal, echo removal for speakers, even
+  volume, and one voice effect at a time: robot, deep voice, high voice,
+  chipmunk, big hall, and radio or telephone. "Hear yourself in your
+  headphones" lets you try them. While one is on, programs use "Sona
+  microphone (with effects)"; when all are off, your own microphone is
+  used again. Your speakers and headphones are not changed. Everything is
+  off until you turn it on. In a terminal: sona mic-effects.
+
 - Sona Manager is now on the desktop, for every account. If you delete
   it, it stays deleted: no update puts it back.
 
