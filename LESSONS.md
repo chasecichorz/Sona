@@ -571,6 +571,15 @@ a virtual machine.
   builds the sound engine, so it is not one of the quick checks. Run it
   for any change to sona-studio.
 
+- nmcli trims spaces and tabs from both ends of every line its editor
+  ("nmcli connection edit") is given, so a Wi-Fi password that starts or
+  ends with a space was saved wrong by the installer. A passwd-file
+  ("nmcli connection up ... passwd-file FILE") trims too, but keeps
+  escaped letters: write each space, tab and backslash as a backslash and
+  three octal digits (\040, \011, \134). installer/sona-start-installer.py
+  does this in a 0600 file it removes afterwards (passwd_file_text), and
+  checks/installer-wifi-test.py's stand-in nmcli trims as the real one
+  does. Never put a password on a command line: every program can read it.
 
 ## 12. Working with other AI helpers
 

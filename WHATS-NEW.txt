@@ -10,6 +10,10 @@ says.
 December 22, 2026
 -----------------
 
+- Fixed: on the install disc, a Wi-Fi password that starts or ends with
+  a space was saved without that space, so the network turned it down.
+  Such passwords are now kept exactly as typed.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be
