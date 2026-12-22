@@ -15,6 +15,7 @@
 #     sona-reader use NAME       change to linda, orca or cthulhu, now and at login
 #     sona-reader login-entries  write the login entries for the choice kept
 #     sona-reader start          the chosen one, now (Sona Kids)
+#     sona-reader at-login NAME  what the login entries run (below)
 #     sona-reader restart        the one running again, or else the chosen one
 #     sona-reader switch         to the next one installed: Linda, Orca, Cthulhu
 #     sona-reader guard          keeps the accessibility bus alive (below)
@@ -31,6 +32,15 @@
 # takes away only files with that line, never one the person made.
 # Other desktops (GNOME, Cinnamon and the rest) start whatever their own
 # screen reader settings say.
+#
+# The entries run "sona-reader at-login linda" (or orca, cthulhu), not the
+# screen reader itself. That does nothing for an account listed in
+# /etc/sona/no-reader-users (accessibility off in Sona Manager's Accounts
+# tab), and for everyone else turns straight into the screen reader (exec),
+# just as the entry used to start it. A missing or unreadable list, or a
+# name not in it, always means: start it. (Before December 22, 2026 only
+# the Sona desktop read the list; MATE, i3 and KDE started the reader
+# anyway.)
 #
 # The rule that matters most: nobody is left with a silent computer. With
 # no choice made, or a choice this doesn't know, Linda is the one. If Orca
@@ -300,7 +310,7 @@ $mark"
 Type=Application
 Name=Orca screen reader
 Comment=Orca starts at login, because you chose it in Sona Manager, Speech, Screen reader
-Exec=orca --replace
+Exec=sona-reader at-login orca
 TryExec=orca
 OnlyShowIn=Sona;MATE;i3;KDE;
 NoDisplay=true
@@ -313,7 +323,7 @@ $mark"
 Type=Application
 Name=Cthulhu screen reader
 Comment=Cthulhu starts at login, because you chose it in Sona Manager, Speech, Screen reader
-Exec=cthulhu --replace
+Exec=sona-reader at-login cthulhu
 TryExec=cthulhu
 OnlyShowIn=Sona;MATE;i3;KDE;
 NoDisplay=true
@@ -331,6 +341,19 @@ $mark"
       reader=$(chosen)
       installed "$reader" || reader=linda
       echo "$reader"
+    }
+
+    # ----- the login entries -----
+
+    # Whether accessibility is off for this account (Sona Manager's
+    # Accounts tab writes the list; sona-extra.nix on NixOS). Anything
+    # that goes wrong here means "no": the screen reader starts.
+    reader_off_here() {
+      local list="''${SONA_NO_READER_USERS:-/etc/sona/no-reader-users}" who
+      who=$(id -un 2>/dev/null || true)
+      [ -n "$who" ] && [ -r "$list" ] || return 1
+      # The names are words, one or more to a line (as sona-session reads them).
+      grep -qxF -- "$who" <(tr -s '[:space:]' '\n' < "$list" 2>/dev/null || true) 2>/dev/null
     }
 
     # ----- the guard -----
@@ -506,6 +529,19 @@ $mark"
           echo "$(name_of "$want") did not start, so Linda was started and stays your screen reader."
           exit 1
         fi
+        ;;
+      at-login)
+        # What a login entry runs: nothing for an account with
+        # accessibility off, else the screen reader itself, as before.
+        if reader_off_here; then
+          say_log "Accessibility is off for $(id -un) in Sona Manager, Accounts: no screen reader at login (Control+Alt+N starts it)."
+          exit 0
+        fi
+        case "''${2:-}" in
+          orca) exec orca --replace ;;
+          cthulhu) exec cthulhu --replace ;;
+          *) exec linda ;;
+        esac
         ;;
       login-entries)
         # Only files: no screen reader is started or stopped.

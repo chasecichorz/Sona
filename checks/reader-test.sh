@@ -58,7 +58,7 @@ out=$("$reader" use cthulhu 2>&1)
 echo "     use cthulhu: $out"
 check "use cthulhu: Cthulhu runs" 'wait_for "up cthulhu"'
 check "use cthulhu: it is the choice" '[ "$(choice)" = cthulhu ]'
-check "use cthulhu: Cthulhu starts at login" 'grep -qx "Exec=cthulhu --replace" "$entries/sona-cthulhu.desktop"'
+check "use cthulhu: Cthulhu starts at login" 'grep -qx "Exec=sona-reader at-login cthulhu" "$entries/sona-cthulhu.desktop"'
 check "use cthulhu: Linda doesn't" 'grep -qx "Hidden=true" "$entries/linda.desktop"'
 check "use cthulhu: no Orca entry" '[ ! -e "$entries/sona-orca.desktop" ]'
 check "the launch never sets the tentacles aside" '! grep -q -- "--tentacles\|--no-tentacles" "$entries/sona-cthulhu.desktop"'
@@ -105,6 +105,44 @@ check "not installed: login falls back to Linda" '[ ! -e "$entries/linda.desktop
 check "not installed: switch from Linda skips Cthulhu" 'wait_for "up orca"'
 "$without" switch >/dev/null 2>&1
 check "not installed: switch from Orca goes back to Linda" 'wait_for linda_up && ! up orca'
+
+# The login entries: "at-login" starts nothing for an account with
+# accessibility off (Sona Manager, Accounts), and the screen reader for
+# everyone else, also when the list is missing or can't be read.
+linda -q
+me=$(id -un)
+list=$T/no-reader-users
+at_login() { SONA_NO_READER_USERS=$list "$reader" at-login "$1" >/dev/null 2>&1 & }
+printf 'alex\n%s\n' "$me" > "$list"
+at_login linda
+sleep 2
+check "at-login, account listed: no Linda" '! linda_up'
+at_login orca
+sleep 2
+check "at-login, account listed: no Orca" '! up orca'
+printf 'alex %s\n' "$me" > "$list"
+at_login cthulhu
+sleep 2
+check "at-login, two names on one line: still no Cthulhu" '! up cthulhu'
+printf 'alex\n%sx\n' "$me" > "$list"
+at_login linda
+check "at-login, another account listed: Linda starts" 'wait_for linda_up'
+linda -q
+rm -f "$list"
+at_login linda
+check "at-login, no list: Linda starts" 'wait_for linda_up'
+linda -q
+printf '%s\n' "$me" > "$list"
+chmod 000 "$list"
+if ! [ -r "$list" ]; then
+  at_login linda
+  check "at-login, list unreadable: Linda starts" 'wait_for linda_up'
+  linda -q
+fi
+rm -f "$list"
+at_login orca
+check "at-login orca, no list: Orca starts" 'wait_for "up orca"'
+[ -f "$XDG_RUNTIME_DIR/standin-orca.pid" ] && kill "$(cat "$XDG_RUNTIME_DIR/standin-orca.pid")" 2>/dev/null
 
 # Only the stand-ins this test started, by their own process numbers.
 linda -q
