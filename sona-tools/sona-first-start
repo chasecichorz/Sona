@@ -1,0 +1,868 @@
+#!/usr/bin/env python3
+"""sona-first-start: the talking first-start setup, after "Reset this
+computer, Remove everything" (Sona Manager, sona reset everything).
+
+    sona-first-start          the setup itself, on the first text screen
+                              (sona-first-start.service runs it, as root,
+                              when /var/lib/sona/first-start is there)
+
+The computer has no account then, so before anyone can log in this asks,
+out loud, on a full text screen, with the keyboard only:
+  - how fast to speak (the install disc's speed chooser, said the same way)
+  - the person's name, and the name of their account (made from the name)
+  - a password, twice (never said: "star" for each letter)
+  - whether the computer logs them in by itself
+  - a Wi-Fi network, when the computer isn't online (the install disc's
+    Wi-Fi part, installer/sona-start-installer.py, does the work)
+  - the computer's name.
+Then it makes the account the way Sona's installer does (an
+administrator, with the screen reader on), builds the system for it, and
+restarts the computer, which then logs them in, or asks for the password
+at the talking login screen.
+
+It talks by itself, through Speech Dispatcher, as the login screen does:
+no screen reader runs before anyone logs in. Its voice runs in an account
+of its own, sona-setup (reset.nix), with a sound server like a person's,
+so the speech comes out where a person's would.
+
+A power cut halfway: the setup starts again at the next start until it has
+finished (the file /var/lib/sona/first-start goes only at the very end).
+An account it made and had not finished is removed and made again, so no
+account is ever left half made. The account has its password from the
+moment it exists: it is made locked and given the password straight
+after, before anything else.
+"""
+
+import grp
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pwd
+import re
+import select
+import socket
+import subprocess
+import sys
+import termios
+import threading
+import time
+import tty
+
+ROOT = os.environ.get("SONA_FIRST_START_ROOT", "/")
+
+
+def at(path):
+    return os.path.join(ROOT, path.lstrip("/"))
+
+
+FLAG = "/var/lib/sona/first-start"
+STATE = "/var/lib/sona/first-start.json"
+BUILD_DIR = "/var/lib/sona/first-start-build"
+NIXOS = "/etc/nixos"
+SETUP = "/etc/nixos#sona"
+SYSTEM_PROFILE = "/nix/var/nix/profiles/system"
+# The groups Sona's installer gives the account it makes
+# (installer/patch-calamares.py), the ones that exist here.
+GROUPS = ("wheel", "networkmanager", "audio", "video", "brlapi")
+# Where the install disc's own parts are (reset.nix puts them there).
+SHARE = os.environ.get("SONA_FIRST_START_SHARE",
+                       os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "share",
+                                    "sona-first-start"))
+
+
+def log(text):
+    print(f"sona-first-start: {text}", file=sys.stderr, flush=True)
+
+
+def load_installer():
+    """The install disc's Wi-Fi part and speed chooser
+    (installer/sona-start-installer.py). Its windows are not used; only
+    its words, numbers and the work with NetworkManager."""
+    path = os.path.join(SHARE, "sona_start_installer.py")
+    loader = importlib.machinery.SourceFileLoader("sona_start_installer", path)
+    spec = importlib.util.spec_from_loader("sona_start_installer", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    # The install disc says the installer starts once the internet works.
+    mod.LATER = ""
+    return mod
+
+
+# ---------- the answers ----------
+
+def suggest_account(full_name):
+    """An account name from a person's name: "Sam O'Neil Jones" -> "sam".
+    Letters without accents, small letters, first word."""
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", full_name).encode("ascii", "ignore").decode()
+    for word in plain.lower().split():
+        word = re.sub(r"[^a-z0-9_-]", "", word)
+        word = re.sub(r"^[^a-z_]+", "", word)
+        if word:
+            return word[:31]
+    return "user"
+
+
+def account_problem(name, taken=None):
+    """Why name can't be an account name, or None."""
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", name):
+        return ("An account name has to start with a small letter and have only small "
+                "letters, numbers, dash and underscore, up to 31 of them.")
+    if taken is None:
+        try:
+            pwd.getpwnam(name)
+            taken = True
+        except KeyError:
+            taken = False
+    if taken:
+        return f"There is already an account called {name} on this computer. Choose another name."
+    return None
+
+
+def name_problem(full):
+    if not full.strip():
+        return "Type your name first."
+    if ":" in full or any(not c.isprintable() for c in full):
+        return "A name can't have a colon in it."
+    return None
+
+
+def hostname_problem(name):
+    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", name):
+        return ("A computer name has letters, numbers and dashes only, up to 63, and "
+                "doesn't start or end with a dash.")
+    return None
+
+
+def setting(name, value):
+    return {"loc": name.split("."), "value": value}
+
+
+def read_json(path, default):
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return data if isinstance(data, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+def write_file(path, text, mode=0o644):
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def write_json(path, data, mode=0o644):
+    write_file(path, json.dumps(data, indent=2, sort_keys=True) + "\n", mode)
+
+
+SETTING_NAMES = ("services.displayManager.autoLogin.enable",
+                 "services.displayManager.autoLogin.user", "networking.hostName")
+
+
+def write_setup(answers):
+    """The account and its settings in Sona Manager's files in /etc/nixos,
+    as Sona Manager writes them (sona-users.json, sona-settings.json), and
+    the speech speed as the install disc writes it (sona-speech-rate.json):
+    Home Manager gives the new account that speed (sona-home.nix)."""
+    users_file = at(os.path.join(NIXOS, "sona-users.json"))
+    users = read_json(users_file, {})
+    users[answers["account"]] = {"new": True, "description": answers["name"], "admin": True}
+    write_json(users_file, users)
+    settings_file = at(os.path.join(NIXOS, "sona-settings.json"))
+    settings = read_json(settings_file, {})
+    settings.update({
+        "services.displayManager.autoLogin.enable":
+            setting("services.displayManager.autoLogin.enable", bool(answers["autologin"])),
+        # Kept also with automatic login off, as Sona Manager does: the
+        # talking login screen speaks through this person's sound server.
+        "services.displayManager.autoLogin.user":
+            setting("services.displayManager.autoLogin.user", answers["account"]),
+        "networking.hostName": setting("networking.hostName", answers["hostname"]),
+    })
+    write_json(settings_file, settings)
+    rate = answers.get("rate")
+    if rate:
+        write_json(at(os.path.join(NIXOS, "sona-speech-rate.json")), rate)
+
+
+def undo_setup(account):
+    """Take a half-made account out of Sona Manager's files again."""
+    users_file = at(os.path.join(NIXOS, "sona-users.json"))
+    users = read_json(users_file, {})
+    if account in users:
+        users.pop(account)
+        if users:
+            write_json(users_file, users)
+        else:
+            os.remove(users_file)
+    settings_file = at(os.path.join(NIXOS, "sona-settings.json"))
+    settings = read_json(settings_file, {})
+    if settings.get("services.displayManager.autoLogin.user", {}).get("value") == account:
+        for name in SETTING_NAMES:
+            settings.pop(name, None)
+        if settings:
+            write_json(settings_file, settings)
+        elif os.path.exists(settings_file):
+            os.remove(settings_file)
+
+
+# ---------- the system (root) ----------
+
+def run(cmd, **kw):
+    log("running " + " ".join(cmd[:3]))
+    return subprocess.run(cmd, **kw)
+
+
+def free_uid(first=1000):
+    """1000 when it is free: the account Sona's installer makes has it, and
+    Fenrir, on the text screens, speaks through that account's sound."""
+    uid = first
+    while True:
+        try:
+            pwd.getpwuid(uid)
+            uid += 1
+        except KeyError:
+            return uid
+
+
+def make_account(answers, password):
+    """Make the account at once (locked, then its password straight after),
+    so that it has its password from the start. The system made for it
+    next declares it too (sona-users.json) and keeps it and its password."""
+    account = answers["account"]
+    groups = [g for g in GROUPS if group_exists(g)]
+    r = run(["useradd", "--create-home", "--home-dir", f"/home/{account}",
+             "--uid", str(free_uid()), "--gid", "users", "--groups", ",".join(groups),
+             "--comment", answers["name"], "--shell", "/run/current-system/sw/bin/bash",
+             account], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("The account couldn't be made: " + (r.stderr.strip() or "no reason given"))
+    r = subprocess.run(["chpasswd"], input=f"{account}:{password}\n", capture_output=True, text=True)
+    if r.returncode != 0:
+        run(["userdel", "--remove", account], capture_output=True)
+        raise RuntimeError("The password couldn't be set, so the account was not made: "
+                           + (r.stderr.strip() or "no reason given"))
+
+
+def group_exists(name):
+    try:
+        grp.getgrnam(name)
+        return True
+    except KeyError:
+        return False
+
+
+def remove_account(account):
+    try:
+        p = pwd.getpwnam(account)
+    except KeyError:
+        return
+    if p.pw_uid < 1000:
+        return
+    run(["userdel", "--remove", account], capture_output=True)
+
+
+def booted_system():
+    return os.path.realpath(at("/run/booted-system"))
+
+
+def build_system(say):
+    """Build the system for the new account and set it as the one the
+    computer starts with. Its store path, or None. Said every half minute
+    while it builds."""
+    if os.environ.get("SONA_FIRST_START_BUILD") == "stand-in":
+        # The test in a virtual machine (checks/reset-everything-test.py):
+        # nothing is built there.
+        log("stand-in build")
+        return booted_system()
+    stop = threading.Event()
+
+    def heartbeat():
+        minutes = 0
+        while not stop.wait(30):
+            minutes += 0.5
+            words = (f"{int(minutes)} minutes" if minutes == int(minutes)
+                     else f"{int(minutes)} and a half minutes" if minutes > 1 else "half a minute")
+            say(f"Still setting up, {words} so far.", interrupt=False)
+    beat = threading.Thread(target=heartbeat, daemon=True)
+    beat.start()
+    try:
+        os.makedirs(BUILD_DIR, exist_ok=True)
+        r = run(["nixos-rebuild", "build", "--flake", SETUP], cwd=BUILD_DIR,
+                stdout=sys.stderr, stderr=subprocess.STDOUT)
+    finally:
+        stop.set()
+    result = os.path.join(BUILD_DIR, "result")
+    if r.returncode != 0 or not os.path.exists(result):
+        return None
+    system = os.path.realpath(result)
+    if run(["nix-env", "-p", SYSTEM_PROFILE, "--set", system]).returncode != 0:
+        return None
+    if run([os.path.join(system, "bin", "switch-to-configuration"), "boot"],
+           stdout=sys.stderr, stderr=subprocess.STDOUT).returncode != 0:
+        run(["nix-env", "-p", SYSTEM_PROFILE, "--rollback"])
+        return None
+    return system
+
+
+def resume():
+    """What a setup that was cut short (the power went) left. Returns True
+    when the setup is in fact finished (the system for the account is the
+    one running): then only the end is left to do."""
+    state = read_json(at(STATE), {})
+    account = state.get("account")
+    if not account:
+        return False
+    if state.get("system") and state["system"] == booted_system():
+        return True
+    log(f"The setup was cut short while making {account}; starting again")
+    remove_account(account)
+    undo_setup(account)
+    os.remove(at(STATE))
+    return False
+
+
+def finished(restart):
+    """The setup is done: it won't run again, and the computer restarts
+    (or, when the system for the account is already the one running,
+    the login starts)."""
+    for path in (STATE, FLAG):
+        try:
+            os.remove(at(path))
+        except FileNotFoundError:
+            pass
+    if restart:
+        cmd = os.environ.get("SONA_FIRST_START_RESTART", "reboot")
+        subprocess.run(["systemctl", "poweroff" if cmd == "poweroff" else "reboot"])
+    else:
+        subprocess.run(["systemctl", "start", "--no-block", "display-manager.service"])
+
+
+# ---------- talking ----------
+
+class Voice:
+    """Speech Dispatcher, run in the sona-setup account with its own sound
+    server (reset.nix), and talked to from here. Without it, nothing is
+    said and the screen still shows everything."""
+
+    def __init__(self):
+        self.client = None
+        self.rate = 0
+        self.lock = threading.Lock()
+        self.done = threading.Event()
+        self.done.set()
+        self.said = 0
+
+    def start(self):
+        try:
+            p = pwd.getpwnam("sona-setup")
+        except KeyError:
+            log("there is no sona-setup account, so nothing is said")
+            return
+        run(["systemctl", "start", f"user@{p.pw_uid}.service"], capture_output=True)
+        runtime = f"/run/user/{p.pw_uid}"
+        sock = os.path.join(runtime, "speech-dispatcher", "speechd.sock")
+        run(["runuser", "-u", "sona-setup", "--", "env", f"XDG_RUNTIME_DIR={runtime}",
+             f"PULSE_SERVER=unix:{runtime}/pulse/native", "speech-dispatcher", "-d", "-t", "0"],
+            capture_output=True)
+        for _ in range(50):
+            if os.path.exists(sock):
+                break
+            time.sleep(0.2)
+        try:
+            import speechd
+            self.client = speechd.SSIPClient("sona-first-start", address=f"unix_socket:{sock}",
+                                             autospawn=False)
+            self.client.set_priority(speechd.Priority.IMPORTANT)
+        except Exception as e:  # speechd raises several kinds
+            log(f"Speech Dispatcher can't be reached: {e}")
+            self.client = None
+
+    def set_rate(self, rate):
+        self.rate = rate
+        if self.client:
+            try:
+                self.client.set_rate(rate)
+            except Exception as e:  # noqa: BLE001
+                log(f"speech: {e}")
+
+    def say(self, text, interrupt=True):
+        log(f"Said: {text}")
+        if not self.client:
+            return
+        import speechd
+
+        with self.lock:
+            # Only the end of this message counts: the one it cuts off
+            # says it was cancelled a moment later.
+            self.said += 1
+            mine = self.said
+
+            def ended(kind, *_args):
+                if self.said == mine:
+                    self.done.set()
+            try:
+                if interrupt:
+                    self.client.cancel()
+                self.done.clear()
+                self.client.speak(text, callback=ended,
+                                  event_types=(speechd.CallbackType.END,
+                                               speechd.CallbackType.CANCEL))
+            except Exception as e:  # noqa: BLE001
+                log(f"speech: {e}")
+                self.done.set()
+
+    def char(self, c):
+        if not self.client:
+            return
+        with self.lock:
+            try:
+                self.client.cancel()
+                self.client.char(c)
+            except Exception as e:  # noqa: BLE001
+                log(f"speech: {e}")
+
+    def wait(self, limit):
+        """Until what is being said is said (or limit seconds)."""
+        self.done.wait(limit)
+
+
+# ---------- the screen and the keyboard ----------
+
+UP, DOWN, LEFT, RIGHT, ENTER, ESCAPE, BACKSPACE, HELP = (
+    "up", "down", "left", "right", "enter", "escape", "backspace", "help")
+KEYS = {"\x1b[A": UP, "\x1b[B": DOWN, "\x1b[C": RIGHT, "\x1b[D": LEFT,
+        "\x1bOA": UP, "\x1bOB": DOWN, "\x1bOC": RIGHT, "\x1bOD": LEFT,
+        "\r": ENTER, "\n": ENTER, "\x7f": BACKSPACE, "\x08": BACKSPACE,
+        "\x1b[[A": HELP, "\x1bOP": HELP, "\x1b[11~": HELP}
+
+
+class Screen:
+    def __init__(self, voice):
+        self.voice = voice
+        self.fd = sys.stdin.fileno()
+        self.saved = None
+
+    def __enter__(self):
+        try:
+            self.saved = termios.tcgetattr(self.fd)
+            tty.setraw(self.fd)
+        except termios.error:
+            self.saved = None
+        return self
+
+    def __exit__(self, *_):
+        if self.saved:
+            termios.tcsetattr(self.fd, termios.TCSADRAIN, self.saved)
+
+    def show(self, title, text):
+        out = "\x1b[2J\x1b[H" + "Sona first-start setup\r\n\r\n" + title + "\r\n\r\n"
+        out += "\r\n".join(wrap(text)) + "\r\n\r\n"
+        os.write(sys.stdout.fileno(), out.encode())
+
+    def flush(self):
+        try:
+            termios.tcflush(self.fd, termios.TCIFLUSH)
+        except termios.error:
+            pass
+
+    def echo(self, text):
+        os.write(sys.stdout.fileno(), text.encode())
+
+    def key(self, timeout=None):
+        """The next key: one of the names above, or the letter typed. None
+        when nothing was pressed in timeout seconds."""
+        ready, _, _ = select.select([self.fd], [], [], timeout)
+        if not ready:
+            return None
+        data = os.read(self.fd, 1).decode(errors="replace")
+        if data == "\x1b":
+            # An Escape alone, or the start of an arrow or F1.
+            more = ""
+            while True:
+                ready, _, _ = select.select([self.fd], [], [], 0.05)
+                if not ready:
+                    break
+                more += os.read(self.fd, 1).decode(errors="replace")
+                if (more[-1:].isalpha() or more.endswith("~")) and len(more) > 1:
+                    break
+            if not more:
+                return ESCAPE
+            return KEYS.get("\x1b" + more, "")
+        if data == "\x03":
+            # Control+C does nothing here: there is nowhere to go back to.
+            return ""
+        return KEYS.get(data, data)
+
+
+def wrap(text, width=76):
+    lines = []
+    for para in text.split("\n"):
+        line = ""
+        for word in para.split():
+            if len(line) + len(word) + 1 > width:
+                lines.append(line)
+                line = word
+            else:
+                line = (line + " " + word).strip()
+        lines.append(line)
+    return lines
+
+
+CHAR_NAMES = {" ": "space", "-": "dash", "_": "underscore", "'": "apostrophe", ".": "dot"}
+
+
+class Setup:
+    def __init__(self, screen, voice, installer):
+        self.screen, self.voice, self.installer = screen, voice, installer
+        self.answers = {}
+
+    def ask(self, title, text, keys_help):
+        self.question = (title, text, keys_help)
+        self.screen.show(title, text + "\n\n" + keys_help)
+        self.voice.say(text + " " + keys_help)
+
+    def repeat(self):
+        title, text, keys_help = self.question
+        self.voice.say(text + " " + keys_help)
+
+    def line(self, title, text, secret=False, default=""):
+        """A line typed by the person. Escape gives None."""
+        self.ask(title, text, "Press Enter when you are done. F1 says this again."
+                 + (" Press Escape to go back." if title != "Your name" else ""))
+        typed = ""
+        while True:
+            k = self.screen.key()
+            if k == ENTER:
+                self.screen.echo("\r\n")
+                return typed if typed or not default else default
+            if k == ESCAPE:
+                return None
+            if k == HELP:
+                self.repeat()
+            elif k == BACKSPACE:
+                if typed:
+                    gone, typed = typed[-1], typed[:-1]
+                    self.screen.echo("\b \b")
+                    self.voice.say("deleted " + ("star" if secret else CHAR_NAMES.get(gone, gone)))
+                else:
+                    self.voice.say("blank")
+            elif k and len(k) == 1 and k.isprintable():
+                typed += k
+                self.screen.echo("*" if secret else k)
+                if secret:
+                    self.voice.say("star")
+                elif k in CHAR_NAMES:
+                    self.voice.say(CHAR_NAMES[k])
+                else:
+                    self.voice.char(k)
+
+    def yes_no(self, title, text):
+        self.ask(title, text, "Press Y for yes or N for no. F1 says this again. "
+                 "Press Escape to go back.")
+        while True:
+            k = self.screen.key()
+            if k in ("y", "Y"):
+                self.voice.say("Yes.")
+                return True
+            if k in ("n", "N"):
+                self.voice.say("No.")
+                return False
+            if k == ESCAPE:
+                return None
+            if k == HELP:
+                self.repeat()
+
+    def choose(self, title, text, rows):
+        """Up and Down through rows [(words, value)], Enter picks. Escape
+        gives None."""
+        self.ask(title, text, "Use the Up and Down arrows, and press Enter to choose. "
+                 "F1 says this again. Press Escape to skip.")
+        index = 0
+        self.voice.say(rows[0][0], interrupt=False)
+        while True:
+            k = self.screen.key()
+            if k in (UP, DOWN):
+                index = max(0, min(len(rows) - 1, index + (1 if k == DOWN else -1)))
+                self.voice.say(rows[index][0])
+                self.screen.echo("\r\x1b[K" + rows[index][0][:76])
+            elif k == ENTER:
+                self.screen.echo("\r\n")
+                return rows[index][1]
+            elif k == ESCAPE:
+                return None
+            elif k == HELP:
+                self.repeat()
+
+    # ----- the steps -----
+
+    def speed(self):
+        """The install disc's speed chooser: from 10 percent to 100 in steps
+        of 10, a sample at each; Enter picks the one heard, Right arrow or F
+        is too slow, Left arrow or S too fast, R again, Escape the default."""
+        inst = self.installer
+        rates = inst.SPEECH_RATES
+        self.ask("Speech speed", inst.SPEECH_RATE_INTRO, "")
+        self.voice.wait(inst.SPEECH_RATE_INTRO_MAX)
+        # Keys pressed during the introduction must not pick 10 percent.
+        self.screen.flush()
+        index, last, since = 0, -1, 0.0
+        auto, auto_stepped, rounds = True, False, 0
+        while True:
+            pct = rates[index]
+            self.voice.set_rate(inst.speech_rate_values(pct)[1])
+            self.screen.echo(f"\r\x1b[KSpeech speed {pct} percent")
+            self.voice.say(inst.speech_rate_sample(pct))
+            started, quiet_since = time.monotonic(), None
+            while True:
+                k = self.screen.key(0.1)
+                now = time.monotonic()
+                if k in (ENTER, " "):
+                    pick = inst.speech_rate_pick(index, last, auto_stepped, since, now)
+                    return rates[index if pick is None else pick]
+                if k == ESCAPE:
+                    return None
+                if k in (RIGHT, "f", "F", LEFT, "s", "S"):
+                    last = index
+                    index = inst.step_speech_rate(index, 1 if k in (RIGHT, "f", "F") else -1)
+                    auto, auto_stepped = False, False
+                    break
+                if k in ("r", "R"):
+                    break
+                if now - started > inst.SPEECH_RATE_SAMPLE_MAX:
+                    self.voice.done.set()
+                if not auto or not self.voice.done.is_set() or now - started < 0.5:
+                    continue
+                quiet_since = quiet_since or now
+                if now - quiet_since < inst.SPEECH_RATE_PAUSE:
+                    continue
+                # On to the next speed by itself.
+                last, since, auto_stepped = index, now, True
+                if index == len(rates) - 1:
+                    rounds += 1
+                    if rounds >= inst.SPEECH_RATE_ROUNDS:
+                        return None
+                    index = 0
+                else:
+                    index += 1
+                break
+
+    def wifi(self):
+        inst = self.installer
+        self.screen.show("Internet", "Checking whether this computer is online.")
+        self.voice.say("Checking whether this computer is online.")
+        if inst.online():
+            self.voice.say("This computer is online.")
+            return True
+        while True:
+            self.screen.show("Wi-Fi", "Looking for Wi-Fi networks.")
+            self.voice.say("This computer isn't online. Looking for Wi-Fi networks, up to "
+                           "twenty seconds.")
+            nets = inst.scan(progress=lambda t: self.voice.say(t, interrupt=False))
+            if not nets:
+                again = self.yes_no("Wi-Fi", inst.trouble() + " Look for networks again?")
+                if not again:
+                    return False
+                continue
+            rows = [(inst.describe(n), n) for n in nets]
+            net = self.choose("Wi-Fi", f"Found {len(nets)} Wi-Fi networks. Choose the one to "
+                              "join. You can also skip this, and join one later.", rows)
+            if net is None:
+                return False
+            name, _signal, security = net
+            password = None
+            if inst.needs_password(security):
+                password = self.line("Wi-Fi password", f"Type the password of {name}.", secret=True)
+                if password is None:
+                    continue
+            self.screen.show("Wi-Fi", f"Joining {name}.")
+            result = inst.connect(name, security, password,
+                                  progress=lambda t: self.voice.say(t, interrupt=False))
+            self.voice.say(result.text)
+            self.voice.wait(20)
+            if result.ok:
+                return True
+
+    def run(self):
+        voice = self.voice
+        self.screen.show("Welcome", "Welcome to Sona.")
+        voice.say("Welcome to Sona. This computer was reset, and has no account yet. I "
+                  "will ask a few questions, and you answer with the keyboard. It takes a "
+                  "few minutes. First, how fast I speak.")
+        voice.wait(20)
+        pct = self.speed()
+        if pct is None:
+            pct = 50
+            voice.set_rate(0)
+        linda_rate, sd_rate = self.installer.speech_rate_values(pct)
+        voice.set_rate(sd_rate)
+        self.answers["rate"] = {"percent": pct, "linda_rate": linda_rate, "speechd_rate": sd_rate}
+        voice.say(f"Speech speed {pct} percent.")
+        voice.wait(10)
+        step = "name"
+        while True:
+            if step == "name":
+                full = self.line("Your name", "What is your name? Type it, for example "
+                                 "Sam Jones.")
+                if full is None:
+                    continue
+                problem = name_problem(full)
+                if problem:
+                    voice.say(problem)
+                    voice.wait(10)
+                    continue
+                self.answers["name"] = full.strip()
+                step = "account"
+            elif step == "account":
+                suggested = suggest_account(self.answers["name"])
+                account = self.line("Account name", "The name of your account, which you type "
+                                    f"to log in. I suggest {suggested}. Press Enter to use it, "
+                                    "or type another one.", default=suggested)
+                if account is None:
+                    step = "name"
+                    continue
+                account = account.strip()
+                problem = account_problem(account)
+                if problem:
+                    voice.say(problem)
+                    voice.wait(15)
+                    continue
+                self.answers["account"] = account
+                step = "password"
+            elif step == "password":
+                first = self.line("Password", f"Type a password for {self.answers['account']}. "
+                                  "I say star for each letter, never the letter.", secret=True)
+                if first is None:
+                    step = "account"
+                    continue
+                if not first:
+                    voice.say("The password can't be empty. Every account on Sona has a "
+                              "password.")
+                    voice.wait(10)
+                    continue
+                second = self.line("Password again", "Type the same password again, to be "
+                                   "sure.", secret=True)
+                if second is None:
+                    continue
+                if first != second:
+                    voice.say("The two passwords were not the same. Let's type them again.")
+                    voice.wait(10)
+                    continue
+                self.password = first
+                step = "autologin"
+            elif step == "autologin":
+                auto = self.yes_no("Log in by itself", "Should this computer log you in by "
+                                   "itself when it starts, without asking for the password? "
+                                   "Sona does that unless you say no. With no, the talking "
+                                   "login screen asks for the password.")
+                if auto is None:
+                    step = "password"
+                    continue
+                self.answers["autologin"] = auto
+                step = "wifi"
+            elif step == "wifi":
+                self.answers["online"] = self.wifi()
+                step = "hostname"
+            elif step == "hostname":
+                now = socket.gethostname() or "sona"
+                host = self.line("Computer name", "The name of this computer on the network. "
+                                 f"I suggest {now}. Press Enter to use it, or type another "
+                                 "one.", default=now)
+                if host is None:
+                    step = "autologin"
+                    continue
+                host = host.strip()
+                problem = hostname_problem(host)
+                if problem:
+                    voice.say(problem)
+                    voice.wait(10)
+                    continue
+                self.answers["hostname"] = host
+                step = "ready"
+            elif step == "ready":
+                a = self.answers
+                words = (f"Ready. Your name: {a['name']}. Your account: {a['account']}, an "
+                         "administrator. " + ("The computer logs you in by itself. " if
+                                              a["autologin"] else
+                                              "The computer asks for your password. ")
+                         + f"The computer's name: {a['hostname']}. Press Enter to make the "
+                         "account, or Escape to change something.")
+                self.ask("Ready", words, "")
+                while True:
+                    k = self.screen.key()
+                    if k == ENTER:
+                        return
+                    if k == ESCAPE:
+                        step = "name"
+                        break
+                    if k == HELP:
+                        self.repeat()
+
+
+def make(setup, voice, screen):
+    """Make the account and the system for it. True when done."""
+    a = setup.answers
+    while True:
+        screen.show("Setting up", "Making your account. This takes a few minutes. Don't "
+                    "switch the computer off.")
+        voice.say("Making your account, and the system for it. This takes a few minutes. "
+                  "Don't switch the computer off.")
+        write_json(at(STATE), {"account": a["account"], "time": time.time()}, 0o600)
+        try:
+            make_account(a, setup.password)
+            write_setup(a)
+        except (RuntimeError, OSError) as e:
+            log(str(e))
+            remove_account(a["account"])
+            undo_setup(a["account"])
+            os.remove(at(STATE))
+            voice.say(f"{e} Press Enter to start the questions again.")
+            while screen.key() != ENTER:
+                pass
+            return False
+        system = build_system(voice.say)
+        if system:
+            write_json(at(STATE), {"account": a["account"], "system": system,
+                                   "time": time.time()}, 0o600)
+            return True
+        voice.say("Making the system didn't work. The computer may need the internet "
+                  "for it. Press Enter to try again.")
+        screen.show("Setting up", "That didn't work. Press Enter to try again.")
+        while screen.key() != ENTER:
+            pass
+
+
+def main():
+    if not os.path.exists(at(FLAG)):
+        return 0
+    if resume():
+        finished(restart=False)
+        return 0
+    voice = Voice()
+    voice.start()
+    installer = load_installer()
+    with Screen(voice) as screen:
+        while True:
+            setup = Setup(screen, voice, installer)
+            setup.run()
+            if make(setup, voice, screen):
+                break
+        a = setup.answers
+        voice.say("All done. The computer restarts now, and then "
+                  + ("logs you in." if a["autologin"] else
+                     "the talking login screen asks for your password."))
+        screen.show("Done", "All done. The computer restarts now.")
+        voice.wait(20)
+    finished(restart=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

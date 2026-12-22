@@ -21,6 +21,17 @@
 #     change is in Recent Changes; the reset waits for the restart in
 #     reset-pending.json, with the accounts and the new system named.
 #   - A failed build leaves every file exactly as it was, and nothing waits.
+#   - Remove everything: the account the installer wrote and its
+#     automatic login are taken out of configuration.nix and flake.nix,
+#     sona-users.json goes, the first-start setup is asked for (and not
+#     when the build fails), and a configuration.nix with accounts written
+#     by hand is turned down. At the next start the accounts, their home
+#     folders and Sona Manager's list of changes go, and the Wi-Fi
+#     networks stay or go as chosen.
+#   - The first-start setup (sona-first-start): the account name made
+#     from a name, the checks on names, what it writes into Sona
+#     Manager's files, and that a setup cut short takes its half-made
+#     account out again.
 #   - At the next start (sona-reset finish): the desktop's settings, Sona's
 #     settings and the "once" notes go, Linda's settings are Sona's
 #     starting ones again but with the person's voice, speed, sound
@@ -383,6 +394,160 @@ make_pending("/nix/store/new-system")
 r.finish(LINDA_INI)
 check("done twice (the power went halfway the first time), it is the same",
       get(".config/linda/nvda.ini") == linda and get("Documents/letter.txt") == "Dear Sam")
+
+# ---------- Remove everything ----------
+
+m.FIRST_START_FLAG = os.path.join(VAR, "first-start")
+setup_changed()
+ran.clear()
+m.do_reset("everything", lines.append, restart=False, keep_wifi=False)
+after = snapshot()
+config = after["configuration.nix"]
+code = "\n".join(line.split("#", 1)[0] for line in config.splitlines())
+check("Remove everything takes the installer's account and its automatic login out",
+      "users.users" not in code and "autoLogin" not in code and '"kim"' not in code
+      and "networking.hostName" in config and "system.stateVersion" in config)
+check("and out of flake.nix", 'users = [ ];' in after["flake.nix"])
+check("and the accounts made in Sona Manager, and all the settings",
+      after.get("sona-users.json") is None and after.get("sona-settings.json") is None)
+check("the hardware fixes and the speech speed stay",
+      after["sona-hardware.json"] == before["sona-hardware.json"]
+      and after["sona-speech-rate.json"] == before["sona-speech-rate.json"])
+with open(m.RESET_PENDING) as f:
+    pending = json.load(f)
+check("the first-start setup is asked for, and the Wi-Fi choice noted",
+      os.path.exists(m.FIRST_START_FLAG) and pending["mode"] == "everything"
+      and pending["keepWifi"] is False)
+os.remove(m.RESET_PENDING)
+os.remove(m.FIRST_START_FLAG)
+
+write("configuration.nix", CONFIGURATION)
+write("flake.nix", PLAIN)
+setup_changed()
+before = snapshot()
+build["works"] = False
+try:
+    m.do_reset("everything", lines.append, restart=False)
+except RuntimeError:
+    pass
+check("a failed build for Remove everything changes nothing, and asks for no setup",
+      snapshot() == before and not os.path.exists(m.FIRST_START_FLAG)
+      and not os.path.exists(m.RESET_PENDING))
+build["works"] = True
+
+write("configuration.nix", CONFIGURATION.replace("  system.stateVersion",
+                                                 "  users.users.sam.isNormalUser = true;\n  system.stateVersion"))
+before = snapshot()
+try:
+    m.do_reset("everything", lines.append, restart=False)
+    refused = None
+except RuntimeError as e:
+    refused = str(e)
+check("accounts written by hand in configuration.nix are turned down, and nothing is changed",
+      bool(refused) and "by hand" in refused and snapshot() == before)
+write("configuration.nix", CONFIGURATION)
+
+# At the next start.
+ACCOUNTS = os.path.join(ROOT, "etc")
+os.makedirs(ACCOUNTS, exist_ok=True)
+WIFI_DIR = os.path.join(ROOT, "etc", "NetworkManager", "system-connections")
+
+
+def everything_pending(keep_wifi):
+    shutil.rmtree(WIFI_DIR, ignore_errors=True)
+    os.makedirs(WIFI_DIR)
+    with open(os.path.join(WIFI_DIR, "Home.nmconnection"), "w") as f:
+        f.write("[connection]\nid=Home\ntype=wifi\n")
+    with open(os.path.join(WIFI_DIR, "Wired.nmconnection"), "w") as f:
+        f.write("[connection]\nid=Wired\ntype=ethernet\n")
+    with open(os.path.join(ROOT, "etc", "passwd"), "w") as f:
+        f.write("root:x:0:0::/root:/bin/sh\nhandmade:x:1001:100::/home/handmade:/bin/sh\n"
+                "nixbld1:x:30001:30000::/var/empty:/bin/false\n")
+    make_home()
+    os.makedirs(os.path.join(ROOT, "home", "handmade"), exist_ok=True)
+    os.makedirs(os.path.join(ROOT, "var", "lib", "systemd", "linger"), exist_ok=True)
+    open(os.path.join(ROOT, "var", "lib", "systemd", "linger", "kim"), "w").close()
+    with open(os.path.join(ROOT, "var", "lib", "sona", "history.json"), "w") as f:
+        f.write("[]")
+    with open(os.path.join(ROOT, "var", "lib", "sona", "reset-pending.json"), "w") as f:
+        json.dump({"mode": "everything", "system": "/nix/store/new-system", "keepWifi": keep_wifi,
+                   "users": [{"name": "kim", "uid": 1000, "home": "/home/kim"}]}, f)
+
+
+everything_pending(True)
+r.finish(LINDA_INI)
+check("the accounts' home folders go, also one made by hand, and what was kept for them",
+      not os.path.exists(HOME) and not os.path.exists(os.path.join(ROOT, "home", "handmade"))
+      and not os.path.exists(os.path.join(ROOT, "var", "lib", "systemd", "linger", "kim")))
+check("Sona Manager's list of changes goes",
+      not os.path.exists(os.path.join(ROOT, "var", "lib", "sona", "history.json")))
+check("Keep Wi-Fi networks on: the Wi-Fi network stays",
+      os.path.exists(os.path.join(WIFI_DIR, "Home.nmconnection")))
+check("the first-start setup comes next",
+      os.path.exists(os.path.join(ROOT, "var", "lib", "sona", "first-start")))
+everything_pending(False)
+r.finish(LINDA_INI)
+check("Keep Wi-Fi networks off: the Wi-Fi network goes, a wired one stays",
+      not os.path.exists(os.path.join(WIFI_DIR, "Home.nmconnection"))
+      and os.path.exists(os.path.join(WIFI_DIR, "Wired.nmconnection")))
+r.remove_home("/etc")
+check("a home folder outside /home is never removed", os.path.isdir(os.path.join(ROOT, "etc")))
+
+# ---------- the first-start setup ----------
+
+os.environ["SONA_FIRST_START_ROOT"] = ROOT
+fs = load("sona_first_start", os.path.join(TOP, "sona-tools", "sona-first-start"))
+check("account names come from the person's name",
+      fs.suggest_account("Zoë O'Neil") == "zoe" and fs.suggest_account("Sam Jones") == "sam"
+      and fs.suggest_account("42") == "user")
+check("bad account names, taken ones and bad computer names are said",
+      fs.account_problem("Kim", taken=False) and fs.account_problem("kim", taken=True)
+      and fs.account_problem("kim", taken=False) is None
+      and fs.hostname_problem("-pc") and fs.hostname_problem("kims-pc") is None
+      and fs.name_problem("a:b") and fs.name_problem("Kim Lee") is None)
+os.symlink(os.path.join(TOP, "installer", "sona-start-installer.py"),
+           os.path.join(scratch, "sona_start_installer.py"))
+fs.SHARE = scratch
+installer = fs.load_installer()
+check("the install disc's speed chooser is used as it is",
+      installer.SPEECH_RATES[0] == 10 and installer.speech_rate_values(30) == (30, -40)
+      and installer.LATER == "")
+os.makedirs(os.path.join(ROOT, "etc", "nixos"), exist_ok=True)
+for name in ("sona-users.json", "sona-settings.json"):
+    path = os.path.join(ROOT, "etc", "nixos", name)
+    if os.path.exists(path):
+        os.remove(path)
+answers = {"name": "Kim Lee", "account": "kim", "autologin": False, "hostname": "kims-pc",
+           "rate": {"percent": 30, "linda_rate": 30, "speechd_rate": -40}}
+fs.write_setup(answers)
+with open(os.path.join(ROOT, "etc", "nixos", "sona-users.json")) as f:
+    users = json.load(f)
+with open(os.path.join(ROOT, "etc", "nixos", "sona-settings.json")) as f:
+    settings = json.load(f)
+with open(os.path.join(ROOT, "etc", "nixos", "sona-speech-rate.json")) as f:
+    rate = json.load(f)
+check("the account is written as Sona Manager writes an added administrator",
+      users == {"kim": {"new": True, "description": "Kim Lee", "admin": True}})
+check("automatic login off, the person still named, and the computer's name",
+      settings["services.displayManager.autoLogin.enable"]["value"] is False
+      and settings["services.displayManager.autoLogin.user"]["value"] == "kim"
+      and settings["services.displayManager.autoLogin.user"]["loc"] ==
+      ["services", "displayManager", "autoLogin", "user"]
+      and settings["networking.hostName"]["value"] == "kims-pc")
+check("the speech speed, as the install disc writes it", rate["percent"] == 30)
+removed = []
+fs.remove_account = removed.append
+with open(os.path.join(ROOT, "var", "lib", "sona", "first-start.json"), "w") as f:
+    json.dump({"account": "kim"}, f)
+check("a setup cut short while making the account starts again", fs.resume() is False)
+check("and takes the half-made account out",
+      removed == ["kim"] and not os.path.exists(os.path.join(ROOT, "etc", "nixos", "sona-users.json"))
+      and not os.path.exists(os.path.join(ROOT, "etc", "nixos", "sona-settings.json"))
+      and not os.path.exists(os.path.join(ROOT, "var", "lib", "sona", "first-start.json")))
+with open(os.path.join(ROOT, "var", "lib", "sona", "first-start.json"), "w") as f:
+    json.dump({"account": "kim", "system": os.path.join(ROOT, "nix", "store", "new-system")}, f)
+check("cut short after its system was set and started: only the end is left",
+      fs.resume() is True)
 
 print()
 if failures:

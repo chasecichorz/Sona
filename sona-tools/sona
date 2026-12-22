@@ -28,6 +28,10 @@ Terminal:
                          reset this computer: Sona goes back to how it was
                          installed, and settings to Sona's own; your files,
                          accounts and Wi-Fi networks stay
+    sona reset everything
+                         reset this computer and remove every account and
+                         its files; a talking setup makes a new account at
+                         the next start (--no-wifi removes Wi-Fi networks too)
     sona service         list services; sona service NAME on (or off)
     sona service --all [WORDS]
                          advanced: every service NixOS has (or the ones
@@ -7151,6 +7155,9 @@ def do_revert(change_id, log):
 # sona-tools/sona-reset): each account's settings are put back then, when
 # nothing of theirs is running to write the old ones back.
 RESET_PENDING = "/var/lib/sona/reset-pending.json"
+# Remove everything: the first-start setup runs at every start until it is
+# there no more (reset.nix, sona-tools/sona-first-start).
+FIRST_START_FLAG = "/var/lib/sona/first-start"
 # What an installed Sona's setup is called (/etc/sona/flake).
 PLAIN_SETUP = "/etc/nixos#sona"
 RESET_BUILD_DIR = "/var/lib/sona/reset-build"
@@ -7183,7 +7190,44 @@ RESET_WORDS = {
         "networks and the hardware fixes. Sona stays at the version it has now. Sona "
         "makes the new system, which takes some minutes, and then restarts the computer "
         "to finish."),
+    "everything": (
+        "Reset this computer, removing everything. Every account on this computer is "
+        "removed, with everything in its home folder: all the files in Documents, Desktop, "
+        "Downloads, Music, Pictures and Videos, and all the settings. Nothing of them can "
+        "be brought back, so copy what you want to keep to a USB drive first. Sona goes "
+        "back to how it was right after it was installed, at the version it has now. The "
+        "Wi-Fi networks are kept if you choose so, so that the computer can still get "
+        "online. Sona makes the new system, which takes some minutes, and restarts. Then "
+        "a talking setup asks for the speech speed, your name, a password and the "
+        "computer's name, and makes a new account, as when Sona was installed."),
 }
+# The account the installer writes into configuration.nix, and its
+# automatic login, as Calamares writes them (installer/patch-calamares.py
+# adds nothing there).
+INSTALLED_ACCOUNT = re.compile(
+    r'(?m)^[ \t]*# Define a user account\.[^\n]*\n'
+    r'[ \t]*users\.users\.(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_-]*)[ \t]*=[ \t]*\{\n'
+    r'(?:[^\n]*\n)*?[ \t]*\};[ \t]*\n')
+INSTALLED_AUTOLOGIN = re.compile(
+    r'(?m)^[ \t]*# Enable automatic login for the user\.\n'
+    r'(?:[ \t]*services\.(?:xserver\.)?displayManager\.autoLogin\.(?:enable|user)[ \t]*=[^\n]*\n)+')
+ACCOUNT_GONE = ('  # The account the installer made here was removed by Reset this\n'
+                '  # computer, Remove everything. Accounts are now made by the first-start\n'
+                '  # setup and Sona Manager, and kept in sona-users.json.\n')
+
+
+def without_accounts(text):
+    """configuration.nix without the account the installer made and its
+    automatic login. Raises RuntimeError when it has accounts written in
+    some other way, which Sona can't take out safely."""
+    text = INSTALLED_ACCOUNT.sub(ACCOUNT_GONE, text, count=1)
+    text = INSTALLED_AUTOLOGIN.sub("", text, count=1)
+    code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+    if re.search(r"\busers\.users\b|\busers\s*=\s*\{|autoLogin", code):
+        raise RuntimeError(NOT_PLAIN + "This computer's configuration.nix has accounts or "
+                           "automatic login written by hand, so they can't be removed, and "
+                           "nothing was changed.")
+    return text
 
 
 def nixos_dir():
@@ -7255,6 +7299,16 @@ def reset_files(mode):
         kept = {k: v for k, v in changed_settings().items() if k.startswith(RESET_KEEP_SETTINGS)}
         if kept:
             files[SETTINGS_FILE] = json.dumps(kept, indent=2, sort_keys=True) + "\n"
+        return files
+    # Remove everything: no accounts left in the setup either.
+    directory = nixos_dir()
+    files[USERS_FILE] = None
+    config = os.path.join(directory, "configuration.nix")
+    with open(config) as f:
+        files[config] = without_accounts(f.read())
+    front = os.path.join(directory, "flake.nix")
+    with open(front) as f:
+        files[front] = re.sub(r"users = \[[^\]]*\];", "users = [ ];", f.read(), count=1)
     return files
 
 
@@ -7317,7 +7371,7 @@ def start_next_with(system, log):
     return False
 
 
-def do_reset(mode, log, restart=True):
+def do_reset(mode, log, restart=True, keep_wifi=True):
     import time
     global REBUILT
     problem = reset_problem()
@@ -7327,34 +7381,50 @@ def do_reset(mode, log, restart=True):
     before = {path: read_or_none(path) for path in files}
     log("Progress: Putting Sona's setup back to how it was installed.")
     put_back(files)
+
+    def undo():
+        put_back(before)
+        if mode == "everything" and os.path.exists(FIRST_START_FLAG):
+            os.remove(FIRST_START_FLAG)
+    if mode == "everything":
+        # Before anything is built: a computer that starts the new system,
+        # which has no account, must start the first-start setup.
+        os.makedirs(os.path.dirname(FIRST_START_FLAG), exist_ok=True)
+        write_file(FIRST_START_FLAG, "Remove everything\n")
     system = None
     try:
         system = make_reset_system(log)
     except BaseException:
-        put_back(before)
+        undo()
         raise
     if not system:
-        put_back(before)
+        undo()
         raise RuntimeError("Making the reset system didn't work, so nothing was changed. "
                            "The log says why.")
     # Written before the new system is set to start: if the power goes
     # before that, the computer starts the old system, and sona-reset sees
     # that it isn't this one and leaves everything as it is.
     pending = {"mode": mode, "time": time.time(), "system": system,
-               "users": normal_accounts()}
+               "users": normal_accounts(), "keepWifi": bool(keep_wifi)}
     os.makedirs(os.path.dirname(RESET_PENDING), exist_ok=True)
     write_file(RESET_PENDING, json.dumps(pending, indent=2) + "\n")
     os.chmod(RESET_PENDING, 0o600)
     if not start_next_with(system, log):
         os.remove(RESET_PENDING)
-        put_back(before)
+        undo()
         raise RuntimeError("The reset system couldn't be set as the one the computer "
                            "starts with, so nothing was changed. The log says why.")
     shutil.rmtree(RESET_BUILD_DIR, ignore_errors=True)
     REBUILT = True
-    record("Reset this computer, keeping the files")
-    done = ("Sona is reset. When the computer starts again, each account's settings are "
-            "put back to Sona's own, before anyone logs in.")
+    if mode == "keep-files":
+        record("Reset this computer, keeping the files")
+        done = ("Sona is reset. When the computer starts again, each account's settings are "
+                "put back to Sona's own, before anyone logs in.")
+    else:
+        done = ("Sona is reset. When the computer starts again, the accounts and their files "
+                "are removed" + (", the Wi-Fi networks are kept" if keep_wifi else
+                                 " with the Wi-Fi networks")
+                + ", and the talking first-start setup makes a new account.")
     if not restart:
         log(done + " Restart the computer to finish.")
         return done + " Restart the computer to finish."
@@ -7366,35 +7436,52 @@ def do_reset(mode, log, restart=True):
 
 def reset_cli(args, log):
     """sona reset keep-files: say what happens, ask, then reset as root."""
-    modes = ("keep-files",)
+    modes = ("keep-files", "everything")
     if not args or args[0] not in modes:
         print("Reset this computer puts Sona back to how it was right after it was "
-              "installed. Type: sona reset keep-files. Programs you added are removed and "
-              "settings go back to Sona's own; your files and accounts stay. "
-              "Sona Manager has it too, under Updates and Help, Reset This Computer.")
+              "installed. Type: sona reset keep-files, to keep your files and accounts "
+              "(programs you added are removed and settings go back to Sona's own); or: "
+              "sona reset everything, to remove every account and its files and start "
+              "again with the first-start setup (add --no-wifi to remove the Wi-Fi networks "
+              "too). Sona Manager has it too, under Updates and Help, Reset This Computer.")
         return 2
     mode = args[0]
     flags = set(args[1:])
-    if flags - {"--confirmed", "--no-restart"}:
-        print("Say it like this: sona reset keep-files")
+    allowed = {"--confirmed", "--no-restart"} | ({"--no-wifi"} if mode == "everything" else set())
+    if flags - allowed:
+        print("Say it like this: sona reset keep-files, or sona reset everything "
+              "(with --no-wifi to remove the Wi-Fi networks too)")
         return 2
     problem = reset_problem()
+    if not problem and mode == "everything":
+        try:
+            reset_files(mode)
+        except RuntimeError as e:
+            problem = str(e)
     if problem:
         print(problem)
         return 1
     if "--confirmed" not in flags:
         print(RESET_WORDS[mode])
+        if mode == "everything":
+            print("The Wi-Fi networks are removed too." if "--no-wifi" in flags else
+                  "The Wi-Fi networks are kept (add --no-wifi to remove them too).")
         if not sys.stdin.isatty():
             print("Nothing was changed: the question can only be answered in a terminal.")
             return 1
-        if input("Type yes to reset this computer, or just press Enter to stop: ").strip().lower() != "yes":
+        word = "everything" if mode == "everything" else "yes"
+        question = ("Type the word everything to remove everything, or just press Enter to "
+                    "stop: " if mode == "everything" else
+                    "Type yes to reset this computer, or just press Enter to stop: ")
+        if input(question).strip().lower() != word:
             print("Nothing was changed.")
             return 1
         flags.add("--confirmed")
     code = as_root(["reset", mode, *sorted(flags)])
     if code is not None:
         return code
-    print_safely(do_reset(mode, log, restart="--no-restart" not in flags))
+    print_safely(do_reset(mode, log, restart="--no-restart" not in flags,
+                          keep_wifi="--no-wifi" not in flags))
     return 0
 
 
@@ -19426,10 +19513,50 @@ def run_gui(update=False, tab=None, fix=None):
                       "was installed, as in Windows. Keep my files: programs you added are "
                       "removed, and the settings go back to Sona's own, but your files, "
                       "accounts, passwords and Wi-Fi networks stay, and so do Linda's voice "
-                      "and speed. Each choice says exactly what it does, and asks, before "
+                      "and speed. Remove everything: every account and all its files are "
+                      "removed, and a talking setup makes a new account when the computer "
+                      "starts again. Each choice says exactly what it does, and asks, before "
                       "anything is changed.")
-            btns = self.buttons(page, [("Reset, keeping my files", self.reset_keep_files)])
-            self.add_tab(page, "Reset This Computer", btns, "reset")
+            btns = self.buttons(page, [("Reset, keeping my files", self.reset_keep_files),
+                                       ("Remove everything", self.reset_everything)])
+            self.reset_wifi = Gtk.CheckButton.new_with_label(
+                "Keep Wi-Fi networks after Remove everything")
+            self.reset_wifi.set_active(True)
+            page.pack_start(self.reset_wifi, False, False, 0)
+            self.add_tab(page, "Reset This Computer", btns + [self.reset_wifi], "reset")
+
+        def reset_everything(self):
+            if not self.need_installed():
+                return
+            problem = reset_problem()
+            if problem:
+                self.tell(problem, True)
+                return
+            try:
+                reset_files("everything")
+            except (RuntimeError, OSError) as e:
+                self.tell(str(e), True)
+                return
+            keep = self.reset_wifi.get_active()
+            words = RESET_WORDS["everything"] + (
+                " The Wi-Fi networks are kept." if keep else
+                " The Wi-Fi networks are removed too.")
+            if not self.ask(words + " Do you want to remove everything?"):
+                self.say("Nothing was changed.")
+                return
+            got = self.form("Remove everything", [
+                ("To be sure, type the word everything:", "text", "")],
+                ok="_Remove everything",
+                check=lambda v: None if v[0].strip().lower() == "everything" else
+                "That isn't the word everything. Type it, or press Cancel.")
+            if not got:
+                self.say("Nothing was changed.")
+                return
+            self.work("Resetting this computer and removing everything. This takes some "
+                      "minutes, then the computer restarts.",
+                      self.as_root(["reset", "everything", "--confirmed"]
+                                   + ([] if keep else ["--no-wifi"])),
+                      lambda r, e: self.tell(r, e))
 
         def reset_keep_files(self):
             if not self.need_installed():

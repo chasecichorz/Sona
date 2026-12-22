@@ -2753,6 +2753,22 @@ shortcuts for those same buttons.
   a Sona installed from the install disc: a computer whose /etc/nixos was
   changed by hand (more files of its own, or a flake.nix with parts of
   its own) is told so, and nothing is changed.
+  "Remove everything" (or "sona reset everything") removes every account
+  with all its files and settings, and puts Sona back to how it was
+  installed. "Keep Wi-Fi networks" (on unless you untick it; "--no-wifi"
+  in a terminal) keeps the saved Wi-Fi networks so the computer can still
+  get online. It asks twice: yes or no, then type the word everything.
+  At the next start, before anyone can log in, the first-start setup
+  talks on the first text screen. It asks for the speech speed (the
+  install disc's speed chooser), your name, the account name (Enter takes
+  the one it suggests), a password twice ("star" is said for each
+  letter), whether the computer logs you in by itself (Y or N), a Wi-Fi
+  network if the computer is not online (Up and Down, Enter; Escape
+  skips), and the computer's name. F1 says the question again, and
+  Escape goes back. It makes the account as the installer does, as an
+  administrator with the screen reader on, then restarts. If the power
+  goes halfway, the setup starts again from the beginning at the next
+  start, and an account it had not finished is removed first.
 - Get Support: every way of getting help from a person: a Sona helper
   who connects and fixes the computer (Sona Assist), or a sighted helper
   with TeamViewer. Control+Alt+H opens

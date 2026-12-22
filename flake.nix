@@ -711,6 +711,49 @@
             };
             testScript = builtins.readFile ./checks/reset-keep-test.py;
           };
+          # Reset this computer, Remove everything, and the talking
+          # first-start setup after it (reset.nix, sona-tools/sona-first-start),
+          # in a virtual machine nobody sees: the account, its files and its
+          # automatic login go, a saved Wi-Fi network stays, the setup talks
+          # on the first text screen (recorded into this build's result,
+          # 1-first-start.wav), and typed at on the machine's keyboard it makes
+          # a new administrator account with a password, which then logs in
+          # (checks/reset-everything-test.py). The machine's own setup has no
+          # account, as a Sona after Remove everything; nothing is really
+          # built (stand-ins inside the machine).
+          #     nix build -L .#sona-reset-everything-test
+          sona-reset-everything-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-reset-remove-everything";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ ];
+                modules = [ {
+                  services.qemuGuest.enable = true;
+                  system.stateVersion = "26.11";
+                } ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.etc."sona-test/flake.nix".source = ./installer/flake.nix;
+              system.switch.enable = true;
+              # Nothing is built in the machine, and it is switched off at
+              # the end (instead of restarted) so the test can start it again.
+              systemd.services.sona-first-start.environment = {
+                SONA_FIRST_START_BUILD = "stand-in";
+                SONA_FIRST_START_RESTART = "poweroff";
+              };
+            };
+            testScript = builtins.readFile ./checks/reset-everything-test.py;
+          };
           # Braille displays (braille.nix, and "sona braille" in Sona
           # Manager), in a small virtual machine nobody sees: BRLTTY must
           # start for a USB braille plug and for the display chosen in Sona

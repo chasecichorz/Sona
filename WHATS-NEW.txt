@@ -10,6 +10,20 @@ says.
 December 22, 2026
 -----------------
 
+- New: Reset this computer, Remove everything, next to Keep my files in
+  Sona Manager (or "sona reset everything" in a terminal). Every account
+  and all its files are removed, and Sona goes back to how it was
+  installed. The Wi-Fi networks are kept unless you untick "Keep Wi-Fi
+  networks", so the computer can still get online for help. It explains
+  what will go, asks, and asks you to type the word everything, then
+  your password. After the restart, before any login, a talking
+  first-start setup on the screen asks for the speech speed, your name,
+  the account name, a password twice, whether to log in by itself, Wi-Fi
+  if the computer is not online, and the computer's name. Then it makes
+  your account, an administrator with the screen reader on, as the
+  installer does, and restarts. If the power goes halfway, it starts
+  again at the next start.
+
 - New: Reset this computer, as on Windows, in Sona Manager under
   Updates and Help, Reset This Computer (Control+J and "reset", "factory
   reset" or "refresh" find it), or "sona reset keep-files" in a

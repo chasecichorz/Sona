@@ -391,6 +391,15 @@ a virtual machine.
 
 ## 7. Nix, Home Manager and startup
 
+- Before anyone logs in there is no sound server: the person's runs only
+  in their session, or with "linger". The first-start setup (reset.nix)
+  starts the user manager of a system account of its own, sona-setup (in
+  the audio group), with systemctl start user@UID, and runs Speech
+  Dispatcher there. Root then talks to that through its socket.
+- Keep the login away while something runs on the first text screen: the
+  first-start setup sets ConditionPathExists=! on display-manager and on
+  Fenrir, rather than ordering them after itself. It runs Type=simple, so
+  the start of the computer is not held up waiting for a person to type.
 - A person's settings can't be put back while they are logged in: Linda,
   the desktop and Sona's programs write theirs back when they close, so
   the old ones return at the log out. Reset this computer (reset.nix,
