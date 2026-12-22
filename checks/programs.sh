@@ -58,7 +58,7 @@ done < <(find . -type f \
   -not -path './checks/sound-editor-keys-test.py' -not -path './checks/assist-login-test.py' \
   -not -path './checks/assist-desk-test.py' -not -path './checks/reset-keep-test.py' -not -path './checks/reset-everything-test.py' \
   -not -path './checks/teamtalk-test.py' -not -path './checks/kde-test.py' -not -path './checks/i3-test.py' -not -path './checks/all-software-test.py' \
-  -not -path './teamtalk-bot/*' -print0 | sort -z)
+  -not -path './teamtalk-bot/*' -not -path './daily-updater/*' -print0 | sort -z)
 # (checks/vm-test.py, checks/touch-test.py, checks/login-test.py, checks/braille-test.py, checks/kids-test.py,
 # checks/desktop-keys-test.py, checks/studio-keys-test.py, checks/mud-keys-test.py,
 # checks/sound-editor-keys-test.py, checks/assist-login-test.py, checks/assist-desk-test.py, checks/reset-keep-test.py, checks/reset-everything-test.py and
@@ -70,7 +70,9 @@ done < <(find . -type f \
 # style (star imports, a name put in Python's builtins at start-up) and
 # with python-mpv's mpv.py, which pyflakes can't follow. The teamtalk-bot
 # check in flake.nix compiles every file of it and runs it instead
-# (checks/teamtalk-bot-test.py).)
+# (checks/teamtalk-bot-test.py). daily-updater is left out as well: it
+# is a copy of Josh's Daily Updater, kept as it is in his own repository
+# (jhdrummer3/daily-updater), and nothing in Sona runs it.)
 
 failed=0
 
