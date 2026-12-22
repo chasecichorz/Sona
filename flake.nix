@@ -1535,6 +1535,10 @@
               # blocked radios each end in a plain answer
               # (checks/bluetooth-power-test.py).
               python3 ${./checks/bluetooth-power-test.py} ${sonaTestRoot}
+              # Leaving Sona Kids: the parent's password is typed only after
+              # su asks for it, however slow su is, against stand-ins for su
+              # (checks/kids-password-test.py).
+              python3 ${./checks/kids-password-test.py} ${sonaTestRoot}
               # Sona's Orca extension, with stand-ins for Orca: what is
               # said, what is kept quiet, and its socket
               # (checks/orca-extension-test.py).
