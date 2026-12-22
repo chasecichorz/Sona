@@ -638,6 +638,11 @@ in
   # English voices) and eSpeak NG are there too, for programs that let you
   # pick a voice. Only these three are loaded, so speech-dispatcher can never
   # fall back to the Pico voice, which is hard to understand.
+  # Its sound goes out through libao, the package's first choice. Its own
+  # PipeWire output is a little quicker to stop (16 instead of 39 ms) but
+  # goes silent for good when PipeWire restarts, and also wherever there is
+  # no PipeWire of its own (Fenrir's and the login screen's), so it is not
+  # used (LESSONS.md, section 2; the "programs" check keeps it out).
   services.speechd.config =
     builtins.readFile "${config.services.speechd.package}/etc/speech-dispatcher/speechd.conf"
     + ''
