@@ -208,23 +208,44 @@ def action_restart_speech():
 
 # ---------- Wi-Fi ----------
 
+def nm_fields(line):
+    """Split one line of nmcli -t output. nmcli puts ':' between fields and
+    escapes a ':' or a '\\' inside a field with a backslash (the same as
+    nm_fields in sona-wifi). A plain split would show "a\\b" wrongly and
+    lose a name that ends in a backslash."""
+    fields, cur, i = [], "", 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\" and i + 1 < len(line):
+            cur += line[i + 1]
+            i += 2
+            continue
+        if c == ":":
+            fields.append(cur)
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    fields.append(cur)
+    return fields
+
+
 def parse_wifi_list(raw):
     best = {}
     for line in raw.splitlines():
         if not line.strip():
             continue
-        # nmcli -t escapes colons inside fields as \:
-        parts = re.split(r"(?<!\\):", line)
+        parts = nm_fields(line)
         if len(parts) < 3:
             continue
-        ssid = parts[0].replace("\\:", ":").strip()
-        if not ssid:
+        ssid = parts[0]
+        if not ssid.strip():
             continue
         try:
             sig = int(parts[1].strip())
         except ValueError:
             sig = 0
-        sec = parts[2].replace("\\:", ":").strip()
+        sec = parts[2].strip()
         if ssid not in best or sig > best[ssid]["signal"]:
             best[ssid] = {"ssid": ssid, "signal": sig, "security": sec}
     return sorted(best.values(), key=lambda x: (-x["signal"], x["ssid"].lower()))
@@ -239,7 +260,7 @@ def action_join_wifi():
     if status:
         print("Current network devices:")
         for line in status.splitlines():
-            parts = line.split(":")
+            parts = nm_fields(line)
             if len(parts) >= 4:
                 conn = parts[3] or "none"
                 print(f"  {parts[0]} ({parts[1]}): {parts[2]}, network {conn}")
@@ -256,7 +277,9 @@ def action_join_wifi():
         return
     ssid = ""
     secured = True
+    typed = False
     if choice.lower() == "h":
+        typed = True
         ssid = ask("Wi-Fi network name: ")
         if not ssid:
             return
@@ -274,7 +297,10 @@ def action_join_wifi():
         print("That is not one of the choices.")
         return
 
-    cmd = ["nmcli", "dev", "wifi", "connect", ssid]
+    # A name typed by hand is often a hidden network, which the scan does
+    # not list: "hidden yes" makes nmcli look for it by name.
+    extra = ["hidden", "yes"] if typed else []
+    cmd = ["nmcli", "dev", "wifi", "connect", ssid] + extra
     pw = ""
     if secured:
         pw = getpass.getpass(f"Password for {ssid} (not echoed): ") if sys.stdin.isatty() else ask(f"Password for {ssid}: ")
@@ -284,7 +310,7 @@ def action_join_wifi():
         # does: on its command line, any account on this computer could
         # read it in the list of running programs while it connects.
         try:
-            r = subprocess.run(["nmcli", "--ask", "dev", "wifi", "connect", ssid],
+            r = subprocess.run(["nmcli", "--ask", "dev", "wifi", "connect", ssid] + extra,
                                input=pw + "\n", capture_output=True, text=True, timeout=45)
         except (OSError, subprocess.TimeoutExpired) as e:
             r = subprocess.CompletedProcess(cmd, 127, "", str(e))

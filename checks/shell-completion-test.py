@@ -147,6 +147,24 @@ def main():
     for pkg in ("zsh", "zsh-completions", "nix-zsh-completions"):
         check(mod.core_package_reason(pkg) is not None, f"CORE_GROUPS protects {pkg}")
 
+    # 2b. "sona user-admin NAME yes" (anything but on or off) must not take
+    #     admin rights away: it says how to say it and ends with an error.
+    mod.backend = mod.NixOSBackend()
+    did = []
+    mod.do_user_admin = lambda *a, **kw: did.append(a) or "done"
+    mod.do_user_accessibility = lambda *a, **kw: did.append(a) or "done"
+    # Never the real sudo, also if the check ever lets a word through.
+    mod.as_root = lambda argv: did.append(argv) or 0
+    for word in ("yes", "On", "true", ""):
+        for cmd in ("user-admin", "user-accessibility"):
+            code = mod.cli([cmd, "someone", word])
+            check(code == 2 and not did, f"sona {cmd} someone {word!r} refused (exit {code})")
+    zsh_src = open(os.path.join(sona, "sona-tools", "completions", "_sona"), encoding="utf-8").read()
+    bash_src = open(os.path.join(sona, "sona-tools", "completions", "sona.bash"), encoding="utf-8").read()
+    check("'user-admin:" in zsh_src and "user-admin|user-accessibility)" in zsh_src
+          and "user-admin user-accessibility" in bash_src and "user-admin|user-accessibility)" in bash_src,
+          "both completions offer user-admin and user-accessibility, with on and off")
+
     # 3. Scratch HOME + workspace for live PTY completion tests
     scratch = tempfile.mkdtemp(prefix="sona-shell-test-")
     try:

@@ -50,6 +50,8 @@ _sona() {
     'desktop:Choose, install or remove the Sona desktop, MATE, i3 or KDE'
     'teamtalk-sounds:Manage TeamTalk sound packs'
     'kids:Manage Sona Kids mode'
+    'user-admin:Give or take admin rights: USERNAME on, or off'
+    'user-accessibility:Turn the screen reader on or off for an account: USERNAME on, or off'
     'gui:Open the Sona Manager window'
     'tour:Start the Sona welcome tour'
     'help:Show Sona command help'
@@ -72,6 +74,13 @@ _sona() {
     braille)
       if (( CURRENT == 3 )); then
         compadd on off status
+      fi
+      ;;
+    user-admin|user-accessibility)
+      if (( CURRENT == 3 )); then
+        _users
+      elif (( CURRENT == 4 )); then
+        compadd on off
       fi
       ;;
     linda-updates)
