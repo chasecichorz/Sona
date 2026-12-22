@@ -194,16 +194,21 @@ with subtest("Leaving needs the parent's password"):
     kids_users = machine.succeed("cat /etc/sona/kids-users").split()
     assert "kid" in kids_users, kids_users
     # The kids launcher checks the password through su, in its own
-    # terminal (sona-tools/sona-kids). The same check here, as the child:
-    # the parent's real password gets in, a wrong one does not.
+    # terminal (sona-tools/sona-kids), typing the password only after su
+    # has asked for it (checks/kids-password-test.py tests a slow su). The
+    # same check here, as the child, against the real su: the parent's
+    # real password gets in, a wrong one does not.
     check = r'''
-import os, sys, time
+import os, sys
 def ok(pw):
     pid, fd = os.forkpty()
     if pid == 0:
         os.execv("/run/wrappers/bin/su", ["su", "parent", "-c", "true"])
         os._exit(127)
-    time.sleep(0.4); os.write(fd, (pw + "\n").encode())
+    seen = b""
+    while b"assword:" not in seen:
+        seen += os.read(fd, 4096)
+    os.write(fd, (pw + "\n").encode())
     try:
         while os.read(fd, 4096): pass
     except OSError:
