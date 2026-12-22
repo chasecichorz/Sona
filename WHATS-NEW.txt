@@ -10,6 +10,12 @@ says.
 December 22, 2026
 -----------------
 
+- Sona Manager's Get Support page shows Sona's support phone number
+  and email address each in its own box. Tab to it, and read it
+  a character at a time with Left and Right. Beside them, Copy phone
+  number puts the number on the clipboard, and Email Sona support opens
+  a new email to support@sonalinux.com.
+
 - GitHub Notifier is no longer part of Sona. It ran in the background
   for people signed in to GitHub, and it is taken out of every Sona
   computer with this update. Nothing else changes; its settings file in
