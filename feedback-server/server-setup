@@ -29,7 +29,9 @@ cd "$(dirname "$0")"
 LIB=/usr/local/lib/sona-feedback
 SECRET=/root/secrets/sona-feedback-feed-secret
 TOKEN=/root/secrets/ntfy-token-feedback-watch
-SITE=/etc/nginx/sites-available/cichorzhosting
+# The file nginx really reads. On this server sites-enabled/cichorzhosting
+# is a file of its own, not a link to sites-available (which is older).
+SITE=$(readlink -f /etc/nginx/sites-enabled/cichorzhosting)
 SNIPPET=/etc/nginx/snippets/sona-feedback.conf
 ZONE=/etc/nginx/conf.d/sona-feedback.conf
 INCLUDE="    include /etc/nginx/snippets/sona-feedback.conf;"
@@ -42,7 +44,9 @@ if [ ! -s "$SECRET" ]; then
   chmod 600 "$SECRET"
 fi
 
-if ! ntfy user list 2>&1 | grep -q '^user feedback-watch '; then
+# Read the list first: grep -q stopping early would fail the pipe (pipefail).
+users=$(ntfy user list 2>&1 || true)
+if ! grep -q '^user feedback-watch ' <<<"$users"; then
   echo "ntfy account feedback-watch"
   NTFY_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))') \
     ntfy user add feedback-watch >/dev/null
