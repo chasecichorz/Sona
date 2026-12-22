@@ -10,6 +10,14 @@ says.
 December 22, 2026
 -----------------
 
+- Audio Games in Sona Manager, small fixes. A game that talks to screen
+  readers through nvdaControllerClient.dll is now found when it was
+  installed under Program Files too, so it talks through Linda instead of
+  Windows' own voices. A game name with a line break in it no longer
+  breaks its menu entry. Playing many games in a row no longer leaves a
+  log file open for each. Fixes for a game removed meanwhile says so
+  instead of doing nothing.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be
