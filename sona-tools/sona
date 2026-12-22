@@ -12230,15 +12230,44 @@ def run_gui(update=False, tab=None, fix=None):
                 b.connect("clicked", lambda w, f=cb: f())
                 page.pack_start(b, False, False, 0)
                 buttons.append(b)
-            # Sona's support by phone and by email. Selectable, so it takes
-            # the focus with Tab and the screen reader reads it, and the
-            # number can be copied.
-            contact = Gtk.Label(label=f"Sona support by phone: {SUPPORT_PHONE}. "
-                                      f"By email: {SUPPORT_EMAIL}.", xalign=0)
-            contact.set_line_wrap(True)
-            contact.set_selectable(True)
-            page.pack_start(contact, False, False, 0)
-            buttons.append(contact)
+            # Sona's support by phone and by email, each in its own
+            # read-only edit box: Tab reaches it, and the screen reader
+            # reads it whole, or a character at a time with Left and Right,
+            # which many people need for a phone number or an address.
+            # Beside each, a button that does the useful thing with it.
+            def contact_box(name, value, button_label, on_click):
+                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                label = Gtk.Label(label=name + ":", xalign=0)
+                box = Gtk.Entry()
+                box.set_text(value)
+                box.set_editable(False)
+                box.set_width_chars(len(value) + 2)
+                box.get_accessible().set_name(name)
+                label.set_mnemonic_widget(box)
+                button = Gtk.Button.new_with_label(button_label)
+                button.connect("clicked", lambda w: on_click())
+                row.pack_start(label, False, False, 0)
+                row.pack_start(box, False, False, 0)
+                row.pack_start(button, False, False, 0)
+                page.pack_start(row, False, False, 0)
+                buttons.extend([box, button])
+
+            def copy_phone():
+                Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(SUPPORT_PHONE, -1)
+                self.say(f"Copied {SUPPORT_PHONE}.")
+
+            def email_support():
+                try:
+                    subprocess.Popen(["xdg-open", f"mailto:{SUPPORT_EMAIL}"],
+                                     start_new_session=True)
+                    self.say(f"Opening a new email to {SUPPORT_EMAIL}.")
+                except OSError:
+                    self.say(f"No email program opened. The address is {SUPPORT_EMAIL}.")
+
+            contact_box("Sona support phone number", SUPPORT_PHONE, "Copy phone number",
+                        copy_phone)
+            contact_box("Sona support email", SUPPORT_EMAIL, "Email Sona support",
+                        email_support)
             self.add_tab(page, "Get Support", buttons, "support")
 
             # Log category: everything Sona Manager has said.
