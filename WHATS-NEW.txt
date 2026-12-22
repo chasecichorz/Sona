@@ -10,6 +10,13 @@ says.
 December 22, 2026
 -----------------
 
+- New: Magic Wormhole, in the menu. It sends a file to someone, or
+  receives one, with a short code like 7-crossover-clockwork: Send picks
+  the file and shows the code to give them; Receive asks for their code
+  and saves the file in Downloads. It is Storm Dragon's window, from his
+  I38 project for Stormux, and works with anyone who has magic-wormhole,
+  on any computer.
+
 - New: the Task Manager, on Control+Shift+Escape, as on Windows. It
   lists your open programs, says "not responding" for one that is stuck,
   and ends it: Delete asks the program to close, and Shift+Delete makes
