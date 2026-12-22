@@ -4207,6 +4207,10 @@ def do_kids_reader(name, on, log):
 
 def do_kids_add(name, full, password, accessibility, log):
     """Make a new account that logs in to Sona Kids, in one step."""
+    if ":" in full or "\n" in full:
+        # A colon breaks the list of accounts. NixOS refuses it, but only
+        # after building for a while.
+        raise RuntimeError("The child's name can't have a colon in it.")
     if on_arch():
         return backend.account("user-add", [name, full, "user"], lambda: password,
                                set_password, kids_reader=accessibility)
@@ -13410,6 +13414,9 @@ def run_gui(update=False, tab=None, fix=None):
             def check(v):
                 if not v[0].strip():
                     return "Type the child's name."
+                if ":" in v[0]:
+                    # NixOS refuses it, and only after building for a while.
+                    return "The child's name can't have a colon in it."
                 if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", v[1]):
                     return ("The user name has to start with a small letter, and have "
                             "only small letters, numbers, - and _.")
