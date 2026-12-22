@@ -10,6 +10,11 @@ says.
 December 22, 2026
 -----------------
 
+- "sona user-admin NAME" now takes only on or off. Before, any other
+  word, such as yes, took the account's admin rights away. Now it says
+  how to say it and changes nothing. Tab completion knows user-admin
+  and user-accessibility too.
+
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
   each song or station was a new stream, so a Virtual Cable had to be

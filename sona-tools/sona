@@ -10312,7 +10312,8 @@ def cli(argv):
                          and not (cmd == "user-add" and len(args) == 4
                                   and args[3] == "no-accessibility")
                          or (cmd == "revert" and not args[0].isdigit())
-                         or (cmd == "user-accessibility" and args[1] not in ("on", "off"))):
+                         or (cmd in ("user-admin", "user-accessibility")
+                             and args[1] not in ("on", "off"))):
         print("Say it like this: " + wants[cmd][1])
         return 2
     try:
