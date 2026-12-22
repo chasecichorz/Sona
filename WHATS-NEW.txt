@@ -10,6 +10,12 @@ says.
 December 21, 2026
 -----------------
 
+- The Sona Main Menu's Settings lists every category of Sona Manager
+  again (Sound, Speech, Network and Wi-Fi, Accounts, Desktops, Updates,
+  Keyboard Shortcuts and the rest), each opening Sona Manager there, and
+  Sona Manager is in Programs too (System Tools). Only in Sona's own
+  desktop: MATE's menus stay as they are.
+
 - The installer no longer asks Full Sona or Minimal Sona: every new
   Sona gets all of Sona's programs, and anything you don't want is
   removed in Sona Manager, Installed Programs. A computer already

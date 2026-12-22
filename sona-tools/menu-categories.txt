@@ -1,0 +1,40 @@
+# Sona Manager's categories in the menus: one line each, separated by |:
+# category id | name | what it is | icon | menu categories.
+# Each becomes sona-ID.desktop (sona gui --tab ID), shown only on Sona's desktop
+# (OnlyShowIn=Sona), in its Settings menu. Read by sona-tools.nix (NixOS) and the Arch
+# sona-manager package.
+
+sound|Sound|Speakers, headphones, microphones and volume|audio-volume-high|Settings;HardwareSettings;
+printers|Printers and Scanners|Add and set up printers and scanners|printer|Settings;HardwareSettings;
+network|Network and Wi-Fi|Wi-Fi, wired networks and the internet connection|network-wireless|Settings;
+speech|Speech|Linda's voice, speed and other speech settings|preferences-desktop-accessibility|Settings;DesktopSettings;
+startup|Startup Programs|Programs that start when you log in|system-run|Settings;DesktopSettings;
+accounts|Accounts|Add and change the people who use this computer|system-users|Settings;System;
+family|Family|Sona Kids: a safe, locked, touch-friendly mode for children|applications-education|Settings;System;
+recommended|Services|Switch services such as Bluetooth, SSH and printing on and off|preferences-system|Settings;System;
+bluetooth|Bluetooth|Pair and connect headphones, speakers, keyboards and other devices|bluetooth|Settings;HardwareSettings;
+braille|Braille Display|Use a braille display over USB or Bluetooth|preferences-desktop-accessibility|Settings;HardwareSettings;
+hardware|Hardware|Find and fix hardware problems, like graphics or Wi-Fi drivers|computer|Settings;HardwareSettings;
+tuning|Maker Tuning|Tune this computer's sound from its maker's own drivers for this model|audio-speakers|Settings;HardwareSettings;
+keyboard|Keyboard and Mouse|Key repeat, mouse speed, and touchpad settings like tap to click|input-keyboard|Settings;HardwareSettings;
+menu|Main Menu|The Sona Main Menu's style, and how its programs are shown|start-here|Settings;DesktopSettings;
+display|Display|Screen resolution and the main screen|video-display|Settings;HardwareSettings;
+defaults|Default Programs|Which program opens web links, email, music, videos, pictures and documents|preferences-desktop|Settings;DesktopSettings;
+cloud|Cloud Storage|Google Drive, OneDrive, Dropbox and others as folders|folder-remote|Settings;
+security|Sign-in and Security|Password, fingerprint and face recognition|security-high|Settings;System;
+power|Power|Power mode, battery, brightness, and what the lid and power button do|battery|Settings;HardwareSettings;
+system|System Information|This computer's hardware and the Sona version|computer|Settings;System;
+disk|Disk Space|See what is using space, and free some|drive-harddisk|Settings;System;
+health|Health Check|Check the internet, sound, Linda and disk space|utilities-system-monitor|Settings;System;
+update|Updates|Check for updates, install them, and undo an update|system-software-update|Settings;System;
+support|Get Support|Ask a Sona helper, the developer or a sighted helper for help|help-browser|Settings;System;
+games|Set Up an Audio Game|Windows audio games, each set up so Linda reads them|applications-games|Game;
+installed|Installed Programs|Programs you have added, and removing them|system-software-install|Settings;System;
+datetime|Date and Time|The time zone, the clock and setting the time|preferences-system-time|Settings;System;
+desktops|Desktops|Which desktop starts: Sona's own, MATE, i3, KDE or LinDeck Classic|preferences-desktop|Settings;DesktopSettings;
+shortcuts|Keyboard Shortcuts|Sona's keys, and keys of your own|preferences-desktop-keyboard-shortcuts|Settings;DesktopSettings;
+headset|Headset|Your headset's sound, microphone and buttons|audio-headset|Settings;HardwareSettings;
+teamtalk|TeamTalk|TeamTalk's sounds and settings|preferences-desktop|Settings;
+all|All Services|Every service on this computer, on or off|preferences-system|Settings;System;
+settings|All Settings|Search every setting of the desktop and programs|preferences-other|Settings;
+changes|Recent Changes|What changed on this computer lately, and undoing it|document-open-recent|Settings;System;

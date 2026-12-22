@@ -64,6 +64,12 @@ check("Linda", m.default_group(["Utility", "Accessibility"]), "Universal Access"
 check("Onboard", m.default_group(["Utility", "Accessibility"]), "Universal Access")
 check("accessible tool, not a game", m.default_group(["Education", "Utility", "Accessibility"]), "Universal Access")
 check("settings stay in Settings", m.default_group(["Settings", "Accessibility"]), m.SETTINGS_KEY)
+# Sona Manager is in Settings and in the programs (System Tools) too.
+_mgr = m.Item("Sona Manager", categories=["Settings", "System", "PackageManager"], id="sona-manager.desktop")
+_progs, _sets = m.classic_tree([_mgr], {})
+check("Sona Manager in Settings", [i.id for i in _sets], ["sona-manager.desktop"])
+check("Sona Manager in the programs too", [(k, [i.id for i in ms]) for k, n, ms in _progs],
+      [("System Tools", ["sona-manager.desktop"])])
 
 
 def raises(name, fn, *args):

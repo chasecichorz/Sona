@@ -310,9 +310,11 @@ let
       # The installer's hardware detection, for the Hardware category.
       install -Dm644 ${./installer/sona-hardware.py} $out/share/sona/sona_hardware.py
       install -Dm644 sona-manager.desktop $out/share/applications/sona-manager.desktop
-      # Entries that open Sona Manager straight on one tab ("sona gui --tab
-      # NAME"). Hidden from the menus since December 18, 2026 (Chase: they
-      # only repeated Sona Manager); Sona Manager itself is in the menu.
+      # Entries that open Sona Manager straight on one category ("sona gui
+      # --tab NAME"), in the Sona desktop's Settings menu (Chase, December
+      # 21, 2026: every Settings category there, as in Windows' Control
+      # Panel). Other desktops' menus leave them out (OnlyShowIn), where
+      # they only repeated Sona Manager (hidden everywhere December 18 to 21).
       tab() {
         cat > $out/share/applications/sona-$1.desktop <<EOF
       [Desktop Entry]
@@ -323,35 +325,13 @@ let
       Icon=$4
       Terminal=false
       Categories=$5
-      NoDisplay=true
+      OnlyShowIn=Sona;
       EOF
       }
-      tab sound "Sound" "Speakers, headphones, microphones and volume" audio-volume-high "Settings;HardwareSettings;"
-      tab printers "Printers and Scanners" "Add and set up printers and scanners" printer "Settings;HardwareSettings;"
-      tab network "Network and Wi-Fi" "Wi-Fi, wired networks and the internet connection" network-wireless "Settings;"
-      tab speech "Speech" "Linda's voice, speed and other speech settings" preferences-desktop-accessibility "Settings;DesktopSettings;"
-      tab startup "Startup Programs" "Programs that start when you log in" system-run "Settings;DesktopSettings;"
-      tab accounts "Accounts" "Add and change the people who use this computer" system-users "Settings;System;"
-      tab family "Family" "Sona Kids: a safe, locked, touch-friendly mode for children" applications-education "Settings;System;"
-      tab recommended "Services" "Switch services such as Bluetooth, SSH and printing on and off" preferences-system "Settings;System;"
-      tab bluetooth "Bluetooth" "Pair and connect headphones, speakers, keyboards and other devices" bluetooth "Settings;HardwareSettings;"
-      tab braille "Braille Display" "Use a braille display over USB or Bluetooth" preferences-desktop-accessibility "Settings;HardwareSettings;"
-      tab hardware "Hardware" "Find and fix hardware problems, like graphics or Wi-Fi drivers" computer "Settings;HardwareSettings;"
-      tab tuning "Maker Tuning" "Tune this computer's sound from its maker's own drivers for this model" audio-speakers "Settings;HardwareSettings;"
-      tab keyboard "Keyboard and Mouse" "Key repeat, mouse speed, and touchpad settings like tap to click" input-keyboard "Settings;HardwareSettings;"
-      tab menu "Main Menu" "The Sona Main Menu's style, and how its programs are shown" start-here "Settings;DesktopSettings;"
-      tab display "Display" "Screen resolution and the main screen" video-display "Settings;HardwareSettings;"
-      tab defaults "Default Programs" "Which program opens web links, email, music, videos, pictures and documents" preferences-desktop "Settings;DesktopSettings;"
-      tab cloud "Cloud Storage" "Google Drive, OneDrive, Dropbox and others as folders" folder-remote "Settings;"
-      tab security "Sign-in and Security" "Password, fingerprint and face recognition" security-high "Settings;System;"
-      tab power "Power" "Power mode, battery, brightness, and what the lid and power button do" battery "Settings;HardwareSettings;"
-      tab system "System Information" "This computer's hardware and the Sona version" computer "Settings;System;"
-      tab disk "Disk Space" "See what is using space, and free some" drive-harddisk "Settings;System;"
-      tab health "Health Check" "Check the internet, sound, Linda and disk space" utilities-system-monitor "Settings;System;"
-      tab update "Updates" "Check for updates, install them, and undo an update" system-software-update "Settings;System;"
-      tab support "Get Support" "Ask a Sona helper, the developer or a sighted helper for help" help-browser "Settings;System;"
-      tab games "Set Up an Audio Game" "Windows audio games, each set up so Linda reads them" applications-games "Game;"
-      tab installed "Installed Programs" "Programs you have added, and removing them" system-software-install "Settings;System;"
+      while IFS='|' read -r id name about icon cats; do
+        case "$id" in ""|"#"*) continue ;; esac
+        tab "$id" "$name" "$about" "$icon" "$cats"
+      done < menu-categories.txt
       install -Dm644 sona-update-check.desktop $out/etc/xdg/autostart/sona-update-check.desktop
       install -Dm644 sona-welcome.desktop $out/etc/xdg/autostart/sona-welcome.desktop
     '';
