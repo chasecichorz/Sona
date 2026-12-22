@@ -9,7 +9,7 @@
 # (.github/workflows/contributed-program-check.yml), and anyone can run it
 # in their own copy of Sona:
 #
-#     python3 tools/contributed-program-check.py check --base origin/main
+#     python3 tools/contributed-program-check.py check --base origin/main   (or upstream/main in a fork)
 #
 # It needs Python, git and Nix. Three commands:
 #

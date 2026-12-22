@@ -10,6 +10,14 @@ says.
 December 22, 2026
 -----------------
 
+- Anyone can now offer Sona a program they made. It stays in its own
+  repository on GitHub; a pull request adds it to the list of team
+  programs. An automatic check on GitHub tries it, and once a trusted
+  Sona reviewer approves it, it is added by itself. CONTRIBUTING.txt
+  says how. Nothing changes on your computer: new programs only show up
+  in Sona Manager, under Popular Software, Made by the Sona team, for
+  you to install if you want.
+
 - Sona Manager's Get Support page shows Sona's support phone number
   and email address each in its own box. Tab to it, and read it
   a character at a time with Left and Right. Beside them, Copy phone
