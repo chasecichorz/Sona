@@ -3118,6 +3118,32 @@ Installed Programs, such as linda or yaru):
 Your choices (base, removed, added) are kept in
 /etc/nixos/sona-programs.json.
 
+Fun with Language
+-----------------
+
+Optional, under Popular Software, Made by the Sona team; or in a
+terminal: sona add fun-with-language (and sona remove fun-with-language
+to take it away). It is Chase's talking word tool with word games
+(github.com/chasecichorz/fun-with-language). Open it from the menu
+(Education or Games, Fun with Language) or with fun-with-language WORD.
+
+- The main menu: D Dictionary, T Thesaurus, S Spelling Help, I Word Info,
+  G Grammar Guide, A Games, E Settings, Q Quit.
+- Escape goes back, F1 gives help, Control+R repeats, Control+C copies a
+  definition, Control+Q quits. In the Dictionary, Alt+S spells the word
+  letter by letter and Alt+P with the phonetic alphabet.
+- Spelling Help finds words you can only spell by ear: fonetik finds
+  phonetic.
+- Games: Hangman, Anagrams, Word Builder, Jumble, Spelling Bee, Word Quiz
+  and Letter Race, each easy, medium or hard. Best scores are kept in
+  ~/.local/share/fun-with-language.
+- Your screen reader reads every screen. Its own voice speaks game words
+  and answers; in Settings it can speak everything, or nothing but the
+  Spelling Bee's words. It uses Keynote Gold when Retro voices are
+  installed, with its own rate and pitch.
+- Word data: WordNet 3.0, the CMU Pronouncing Dictionary and Hunspell
+  en_US, all free; the licenses are in its README.
+
 Android and virtual machines
 ----------------------------
 
