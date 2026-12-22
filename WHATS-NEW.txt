@@ -10,6 +10,16 @@ says.
 December 21, 2026
 -----------------
 
+- Fixed: the retro voices in Sona Manager's Speech category. Choosing a
+  Speech Dispatcher voice for a retro engine changed nothing: every
+  choice spoke the engine's one default voice. Now each choice is a real
+  voice, and the
+  list says its name (Sam, Mike, Mary; Fred, Vicki, Junior), not "Male 2".
+  Centigram TruVoice was silent everywhere, in Linda too; it speaks now.
+  Programs that choose a voice by name, like Linda, still find every
+  voice. Change the voice in Sona Manager, Speech, "Speech Dispatcher
+  voice".
+
 - Fixed: after today's update, Sona's desktop settings were lost. The
   sound pack fell back to the plain one (a water drop instead of the
   usual ding at the end of a list), Sona Manager's Sound page showed no
