@@ -198,6 +198,10 @@ withContributed {
     meta.license = lib.licenses.lgpl21Plus;
   };
   freight-fate = pkgs.callPackage ./freight-fate.nix { };
+  fun-with-language = pkgs.callPackage ./fun-with-language.nix {
+    src = srcFor catalog.fun-with-language;
+    inherit (catalog.fun-with-language) version;
+  };
   accessible-waydroid = import ./virtual-machines/waydroid.nix {
     inherit pkgs;
     app = catalog.accessible-waydroid;

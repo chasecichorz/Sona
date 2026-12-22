@@ -42,6 +42,18 @@
     "by": "Orinks and contributors",
     "version": "1.9.8"
   },
+  "fun-with-language": {
+    "name": "Fun with Language",
+    "about": "a talking dictionary, thesaurus and spelling helper with seven word games",
+    "by": "Chase",
+    "version": "1.0.0",
+    "commands": [
+      "fun-with-language"
+    ],
+    "repo": "chasecichorz/fun-with-language",
+    "rev": "a6d6800ea3949c9a4f0c561869e10ba75d11ab72",
+    "hash": "sha256-4FZ1OBSAvIz7ivCDrM8n7IZMIGSmnSsV5jiZ/JMZYOk="
+  },
   "gypsy-princess-rescue": {
     "name": "Gypsy Princess Rescue",
     "about": "a story adventure with twenty minigames",
