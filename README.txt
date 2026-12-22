@@ -129,7 +129,8 @@ What you get
   programs talk with Linda), Steam, Syncthing, MATE Terminal and Terminator, the Onboard on-screen
   keyboard, the AI coding helpers Claude Code and Codex for the terminal,
   which read their replies aloud, CodeRabbit's code reviewer, and many command line tools (git,
-  yt-dlp, sox, wormhole and more).
+  yt-dlp, sox, wormhole and more), and Magic Wormhole, Storm Dragon's window for
+  sending a file to someone with a short code (from his I38 project).
 - Programs made by members of the Sona team, which come with Sona and can
   be removed if you don't want them (see "Programs made by the Sona
   team" under Sona Manager): by Josh, Sona Media Center, Talking Maps,
