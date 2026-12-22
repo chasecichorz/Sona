@@ -753,6 +753,9 @@ in
     # because Sona logs in by itself, or, with automatic login off, because
     # of "linger" above.
     environment.PULSE_SERVER = "unix:/run/user/1000/pulse/native";
+    # Not while the first-start setup is on the first text screen
+    # (reset.nix): it talks by itself, and there is no account yet.
+    unitConfig.ConditionPathExists = "!/var/lib/sona/first-start";
     path = [ pkgs.speechd ];
     serviceConfig = {
       # The OpenEVV voice, like Linda.

@@ -24,7 +24,7 @@ _sona_complete() {
     reset)
       if [ "$COMP_CWORD" -eq 2 ]; then
         # shellcheck disable=SC2207
-        COMPREPLY=( $(compgen -W "keep-files" -- "$cur") )
+        COMPREPLY=( $(compgen -W "keep-files everything" -- "$cur") )
       fi
       ;;
     speech-rate)

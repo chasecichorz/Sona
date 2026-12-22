@@ -35,6 +35,15 @@ What "Keep my files" puts back, for each account:
 Files are never touched: Documents, Desktop, Downloads, Music, Pictures,
 Videos and everything else that isn't one of the settings above.
 
+What "Remove everything" does here: the people's accounts that are still
+there are removed (the new system no longer has the one the installer
+made, and NixOS takes that out itself), with their home folders and what
+the system kept for them (their automatic start, fingerprints, the
+picture for the login), the Wi-Fi networks unless the person chose to
+keep them, and Sona Manager's list of changes (which named the old
+setup). /var/lib/sona/first-start stays: the first-start setup
+(sona-first-start) runs next and makes the new account.
+
 The work is done again from the start if the power goes halfway: the
 pending file is only removed at the very end, and every step can be done
 twice.
@@ -57,6 +66,12 @@ def at(path):
 
 
 PENDING = "/var/lib/sona/reset-pending.json"
+FIRST_START = "/var/lib/sona/first-start"
+WIFI = "/etc/NetworkManager/system-connections"
+# What the system keeps for each account, besides its home folder.
+PER_ACCOUNT = ("/var/lib/AccountsService/users/{}", "/var/lib/AccountsService/icons/{}",
+               "/var/lib/systemd/linger/{}", "/var/lib/fprint/{}", "/var/spool/mail/{}",
+               "/var/spool/cron/crontabs/{}")
 
 # In ~/.config/sona: what stays. Speech and the screen reader, so that the
 # person can still hear their computer; the sound output (sound sent to the
@@ -204,6 +219,88 @@ def reset_one_account(user, linda_ini):
         log(f"{name}: putting the settings back did not work (exit {r.returncode})")
 
 
+def passwd_accounts():
+    """[{"name", "uid", "home"}] for the people's accounts in /etc/passwd."""
+    out = []
+    try:
+        with open(at("/etc/passwd")) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        f = line.split(":")
+        if len(f) >= 6 and f[2].isdigit() and 1000 <= int(f[2]) < 30000 \
+                and f[5].startswith("/home/"):
+            out.append({"name": f[0], "uid": int(f[2]), "home": f[5]})
+    return out
+
+
+def is_wifi(path):
+    try:
+        with open(path) as f:
+            return "\ntype=wifi\n" in "\n" + f.read() + "\n"
+    except OSError:
+        return False
+
+
+def remove_wifi():
+    folder = at(WIFI)
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return 0
+    gone = 0
+    for name in names:
+        path = os.path.join(folder, name)
+        if name.endswith(".nmconnection") and is_wifi(path):
+            os.remove(path)
+            gone += 1
+    return gone
+
+
+def remove_home(home):
+    """Remove a home folder, only when it really is one: /home/NAME, not a
+    link, and nothing above it."""
+    if not re.fullmatch(r"/home/[^/]+", home) or home in ("/home/.", "/home/.."):
+        log(f"{home} is not a home folder, so it was left alone")
+        return
+    path = at(home)
+    if os.path.islink(path):
+        os.remove(path)
+    elif os.path.isdir(path):
+        shutil.rmtree(path)
+
+
+def remove_everything(pending):
+    users = {u["name"]: u for u in pending.get("users", []) if isinstance(u, dict)
+             and isinstance(u.get("name"), str) and isinstance(u.get("home"), str)}
+    for u in passwd_accounts():
+        users.setdefault(u["name"], u)
+    for name, user in sorted(users.items()):
+        try:
+            if any(u["name"] == name for u in passwd_accounts()):
+                # Still there (made by hand, not by the installer's setup).
+                if os.environ.get("SONA_RESET_AS_USER") != "here":
+                    subprocess.run(["userdel", name], capture_output=True)
+            remove_home(user["home"])
+            for where in PER_ACCOUNT:
+                remove(at(where.format(name)))
+            log(f"removed the account {name} and its home folder")
+        except OSError as e:
+            # One account that can't be removed must not keep the others.
+            log(f"{name}: {e}")
+    if pending.get("keepWifi", True):
+        log("The Wi-Fi networks are kept.")
+    else:
+        log(f"Removed {remove_wifi()} Wi-Fi networks.")
+    remove(at("/var/lib/sona/history.json"))
+    # The setup that makes the new account comes next.
+    os.makedirs(os.path.dirname(at(FIRST_START)), exist_ok=True)
+    if not os.path.exists(at(FIRST_START)):
+        with open(at(FIRST_START), "w") as f:
+            f.write("Remove everything\n")
+
+
 def finish(linda_ini):
     path = at(PENDING)
     try:
@@ -222,6 +319,9 @@ def finish(linda_ini):
         # setup, so its settings stay as they are.
         log("This is not the system the reset made (an older one was started), so "
             "nothing was reset. Reset again in Sona Manager if it is still wanted.")
+        if pending.get("mode") == "everything" and os.path.exists(at(FIRST_START)):
+            # This system has its accounts: no first-start setup.
+            os.remove(at(FIRST_START))
         os.remove(path)
         return 0
     mode = pending.get("mode")
@@ -234,6 +334,9 @@ def finish(linda_ini):
                 reset_one_account(user, linda_ini)
             except OSError as e:
                 log(f"{user['name']}: {e}")
+    elif mode == "everything":
+        log("Removing every account and its files.")
+        remove_everything(pending)
     else:
         log(f"Unknown kind of reset {mode!r}; nothing was reset")
     os.remove(path)
