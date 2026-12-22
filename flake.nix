@@ -1352,6 +1352,7 @@
               pkgs = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
             });
           rsgames = pkgs.callPackage ./rsgames.nix { };
+          tuxtype-accessible = pkgs.callPackage ./tuxtype-accessible.nix { };
           brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
           google-voice = pkgs.callPackage ./google-voice.nix { };
           sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
@@ -1439,7 +1440,7 @@
           # Desserts while a Sona Kids account uses it.
           removableNames = [ "sona-media-center" "sona-teamtalk-bot" "talking-maps"
             "sona-jukebox" "open-world" "sona-clock-sounds" "sona-bt-pair"
-            "storyshelf" "purple-desserts" ];
+            "storyshelf" "purple-desserts" "tuxtype" ];
           namesIn = config: map (p: lib.getName p) config.environment.systemPackages;
           made = dir: extra: (sonaSystem {
             inherit dir;

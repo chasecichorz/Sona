@@ -10,6 +10,17 @@ says.
 December 22, 2026
 -----------------
 
+- New: Tux Typing (talking), under Games. It is the typing game for
+  children by the Tux4Kids team, and Sona made it speak: the menus, the
+  lessons, Phrase Typing, Fish Cascade and Comet Zap. It says each
+  letter to type, the key you pressed when it is wrong, and your words
+  per minute at the end. In the games it says each falling word, with a
+  tick from the side where it falls, "hurry" before it lands, and your
+  score. F1 says the keys. F5 turns speech off for children who can see
+  the screen, F6 and F7 change its speed, F8 and F9 the game speed.
+  Don't want it? Sona Manager, Installed Programs, or: sona remove
+  tux-typing.
+
 - Sona Manager's Get Support page shows Sona's support phone number
   and email address each in its own box. Tab to it, and read it
   a character at a time with Left and Right. Beside them, Copy phone

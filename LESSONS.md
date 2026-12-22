@@ -257,6 +257,18 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   pointer, or the screen reader reads whatever is under it. Wine and
   GTK 2 do take sent events. checks/tray-x11-test.py tries both a
   GtkStatusIcon and a wxPython icon, with and without Marco.
+- To read what a program that uses libspeechd itself says (not spd-say),
+  give the test its own speech-dispatcher with a generic module that
+  only writes the text: speech-dispatcher -s -t 0 -c unix_socket -S
+  /tmp/NAME/run/sd.sock -C /tmp/NAME/conf, and SPEECHD_ADDRESS=
+  unix_socket:/tmp/NAME/run/sd.sock for the program. In the module's
+  conf: GenericExecuteSynth "echo \'$RATE|$DATA\' >> FILE". The generic
+  module still opens a sound output and stops answering when that fails
+  (no spd_alsa in nixpkgs, no pulse in a private runtime folder): set
+  AudioOutputMethod "libao" in speechd.conf and put default_driver=null
+  in the private HOME's .libao. It splits text at full stops, so join the
+  lines before comparing. LogLevel 5 also logs every message received
+  and its priority. Tux Typing's speech was tested this way (2026-12-22).
 - Xvfb -displayfd FD picks a free display number itself and writes it
   to FD. No number to guess, and no clash with :0 or another helper's.
   Inside a Nix build's sandbox it often picks :0, which there is the
