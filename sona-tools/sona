@@ -70,6 +70,10 @@ Terminal:
                          or a folder, each in its own folder so TeamTalk lists
                          it (also: teamtalk-sounds list, teamtalk-sounds
                          remove NAME, teamtalk-sounds folder)
+    sona community       programs made by Sona's community, not checked by
+                         the Sona team, for your account only: community
+                         list, search WORDS, install NAME, remove NAME,
+                         update [NAME], and submit REPO to add your own
     sona gui             open the Sona Manager window (also: no command)
 
 Sona keeps your choices across updates in /etc/nixos/sona-apps.json and
@@ -200,6 +204,9 @@ MANAGER_TOPICS = [
      "popular software recommended apps programs catalog install made by sona team"),
     ("installed", "Installed Programs",
      "add or remove programs uninstall remove apps installed software programs"),
+    ("community", "Community Programs",
+     "community programs sona community aur user made programs contributed programs "
+     "submit a program share my program publish add my program catalog not checked"),
     ("defaults", "Default Programs",
      "default apps default browser default email file associations open with"),
     ("games", "Audio Games",
@@ -2013,6 +2020,31 @@ def keys_module():
             loader.exec_module(module)
             return module
     raise RuntimeError("Sona's keyboard shortcuts program is missing.")
+
+
+def community_module():
+    """sona_community.py: Sona Community, programs from Sona's community
+    (Community Programs, sona community). Loaded once."""
+    global COMMUNITY
+    if COMMUNITY is None:
+        import importlib.machinery
+        import importlib.util
+        here = os.path.dirname(os.path.realpath(__file__))
+        for path in (os.path.join(here, "..", "share", "sona", "sona_community.py"),
+                     os.path.join(here, "sona_community.py")):
+            if os.path.exists(path):
+                loader = importlib.machinery.SourceFileLoader("sona_community", path)
+                spec = importlib.util.spec_from_loader("sona_community", loader)
+                module = importlib.util.module_from_spec(spec)
+                loader.exec_module(module)
+                COMMUNITY = module
+                break
+        else:
+            raise RuntimeError("Sona Community's part of Sona Manager is missing.")
+    return COMMUNITY
+
+
+COMMUNITY = None
 
 
 def session_keys_call(method, args=None):
@@ -11024,6 +11056,13 @@ def cli(argv):
         newest = [(d, e) for d, e in all_items if all_items and d == all_items[0][0]]
         print(format_whats_new_items(newest, heading="You are caught up. Newest changes in Sona:"))
         return 0
+    if argv[0] == "community":
+        # Programs from Sona's community, for this person only: never as root.
+        if os.geteuid() == 0:
+            print("Community programs are installed for one person. Run this as yourself, "
+                  "without sudo.")
+            return 2
+        return community_module().cli(argv[1:])
     if argv[0] == "mic-effects":
         mod = mic_effects_module()
         if mod is None:
@@ -12325,6 +12364,7 @@ def run_gui(update=False, tab=None, fix=None):
             self.build_tuning()
             if not on_arch() or shutil.which("nix"):
                 self.build_advanced()
+                self.build_community()
             self.build_all_software()
             self.build_games()
             self.build_teamtalk()
@@ -14915,7 +14955,7 @@ def run_gui(update=False, tab=None, fix=None):
         # The categories, in groups. A group is a line in the Categories
         # list that opens and closes, so the list stays short.
         GROUPS = [
-            ("software", "Software", ["find", "popular", "installed", "advanced",
+            ("software", "Software", ["find", "popular", "installed", "community", "advanced",
                                       "defaults", "games", "teamtalk"]),
             ("soundspeech", "Sound and Speech", ["sound", "miceffects", "speech"]),
             ("devices", "Devices", ["keyboard", "shortcuts", "display", "bluetooth", "braille",
@@ -16736,6 +16776,441 @@ def run_gui(update=False, tab=None, fix=None):
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.say(f"Starting {os.path.basename(path)}. From now on it also runs "
                          "when you open it in the file manager.")
+
+        # ----- Community Programs category -----
+        # Programs made by people in Sona's community (sona_community.py),
+        # like Arch's AUR: installed for this person only, never checked
+        # by the Sona team, and plainly labelled so on every line.
+
+        def build_community(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.note(page, "Programs made by people in Sona's community, a little like "
+                      "Arch's AUR. They are not checked by the Sona team: automatic "
+                      "checks only make sure each one is free software, builds, and is "
+                      "a plain program. They are installed for your account only. "
+                      "Enter installs the selected one, Delete removes it. Updates are "
+                      "offered here, never made by themselves.")
+            self.comm_status = self.note(page, "")
+            self.comm_find = self.search_box(page, "Search community programs:",
+                                             "Search community programs",
+                                             lambda w: self.refresh_community(announce=True))
+            self.comm_list = self.make_list("Community programs", None,
+                                            "The list hasn't been read yet.")
+            page.pack_start(self.titled("Community programs", self.comm_list), True, True, 0)
+            self.keyed(self.comm_list, {"Return": self.comm_install,
+                                        "KP_Enter": self.comm_install,
+                                        "Delete": self.comm_remove,
+                                        "KP_Delete": self.comm_remove})
+            btns = self.buttons(page, [
+                ("Install the selected one", self.comm_install),
+                ("Remove the selected one", self.comm_remove),
+                ("Update the selected one", self.comm_update),
+                ("Update all that have an update", self.comm_update_all),
+                ("Open its home page", self.comm_homepage),
+                ("Read the list again", lambda: self.refresh_community(download=True,
+                                                                        announce=True)),
+                ("Submit a program...", self.comm_submit),
+            ])
+            self.comm_catalog = None
+            self.comm_have = {}
+            self.comm_warned = set()
+            page.on_show = self.refresh_community
+            self.add_tab(page, "Community Programs", [self.comm_find, self.comm_list] + btns,
+                         "community")
+
+        def refresh_community(self, download=None, announce=False):
+            """Fill the list. The catalog is downloaded the first time in a
+            session (and with Read the list again); otherwise the copy kept
+            from then is used, which also works without the internet."""
+            C = community_module()
+            if download is None:
+                download = self.comm_catalog is None
+
+            def read():
+                catalog = C.load_catalog(refresh=download)
+                return catalog, C.installed()
+
+            def done(result, error):
+                if error:
+                    self.comm_status.set_text(result)
+                    self.fill(self.comm_list, [("", result)])
+                    if announce or download:
+                        self.say(result)
+                    return
+                catalog, have = result
+                self.comm_catalog, self.comm_have = catalog, have
+                words = self.comm_find.get_text().split()
+                names = ({p["name"] for p in C.search(catalog, words)} | {
+                    n for n in have if all(w.lower() in n for w in words)}) if words else None
+                lines = [(n, w) for n, w in C.rows(catalog, have)
+                         if names is None or n in names]
+                keep = self.selected(self.comm_list)
+                self.fill(self.comm_list, lines or [
+                    ("", "No community programs match." if words
+                     else "There are no community programs yet.")])
+                self.reselect(self.comm_list, keep)
+                ups = C.updates(catalog, have)
+                status = catalog.note
+                if ups:
+                    status = (status + " " if status else "") + (
+                        f"Updates are available for {', '.join(ups)}. Choose Update all "
+                        "that have an update, when you want them.")
+                self.comm_status.set_text(status)
+                if announce:
+                    self.say(f"{len(lines)} community program{'s' if len(lines) != 1 else ''}."
+                             + (" " + status if status else ""))
+                elif status and download:
+                    self.say(status)
+                self.comm_takedowns(catalog, have)
+                self.comm_switches(catalog, have)
+            self.background(read, done)
+
+        def comm_switches(self, catalog, have):
+            """A community program this person has that is now one of
+            Sona's own, checked by the Sona team: offer to switch to that
+            one (once a session for each). Never done by itself."""
+            C = community_module()
+            for name, team in C.switches(catalog, have):
+                if name in self.comm_warned or self.busy:
+                    continue
+                self.comm_warned.add(name)
+                self.comm_switch(name, team)
+                return
+
+        def comm_switch(self, name, team):
+            C = community_module()
+            title = team.get("name") or team["id"]
+            if team.get("installed"):
+                question = (f"{name} is now one of Sona's own programs, checked by the Sona "
+                            f"team, and {title} is already on this computer. Remove your "
+                            "community copy?")
+            else:
+                question = (f"{name} is now one of Sona's own programs, checked by the Sona "
+                            f"team, called {title}. Switch to it? Sona's {title} is installed "
+                            "for everyone on this computer (you may be asked for your "
+                            "password), then your community copy is removed.")
+            if not self.ask(question):
+                return
+
+            def run(log):
+                if not team.get("installed"):
+                    self.as_root(["add", team["id"]])(log)
+                C.remove(name, log)
+                return (f"Switched to Sona's own {title}." if not team.get("installed")
+                        else f"Removed the community copy of {name}.")
+            self.work(f"Switching {name} to Sona's own {title}.", run, self.comm_after)
+
+        def comm_takedowns(self, catalog, have):
+            """A program this person has that the maintainers took down: say
+            so, and offer to remove it (once a session for each)."""
+            C = community_module()
+            for name, why in C.taken_down(catalog, have):
+                if name in self.comm_warned or self.busy:
+                    continue
+                self.comm_warned.add(name)
+                if self.ask(f"Warning: {name} was taken down from Sona Community by its "
+                            f"maintainers{': ' + why if why else ''}. You have it installed. "
+                            "Remove it now?"):
+                    self.work(f"Removing {name}.", lambda log, n=name: C.remove(n, log),
+                              self.comm_after)
+                    return
+
+        def comm_after(self, result, error):
+            self.tell(result, error)
+            self.refresh_community()
+
+        def comm_selected(self):
+            name = self.need(self.comm_list, "There are no community programs yet.")
+            if name and self.comm_catalog is None:
+                self.say("Please wait, the list is still being read.")
+                return None
+            return name
+
+        def comm_install(self):
+            name = self.comm_selected()
+            if not name or not self.free():
+                return
+            C = community_module()
+            team = C.promoted(self.comm_catalog, name)
+            if name in self.comm_have and team:
+                self.comm_switch(name, team)
+                return
+            if name in self.comm_have:
+                self.say(f"{name} is already installed for your account.")
+                return
+            if name in self.comm_catalog.takedowns or name not in self.comm_catalog.programs:
+                self.say(f"{name} can't be installed: it isn't in Sona Community any more.")
+                return
+            p = self.comm_catalog.programs[name]
+            if team:
+                # Sona has it as its own, checked by the Sona team: that one.
+                title = team.get("name") or team["id"]
+                if team.get("installed"):
+                    self.say(f"{name} is now one of Sona's own programs, {title}, and it is "
+                             "already on this computer.")
+                elif self.ask(f"{name} is now one of Sona's own programs, checked by the Sona "
+                              f"team, called {title}. Install Sona's {title} instead? It is "
+                              "installed for everyone on this computer."):
+                    self.work(f"Installing {title}. You may be asked for your password.",
+                              self.as_root(["add", team["id"]]), self.comm_after)
+                return
+            if not C.accepted():
+                if not self.ask(C.FIRST_TIME):
+                    return
+                C.accept()
+            elif not self.ask(f"Install {name}, by {p.get('author', 'someone')}, for your "
+                              f"account? {C.NOT_CHECKED}."):
+                return
+            self.work(f"Installing {name} for your account.",
+                      lambda log: C.install(self.comm_catalog, name, log), self.comm_after)
+
+        def comm_remove(self):
+            name = self.comm_selected()
+            if not name or not self.free():
+                return
+            if name not in self.comm_have:
+                self.say(f"{name} isn't installed.")
+                return
+            if self.ask(f"Remove {name} from your account?"):
+                self.work(f"Removing {name}.",
+                          lambda log: community_module().remove(name, log), self.comm_after)
+
+        def comm_update(self):
+            name = self.comm_selected()
+            if not name or not self.free():
+                return
+            if name not in self.comm_have:
+                self.say(f"{name} isn't installed.")
+                return
+            if name not in community_module().updates(self.comm_catalog, self.comm_have):
+                self.say(f"{name} is up to date.")
+                return
+            if self.ask(f"Update {name}? {community_module().NOT_CHECKED}."):
+                self.work(f"Updating {name}.",
+                          lambda log: community_module().update(self.comm_catalog, name, log),
+                          self.comm_after)
+
+        def comm_update_all(self):
+            if not self.free():
+                return
+            if self.comm_catalog is None:
+                self.say("Please wait, the list is still being read.")
+                return
+            C = community_module()
+            ups = C.updates(self.comm_catalog, self.comm_have)
+            if not ups:
+                self.say("Every community program you have is up to date.")
+                return
+            if not self.ask(f"Update {', '.join(ups)}? {C.NOT_CHECKED}."):
+                return
+
+            def run(log):
+                return " ".join(C.update(self.comm_catalog, n, log) for n in ups)
+            self.work("Updating community programs.", run, self.comm_after)
+
+        def comm_homepage(self):
+            name = self.comm_selected()
+            if not name:
+                return
+            p = self.comm_catalog.programs.get(name)
+            url = (p or {}).get("homepage", "")
+            if not url.startswith("https://"):
+                self.say(f"{name} has no home page in the list.")
+                return
+            try:
+                subprocess.Popen(["xdg-open", url], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.say(f"Opening {url}.")
+            except OSError:
+                self.say(f"No web browser opened. The address is {url}.")
+
+        # Submitting a program: a form, then the checks Sona Manager can do
+        # here (license, commit, hash, a build), then GitHub's pull request.
+
+        def comm_submit(self):
+            if not self.free():
+                return
+            C = community_module()
+
+            def check(values):
+                name, about, author, url = (v.strip() for v in values[:4])
+                if not name or not about or not author or not url:
+                    return "Fill in the name, what it does, the author and the address."
+                if not C.parse_repo(url):
+                    return ("That isn't the address of a GitHub repository. It looks like "
+                            "https://github.com/YOUR-NAME/PROGRAM.")
+                return None
+            got = self.form("Submit a program to Sona Community", [
+                ("_Name of the program, in small letters and dashes (like my-program):",
+                 "text", ""),
+                ("_What it does, in one line:", "text", ""),
+                ("_Author (your name):", "text", ""),
+                ("Address of its public _GitHub repository:", "text", "https://github.com/"),
+                ("_Branch or tag (leave empty for the newest commit):", "text", ""),
+            ], ok="_Check it", check=check)
+            if not got:
+                return
+            name, about, author, url, ref = (v.strip() for v in got)
+
+            def made(result, error):
+                if error:
+                    self.tell(result, True)
+                    return
+                entry, path = result
+                self.say(f"The program's file is ready: {path}", speak=False)
+                self.comm_submit_pr(entry)
+            self.work(f"Checking {url}. This can take several minutes.",
+                      lambda log: C.make_entry(url, name, about, author, ref, log), made)
+
+        def comm_submit_pr(self, entry):
+            C = community_module()
+
+            def signed(result, error):
+                if error or not result:
+                    self.comm_sign_in(entry)
+                    return
+                if not self.ask(f"{entry['name']} builds, with the license {entry['license']}. "
+                                "Open a pull request on Sona Community on GitHub to add it? "
+                                "It is public."):
+                    self.say("No pull request was opened.")
+                    return
+                self.work("Opening the pull request on GitHub.",
+                          lambda log: C.open_pull_request(entry, log), opened)
+
+            def opened(result, error):
+                if error:
+                    self.tell(result, True)
+                    return
+                self.comm_show_address(
+                    "Pull request opened",
+                    "The pull request is open. The checks run by themselves; when they "
+                    "pass, it is merged by itself. Its address:", result,
+                    "Pull request address")
+            self.background(C.gh_signed_in, signed)
+
+        def comm_sign_in(self, entry):
+            """Not signed in to GitHub: a Sign in button, which runs GitHub's
+            own sign-in (gh auth login --web) in a terminal and shows its
+            one-time code in a read-only box with a Copy button."""
+            C = community_module()
+            d = Gtk.Dialog(title="Sign in to GitHub", transient_for=self, modal=True)
+            d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+            d.add_button("_Sign in to GitHub", Gtk.ResponseType.OK)
+            d.set_default_response(Gtk.ResponseType.OK)
+            text = (f"{entry['name']} builds. To open the pull request, Sona Manager needs "
+                    "you to sign in to GitHub once. Sign in to GitHub opens a terminal and "
+                    "gives you a one-time code to type on GitHub's page.")
+            lab = Gtk.Label(label=text, xalign=0)
+            lab.set_line_wrap(True)
+            lab.set_max_width_chars(60)
+            d.get_content_area().set_border_width(8)
+            d.get_content_area().pack_start(lab, False, False, 4)
+            d.show_all()
+            self.notice(d, text)
+            answer = d.run()
+            d.destroy()
+            if answer != Gtk.ResponseType.OK:
+                self.say("Not signed in. The program's file is kept; submit it again later.")
+                return
+
+            def started(result, error):
+                if error:
+                    self.tell(result, True)
+                    return
+                proc, code, url = result
+                self.comm_code_dialog(proc, code, url)
+                if C.gh_signed_in():
+                    self.say("Signed in to GitHub.")
+                    self.comm_submit_pr(entry)
+                else:
+                    self.tell("You are not signed in to GitHub yet. Choose Submit a program "
+                              "again when you are.", True)
+            self.background(lambda: C.gh_sign_in(terminal=True), started)
+
+        def comm_code_dialog(self, proc, code, url):
+            """GitHub's one-time code, until the sign-in is finished."""
+            d = Gtk.Dialog(title="GitHub's one-time code", transient_for=self, modal=True)
+            d.add_button("_Done", Gtk.ResponseType.OK)
+            area = d.get_content_area()
+            area.set_border_width(8)
+            words = (f"Type this code on GitHub's page, {url}, then say yes to GitHub "
+                     "CLI there. This window closes by itself once you are signed in.")
+            lab = Gtk.Label(label=words, xalign=0)
+            lab.set_line_wrap(True)
+            lab.set_max_width_chars(60)
+            area.pack_start(lab, False, False, 4)
+            row = Gtk.Box(spacing=8)
+            box_lab = Gtk.Label.new_with_mnemonic("One-time _code:")
+            box = Gtk.Entry()
+            box.set_text(code)
+            box.set_editable(False)
+            box.set_width_chars(len(code) + 2)
+            box.get_accessible().set_name("One-time code")
+            box_lab.set_mnemonic_widget(box)
+            copy = Gtk.Button.new_with_mnemonic("C_opy the code")
+
+            def copy_code(*_):
+                Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(code, -1)
+                self.say(f"Copied {code}.")
+            copy.connect("clicked", copy_code)
+            web = Gtk.Button.new_with_mnemonic("Open GitHub's _page")
+            web.connect("clicked", lambda *_: subprocess.Popen(
+                ["xdg-open", url], start_new_session=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            for w in (box_lab, box, copy, web):
+                row.pack_start(w, False, False, 0)
+            area.pack_start(row, False, False, 4)
+            d.show_all()
+            box.grab_focus()
+            self.notice(d, f"GitHub's one-time code is {code}.")
+
+            def watch():
+                if proc.poll() is None:
+                    return True
+                d.response(Gtk.ResponseType.OK)
+                return False
+            timer = GLib.timeout_add(1000, watch)
+            d.run()
+            if proc.poll() is None:
+                GLib.source_remove(timer)
+            d.destroy()
+
+        def comm_show_address(self, title, words, value, name):
+            """An address in a read-only box, with Open and Copy buttons."""
+            d = Gtk.Dialog(title=title, transient_for=self, modal=True)
+            d.add_button("_Close", Gtk.ResponseType.OK)
+            area = d.get_content_area()
+            area.set_border_width(8)
+            lab = Gtk.Label(label=words, xalign=0)
+            lab.set_line_wrap(True)
+            lab.set_max_width_chars(60)
+            area.pack_start(lab, False, False, 4)
+            box = Gtk.Entry()
+            box.set_text(value)
+            box.set_editable(False)
+            box.set_width_chars(min(len(value) + 2, 70))
+            box.get_accessible().set_name(name)
+            area.pack_start(box, False, False, 4)
+            row = Gtk.Box(spacing=8)
+            opener = Gtk.Button.new_with_mnemonic("_Open it")
+            opener.connect("clicked", lambda *_: subprocess.Popen(
+                ["xdg-open", value], start_new_session=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            copy = Gtk.Button.new_with_mnemonic("C_opy it")
+
+            def copy_it(*_):
+                Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(value, -1)
+                self.say(f"Copied {value}.")
+            copy.connect("clicked", copy_it)
+            row.pack_start(opener, False, False, 0)
+            row.pack_start(copy, False, False, 0)
+            area.pack_start(row, False, False, 4)
+            self.say(f"{words} {value}", speak=False)
+            d.show_all()
+            box.grab_focus()
+            self.notice(d, f"{words} {value}")
+            d.run()
+            d.destroy()
 
         # ----- TeamTalk category -----
 
