@@ -10,6 +10,11 @@ says.
 December 21, 2026
 -----------------
 
+- Removed: Pet Pals. It is now part of Paw Haven, Josh and Carol's pet
+  game, with its pets, tricks and games. Pet Pals leaves Sona Manager and
+  can't be installed again; if you had it, it is taken off with this
+  update.
+
 - Fixed: after today's update, Sona's desktop settings were lost. The
   sound pack fell back to the plain one (a water drop instead of the
   usual ding at the end of a list), Sona Manager's Sound page showed no
