@@ -504,6 +504,14 @@ a virtual machine.
 - Games that speak through accessible_output2 crash on Wine's own
   incomplete SAPI. Sona removes HKEY_CLASSES_ROOT\SAPI.SpVoice in that
   game's prefix (sona-tools/sona, SAPI_KEYS).
+- Removing SAPI.SpVoice is not enough when a game asks for the voice by
+  its CLSID. Raw Life (FILTALK) does, then calls
+  ISpVoice::GetOutputStream, which Wine has never written (a stub up to
+  12.0-rc3). It gets no stream, uses it anyway and quits with "system
+  exception". Switching off Wine's sapi.dll for the game
+  ("overrides": {"sapi": "d"} in sona-game.json) fixes it. Find such a
+  crash with WINEDEBUG=+seh,+sapi: the last sapi line before the access
+  violation names the call.
 - winetricks hangs on "wineserver -w", because Linda's bridge keeps the
   prefix alive. "winetricks speechsdk" refuses 64-bit prefixes.
 - To stop a game, use "wineserver -k" with WINEPREFIX set. Never pkill
