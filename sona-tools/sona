@@ -6836,7 +6836,31 @@ def speechd_voices(engine):
     labels = {"MALE1": "Male 1", "MALE2": "Male 2", "MALE3": "Male 3",
               "FEMALE1": "Female 1", "FEMALE2": "Female 2", "FEMALE3": "Female 3",
               "CHILD_MALE": "Child, male", "CHILD_FEMALE": "Child, female"}
+    named = speechd_generic_voices(engine)
+    if named:
+        return [(v, named[v]) for v in SPEECHD_VOICE_TYPES if v in named]
     return [(v, labels[v]) for v in SPEECHD_VOICE_TYPES]
+
+
+def speechd_generic_voices(engine):
+    """{voice type: voice name} of an engine that runs through Speech
+    Dispatcher's generic module (the retro voices, say), from the AddVoice
+    lines of its settings, the way the generic module reads them: the last
+    English line of a type is the voice that type speaks. Empty when the
+    engine has no such settings."""
+    if not engine.endswith("-generic") or "/" in engine:
+        return {}
+    text = ""
+    for folder in (SPEECHD_OWN_MODULES, "/etc/speech-dispatcher/modules"):
+        text = read(os.path.join(folder, engine + ".conf"))
+        if text:
+            break
+    found = {}
+    for line in text.splitlines():
+        m = re.match(r'\s*AddVoice\s+"en"\s+"([A-Za-z0-9_]+)"\s+"([^"]+)"', line)
+        if m and m.group(1).upper() in SPEECHD_VOICE_TYPES:
+            found[m.group(1).upper()] = m.group(2)
+    return found
 
 
 def speechd_voice_label(engine, voice_type):

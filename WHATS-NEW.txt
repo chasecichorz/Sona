@@ -10,6 +10,16 @@ says.
 December 21, 2026
 -----------------
 
+- Fixed: the retro voices in Sona Manager's Speech category. Choosing a
+  Speech Dispatcher voice for a retro engine changed nothing: every
+  choice spoke the engine's one default voice. Now each choice is a real
+  voice, and the list says its name (Sam, Mike, Mary; Fred, Vicki,
+  Junior), not "Male 2".
+  Centigram TruVoice was silent everywhere, in Linda too; it speaks now.
+  Programs that choose a voice by name, like Linda, still find every
+  voice. Change the voice in Sona Manager, Speech, "Speech Dispatcher
+  voice".
+
 - Removed: Pet Pals. It is now part of Paw Haven, Josh and Carol's pet
   game, with its pets, tricks and games. Pet Pals leaves Sona Manager and
   can't be installed again; if you had it, it is taken off with this
