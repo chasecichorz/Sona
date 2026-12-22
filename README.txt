@@ -3564,6 +3564,21 @@ Good to know
   versions, such as per-person installs and desktop settings, are deleted
   after 30 days.
 
+Adding your own program to Sona
+-------------------------------
+
+Made an accessible program with a free license? Anyone can offer it to
+Sona, without waiting for the Sona team. Keep it in its own public
+repository on GitHub, and open a pull request on Sona that adds one
+entry to team-software/catalog.json and, if it needs one, one recipe
+file. An automatic check on GitHub tries it and says in a comment what
+to fix. When it passes and a trusted Sona reviewer approves it, it is
+merged by itself, and every Sona computer offers it under Popular
+Software, Made by the Sona team. CONTRIBUTING.txt has every step, for
+the gh command or the GitHub website, and also says how to update a
+program or take it out:
+https://github.com/chasecichorz/Sona/blob/main/CONTRIBUTING.txt
+
 How Sona works underneath
 -------------------------
 
