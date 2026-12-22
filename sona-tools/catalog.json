@@ -150,6 +150,49 @@
     "with": "The Antigravity Window goes too."
   },
   {
+    "about": "Google's AI helper for code, in the terminal and in the Gemini Window. It needs a paid Gemini API key, Google Cloud, or a work account with Gemini Code Assist; personal Google accounts use Antigravity",
+    "by": "",
+    "commands": [
+      "gemini-cli",
+      "gemini",
+      "sona-gemini"
+    ],
+    "id": "gemini-cli",
+    "mb": 140,
+    "minimal": false,
+    "name": "Gemini CLI",
+    "optional": true,
+    "with": "The Gemini Window goes too."
+  },
+  {
+    "about": "OpenAI's GPT through Codex, in a window of its own. It needs a ChatGPT account or an OpenAI API key",
+    "by": "",
+    "commands": [
+      "codex-acp",
+      "sona-gpt"
+    ],
+    "id": "gpt-window",
+    "mb": 30,
+    "minimal": false,
+    "name": "GPT Window",
+    "optional": true,
+    "with": "The GPT Window goes; Codex and the Codex Window stay."
+  },
+  {
+    "about": "xAI's Grok as a helper for code, in a window of its own, through OpenCode. It needs an xAI API key",
+    "by": "",
+    "commands": [
+      "opencode",
+      "sona-grok"
+    ],
+    "id": "grok-window",
+    "mb": 250,
+    "minimal": false,
+    "name": "Grok Window",
+    "optional": true,
+    "with": "The Grok Window goes, and OpenCode with it."
+  },
+  {
     "about": "the email program made for screen readers",
     "by": "Chase",
     "commands": [

@@ -86,7 +86,12 @@ What you get
   unless added: sona add brailleblaster), Google Voice (calls, texts
   and voicemail with a Google Voice number, in an app window of your
   web browser, Brave first; calls ring while it is open; not installed
-  unless added: sona add google-voice), Retro voices (Devin Prater's
+  unless added: sona add google-voice), the Gemini Window, the GPT
+  Window and the Grok Window (Google's Gemini CLI, OpenAI's GPT through
+  Codex, and xAI's Grok through OpenCode, each in a window like the
+  Claude Code Window; each needs a paid key or account of its own; not
+  installed unless added: sona add gemini-cli, sona add gpt-window, sona
+  add grok-window; see below), Retro voices (Devin Prater's
   Retro TTS Pack: SAM, Atari ST, BeSTspeech, TruVoice, Microsoft Sam,
   Mike, Mary, David, Zira and Mark, and Apple's Tiger, Leopard and Lion
   voices, for Linda's Speech Dispatcher choice, Orca and Fenrir; about
@@ -1163,6 +1168,137 @@ What you chose is kept in antigravity.json in .config/sona, next to
 antigravity-history.json and antigravity-sessions.json. Conversations
 are kept by Antigravity, so one started in the window can be carried on
 in the terminal (/resume, or Open in a terminal) and the other way round.
+
+
+The Gemini Window
+-----------------
+
+Gemini CLI is Google's AI helper for code. It is not installed unless
+you add it: Gemini CLI in Sona Manager, or "sona add gemini-cli" in a
+terminal. Then type gemini in a terminal, or open the Gemini Window: the
+same Gemini CLI in a window made like the Claude Code Window, with the
+same two parts, the same keys, the same dialogs, and replies read aloud
+the same way. It is in the menu under Programming, or type sona-gemini.
+
+Since June 18, 2026, Google no longer lets personal Google accounts, or
+Google AI Pro and Ultra, use Gemini CLI. It works with a paid Gemini API
+key from Google AI Studio, with Google Cloud (Vertex AI), or with a work
+account that has Gemini Code Assist Standard or Enterprise. With a
+personal Google account, use the Antigravity Window instead.
+
+Everything above for the Claude Code Window is true of the Gemini Window
+too, with Gemini in place of Claude. What is Gemini's own:
+
+- Permission mode: Ask first (Gemini's own choice), Accept edits (it
+  changes files without asking), Plan (it only reads and plans), or
+  Allow all (it never asks; the window asks you first whether you mean
+  it). Gemini CLI allows Accept edits and Allow all only in folders it
+  trusts. When you choose one of them in another folder, the window asks
+  whether to trust it; Gemini CLI in a terminal then trusts it too.
+- Model: Default is Gemini's own choice (Auto); the list has the models
+  Gemini offers you.
+- Its own buttons, each with a key; where the other windows have the same
+  thing, the key is the same: Show changes (Control+Shift+D), Shorten
+  conversation (Control+Shift+K), Usage and account (Control+Shift+L),
+  Attach files (Control+Shift+A), Gemini's commands (Control+Shift+S),
+  Tool servers (Control+Shift+M; add, remove, switch on or off),
+  Extensions (Control+Shift+P; install, update, switch on or off,
+  uninstall), Workspace folders (Control+Shift+O), Continue last
+  conversation (Control+Shift+C) and Open in a terminal
+  (Control+Shift+Y). Sign out is in Commands.
+- Sign in offers a Gemini API key, typed into a box that does not show
+  it and kept in .gemini/.env in your home folder, where Gemini CLI in a
+  terminal finds it too; a work Google account in your web browser; or
+  Vertex AI.
+- Resume and Continue last conversation carry an earlier conversation
+  on in a new one: Gemini is given all that was said in it with your
+  next message. Gemini CLI 0.47 loses a conversation it is asked to open
+  again from a program, so the window never asks it to. The earlier one
+  is kept as it was, and Open in a terminal, This conversation, opens it
+  in Gemini CLI itself.
+
+What you chose is kept in gemini.json in .config/sona, next to
+gemini-history.json and gemini-sessions.json.
+
+
+The GPT Window
+--------------
+
+GPT is OpenAI's AI. The GPT Window has it work through Codex, OpenAI's
+helper for code, as the Codex Window does, but by way of codex-acp,
+which lets Codex speak the same language as the Gemini and Grok Windows.
+It is not installed unless you add it: GPT Window in Sona Manager, or
+"sona add gpt-window". It is in the menu under Programming, or type
+sona-gpt.
+
+It signs in the way Codex does, and shares that with the Codex Window and
+Codex in a terminal: with your ChatGPT account (in your web browser, or
+with a code to type on a web page), or with an OpenAI API key, typed into
+a box that does not show it.
+
+Everything above for the Claude Code Window is true of the GPT Window
+too, with GPT in place of Claude. What is its own:
+
+- Permission mode: Read only, Workspace access (the usual one: it
+  changes files in the folder, and asks before anything outside it or on
+  the internet), Auto review (it asks only about actions that look
+  unsafe), or Full access (it never asks; the window asks you first).
+- Reasoning effort, next to Model.
+- Its own buttons: Show changes (Control+Shift+D), Shorten conversation
+  (Control+Shift+K), Usage and account (Control+Shift+L), Attach files
+  (Control+Shift+A), Fast mode (Control+Shift+T; faster answers that use
+  more of your limits), Commands and skills (Control+Shift+S), Tool
+  servers (Control+Shift+M), Workspace folders (Control+Shift+O),
+  Continue last conversation (Control+Shift+C) and Open in a terminal
+  (Control+Shift+Y). Reasoning effort (Control+Shift+E) and Sign out are
+  in Commands too.
+
+What you chose is kept in gpt.json in .config/sona, next to
+gpt-history.json and gpt-sessions.json. Conversations are kept by Codex,
+so one started here can be carried on in a terminal (codex resume, or
+Open in a terminal) and the other way round.
+
+
+The Grok Window
+---------------
+
+Grok is xAI's AI. The Grok Window has it work as a helper for code
+through OpenCode, which reads and changes files, runs commands and looks
+on the web; here it is set to use only xAI's models. It is not installed
+unless you add it: Grok Window in Sona Manager, or "sona add
+grok-window". It is in the menu under Programming, or type sona-grok.
+
+Grok needs an xAI API key, which costs money: make one at console.x.ai,
+under API Keys. Press Sign in (Alt+I) and paste it. The window checks it
+with xAI and keeps it in grok-key in .config/sona, which only you can
+read. (XAI_API_KEY, when it is set, is used instead.) Sign out, in
+Commands, forgets it.
+
+Everything above for the Claude Code Window is true of the Grok Window
+too, with Grok in place of Claude. What is its own:
+
+- Permission mode: Ask first (it asks before it changes files, runs
+  commands or uses the web), Accept edits, Plan (it only reads and
+  plans), or Allow all (it never asks; the window asks you first).
+  Changing between them starts OpenCode again, carrying on the
+  conversation.
+- Reasoning effort, next to Model. The models are xAI's Grok models.
+- Its own buttons: Show changes (Control+Shift+D), Shorten conversation
+  (Control+Shift+K), Usage and account (Control+Shift+L; your key, and
+  what this conversation has cost), Attach files (Control+Shift+A),
+  Commands and skills (Control+Shift+S), Tool servers (Control+Shift+M;
+  kept by the window and handed to OpenCode), Workspace folders
+  (Control+Shift+O), Continue last conversation (Control+Shift+C) and
+  Open in a terminal (Control+Shift+Y; OpenCode's own screen, which is
+  harder to use with a screen reader). Reasoning effort
+  (Control+Shift+E) and Sign out are in Commands too.
+- Grok is given Sona's rules for AI helpers, and told that its replies
+  are read aloud.
+
+What you chose is kept in grok.json in .config/sona, next to
+grok-history.json and grok-sessions.json. Conversations are kept by
+OpenCode, so one started here can be carried on in a terminal
+(sona-grok --terminal) and the other way round.
 
 
 CodeRabbit in the terminal

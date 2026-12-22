@@ -1244,6 +1244,19 @@ in
   ++ lib.optional (have "claude-code") pkgs.claude-code
   ++ lib.optional (have "codex") pkgs.codex
   ++ lib.optional (have "antigravity") pkgs.antigravity-cli
+  # The helpers behind the Gemini, GPT and Grok Windows (sona-gemini,
+  # sona-gpt and sona-grok, in sona-tools.nix), each with its catalog entry:
+  # Google's Gemini CLI; codex-acp, which lets the GPT Window drive OpenAI's
+  # Codex (it brings its own codex); and OpenCode, which the Grok Window
+  # runs with xAI's models only. They are offered in Sona Manager, not
+  # installed by themselves: each needs an account or a key that costs
+  # money. Gemini CLI is marked for removal in nixpkgs (since June 2026
+  # Google serves personal accounts only in Antigravity): when it is gone,
+  # the Gemini Window says it is not installed, and the system still builds.
+  ++ lib.optional (have "gemini-cli" && pkgs ? gemini-cli
+                   && (builtins.tryEval pkgs.gemini-cli.outPath).success) pkgs.gemini-cli
+  ++ lib.optional (have "gpt-window") pkgs.codex-acp
+  ++ lib.optional (have "grok-window") pkgs.opencode
   ++ lib.optionals (have "developer-tools") [ coderabbit ]
   ++ [
     # Headset settings (battery, sidetone).

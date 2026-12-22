@@ -714,6 +714,29 @@ a virtual machine.
   does this in a 0600 file it removes afterwards (passwd_file_text), and
   checks/installer-wifi-test.py's stand-in nmcli trims as the real one
   does. Never put a password on a command line: every program can read it.
+- Gemini CLI 0.47, asked over the Agent Client Protocol to load a
+  conversation (session/load), first starts that conversation's record
+  afresh and then looks for it. The conversation is lost, and it answers
+  "No previous sessions found for this project." The Gemini Window
+  (sona-gemini) never asks it to: a conversation still open in the
+  running gemini goes on as it is, and any other is carried on in a new
+  one, with what was said in it (read from Gemini CLI's own record under
+  ~/.gemini/tmp) given with the first message. checks/acp-windows-test.py
+  checks that session/load is never sent. Try it again when Gemini CLI is
+  updated, and keep the check until it is fixed.
+- codex-acp does not use OPENAI_BASE_URL. A test that set it to a
+  stand-in server sent a request to OpenAI's real server instead, with a
+  made-up key. Point Codex at a stand-in with a model_provider in a
+  private CODEX_HOME's config.toml, and run any test with a real agent
+  program with no network at all: unshare --user --map-root-user --net,
+  then "ip link set lo up" inside.
+- An error from a program that speaks JSON-RPC may say only "Internal
+  error", with what went wrong in its data (data.details). Gemini CLI's
+  "Cannot enable privileged approval modes in an untrusted folder." came
+  that way. Say both (error_words in sonaagent/acp.py).
+- OpenCode with no xAI key answers a new conversation with "No models are
+  available". The Grok Window takes that as "not signed in", so the
+  person hears how to sign in, not an error.
 
 ## 12. Working with other AI helpers
 

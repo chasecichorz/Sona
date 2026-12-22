@@ -1844,6 +1844,14 @@
               # Codex app server and a stand-in agy (ACP), turned into what is
               # shown, said and asked (checks/agent-windows-test.py).
               python3 ${./checks/agent-windows-test.py} ${sonaTestRoot}
+              # The Gemini Window, the GPT Window and the Grok Window, and
+              # their part for the Agent Client Protocol (sonaagent/acp.py):
+              # what Gemini CLI, codex-acp and OpenCode say, against stand-ins
+              # (checks/acp-standin.py) and a stand-in for xAI's API, turned
+              # into what is shown, said and asked; and Gemini CLI is never
+              # asked to load a conversation, which loses it
+              # (checks/acp-windows-test.py).
+              python3 ${./checks/acp-windows-test.py} ${sonaTestRoot}
               # Headless Intel and AMD graphics: enables one virtual DRM display
               # when no real monitor is plugged in, leaves real monitors alone
               # (checks/headless-display-test.py).

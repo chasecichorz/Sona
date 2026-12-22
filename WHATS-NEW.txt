@@ -10,6 +10,17 @@ says.
 December 22, 2026
 -----------------
 
+- Three more AI helpers for code, each in a window made like the Claude
+  Code Window, with the same keys and the same speech: the Gemini Window
+  (Google's Gemini CLI), the GPT Window (OpenAI's GPT, through Codex)
+  and the Grok Window (xAI's Grok, through OpenCode). They are offered,
+  not installed: each needs a paid key or account of its own. Add them
+  in Sona Manager (Gemini CLI, GPT Window, Grok Window), or with "sona
+  add gemini-cli", "sona add gpt-window" or "sona add grok-window", and
+  remove them the same way. Gemini CLI no longer works with personal
+  Google accounts (Google's change in June 2026); for those, the
+  Antigravity Window is the way. README.txt says more about each.
+
 - Anyone can now offer Sona a program they made. It stays in its own
   repository on GitHub; a pull request adds it to the list of team
   programs. An automatic check on GitHub tries it, and once a trusted
