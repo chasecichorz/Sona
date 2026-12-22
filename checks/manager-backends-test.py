@@ -261,5 +261,8 @@ status, text, commands = invoke("nixos", ["find", "kate"],
     '{"legacyPackages.x.kdePackages.kate":{"description":"Editor"},'
     '"legacyPackages.x.pythonPackages.kate":{}}')
 assert status == 0 and "kdePackages.kate: Editor" in text and "pythonPackages" not in text
-assert commands == [["nix", "search", "nixpkgs", "kate", "--json"]]
+# The system's own nixpkgs (nixpkgs_ref: the registry's store path), or "nixpkgs".
+searches = [c for c in commands if c[:2] == ["nix", "search"]]
+assert len(searches) == 1 and searches[0][3:] == ["kate", "--json"] and (
+    searches[0][2] == "nixpkgs" or searches[0][2].startswith("path:/")), commands
 print("Sona Manager backend tests passed.")

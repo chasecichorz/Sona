@@ -10,6 +10,12 @@ says.
 December 21, 2026
 -----------------
 
+- New in Sona Manager: All Software (Alt+L). Browse every package in
+  nixpkgs, Sona's own programs, what is installed and Flathub, search
+  all of it at once, and hear what a package needs and downloads before
+  it is installed. Searching also finds Sona's own programs now, such as
+  The Killer and Mega City, and works without the internet.
+
 - The Killer, build 9: items beep only when they are within 20 tiles (the
   sounds no longer pile up), Shift+Up and Shift+Down step through your
   inventory, and game controllers are supported (not much tested yet).
@@ -20,7 +26,7 @@ December 21, 2026
   Sona Manager itself moved to Programs (System Tools). Only in Sona's own
   desktop: MATE's menus stay as they are.
 
-- Sona on Arch: Sona Manager has a new category, All Software (Alt+A).
+- Sona on Arch: Sona Manager has a new category, All Software (Alt+L).
   Browse every repository and everything installed, search all of it
   and the AUR at once, and see what a package needs and what comes or
   goes with it before anything changes. AUR packages are built and

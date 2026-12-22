@@ -2608,6 +2608,16 @@ shortcuts for those same buttons.
   and video category offers extra Sona Studio effects and instruments.
   For Orca Bridge, install it here, then approve it in Orca's User
   Extensions preferences. It can be uninstalled here like other apps.
+- All Software (Alt+L): every package in nixpkgs (programs; Show can
+  list the programming libraries too), Sona's own programs (The Killer,
+  Mega City and the others), what is installed (all of it, what you
+  added, what came with Sona), and Flathub when Flatpak is on. Each line
+  says the name, the version, where it is from, whether it is installed,
+  and what it is. The search box searches what Show lists; with
+  Everything it searches Flathub too. Enter says what a package needs and
+  what on this computer uses it. Before installing, Sona Manager says
+  what it downloads; then it rebuilds the system with it. The first time,
+  reading nixpkgs takes about 15 seconds; after that it is kept.
 - Installed Programs (Alt+I): every program on the computer. Uninstall
   (or Delete) removes any program, including core parts of Sona (after a
   warning first). Enter on a removed program puts it back. Try it (or T)
@@ -2731,7 +2741,7 @@ programs and keeps your other programs. Some Sona programs have no
 Arch build yet. Manager says which ones are missing. Try sona edition
 to read both lists. If Flatpak is installed, you can also use Flathub.
 
-All Software (Alt+A) lists every package pacman can install. Show picks
+All Software (Alt+L) lists every package pacman can install. Show picks
 what is listed: everything, one repository (core, extra, multilib, Sona's
 and any other this computer uses), the AUR, or what is installed: all of
 it, what you asked for, what came as a dependency, what nothing needs any
