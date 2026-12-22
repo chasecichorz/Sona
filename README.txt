@@ -876,6 +876,14 @@ with the arrow keys, like a document. The message box is where you type.
   Folder (where Claude works), Commands (Claude Code's slash commands),
   Copy last reply and Save conversation. Each has an Alt key, and F1
   reads all of this in the window.
+- Reasoning effort, next to Model (Control+Shift+E): how long Claude
+  thinks before it answers. Default is what Claude Code is set to use;
+  Low, Medium, High, Extra high and Maximum are offered as the model has
+  them. Higher levels think longer and use more of your Claude plan. The
+  choice counts from your next message, also in a conversation already
+  going. It is passed to Claude Code for this window only (claude
+  --effort), and never written to your Claude Code settings. The button
+  and F2 say what is chosen.
 - Remote Control lets you carry on the conversation from the Claude app
   on your phone, or at claude.ai/code in a web browser, while Claude
   keeps working on this computer with its files. Control+Shift+R, or the
@@ -898,8 +906,8 @@ It uses your own Claude account. If Claude Code is not signed in yet, the
 window says so, and its Sign in button opens a terminal where Claude Code
 asks you to sign in.
 
-What you chose in the window (folder, model, permission mode, what is
-read aloud) is kept in claude.json in the folder .config/sona in your
+What you chose in the window (folder, model, reasoning effort,
+permission mode, what is read aloud) is kept in claude.json in the folder .config/sona in your
 home folder. Next to it are claude-history.json, the messages you sent,
 and claude-sessions.json, which conversations were started in the
 window. The conversations themselves are kept by Claude Code, as always.
@@ -914,8 +922,8 @@ Claude Chat is a plain conversation with Claude, as in the Claude app or
 at claude.ai: ask questions, talk things through, have something written
 or explained. It is in the menu as Claude Chat, or type sona-claude --chat.
 It is the same window as the Claude Code Window (the same keys, replies
-read aloud, Resume, Copy last reply, Save conversation and suggested
-follow-ups), but Claude can't see or change anything on the computer: it
+read aloud, Resume, Reasoning effort, Copy last reply, Save conversation
+and suggested follow-ups), but Claude can't see or change anything on the computer: it
 has no files and runs no commands. It can search the web and read web
 pages. It uses Claude Code's sign-in, so it comes with your Claude plan
 and costs nothing more; the first time, Sign in (Alt+I) opens a terminal

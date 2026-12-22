@@ -49,6 +49,19 @@ def lines_of(choices):
     return [(choice[0], choice[2]) for choice in choices]
 
 
+# ---------- Reasoning effort ----------
+
+# How each agent's effort levels are said ("Reasoning effort: High").
+# "default" is the agent's own choice: nothing is passed to it.
+EFFORT_NAMES = {"default": "Default", "none": "None", "minimal": "Minimal", "low": "Low",
+                "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Maximum",
+                "ultra": "Ultra"}
+
+
+def effort_name(effort):
+    return EFFORT_NAMES.get(effort or "default", str(effort).capitalize())
+
+
 def short_path(path):
     """A folder as it is said: ~ for the home folder."""
     home = os.path.expanduser("~")

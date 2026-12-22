@@ -2,6 +2,8 @@
 others don't. sonaagent/__init__.py describes both; each method here says
 what it is for and what the window does with it."""
 
+from .common import effort_name
+
 
 class Agent:
     """What a window says, for one agent, and the parts that need no
@@ -23,6 +25,13 @@ class Agent:
     # The models offered before the program has said which it has: (key,
     # "Name: what it is"). "default" is the program's own choice.
     models = [("default", "Default")]
+    # Reasoning effort: True when the agent's program takes one. The window
+    # then has a "Reasoning effort" button after Model (Control+Shift+E),
+    # says it in F2 after the model, and keeps it in the settings file as
+    # "effort" ("default": nothing is passed, the program's own choice).
+    # The levels offered come from Backend.effort_rows; a change goes
+    # through Backend.change("effort", level).
+    effort = False
     # The Permissions dialog's rules and folders (sonaagent.permissions):
     # a Rules for the agent's own files, or None for no Permissions button.
     permissions = None
@@ -80,6 +89,8 @@ class Agent:
             return "Model: " + ui.model_name()
         if kind == "mode":
             return self.mode_title + ": " + ui.mode_name()
+        if kind == "effort":
+            return "Reasoning effort: " + effort_name(ui.settings.get("effort"))
         return f"{kind}: {ui.settings.get(kind)}"
 
     def mode_allowed(self, ui, mode):
@@ -89,15 +100,24 @@ class Agent:
 
     def model_row(self, ui):
         """More buttons for the row of Model, Permission mode and Folder,
-        after Model."""
-        return []
+        after Model: Reasoning effort when the agent has one. An agent
+        that adds its own puts them after super().model_row(ui)."""
+        if not self.effort:
+            return []
+        ui.effort_button = ui.button("", ui.choose_effort)
+        ui.effort_button.get_accessible().set_description("Control+Shift+E")
+        return [ui.effort_button]
 
     def more_rows(self, ui):
         """More rows of buttons, under the window's own three."""
         return []
 
     def relabel(self, ui):
-        """The agent's own buttons that show a choice say what is chosen."""
+        """The agent's own buttons that show a choice say what is chosen.
+        An agent with its own calls super().relabel(ui) too."""
+        if getattr(ui, "effort_button", None) is not None:
+            ui.effort_button.set_label("Reasoning _effort: "
+                                       + effort_name(ui.settings.get("effort")))
 
     def window_key(self, ui, name, held):
         """A key pressed with Control, Alt or Shift held, anywhere in the
@@ -210,6 +230,11 @@ class Backend:
 
     def command_rows(self):
         """The Commands list: [(key, the line)]."""
+        return []
+
+    def effort_rows(self):
+        """The Reasoning effort list after Default: [(level, the line)],
+        the levels the model in use has (Agent.effort)."""
         return []
 
     def command_chosen(self, key):

@@ -64,8 +64,8 @@ for _folder in (_here, os.path.join(_here, "..", "lib", "sona-agent")):
 from sonaagent.agent import Agent, Backend  # noqa: E402
 from sonaagent.permissions import CodexRules  # noqa: E402
 from sonaagent.common import (  # noqa: E402
-    SUGGEST, clip, command_start, command_words, file_words, one_line, reap, short_path,
-    started, suggest_request, suggestions_in, when_words, wanted)
+    SUGGEST, clip, command_start, command_words, effort_name, file_words, one_line, reap,
+    short_path, started, suggest_request, suggestions_in, when_words, wanted)
 from sonaagent import window as agent_window  # noqa: E402
 
 __all__ = ["main", "window", "load_settings", "CodexBackend", "CodexAgent", "AppServer",
@@ -118,9 +118,6 @@ def sandbox_policy(sandbox, settings):
 
 
 MODELS = [("default", "Default: the model Codex is set to use")]
-EFFORT_NAMES = {"default": "Default", "none": "None", "minimal": "Minimal", "low": "Low",
-                "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Maximum",
-                "ultra": "Ultra"}
 WEB = [("default", "Codex's choice", "Codex's choice: as Codex is set up"),
        ("live", "Live", "Live: Codex searches the web as it is now"),
        ("cached", "Saved pages", "Saved pages: Codex searches OpenAI's saved copy of the web"),
@@ -1226,14 +1223,14 @@ class CodexBackend(Backend):
         if got is not None and got != self.ui.settings.get("websearch", "default"):
             self.ui.change("websearch", got)
 
-    def choose_effort(self):
+    def effort_rows(self):
         efforts = self.efforts.get(self.ui.settings["model"]) or self.efforts.get("default") \
             or [(e, "") for e in ("low", "medium", "high", "xhigh")]
-        rows = [("default", "Default: what Codex is set to use")] + [
-            (e, f"{effort_name(e)}: {what}" if what else effort_name(e)) for e, what in efforts]
-        got = self.ui.choose("Reasoning effort", rows, self.ui.settings.get("effort", "default"))
-        if got is not None and got != self.ui.settings.get("effort", "default"):
-            self.ui.change("effort", got)
+        return [(e, f"{effort_name(e)}: {what}" if what else effort_name(e))
+                for e, what in efforts]
+
+    def choose_effort(self):
+        self.ui.choose_effort()
 
     def toggle_fast(self):
         self.ui.change("fast", not self.ui.settings.get("fast"))
@@ -1417,10 +1414,6 @@ class CodexBackend(Backend):
             ui.say_sent("Message sent now: ", text)
 
 
-def effort_name(effort):
-    return EFFORT_NAMES.get(effort or "default", str(effort))
-
-
 # Codex's own things: (key, its name, what it does, its key, the function).
 ACTIONS = [
     ("review", "Review", "Codex reviews changes in the code, and says what it finds",
@@ -1478,6 +1471,7 @@ class CodexAgent(Agent):
     modes = MODES
     default_mode = "auto"
     models = MODELS
+    effort = True
     sign_in_label = "Sign _in to Codex"
     welcome = ("This is the Codex Window. Type a message below and press Enter. "
                "F1 reads the keys.")
@@ -1543,9 +1537,7 @@ class CodexAgent(Agent):
         return CodexBackend(ui)
 
     def load_settings(self, data):
-        return {"effort": data.get("effort") if isinstance(data.get("effort"), str)
-                else "default",
-                "websearch": data.get("websearch") if data.get("websearch") in
+        return {"websearch": data.get("websearch") if data.get("websearch") in
                 agent_window.names(WEB) else "default",
                 "fast": data.get("fast") is True,
                 # More folders Codex may change, besides the folder (Permissions).
@@ -1578,8 +1570,6 @@ class CodexAgent(Agent):
         return suggestions_for(prompt, reply, holder)
 
     def changed_words(self, ui, kind):
-        if kind == "effort":
-            return "Reasoning effort: " + effort_name(ui.settings.get("effort"))
         if kind == "websearch":
             return "Web search: " + agent_window.names(WEB)[ui.settings["websearch"]]
         if kind == "fast":
@@ -1590,10 +1580,6 @@ class CodexAgent(Agent):
         return mode != "full" or ui.confirm(
             "Full access lets Codex change anything on this computer, run any command and "
             "use the internet, without ever asking. Use it?")
-
-    def model_row(self, ui):
-        ui.effort_button = ui.button("", ui.backend.choose_effort)
-        return [ui.effort_button]
 
     def more_rows(self, ui):
         b = ui.backend
@@ -1622,9 +1608,7 @@ class CodexAgent(Agent):
                  ui.fast_check]]
 
     def relabel(self, ui):
-        if getattr(ui, "effort_button", None) is not None:
-            ui.effort_button.set_label("Reasoning _effort: "
-                                       + effort_name(ui.settings.get("effort")))
+        super().relabel(ui)
         if getattr(ui, "web_button", None) is not None:
             ui.web_button.set_label("We_b search: "
                                     + agent_window.names(WEB)[ui.settings["websearch"]])
@@ -1650,8 +1634,7 @@ class CodexAgent(Agent):
         return False
 
     def status_extra(self, ui):
-        return (f"Reasoning effort: {effort_name(ui.settings.get('effort'))}. "
-                f"Permission mode: {ui.mode_name()}. ")
+        return f"Permission mode: {ui.mode_name()}. "
 
     def working_extra(self, ui):
         plan = ui.backend.plan
