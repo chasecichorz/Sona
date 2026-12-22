@@ -487,11 +487,11 @@
     "storyshelf": {
       "flake": false,
       "locked": {
-        "lastModified": 1797587018,
-        "narHash": "sha256-WcdCj6QyS/1wguSWWNTnOthYvyJvFH96cs9IgePhZ0k=",
+        "lastModified": 1797975805,
+        "narHash": "sha256-+fbiig7hLT9B2MBZKQ4H2B9CzC4+yaXNw6P+/U5BZ+M=",
         "owner": "sona-groop",
         "repo": "storyshelf",
-        "rev": "9126b6d6f96777e8904dc24fee4b2c948ebce10b",
+        "rev": "a88bba53e15e78dad739381e020f0e7311aac96f",
         "type": "github"
       },
       "original": {
