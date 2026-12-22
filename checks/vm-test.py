@@ -217,6 +217,12 @@ with subtest("The keyring was made without asking for a password, and only once"
     after = machine.succeed(person(ask.format("", get + "Service Collections")))
     assert before == after, f"Logging in again made another keyring:\n{before}\n{after}"
     assert default == machine.succeed(person(ask.format("", "Secret.Service.ReadAlias default")))
+    # The question about a keyring password comes later, after the screen
+    # reader (sona-keyring ask). With a keyring that has no password there
+    # is nothing to ask, and it ends at once, without a window.
+    machine.succeed("test -e /etc/xdg/autostart/sona-keyring-ask.desktop")
+    machine.succeed(person("timeout 10 sona-keyring ask"))
+    machine.fail("pgrep -u sona -f gcr-prompter")
 
 with subtest("The welcome tour opens for a new person"):
     machine.wait_for_window("Sona tour", timeout=180)
@@ -275,7 +281,7 @@ with subtest("Orca can be chosen instead, and Linda chosen back"):
     # Linda entry switched off, and one that starts Orca.
     machine.succeed(f"grep -qx Hidden=true {ENTRIES}/linda.desktop")
     machine.succeed(f"grep -qx {MARK} {ENTRIES}/linda.desktop")
-    machine.succeed(f"grep -qx 'Exec=orca --replace' {ENTRIES}/sona-orca.desktop")
+    machine.succeed(f"grep -qx 'Exec=sona-reader at-login orca' {ENTRIES}/sona-orca.desktop")
     machine.succeed(f"grep -qx {MARK} {ENTRIES}/sona-orca.desktop")
     machine.sleep(5)
     # Another program this time: the text editor is still open, and would
@@ -348,7 +354,7 @@ with subtest("Cthulhu can be chosen, Control+Alt+C starts it, and it speaks"):
     assert "Cthulhu is now your screen reader" in said, said
     machine.succeed(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'")
     machine.fail(person("linda -k"))
-    machine.succeed(f"grep -qx 'Exec=cthulhu --replace' {ENTRIES}/sona-cthulhu.desktop")
+    machine.succeed(f"grep -qx 'Exec=sona-reader at-login cthulhu' {ENTRIES}/sona-cthulhu.desktop")
     machine.succeed(f"grep -qx Hidden=true {ENTRIES}/linda.desktop")
     machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
     machine.sleep(5)

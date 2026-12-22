@@ -39,6 +39,7 @@ import re
 import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -544,6 +545,37 @@ def profile_name(name):
     return candidate
 
 
+def needs_passwd_file(password):
+    """Whether a password would lose something in nmcli's editor, which
+    trims spaces and tabs from both ends of each line it is given."""
+    return password != password.strip()
+
+
+def passwd_file_text(password):
+    """What nmcli's passwd-file holds for a Wi-Fi password. nmcli trims
+    spaces there too, but not escaped ones: every space, tab and
+    backslash is written as a backslash and three octal digits, which
+    nmcli turns back into the same letter."""
+    escaped = "".join(f"\\{ord(c):03o}" if c in " \t\r\n\v\f\\" else c
+                      for c in password)
+    return f"802-11-wireless-security.psk:{escaped}\n"
+
+
+def write_passwd_file(password):
+    """A passwd-file for nmcli, readable by this user only (0600), in the
+    user's own runtime folder when there is one. The caller removes it."""
+    folder = os.environ.get("XDG_RUNTIME_DIR")
+    if not folder or not os.path.isdir(folder):
+        folder = None
+    fd, path = tempfile.mkstemp(prefix="sona-wifi-", dir=folder)
+    try:
+        os.fchmod(fd, 0o600)
+        os.write(fd, passwd_file_text(password).encode("utf-8"))
+    finally:
+        os.close(fd)
+    return path
+
+
 def connect(name, security, password=None, progress=quiet, job=None):
     """Join a Wi-Fi network, then wait for the internet through it.
     Returns a Result. progress is told each wait, in words to say.
@@ -555,7 +587,14 @@ def connect(name, security, password=None, progress=quiet, job=None):
     password: a wrong one fails at once, with "Secrets were required",
     instead of nmcli asking again until its time is up. On any failure the
     noted-down network is forgotten; when it works, it stays, password and
-    all, and the installer copies it to the new computer."""
+    all, and the installer copies it to the new computer.
+
+    nmcli's editor trims spaces from the ends of each line, so a password
+    that starts or ends with a space (or a tab) is not put in through it:
+    nmcli is given it when switching the network on instead, in a
+    passwd-file only this user can read (see passwd_file_text), which keeps
+    every space, and NetworkManager saves it with the network once it works.
+    The file is removed straight after."""
     job = job or Job()
     hidden = security == "hidden"
     if "802.1X" in security:
@@ -608,7 +647,8 @@ def connect(name, security, password=None, progress=quiet, job=None):
         return Result(False, "other", f"Couldn't join {name}: {why}.")
     with job.lock:
         job.profile = profile
-    if password:
+    by_file = bool(password) and needs_passwd_file(password)
+    if password and not by_file:
         code, said, err = run(["nmcli", "connection", "edit", "id", profile], timeout=20,
                               stdin=f"set 802-11-wireless-security.psk {password}\n"
                                     "save persistent\nquit\n")
@@ -622,7 +662,11 @@ def connect(name, security, password=None, progress=quiet, job=None):
         job.forget()
         return Result(False, "other", "Stopped.")
     up = ["nmcli", "--wait", str(CONNECT_WAIT), "connection", "up", "id", profile]
+    secrets = None
     try:
+        if by_file:
+            secrets = write_passwd_file(password)
+            up += ["passwd-file", secrets]
         job.proc = subprocess.Popen(up, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, text=True, errors="replace",
                                     env=dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C"))
@@ -634,6 +678,12 @@ def connect(name, security, password=None, progress=quiet, job=None):
         code = 124
     except OSError as e:
         said, err, code = "", str(e), 127
+    finally:
+        if secrets:
+            try:
+                os.remove(secrets)
+            except OSError:
+                pass
     if job.cancelled:
         job.forget()
         return Result(False, "other", "Stopped.")

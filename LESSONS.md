@@ -191,6 +191,16 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - Menus can be tested without keys at all: pyatspi doAction on the menu
   (ShowMenu). An early real-keys test of TeamTalk knocked the screen
   reader out and needed a restart of the computer.
+- Clicking an X11 tray icon for someone (sona-tray): GTK 3 programs,
+  wxPython and Linda among them, do not ask for the core button events
+  XSendEvent can send; GTK 3 listens for XInput 2 events instead (KDE's
+  xembedsniproxy says the same). Only a real click reaches them. Move the icon's window under the pointer, on
+  top, and click with XTEST where the pointer already is; never move the
+  pointer, or the screen reader reads whatever is under it. Wine and
+  GTK 2 do take sent events. checks/tray-x11-test.py tries both a
+  GtkStatusIcon and a wxPython icon, with and without Marco.
+- Xvfb -displayfd FD picks a free display number itself and writes it
+  to FD. No number to guess, and no clash with :0 or another helper's.
 
 
 ## 5. Hidden virtual machines
@@ -564,6 +574,13 @@ a virtual machine.
 - sona-keyring sends the keyring program a harmless Ping first and tries
   again if it goes away, because gnome-keyring-daemon once aborted at
   login when the first real call came too early.
+- Never open a window from an early-phase startup entry
+  (X-Sona-Autostart-Phase=Initialization). Those run before the window
+  manager and the screen reader, and the session waits for them, so the
+  window is never heard and never answered. Until December 22, 2026
+  sona-keyring asked its keyring question there, and every automatic
+  login began with a silent wait. Ask from a normal startup entry
+  instead, a little later, with bring_forward.
 - Sona Assist is the part where a mistake is a security problem. Read
   every change to assist/ line by line. The relay's part only takes effect
   when its owner runs server-setup on the relay; never run it yourself.
@@ -571,6 +588,15 @@ a virtual machine.
   builds the sound engine, so it is not one of the quick checks. Run it
   for any change to sona-studio.
 
+- nmcli trims spaces and tabs from both ends of every line its editor
+  ("nmcli connection edit") is given, so a Wi-Fi password that starts or
+  ends with a space was saved wrong by the installer. A passwd-file
+  ("nmcli connection up ... passwd-file FILE") trims too, but keeps
+  escaped letters: write each space, tab and backslash as a backslash and
+  three octal digits (\040, \011, \134). installer/sona-start-installer.py
+  does this in a 0600 file it removes afterwards (passwd_file_text), and
+  checks/installer-wifi-test.py's stand-in nmcli trims as the real one
+  does. Never put a password on a command line: every program can read it.
 
 ## 12. Working with other AI helpers
 

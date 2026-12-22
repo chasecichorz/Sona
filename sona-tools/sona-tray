@@ -26,8 +26,27 @@ menu (Open, Settings, Quit...), read by the screen reader like any menu.
 "Quit completely" asks the program itself to stop (SIGTERM), for one that
 offers no Quit, and asked a second time, makes it stop.
 
-The older X11 tray (GtkStatusIcon, wxWidgets programs, Linda's own icon)
-is not taken: those programs carry on as they did.
+The older X11 tray (the freedesktop.org system tray specification, with
+XEmbed) is Sona's too: GtkStatusIcon programs, wxWidgets programs (Linda's
+own icon, with Linda's menu), Wine programs. The daemon takes the
+_NET_SYSTEM_TRAY_S0 selection, unless another tray (a panel) already has
+it, and holds each icon in a small window of its own, off the screen. It
+offers each one on the bus as a StatusNotifierItem of its own, so the
+window lists them with the rest, named after the icon's window or its
+program. Those programs have no menu on the bus: their menu is their own,
+opened by a click on the icon. So Enter on one is a right click on its
+icon (Open is a left click), and the program's menu opens and has the
+keyboard, read by the screen reader as it is read when it is opened any
+other way. The click is sent as an X event when the icon asks for those
+(Wine, GTK 2). GTK 3 programs (wxPython, Linda) only take a real click,
+so the icon is moved under the mouse pointer, the click is made there
+with the XTEST extension, and the icon goes back off the screen. The
+pointer itself does not move, so nothing under it is read out. The X11
+tray needs python-xlib; without it, or without an X display, only the
+StatusNotifierItem tray runs.
+
+"Quit completely" is not offered for the screen reader itself (Linda):
+its own menu has Exit, which asks first.
 
 A program only puts its icon in a tray that is there when it starts (most
 programs). One that was already open before the tray came needs to be
@@ -59,6 +78,20 @@ ITEM_PATH = "/StatusNotifierItem"
 MENU = "com.canonical.dbusmenu"
 PROPS = "org.freedesktop.DBus.Properties"
 WINDOW_ID = "org.sona.TrayWindow"
+# The paths of the items the daemon offers for X11 tray icons, one each
+# ("/org/sona/XEmbedTray/3"). The window knows them by it.
+XEMBED_PATH = "/org/sona/XEmbedTray/"
+XEMBED_ICON_SIZE = 24
+# Where the icons are kept: off the screen, but mapped, for programs only
+# draw and answer an icon that is shown.
+XEMBED_AWAY = -3000
+# Programs that run another program's code, whose own name says nothing.
+INTERPRETERS = ("python", "python2", "python3", "perl", "ruby", "node", "java",
+                "mono", "sh", "bash", "wine", "wine64", "wine-preloader",
+                "wine64-preloader", "env")
+# The screen readers. "Quit completely" is not offered for them: their own
+# menu has Exit, and it asks first.
+SCREEN_READERS = ("linda", "orca", "cthulhu", "nvda")
 
 ITEM_TIMEOUT = 1500     # milliseconds a program has to answer the window
 TERM_WAIT = 5.0         # seconds a program has to quit before it is said
@@ -271,6 +304,73 @@ def alive(pid):
         return True
 
 
+def proc_cmdline(pid):
+    """The words a program was started with, as a list."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            raw = f.read()
+    except OSError:
+        return []
+    return [w.decode("utf-8", "replace") for w in raw.split(b"\0") if w]
+
+
+def bare_name(path):
+    """A program's file name without its folder and its ending
+    ("/x/linda.py" is "linda", "game.exe" is "game")."""
+    return without_ending(os.path.basename(str(path or "").replace("\\", "/")))
+
+
+def without_ending(name):
+    for ending in (".py", ".pyw", ".exe", ".pl", ".rb", ".js", ".jar", ".sh"):
+        if name.lower().endswith(ending) and len(name) > len(ending):
+            return name[:-len(ending)]
+    return name
+
+
+def program_word(cmdline, comm=""):
+    """The program's own name, from the words it was started with. For an
+    interpreter ("python3 -I linda.py") it is the program it runs."""
+    words = list(cmdline or [])
+    while words:
+        name = bare_name(words[0])
+        base = name.lower().rstrip("0123456789.")
+        if base not in INTERPRETERS and name.lower() not in INTERPRETERS:
+            return name
+        words = words[1:]
+        # Its options, and those that take a word after them, are skipped.
+        while words and words[0].startswith("-"):
+            option = words.pop(0)
+            if option in ("-c", "-m"):
+                return words[0] if option == "-m" and words else ""
+            if option in ("-W", "-X", "-cp", "-classpath") and words:
+                words.pop(0)
+    return bare_name(comm)
+
+
+def xembed_name(title, wm_class, cmdline, comm=""):
+    """What an X11 tray icon is called in the list: the title its program
+    gave the icon, else the name of its window's class, else the program's
+    own name. A name all in small letters is given a capital ("linda" is
+    "Linda"). GTK titles an icon after its program's file when the program
+    gave it none ("Linda.py"): that is said without the ending."""
+    candidates = [without_ending(one_line(title))]
+    if isinstance(wm_class, (tuple, list)) and wm_class:
+        candidates += [bare_name(one_line(w)) for w in reversed(wm_class)]
+    candidates.append(one_line(program_word(cmdline, comm)))
+    for name in candidates:
+        if (not name or name.startswith("-")
+                or name.lower().rstrip("0123456789.") in INTERPRETERS):
+            continue
+        if name.islower():
+            name = name[0].upper() + name[1:]
+        return name
+    return ""
+
+
+def is_screen_reader(cmdline, comm=""):
+    return program_word(cmdline, comm).lower() in SCREEN_READERS
+
+
 # ---------- speech ----------
 
 def to_reader(text):
@@ -310,6 +410,430 @@ def gio():
 
 # ---------- the tray, from login ----------
 
+XEMBED_ITEM_XML = """
+<node>
+  <interface name="org.kde.StatusNotifierItem">
+    <property name="Category" type="s" access="read"/>
+    <property name="Id" type="s" access="read"/>
+    <property name="Title" type="s" access="read"/>
+    <property name="Status" type="s" access="read"/>
+    <property name="IconName" type="s" access="read"/>
+    <property name="ItemIsMenu" type="b" access="read"/>
+    <property name="Menu" type="o" access="read"/>
+    <property name="SonaProcessId" type="u" access="read"/>
+    <method name="Activate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+    <method name="SecondaryActivate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+    <method name="ContextMenu"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+    <method name="Scroll"><arg type="i" direction="in"/><arg type="s" direction="in"/></method>
+    <signal name="NewTitle"/>
+  </interface>
+</node>
+"""
+
+
+class XEmbedTray:
+    """The older X11 tray (the system tray specification of freedesktop.org):
+    programs dock an icon window in it with XEmbed. Each icon is kept in a
+    small window of its own off the screen, and offered on the bus as a
+    StatusNotifierItem (as KDE's xembedsniproxy does), so the System Tray
+    window lists it with the rest. Its menu opens with a click on it."""
+
+    def __init__(self, tray, Gio, GLib):
+        from Xlib import X, Xatom, display, error
+        from Xlib.protocol import event as xevent
+        from Xlib.ext import xtest
+        self.X, self.Xatom, self.error, self.xevent, self.xtest = X, Xatom, error, xevent, xtest
+        self.tray, self.Gio, self.GLib = tray, Gio, GLib
+        self.d = display.Display()
+        # A window that went away just before a request about it is no
+        # reason to stop.
+        self.d.set_error_handler(lambda err, request=None: None)
+        if not self.d.has_extension("XTEST"):
+            self.xtest = None
+        self.screen = self.d.screen()
+        self.root = self.screen.root
+        self.atom = lambda name: self.d.intern_atom(name)
+        self.selection = self.atom(f"_NET_SYSTEM_TRAY_S{self.d.get_default_screen()}")
+        self.opcode = self.atom("_NET_SYSTEM_TRAY_OPCODE")
+        self.xembed = self.atom("_XEMBED")
+        self.xembed_info = self.atom("_XEMBED_INFO")
+        self.net_wm_name = self.atom("_NET_WM_NAME")
+        self.net_wm_pid = self.atom("_NET_WM_PID")
+        self.utf8 = self.atom("UTF8_STRING")
+        self.icons = {}         # icon window id -> its entry (a dict)
+        self.count = 0
+        self.manager = None
+        self.watch = 0
+        self.node = Gio.DBusNodeInfo.new_for_xml(XEMBED_ITEM_XML).interfaces[0]
+
+    # --- the selection ---
+
+    def start(self):
+        """Takes the tray, unless another program (a panel) has it. True if
+        Sona's is the X11 tray now."""
+        X = self.X
+        owner = self.d.get_selection_owner(self.selection)
+        if owner not in (X.NONE, None) and getattr(owner, "id", owner):
+            print("sona-tray: another program already is the X11 system tray. "
+                  "It is left to do that.", file=sys.stderr)
+            return False
+        win = self.root.create_window(
+            -1, -1, 1, 1, 0, X.CopyFromParent, X.InputOutput, X.CopyFromParent,
+            override_redirect=1, event_mask=X.PropertyChangeMask | X.StructureNotifyMask)
+        win.set_wm_name("Sona system tray")
+        win.set_wm_class("sona-tray", "SonaTray")
+        win.change_property(self.atom("_NET_SYSTEM_TRAY_ORIENTATION"), self.Xatom.CARDINAL,
+                            32, [0])
+        win.change_property(self.atom("_NET_SYSTEM_TRAY_VISUAL"), self.Xatom.VISUALID,
+                            32, [self.screen.root_visual])
+        stamp = self.server_time(win)
+        win.set_selection_owner(self.selection, stamp)
+        self.d.sync()
+        owner = self.d.get_selection_owner(self.selection)
+        if getattr(owner, "id", owner) != win.id:
+            win.destroy()
+            self.d.flush()
+            return False
+        self.manager = win
+        self.root.send_event(
+            self.xevent.ClientMessage(window=self.root, client_type=self.atom("MANAGER"),
+                                      data=(32, [stamp, self.selection, win.id, 0, 0])),
+            event_mask=X.StructureNotifyMask)
+        self.d.flush()
+        self.watch = self.GLib.io_add_watch(self.d.fileno(), self.GLib.IO_IN | self.GLib.IO_HUP,
+                                            self.on_x)
+        self.on_x()
+        return True
+
+    def server_time(self, win):
+        """The X server's time now: a property is changed, and the event
+        about it says when."""
+        X = self.X
+        win.change_property(self.atom("_SONA_TRAY_TIME"), self.Xatom.STRING, 8, b"")
+        self.d.flush()
+        end = time.monotonic() + 2
+        while time.monotonic() < end:
+            ev = self.d.next_event()
+            if ev.type == X.PropertyNotify and ev.window.id == win.id:
+                return ev.time
+        return X.CurrentTime
+
+    def stop(self, lost=False):
+        """Lets the tray go. The icons go back to the screen's root, as the
+        specification asks, and their programs find the next tray."""
+        for wid in list(self.icons):
+            self.undock(wid, give_back=not lost)
+        if self.watch:
+            self.GLib.source_remove(self.watch)
+            self.watch = 0
+        if self.manager is not None:
+            with contextlib.suppress(Exception):
+                if not lost:
+                    self.manager.set_selection_owner(self.X.NONE, self.X.CurrentTime)
+                self.manager.destroy()
+                self.d.sync()
+            self.manager = None
+        with contextlib.suppress(Exception):
+            self.d.close()
+
+    # --- events ---
+
+    def on_x(self, *_):
+        X = self.X
+        try:
+            while self.d.pending_events():
+                ev = self.d.next_event()
+                if ev.type == X.ClientMessage and ev.client_type == self.opcode:
+                    _stamp, opcode, wid = ev.data[1][:3]
+                    if opcode == 0:         # SYSTEM_TRAY_REQUEST_DOCK
+                        self.dock(wid)
+                elif ev.type == X.SelectionClear and ev.atom == self.selection:
+                    print("sona-tray: another program took the X11 system tray.",
+                          file=sys.stderr)
+                    self.stop(lost=True)
+                    return False
+                elif ev.type == X.DestroyNotify:
+                    self.undock(ev.window.id, give_back=False)
+                elif ev.type == X.ReparentNotify:
+                    entry = self.icons.get(ev.window.id)
+                    if entry is not None and ev.parent.id != entry["container"].id:
+                        self.undock(ev.window.id, give_back=False)
+                elif ev.type == X.PropertyNotify and ev.window.id in self.icons:
+                    if ev.atom == self.xembed_info:
+                        self.follow_mapped(ev.window.id)
+                    elif ev.atom in (self.net_wm_name, self.Xatom.WM_NAME):
+                        self.rename(ev.window.id)
+        except (self.error.ConnectionClosedError, OSError):
+            # The X server has gone: the session is ending.
+            self.watch = 0
+            self.tray.stop()
+            return False
+        return True
+
+    # --- the icons ---
+
+    def dock(self, wid):
+        X = self.X
+        if wid in self.icons or not wid:
+            return
+        icon = self.d.create_resource_object("window", wid)
+        try:
+            icon.change_attributes(event_mask=X.StructureNotifyMask | X.PropertyChangeMask)
+            icon.get_geometry()
+        except self.error.XError:
+            return
+        container = self.root.create_window(
+            XEMBED_AWAY, XEMBED_AWAY, XEMBED_ICON_SIZE, XEMBED_ICON_SIZE, 0,
+            X.CopyFromParent, X.InputOutput, X.CopyFromParent,
+            override_redirect=1, background_pixel=self.screen.black_pixel,
+            event_mask=X.SubstructureNotifyMask)
+        container.set_wm_name("Tray icon")
+        container.set_wm_class("sona-tray-icon", "SonaTrayIcon")
+        # Not seen while it is under the pointer for a click, where a
+        # compositing window manager runs.
+        container.change_property(self.atom("_NET_WM_WINDOW_OPACITY"), self.Xatom.CARDINAL,
+                                  32, [0])
+        container.map()
+        try:
+            # If this tray stops without letting go, the X server gives the
+            # icon back to the root rather than destroying it.
+            icon.change_save_set(X.SetModeInsert)
+            icon.reparent(container, 0, 0)
+            icon.configure(width=XEMBED_ICON_SIZE, height=XEMBED_ICON_SIZE)
+            # XEMBED_EMBEDDED_NOTIFY: the icon is in a tray, version 0.
+            icon.send_event(self.xevent.ClientMessage(
+                window=icon, client_type=self.xembed,
+                data=(32, [X.CurrentTime, 0, 0, container.id, 0])), event_mask=X.NoEventMask)
+            self.d.sync()
+        except self.error.XError:
+            container.destroy()
+            self.d.flush()
+            return
+        self.count += 1
+        entry = {"icon": icon, "container": container, "path": f"{XEMBED_PATH}{self.count}",
+                 "pid": self.icon_pid(icon), "name": "", "shown": False, "reg": 0}
+        entry["name"] = self.icon_name(icon, entry["pid"])
+        try:
+            entry["reg"] = self.tray.bus.register_object(
+                entry["path"], self.node,
+                lambda *a, w=wid: self.on_call(w, *a),
+                lambda *a, w=wid: self.on_get(w, *a), None)
+        except self.GLib.Error:
+            entry["reg"] = 0
+        self.icons[wid] = entry
+        self.follow_mapped(wid)
+
+    def undock(self, wid, give_back=True):
+        entry = self.icons.pop(wid, None)
+        if entry is None:
+            return
+        self.tray.drop(self.key(entry))
+        if entry["reg"]:
+            self.tray.bus.unregister_object(entry["reg"])
+        with contextlib.suppress(Exception):
+            if give_back:
+                entry["icon"].unmap()
+                entry["icon"].reparent(self.root, 0, 0)
+                entry["icon"].change_save_set(self.X.SetModeDelete)
+            entry["container"].destroy()
+            self.d.flush()
+
+    def key(self, entry):
+        return self.tray.bus.get_unique_name() + entry["path"]
+
+    def follow_mapped(self, wid):
+        """An icon is listed while its program shows it (the mapped flag of
+        _XEMBED_INFO; an icon without it is shown)."""
+        entry = self.icons.get(wid)
+        if entry is None:
+            return
+        shown = True
+        try:
+            info = entry["icon"].get_full_property(self.xembed_info, self.X.AnyPropertyType)
+            if info is not None and len(info.value) >= 2:
+                shown = bool(info.value[1] & 1)
+            if shown:
+                entry["icon"].map()
+            else:
+                entry["icon"].unmap()
+            self.d.flush()
+        except self.error.XError:
+            return
+        if shown == entry["shown"]:
+            return
+        entry["shown"] = shown
+        if shown:
+            self.tray.add(self.key(entry), self.tray.bus.get_unique_name())
+        else:
+            self.tray.drop(self.key(entry))
+
+    def rename(self, wid):
+        entry = self.icons.get(wid)
+        if entry is None:
+            return
+        name = self.icon_name(entry["icon"], entry["pid"])
+        if name != entry["name"]:
+            entry["name"] = name
+            with contextlib.suppress(self.GLib.Error):
+                self.tray.bus.emit_signal(None, entry["path"], ITEM, "NewTitle", None)
+
+    def text_property(self, win, atom, kind):
+        try:
+            prop = win.get_full_property(atom, kind)
+        except self.error.XError:
+            return ""
+        if prop is None or not prop.value:
+            return ""
+        value = prop.value
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", "replace")
+        return one_line(value)
+
+    def icon_pid(self, icon):
+        try:
+            prop = icon.get_full_property(self.net_wm_pid, self.Xatom.CARDINAL)
+        except self.error.XError:
+            return 0
+        if prop is None or not len(prop.value):
+            return 0
+        return int(prop.value[0])
+
+    def icon_name(self, icon, pid):
+        title = (self.text_property(icon, self.net_wm_name, self.utf8)
+                 or self.text_property(icon, self.Xatom.WM_NAME, self.X.AnyPropertyType))
+        try:
+            wm_class = icon.get_wm_class()
+        except self.error.XError:
+            wm_class = None
+        cmdline = proc_cmdline(pid) if pid else []
+        comm = proc_name(pid) if pid else ""
+        return xembed_name(title, wm_class, cmdline, comm) or "A program with no name"
+
+    # --- the bus ---
+
+    def on_get(self, wid, _bus, _sender, _path, _interface, prop):
+        GLib = self.GLib
+        entry = self.icons.get(wid)
+        if entry is None:
+            return None
+        values = {
+            "Category": GLib.Variant("s", "ApplicationStatus"),
+            "Id": GLib.Variant("s", f"sona-xembed-{entry['path'].rsplit('/', 1)[1]}"),
+            "Title": GLib.Variant("s", entry["name"]),
+            "Status": GLib.Variant("s", "Active"),
+            "IconName": GLib.Variant("s", ""),
+            "ItemIsMenu": GLib.Variant("b", False),
+            "Menu": GLib.Variant("o", "/"),
+            "SonaProcessId": GLib.Variant("u", entry["pid"]),
+        }
+        return values.get(prop)
+
+    def on_call(self, wid, _bus, _sender, _path, _interface, method, _params, invocation):
+        buttons = {"Activate": 1, "SecondaryActivate": 2, "ContextMenu": 3}
+        if method not in buttons:
+            invocation.return_value(None)
+            return
+        if wid not in self.icons:
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownObject",
+                                         "That icon has gone.")
+            return
+        if not self.click(wid, buttons[method]):
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.Failed",
+                                         "The click could not be made.")
+            return
+        invocation.return_value(None)
+
+    # --- the click ---
+
+    def wants_buttons(self, win, depth=0):
+        """The window, or one inside it, that takes button events sent to it:
+        a program that asked the X server for them. GTK 3 asks for XInput 2
+        events instead, and takes only real clicks."""
+        X = self.X
+        try:
+            if win.get_attributes().your_event_mask & X.ButtonPressMask:
+                return win
+            children = win.query_tree().children if depth < 4 else []
+        except self.error.XError:
+            return None
+        for child in children:
+            found = self.wants_buttons(child, depth + 1)
+            if found is not None:
+                return found
+        return None
+
+    def click(self, wid, button):
+        """A click on the icon, where the mouse pointer is: the icon's window
+        is put under the pointer for a moment (the pointer itself stays
+        where it is), on top of every other, and goes back off the screen
+        after."""
+        X = self.X
+        entry = self.icons[wid]
+        icon, container = entry["icon"], entry["container"]
+        try:
+            pointer = self.root.query_pointer()
+            half = XEMBED_ICON_SIZE // 2
+            x, y = pointer.root_x - half, pointer.root_y - half
+            container.configure(x=x, y=y, stack_mode=X.Above)
+            self.d.sync()
+            target = self.wants_buttons(icon)
+            print(f"sona-tray: {entry['name']}: button {button}, "
+                  + ("sent to the icon" if target is not None else "clicked with XTEST"),
+                  file=sys.stderr, flush=True)
+            if target is not None:
+                for kind, cls in ((X.ButtonPress, self.xevent.ButtonPress),
+                                  (X.ButtonRelease, self.xevent.ButtonRelease)):
+                    target.send_event(cls(
+                        time=X.CurrentTime, root=self.root, window=target, child=X.NONE,
+                        root_x=pointer.root_x, root_y=pointer.root_y, event_x=half,
+                        event_y=half, state=0 if kind == X.ButtonPress else (X.Button1Mask << (button - 1)),
+                        detail=button, same_screen=1),
+                        event_mask=X.ButtonPressMask if kind == X.ButtonPress else X.ButtonReleaseMask)
+            elif self.xtest is not None:
+                self.xtest.fake_input(self.d, X.ButtonPress, button)
+                self.xtest.fake_input(self.d, X.ButtonRelease, button)
+            else:
+                self.away(wid)
+                return False
+            self.d.sync()
+        except self.error.XError:
+            return False
+        self.GLib.timeout_add(600, lambda: self.away(wid))
+        return True
+
+    def away(self, wid):
+        entry = self.icons.get(wid)
+        if entry is not None:
+            with contextlib.suppress(Exception):
+                entry["container"].configure(x=XEMBED_AWAY, y=XEMBED_AWAY)
+                self.d.flush()
+        return False
+
+
+def start_xembed(tray, Gio, GLib):
+    """Sona's X11 tray, when there is an X display, python-xlib, and no other
+    X11 tray. None if not."""
+    if not os.environ.get("DISPLAY"):
+        return None
+    try:
+        host = XEmbedTray(tray, Gio, GLib)
+    except ImportError:
+        print("sona-tray: python-xlib is missing, so the X11 tray is not offered.",
+              file=sys.stderr)
+        return None
+    except Exception as e:  # noqa: BLE001  (no X server, or it said no)
+        print(f"sona-tray: the X11 tray could not start: {e}", file=sys.stderr)
+        return None
+    try:
+        if host.start():
+            return host
+    except Exception as e:  # noqa: BLE001
+        print(f"sona-tray: the X11 tray could not start: {e}", file=sys.stderr)
+    with contextlib.suppress(Exception):
+        host.d.close()
+    return None
+
+
 def daemon():
     Gio, GLib = gio()
 
@@ -323,6 +847,7 @@ def daemon():
             self.regs = []
             self.loop = GLib.MainLoop()
             self.status = 0
+            self.x11 = None         # the X11 tray (XEmbedTray), while it runs
 
         def run(self):
             Gio.bus_get(Gio.BusType.SESSION, None, self.on_bus)
@@ -339,8 +864,18 @@ def daemon():
             return self.status
 
         def stop(self, *_):
+            self.stop_x11()
             self.loop.quit()
             return True
+
+        def start_x11(self):
+            if self.x11 is None:
+                self.x11 = start_xembed(self, Gio, GLib)
+
+        def stop_x11(self):
+            if self.x11 is not None:
+                host, self.x11 = self.x11, None
+                host.stop()
 
         def on_bus(self, _source, result):
             try:
@@ -375,6 +910,7 @@ def daemon():
                     self.name_ids.append(Gio.bus_own_name_on_connection(
                         self.bus, name, flags, self.on_name, self.on_lost))
             elif not want and self.name_ids:
+                self.stop_x11()
                 for ident in self.name_ids:
                     Gio.bus_unown_name(ident)
                 self.name_ids = []
@@ -386,12 +922,17 @@ def daemon():
             self.owned.add(name)
             if name == WATCHER:
                 self.emit("StatusNotifierHostRegistered", None)
+                # The X11 tray's icons are listed by this tray, so it is
+                # taken only once this one is the tray.
+                self.start_x11()
 
         def on_lost(self, _bus, name):
             if name == WATCHER and WATCHER not in self.owned:
                 print("sona-tray: another program already is the system tray. "
                       "It is left to do that.", file=sys.stderr)
             self.owned.discard(name)
+            if name == WATCHER:
+                self.stop_x11()
 
         def emit(self, signal_name, args):
             for name in (WATCHER, WATCHER_FD):
@@ -415,12 +956,15 @@ def daemon():
                     invocation.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs",
                                                  "No such item.")
                     return
-                if key not in self.items:
-                    self.items[key] = sender
-                    self.emit("StatusNotifierItemRegistered", GLib.Variant("(s)", (key,)))
+                self.add(key, sender)
             elif method == "RegisterStatusNotifierHost":
                 self.hosts.add(sender)
             invocation.return_value(None)
+
+        def add(self, key, owner):
+            if key not in self.items:
+                self.items[key] = owner
+                self.emit("StatusNotifierItemRegistered", GLib.Variant("(s)", (key,)))
 
         def drop(self, key):
             if self.items.pop(key, None) is not None:
@@ -456,6 +1000,11 @@ class Item:
         self.key = key
         self.bus_name, self.path = split_key(key)
         self.props = props
+        # An X11 tray icon (XEmbedTray): its item is the daemon's, and it
+        # says which program the icon is of.
+        self.xembed = self.path.startswith(XEMBED_PATH)
+        if self.xembed:
+            pid = int(props.get("SonaProcessId", 0) or 0)
         self.pid = pid
         self.interface = interface
         self.program = proc_name(pid) if pid else ""
@@ -739,6 +1288,9 @@ def window_app():
             item = item or self.pick()
             if item is None:
                 return
+            if item.xembed:
+                self.click_icon(item, "Activate")
+                return
             try:
                 call(self.bus, item.bus_name, item.path, item.interface, "Activate",
                      GLib.Variant("(ii)", (0, 0)))
@@ -754,6 +1306,10 @@ def window_app():
         def open_menu(self, item=None):
             item = item or self.pick()
             if item is None:
+                return
+            if item.xembed:
+                # Its menu is its own, and opens with a right click on it.
+                self.click_icon(item, "ContextMenu")
                 return
             layout = self.read_menu(item)
             menu = Gtk.Menu()
@@ -834,6 +1390,10 @@ def window_app():
             item = self.pick()
             if item is None:
                 return
+            if item.xembed:
+                self.say(f"{item.name}'s own menu opens. Quit or Exit is usually in it.")
+                self.click_icon(item, "ContextMenu")
+                return
             layout = self.read_menu(item)
             node = find_exit(layout["children"]) if layout else None
             if node is None:
@@ -858,11 +1418,35 @@ def window_app():
                 return
             self.close()
 
+        def click_icon(self, item, method):
+            """An X11 tray icon is clicked (by the daemon, which holds it):
+            this window goes first, so that the menu the program opens has
+            the keyboard, and the screen reader reads it."""
+            self.hide()
+
+            def go():
+                try:
+                    call(self.bus, item.bus_name, item.path, item.interface, method,
+                         GLib.Variant("(ii)", (0, 0)))
+                except GLib.Error:
+                    self.show()
+                    self.front()
+                    self.say(f"{item.name} could not be clicked. It may have stopped.")
+                    return False
+                self.close()
+                return False
+            # A moment for the window to go, and the key to be let go of.
+            GLib.timeout_add(250, go)
+
         def quit_completely(self, item=None):
             item = item or self.pick()
             if item is None:
                 return
             pid = item.pid
+            if pid and is_screen_reader(proc_cmdline(pid), proc_name(pid)):
+                self.say(f"{item.name} is the screen reader. Use Exit in its own menu, "
+                         "which asks first.")
+                return
             if not pid or pid == os.getpid() or os.path.basename(
                     os.path.realpath(f"/proc/{pid}/exe") if pid else "") in NOT_THE_PROGRAM:
                 self.say(f"Sona can't tell which program {item.name} is. Use Quit in "

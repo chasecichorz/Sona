@@ -10,6 +10,21 @@ says.
 December 22, 2026
 -----------------
 
+- Fixed: in MATE, the Talking Clock, the desktop sounds (USB devices and
+  the log out sound) and the Wi-Fi drop watcher are started again if they
+  stop, as they already were in Sona's own desktop. Before, in MATE they
+  stayed stopped until the next login.
+
+- The System Tray (Super+B) now lists the programs with an older kind of
+  tray icon too: Linda's own icon, GTK and wxWidgets programs, and Wine
+  programs. Enter opens the program's own menu, and the screen reader
+  reads it. On Linda that is the Linda menu, the same one NVDA+N opens.
+  "Quit completely" is not offered for Linda: use Exit in its menu.
+  Some of these programs now hide in the tray when their window is
+  closed, as they do on Windows; Super+B finds them. Where a panel
+  already has the tray (MATE's), it is left to the panel. "sona-tray
+  off" turns this off as well.
+
 - Speaker balance in Sona Manager: Center works again, and says what it
   did. Before, choosing Center did nothing and said nothing. The list
   now says how the balance is. On 5.1 and 7.1 outputs the balance can
@@ -52,6 +67,69 @@ December 22, 2026
   Manager's "Choose speech speed by listening". Now Enter at that point
   only skips to the first sample, and the speed stays as it was until
   you pick one.
+
+- Fixed: on the install disc, a Wi-Fi password that starts or ends with
+  a space was saved without that space, so the network turned it down.
+  Such passwords are now kept exactly as typed.
+
+- Sona Repair Menu (on the text console) now shows and joins Wi-Fi
+  networks whose name has a backslash in it. Before, such a name was shown
+  wrong and could not be joined, and one ending in a backslash was not
+  listed at all. A network name you type by hand is now looked for as a
+  hidden network, so hidden networks can be joined that way too.
+
+- Recent Changes in Sona Manager now shows each change's number, and
+  the new command "sona changes" lists them. "sona revert NUMBER" takes
+  that number, and says so before the password if there is no such
+  change. Sona Repair's menu item 4 now lists these changes too. Before,
+  it showed NixOS's version numbers, which sona revert does not take.
+
+- Sona Manager, a few small fixes. In the Google key window, Alt+G now
+  opens Google's Cloud console (before, two buttons shared Alt+O, so it
+  pressed neither). In Network, the "Offer a fix when Wi-Fi keeps
+  dropping" box no longer says Alt+F, which goes to Family; the keyboard
+  help (F1) now lists Alt+F Family. Changing your own password says
+  plainly when the new password was refused, and why, instead of saying
+  the old one was wrong. Cloud Storage says so plainly when rclone's
+  settings file is encrypted or was changed by hand, instead of stopping
+  halfway, and adding an SFTP account with a key file now checks its
+  start folder too. Startup Programs no longer stops silently when a
+  program went away while the list was open.
+
+- Audio Games in Sona Manager, small fixes. A game that talks to screen
+  readers through nvdaControllerClient.dll is now found when it was
+  installed under Program Files too, so it talks through Linda instead of
+  Windows' own voices. A game name with a line break in it no longer
+  breaks its menu entry. Playing many games in a row no longer leaves a
+  log file open for each. Fixes for a game removed meanwhile says so
+  instead of doing nothing.
+
+- Sona Assist: a helper can now copy files to and from the computer
+  with scp or sftp during a help session. When the help desk is busy,
+  your computer now waits up to a minute and a half for it, instead of
+  giving up after 45 seconds and saying the internet may be down.
+
+- Fixed: turning accessibility off for an account in Sona Manager's
+  Accounts tab now works in every desktop. Before, only Sona's own
+  desktop listened to it, and MATE, i3 and KDE started the screen reader
+  anyway. Everyone else's screen reader starts just as before. To have
+  it start again for that account, turn accessibility back on there.
+  Control+Alt+N still starts Linda at any time.
+
+- Fixed: with automatic login, a keyring that has a password could make
+  every login start with a long silent wait. Sona asked about the
+  keyring password before the screen reader was running, so nobody heard
+  the question, and it came back at every login. Now the question comes
+  after the screen reader starts, about 15 seconds after login, and gets
+  the keyboard, so it is read aloud. Answer it once, or check "Don't ask
+  again". Sona Manager, Accounts, can still take the password away later.
+
+- Fixed: the "What changed in Sona" window, which opens by itself about
+  a minute after login when Sona has updated, now comes to the front and
+  gets the keyboard, so the screen reader reads it. Before, it could open
+  behind other windows, unread. Escape in its first second or two no
+  longer closes it, so a key pressed for something else doesn't mark
+  every note as read unseen. Escape closes it as before after that.
 
 - Sona Media Center plays everything as one sound stream, called "Sona
   Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,

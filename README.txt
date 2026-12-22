@@ -242,9 +242,14 @@ These work anywhere on the desktop.
   where Quit or Exit usually is. The Exit button chooses that Quit or
   Exit for you;
   its last line, "Quit completely", makes a program stop that has no
-  Quit. The Open button brings back its window. A program shows up here
-  only if it was started after the tray was. "sona-tray off" in a
-  terminal turns the tray off, "sona-tray on" back on.
+  Quit. The Open button brings back its window. Programs with an older
+  kind of tray icon are listed too: Linda's own icon (Enter opens the
+  Linda menu, as NVDA+N does), wxWidgets and GTK programs, Wine
+  programs. For those, Enter opens the program's own menu, which has the
+  keyboard; Exit opens it too. A program shows up here only if it was
+  started after the tray was, except the older kind, which shows up at
+  once. "sona-tray off" in a terminal turns the tray off, "sona-tray on"
+  back on.
 - Super+N: the list of notifications. Super+Shift+N says the newest one
   again. Super+Control+N switches "do not disturb" on and off.
 - Alt+Tab: go to another window. Hold Alt and press Tab: a list of every
@@ -2645,6 +2650,7 @@ shortcuts for those same buttons.
   "Password for system changes" chooses whether administrators type
   their password before changing the system; Sona asks for it unless
   you turn that off.
+- Family (Alt+F): kids accounts and Sona Kids, see Sona Kids above.
 - Sound (Alt+S): speakers, headphones and microphones. Each list has
   buttons to use the selected one, make it louder or quieter, mute it
   and test it; in the list, Enter uses it, Plus and Minus change its
@@ -2856,6 +2862,7 @@ On NixOS these commands work in a terminal:
     sona check
     sona update
     sona undo
+    sona changes
 
 The programs you add are kept in /etc/nixos/sona-apps.json.
 

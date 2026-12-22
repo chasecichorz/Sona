@@ -66,6 +66,9 @@ RUN = "/run/sona-assist"
 SESSION_PID = "/run/sona-assist-session.pid"
 LOGIN = "root"          # who a helper is, on the login service of a session
 MAX_SECONDS = 4 * 3600
+# How long to wait for the help desk's first answer ("queued ..." or an
+# error): longer than the desk can take before it answers.
+RELAY_ANSWER_WAIT = 90
 # How much of each answer the help desk keeps (assist/desk has the same).
 LIMITS = {"need": 500, "contact": 200, "name": 60, "sona": 80, "voice": 3}
 QUIET = os.environ.get("SONA_ASSIST_QUIET") == "1"   # tests: no speech
@@ -540,9 +543,13 @@ def run_session(out):
                 "AuthorizedKeysFile": keys_file, "PidFile": "none",
                 "PermitRootLogin": "prohibit-password", "AllowUsers": LOGIN,
                 "PasswordAuthentication": "no", "KbdInteractiveAuthentication": "no",
+                # scp and sftp for the helper. They give nothing a helper's
+                # administrator command line doesn't already have, and
+                # internal-sftp is inside sshd itself: no path to find.
                 "UsePAM": "yes" if os.path.exists("/etc/pam.d/sshd") else "no",
                 "AllowTcpForwarding": "no", "X11Forwarding": "no",
                 "AllowAgentForwarding": "no", "PrintMotd": "no", "LogLevel": "VERBOSE",
+                "Subsystem": "sftp internal-sftp",
                 # Every connection arrives through the tunnel, so they all
                 # seem to come from this computer. sshd's habit of shutting
                 # out an address after a few odd connections would shut out
@@ -606,7 +613,12 @@ def run_session(out):
             except OSError:
                 pass
             relay = Lines(tunnel.stdout)
-            first = relay.first(45).strip()
+            # The desk may take up to 45 seconds to let a newcomer in when
+            # it is busy (admission() in assist/desk), and then up to 10 to
+            # look at this line's key, after ssh took up to 20 to connect.
+            # Waiting only 45 here gave up while the desk was still about
+            # to answer, and said the internet might be down.
+            first = relay.first(RELAY_ANSWER_WAIT).strip()
             if first.startswith("queued "):
                 ident = plain(first.split()[1])
                 break

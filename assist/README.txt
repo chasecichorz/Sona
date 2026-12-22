@@ -44,6 +44,8 @@ How a session works
    Remote on for the person, with a key made for that one time, and asks
    the helper's own Linda to connect, so the helper hears and controls
    the desktop and needs no command line. It goes off with the session.
+   Through the same tunnel the helper can also copy files with scp or
+   sftp, which give nothing the command line doesn't already have.
 5. When the person presses Enter, or four hours pass, or the computer is
    restarted, the login service and the tunnel are gone. Nothing is left
    behind: no account, no password, no setting.

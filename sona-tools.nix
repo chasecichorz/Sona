@@ -42,12 +42,15 @@ let
   # own, so that it can be installed and removed in Sona Manager (id
   # system-tray in sona-programs.nix): sona-session starts its tray only
   # when it is installed.
+  # python-xlib: the older X11 tray (XEmbed), for GtkStatusIcon, wxWidgets
+  # (Linda's own icon) and Wine programs.
+  trayPython = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.xlib ]);
   sona-tray = pkgs.stdenv.mkDerivation {
     pname = "sona-tray";
-    version = "2026.12.12";
+    version = "2026.12.22";
     dontUnpack = true;
     nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 ];
-    buildInputs = [ pkgs.gtk3 python ];
+    buildInputs = [ pkgs.gtk3 trayPython ];
     installPhase = ''
       install -Dm755 ${./sona-tools/sona-tray} $out/bin/sona-tray
       mkdir -p $out/share/applications
@@ -64,7 +67,7 @@ let
       EOF
     '';
     postFixup = ''
-      sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/.sona-tray-wrapped
+      sed -i '1s|.*|#!${trayPython}/bin/python3|' $out/bin/.sona-tray-wrapped
     '';
     meta.mainProgram = "sona-tray";
   };
@@ -235,6 +238,9 @@ let
       Categories=Utility;
       EOF
       mkdir -p $out/etc/xdg/autostart
+      # X-Sona-AutoRestart is read by the Sona desktop (sona-session),
+      # X-MATE-AutoRestart by MATE: entries that run in both carry both, so
+      # a program that stops is started again in either.
       cat > $out/etc/xdg/autostart/sona-clock.desktop <<EOF
       [Desktop Entry]
       Type=Application
@@ -242,6 +248,7 @@ let
       Exec=sona-clock daemon
       NoDisplay=true
       X-Sona-AutoRestart=true
+      X-MATE-AutoRestart=true
       EOF
       # Sona Main Menu: kept ready from login on, so it opens at once, and
       # sona-super-tap, which opens it when the Super (Windows) key is
@@ -287,12 +294,16 @@ let
       Exec=sona-wifi watch
       NoDisplay=true
       X-Sona-AutoRestart=true
+      X-MATE-AutoRestart=true
       EOF
       # With automatic login no password is typed, so a keyring with a
-      # password would ask for it at every login. This gives a new login
-      # keyring a blank password, and offers once to blank an old one's
-      # (sona-keyring). Early, before programs open the keyring. Only used
-      # when automatic login is on (below).
+      # password would ask for it at every login. The first entry gives a
+      # new login keyring a blank password (sona-keyring login), early,
+      # before programs open the keyring, and asks nothing: the session
+      # waits for it, and the screen reader isn't running yet. The second
+      # offers once to blank an old keyring's password (sona-keyring ask),
+      # with the other startup programs, after the screen reader, so the
+      # question is heard. Only used when automatic login is on (below).
       cat > $out/etc/xdg/autostart/sona-keyring.desktop <<EOF
       [Desktop Entry]
       Type=Application
@@ -301,6 +312,13 @@ let
       NoDisplay=true
       X-Sona-Autostart-Phase=Initialization
       X-MATE-Autostart-Phase=Initialization
+      EOF
+      cat > $out/etc/xdg/autostart/sona-keyring-ask.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Offer to take away the keyring password at automatic login
+      Exec=sona-keyring ask
+      NoDisplay=true
       EOF
       cat > $out/etc/xdg/autostart/sona-menu-key.desktop <<EOF
       [Desktop Entry]
@@ -612,6 +630,10 @@ in
       environment.etc."xdg/autostart/sona-keyring.desktop" = lib.mkIf
         config.services.displayManager.autoLogin.enable {
           source = "${sona-manager}/etc/xdg/autostart/sona-keyring.desktop";
+        };
+      environment.etc."xdg/autostart/sona-keyring-ask.desktop" = lib.mkIf
+        config.services.displayManager.autoLogin.enable {
+          source = "${sona-manager}/etc/xdg/autostart/sona-keyring-ask.desktop";
         };
       environment.etc."xdg/autostart/sona-clock.desktop" =
         lib.mkIf config.sona.programs.talking-clock.enable {
