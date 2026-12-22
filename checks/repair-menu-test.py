@@ -104,7 +104,11 @@ print("41          2026-12-11 10:00:00  26.11")
 print("Ran:", " ".join(sys.argv[1:]))
 """)
         make_stub(bindir, "sona", common + """
-print("Sona Assist help code: 123456")
+if sys.argv[1:] == ["changes"]:
+    print("Change 7, Monday 21 December, 14:05: Installed Firefox")
+    print("Change 6, Sunday 20 December, 10:00: Turned on Bluetooth")
+else:
+    print("Sona Assist help code: 123456")
 """)
         make_stub(bindir, "start-sona", common)
 
@@ -141,6 +145,8 @@ print("Sona Assist help code: 123456")
             "2", "2",
             "3", "1", "secret123",
             "4", "1", "yes",
+            "4", "2", "42",
+            "4", "2", "6", "yes",
             "5", "yes",
             "6",
             "0",
@@ -158,6 +164,11 @@ print("Sona Assist help code: 123456")
         check("password secret123" not in calls,
               "action 3 never puts the Wi-Fi password on nmcli's command line")
         check("sudo sona undo" in calls, "action 4 runs sudo sona undo after confirmation")
+        check("Change 7, Monday 21 December, 14:05: Installed Firefox" in r.stdout,
+              "action 4 lists Sona Manager's changes with their numbers")
+        check("sudo sona revert 42" not in calls and "not one of the changes listed" in r.stdout,
+              "action 4 refuses a NixOS generation number that is no change")
+        check("sudo sona revert 6" in calls, "action 4 reverts a listed change by its number")
         check("sona gethelp" in calls, "action 5 starts Sona Assist after confirmation")
         check("Leaving Sona Repair Menu." in r.stdout, "option 0 exits cleanly")
 

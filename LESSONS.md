@@ -574,6 +574,13 @@ a virtual machine.
 - sona-keyring sends the keyring program a harmless Ping first and tries
   again if it goes away, because gnome-keyring-daemon once aborted at
   login when the first real call came too early.
+- Never open a window from an early-phase startup entry
+  (X-Sona-Autostart-Phase=Initialization). Those run before the window
+  manager and the screen reader, and the session waits for them, so the
+  window is never heard and never answered. Until December 22, 2026
+  sona-keyring asked its keyring question there, and every automatic
+  login began with a silent wait. Ask from a normal startup entry
+  instead, a little later, with bring_forward.
 - Sona Assist is the part where a mistake is a security problem. Read
   every change to assist/ line by line. The relay's part only takes effect
   when its owner runs server-setup on the relay; never run it yourself.

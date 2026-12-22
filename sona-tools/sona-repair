@@ -325,31 +325,31 @@ def action_join_wifi():
 
 # ---------- roll back ----------
 
-def list_generations():
-    r = run_cmd(["nixos-rebuild", "list-generations"], timeout=15)
-    if r.returncode != 0 or not r.stdout.strip():
+def list_changes():
+    """Sona Manager's Recent Changes, newest first: [(number, line)].
+    sona revert takes these numbers, not NixOS's generation numbers."""
+    r = run_cmd(["sona", "changes"], timeout=15)
+    if r.returncode != 0:
         return []
-    lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
-    # Skip header line if present
-    gens = []
-    for ln in lines:
-        m = re.match(r"^(\d+)\s+(.+)$", ln)
+    found = []
+    for ln in r.stdout.splitlines():
+        m = re.match(r"^Change ([0-9]+), ", ln.strip())
         if m:
-            gens.append((m.group(1), m.group(2).strip()))
-    return gens
+            found.append((m.group(1), ln.strip()))
+    return found
 
 
 def action_rollback():
     print()
-    print("Recent Sona system versions:")
-    gens = list_generations()
-    if gens:
-        for num, desc in gens[:10]:
-            print(f"  Version {num}: {desc}")
+    print("Recent changes made with Sona Manager, newest first:")
+    changes = list_changes()
+    if changes:
+        for _num, line in changes[:10]:
+            print(f"  {line}")
     else:
-        print("Could not list versions directly. You can still undo the last change.")
+        print("No changes to list. You can still undo the last change.")
     print("1. Undo the last change (sudo sona undo)")
-    print("2. Revert to a specific version number (sudo sona revert NUMBER)")
+    print("2. Go back to before a change, by its number (sudo sona revert NUMBER)")
     print("0. Back to repair menu")
     choice = ask("Choose 1, 2, or 0: ")
     if choice == "1":
@@ -362,16 +362,16 @@ def action_rollback():
         else:
             print("Undo did not finish cleanly.")
     elif choice == "2":
-        num = ask("Version number to switch back to: ")
-        if not num.isdigit():
-            print("Please enter a whole number.")
+        num = ask("Number of the change to go back before: ")
+        if num not in {n for n, _line in changes}:
+            print("That is not one of the changes listed.")
             return
-        if not confirm(f"Switch back to version {num} now?"):
+        if not confirm(f"Go back to before change {num} now? Later changes are undone too."):
             print("Cancelled.")
             return
         r = run_cmd(["sudo", "sona", "revert", num], timeout=300, capture=False)
         if r.returncode == 0:
-            print(f"Switched back to version {num}.")
+            print(f"Went back to before change {num}.")
         else:
             print("Revert did not finish cleanly.")
 
@@ -489,7 +489,7 @@ def menu_loop():
         print("1. Restart desktop speech and accessibility bus")
         print("2. Pick sound card and unmute volume")
         print("3. Join a Wi-Fi network")
-        print("4. Roll back to an earlier Sona version")
+        print("4. Undo changes made with Sona Manager")
         print("5. Start or stop Sona Assist remote help")
         print("6. Check speech, sound, network, and disk status")
         print("7. Start the Sona desktop")
