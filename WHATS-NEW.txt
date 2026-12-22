@@ -10,6 +10,15 @@ says.
 December 22, 2026
 -----------------
 
+- New: the Task Manager, on Control+Shift+Escape, as on Windows. It
+  lists your open programs, says "not responding" for one that is stuck,
+  and ends it: Delete asks the program to close, and Shift+Delete makes
+  it stop when it won't. The Background programs tab (Alt+B) lists your
+  programs without a window. It never ends the screen reader, its
+  voices, the sound or the desktop, and says why. It is also in the Main
+  Menu, under System Tools. You can give it another key, or none, in
+  Sona Manager, Keyboard Shortcuts.
+
 - Sona Manager is now on the desktop, for every account. If you delete
   it, it stays deleted: no update puts it back.
 

@@ -1,0 +1,1203 @@
+#!/usr/bin/env python3
+"""Sona Task Manager: the programs that are open, and ending one that is
+stuck, as Control+Shift+Escape does on Windows.
+
+    sona-task-manager           opens the window, or brings it forward if
+                                it is open. Control+Shift+Escape does this.
+    sona-task-manager --help    this text.
+
+The Programs tab lists the programs that have a window, one line each
+(two windows of one program are one line). A line says the program's
+name, from its menu entry where it has one, the title of its window, and
+"not responding" when the program has stopped answering. The Background
+programs tab lists your other programs, the ones without a window. Each
+line also says how much memory the program uses, and how much of the
+processor.
+
+    Delete or Alt+E     End task: the program is asked to close, as Alt+F4
+                        would (or, if it does not answer or has no window,
+                        to stop). After five seconds you are told whether
+                        it has ended.
+    Shift+Delete, Alt+F Force close: the program is made to stop at once,
+                        and the programs it started of its own kind with
+                        it. Anything not saved in it is lost.
+    Enter or Alt+S      Switch to the program's window.
+    Escape or Alt+C     Close the Task Manager.
+
+Only your own programs are listed: never another account's or the
+administrator's (root's). The screen reader and what it needs (Linda,
+Orca, Cthulhu, Speech Dispatcher and its voices, the accessibility bus,
+the sound system) and the desktop itself (sona-session, the window
+manager, the keys, the X server, the session's own system parts) are
+listed, but End task and Force close say why they are left alone: ending
+them would leave you without speech or without a desktop.
+
+"Not responding": every two seconds each window is asked whether its
+program is still there (the window manager's own question,
+_NET_WM_PING). A program that has not answered for five seconds is not
+responding. A window that can not be asked counts as not responding when
+its program has been stopped, or has been waiting for the computer (a
+disk or the network) for ten seconds.
+
+The list is brought up to date every two seconds, line by line, so the
+line you are on stays where it is, and the screen reader is not thrown
+back to the top. The line you are on is read again only when its name or
+"not responding" changes, not for every change of its memory use.
+
+The window list needs an X display and python-xlib. Without them (on
+KDE's Wayland, for one) every program is in the Background programs tab.
+"""
+
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+APP_ID = "org.sona.TaskManager"
+TITLE = "Task Manager"
+
+REFRESH_MS = 2000        # the lists are read again this often
+PING_LIMIT = 5.0         # seconds without an answer: not responding
+WAITING_LIMIT = 10.0     # seconds waiting for the computer (state D)
+END_WAIT = 5.0           # seconds a program has to end after End task
+AGAIN_WITHIN = 120.0     # End task again in this time asks it to stop
+
+# Programs that run another program's code, whose own name says nothing.
+INTERPRETERS = ("python", "python2", "python3", "perl", "ruby", "node", "java",
+                "mono", "sh", "bash", "dash", "zsh", "wine", "wine64", "wine-preloader",
+                "wine64-preloader", "env", "nvgt")
+
+# What is never ended here, and why, in words. Each program is known by
+# its own name (normal_name below: "/x/bin/.marco-wrapped" is "marco",
+# "python3 -I -B /x/linda.py" is "linda").
+READER = "it is the screen reader. Quit it from its own menu, which asks first"
+SPEECH = "it is the voice the screen reader speaks with"
+ACCESS = "the screen reader reads every program through it"
+SOUND = "it is the sound system: without it, the screen reader goes silent"
+DESKTOP = "it is part of the desktop"
+SESSION = "it keeps your session running"
+PROTECTED = {
+    **dict.fromkeys(("linda", "nvda", "orca", "cthulhu", "fenrir", "espeakup",
+                     "sona-reader"), READER),
+    **dict.fromkeys(("speech-dispatcher", "speechd", "retro_tts.server"), SPEECH),
+    **dict.fromkeys(("at-spi-bus-launcher", "at-spi2-registryd", "linda-keyd"), ACCESS),
+    **dict.fromkeys(("pipewire", "pipewire-pulse", "wireplumber", "pulseaudio",
+                     "filter-chain"), SOUND),
+    **dict.fromkeys(("sona-session", "sona-desktop", "sxhkd", "sona-super-tap",
+                     "sona-keyboard", "marco", "metacity", "mate-session", "mate-panel",
+                     "mate-settings-daemon", "i3", "kwin_x11", "kwin_wayland",
+                     "plasmashell", "ksmserver", "x", "xorg", "xwayland", "xvfb",
+                     "xinit", "startx", "lightdm", "sona-login"), DESKTOP),
+    **dict.fromkeys(("systemd", "dbus-daemon", "dbus-broker", "dbus-broker-launch",
+                     "gnome-keyring-daemon", "sona-keyring"), SESSION),
+}
+# Speech Dispatcher's voices are programs of their own: sd_openevv,
+# sd_espeak-ng and the rest.
+VOICE_PREFIX = "sd_"
+# What the screen reader's own helpers, and the speech and accessibility
+# parts', are part of: what they started is theirs too.
+INHERITED = (READER, SPEECH, ACCESS)
+
+
+# ---------- programs, from /proc ----------
+
+class Proc:
+    """One running program, as /proc tells it."""
+
+    def __init__(self, pid):
+        self.pid = pid
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
+            stat = f.read()
+        head, _, rest = stat.rpartition(")")
+        self.comm = head.partition("(")[2]
+        fields = rest.split()
+        self.state = fields[0]
+        self.ppid = int(fields[1])
+        self.ticks = int(fields[11]) + int(fields[12])
+        self.start = int(fields[19])
+        self.uid = os.stat(f"/proc/{pid}").st_uid
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                raw = f.read()
+        except OSError:
+            raw = b""
+        self.cmdline = [w.decode("utf-8", "replace") for w in raw.split(b"\0") if w]
+        try:
+            self.exe = os.readlink(f"/proc/{pid}/exe")
+        except OSError:
+            self.exe = ""
+        try:
+            with open(f"/proc/{pid}/statm") as f:
+                self.rss = int(f.read().split()[1]) * PAGE
+        except (OSError, IndexError, ValueError):
+            self.rss = 0
+        self.name = normal_name(program_word(self.cmdline, self.comm)) or normal_name(self.comm)
+        # The same, as it is written ("Xvfb"), for the lists.
+        self.label = shown_name(program_word(self.cmdline, self.comm)) or shown_name(self.comm)
+
+
+PAGE = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
+TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+
+
+def read_procs(uid=None):
+    """Every program of this account (uid), by process number. Kernel
+    threads (no command line) and programs that have already ended are
+    left out."""
+    uid = os.getuid() if uid is None else uid
+    procs = {}
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            p = Proc(int(entry))
+        except (OSError, ValueError, IndexError):
+            continue
+        if p.uid != uid or not p.cmdline or p.state in ("Z", "X"):
+            continue
+        procs[p.pid] = p
+    return procs
+
+
+def same_proc(pid, start):
+    """True if this process number is still the program that was listed
+    (a number is used again for a new program after one ends)."""
+    try:
+        p = Proc(pid)
+    except (OSError, ValueError, IndexError):
+        return False
+    return p.start == start and p.uid == os.getuid() and p.state not in ("Z", "X")
+
+
+def alive(pid):
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] not in ("Z", "X")
+    except (OSError, IndexError):
+        return False
+
+
+def bare_name(path):
+    """A program's file name without its folder and its ending
+    ("/x/linda.py" is "linda", "game.exe" is "game"). A file straight in
+    the Nix store loses the store's code ("/nix/store/0rcn...-x" is "x")."""
+    name = os.path.basename(str(path or "").replace("\\", "/"))
+    if len(name) > 33 and name[32] == "-" and name[:32].isalnum() and name[:32].islower():
+        name = name[33:]
+    for ending in (".py", ".pyw", ".exe", ".pl", ".rb", ".js", ".jar", ".sh"):
+        if name.lower().endswith(ending) and len(name) > len(ending):
+            return name[:-len(ending)]
+    return name
+
+
+def normal_name(name):
+    """The name a program is known by: Nix's wrappers taken off
+    (".marco-wrapped" is "marco"), in small letters."""
+    name = bare_name(name).lower()
+    while True:
+        before = name
+        name = name.lstrip(".")
+        if name.endswith("-wrapped"):
+            name = name[:-len("-wrapped")]
+        if name == before:
+            return name
+
+
+def shown_name(name):
+    """normal_name, with its capitals kept."""
+    name = bare_name(name)
+    while True:
+        before = name
+        name = name.lstrip(".")
+        if name.endswith("-wrapped"):
+            name = name[:-len("-wrapped")]
+        if name == before:
+            return name
+
+
+def is_interpreter(name):
+    name = normal_name(name)
+    return name in INTERPRETERS or name.rstrip("0123456789.") in INTERPRETERS
+
+
+def program_word(cmdline, comm=""):
+    """The program's own name, from the words it was started with. For an
+    interpreter ("python3 -I -B /x/linda.py") it is the program it runs."""
+    words = list(cmdline or [])
+    while words:
+        if not is_interpreter(words[0]):
+            return bare_name(words[0])
+        words = words[1:]
+        # Its options, and those that take a word after them, are skipped.
+        while words and words[0].startswith("-"):
+            option = words.pop(0)
+            if option in ("-c", "-m"):
+                return words[0] if option == "-m" and words else ""
+            if option in ("-W", "-X", "-cp", "-classpath", "-jar") and words:
+                if option == "-jar":
+                    return bare_name(words[0])
+                words.pop(0)
+    return "" if is_interpreter(comm) else bare_name(comm)
+
+
+def own_reason(p):
+    """Why this program itself is never ended, or None."""
+    if p.pid == os.getpid():
+        return "it is the Task Manager itself. Escape closes it"
+    names = {p.name, normal_name(p.comm), normal_name(p.exe)} - {""}
+    for name in names:
+        if name in PROTECTED:
+            return PROTECTED[name]
+        if name.startswith(VOICE_PREFIX):
+            return SPEECH
+    # "systemd --user", whose comm can be "(sd-pam)" too.
+    if p.comm.startswith("(sd-"):
+        return SESSION
+    return None
+
+
+def protected_reason(procs, pid):
+    """Why the program with this number is left alone, in words, or None
+    if it may be ended. What the screen reader (or its voice, or the
+    accessibility bus) started is part of it too."""
+    p = procs.get(pid)
+    if p is None:
+        return None
+    reason = own_reason(p)
+    if reason:
+        return reason
+    seen = set()
+    parent = procs.get(p.ppid)
+    while parent is not None and parent.pid not in seen and len(seen) < 64:
+        seen.add(parent.pid)
+        up = own_reason(parent)
+        if up in INHERITED:
+            return f"it is part of {parent.label}, and {up}"
+        parent = procs.get(parent.ppid)
+    return None
+
+
+def same_program_tree(procs, pid):
+    """The program, and the programs it started (and they started) that
+    are of the same kind: a web browser's other processes, say."""
+    top = procs.get(pid)
+    if top is None:
+        return [pid]
+    children = {}
+    for p in procs.values():
+        children.setdefault(p.ppid, []).append(p)
+    found, todo = [pid], [pid]
+    while todo:
+        for child in children.get(todo.pop(), []):
+            if child.pid in found:
+                continue
+            if child.name == top.name or (child.exe and child.exe == top.exe):
+                found.append(child.pid)
+                todo.append(child.pid)
+    return found
+
+
+def plain_memory(size):
+    mb = size / (1024 * 1024)
+    if mb < 1:
+        return "memory less than 1 megabyte"
+    if mb < 1024:
+        return f"memory {round(mb)} megabytes"
+    return f"memory {mb / 1024:.1f} gigabytes"
+
+
+def plain_cpu(percent):
+    if percent is None:
+        return ""
+    if percent < 1:
+        return "processor 0 percent"
+    return f"processor {round(percent)} percent"
+
+
+class Usage:
+    """How much of the processor each program used since the last time."""
+
+    def __init__(self):
+        self.last = {}
+        self.cpus = os.cpu_count() or 1
+
+    def update(self, procs):
+        now = time.monotonic()
+        seen = {}
+        result = {}
+        for pid, p in procs.items():
+            key = (pid, p.start)
+            before = self.last.get(key)
+            if before is not None and now > before[0]:
+                used = (p.ticks - before[1]) / TICKS
+                result[pid] = max(0.0, 100.0 * used / ((now - before[0]) * self.cpus))
+            else:
+                result[pid] = None
+            seen[key] = (now, p.ticks)
+        self.last = seen
+        return result
+
+
+# ---------- program names, from the menu ----------
+
+def data_dirs():
+    home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    rest = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    return [home] + [d for d in rest.split(":") if d]
+
+
+def read_menu_names():
+    """Names of programs from their menu entries (.desktop files): by the
+    window class they say they have, by the file's own name and by the
+    program they run. The first one found wins, as in the menu."""
+    by_class, by_id, by_exec = {}, {}, {}
+    for folder in data_dirs():
+        apps = os.path.join(folder, "applications")
+        try:
+            files = sorted(os.listdir(apps))
+        except OSError:
+            continue
+        for file in files:
+            if not file.endswith(".desktop"):
+                continue
+            entry = read_desktop(os.path.join(apps, file))
+            name = entry.get("Name")
+            if not name or entry.get("Type", "Application") != "Application":
+                continue
+            by_id.setdefault(file[:-len(".desktop")].lower(), name)
+            if entry.get("StartupWMClass"):
+                by_class.setdefault(entry["StartupWMClass"].lower(), name)
+            words = entry.get("Exec", "").split()
+            while words and (words[0] == "env" or "=" in words[0]):
+                words = words[1:]
+            if words:
+                by_exec.setdefault(normal_name(words[0]), name)
+    return by_class, by_id, by_exec
+
+
+def read_desktop(path):
+    entry = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            inside = False
+            for line in f:
+                line = line.strip()
+                if line.startswith("["):
+                    inside = line == "[Desktop Entry]"
+                    continue
+                if inside and "=" in line:
+                    key, _, value = line.partition("=")
+                    entry.setdefault(key.strip(), value.strip())
+    except OSError:
+        pass
+    return entry
+
+
+def program_name(menu, wm_class, proc_name):
+    """What a program with a window is called: its menu entry's name, else
+    its window class, else its own name with a capital."""
+    by_class, by_id, by_exec = menu
+    classes = [c for c in (wm_class or ()) if c]
+    for c in reversed(classes):
+        if c.lower() in by_class:
+            return by_class[c.lower()]
+    for c in reversed(classes):
+        if c.lower() in by_id:
+            return by_id[c.lower()]
+    if proc_name and proc_name in by_exec:
+        return by_exec[proc_name]
+    if proc_name and proc_name in by_id:
+        return by_id[proc_name]
+    for c in reversed(classes):
+        if not is_interpreter(c):
+            return c
+    return (proc_name or "A program").capitalize()
+
+
+# ---------- windows, from the X server ----------
+
+class XWindows:
+    """The open windows, and whether their programs answer. Its own
+    connection to the X server, read only in the main loop."""
+
+    def __init__(self):
+        from Xlib import X, display
+        self.X = X
+        self.d = display.Display()
+        # A window that closes while it is being read is not a mistake.
+        self.d.set_error_handler(lambda *a: None)
+        self.root = self.d.screen().root
+        self.host = socket.gethostname()
+        atom = self.d.intern_atom
+        self.a = {n: atom(n) for n in (
+            "_NET_CLIENT_LIST", "_NET_WM_PID", "_NET_WM_NAME", "UTF8_STRING", "WM_NAME",
+            "WM_PROTOCOLS", "WM_DELETE_WINDOW", "_NET_WM_PING", "_NET_WM_STATE",
+            "_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK",
+            "_NET_WM_WINDOW_TYPE_DESKTOP", "_NET_ACTIVE_WINDOW", "WM_CLIENT_MACHINE")}
+        # The programs' answers to the question go to the root window.
+        self.root.change_attributes(event_mask=X.SubstructureNotifyMask)
+        self.asked = {}       # window -> when it was asked and has not answered
+        self.can_ask = set()  # windows that can be asked
+        self.d.flush()
+
+    def fileno(self):
+        return self.d.fileno()
+
+    def prop(self, w, name, kind=None):
+        try:
+            got = w.get_full_property(self.a[name], kind or self.X.AnyPropertyType)
+        except Exception:  # noqa: BLE001
+            return None
+        return got.value if got is not None else None
+
+    def text(self, w, name):
+        value = self.prop(w, name)
+        if value is None:
+            return ""
+        if isinstance(value, bytes):
+            return value.decode("utf-8", "replace").strip("\0").strip()
+        return str(value)
+
+    def client_ids(self):
+        ids = self.prop(self.root, "_NET_CLIENT_LIST")
+        if ids is not None:
+            return list(ids)
+        # No window manager: the top windows that are shown.
+        try:
+            return [c.id for c in self.root.query_tree().children
+                    if c.get_attributes().map_state == self.X.IsViewable]
+        except Exception:  # noqa: BLE001
+            return []
+
+    def windows(self):
+        """(window, pid or 0, title, class) of each window a person would
+        call a program's window."""
+        found = []
+        for wid in self.client_ids():
+            w = self.d.create_resource_object("window", wid)
+            states = self.prop(w, "_NET_WM_STATE") or []
+            types = self.prop(w, "_NET_WM_WINDOW_TYPE") or []
+            if self.a["_NET_WM_STATE_SKIP_TASKBAR"] in states or \
+                    self.a["_NET_WM_WINDOW_TYPE_DOCK"] in types:
+                continue
+            pid = self.prop(w, "_NET_WM_PID")
+            pid = int(pid[0]) if pid is not None and len(pid) else 0
+            machine = self.text(w, "WM_CLIENT_MACHINE")
+            if machine and machine != self.host:
+                pid = 0     # a program on another computer
+            title = self.text(w, "_NET_WM_NAME") or self.text(w, "WM_NAME")
+            try:
+                wm_class = w.get_wm_class() or ()
+            except Exception:  # noqa: BLE001
+                wm_class = ()
+            if pid == 0 and not title and not wm_class:
+                continue
+            protocols = self.prop(w, "WM_PROTOCOLS") or []
+            if self.a["_NET_WM_PING"] in protocols:
+                self.can_ask.add(wid)
+            else:
+                self.can_ask.discard(wid)
+            found.append((wid, pid, title, tuple(wm_class),
+                          self.a["WM_DELETE_WINDOW"] in protocols))
+        return found
+
+    def ask(self, wids):
+        """Asks each window that can be asked whether its program is there,
+        unless it was asked and has not answered yet."""
+        from Xlib.protocol import event
+        now = time.monotonic()
+        for wid in list(self.asked):
+            if wid not in wids:
+                self.asked.pop(wid)
+        stamp = int(time.time() * 1000) & 0xFFFFFFFF
+        for wid in wids:
+            if wid not in self.can_ask or wid in self.asked:
+                continue
+            w = self.d.create_resource_object("window", wid)
+            try:
+                w.send_event(event.ClientMessage(
+                    window=w, client_type=self.a["WM_PROTOCOLS"],
+                    data=(32, [self.a["_NET_WM_PING"], stamp, wid, 0, 0])), event_mask=0)
+            except Exception:  # noqa: BLE001
+                continue
+            self.asked[wid] = now
+        self.d.flush()
+
+    def read_answers(self, *_):
+        X = self.X
+        try:
+            while self.d.pending_events():
+                e = self.d.next_event()
+                if e.type != X.ClientMessage or e.client_type != self.a["WM_PROTOCOLS"]:
+                    continue
+                _fmt, values = e.data
+                if len(values) >= 3 and values[0] == self.a["_NET_WM_PING"]:
+                    self.asked.pop(int(values[2]), None)
+        except Exception:  # noqa: BLE001
+            pass
+        return True
+
+    def answering(self, wid):
+        """False if the window was asked and has not answered for a while;
+        None if it can not be asked."""
+        if wid not in self.can_ask:
+            return None
+        asked = self.asked.get(wid)
+        return asked is None or time.monotonic() - asked < PING_LIMIT
+
+    def close(self, wid):
+        """What Alt+F4 does: the window is asked to close."""
+        from Xlib.protocol import event
+        w = self.d.create_resource_object("window", wid)
+        w.send_event(event.ClientMessage(
+            window=w, client_type=self.a["WM_PROTOCOLS"],
+            data=(32, [self.a["WM_DELETE_WINDOW"], self.X.CurrentTime, 0, 0, 0])), event_mask=0)
+        self.d.flush()
+
+    def activate(self, wid, stamp):
+        from Xlib.protocol import event
+        w = self.d.create_resource_object("window", wid)
+        self.root.send_event(event.ClientMessage(
+            window=w, client_type=self.a["_NET_ACTIVE_WINDOW"],
+            data=(32, [2, stamp, 0, 0, 0])),
+            event_mask=self.X.SubstructureRedirectMask | self.X.SubstructureNotifyMask)
+        self.d.flush()
+
+    def active(self):
+        """The window that has the keyboard (0 for none)."""
+        got = self.prop(self.root, "_NET_ACTIVE_WINDOW")
+        return int(got[0]) if got is not None and len(got) else 0
+
+    def kill_client(self, wid):
+        """For a window whose program can not be found: the X server cuts
+        its program off, which ends nearly every program."""
+        self.d.kill_client(wid)
+        self.d.flush()
+
+
+def open_windows():
+    if not os.environ.get("DISPLAY"):
+        return None
+    try:
+        return XWindows()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+# ---------- what the lists show ----------
+
+class Item:
+    """One line: a program with its windows, or one without."""
+
+    def __init__(self, key, pid, start, name, title="", wids=(), closable=(), window=True):
+        self.key = key
+        self.pid = pid
+        self.start = start
+        self.name = name
+        self.title = title
+        self.wids = list(wids)
+        self.closable = list(closable)
+        self.window = window
+        self.answering = True
+        self.reason = None
+        self.usage = ""
+
+    def main_text(self):
+        parts = [self.name]
+        if not self.answering:
+            parts.append("not responding")
+        title = self.title
+        # "notes.txt - Pluma" is "notes.txt": the name is said already.
+        for between in (" - ", " — ", " – "):
+            if title.lower().endswith((between + self.name).lower()):
+                title = title[:-len(between + self.name)].rstrip()
+        if title and title.lower() != self.name.lower():
+            parts.append(title)
+        if len(self.wids) > 1:
+            parts.append(f"{len(self.wids)} windows")
+        return ", ".join(parts)
+
+    def text(self):
+        return ", ".join(p for p in (self.main_text(), self.usage) if p)
+
+
+def build_items(procs, cpu, windows, xw, menu):
+    """The two lists: programs with windows, and the others."""
+    groups = {}
+    for wid, pid, title, wm_class, closable in windows:
+        if pid and pid not in procs:
+            continue    # another account's, or gone
+        key = f"p{pid}" if pid else f"w{wid}"
+        g = groups.get(key)
+        if g is None:
+            p = procs.get(pid)
+            g = groups[key] = Item(key, pid, p.start if p else 0,
+                                   program_name(menu, wm_class, p.name if p else ""), title)
+        g.wids.append(wid)
+        if closable:
+            g.closable.append(wid)
+    now = time.monotonic()
+    for g in groups.values():
+        p = procs.get(g.pid)
+        answers = [xw.answering(w) for w in g.wids] if xw else []
+        g.answering = False not in answers
+        if p is not None and p.state == "T":
+            g.answering = False
+        if p is not None and waiting_too_long(p, now):
+            g.answering = False
+        if p is not None:
+            g.usage = usage_text(p, cpu.get(p.pid))
+            g.reason = protected_reason(procs, p.pid)
+    programs = list(groups.values())
+    with_window = {g.pid for g in programs if g.pid}
+    background = []
+    for pid, p in procs.items():
+        if pid in with_window:
+            continue
+        item = Item(f"p{pid}", pid, p.start, p.label or p.comm, window=False)
+        item.answering = p.state != "T" and not waiting_too_long(p, now)
+        item.usage = usage_text(p, cpu.get(pid))
+        item.reason = protected_reason(procs, pid)
+        background.append(item)
+    return programs, background
+
+
+WAITING_SINCE = {}
+
+
+def waiting_too_long(p, now):
+    key = (p.pid, p.start)
+    if p.state != "D":
+        WAITING_SINCE.pop(key, None)
+        return False
+    since = WAITING_SINCE.setdefault(key, now)
+    return now - since >= WAITING_LIMIT
+
+
+def usage_text(p, cpu):
+    return ", ".join(t for t in (plain_memory(p.rss), plain_cpu(cpu)) if t)
+
+
+# ---------- speech ----------
+
+def to_reader(text):
+    """Hands the text to the screen reader to speak in its own voice
+    (Linda's agentSpeech add-on, as sona-tray does). False if no screen
+    reader took it."""
+    import json
+    folder = os.environ.get("XDG_RUNTIME_DIR")
+    if not folder:
+        return False
+    request = json.dumps({"kind": "alert", "text": text, "source": TITLE,
+                          "pids": []}).encode() + b"\n"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1.0)
+            s.connect(os.path.join(folder, "sona-agent-speech.sock"))
+            s.sendall(request)
+            return s.recv(16) == b"ok\n"
+    except OSError:
+        return False
+
+
+def speak(text):
+    try:
+        if not text or to_reader(text):
+            return
+        subprocess.run(["spd-say", "-P", "message", "--", text], timeout=10,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+# ---------- the window ----------
+
+def window_app():
+    import gi
+    from gi.repository import GLib
+    # The window's class, which its menu entry names (StartupWMClass). It
+    # is taken when GTK starts, so it is set first.
+    GLib.set_prgname("sona-task-manager")
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gtk, Gdk, GObject
+
+    can_announce = False
+    try:
+        gi.require_version("Atk", "1.0")
+        from gi.repository import Atk
+        can_announce = "announcement" in GObject.signal_list_names(Atk.Object)
+    except (ImportError, ValueError):
+        pass
+
+    debug_log = os.environ.get("SONA_TASK_MANAGER_LOG")
+
+    def log(line):
+        if debug_log:
+            with open(debug_log, "a", encoding="utf-8") as f:
+                f.write(line.replace("\n", " ") + "\n")
+
+    class Lines:
+        """One list of the window. Its lines are changed where they are,
+        never all made again, so the selected line and the screen reader's
+        place stay."""
+
+        def __init__(self, name, empty):
+            self.empty_text = empty
+            self.box = Gtk.ListBox()
+            self.box.set_selection_mode(Gtk.SelectionMode.BROWSE)
+            self.box.set_activate_on_single_click(False)
+            self.box.get_accessible().set_name(name)
+            self.box.set_sort_func(self.order)
+            self.rows = {}
+            self.empty = None
+            self.shown = None
+
+        @staticmethod
+        def order(a, b):
+            ka, kb = getattr(a, "sort", ""), getattr(b, "sort", "")
+            return (ka > kb) - (ka < kb)
+
+        def make_row(self, key, text):
+            row = Gtk.ListBoxRow()
+            row.key = key
+            row.main = None
+            label = Gtk.Label(label=text, xalign=0)
+            label.set_line_wrap(True)
+            label.set_margin_start(6)
+            row.add(label)
+            row.label = label
+            return row
+
+        def set_text(self, row, item, force=False):
+            text = item.text() if item else self.empty_text
+            main = item.main_text() if item else text
+            # The line the screen reader is on is said again when it
+            # changes; only what matters is worth that.
+            if row.is_focus() and not force and row.main == main:
+                return
+            row.main = main
+            if row.label.get_text() != text:
+                row.label.set_text(text)
+                row.get_accessible().set_name(text)
+
+        def update(self, items):
+            focused = self.focused()
+            selected = self.box.get_selected_row()
+            index = selected.get_index() if selected is not None else 0
+            keys = {i.key for i in items}
+            for key in [k for k in self.rows if k not in keys]:
+                self.box.remove(self.rows.pop(key))
+            added = False
+            for item in items:
+                row = self.rows.get(item.key)
+                if row is None:
+                    row = self.rows[item.key] = self.make_row(item.key, "")
+                    row.sort = (item.name.lower(), item.key)
+                    self.box.add(row)
+                    row.show_all()
+                    added = True
+                sort = (item.name.lower(), item.key)
+                if row.sort != sort:
+                    row.sort = sort
+                    added = True
+                self.set_text(row, item)
+                row.item = item
+            if items and self.empty is not None:
+                self.box.remove(self.empty)
+                self.empty = None
+            if not items and self.empty is None:
+                self.empty = self.make_row(None, self.empty_text)
+                self.empty.sort = ("",)
+                self.empty.item = None
+                self.empty.get_accessible().set_name(self.empty_text)
+                self.box.add(self.empty)
+                self.empty.show_all()
+            if added:
+                self.box.invalidate_sort()
+            if self.box.get_selected_row() is None:
+                row = self.box.get_row_at_index(min(index, len(self.box.get_children()) - 1))
+                if row is not None:
+                    self.box.select_row(row)
+                    if focused:
+                        row.grab_focus()
+            texts = [r.label.get_text() for r in self.box.get_children()]
+            if texts != self.shown:
+                self.shown = texts
+                return True
+            return False
+
+        def focused(self):
+            return any(r.is_focus() for r in self.box.get_children()) or self.box.is_focus()
+
+        def selected(self):
+            row = self.box.get_selected_row()
+            return getattr(row, "item", None) if row is not None else None
+
+        def select_window(self, wid):
+            """Selects the line of the program with this window. True if
+            there is one."""
+            for row in self.rows.values():
+                if wid in getattr(row, "item", None).wids:
+                    self.box.select_row(row)
+                    return True
+            return False
+
+        def focus(self):
+            row = self.box.get_selected_row() or self.box.get_row_at_index(0)
+            if row is not None:
+                self.box.select_row(row)
+                row.grab_focus()
+
+    class Window(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title=TITLE)
+            self.set_default_size(640, 460)
+            self.xw = open_windows()
+            self.menu = read_menu_names()
+            self.usage = Usage()
+            self.procs = {}
+            self.ending = {}     # key -> (when, "close" or "stop")
+            self.timer = 0
+            self.watch = 0
+
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            box.set_border_width(8)
+            self.add(box)
+            note = Gtk.Label(label="Delete ends the selected program. Shift+Delete force "
+                             "closes it. Enter switches to it. Escape closes the Task Manager.",
+                             xalign=0)
+            note.set_line_wrap(True)
+            box.pack_start(note, False, False, 0)
+
+            self.programs = Lines("Open programs", "No programs with a window are open.")
+            self.background = Lines("Background programs", "No other programs are running.")
+            self.book = Gtk.Notebook()
+            for lines, label in ((self.programs, "_Programs"),
+                                 (self.background, "_Background programs")):
+                sw = Gtk.ScrolledWindow()
+                sw.set_min_content_height(220)
+                sw.add(lines.box)
+                # A tab's underlined letter (Alt+P, Alt+B) goes to it.
+                self.book.append_page(sw, Gtk.Label.new_with_mnemonic(label))
+                lines.box.connect("key-press-event", self.on_list_key)
+                lines.box.connect("row-activated", lambda lb, row: self.switch_to())
+                lines.box.connect("row-selected", self.on_selected)
+            self.book.connect("switch-page", self.on_page)
+            box.pack_start(self.book, True, True, 0)
+
+            self.status = Gtk.Label(label="", xalign=0)
+            self.status.set_line_wrap(True)
+            self.status.get_accessible().set_name("Status")
+            box.pack_start(self.status, False, False, 0)
+
+            bar = Gtk.Box(spacing=6)
+            self.switch_button = Gtk.Button.new_with_mnemonic("_Switch to")
+            self.switch_button.connect("clicked", lambda w: self.switch_to())
+            self.end_button = Gtk.Button.new_with_mnemonic("_End task")
+            self.end_button.connect("clicked", lambda w: self.end_task())
+            self.force_button = Gtk.Button.new_with_mnemonic("_Force close")
+            self.force_button.connect("clicked", lambda w: self.force_close())
+            self.close_button = Gtk.Button.new_with_mnemonic("_Close")
+            self.close_button.connect("clicked", lambda w: self.close())
+            for b in (self.switch_button, self.end_button, self.force_button, self.close_button):
+                bar.pack_start(b, True, True, 0)
+            box.pack_start(bar, False, False, 0)
+            self.end_button.get_accessible().set_description(
+                "Asks the selected program to close. Delete does the same.")
+            self.force_button.get_accessible().set_description(
+                "Makes the selected program stop at once. Anything not saved in it is lost. "
+                "Shift+Delete does the same.")
+            self.switch_button.get_accessible().set_description(
+                "Goes to the selected program's window. Enter does the same.")
+
+            self.connect("key-press-event", self.on_key)
+            self.connect("destroy", self.on_destroy)
+            if self.xw is not None:
+                self.watch = GLib.io_add_watch(self.xw.fileno(), GLib.PRIORITY_DEFAULT,
+                                               GLib.IOCondition.IN, self.xw.read_answers)
+            # The program you were in is the line chosen first, so that
+            # Control+Shift+Escape in a stuck program lands on it.
+            self.came_from = self.xw.active() if self.xw is not None else 0
+            self.refresh()
+            self.show_all()
+            self.timer = GLib.timeout_add(REFRESH_MS, self.tick)
+            if self.xw is None:
+                self.say("Windows can't be read here, so every program is in the "
+                         "Background programs tab.", aloud=False)
+
+        def on_destroy(self, _w):
+            if self.timer:
+                GLib.source_remove(self.timer)
+                self.timer = 0
+            if self.watch:
+                GLib.source_remove(self.watch)
+                self.watch = 0
+
+        def front(self):
+            stamp = Gdk.CURRENT_TIME
+            own = None
+            try:
+                gi.require_version("GdkX11", "3.0")
+                from gi.repository import GdkX11
+                stamp = GdkX11.x11_get_server_time(self.get_window())
+                own = self.get_window().get_xid()
+            except (ValueError, ImportError, TypeError, AttributeError):
+                pass
+            if self.xw is not None:
+                active = self.xw.active()
+                if active and active != own:
+                    self.came_from = active
+            self.present_with_time(stamp)
+            self.refresh()
+            if self.came_from and self.programs.select_window(self.came_from):
+                self.book.set_current_page(0)
+            self.came_from = 0
+            self.current().focus()
+
+        def say(self, text, aloud=True):
+            """The status line, read by the screen reader at once."""
+            self.status.set_text(text)
+            log(f"status: {text}")
+            if not aloud:
+                return
+            if can_announce:
+                try:
+                    self.get_accessible().emit("announcement", text)
+                    return
+                except Exception:  # noqa: BLE001
+                    pass
+            threading.Thread(target=speak, args=(text,), daemon=True).start()
+
+        # --- the lists ---
+
+        def tick(self):
+            self.refresh()
+            return True
+
+        def refresh(self):
+            try:
+                self.procs = read_procs()
+            except OSError:
+                return False
+            cpu = self.usage.update(self.procs)
+            windows = []
+            if self.xw is not None:
+                self.xw.read_answers()
+                windows = self.xw.windows()
+                self.xw.ask([w[0] for w in windows])
+            programs, background = build_items(self.procs, cpu, windows, self.xw, self.menu)
+            if self.programs.update(programs):
+                log("programs: " + " | ".join(self.programs.shown))
+            if self.background.update(background):
+                log("background: " + " | ".join(self.background.shown))
+            self.on_selected()
+            return False
+
+        def current(self):
+            return self.background if self.book.get_current_page() == 1 else self.programs
+
+        def on_page(self, _book, _page, number):
+            lines = self.background if number == 1 else self.programs
+            GLib.idle_add(lambda: (lines.focus(), self.on_selected(), False)[-1])
+
+        def on_selected(self, *_):
+            item = self.current().selected()
+            for b in (self.end_button, self.force_button):
+                b.set_sensitive(item is not None)
+            self.switch_button.set_sensitive(item is not None and item.window)
+            log(f"selected: {item.text() if item else 'nothing'}")
+
+        def on_key(self, _w, e):
+            if Gdk.keyval_name(e.keyval) == "Escape":
+                self.close()
+                return True
+            return False
+
+        def on_list_key(self, _w, e):
+            name = Gdk.keyval_name(e.keyval)
+            if name in ("Delete", "KP_Delete"):
+                if e.state & Gdk.ModifierType.SHIFT_MASK:
+                    self.force_close()
+                else:
+                    self.end_task()
+                return True
+            return False
+
+        # --- what can be done ---
+
+        def pick(self):
+            item = self.current().selected()
+            if item is None:
+                self.say("No program is selected.")
+            return item
+
+        def refused(self, item):
+            """True (and said why) if the program is not to be ended."""
+            reason = protected_reason(self.procs, item.pid) if item.pid else None
+            if reason:
+                self.say(f"{item.name} is not ended: {reason}.")
+                return True
+            if item.pid and not same_proc(item.pid, item.start):
+                self.say(f"{item.name} has already ended.")
+                self.refresh()
+                return True
+            return False
+
+        def switch_to(self):
+            item = self.pick()
+            if item is None:
+                return
+            if not item.window or not item.wids or self.xw is None:
+                self.say(f"{item.name} has no window to switch to.")
+                return
+            if item.pid == os.getpid():
+                return
+            self.xw.activate(item.wids[0], Gtk.get_current_event_time() or 0)
+            self.close()
+
+        def end_task(self):
+            item = self.pick()
+            if item is None or self.refused(item):
+                return
+            asked = self.ending.get(item.key)
+            again = asked is not None and time.monotonic() - asked[0] < AGAIN_WITHIN
+            gentle = (item.window and item.closable and item.answering and self.xw is not None
+                      and not (again and asked[1] == "close"))
+            if gentle:
+                for wid in item.closable:
+                    self.xw.close(wid)
+                how = "close"
+                self.say(f"Asking {item.name} to close.")
+            elif item.pid:
+                try:
+                    os.kill(item.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    self.say(f"{item.name} has already ended.")
+                    self.refresh()
+                    return
+                except PermissionError:
+                    self.say(f"{item.name} belongs to another account, and can't be ended here.")
+                    return
+                how = "stop"
+                self.say(f"Asking {item.name} to stop.")
+            else:
+                self.say(f"Sona can't tell which program {item.name} is. Force close cuts "
+                         "its window off.")
+                return
+            self.ending[item.key] = (time.monotonic(), how)
+            self.wait_for(item, how)
+
+        def gone(self, item):
+            if item.pid:
+                return not same_proc(item.pid, item.start)
+            if self.xw is None:
+                return True
+            open_now = {w[0] for w in self.xw.windows()}
+            return not any(w in open_now for w in item.wids)
+
+        def windows_closed(self, item):
+            if self.xw is None:
+                return False
+            open_now = {w[0] for w in self.xw.windows()}
+            return not any(w in open_now for w in item.wids)
+
+        def wait_for(self, item, how):
+            started = time.monotonic()
+
+            def check():
+                if self.ending.get(item.key, (None, None))[0] is None:
+                    return False
+                if self.gone(item):
+                    self.ending.pop(item.key, None)
+                    self.say(f"{item.name} has ended.")
+                    self.refresh()
+                    return False
+                if time.monotonic() - started < END_WAIT:
+                    return True
+                if how == "close" and self.windows_closed(item):
+                    self.say(f"{item.name}'s window closed, but it is still running in the "
+                             "background. End task again asks it to stop. Force close, Alt+F "
+                             "or Shift+Delete, makes it stop.")
+                elif how == "close":
+                    self.say(f"{item.name} is still running. It may be asking you something "
+                             "in its own window. End task again asks it to stop. Force close, "
+                             "Alt+F or Shift+Delete, makes it stop. Anything not saved in it "
+                             "is lost.")
+                else:
+                    self.say(f"{item.name} is still running. Force close, Alt+F or "
+                             "Shift+Delete, makes it stop. Anything not saved in it is lost.")
+                self.refresh()
+                return False
+            GLib.timeout_add(250, check)
+
+        def force_close(self):
+            item = self.pick()
+            if item is None or self.refused(item):
+                return
+            self.ending.pop(item.key, None)
+            if not item.pid:
+                if self.xw is None or not item.wids:
+                    self.say(f"Sona can't tell which program {item.name} is.")
+                    return
+                for wid in item.wids:
+                    self.xw.kill_client(wid)
+                targets = []
+            else:
+                targets = []
+                for pid in same_program_tree(self.procs, item.pid):
+                    p = self.procs.get(pid)
+                    if p is None or protected_reason(self.procs, pid):
+                        continue
+                    targets.append((pid, p.start))
+                for pid, start in targets:
+                    if not same_proc(pid, start):
+                        continue
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError):
+                        pass
+            started = time.monotonic()
+
+            def check():
+                left = [pid for pid, start in targets if same_proc(pid, start)]
+                if not left and (targets or self.gone(item)):
+                    self.say(f"{item.name} was force closed.")
+                    self.refresh()
+                    return False
+                if time.monotonic() - started < 3.0:
+                    return True
+                self.say(f"{item.name} could not be stopped yet. It is waiting for the "
+                         "computer, for a disk or the network. Try again in a moment.")
+                self.refresh()
+                return False
+            GLib.timeout_add(250, check)
+
+    class App(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id=APP_ID)
+            self.win = None
+
+        def do_activate(self):
+            if self.win is None:
+                self.win = Window(self)
+                self.win.connect("destroy", lambda w: setattr(self, "win", None))
+            self.win.front()
+
+    return App()
+
+
+def main():
+    args = sys.argv[1:]
+    if args in ([], ["show"]):
+        return window_app().run([])
+    print(__doc__)
+    return 0 if args in (["--help"], ["-h"], ["help"]) else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

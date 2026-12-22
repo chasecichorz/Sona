@@ -57,6 +57,7 @@ NAMES = {
     "sona-notify last": "Say the newest notification again",
     "sona-notify quiet toggle": "Do not disturb, on or off",
     "sona-tray": "System Tray",
+    "sona-task-manager": "Task Manager",
     "sona-magnifier --toggle": "Magnifier, on or off",
     "sona-magnifier --zoom-in": "Magnifier: zoom in",
     "sona-magnifier --zoom-out": "Magnifier: zoom out",
