@@ -48,6 +48,7 @@ Terminal:
     sona sighted-help    let a sighted helper in with TeamViewer (sighted-help stop
                          ends it)
     sona support         open Sona Manager on Get Support (Control+Alt+H)
+    sona feedback        report a problem or request a feature, to the Sona team
     sona backup DIR      back up your files (restore-files DIR copies them back)
     sona clean all       remove every older system version and keep only the
                          one running, for a short boot menu (sona clean
@@ -275,6 +276,9 @@ MANAGER_TOPICS = [
      "health check diagnostics troubleshoot fix problem check computer"),
     ("support", "Get Support",
      "get support help sona assist remote help sighted helper aira teamviewer"),
+    ("feedback", "Feedback",
+     "feedback bug bug report report a problem problem feature request request a feature "
+     "suggest suggestion idea wish"),
     ("settings", "Settings",
      "settings advanced settings configuration nixos options preferences"),
     ("log", "Log",
@@ -8121,6 +8125,155 @@ def voice_help_name():
 SUPPORT_PHONE = "(832) 205-8101"
 SUPPORT_EMAIL = "support@sonalinux.com"
 
+
+# ---------- Feedback: problem reports and feature requests ----------
+# Sona Manager's Feedback category and "sona feedback" send them to Sona's
+# own server (feedback-server in the Sona repository). No account is
+# needed. The server checks each one; public ones become GitHub issues,
+# private ones are read by the Sona team only.
+
+FEEDBACK_URL = os.environ.get("SONA_FEEDBACK_URL", "https://sonalinux.com/feedback")
+FEEDBACK_KINDS = (("problem", "Report a problem"), ("feature", "Request a feature"))
+FEEDBACK_PUBLIC_NOTE = ("Unless you choose private, what you send becomes public: anyone "
+                        "can read it on GitHub, at github.com/chasecichorz/Sona/issues. "
+                        "Do not put passwords or personal details in it.")
+# The server's own limits, checked here first so the answer comes at once.
+FEEDBACK_TITLE = (5, 120)
+FEEDBACK_TEXT = (20, 5000)
+
+
+def feedback_details():
+    """The basic details about this computer a report may carry: what Sona,
+    Linda and Linux it runs, and the main hardware. Never the computer's
+    name, the person's name, network addresses, drives or USB devices."""
+    keep = ("Operating system", "Sona version", "Linda version", "OpenEVV version",
+            "sona-manager", "sona-desktop", "linda-git", "orca", "Linux kernel", "Maker",
+            "Model", "Type", "Processor", "System type", "Memory (RAM)", "Graphics", "Sound",
+            "Boot mode")
+    rows = []
+    try:
+        summary = hardware_summary()
+    except Exception:  # noqa: BLE001
+        summary = []
+    for key, value in summary:
+        if key in keep:
+            if key == "Memory (RAM)":
+                value = value.split(",")[0]
+            rows.append(f"{key}: {value}")
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "")
+    if desktop:
+        rows.append(f"Desktop: {desktop}")
+    lang = os.environ.get("LANG", "")
+    if lang:
+        rows.append(f"Language: {lang.split('.')[0]}")
+    return "\n".join(rows)
+
+
+def feedback_problem(title, text):
+    """What is wrong with a report before it is sent, or ""."""
+    title, text = " ".join(title.split()), text.strip()
+    if len(title) < FEEDBACK_TITLE[0]:
+        return f"The title is too short: at least {FEEDBACK_TITLE[0]} characters, please."
+    if len(title) > FEEDBACK_TITLE[1]:
+        return f"The title is too long: at most {FEEDBACK_TITLE[1]} characters, please."
+    if len(text) < FEEDBACK_TEXT[0]:
+        return f"The description is too short: at least {FEEDBACK_TEXT[0]} characters, please."
+    if len(text) > FEEDBACK_TEXT[1]:
+        return f"The description is too long: at most {FEEDBACK_TEXT[1]} characters, please."
+    return ""
+
+
+def send_feedback(kind, title, text, details="", private=False):
+    """Send one report to Sona's server. (sent, what to tell the person)."""
+    import urllib.error
+    import urllib.request
+    problem = feedback_problem(title, text)
+    if problem:
+        return False, problem
+    body = json.dumps({"kind": kind, "title": title, "text": text, "details": details,
+                       "private": bool(private)}).encode()
+    req = urllib.request.Request(FEEDBACK_URL.rstrip("/") + "/submit", data=body,
+                                 method="POST", headers={"Content-Type": "application/json",
+                                                         "User-Agent": "sona-feedback"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            answer = json.load(r)
+    except urllib.error.HTTPError as err:
+        try:
+            answer = json.load(err)
+        except ValueError:
+            answer = {}
+        return False, (answer.get("message") if isinstance(answer, dict) else "") or (
+            f"Sona's server did not take it (error {err.code}). Please try again later.")
+    except (urllib.error.URLError, OSError, ValueError):
+        return False, ("Sona's server could not be reached. Check the internet "
+                       "connection and try again.")
+    if not isinstance(answer, dict):
+        return False, "Sona's server gave an answer that could not be read."
+    message = answer.get("message") or "Thank you. It was sent."
+    if answer.get("status_url"):
+        message += " To see where it is later, open this address: " + answer["status_url"]
+    return answer.get("status") in ("public", "private"), message
+
+
+def feedback_cli():
+    """sona feedback: the Feedback category's form, in the terminal. Not in
+    a terminal, it opens Sona Manager on Feedback."""
+    if not sys.stdin.isatty():
+        return run_gui(tab="feedback")
+
+    def yes(question):
+        return input(question + " Type y for yes or n for no, then Enter: ").strip() \
+            .lower().startswith("y")
+    print("Send feedback to the Sona team. No account is needed. "
+          "Control+C stops at any time.\n")
+    try:
+        print("1. Report a problem\n2. Request a feature")
+        choice = ""
+        while choice not in ("1", "2"):
+            choice = input("Type 1 or 2, then Enter: ").strip()
+        kind = FEEDBACK_KINDS[int(choice) - 1][0]
+        while True:
+            title = input(f"Title, {FEEDBACK_TITLE[0]} to {FEEDBACK_TITLE[1]} characters: ")
+            problem = feedback_problem(title, "x" * FEEDBACK_TEXT[0])
+            if not problem:
+                break
+            print(problem)
+        while True:
+            print("Description. Type as many lines as you like. To finish, type a line "
+                  "with only a full stop on it.")
+            lines = []
+            while True:
+                try:
+                    line = input()
+                except EOFError:
+                    break
+                if line.strip() == ".":
+                    break
+                lines.append(line)
+            text = "\n".join(lines).strip()
+            problem = feedback_problem(title, text)
+            if not problem:
+                break
+            print(problem)
+        details = feedback_details()
+        print("\nThese basic details about this computer can go with it:\n" + details + "\n")
+        if not yes("Include them?"):
+            details = ""
+        private = yes("Is this private, to be sent only to the Sona team?")
+        if not private:
+            print(FEEDBACK_PUBLIC_NOTE)
+        if not yes("Send it now?"):
+            print("Not sent.")
+            return 1
+    except (KeyboardInterrupt, EOFError):
+        print("\nNot sent.")
+        return 1
+    print("Sending.")
+    sent, message = send_feedback(kind, title, text, details, private)
+    print(message)
+    return 0 if sent else 1
+
 ASSIST_REMOTE_NOTE = os.path.expanduser("~/.config/sona/assist-remote")
 ASSIST_SESSION_PID = "/run/sona-assist-session.pid"
 
@@ -10860,6 +11013,8 @@ def cli(argv):
         return run_gui(update="--update" in argv, tab=tab, fix=fix)
     if argv[0] == "support":
         return run_gui(tab="support")
+    if argv[0] == "feedback":
+        return feedback_cli()
     if argv[0] == "support-key":
         return support_key()
     if argv[0] == "notify":
@@ -11694,6 +11849,15 @@ Get help from a sighted helper sets up TeamViewer for someone like Aira.
 If nothing is talking at all, press Control+Alt+H twice: the Sona Assist
 window opens speaking by itself, and reads each field and key to you.
 
+Feedback: report a problem or request a feature, for the Sona team. No
+account is needed. Choose which it is, write a title and a description,
+and press Send. "Include basic details about this computer" adds what Sona,
+Linda and Linux it runs and the main hardware; the box under it shows
+exactly what is sent. Unless you check "This is private", it becomes public
+on GitHub. Anything that looks like a password, a key, a card or phone
+number or an email address is kept private by Sona's server, and you are
+told why. In a terminal: sona feedback.
+
 Log: everything Sona Manager has said, to read again.
 
 F10 opens the Actions menu. Other keys anywhere in the window:
@@ -12309,6 +12473,7 @@ def run_gui(update=False, tab=None, fix=None):
             contact_box("Sona support email", SUPPORT_EMAIL, "Email Sona support",
                         email_support)
             self.add_tab(page, "Get Support", buttons, "support")
+            self.build_feedback()
 
             # Log category: everything Sona Manager has said.
             self.messages = Gtk.TextView()
@@ -12760,6 +12925,9 @@ def run_gui(update=False, tab=None, fix=None):
             most of these lines are the only answer to a key press.
             speak=False is for lines that are said another way (a dialog,
             a progress message) or need not be said."""
+            if os.environ.get("SONA_DEBUG_FOCUS"):
+                # For testing: what is said, too.
+                print("said:", text, flush=True)
             buf = self.messages.get_buffer()
             # The Log follows the newest line, except while someone is
             # reading it further up: each new line threw them back to the
@@ -14798,7 +14966,7 @@ def run_gui(update=False, tab=None, fix=None):
                                   "desktops",
                                   "recommended", "all"]),
             ("help", "Updates and Help", ["update", "changes", "reset", "health", "support",
-                                          "settings", "log"]),
+                                          "feedback", "settings", "log"]),
         ]
         TAB_ORDER = [t for _gid, _name, ids in GROUPS for t in ids]
         # Hidden until someone shows them in the Categories menu.
@@ -20191,6 +20359,134 @@ def run_gui(update=False, tab=None, fix=None):
             Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
             self.tell("The report is copied, with the hardware summary. You can paste it "
                       "into an email or a message to someone helping you.")
+
+        # ----- Feedback category -----
+        # A problem report or a feature request, sent to Sona's own server
+        # (feedback-server). Public ones become GitHub issues; private ones
+        # are read by the Sona team only. No account is needed.
+        def build_feedback(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            self.note(page, "Tell the Sona team about a problem, or ask for something new. "
+                      "No account is needed.")
+            first = None
+            self.feedback_kinds = []
+            for kind, label in FEEDBACK_KINDS:
+                radio = Gtk.RadioButton.new_with_label_from_widget(first, label)
+                first = first or radio
+                radio.feedback_kind = kind
+                page.pack_start(radio, False, False, 0)
+                self.feedback_kinds.append(radio)
+
+            row = Gtk.Box(spacing=6)
+            label = Gtk.Label(label="Title:", xalign=0)
+            self.feedback_title = Gtk.Entry()
+            self.feedback_title.set_max_length(FEEDBACK_TITLE[1])
+            self.feedback_title.get_accessible().set_name("Title")
+            label.set_mnemonic_widget(self.feedback_title)
+            row.pack_start(label, False, False, 0)
+            row.pack_start(self.feedback_title, True, True, 0)
+            page.pack_start(row, False, False, 0)
+
+            def text_box(name, editable, lines):
+                tv = Gtk.TextView()
+                tv.set_editable(editable)
+                tv.set_cursor_visible(True)
+                tv.set_accepts_tab(False)
+                tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+                tv.get_accessible().set_name(name)
+                sc = Gtk.ScrolledWindow()
+                sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+                sc.set_min_content_height(lines * 20)
+                sc.set_shadow_type(Gtk.ShadowType.IN)
+                sc.set_can_focus(False)
+                sc.add(tv)
+                lab = Gtk.Label(label=name + ":", xalign=0)
+                lab.set_mnemonic_widget(tv)
+                page.pack_start(lab, False, False, 0)
+                page.pack_start(sc, lines > 4, True, 0)
+                return tv
+
+            self.feedback_text = text_box("Description", True, 6)
+            self.feedback_include = Gtk.CheckButton.new_with_label(
+                "Include basic details about this computer")
+            self.feedback_include.set_active(True)
+            page.pack_start(self.feedback_include, False, False, 0)
+            self.feedback_details_box = text_box("What will be sent about this computer",
+                                                 False, 3)
+            self.feedback_details = None
+            self.feedback_private = Gtk.CheckButton.new_with_label(
+                "This is private: send it only to the Sona team")
+            page.pack_start(self.feedback_private, False, False, 0)
+            self.feedback_note = self.note(page, FEEDBACK_PUBLIC_NOTE)
+            self.feedback_send = Gtk.Button.new_with_label("Send")
+            self.feedback_send.get_accessible().set_description(FEEDBACK_PUBLIC_NOTE)
+            self.feedback_send.connect("clicked", lambda w: self.send_feedback())
+            page.pack_start(self.feedback_send, False, False, 0)
+            self.feedback_result = text_box("Result", False, 2)
+            self.feedback_result.get_buffer().set_text("Nothing sent yet.")
+
+            def on_private(w):
+                note = ("It goes only to the Sona team, and is never made public."
+                        if w.get_active() else FEEDBACK_PUBLIC_NOTE)
+                self.feedback_note.set_text(note)
+                self.feedback_send.get_accessible().set_description(note)
+            self.feedback_private.connect("toggled", on_private)
+            self.feedback_include.connect("toggled", lambda w: self.show_feedback_details())
+            page.on_show = self.fill_feedback_details
+            self.add_tab(page, "Feedback", self.feedback_kinds + [
+                self.feedback_title, self.feedback_text, self.feedback_include,
+                self.feedback_details_box, self.feedback_private, self.feedback_send,
+                self.feedback_result], "feedback")
+
+        def fill_feedback_details(self):
+            if self.feedback_details is not None:
+                return self.show_feedback_details()
+            self.feedback_details_box.get_buffer().set_text("Reading the details.")
+
+            def done(details, error):
+                self.feedback_details = "" if error else details
+                self.show_feedback_details()
+            self.background(feedback_details, done)
+
+        def show_feedback_details(self):
+            """The box shows exactly what is sent about this computer."""
+            if not self.feedback_include.get_active():
+                text = "Nothing about this computer will be sent."
+            elif self.feedback_details is None:
+                text = "Reading the details."
+            else:
+                text = self.feedback_details or "Nothing about this computer will be sent."
+            self.feedback_details_box.get_buffer().set_text(text)
+
+        def send_feedback(self):
+            kind = next(r.feedback_kind for r in self.feedback_kinds if r.get_active())
+            title = self.feedback_title.get_text()
+            buf = self.feedback_text.get_buffer()
+            text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+            details = (self.feedback_details or "") if self.feedback_include.get_active() else ""
+            private = self.feedback_private.get_active()
+            problem = feedback_problem(title, text)
+            if problem:
+                self.feedback_result.get_buffer().set_text(problem)
+                self.say(problem)
+                (self.feedback_title if "title" in problem else self.feedback_text).grab_focus()
+                return
+            self.feedback_send.set_sensitive(False)
+            self.feedback_result.get_buffer().set_text("Sending.")
+            self.say("Sending.")
+
+            def done(result, error):
+                self.feedback_send.set_sensitive(True)
+                sent, message = (False, result) if error else result
+                self.feedback_result.get_buffer().set_text(message)
+                if sent:
+                    self.feedback_title.set_text("")
+                    buf.set_text("")
+                    self.feedback_private.set_active(False)
+                # The status address is in the box, not said: a long code.
+                self.say(message.split(" To see where it is later")[0])
+                self.feedback_result.grab_focus()
+            self.background(lambda: send_feedback(kind, title, text, details, private), done)
 
         # ----- Recent Changes category -----
         def build_changes(self):

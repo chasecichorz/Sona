@@ -1,5 +1,12 @@
 # Optional Linux apps from the team repositories. Fetch the pinned sources
 # only when the user installs an app.
+#
+# A program contributed by pull request (CONTRIBUTING.txt) needs no line
+# here: its entry in catalog.json and its recipe, team-software/ID.nix,
+# are enough. The recipe is called like a nixpkgs package (callPackage),
+# and may also ask for:
+#   app   its entry in catalog.json
+#   src   its source, fetched from repo at rev and checked against hash
 { pkgs }:
 
 let
@@ -104,8 +111,21 @@ let
       '';
       wrapperArgs = ''--set ${upper}_HELPER "$out/libexec/${id}-helper"'';
     };
+
+  # Programs with a recipe file of their own and no line below.
+  contributed = explicit: lib.mapAttrs (id: app:
+    let
+      recipe = ./. + "/${id}.nix";
+      f = import recipe;
+    in
+    pkgs.callPackage recipe (builtins.intersectAttrs (lib.functionArgs f) {
+      inherit app;
+      src = srcFor app;
+    })
+  ) (lib.filterAttrs (id: _: !(explicit ? ${id}) && builtins.pathExists (./. + "/${id}.nix")) catalog);
+  withContributed = explicit: explicit // contributed explicit;
 in
-{
+withContributed {
   arrow-shooter = pkgs.callPackage ./arrow-shooter.nix { };
   by-faith-not-by-sight = pythonApp "by-faith-not-by-sight" {
     files = "app_voices.py by_faith.py bf_*.py";
@@ -178,6 +198,10 @@ in
     meta.license = lib.licenses.lgpl21Plus;
   };
   freight-fate = pkgs.callPackage ./freight-fate.nix { };
+  fun-with-language = pkgs.callPackage ./fun-with-language.nix {
+    src = srcFor catalog.fun-with-language;
+    inherit (catalog.fun-with-language) version;
+  };
   accessible-waydroid = import ./virtual-machines/waydroid.nix {
     inherit pkgs;
     app = catalog.accessible-waydroid;

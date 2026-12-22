@@ -475,6 +475,34 @@ Sona Manager does it for you:
 
 In a terminal: sona sighted-help, and sona sighted-help stop.
 
+Telling the Sona team about a problem, or asking for a feature
+--------------------------------------------------------------
+
+Sona Manager's Feedback category (Control+J, then type feedback,
+bug, report a problem, feature request or suggest) sends a problem report
+or a feature request to the Sona team. No account is needed.
+
+1. Choose Report a problem or Request a feature.
+2. Type a title (5 to 120 characters) and a description (20 to 5000
+   characters; Enter starts a new line, Tab leaves the box).
+3. "Include basic details about this computer" is checked at first. The
+   read-only box under it shows exactly what is sent: the versions of
+   Sona, Linda and Linux, and the main hardware. Never the computer's
+   name, your name, your files or your network addresses.
+4. Check "This is private: send it only to the Sona team" if it is not
+   for everyone. Otherwise it becomes public: it is posted on GitHub
+   (github.com/chasecichorz/Sona/issues), with a label, within about 15
+   minutes, for anyone to read.
+5. Press Send. The answer is said and shown in the Result box.
+
+Sona's server keeps a report private by itself, and says why, when it
+seems to hold a password, a key, a card number, a phone number or an
+email address, or when it looks like spam. If many people send the same
+thing, it is counted as one report with a "+1". At most 5 can be sent in
+an hour, and 20 in a day, from one internet address.
+
+In a terminal: sona feedback asks the same questions.
+
 
 Installing Sona
 ---------------
@@ -2892,6 +2920,9 @@ shortcuts for those same buttons.
   who connects and fixes the computer (Sona Assist), or a sighted helper
   with TeamViewer. Control+Alt+H opens
   Sona Manager here from anywhere.
+- Feedback (Control+J, feedback): report a problem or request a feature for the Sona
+  team, publicly on GitHub or privately. See "Telling the Sona team
+  about a problem" above.
 - Updates (Alt+T): check for updates, undo the last change, and choose
   how Sona and Linda update. Check for updates looks for new versions and, if there
   are any, asks whether to install them now. If you say not now, an
@@ -3168,6 +3199,32 @@ Installed Programs, such as linda or yaru):
 
 Your choices (base, removed, added) are kept in
 /etc/nixos/sona-programs.json.
+
+Fun with Language
+-----------------
+
+Optional, under Popular Software, Made by the Sona team; or in a
+terminal: sona add fun-with-language (and sona remove fun-with-language
+to take it away). It is Chase's talking word tool with word games
+(github.com/chasecichorz/fun-with-language). Open it from the menu
+(Education or Games, Fun with Language) or with fun-with-language WORD.
+
+- The main menu: D Dictionary, T Thesaurus, S Spelling Help, I Word Info,
+  G Grammar Guide, A Games, E Settings, Q Quit.
+- Escape goes back, F1 gives help, Control+R repeats, Control+C copies a
+  definition, Control+Q quits. In the Dictionary, Alt+S spells the word
+  letter by letter and Alt+P with the phonetic alphabet.
+- Spelling Help finds words you can only spell by ear: fonetik finds
+  phonetic.
+- Games: Hangman, Anagrams, Word Builder, Jumble, Spelling Bee, Word Quiz
+  and Letter Race, each easy, medium or hard. Best scores are kept in
+  ~/.local/share/fun-with-language.
+- Your screen reader reads every screen. Its own voice speaks game words
+  and answers; in Settings it can speak everything, or nothing but the
+  Spelling Bee's words. It uses Keynote Gold when Retro voices are
+  installed, with its own rate and pitch.
+- Word data: WordNet 3.0, the CMU Pronouncing Dictionary and Hunspell
+  en_US, all free; the licenses are in its README.
 
 Android and virtual machines
 ----------------------------
@@ -3614,6 +3671,21 @@ Good to know
   the two before it are kept, so the boot menu has those three. Other old
   versions, such as per-person installs and desktop settings, are deleted
   after 30 days.
+
+Adding your own program to Sona
+-------------------------------
+
+Made an accessible program with a free license? Anyone can offer it to
+Sona, without waiting for the Sona team. Keep it in its own public
+repository on GitHub, and open a pull request on Sona that adds one
+entry to team-software/catalog.json and, if it needs one, one recipe
+file. An automatic check on GitHub tries it and says in a comment what
+to fix. When it passes and a trusted Sona reviewer approves it, it is
+merged by itself, and every Sona computer offers it under Popular
+Software, Made by the Sona team. CONTRIBUTING.txt has every step, for
+the gh command or the GitHub website, and also says how to update a
+program or take it out:
+https://github.com/chasecichorz/Sona/blob/main/CONTRIBUTING.txt
 
 How Sona works underneath
 -------------------------

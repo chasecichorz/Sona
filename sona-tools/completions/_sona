@@ -55,6 +55,7 @@ _sona() {
     'gethelp:Start a Sona Assist remote help session'
     'stophelp:Stop a Sona Assist remote help session'
     'sighted-help:Start or stop sighted helper screen sharing'
+    'feedback:Report a problem or request a feature'
     'backup:Back up personal files'
     'restore-files:Restore personal files from backup'
     'save-setup:Save this computer setup to a folder'
