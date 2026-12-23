@@ -56,6 +56,11 @@ KEYRINGS = Path("/usr/share/pacman/keyrings")
 # Arch's mirrors: the fastest from here, chosen from Arch's own mirror status.
 MIRRORLIST = Path("/etc/pacman.d/mirrorlist")
 MIRROR_STATUS = "https://archlinux.org/mirrors/status/json/"
+# Older versions of a package: the package cache, and the Arch Linux Archive, which keeps every
+# version Arch published (wiki.archlinux.org/title/Arch_Linux_Archive).
+ARCHIVE = "https://archive.archlinux.org/packages/"
+PKG_FILE = re.compile(r"(?P<name>.+)-(?P<version>(?:[0-9]+:)?[^-/]+-[^-/]+)-(?P<arch>x86_64|any)"
+                      r"\.pkg\.tar\.(?:zst|xz)")
 REPO_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%$/+-]*)?")
 # Arch's news: what to read before updating. Some Arch updates need a step by hand, and Arch
 # says so there first (wiki.archlinux.org/title/System_maintenance).
@@ -346,7 +351,7 @@ class ArchBackend:
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
                 "needs", "mic-effects", "app-updates", "repo", "repos",
                 "pacnew", "pacnews", "orphans", "unlock", "keyring-fix",
-                "mirrors", "mirror-list"}
+                "mirrors", "mirror-list", "downgrade", "versions"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -412,7 +417,9 @@ class ArchBackend:
                # Package upkeep (upkeep_change).
                "pacnew": "pacnew", "unlock": "unlock", "keyring-fix": "keyring-fix",
                # Arch's mirrors (mirrors_change).
-               "mirrors": "mirrors"}
+               "mirrors": "mirrors",
+               # An older version of one package (downgrade).
+               "downgrade": "downgrade"}
     help = """Sona Manager for Arch Linux
     sona gui            open Sona Manager
     sona try NAME       run a program without installing it
@@ -446,6 +453,8 @@ class ArchBackend:
     sona mirror-list    the mirrors Arch's programs come from now
     sona mirrors fastest COUNTRY   the fastest mirrors in a country (DE, US...), or all
     sona mirrors undo   put the mirrors back as they were before the last change
+    sona versions NAME  the older versions of a package that can be put back
+    sona downgrade NAME VERSION   put back an older version (then hold it to keep it)
     sona hold NAME      block transactions that would change this package
     sona unhold NAME    allow updates to this package again
     sona find WORDS     search configured repositories
@@ -518,6 +527,15 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                     or ArchBackend.pacnew_path(args[1]) is None):
                 raise RuntimeError("Say it like this: sona pacnew keep FILE.pacnew, or sona pacnew use "
                                    "FILE.pacnew, with a file sona pacnews lists.")
+        elif action == "downgrade":
+            if not (len(args) == 2 and re.fullmatch(r"[a-z0-9@_+][a-z0-9@_+.\-]*", args[0])
+                    and re.fullmatch(r"(?:[0-9]+:)?[A-Za-z0-9._+~]+-[0-9.]+", args[1])):
+                raise RuntimeError("Say it like this: sona downgrade NAME VERSION, with a version "
+                                   "sona versions NAME lists.")
+            if args[0] in PROTECTED or args[0].startswith(PROTECTED_PREFIXES):
+                raise RuntimeError(f"{args[0]} is part of speech, sound, the desktop or the system. "
+                                   "Sona Manager doesn't put back an older version of it on its own; "
+                                   "choose a restore point instead.")
         elif action == "mirrors":
             if not (args == ["undo"] or (len(args) == 2 and args[0] == "fastest"
                                          and (args[1] == "all" or re.fullmatch(r"[A-Z]{2}", args[1])))):
@@ -541,6 +559,11 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             original = args[1][:-len(".pacnew")]
             return (f"Keep your {original} and delete the new version beside it?" if args[0] == "keep" else
                     f"Use the new version of {original}? Yours is kept in /var/lib/sona-manager/pacnew-replaced.")
+        if action == "downgrade":
+            return (f"Put back version {args[1]} of {args[0]}? Arch is made to have every package at "
+                    "its newest, so an older one can stop other programs working; pacman refuses if it "
+                    "sees that. A restore point is made first. To keep it until you say, hold it "
+                    "afterwards (Hold a package).")
         if action == "mirrors":
             if args[0] == "undo":
                 return "Put Arch's mirrors back as they were before the last change?"
@@ -723,6 +746,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return self.repo_change(args, log)
         if action == "mirrors":
             return self.mirrors_change(args, log)
+        if action == "downgrade":
+            return self.downgrade(args, log)
         if action in ("pacnew", "unlock", "keyring-fix"):
             return self.upkeep_change(action, args, log)
         if action in ("hold", "unhold"):
@@ -797,11 +822,14 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                          # Sona's apps only, from the lists as they are (sync_sona_repo).
                          "update-apps": ["-S", "--needed"],
                          "add-built": ["-U", "--needed"],
-                         "add-built-deps": ["-U", "--needed", "--asdeps"]}.get(action, ["-Syu", "--needed"])
+                         "add-built-deps": ["-U", "--needed", "--asdeps"],
+                         # One older package file, from the cache or the archive (downgrade).
+                         "downgrade": ["-U"]}.get(action, ["-Syu", "--needed"])
             command = ["pacman", *operation, *flags, "--color", "never", "--noconfirm",
                        "--noprogressbar", "--", *args]
             log("Progress: " + ("Removing packages." if action == "remove" else
                                "Updating Sona's apps." if action == "update-apps" else
+                               "Putting back the older version." if action == "downgrade" else
                                "Checking repositories and applying the full Arch upgrade."))
             # No timeout or interactive stdin during a commit. Save pacman's
             # diagnostics separately so the screen reader gets a short result.
@@ -1685,6 +1713,76 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         os.chmod(f.name, 0o644)
         os.replace(f.name, MIRRORLIST)
         return done
+
+    def cache_dirs(self):
+        return [d for d in self.query(["pacman-conf", "CacheDir"]) if os.path.isdir(d)] or \
+            ["/var/cache/pacman/pkg/"]
+
+    def versions(self, name):
+        """The versions of an installed package that can be put back, newest first:
+        [(version, "the package cache" or "the Arch Linux Archive")]. Not the installed one."""
+        installed = self.query(["pacman", "-Q", "--", name])[0].split()[1]
+        found = {}
+        for folder in self.cache_dirs():
+            for f in os.listdir(folder):
+                m = PKG_FILE.fullmatch(f)
+                if m and m["name"] == name:
+                    found.setdefault(m["version"], "the package cache")
+        # Arch's own packages are in the archive; for others it says 404, which is no list.
+        import urllib.request
+        try:
+            with urllib.request.urlopen(f"{ARCHIVE}{name[0]}/{name}/", timeout=30) as reply:
+                page = reply.read(5_000_000).decode("utf-8", "replace")
+        except (OSError, ValueError):
+            page = ""
+        for f in set(re.findall(r'href="([^"/]+\.pkg\.tar\.(?:zst|xz))"', page)):
+            m = PKG_FILE.fullmatch(f)
+            if m and m["name"] == name:
+                found.setdefault(m["version"], "the Arch Linux Archive")
+        found.pop(installed, None)
+        import functools
+
+        def newer(a, b):
+            return int(subprocess.run(["vercmp", a, b], capture_output=True, text=True).stdout.strip() or 0)
+        ordered = sorted(found, key=functools.cmp_to_key(newer), reverse=True)
+        return [(v, found[v]) for v in ordered if newer(v, installed) < 0][:20]
+
+    def downgrade(self, args, log):
+        name, version = args
+        where = dict(self.versions(name)).get(version)
+        if not where:
+            raise RuntimeError(f"Version {version} of {name} isn't in the package cache or the Arch Linux "
+                               "Archive. Nothing changed.")
+        path = None
+        for folder in self.cache_dirs():
+            for f in os.listdir(folder):
+                m = PKG_FILE.fullmatch(f)
+                if m and m["name"] == name and m["version"] == version:
+                    path = os.path.join(folder, f)
+        if path is None:
+            import urllib.request
+            log("Progress: Getting it from the Arch Linux Archive.")
+            try:
+                with urllib.request.urlopen(f"{ARCHIVE}{name[0]}/{name}/", timeout=30) as reply:
+                    page = reply.read(5_000_000).decode("utf-8", "replace")
+                file = next(f for f in re.findall(r'href="([^"/]+\.pkg\.tar\.(?:zst|xz))"', page)
+                            if (m := PKG_FILE.fullmatch(f)) and m["name"] == name and m["version"] == version)
+                path = os.path.join(self.cache_dirs()[0], file)
+                for suffix in ("", ".sig"):
+                    with urllib.request.urlopen(f"{ARCHIVE}{name[0]}/{name}/{file}{suffix}", timeout=300) as reply, \
+                            open(path + suffix + ".part", "wb") as out:
+                        shutil.copyfileobj(reply, out)
+                    os.replace(path + suffix + ".part", path + suffix)
+            except (OSError, ValueError, StopIteration) as e:
+                raise RuntimeError(f"Couldn't get version {version} of {name} from the Arch Linux Archive "
+                                   f"({e}). Nothing changed.") from None
+        if SNAP_CONFIG.exists():
+            number = self.snapshot(f"before downgrade {name} {version}"[:160])
+            log(f"Progress: Created root restore point {number}.")
+        # pacman always warns that it is downgrading; that warning is the point here.
+        self.transaction("downgrade", [path], log)
+        return (f"{name} is at version {version} now. Updates bring the newest again, unless you hold it "
+                "(Hold a package).")
 
     def clean(self, all_old):
         self.query(["paccache", "-r", "-k", "1" if all_old else "3"], timeout=None)

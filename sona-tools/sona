@@ -286,7 +286,8 @@ MANAGER_TOPICS = [
      "updates windows update upgrade check for updates undo roll back linda updates whats new what changed weekly daily stable testing track apps app updates every day automatic "
      "software sources repositories repository pacman.conf multilib mirrors aur chaotic "
      "pacnew pacsave settings files orphans leftover packages keyring keys signature unknown key db.lck lock "
-     "mirrors mirror mirrorlist fastest download slow downloads country"),
+     "mirrors mirror mirrorlist fastest download slow downloads country "
+     "downgrade older version go back previous version archive"),
     ("changes", "Recent Changes",
      "recent changes history generations roll back revert undo update"),
     ("reset", "Reset This Computer",
@@ -12899,6 +12900,11 @@ def cli(argv):
             print(", ".join(sorted(backend.holds())) or "No packages on hold.")
         elif on_arch() and cmd == "repos":
             print(backend.repos_text())
+        elif on_arch() and cmd == "versions" and len(args) == 1:
+            found = backend.versions(args[0])
+            print("\n".join(f"{v}, from {where}" for v, where in found) +
+                  f"\nTo put one back: sona downgrade {args[0]} VERSION" if found else
+                  f"No older version of {args[0]} is in the package cache or the Arch Linux Archive.")
         elif on_arch() and cmd == "mirror-list":
             print("\n".join(backend.mirror_list()) or "No mirrors are listed in /etc/pacman.d/mirrorlist.")
         elif on_arch() and cmd == "pacnews":
@@ -14229,7 +14235,8 @@ def run_gui(update=False, tab=None, fix=None):
                     ("Hold a package or release a hold", self.manage_holds),
                     ("Software sources (repositories)...", self.manage_sources),
                     ("Package upkeep...", self.manage_upkeep),
-                    ("Arch's mirrors...", self.manage_mirrors)])
+                    ("Arch's mirrors...", self.manage_mirrors),
+                    ("Go back to an older version of a package...", self.downgrade_package)])
             self.check_btn = buttons[0]
             self.refresh_pending()
             page.on_show = self.refresh_pending
@@ -15458,6 +15465,39 @@ def run_gui(update=False, tab=None, fix=None):
             if self.ask(backend.question("repo", args)):
                 self.work("Changing the software sources.", self.as_root(["repo", *args]),
                           lambda r, e: self.tell(r, e))
+
+        def downgrade_package(self):
+            """Put back an older version of one package, from the package cache or the Arch
+            Linux Archive, with a restore point first."""
+            if not self.free():
+                return
+            versions = backend.inventory()[0]
+            names = sorted(versions)
+            name = self.choose_from("Which package", names, {n: f"{n}, now {versions[n].strip()}" for n in names})
+            if not name:
+                return
+
+            def got(result, error):
+                if error:
+                    self.tell(result, True)
+                    return
+                if not result:
+                    self.tell(f"No older version of {name} is in the package cache or the Arch Linux Archive.")
+                    return
+                version = self.choose_from(f"Older versions of {name}", [v for v, _ in result],
+                                           {v: f"{v}, from {where}" for v, where in result})
+                if not version:
+                    return
+                args = [name, version]
+                try:
+                    backend.validate("downgrade", args)
+                except RuntimeError as e:
+                    self.tell(str(e), True)
+                    return
+                if self.ask(backend.question("downgrade", args)):
+                    self.work(f"Putting back version {version} of {name}.",
+                              self.as_root(["downgrade", *args]), lambda r, e: self.tell(r, e))
+            self.work(f"Looking for older versions of {name}.", lambda log: backend.versions(name), got)
 
         def manage_mirrors(self):
             """Where Arch's programs are downloaded from: the fastest mirrors, by country or

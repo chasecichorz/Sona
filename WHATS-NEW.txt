@@ -10,6 +10,15 @@ says.
 December 23, 2026
 -----------------
 
+- Sona on Arch: Go back to an older version of a package, on Sona Manager's
+  Updates page: pick the package, then a version from the package cache or
+  the Arch Linux Archive (which keeps every version Arch published). A
+  restore point is made first, pacman checks the package's signature, and it
+  refuses when the older version would break something else. Hold the
+  package afterwards to keep it. Speech, sound, the desktop and the system
+  itself are left to restore points. In a terminal: sona versions and sona
+  downgrade.
+
 - Sona on Arch: Arch's mirrors, on Sona Manager's Updates page, chooses
   where Arch's programs are downloaded from, with no terminal: the fastest
   mirrors in a country you pick, or anywhere, each tried from your computer.

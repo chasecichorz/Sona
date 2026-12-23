@@ -544,6 +544,61 @@ with tempfile.TemporaryDirectory() as tmp:
         refuses(lambda: arch.change("mirrors", ["fastest", "US"], print), "could not all be read")
         assert arch.mirror_list() == ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
 
+# An older version of a package: from the package cache and the Arch Linux Archive, older ones
+# only, newest first; then pacman -U of that one file, with a restore point first.
+def fake_vercmp(command, *a, **k):
+    if command[0] == "vercmp":
+        key = lambda v: [int(x) for x in re.findall(r"[0-9]+", v)]
+        a_, b_ = key(command[1]), key(command[2])
+        return subprocess.CompletedProcess(command, 0, str((a_ > b_) - (a_ < b_)), "")
+    return subprocess.CompletedProcess(command, 0, "", "")
+LISTING = (b'<a href="nano-8.1-1-x86_64.pkg.tar.zst">x</a> <a href="nano-8.1-1-x86_64.pkg.tar.zst.sig">x</a>'
+           b'<a href="nano-8.2-1-x86_64.pkg.tar.zst">x</a> <a href="nano-9.0-1-x86_64.pkg.tar.zst">x</a>'
+           b'<a href="nano-syntax-1.0-1-any.pkg.tar.zst">x</a>')
+with tempfile.TemporaryDirectory() as tmp:
+    cache = Path(tmp) / "pkg"
+    cache.mkdir()
+    (cache / "nano-8.3-1-x86_64.pkg.tar.zst").write_text("cached")
+    (cache / "nano-9.0-1-x86_64.pkg.tar.zst").write_text("installed one")
+    (cache / "nanox-1.0-1-x86_64.pkg.tar.zst").write_text("other")
+    def fake_query(command, *a, **k):
+        return {"pacman-conf": [str(cache)], "pacman": ["nano 9.0-1"]}[command[0]]
+    listing = MagicMock()
+    listing.__enter__.return_value = listing
+    listing.read.return_value = LISTING
+    with patch.dict(arch_globals, {"SNAP_CONFIG": Path(tmp) / "no-snapper", "PENDING": Path(tmp) / "rollback"}), \
+            patch.object(arch, "query", side_effect=fake_query), \
+            patch("subprocess.run", side_effect=fake_vercmp), \
+            patch("urllib.request.urlopen", return_value=listing), \
+            patch.object(arch, "transaction", return_value=False) as transaction:
+        assert arch.versions("nano") == [("8.3-1", "the package cache"), ("8.2-1", "the Arch Linux Archive"),
+                                         ("8.1-1", "the Arch Linux Archive")], arch.versions("nano")
+        text = arch.change("downgrade", ["nano", "8.3-1"], print)
+        transaction.assert_called_once_with("downgrade", [str(cache / "nano-8.3-1-x86_64.pkg.tar.zst")], print)
+        assert text.startswith("nano is at version 8.3-1 now."), text
+        refuses(lambda: arch.change("downgrade", ["nano", "7.0-1"], print), "isn't in the package cache")
+        # From the archive: the file and its signature are fetched into the cache first.
+        listing.read.side_effect = [LISTING, LISTING, LISTING]
+        downloads = []
+        def fetch(url, *a, **k):
+            if isinstance(url, str) and url.endswith((".zst", ".sig")):
+                downloads.append(url)
+                return io.BytesIO(b"package bytes")
+            return listing
+        with patch("urllib.request.urlopen", side_effect=fetch):
+            arch.change("downgrade", ["nano", "8.1-1"], print)
+        assert downloads == ["https://archive.archlinux.org/packages/n/nano/nano-8.1-1-x86_64.pkg.tar.zst",
+                             "https://archive.archlinux.org/packages/n/nano/nano-8.1-1-x86_64.pkg.tar.zst.sig"], downloads
+        assert (cache / "nano-8.1-1-x86_64.pkg.tar.zst").read_bytes() == b"package bytes"
+        assert transaction.call_args.args[1] == [str(cache / "nano-8.1-1-x86_64.pkg.tar.zst")]
+for args in (["nano", "8.1-1"], ["python-gobject", "1:3.50.0-1"]):
+    validate("downgrade", args) if args[0] == "nano" else None
+for args, why in ((["nano"], "Say it like this"), (["nano", "8.1"], "Say it like this"),
+                  (["nano", "8.1-1; rm"], "Say it like this"), (["../x", "1-1"], "Say it like this"),
+                  (["linux", "6.1-1"], "restore point"), (["linda-git", "1-1"], "restore point")):
+    refuses(lambda: validate("downgrade", args), why)
+assert "restore point is made first" in arch.question("downgrade", ["nano", "8.1-1"])
+
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],
     '{"legacyPackages.x.kdePackages.kate":{"description":"Editor"},'
