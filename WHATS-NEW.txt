@@ -10,6 +10,24 @@ says.
 December 23, 2026
 -----------------
 
+- Sona Manager has an app store: Popular Software is now All Software,
+  the one place for software (Alt+L, or Alt+P as before). It starts
+  with a list of categories: Recommended, Sona's own picks; Made by the
+  Sona team; Included with Sona; then Speech and voices, Accessibility,
+  Sound and Music, Video, Internet, Chat and calls, Games, Office,
+  Education, Graphics, Programming, Science, Passwords and security,
+  Files and cloud, System, Utilities, Fonts and themes and Other. Choose
+  one with the arrow keys and press Enter: Sona's picks come first, then
+  every other program in nixpkgs (or on Arch, its repositories and the
+  AUR) that belongs there. Programming libraries are left out of the
+  categories, but the search box still finds them, and it searches
+  everything, Flathub too. In the programs, Enter says what one needs,
+  Space picks it, Control+Enter installs your picks, Delete removes and
+  T tries, as before. Everything, the libraries, Flathub and what is
+  installed are at the end of the list of categories, where Show was.
+  Control+J finds it by "app store", "store" or "software". The Log has
+  no Alt key of its own now, because Alt+L is All Software's.
+
 - Sona's outside sources now come from copies in sona-linux. Nothing
   changes on your computer.
 

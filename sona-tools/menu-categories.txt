@@ -29,6 +29,7 @@ health|Health Check|Check the internet, sound, Linda and disk space|utilities-sy
 update|Updates|Check for updates, install them, and undo an update|system-software-update|Settings;System;
 support|Get Support|Ask a Sona helper, the developer or a sighted helper for help|help-browser|Settings;System;
 games|Set Up an Audio Game|Windows audio games, each set up so Linda reads them|applications-games|Game;
+all-software|All Software|Find, install and remove programs, in categories, like an app store|system-software-install|Settings;System;
 installed|Installed Programs|Programs you have added, and removing them|system-software-install|Settings;System;
 datetime|Date and Time|The time zone, the clock and setting the time|preferences-system-time|Settings;System;
 desktops|Desktops|Which desktop starts: Sona's own, MATE, i3, KDE or LinDeck Classic|preferences-desktop|Settings;DesktopSettings;

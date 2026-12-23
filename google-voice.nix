@@ -9,7 +9,7 @@
 # is open. With none of those browsers the page opens in the default
 # web browser instead, and that is said.
 #
-# Offered in Sona Manager (Popular Software, Chat and calls), not
+# Offered in Sona Manager (All Software, Chat and calls), not
 # installed by default: sona add google-voice.
 
 { writeShellApplication, makeDesktopItem, symlinkJoin, speechd, xdg-utils }:

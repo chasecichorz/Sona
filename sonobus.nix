@@ -15,7 +15,7 @@
 #    other windows. It starts SonoBus without its window and shows the
 #    groups, the people, your microphone and the chat.
 #
-# It is not installed by default: it is in Sona Manager's Popular Software
+# It is not installed by default: it is in Sona Manager's All Software
 # (Music and video), or "sona add sona-sonobus".
 #
 # Sound: SonoBus uses ALSA or JACK. Through PipeWire both work. The window

@@ -961,7 +961,7 @@ def voice_command(name):
     barnard = shutil.which("barnard")
     if not barnard:
         return None, ("Sona Chat is not on this computer, so voice help could not start. It is in "
-                      "Sona Manager, Popular Software. The helper can still reach you the way "
+                      "Sona Manager, All Software. The helper can still reach you the way "
                       "you wrote.")
     command = [barnard, "-server", MUMBLE, "-username", voice_name(name), "-auto-transmit",
                "-certificate", ""]

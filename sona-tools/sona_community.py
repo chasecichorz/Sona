@@ -267,7 +267,7 @@ def switches(catalog, have=None, team=None):
 def promoted_words(name, team_entry):
     return (f"{name} is now one of Sona's own programs, checked by the Sona team, called "
             f"{team_entry.get('name') or team_entry['id']}. Install that one instead, in "
-            f"Popular Software or with: sona add {team_entry['id']}")
+            f"All Software or with: sona add {team_entry['id']}")
 
 
 def rows(catalog, have=None):

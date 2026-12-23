@@ -6,7 +6,7 @@
 #   sona-the-nightjar    The Nightjar (science fiction)
 #   sona-audio-defence   Audio Defence: Zombie Arena (zombie shooter)
 #
-# None is installed by default: they are in Sona Manager's Popular Software
+# None is installed by default: they are in Sona Manager's All Software
 # (Games), or "sona add sona-papa-sangre" and so on.
 #
 # The ports carry the original games' sounds, which are not free to pass

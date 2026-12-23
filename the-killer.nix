@@ -3,7 +3,7 @@
 # (github.com/samtupy/nvgt). Its server runs on sonalinux.com (port 10000),
 # and this build connects there.
 #
-# It is not installed by default: it is in Sona Manager's Popular Software
+# It is not installed by default: it is in Sona Manager's All Software
 # (Games), or "sona add sona-the-killer".
 #
 # The Linux build is made from its source with NVGT 0.90 (nvgt -c tk.nvgt;

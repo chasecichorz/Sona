@@ -57,8 +57,10 @@ def _parse_search(text, local=False):
         if "/" not in fields[0] or len(fields) < 2:
             continue
         repo, name = fields[0].split("/", 1)
+        groups = re.search(r"\(([^)]*)\)", " ".join(fields[2:]))
         rows.append({"repo": repo, "name": name, "version": fields[1], "about": "",
-                     "installed": local or "[installed" in line})
+                     "installed": local or "[installed" in line,
+                     "groups": groups.group(1).split() if groups else []})
     return rows
 
 
@@ -82,6 +84,45 @@ def installed():
         if row["foreign"]:
             row["repo"] = "AUR or file"
     return rows
+
+
+def desktop_entries():
+    """{package: Categories} of the menu entries of the installed packages
+    (/usr/share/applications), for All Software's categories."""
+    folder = Path("/usr/share/applications")
+    try:
+        files = sorted(str(p) for p in folder.glob("*.desktop"))
+    except OSError:
+        return {}
+    cats = {}
+    for path in files:
+        try:
+            text = Path(path).read_text(errors="replace")[:20000]
+        except OSError:
+            continue
+        m = re.search(r"^Categories=(.*)$", text, re.M)
+        if m and not re.search(r"^NoDisplay=true", text, re.M):
+            cats[path] = m.group(1)
+    if not cats:
+        return {}
+    found = {}
+    r = run(["pacman", "-Qo", "--", *cats], ok=(0, 1))
+    for line in r.stdout.splitlines():
+        m = re.match(r"^(/\S+) is owned by (\S+) ", line)
+        if m and m.group(1) in cats:
+            found.setdefault(m.group(2), cats[m.group(1)])
+    return found
+
+
+def windowed():
+    """Packages that have a menu entry, installed or not, when this computer has
+    pacman's files database (pacman -Fy); otherwise only the installed ones."""
+    try:
+        r = run(["pacman", "-Fqx", r"^usr/share/applications/[^/]+\.desktop$"], ok=(0, 1),
+                timeout=60)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        return set()
+    return {line.strip().split("/", 1)[-1] for line in r.stdout.splitlines() if line.strip()}
 
 
 def search(words, rows):

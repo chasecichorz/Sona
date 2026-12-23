@@ -657,7 +657,7 @@ in
     (_: prev: {
       mbrola-voices = prev.mbrola-voices.override { languages = [ "*1" ]; };
     })
-    # Google Chrome (Popular Software in Sona Manager) only shows Linda its
+    # Google Chrome (All Software in Sona Manager) only shows Linda its
     # web pages when it is told a screen reader is there, and it doesn't
     # notice Linda by itself, so pages read as nothing. This starts it with
     # its accessibility always on, however it is opened.
@@ -677,7 +677,7 @@ in
       });
     })
     # Sona's own programs that are not installed by default. Sona Manager
-    # adds them by these names (Popular Software, or "sona add NAME"); the
+    # adds them by these names (All Software, or "sona add NAME"); the
     # names are also in SONA_PROGRAMS in sona-tools/sona.
     (final: _: {
       sona-station = final.callPackage ./station.nix { src = station; };
