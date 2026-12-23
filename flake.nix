@@ -20,8 +20,9 @@
     # NixOS 26.11. Updates stay inside 26.11: bug and security fixes only.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
-    # Linda, the screen reader, from its author's GitHub.
-    linda.url = "github:getlinda/linda";
+    # Linda, the screen reader, by its authors (github.com/getlinda/linda),
+    # from Sona's copy of it (tools/mirrors.conf, tools/sync-mirrors.sh).
+    linda.url = "github:sona-linux/linda";
 
     # Postroom, the email program, from its own GitHub (postroom.nix).
     postroom.url = "github:sona-linux/postroom";
@@ -32,12 +33,12 @@
     station.url = "github:sona-linux/station";
     station.flake = false;
 
-    # Sona Bluetooth Pairing, by Carol Weeks, from her own GitHub
+    # Sona Bluetooth Pairing, by Carol Weeks, from sona-groop
     # (bt-pair.nix): the pairing helper that says the code aloud and asks
     # in a window the screen reader reads, and "Your phone on this
     # computer". It is under the AGPL-3.0, so it stays in its own
     # repository and Sona only builds it.
-    sona-bt-pair.url = "github:carol-weeks/sona-bt-pair";
+    sona-bt-pair.url = "github:sona-groop/sona-bt-pair";
     sona-bt-pair.flake = false;
 
     # SonoBus, for playing music and talking together over the internet,
@@ -102,8 +103,12 @@
     # desktop (sona-desktop.nix has its Super+Alt keys).
     sona-magnifier.url = "github:sona-linux/sona-magnifier";
     sona-magnifier.flake = false;
-    retro-tts-pack.url = "github:devinprater/retro-tts-pack";
+    # Devin Prater's pack (github.com/devinprater/retro-tts-pack), from
+    # Sona's copy, and so are the two small flakes it uses.
+    retro-tts-pack.url = "github:sona-linux/retro-tts-pack";
     retro-tts-pack.inputs.nixpkgs.follows = "nixpkgs";
+    retro-tts-pack.inputs.flake-utils.url = "github:sona-linux/flake-utils";
+    retro-tts-pack.inputs.flake-utils.inputs.systems.url = "github:sona-linux/nix-systems";
     # Carol Weeks's programs, from her repositories in sona-groop (carol.nix).
     purple-desserts.url = "github:sona-groop/purple-desserts";
     purple-desserts.flake = false;

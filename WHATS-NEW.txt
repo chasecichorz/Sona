@@ -10,6 +10,9 @@ says.
 December 23, 2026
 -----------------
 
+- Sona's outside sources now come from copies in sona-linux. Nothing
+  changes on your computer.
+
 - Sona's code now lives at github.com/sona-linux. Nothing changes on your
   computer.
 

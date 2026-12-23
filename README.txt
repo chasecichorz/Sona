@@ -218,7 +218,8 @@ Storm Dragon's programs from I38
 --------------------------------
 
 Storm Dragon makes I38, the accessible setup of the i3 desktop for
-Stormux (https://git.stormux.org/storm/I38, GPL 3). Sona has some of its
+Stormux (https://git.stormux.org/storm/I38, GPL 3; Sona builds it from its
+copy, github.com/sona-linux/I38). Sona has some of its
 programs for everyone, whatever the desktop, in the Main Menu. They are
 his, as they are in I38, and get newer with it.
 
@@ -3779,7 +3780,8 @@ part. Choose My phone is an iPhone, or an Android phone, then:
 
 Sona Bluetooth Pairing is by Carol Weeks, a Sona user
 (github.com/carol-weeks/sona-bt-pair), under the GNU Affero General Public
-License, version 3; Sona builds it from her repository. Its licence and
+License, version 3; Sona builds it from the team's copy,
+github.com/sona-groop/sona-bt-pair. Its licence and
 README are in /run/current-system/sw/share/doc/sona-bt-pair. It can be
 removed ("sona remove bluetooth-pairing", see Programs made by the Sona
 team); Blueman's own pairing pop-ups then ask again.
@@ -4040,3 +4042,38 @@ A few parts carry their own licence file and keep it:
 - Programs and data Sona brings in from elsewhere (NixOS, Linda, voices,
   sound packs taken from other projects, the loop library and so on) keep
   their own licences.
+
+Where Sona gets other people's work
+-----------------------------------
+
+Sona downloads what it builds from only two places on GitHub: Sona's own
+organization, github.com/sona-linux, and Carol and Josh's,
+github.com/sona-groop. NixOS (nixpkgs) and Home Manager come from their
+own homes. For the work of other people, sona-linux keeps an unchanged
+copy, a mirror, that is brought up to date from the original
+(tools/sync-mirrors.sh). Each program stays its authors' work, under its
+own licence, and the original is where it is made:
+- Linda, the screen reader, by its developers: github.com/getlinda/linda
+  (Sona's copy: github.com/sona-linux/linda).
+- Cthulhu, Fenrir and I38, by Storm Dragon: git.stormux.org/storm/cthulhu,
+  git.stormux.org/storm/fenrir and git.stormux.org/storm/I38 (copies:
+  sona-linux/cthulhu, sona-linux/fenrir and sona-linux/I38).
+- DECtalk: github.com/dectalk/dectalk (copy: sona-linux/dectalk).
+- DECtalk PC card emulation, by Brandon Hennis: github.com/kc0usm-collab/dtpc1
+  (copy: sona-linux/dtpc1). Its DECtalk ROMs and software are DIGITAL's,
+  free to use and pass on but never to be sold; its README says so.
+- Retro voices, by Devin Prater: github.com/devinprater/retro-tts-pack
+  (copy: sona-linux/retro-tts-pack), with numtide's flake-utils and
+  nix-systems (copies: sona-linux/flake-utils, sona-linux/nix-systems).
+- The Windows XP theme and icons, by the B00merang Project:
+  github.com/B00merang-Project/Windows-XP and
+  github.com/B00merang-Artwork/Windows-XP (copies:
+  sona-linux/windows-xp-theme, sona-linux/windows-xp-icons).
+- The CMU Pronouncing Dictionary in Fun with Language, by Carnegie Mellon
+  University: github.com/cmusphinx/cmudict (copy: sona-linux/cmudict).
+- Ready-made program files, kept as releases: BrailleBlaster by the
+  American Printing House for the Blind (sona-linux/brailleblaster-releases,
+  from github.com/aphtech/brailleblaster), the RS Games Client by RS Games
+  (sona-linux/rsgames-client-releases), Steam Audio by Valve
+  (sona-linux/steam-audio-releases) and Freight Fate by Orinks
+  (sona-linux/freight-fate-releases, from github.com/orinks-games/Freight-Fate).

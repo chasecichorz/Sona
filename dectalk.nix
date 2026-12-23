@@ -18,8 +18,9 @@ stdenv.mkDerivation {
   pname = "dectalk";
   version = "4.99-unstable-2026-10-08";
 
+  # From Sona's copy of github.com/dectalk/dectalk (tools/mirrors.conf).
   src = fetchFromGitHub {
-    owner = "dectalk";
+    owner = "sona-linux";
     repo = "dectalk";
     rev = "986ea12ec8dac85881394d7bd7daf1f1d5098b9a";
     hash = "sha256-/6IaMJoTeIAXopqVdo65Tgi+Ldtw768lFK9RiBMFhY4=";

@@ -695,6 +695,25 @@ a virtual machine.
   apps' own builds change. The list carries the time of the main commit
   it was made from and is passed over once the core is as new, so a
   weekly update never takes an app back and the list needs no cleaning.
+- Moving a source to a mirror changes nothing on any computer if the
+  revs and hashes stay the same (December 23, 2026). A fixed-output
+  download (fetchgit, fetchFromGitHub, fetchurl, fetchzip) is named only
+  by its name and hash, and Nix leaves its address out of the
+  fingerprints of everything built from it; a flake input's store path
+  depends only on its narHash. So keep the name: fetchgit names its
+  download after the last part of the address (".../I38" makes
+  "I38-cea346f"), so the mirror of git.stormux.org/storm/I38 is
+  sona-linux/I38, not i38. In flake.lock, change owner and repo in both
+  "locked" and "original" and leave rev and narHash; "nix flake lock"
+  then changes nothing. Prove it with nix-diff of the system before and
+  after: only Sona's own source should differ. To prove the mirror has
+  the right files, fetch from it with substitutes off
+  (nix build --rebuild --option substitute false ...src), because a copy
+  already in the store is never fetched again.
+- A mirror only moves when tools/sync-mirrors.sh runs. The daily version
+  refresh (refresh-versions.yml) reads the mirrors, so if the sync stops,
+  Linda and the other mirrored inputs stop getting newer, without any
+  error. If a refresh finds nothing new for weeks, run the sync.
 
 ## 9. Install discs and releases
 
