@@ -3203,6 +3203,15 @@ shortcuts for those same buttons.
   track weekly or sona track daily changes it (the old names stable and
   testing work too). Going from daily to weekly keeps the Sona you have
   until the weekly version is newer.
+  On weekly updates, when there is nothing new this week, Check for
+  updates (and the notification at login, and sona check) says how many
+  of Sona's changes Daily updates already have, and that they come with
+  the weekly update on Monday at 4 AM Chicago time (said in your own
+  time). The window then offers "Get this week's changes now" and "Choose
+  Daily updates". "Get this week's changes now", also a button here on
+  weekly updates, brings them in once and keeps weekly updates: the
+  weekly versions that follow keep this newer Sona until one is newer
+  than it. In a terminal: sona update early.
   "Update apps now" updates only the apps: Sona's own programs and the
   team's (Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
   programs and the rest), to the newest versions that passed Sona's
@@ -3211,9 +3220,13 @@ shortcuts for those same buttons.
   same quietly every day, between noon and 4 PM (or at the next start if
   the computer was off); it is on unless you turn it off. App updates
   ask nothing and show no "update available"; each one is in Recent
-  Changes, where it can be taken back. In a terminal: sona update apps
+  Changes, where it can be taken back. Afterwards a short notification
+  says which apps were updated ("Postroom was updated."); Do not disturb
+  keeps it silent, and "Tell me when apps were updated by themselves"
+  turns it off for you. In a terminal: sona update apps
   updates the apps now, sona app-updates says whether they update by
-  themselves, and sona app-updates off (or on) changes it. sona update,
+  themselves, sona app-updates off (or on) changes it, and sona
+  app-updates notices off (or on) the notification. sona update,
   and sona update core, update Sona itself.
   When an update changes something that only takes effect after a
   restart, or after logging out and back in, the window at the end says

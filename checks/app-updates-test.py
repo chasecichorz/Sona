@@ -30,6 +30,9 @@
 #   - The choice: on unless the person turns it off; off, the daily timer
 #     does nothing but "sona update apps" by hand still works; an update
 #     running meanwhile does not undo the choice.
+#   - The notice: an update by the daily timer notes what it updated, and
+#     the person's session (sona notify) says it once, in a notification;
+#     not after an update by hand, not when turned off, not a day later.
 #   - Arch: only installed Sona app packages that are not open, and not one
 #     whose new version would change a package of the core.
 #   - tools/app-pins.py makes the list from a checkout, and tells a new
@@ -401,6 +404,53 @@ check("an update running meanwhile does not undo the person's choice",
 m.do_app_updates_choice(True)
 check("turned on again, they are on", m.app_updates_daily() is True
       and "every day" in m.app_updates_status())
+
+
+# ----- the notice when apps updated by themselves -----
+
+toasts = []
+m.toast = lambda title, text: toasts.append((title, text))
+world["open"] = set()
+world["works"] = True
+world["published"] = {"version": 1, "from": {"rev": "main6", "lastModified": 6000},
+                      "inputs": {"sona-studio": pin("s7", 5900)}, "catalog": {}}
+earlier = m.load_app_state().get("news")
+out = run()
+check("an update by hand leaves no news for a notice (the person heard the result)",
+      "Updated: Sona Studio" in out and m.load_app_state().get("news") == earlier)
+m.app_update_notice()  # what the earlier daily runs updated
+toasts.clear()
+world["published"] = {"version": 1, "from": {"rev": "main7", "lastModified": 7000},
+                      "inputs": {"sona-studio": pin("s8", 6900)}, "catalog": {}}
+run("--scheduled")
+news = m.load_app_state().get("news") or {}
+check("the daily run notes what it updated, by name", news.get("apps") == ["Sona Studio"])
+m.app_update_notice()
+check("the person's session gives one short notice about it",
+      toasts == [("Sona apps updated", "Sona Studio was updated.")])
+m.app_update_notice()
+check("only once", len(toasts) == 1)
+world["published"] = {"version": 1, "from": {"rev": "main8", "lastModified": 8000},
+                      "inputs": {"sona-studio": pin("s9", 7900)}, "catalog": {}}
+run("--scheduled")
+m.do_app_notices(False)
+check("turned off, the choice is said in sona app-updates",
+      not m.app_notices_on() and "without a notice" in m.app_updates_status())
+m.app_update_notice()
+check("turned off, no notice", len(toasts) == 1)
+m.do_app_notices(True)
+m.app_update_notice()
+check("and what was not told while off is not told later either", len(toasts) == 1
+      and m.app_notices_on())
+state = {"news": {"number": 4, "time": 1000, "apps": ["Postroom", "Sona Studio"]}}
+check("two apps are named together",
+      m.app_news_text(state, 3, now=2000) == "Postroom and Sona Studio were updated.")
+check("news older than a day is not told", m.app_news_text(state, 3, now=1000 + 25 * 3600)
+      is None)
+check("news already told is not told again", m.app_news_text(state, 4, now=2000) is None)
+check("odd news is ignored", m.app_news_text({"news": {"time": "x"}}, 0) is None
+      and m.app_news_text({"news": {"number": 2, "time": 1000, "apps": [3]}}, 0, now=2000)
+      is None)
 
 
 # ----- Arch -----

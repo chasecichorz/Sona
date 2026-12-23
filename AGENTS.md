@@ -73,8 +73,11 @@ that looks finished but is not read aloud is not finished.
   computers the next day, but a change in this repository (including how
   an app is built) waits for the weekly release. Never push to app-pins
   by hand. A fix that cannot wait a week gets the label
-  "urgent": once merged, it sends all of main to stable within the hour, after
-  the same checks.
+  "urgent": once merged, it sends all of main to stable after the same
+  checks. A merge by a person starts that at once; a merge by GitHub's own
+  token starts nothing, and waits for the next merge or GitHub's hourly
+  look, which GitHub runs seldom. Then start it by hand:
+  gh workflow run weekly-release.yml.
 - Changes go up as pull requests to main. Never merge one unless the
   owner (Chase) has said "merge" for it. Never force push, never delete
   someone else's branch.

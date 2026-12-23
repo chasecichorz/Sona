@@ -12,9 +12,15 @@
 #   2. At once when a pull request labelled "urgent" is merged into main,
 #      or labelled "urgent" after it was merged. This takes ALL of main
 #      to stable, not only that pull request (see "Urgent fixes" below).
+#      Each merge into main (a push) looks for an urgent pull request that
+#      is merged and not on stable yet, and so does a line every hour.
 #      Merges made by GitHub's own token (merge-approved-prs.yml) start no
-#      job here, so every hour it also looks for an urgent pull request
-#      that is merged and not on stable yet.
+#      job here, and GitHub runs the hourly line seldom, so a pull
+#      request labelled "urgent" after its merge may wait for the next
+#      merge; "gh workflow run weekly-release.yml" sends it at once.
+#      The same looks also start a weekly release that GitHub never
+#      started on Monday (it can drop timetable lines), unless a failed
+#      release is waiting for a fix.
 #   3. By hand, from GitHub's Actions page ("Run workflow"), or with:
 #      gh workflow run weekly-release.yml
 #
@@ -46,6 +52,12 @@ on:
     - cron: "0 10 * * 1"   # Monday 10:00 UTC: 4 AM in Chicago in winter
     - cron: "23 * * * *"   # every hour: an urgent fix that was merged (the pull request
                            # trigger was dropped: it only ever failed to start, and mailed everyone)
+  # Each merge into main also looks (in seconds): GitHub runs the hourly line
+  # above seldom or never (on December 23, 2026 not once in six hours), and
+  # may drop the Monday lines too. Merges made with GitHub's own token start
+  # nothing here; merges by a person do.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -87,8 +99,9 @@ jobs:
           case "$EVENT" in
             workflow_dispatch) go=yes; why="started by hand" ;;
             pull_request_target) go=yes; why="an urgent pull request was merged" ;;
-            schedule)
-              if [ "$CRON" = "23 * * * *" ]; then
+            schedule|push)
+              if [ "$EVENT" = push ] || [ "$CRON" = "23 * * * *" ]; then
+                why="nothing to release now"
                 # An urgent pull request, merged, whose merge is not on
                 # stable yet. (Merges by GitHub's own token start nothing
                 # here by themselves.)
@@ -101,6 +114,30 @@ jobs:
                       go=yes; why="an urgent pull request is not on stable yet"
                     fi
                   done
+                  # A weekly release that GitHub never started: main as it
+                  # was at the last Monday 4 AM in Chicago is not on stable,
+                  # and no failed release is waiting for a fix (then stable
+                  # stays where it is until a release passes, as before).
+                  if [ "$go" = no ]; then
+                    days=$(( $(TZ=America/Chicago date +%u) - 1 ))
+                    monday=$(TZ=America/Chicago date -d "$(TZ=America/Chicago date -d "-$days days" +%F) 04:00" +%s)
+                    if [ "$(date +%s)" -lt "$monday" ]; then
+                      # (By the date, not 7 times 24 hours: the clocks may
+                      # have changed in that week.)
+                      monday=$(TZ=America/Chicago date -d "$(TZ=America/Chicago date -d "-$(( days + 7 )) days" +%F) 04:00" +%s)
+                    fi
+                    until=$(date -u -d "@$monday" +%Y-%m-%dT%H:%M:%SZ)
+                    then_sha=$(gh api "repos/$GH_REPO/commits?sha=main&until=$until&per_page=1" \
+                                 --jq '.[0].sha' 2>/dev/null || true)
+                    failed=$(gh issue list --state open --label "weekly release" --json number \
+                               --jq '.[0].number' 2>/dev/null || true)
+                    if [ -n "$then_sha" ] && [ -z "$failed" ]; then
+                      status=$(gh api "repos/$GH_REPO/compare/$stable...$then_sha" --jq .status 2>/dev/null || true)
+                      if [ "$status" = ahead ]; then
+                        go=yes; why="the weekly release of Monday $(date -u -d "@$monday" +%F) did not start"
+                      fi
+                    fi
+                  fi
                 fi
               else
                 # Which line is 4 AM depends on Chicago's clock: UTC-5 in
@@ -136,7 +173,7 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           # The hourly look would otherwise run the checks again and again
           # on the same failing commit. By hand, it is always tried.
-          if [ "$EVENT" = schedule ] && gh issue list --state open --label "weekly release" \
+          if [ "$EVENT" != workflow_dispatch ] && gh issue list --state open --label "weekly release" \
                --search "$sha in:body" --json number --jq '.[].number' | grep -q .; then
             echo "Main at $sha already failed its checks (see the open issue). Waiting for a new commit."
             echo "skip=yes" >> "$GITHUB_OUTPUT"

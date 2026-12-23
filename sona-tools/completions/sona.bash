@@ -99,13 +99,16 @@ _sona_complete() {
     update|upgrade)
       if [ "$COMP_CWORD" -eq 2 ]; then
         # shellcheck disable=SC2207
-        COMPREPLY=( $(compgen -W "apps core" -- "$cur") )
+        COMPREPLY=( $(compgen -W "apps core early" -- "$cur") )
       fi
       ;;
     app-updates)
       if [ "$COMP_CWORD" -eq 2 ]; then
         # shellcheck disable=SC2207
-        COMPREPLY=( $(compgen -W "on off status" -- "$cur") )
+        COMPREPLY=( $(compgen -W "on off status notices" -- "$cur") )
+      elif [ "$COMP_CWORD" -eq 3 ] && [ "$prev" = notices ]; then
+        # shellcheck disable=SC2207
+        COMPREPLY=( $(compgen -W "on off" -- "$cur") )
       fi
       ;;
     desktop)
