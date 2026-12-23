@@ -10,6 +10,16 @@ says.
 December 22, 2026
 -----------------
 
+- The Killer, build 10: brings in Massacre's creatures, maps and
+  vehicles. A portal on the main map (at 240, 245) takes you to
+  Massacre's safe zone, and from there to its cities, forests, towers
+  and demon realms, each with its own creatures (91 in all). Massacre's
+  earthquakes and volcanoes now strike too, with a warning minutes
+  before. Nine more vehicles in the vehicle store. K lists the bots near
+  you, and W tracks one. The game now reconnects by itself when the
+  server restarts. The download is larger (about 410 MB), for the new
+  sounds.
+
 - Microphone effects are steadier. Changing an effect, or its strength,
   while a voice chat or a recorder uses your microphone no longer sends
   it back to your plain microphone: it keeps Sona microphone (with
