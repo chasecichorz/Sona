@@ -1,0 +1,118 @@
+diff --git a/scripts/menu.py b/scripts/menu.py
+index d0e6938..5bb9c5c 100755
+--- a/scripts/menu.py
++++ b/scripts/menu.py
+@@ -19,25 +19,56 @@ gi.require_version('Gtk', '3.0')
+ gi.require_version('Atk', '1.0')
+ from gi.repository import Gtk, Gdk, GLib, Atk
+ 
++def application_dirs():
++    """Folders with .desktop files, most important first, as the XDG Base
++    Directory spec says: XDG_DATA_HOME, then each of XDG_DATA_DIRS. Then the
++    usual folders, for when those variables are missing or incomplete:
++    classic systems, Flatpak, and NixOS (which has no /usr/share)."""
++    dataHome = os.environ.get('XDG_DATA_HOME', '')
++    if not os.path.isabs(dataHome):
++        dataHome = str(Path.home() / '.local/share')
++    dataDirs = os.environ.get('XDG_DATA_DIRS', '') or '/usr/local/share:/usr/share'
++    folders = [dataHome] + dataDirs.split(':') + [
++        '/usr/share',
++        str(Path.home() / '.local/share/flatpak/exports/share'),
++        '/var/lib/flatpak/exports/share',
++        '/run/current-system/sw/share',
++    ]
++    if os.environ.get('USER'):
++        folders.append(f"/etc/profiles/per-user/{os.environ['USER']}/share")
++    applicationDirs = []
++    for folder in folders:
++        # The spec says relative paths are ignored
++        if not os.path.isabs(folder):
++            continue
++        path = Path(folder) / 'applications'
++        if path not in applicationDirs:
++            applicationDirs.append(path)
++    return applicationDirs
++
+ def read_desktop_files(paths):
+     desktopEntries = []
++    seenIds = set()
+     for path in paths:
+         if not Path(path).exists():
+             continue
+-        for file in Path(path).rglob('*.desktop'):
++        for file in sorted(Path(path).rglob('*.desktop')):
++            # A program's id is its file's path under the folder, with "-"
++            # for "/". The first folder that has an id wins, so a copy in
++            # your own folder replaces the system's.
++            desktopId = str(file.relative_to(path)).replace(os.sep, '-')
++            if desktopId in seenIds:
++                continue
+             try:
+                 config = configparser.ConfigParser(interpolation=None)
+                 config.read(file, encoding='utf-8')
+                 desktopEntries.append(config)
++                seenIds.add(desktopId)
+             except (UnicodeDecodeError, configparser.Error):
+                 continue
+     return desktopEntries
+ 
+-userApplicationsPath = Path.home() / '.local/share/applications'
+-systemApplicationsPath = Path('/usr/share/applications')
+-userFlatpakApplicationsPath = Path.home() / '.local/share/flatpak/exports/share/applications'
+-systemFlatpakApplicationsPath = Path('/var/lib/flatpak/exports/share/applications')
+-desktopEntries = read_desktop_files([userApplicationsPath, systemApplicationsPath, userFlatpakApplicationsPath, systemFlatpakApplicationsPath])
++desktopEntries = read_desktop_files(application_dirs())
+ 
+ # Combine some of the categories
+ categoryMap = {
+@@ -97,8 +128,10 @@ subcategories = defaultdict(set)
+ 
+ for entry in desktopEntries:
+     try:
+-        # Check if NoDisplay=true is set
+-        if entry.getboolean('Desktop Entry', 'NoDisplay', fallback=False):
++        # Skip entries that ask not to be shown (NoDisplay) or that were
++        # removed (Hidden)
++        if (entry.getboolean('Desktop Entry', 'NoDisplay', fallback=False)
++                or entry.getboolean('Desktop Entry', 'Hidden', fallback=False)):
+             continue
+             
+         name = entry.get('Desktop Entry', 'Name', fallback=None)
+@@ -121,7 +154,7 @@ for entry in desktopEntries:
+             # If no category was found, add to "Other"
+             categoryApps["Other"][name] = execCommand
+             
+-    except (configparser.NoOptionError, KeyError):
++    except (configparser.NoOptionError, KeyError, ValueError):
+         continue
+ 
+ # Ensure we have an "All Applications" category that contains everything
+@@ -277,10 +310,10 @@ class I38_Tab_Menu(Gtk.Window):
+         """Populate completion store with all available applications"""
+         self.completionStore.clear()
+         
+-        # Add all applications from all categories
+-        for tabName, appDict in categoryApps.items():
+-            for appName, execCommand in sorted(appDict.items()):
+-                self.completionStore.append([appName, execCommand])
++        # "All Applications" holds every program once; the other tabs
++        # hold the same programs again, so they would show twice
++        for appName, execCommand in sorted(categoryApps["All Applications"].items()):
++            self.completionStore.append([appName, execCommand])
+                 
+     def on_switch_page(self, notebook, page, pageNum):
+         # Create tab content if not already created
+@@ -384,10 +417,9 @@ class I38_Tab_Menu(Gtk.Window):
+         # Clear and repopulate with filtered results
+         self.completionStore.clear()
+         
+-        for tabName, appDict in categoryApps.items():
+-            for appName, execCommand in sorted(appDict.items()):
+-                if searchText.lower() in appName.lower():
+-                    self.completionStore.append([appName, execCommand])
++        for appName, execCommand in sorted(categoryApps["All Applications"].items()):
++            if searchText.lower() in appName.lower():
++                self.completionStore.append([appName, execCommand])
+     
+     def filter_applications(self, store, searchText):
+         """Show/hide applications based on search text"""
