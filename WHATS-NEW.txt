@@ -10,6 +10,9 @@ says.
 December 23, 2026
 -----------------
 
+- Sona's outside sources now come from copies in sona-linux. Nothing
+  changes on your computer.
+
 - Sona Chat has an audio quality choice, on Linux and on Windows (the
   Settings menu, Audio Quality; on Windows the Audio menu). Automatic,
   the best the server allows, is the usual one and stays chosen.

@@ -44,12 +44,8 @@ on:
   schedule:
     - cron: "0 9 * * 1"    # Monday 09:00 UTC: 4 AM in Chicago in summer
     - cron: "0 10 * * 1"   # Monday 10:00 UTC: 4 AM in Chicago in winter
-    - cron: "23 * * * *"   # every hour: an urgent fix merged by a robot
-  pull_request_target:
-    # Only the event is used: nothing of the pull request is checked out
-    # or run, only main, after the merge.
-    types: [ closed, labeled ]
-    branches: [ main ]
+    - cron: "23 * * * *"   # every hour: an urgent fix that was merged (the pull request
+                           # trigger was dropped: it only ever failed to start, and mailed everyone)
   workflow_dispatch:
 
 permissions:

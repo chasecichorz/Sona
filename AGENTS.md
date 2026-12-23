@@ -39,6 +39,19 @@ that looks finished but is not read aloud is not finished.
   sonaApps). The checks for them stay here, and get them in their old
   folders (sonaTestRoot in flake.nix). New programs get a repository of
   their own too, not a folder here.
+- Sona downloads its sources from only github.com/sona-linux (Sona's
+  own organization) and github.com/sona-groop (Carol and Josh's), plus
+  NixOS/nixpkgs and nix-community/home-manager, which stay where they
+  are (their size, and their own security). Other people's work comes
+  from unchanged copies in sona-linux, listed in tools/mirrors.conf and
+  kept up to date by tools/sync-mirrors.sh (fast-forwards and new tags
+  only; never a force-push or a deletion). A new outside source gets a
+  mirror first (the top of tools/sync-mirrors.sh says how), then the
+  recipe, flake input or catalog entry names the mirror. Credits and
+  homepages stay with the real authors. Release files (fetchurl of
+  someone's GitHub release) go into sona-linux/NAME-releases: after
+  changing such a recipe's version and hash, run
+  tools/sync-mirrors.sh NAME-releases before the build can find it.
 - Never push to main. Work on a branch, in a git worktree of your own
   (git worktree add), not in the person's main checkout.
 - Most Sona computers follow the stable branch (weekly updates), not
@@ -60,7 +73,7 @@ that looks finished but is not read aloud is not finished.
   computers the next day, but a change in this repository (including how
   an app is built) waits for the weekly release. Never push to app-pins
   by hand. A fix that cannot wait a week gets the label
-  "urgent": once merged, it sends all of main to stable at once, after
+  "urgent": once merged, it sends all of main to stable within the hour, after
   the same checks.
 - Changes go up as pull requests to main. Never merge one unless the
   owner (Chase) has said "merge" for it. Never force push, never delete

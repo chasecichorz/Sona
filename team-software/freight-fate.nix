@@ -12,8 +12,13 @@ let
   };
 in appimageTools.wrapType2 {
   inherit pname version;
+  # From Sona's copy (github.com/sona-linux/freight-fate-releases, tools/mirrors.conf)
+  # of the release files of Orinks (github.com/orinks-games/Freight-Fate). For a new version: change "version",
+  # put in the hash of upstream's file (nix store prefetch-file URL), then run
+  # tools/sync-mirrors.sh freight-fate-releases, which copies the file there
+  # if its hash is the one here.
   src = fetchurl {
-    url = "https://github.com/orinks-games/Freight-Fate/releases/download/v${version}/FreightFate-v${version}-linux-x86_64.AppImage";
+    url = "https://github.com/sona-linux/freight-fate-releases/releases/download/v${version}/FreightFate-v${version}-linux-x86_64.AppImage";
     hash = "sha256-a+vvPUKFROhqz1PNXFm6i23v8uEm4jV21bl3BWPQsYk=";
   };
   extraInstallCommands = ''

@@ -13,8 +13,13 @@ stdenv.mkDerivation rec {
   pname = "steam-audio";
   version = "4.8.1";
 
+  # From Sona's copy (github.com/sona-linux/steam-audio-releases, tools/mirrors.conf)
+  # of Valve's release files (github.com/ValveSoftware/steam-audio). For a new version: change "version",
+  # put in the hash of upstream's file (nix store prefetch-file --unpack URL), then run
+  # tools/sync-mirrors.sh steam-audio-releases, which copies the file there
+  # if its hash is the one here.
   src = fetchzip {
-    url = "https://github.com/ValveSoftware/steam-audio/releases/download/v${version}/steamaudio_${version}.zip";
+    url = "https://github.com/sona-linux/steam-audio-releases/releases/download/v${version}/steamaudio_${version}.zip";
     hash = "sha256-bVrQsP70sH7YDdJqcWqoGYKMh1J2uaXyX+znzp6dZMA=";
   };
 

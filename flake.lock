@@ -71,13 +71,13 @@
       "locked": {
         "lastModified": 1731533236,
         "narHash": "sha256-l0KFg5HjrsfsO/JpG+r7fRrqm12kzFHyUHqHCVpMMbI=",
-        "owner": "numtide",
+        "owner": "sona-linux",
         "repo": "flake-utils",
         "rev": "11707dc2f618dd54ca8739b309ec4fc024de578b",
         "type": "github"
       },
       "original": {
-        "owner": "numtide",
+        "owner": "sona-linux",
         "repo": "flake-utils",
         "type": "github"
       }
@@ -112,13 +112,13 @@
       "locked": {
         "lastModified": 1797824055,
         "narHash": "sha256-6ilNNkOseG+92q6rJxJWoMc0qdIquXovi6pZaqcDvh4=",
-        "owner": "getlinda",
+        "owner": "sona-linux",
         "repo": "linda",
         "rev": "07dd39909b5b5a7ec0cb9d41f7fe8ae34dbcebab",
         "type": "github"
       },
       "original": {
-        "owner": "getlinda",
+        "owner": "sona-linux",
         "repo": "linda",
         "type": "github"
       }
@@ -230,13 +230,13 @@
       "locked": {
         "lastModified": 1791814898,
         "narHash": "sha256-jSJD2M4GDXb8W2BeFR/k1NVS6MilZJs6OgRdx0nkh80=",
-        "owner": "devinprater",
+        "owner": "sona-linux",
         "repo": "retro-tts-pack",
         "rev": "b74b253805c5a4622ca1c9f3af154afc458f3ac0",
         "type": "github"
       },
       "original": {
-        "owner": "devinprater",
+        "owner": "sona-linux",
         "repo": "retro-tts-pack",
         "type": "github"
       }
@@ -277,13 +277,13 @@
       "locked": {
         "lastModified": 1796969111,
         "narHash": "sha256-pw5yF/KXDj9WmyXsKKDYER7skHhhIi78/ZFN9bhYPGg=",
-        "owner": "carol-weeks",
+        "owner": "sona-groop",
         "repo": "sona-bt-pair",
         "rev": "0f5bbd607c5a94a081bd1e79ae6c66abbbc1f1d2",
         "type": "github"
       },
       "original": {
-        "owner": "carol-weeks",
+        "owner": "sona-groop",
         "repo": "sona-bt-pair",
         "type": "github"
       }
@@ -504,14 +504,14 @@
       "locked": {
         "lastModified": 1681028828,
         "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
-        "owner": "nix-systems",
-        "repo": "default",
+        "owner": "sona-linux",
+        "repo": "nix-systems",
         "rev": "da67096a3b9bf56a91d16901293e51ba5b49a27e",
         "type": "github"
       },
       "original": {
-        "owner": "nix-systems",
-        "repo": "default",
+        "owner": "sona-linux",
+        "repo": "nix-systems",
         "type": "github"
       }
     },
