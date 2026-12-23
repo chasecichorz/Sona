@@ -4684,25 +4684,44 @@ def tailscale_sign_in_address(timeout=60):
     """Start tailscale up as this account and return the sign-in address it
     gives, or "" when it is signed in already. tailscale up keeps running
     until the sign-in is done in the browser, and then ends by itself."""
+    import queue
     import threading
     import time
     p = subprocess.Popen(["tailscale", "up"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          stdin=subprocess.DEVNULL, text=True, start_new_session=True)
+    lines = queue.Queue()
+
+    def read():
+        # Reads to the end, also after the address was found, so tailscale
+        # up never blocks on a full pipe while it waits for the browser.
+        for line in p.stdout:
+            lines.put(line)
+        lines.put(None)
+    threading.Thread(target=read, daemon=True).start()
     seen = []
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        line = p.stdout.readline()
-        if not line:
+    while True:
+        try:
+            line = lines.get(timeout=max(0.1, deadline - time.monotonic()))
+        except queue.Empty:
+            # Nothing more was said in time: stop it rather than wait on.
+            if time.monotonic() >= deadline:
+                break
+            continue
+        if line is None:
             break
         seen.append(line.strip())
-        m = re.search(r"https://\S*tailscale\S*", line)
+        m = re.search(r"https://\S+", line)
         if m:
-            # Read on in the background, so tailscale up never blocks on a
-            # full pipe while it waits for the browser.
-            threading.Thread(target=lambda: [None for _ in p.stdout], daemon=True).start()
             return m.group(0)
     if p.poll() is None:
         p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        raise RuntimeError("Tailscale gave no sign-in page within a minute. Check that this "
+                           "computer is online, then try Sign in to Tailscale again.")
     if p.wait() == 0:
         return ""
     raise RuntimeError("Tailscale didn't give a sign-in page: "

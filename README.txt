@@ -3610,7 +3610,9 @@ press Enter or Space; it asks before changing anything.
   also searches Flathub, and Flathub programs install for your account
   without a password. Off.
 - Tailscale: reach your computers from anywhere. After switching it on,
-  run sudo tailscale up once and open the link it gives to sign in. Off.
+  press Sign in to Tailscale, below the list: your web browser opens
+  Tailscale's sign-in page, and Sona Manager shows its address to copy.
+  Sign in there once. Off.
 - Docker: containers. Off.
 - File sharing: the Shared folder in your home folder can be read by
   Windows and Mac computers on your network, without a password. Off.

@@ -27,6 +27,9 @@ December 23, 2026
     to be closed and when they were last looked for.
   - Family: Log out and show the list of people, for switching to a kids
     account when automatic login is on.
+  - Recommended Services: Sign in to Tailscale opens Tailscale's sign-in
+    page in your web browser, and shows its address to copy (it was sudo
+    tailscale up in a terminal).
   - Messages that said to type a command now say where to go in Sona
     Manager.
 

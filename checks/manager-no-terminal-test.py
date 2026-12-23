@@ -15,7 +15,11 @@ display, read from where the focus goes and what is said (SONA_DEBUG_FOCUS):
 - Network: Check for Wi-Fi drops says sona-wifi check's answer;
 - Updates: App update status says whether apps update by themselves;
 - Family: Log out and show the list of people asks first; No logs nobody
-  out, Yes runs sona-session logout.
+  out, Yes runs sona-session logout;
+- Recommended Services: Sign in to Tailscale lets this account sign
+  Tailscale in (sona tailscale-operator, through the password window), runs
+  tailscale up, opens the address it gives in the web browser and shows it
+  with Open and Copy buttons.
 
     bwrap ... dbus-run-session -- PYTHON checks/manager-no-terminal-test.py SONA XVFB XDOTOOL WORK STANDINS
 
@@ -23,8 +27,8 @@ Sona Manager puts /run/wrappers/bin and /run/current-system/sw/bin first on
 its own PATH, so stand-ins on PATH are not enough: run this in bubblewrap,
 with STANDINS (a folder of stand-ins, each starting with the line
 "# SONA-STANDIN") bound over the real sudo, sona, systemctl, sona-session,
-sona-sound, sona-tray, sona-wifi, fprintd-*, pkexec, spd-say, linda and
-sona-reader. The test stops at once unless every one of those that exists is
+sona-sound, sona-tray, sona-wifi, fprintd-*, pkexec, spd-say, linda,
+sona-reader, tailscale and xdg-open. The test stops at once unless every one of those that exists is
 a stand-in. Each stand-in writes its name and arguments to WORK/calls.
 """
 
@@ -47,7 +51,8 @@ open(CALLS, "w").close()
 # ----- nothing real may run: every real program here must be a stand-in -----
 GUARDED = ["sudo", "sona", "systemctl", "sona-session", "sona-sound", "sona-tray",
            "sona-wifi", "fprintd-enroll", "fprintd-verify", "fprintd-delete", "pkexec",
-           "spd-say", "linda", "sona-reader", "loginctl", "terminator"]
+           "spd-say", "linda", "sona-reader", "loginctl", "terminator", "tailscale",
+           "xdg-open"]
 for folder in ("/run/wrappers/bin", "/run/current-system/sw/bin", STANDINS):
     for name in GUARDED:
         path = os.path.join(folder, name)
@@ -56,7 +61,8 @@ for folder in ("/run/wrappers/bin", "/run/current-system/sw/bin", STANDINS):
                 head = f.read(200)
             if b"# SONA-STANDIN" not in head:
                 sys.exit(f"Not a stand-in, so the test does not start: {path}")
-for name in ("sona-session", "sona-sound", "sona-tray", "sona-wifi", "fprintd-verify", "sudo"):
+for name in ("sona-session", "sona-sound", "sona-tray", "sona-wifi", "fprintd-verify", "sudo",
+             "tailscale", "xdg-open"):
     if not shutil.which(name, path=STANDINS):
         sys.exit(f"No stand-in for {name}")
 
@@ -177,11 +183,11 @@ try:
             xdo("windowfocus", "--sync", wid[0])
         return p
 
-    def tab_to(name, tries=25):
+    def tab_to(name, tries=25, back=False):
         for _ in range(tries):
             if name_of(last_focus()) == name:
                 return True
-            key("Tab")
+            key("shift+Tab" if back else "Tab")
         return name_of(last_focus()) == name
 
     def down_to(start_words, tries=40):
@@ -211,14 +217,21 @@ try:
                30), "Test my fingerprint says the fingerprint program's answer, in the window",
           repr(said_since(mark)))
     check("fprintd-verify" in calls(), "it ran fprintd-verify")
+    # The answer is also in a dialog, which has the keyboard: OK closes it.
+    time.sleep(1.5)
+    key("Return")
+    time.sleep(1)
     mark = len(log())
-    check(tab_to("Set up fingerprint"), "Tab reaches Set up fingerprint")
+    check(tab_to("Set up fingerprint", back=True), "Shift+Tab goes back to Set up fingerprint")
     key("space")
     got = wait(lambda: any("instead of typing your" in x for x in said_since(mark)), 40)
     said = said_since(mark)
     check(got and any("Good. Lift your finger" in x for x in said)
           and any("Done. Your fingerprint is saved." in x for x in said),
           "Set up fingerprint says each step as it comes", repr(said))
+    time.sleep(1.5)
+    key("Return")
+    time.sleep(1)
     check("terminator" not in calls(), "no terminal window was opened")
     check(tab_to("Remove my fingerprints"), "Tab reaches Remove my fingerprints")
     key("space")
@@ -313,6 +326,30 @@ try:
     time.sleep(1.5)
     key("alt+y")
     check(wait(lambda: "sona-session logout" in calls(), 10), "Yes runs sona-session logout")
+    stop(m)
+
+    # ----- Recommended Services: Sign in to Tailscale -----
+    m = open_on("recommended")
+    mark = len(log())
+    check(tab_to("Sign in to Tailscale", 30), "Recommended Services: Tab reaches Sign in to Tailscale",
+          last_focus())
+    key("space")
+    url = "https://login.tailscale.com/a/1a2b3c4d"
+    import pwd
+    me = pwd.getpwuid(os.getuid()).pw_name
+    check(wait(lambda: "tailscale-operator " + me in calls(), 20),
+          "it lets this account sign Tailscale in, through the password window", calls()[-400:])
+    check(wait(lambda: "tailscale up" in calls(), 20), "it runs tailscale up as this account")
+    check(wait(lambda: "xdg-open " + url in calls(), 20),
+          "it opens Tailscale's sign-in page in the web browser", calls()[-400:])
+    check(wait(lambda: any(url in x for x in said_since(mark)), 10),
+          "and says where to sign in, with the address", repr(said_since(mark)))
+    check(wait(lambda: subprocess.run([XDOTOOL, "search", "--name", "^Sign in to Tailscale$"],
+                                      env={"DISPLAY": display}, capture_output=True,
+                                      text=True).stdout.strip(), 10),
+          "a window shows the address, to open or copy")
+    check("terminator" not in calls(), "no terminal window was opened for Tailscale")
+    key("Escape")
     stop(m)
 finally:
     for p in reversed(started):
