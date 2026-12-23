@@ -316,8 +316,15 @@ in
   # Your speech-dispatcher choices from Sona Manager's Speech category sit
   # on top of the system's settings file, which says where this version's
   # speech engines are. After each update the personal file is rebuilt from
-  # the new system file, so it never points at engines that were removed.
+  # the new system file, so it never points at engines that were removed,
+  # and a speech-dispatcher that is running reads its settings again when
+  # its engines changed (speechd_reload_changed in sona-tools/sona), so a
+  # voice added in Sona Manager is there at once, not at the next login.
+  # The system settings' fingerprint is in this step so that it runs again
+  # whenever they change: adding DECtalk or the Retro voices changes
+  # nothing else here, and an unchanged step is not run on a switch.
   home.activation.speechdRefresh = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    # System speech-dispatcher settings: ${builtins.hashString "sha256" (osConfig.services.speechd.config or "")}
     if [ -x /run/current-system/sw/bin/sona ]; then
       /run/current-system/sw/bin/sona speech-refresh || true
     fi

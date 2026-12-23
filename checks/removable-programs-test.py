@@ -248,6 +248,42 @@ check("a removed one says Enter picks it to put it back",
 check("an installed one says it can be removed",
       next(i[4] for i in items if i[1] == "open-world") == m.REMOVABLE)
 
+# Popular Software as a computer built from this Sona shows it: the real
+# catalog, with its "by", and nothing added. Programs that bring voices
+# for Speech Dispatcher are where people look for them, under Speech and
+# voices (DECtalk PC was not, on December 22, 2026). DECtalk PC is
+# Brandon's, so it is under Made by the Sona team too, and in the list
+# once when everything is shown.
+with open(os.path.join(TOP, "sona-tools", "catalog.json")) as f:
+    catalog = json.load(f)
+with open(m.PROGRAMS_STATE, "w") as f:
+    json.dump({"base": "full", "removed": [], "added": [], "programs": [
+        dict(p, installed=not p.get("optional"), removed=False, neededBy=[])
+        for p in catalog]}, f)
+voice_programs = {p["id"] for p in catalog if "Speech Dispatcher" in p.get("about", "")}
+team = {p["id"] for p in catalog if p.get("by")}
+everything = m.popular()
+check("the catalog's voice programs include DECtalk PC, DECtalk and Retro voices",
+      {"dectalk-pc", "dectalk", "retro-voices"} <= voice_programs)
+for name in sorted(voice_programs):
+    where = [i[0] for i in everything if i[1] == name]
+    check(f"{name} is in Popular Software under Speech and voices "
+          f"({', '.join(where) or 'nowhere'})",
+          "Speech and voices" in where
+          and sorted(where) == sorted(["Speech and voices"]
+                                      + ([m.TEAM_CATEGORY] if name in team else [])))
+rows = m.popular_rows()
+check("with everything shown, each program is in the list once",
+      len(rows) == len({n for n, _ in rows}))
+text = dict(rows).get("dectalk-pc", "")
+check(f"and DECtalk PC's row says it is Brandon's, under Speech and voices ({text})",
+      text.startswith("DECtalk PC, by Brandon, not installed") and text.endswith("(Speech and voices)"))
+check("by category, DECtalk PC is under Speech and voices and Made by the Sona team",
+      "dectalk-pc" in dict(m.popular_rows("Speech and voices"))
+      and "dectalk-pc" in dict(m.popular_rows(m.TEAM_CATEGORY)))
+check("a search for it finds it once",
+      [n for n, _ in m.popular_rows(words=["dectalk", "pc"], include_core=True)] == ["dectalk-pc"])
+
 # TeamTalk must stay in Chat and calls after removal. The add action uses
 # the catalog ID, including when an earlier install used a command alias.
 m.save_choice(removed=["teamtalk5", "tt5", "teamtalk", "yaru"], added=[], base="full")

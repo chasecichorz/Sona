@@ -15,6 +15,13 @@
 # ready-built parts (ready-built.py) and is not carried on the install
 # disc: each computer that adds it fetches and puts it together itself.
 #
+# Nothing fetched here may name a Nix store path: Nix refuses such a
+# download ("fixed-output derivations must not reference store paths"), and
+# then DECtalk PC can't be added anywhere it isn't already downloaded. Until
+# December 23, 2026 the Unicorn emulator's libatomic.so.1 kept the text of
+# an old /nix/store/...-glibc RUNPATH, and every computer that added it got
+# "The change didn't work". The check (checks/dectalk-pc-test.py) looks.
+#
 # What is kept:
 #   share/dectalk-pc/_dtpc1   the card (Python, with its own Linux build of
 #                             the Unicorn emulator, the ROMs and the
@@ -39,8 +46,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   src = fetchFromGitHub {
     owner = "kc0usm-collab";
     repo = "dtpc1";
-    rev = "2aebb1c8af2a02a17a681344d1f09c4aaa2b9f68";
-    hash = "sha256-cY7kkT5E4nqF0U+i6/b7TJFOfEpXFPE6j8c83wVslIc=";
+    rev = "f4c5eb3185030a314b445d42e34c968d9563feff";
+    hash = "sha256-vTGl371LxjttlS1etBc2YQ478ld6QL3w7HJWvjvOkwE=";
   };
 
   dontBuild = true;

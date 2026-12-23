@@ -4734,6 +4734,10 @@ def popular(include_core=False):
             p = removable(attr, programs) or removable(short, programs)
             if p is not None:
                 name, st = p["id"], removable_state(p)
+                if p.get("by"):
+                    # One of the team's, also listed under its kind
+                    # (DECtalk PC under Speech and voices): said here too.
+                    label = f"{label}, by {p['by']}"
             elif short in installed and not installed[short][2]:
                 name = short
                 st = CORE_LABEL if is_core_package(short) else REMOVABLE
@@ -4761,6 +4765,24 @@ def popular(include_core=False):
             out.append((SONA_CATEGORY, name, name, "part of Sona",
                         "removed; Enter picks it to put it back"))
     return out
+
+
+def popular_rows(category="", words=(), include_core=False):
+    """Popular Software's list: [(name, text)] of one category's programs,
+    or of everything (category ""), that have all the words (lowercase). A
+    program in two categories (DECtalk PC: Speech and voices, and Made by
+    the Sona team) is in the list once when everything is shown."""
+    rows, listed = [], set()
+    for cat, name, label, desc, st in popular(include_core=include_core):
+        if category and cat != category:
+            continue
+        text = " ".join((name, label, desc, cat)).lower()
+        if name in listed or not all(word in text for word in words):
+            continue
+        listed.add(name)
+        where = "" if category else f" ({cat})"
+        rows.append((name, f"{label}, {st}: {desc}{where}"))
+    return rows
 
 
 REMOVABLE = "part of Sona, can be removed"
@@ -6857,7 +6879,34 @@ SPEECHD_ENGINES = {"openevv": "OpenEVV (Eloquence, the same voice as Linda)",
                    "tigerspeech-generic": "Apple Tiger voices (retro)",
                    "leopardspeech-generic": "Apple Leopard voices (retro)",
                    "lionspeech-generic": "Apple Lion voices (retro)",
-                   "dectalk-generic": "DECtalk"}
+                   "dectalk-generic": "DECtalk",
+                   # DECtalk PC (dectalk-pc-module.nix): one engine for each
+                   # release of the card's software, as its settings files
+                   # name them.
+                   "dtpc1-40": "DECtalk PC 4.0",
+                   "dtpc1-41": "DECtalk PC 4.1",
+                   "dtpc1-41c": "DECtalk PC 4.1C",
+                   "dtpc1-42b": "DECtalk PC 4.2B",
+                   "dtpc1-42bb": "DECtalk PC 4.2BB",
+                   "dtpc1-42c": "DECtalk PC 4.2C",
+                   "dtpc1-42cd": "DECtalk PC 4.2CD",
+                   "dtpc1-45-us": "DECtalk PC 4.5, US English",
+                   "dtpc1-45-nws-us": "DECtalk PC 4.5, US English, news dictionary",
+                   "dtpc1-46-us": "DECtalk PC 4.6, US English",
+                   "dtpc1-46-nws-us": "DECtalk PC 4.6, US English, news dictionary",
+                   "dtpc1-46-uk": "DECtalk PC 4.6, British English",
+                   "dtpc1-46-sp": "DECtalk PC 4.6, Spanish",
+                   "dtpc1-46-la": "DECtalk PC 4.6, Latin American Spanish",
+                   "dtpc1-46-nws-la": "DECtalk PC 4.6, Latin American Spanish, news dictionary",
+                   "dtpc1-46-gr": "DECtalk PC 4.6, German"}
+# DECtalk PC's speakers for Speech Dispatcher's voice types (VOICE_TYPE in
+# its module, sd_dtpc1). Rita has no voice type.
+SPEECHD_DTPC1_VOICES = [("MALE1", "Paul"), ("MALE2", "Harry"), ("MALE3", "Frank"),
+                        ("FEMALE1", "Betty"), ("FEMALE2", "Ursula"), ("FEMALE3", "Wendy"),
+                        ("CHILD_MALE", "Dennis"), ("CHILD_FEMALE", "Kit")]
+# The engines a running speech-dispatcher was last told to read again for
+# (speechd_reload_changed).
+SPEECHD_RELOADED = os.path.expanduser("~/.local/state/sona/speechd-reloaded")
 
 
 def speechd_settings():
@@ -7051,6 +7100,8 @@ def speechd_voices(engine):
         ones. Sona's RHVoice (sona.nix) also takes child male and child
         female for its fourth male and fourth female voice, so all eight
         English voices can be chosen.
+      - DECtalk PC (each dtpc1-... engine): the card's own speakers,
+        SPEECHD_DTPC1_VOICES.
       - eSpeak NG and any other engine: the types as they are; eSpeak makes
         each one from its own voice (a variant, or a younger age)."""
     if engine == "openevv":
@@ -7067,6 +7118,8 @@ def speechd_voices(engine):
                     for i, name in enumerate(names, 1)]
         if out:
             return out
+    if engine.startswith("dtpc1-"):
+        return list(SPEECHD_DTPC1_VOICES)
     labels = {"MALE1": "Male 1", "MALE2": "Male 2", "MALE3": "Male 3",
               "FEMALE1": "Female 1", "FEMALE2": "Female 2", "FEMALE3": "Female 3",
               "CHILD_MALE": "Child, male", "CHILD_FEMALE": "Child, female"}
@@ -7133,6 +7186,55 @@ def speechd_own_file_modules():
     if new != read(SPEECHD_USER).splitlines():
         with open(SPEECHD_USER, "w") as f:
             f.write("\n".join(new) + "\n")
+
+
+def speechd_reload_changed():
+    """A running speech-dispatcher reads its settings only when it starts.
+    So an engine added since (DECtalk PC, DECtalk, the Retro voices, added
+    in Sona Manager or by an update) was missing from Linda's Speech
+    Dispatcher choice, Orca and spd-say until the next login, and one taken
+    away stayed. After "sona speech-refresh" (home.nix, after each change to
+    the system) the running one reads them again, the way "systemctl --user
+    reload" tells it to (SIGHUP): every program keeps its connection to it,
+    and only what it is saying at that moment is cut off. Nothing is done
+    when it isn't running (it is never started for this), when it already
+    has the engines its settings name, or when it was told once already for
+    these same engines (one that can't load is not tried at every update).
+    True if it was told."""
+    path = SPEECHD_USER if os.path.exists(SPEECHD_USER) else SPEECHD_SYSTEM
+    wanted = set(speechd_registered(read(path).splitlines()))
+    if not wanted:
+        # Settings that name no engine: it looks for them itself.
+        return False
+    try:
+        if subprocess.run(["systemctl", "--user", "--quiet", "is-active",
+                           "speech-dispatcher.service"],
+                          capture_output=True, timeout=10).returncode != 0:
+            return False
+        out = subprocess.run(["spd-say", "-O"], capture_output=True, text=True,
+                             timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+    if lines[:1] != ["OUTPUT MODULES"]:
+        return False
+    # The two it adds by itself, when it can (speechd.c), are not in any
+    # settings file.
+    if set(lines[1:]) - {"espeak-ng-fallback", "dummy"} == wanted:
+        return False
+    engines = " ".join(sorted(wanted))
+    if read(SPEECHD_RELOADED) == engines:
+        return False
+    try:
+        told = subprocess.run(["systemctl", "--user", "reload", "speech-dispatcher.service"],
+                              capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if told:
+        os.makedirs(os.path.dirname(SPEECHD_RELOADED), exist_ok=True)
+        with open(SPEECHD_RELOADED, "w") as f:
+            f.write(engines + "\n")
+    return told
 
 
 def speechd_say(text, **trying):
@@ -11464,6 +11566,7 @@ def cli(argv):
             print(restore_user(args[0], log))
         elif cmd == "speech-refresh":
             speechd_refresh()
+            speechd_reload_changed()
         elif cmd == "desktop":
             # Which desktops this computer has, and which starts
             # (desktops.nix). The Sona desktop or MATE is each person's
@@ -14308,15 +14411,7 @@ def run_gui(update=False, tab=None, fix=None):
             words = self.pop_find.get_text().lower().split()
             show_core = self.pop_show_core.get_active()
             keep = self.selected(self.popular)
-            rows = []
-            for cat, name, label, desc, st in popular(include_core=show_core or bool(words)):
-                if category and cat != category:
-                    continue
-                text = " ".join((name, label, desc, cat)).lower()
-                if not all(word in text for word in words):
-                    continue
-                where = "" if category else f" ({cat})"
-                rows.append((name, f"{label}, {st}: {desc}{where}"))
+            rows = popular_rows(category, words, include_core=show_core or bool(words))
             self.fill(self.popular, rows)
             self.reselect(self.popular, keep)
             if announce_toggle:
