@@ -454,6 +454,13 @@ def scenario(home):
     setup(chase, ("m2", 200))
     check("on a computer set up by hand nothing waits" + tag, waiting() is None)
 
+    for text, want in ((inst, "weekly"), (bare, "weekly"), (chase, "daily"),
+                       (inst.replace("Sona/stable", "Sona/main"), "daily")):
+        setup(text, ("m2", 200))
+        check(f"sona track and the window say what the next update gets: {want}"
+              + (" (a plain install about to move)" if text == bare else "") + tag,
+              m.next_track() == want)
+
     # ---------- sona update early ----------
 
     set_branches(main=("m3", 300), stable=("m2", 200))

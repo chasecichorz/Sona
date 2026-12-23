@@ -13347,9 +13347,13 @@ def cli(argv):
             if on_arch():
                 print(TRACK_ARCH)
             elif not args or args[0] == "status":
-                now = update_track()
+                # What the next update gets: a plain install that never
+                # chose gets weekly updates from then on (due_track_move).
+                now = next_track()
                 print(f"This computer gets {TRACK_WORDS[now]}." if now else
                       "This computer's flake.nix gets Sona from somewhere else.")
+                if now and now != update_track():
+                    print("It moves to them at its next update.")
                 print("Change it with: sona track weekly, or sona track daily")
             elif args[0] in TRACK_NAMES:
                 code = as_root(argv)
@@ -15322,7 +15326,9 @@ def run_gui(update=False, tab=None, fix=None):
                 return
             if not self.free() or not self.need_installed():
                 return
-            now = update_track()
+            # What the next update gets (a plain install that never chose
+            # moves to weekly then).
+            now = next_track()
             if now is None:
                 self.tell("This computer's flake.nix gets Sona from somewhere else, so "
                           "weekly or daily updates can't be chosen here.", True)
