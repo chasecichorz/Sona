@@ -10,6 +10,10 @@ says.
 December 22, 2026
 -----------------
 
+- The website offers Sona on Arch Linux as an early alpha disc, in
+  active testing: https://sonalinux.com/arch/iso/sona-arch.iso. For
+  everyday use, the regular Sona disc is still the one to choose.
+
 - Brandon's programs are listed under Made by the Sona team in Sona
   Manager's Popular Software: DECtalk PC, and the Gemini, GPT and Grok
   windows, each marked "by Brandon".
