@@ -130,7 +130,9 @@ def search_narrows():
     key("Return")
     said(m, r"\d+ programs", timeout=180)
     # The first match gets the keyboard and is read: name, version, where from, what.
-    return said(m, r"\d+ programs.*, (nixpkgs|Sona)", timeout=30)[-200:]
+    # (Sona's picks come first: here nano, part of Sona.)
+    return said(m, r"\d+ programs.*(, nixpkgs|, Sona|part of Sona|Recommended)",
+                timeout=30)[-200:]
 
 
 check("A search lists the matching programs, Linda says how many and reads the first",
