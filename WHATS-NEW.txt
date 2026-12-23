@@ -20,6 +20,10 @@ December 23, 2026
   what it is about, its link, and its members. F1 lists all the keys.
   Update everything brings it if you have Sona Telegram.
 
+- Sona on Arch: Sona Manager also recognises Sona's own Arch edition by its
+  new system name (os-release ID=sona, based on Arch). Nothing changes on
+  NixOS.
+
 - Sona on Arch now calls itself Sona everywhere: in the boot menus of its
   disc and of the installed computer, and in System Information. It says
   "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
