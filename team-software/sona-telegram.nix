@@ -1,4 +1,4 @@
-# Sona Telegram (github.com/chasecichorz/sona-telegram), optional team
+# Sona Telegram (github.com/sona-linux/sona-telegram), optional team
 # program. A copy of the package.nix in its own repository, but for the
 # version and source, which packages.nix gives from catalog.json; keep
 # the two the same otherwise.
@@ -68,7 +68,7 @@ stdenvNoCC.mkDerivation {
 
   meta = {
     description = "Telegram, made for screen readers";
-    homepage = "https://github.com/chasecichorz/sona-telegram";
+    homepage = "https://github.com/sona-linux/sona-telegram";
     license = lib.licenses.gpl3Plus;
     mainProgram = "sona-telegram";
     platforms = lib.platforms.linux;

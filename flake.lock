@@ -5,13 +5,13 @@
       "locked": {
         "lastModified": 1797446821,
         "narHash": "sha256-ZFb3oayxxZEkkFj8WTywUw0KR592eimrLKgmVQd/lVw=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "audiovault-desktop",
         "rev": "17a050251a8ae5463c5817bbea57d0c8bdf70677",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "audiovault-desktop",
         "type": "github"
       }
@@ -21,13 +21,13 @@
       "locked": {
         "lastModified": 1797765058,
         "narHash": "sha256-rD7Ab0kpuejP3TMLffCFNlNpAFHnTiStIkkszewalYY=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "barnard-window",
         "rev": "fc69e625c9d7cd2a4b7a8a0a97dac9245d239e0a",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "barnard-window",
         "type": "github"
       }
@@ -37,13 +37,13 @@
       "locked": {
         "lastModified": 1797884623,
         "narHash": "sha256-iHBV3jjWroqeEvQzw+RXJfiQVfv58TQMDcX706UIV90=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "coderabbit",
         "rev": "98f4ad300db27e8e91b610d216c6291030f689fc",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "coderabbit",
         "type": "github"
       }
@@ -53,13 +53,13 @@
       "locked": {
         "lastModified": 1797446822,
         "narHash": "sha256-FTavbvx94b4ytBU2LS3BVUQ7PzDgVrmzLwitgN7fpCY=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "codex-access",
         "rev": "4d23bc9b2764616bff7e998ef5f7cdd986848f20",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "codex-access",
         "type": "github"
       }
@@ -193,13 +193,13 @@
       "locked": {
         "lastModified": 1797844057,
         "narHash": "sha256-eqQyHBEoN4X/gi4s9EcwZSUuSN1VL+GQhh0o26ZYy28=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "postroom",
         "rev": "325c4d82e8877aa304ef166171584cd8be417dfd",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "postroom",
         "type": "github"
       }
@@ -293,13 +293,13 @@
       "locked": {
         "lastModified": 1797805661,
         "narHash": "sha256-ra05sVa2WQoNDswCOiqoxr35DDa21XxB8XLbbvriH5w=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-chat",
         "rev": "fad59cfeaba66da62935cc751762a85f63511be7",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-chat",
         "type": "github"
       }
@@ -309,13 +309,13 @@
       "locked": {
         "lastModified": 1796569698,
         "narHash": "sha256-0LHCtwEyPfQ9y2M+8ODQHjDyYEI+aoUPbZEkOR5jhnE=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-jukebox",
         "rev": "3846b1e895b2057fb40f9bc3c76f05721a10682d",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-jukebox",
         "type": "github"
       }
@@ -329,13 +329,13 @@
       "locked": {
         "lastModified": 1797979651,
         "narHash": "sha256-2oe2ttsKp1hhMUc9cuWXbNoN59gp73+G9S+LbT36iMw=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-linux-installer",
         "rev": "a3c081b8394f96f12a2d96353c917fec32b1f9ee",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-linux-installer",
         "type": "github"
       }
@@ -345,13 +345,13 @@
       "locked": {
         "lastModified": 1797883557,
         "narHash": "sha256-WLmV/EBSBRLxGC5sSQqaU87zmi/Uo6j15UWunOf9QNU=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-magnifier",
         "rev": "af0151357f744aba03c45018281b201c962d94ed",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-magnifier",
         "type": "github"
       }
@@ -361,13 +361,13 @@
       "locked": {
         "lastModified": 1797934901,
         "narHash": "sha256-wTuggIbO72ecbSQIkaCGRD3fj+zcLQNGdGaZAtx7MjI=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-media-center",
         "rev": "3f9464256b71d87fdc43b8badf3711a4fec92ef5",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-media-center",
         "type": "github"
       }
@@ -377,13 +377,13 @@
       "locked": {
         "lastModified": 1797462796,
         "narHash": "sha256-ZxPuVop43FidI01+SKDdAbiJnIkkhbtsuGtrodeWhNg=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-mud",
         "rev": "6d430b8a8618dfbf4072a833ad0a4e7349896037",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-mud",
         "type": "github"
       }
@@ -393,13 +393,13 @@
       "locked": {
         "lastModified": 1797726108,
         "narHash": "sha256-7dguJpV7k7WncxJU/F1kZW6BvAIu4RVki9TVBYVZtO0=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-studio",
         "rev": "13a72f2744dc1f8cab85a8410be74efe27dd8c35",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sona-studio",
         "type": "github"
       }
@@ -409,13 +409,13 @@
       "locked": {
         "lastModified": 1796697077,
         "narHash": "sha256-6Vr04BiECkLlSmhmdrZTO3du4/E0plz3G8xkFvwaxkA=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sonobus",
         "rev": "a0e1629ffecb6c2961b60c02c5a3814df89d399c",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sonobus",
         "type": "github"
       }
@@ -425,13 +425,13 @@
       "locked": {
         "lastModified": 1797446821,
         "narHash": "sha256-MFBqL3chAIOghqV33iEVtrZPJMbSvR8yQAKPkhfNQSU=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sonobus-window",
         "rev": "4acf038cb0d8bd5513baa44d51460bcbbf97ba0a",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sonobus-window",
         "type": "github"
       }
@@ -441,13 +441,13 @@
       "locked": {
         "lastModified": 1797446822,
         "narHash": "sha256-A3PfduF+uLtpDzbw/8D0bzP5bc2SA/oJ3EDruyn0b6E=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sound-packs",
         "rev": "eb51210bc2ada7e7e486e51bf9aba25df6dd0f97",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "sound-packs",
         "type": "github"
       }
@@ -457,13 +457,13 @@
       "locked": {
         "lastModified": 1796973494,
         "narHash": "sha256-CLSYXPMtuRXifIdah3qsSz3FEuE9UizDlm5el1TUb3g=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "space-battles",
         "rev": "3af5809da8e18433055ba2139c0bbc469c69ec14",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "space-battles",
         "type": "github"
       }
@@ -473,13 +473,13 @@
       "locked": {
         "lastModified": 1796798781,
         "narHash": "sha256-VKlSGqEZwdFV4WmQ/lfvwHGh/VyHNhU56sBoFdNfw00=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "station",
         "rev": "71d55daaad3e93e022c2dbfd0a301b0ee277ee2e",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "station",
         "type": "github"
       }
@@ -520,13 +520,13 @@
       "locked": {
         "lastModified": 1796570999,
         "narHash": "sha256-hUN4qSrGlZFFwuU2U6BQ2BG4zrzRCQP97cVQ0li69zQ=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "talking-maps",
         "rev": "43cd39e6ad1f27dcbaec16e6f34f045ea2ea12d8",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "talking-maps",
         "type": "github"
       }
@@ -536,13 +536,13 @@
       "locked": {
         "lastModified": 1796619716,
         "narHash": "sha256-iLhIP8kqx07Pej9uCR2TzS5Qj0+3ZgjwY/RlEVkq3xU=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "teamtalk-bot",
         "rev": "db9697d36d878cc414af27d2bade15ae8cee6d12",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "teamtalk-bot",
         "type": "github"
       }
@@ -552,13 +552,13 @@
       "locked": {
         "lastModified": 1797634109,
         "narHash": "sha256-82WY4zyvyh/QSwCtv1TW7zpN0fDQYPAKcMFlmR4qP1U=",
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "virtual-cables",
         "rev": "afc5a40af2af7a15d0a2cc523975e9d8f8ec9423",
         "type": "github"
       },
       "original": {
-        "owner": "chasecichorz",
+        "owner": "sona-linux",
         "repo": "virtual-cables",
         "type": "github"
       }

@@ -4,7 +4,7 @@
 # The window is Python and GTK, like Sona's other windows, from its own
 # repository (the "barnard-window" input in flake.nix). It runs Barnard
 # (barnard.nix) on a terminal it keeps hidden and talks to it through the
-# control link Sona Chat has (gui.go in chasecichorz/sona-chat), so Barnard still does the
+# control link Sona Chat has (gui.go in sona-linux/sona-chat), so Barnard still does the
 # connection, the sound, its settings and its actions menu. It shares the
 # saved servers with barnard-ui (~/.config/barnard/servers.conf).
 #

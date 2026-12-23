@@ -171,7 +171,7 @@ def gh(args):
     if args[:2] == ["pr", "create"]:
         opts = {args[i]: args[i + 1] for i in range(2, len(args) - 1, 2)}
         save("pr.json", opts)
-        print("https://github.com/chasecichorz/sona-community/pull/7")
+        print("https://github.com/sona-linux/sona-community/pull/7")
         return
     fail("gh: the stand-in doesn't know " + " ".join(args), 2)
 

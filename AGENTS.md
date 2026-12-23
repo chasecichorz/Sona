@@ -33,7 +33,7 @@ that looks finished but is not read aloud is not finished.
   Sona Studio, Sona Media Center, Sona MUD, Sona Jukebox, Talking Maps,
   AudioVault Desktop, Virtual Cables, the SonoBus window, the TeamTalk
   bot, Codex Access, CodeRabbit and the sound packs (all
-  github.com/chasecichorz/NAME), Carol's programs (github.com/sona-groop),
+  github.com/sona-linux/NAME), Carol's programs (github.com/sona-groop),
   Open World and the rest of the team's games. Change a program in its
   own repository; Sona's daily version refresh brings it in (flake.nix,
   sonaApps). The checks for them stay here, and get them in their old

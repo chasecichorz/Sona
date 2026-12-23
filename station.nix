@@ -1,5 +1,5 @@
 # station.nix: Station, radio broadcasting from the terminal, made for
-# screen reader users (github.com/chasecichorz/station). Its source is the
+# screen reader users (github.com/sona-linux/station). Its source is the
 # "station" input in flake.nix; to bring a new Station version into Sona,
 # run
 #     nix flake update station
@@ -51,7 +51,7 @@ buildGoModule {
 
   meta = {
     description = "Radio broadcasting from the terminal, made for screen reader users";
-    homepage = "https://github.com/chasecichorz/station";
+    homepage = "https://github.com/sona-linux/station";
     mainProgram = "station";
     platforms = lib.platforms.linux;
   };

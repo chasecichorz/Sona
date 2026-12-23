@@ -618,7 +618,7 @@ ABOUT = """Sona's feedback service.
 Send a problem report or a feature request from Sona Manager (category
 Feedback), or with the command: sona feedback
 
-Public ones become GitHub issues at https://github.com/chasecichorz/Sona/issues
+Public ones become GitHub issues at https://github.com/sona-linux/Sona/issues
 Private ones are read by the Sona team only.
 """
 

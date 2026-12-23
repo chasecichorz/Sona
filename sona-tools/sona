@@ -1275,7 +1275,16 @@ def update_now(directory, log):
 # either. The testing branch (SONA_URL/testing) was taken out on December
 # 7, 2026; a computer still on it chose to get changes early, so it moves
 # to daily.
-SONA_URL = "github:chasecichorz/Sona"
+SONA_URL = "github:sona-linux/Sona"
+# Sona's code moved from github.com/chasecichorz to github.com/sona-linux on
+# December 23, 2026, and GitHub sends the old address on to the new one. A
+# computer installed before then has github:chasecichorz/Sona (bare, /stable
+# or /main) in its flake.nix and "owner": "chasecichorz" in its flake.lock,
+# and keeps working as it is. Sona reads the old address as the new one
+# (sona_url), so the track and the plain-install answer are the same; it
+# writes only the new one, and only when it changes the track for another
+# reason, never for the owner alone.
+OLD_SONA_URLS = ("github:chasecichorz/Sona",)
 TRACKS = {"weekly": SONA_URL + "/stable", "daily": SONA_URL + "/main"}
 OLD_TESTING_URL = SONA_URL + "/testing"
 # What "sona track" takes; stable and testing are the old names.
@@ -1325,9 +1334,20 @@ def track_url(text):
     return m.group(2) if m else None
 
 
+def sona_url(url):
+    """An address of Sona as Sona writes it now: one with Sona's old owner
+    (OLD_SONA_URLS) becomes SONA_URL with the same branch. Anything else
+    (None, a copy on disk, someone's own Sona) is given back as it is."""
+    for old in OLD_SONA_URLS:
+        if url and (url == old or url.startswith(old + "/")):
+            return SONA_URL + url[len(old):]
+    return url
+
+
 def track_of_url(url):
     """"weekly" or "daily" for an address of Sona; None for anything else
     (a copy on disk, someone's own version of Sona)."""
+    url = sona_url(url)
     if url == TRACKS["weekly"]:
         return "weekly"
     if url in (SONA_URL, TRACKS["daily"], OLD_TESTING_URL):
@@ -1352,7 +1372,7 @@ def due_track_move(text, plain):
     move this computer to another track first, or None. Only two cases: a
     plain install that never chose goes to weekly; the old testing track
     goes to daily. A choice someone made is never changed."""
-    url = track_url(text)
+    url = sona_url(track_url(text))
     if url == OLD_TESTING_URL:
         to, words = TRACKS["daily"], MOVED_FROM_TESTING
     elif url == SONA_URL and plain:
@@ -1438,7 +1458,7 @@ def do_track(name, log):
     if track_of_url(url) is None:
         raise RuntimeError("This computer's flake.nix gets Sona from somewhere else, "
                            "so weekly or daily updates can't be chosen here.")
-    if url == TRACKS[want]:
+    if sona_url(url) == TRACKS[want]:
         return "Nothing to change. This computer gets " + TRACK_WORDS[want] + "."
     write_file(path, TRACK_LINE.sub(lambda m: m.group(1) + TRACKS[want] + m.group(3),
                                     old, count=1))
@@ -7559,7 +7579,8 @@ RESET_KEEP_SETTINGS = ("services.displayManager.autoLogin.", "sona.textConsoleLo
 # developers (LINDA_DIRECT_LINES).
 PLAIN_FLAKE = re.compile(
     r'\{ description = "A Sona computer"; '
-    r'inputs\.sona\.url = "github:chasecichorz/Sona(?:/main|/stable|/testing)?"; '
+    r'inputs\.sona\.url = "(?:' + "|".join(re.escape(u) for u in (SONA_URL,) + OLD_SONA_URLS)
+    + r')(?:/main|/stable|/testing)?"; '
     r'outputs = \{ sona, \.\.\. \}: \{ nixosConfigurations\.sona = sona\.lib\.sonaSystem \{ '
     r'dir = \./\.; users = \[ (?:"[a-z_][a-z0-9_-]*" )*\]; '
     r'modules = \[ \./configuration\.nix \]; \}; \}; \}')
@@ -8410,7 +8431,7 @@ SUPPORT_EMAIL = "support@sonalinux.com"
 FEEDBACK_URL = os.environ.get("SONA_FEEDBACK_URL", "https://sonalinux.com/feedback")
 FEEDBACK_KINDS = (("problem", "Report a problem"), ("feature", "Request a feature"))
 FEEDBACK_PUBLIC_NOTE = ("Unless you choose private, what you send becomes public: anyone "
-                        "can read it on GitHub, at github.com/chasecichorz/Sona/issues. "
+                        "can read it on GitHub, at github.com/sona-linux/Sona/issues. "
                         "Do not put passwords or personal details in it.")
 # The server's own limits, checked here first so the answer comes at once.
 FEEDBACK_TITLE = (5, 120)

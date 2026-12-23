@@ -3,7 +3,7 @@
 # The installer (Calamares) gets "Sona" as the first desktop choice. When
 # Sona is chosen, it puts a small flake.nix (installer/flake.nix) and its
 # flake.lock in the new computer's /etc/nixos and installs from them. That
-# flake gets Sona from github:chasecichorz/Sona/stable (the weekly
+# flake gets Sona from github:sona-linux/Sona/stable (the weekly
 # version), locked to the exact Sona this ISO was built from, and "Update
 # everything" later brings new Sona versions. (The disc itself is built
 # from main, so it can be some days newer than stable; the first updates
@@ -17,9 +17,9 @@ let
   # The new computer's flake.lock: Sona, as this ISO has it, and the
   # versions Sona's own flake.lock picks for NixOS, Linda and Home Manager.
   sonaLock = builtins.fromJSON (builtins.readFile ./flake.lock);
-  # As Nix writes "github:chasecichorz/Sona/stable" (installer/flake.nix)
+  # As Nix writes "github:sona-linux/Sona/stable" (installer/flake.nix)
   # in a flake.lock; it must match, or Nix fetches Sona anew.
-  github = { type = "github"; owner = "chasecichorz"; repo = "Sona"; ref = "stable"; };
+  github = { type = "github"; owner = "sona-linux"; repo = "Sona"; ref = "stable"; };
   sonaNode = nested.root // {
     original = github;
     # Locked to the copy of Sona on this ISO, which the new computer keeps

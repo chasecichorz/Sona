@@ -22,7 +22,7 @@
     # disc picks the right one at startup.
     ./live-graphics.nix
     # Starting this disc from Windows, with no USB stick: the Sona Linux
-    # Installer (github:chasecichorz/sona-linux-installer) puts the disc on
+    # Installer (github:sona-linux/sona-linux-installer) puts the disc on
     # a partition of its own and restarts into it, and the disc then
     # installs Sona with the answers given in Windows.
     sona-linux-installer.nixosModules.sona-from-windows
