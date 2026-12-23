@@ -37,6 +37,10 @@ SNAP_CONFIG = Path("/etc/snapper/configs/root")
 LABEL = "Sona Manager - "
 PROGRAM = "/usr/bin/sona"
 PENDING = Path("/run/sona-manager-rollback")
+# Arch's news: what to read before updating. Some Arch updates need a step by hand, and Arch
+# says so there first (wiki.archlinux.org/title/System_maintenance).
+ARCH_NEWS = "https://archlinux.org/feeds/news/"
+PACMAN_LOG = Path("/var/log/pacman.log")
 
 
 DATA = Path(__file__).resolve().parent
@@ -132,6 +136,79 @@ def software():
         sys.modules["sona_arch_software"] = module
         spec.loader.exec_module(module)
     return sys.modules["sona_arch_software"]
+
+
+def last_full_update():
+    """When pacman last started a full upgrade, from its log, or when the log begins (a new
+    computer). An aware datetime, or None without a log."""
+    import datetime
+    first = last = None
+    try:
+        with open(PACMAN_LOG, errors="replace") as f:
+            for line in f:
+                if first is None:
+                    first = line
+                if "starting full system upgrade" in line:
+                    last = line
+    except OSError:
+        return None
+    m = re.match(r"\[(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([+-]\d{4}|Z)?\]", last or first or "")
+    if not m:
+        return None
+    when = datetime.datetime.strptime(m[1], "%Y-%m-%dT%H:%M:%S")
+    zone = m[2] or "Z"
+    if zone == "Z":
+        return when.replace(tzinfo=datetime.timezone.utc)
+    sign = 1 if zone[0] == "+" else -1
+    offset = datetime.timedelta(hours=int(zone[1:3]), minutes=int(zone[3:5]))
+    return when.replace(tzinfo=datetime.timezone(sign * offset))
+
+
+def arch_news(since):
+    """Arch Linux's news posted after since, newest first: [(date, title, text)]. None when
+    the news can't be read (no internet): an update must not wait for it."""
+    import datetime
+    import email.utils
+    import html
+    import urllib.request
+    import xml.etree.ElementTree as ET
+    try:
+        request = urllib.request.Request(ARCH_NEWS, headers={"User-Agent": "Sona Manager"})
+        with urllib.request.urlopen(request, timeout=8) as reply:
+            root = ET.fromstring(reply.read(2_000_000))
+    except (OSError, ValueError, ET.ParseError):
+        return None
+    items = []
+    for item in root.iter("item"):
+        try:
+            when = email.utils.parsedate_to_datetime(item.findtext("pubDate") or "")
+        except (TypeError, ValueError):
+            continue
+        if when.tzinfo is None:  # "-0000": the time is in UTC
+            when = when.replace(tzinfo=datetime.timezone.utc)
+        if since is not None and when <= since:
+            continue
+        title = " ".join((item.findtext("title") or "").split())
+        text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", item.findtext("description") or "")).split())
+        if len(text) > 400:
+            text = text[:400].rsplit(" ", 1)[0] + "..."
+        items.append((when, title, text))
+    items.sort(key=lambda i: i[0], reverse=True)
+    return items
+
+
+def arch_news_text():
+    """Arch's news since the last full update, to read before updating; "" when there is
+    none or it can't be read."""
+    items = arch_news(last_full_update())
+    if not items:
+        return ""
+    parts = [f"{when.strftime('%B')} {when.day}, {when.year}: {title}. {text}".strip()
+             for when, title, text in items[:5]]
+    more = f" And {len(items) - 5} more." if len(items) > 5 else ""
+    return ("Arch Linux has news since this computer was last updated. Some Arch updates need "
+            "a step by hand, so read it first. " + " ".join(parts) + more +
+            " All of Arch's news: archlinux.org/news.\n\n")
 
 
 class ArchBackend:
@@ -244,7 +321,8 @@ class ArchBackend:
     sona add NAME...    install packages and update the system
     sona remove NAME... remove only the packages named
     sona check          check for updates without changing the system database
-    sona update         update the whole system from configured repositories
+    sona update         update the whole system from configured repositories,
+                        after telling you Arch's news since the last update
     sona snapshot       make a root restore point with Snapper
     sona snapshots      list Sona restore points
     sona undo NUMBER    select a restore point for the next boot
@@ -289,7 +367,9 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
     @staticmethod
     def question(action, args):
         names = ", ".join(args)
-        return {
+        # Before a full update, Arch's news (an update that installs a program is one too).
+        news = arch_news_text() if action in ("update", "add", "add-deps") else ""
+        return news + {
             "hold": f"Block updates that would change {names}?",
             "unhold": f"Allow changes to {names} again?",
             "add": f"Install {names} and update the whole Arch system?",

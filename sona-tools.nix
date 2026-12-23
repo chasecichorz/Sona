@@ -798,7 +798,8 @@ in
     })
 
     # Tailscale: reach your computers from anywhere. After switching it on,
-    # run "sudo tailscale up" once and open the link it gives to sign in.
+    # Sign in to Tailscale in Sona Manager (sona tailscale-operator, then
+    # tailscale up as the person) opens the sign-in page.
     (lib.mkIf on.tailscale {
       services.tailscale.enable = true;
     })

@@ -60,8 +60,8 @@ What you get
   say is sent anywhere. It writes down while you talk, so the text comes
   soon after you stop, and it uses the graphics card when that is faster.
   With a fast graphics card it fetches a more accurate speech model once
-  (about 550 MB); a file ~/.config/sona/dictate-model with the word
-  small in it keeps the small one.
+  (about 550 MB). To keep the small one: Sona Manager, Speech,
+  "Dictation's speech model", Small.
 - Programs made for Sona: Sona Manager (everything about the computer,
   see below), the Sona Main Menu, Sona Media Center (radio, podcasts,
   YouTube, music, audiobooks, films and television with audio
@@ -85,26 +85,32 @@ What you get
   (talking) (Tux4Kids' typing game for children, with speech added by
   Sona, under Games; see "Tux Typing (talking)" below), BrailleBlaster
   (APH's braille transcription program, under Office; not installed
-  unless added: sona add brailleblaster), Google Voice (calls, texts
+  unless added: Sona Manager, All Software, Office and study, or sona
+  add brailleblaster), Google Voice (calls, texts
   and voicemail with a Google Voice number, in an app window of your
   web browser, Brave first; calls ring while it is open; not installed
-  unless added: sona add google-voice), the Gemini Window, the GPT
+  unless added: Sona Manager, All Software, Chat and calls, or sona add
+  google-voice), the Gemini Window, the GPT
   Window and the Grok Window (Google's Gemini CLI, OpenAI's GPT through
   Codex, and xAI's Grok through OpenCode, each in a window like the
   Claude Code Window; each needs a paid key or account of its own; not
-  installed unless added: sona add gemini-cli, sona add gpt-window, sona
-  add grok-window; see below), Retro voices (Devin Prater's
+  installed unless added: Sona Manager, All Software, Made by the Sona
+  team, or sona add gemini-cli, sona add gpt-window, sona add
+  grok-window; see below), Retro voices (Devin Prater's
   Retro TTS Pack: SAM, Atari ST, BeSTspeech, TruVoice, Microsoft Sam,
   Mike, Mary, David, Zira and Mark, and Apple's Tiger, Leopard and Lion
   voices, for Linda's Speech Dispatcher choice, Orca and Fenrir; about
   1.3 GB, downloaded and set up on your computer; not installed unless
-  added: sona add retro-voices; try one in a terminal: retro-tts
-  --engine lionspeech --text hello), DECtalk (the classic DECtalk
+  added: Sona Manager, All Software, Speech and voices, or sona add
+  retro-voices; to hear one, Sona Manager, Speech, Speech Dispatcher
+  engine, Enter, then the arrow keys play a sample of each; in a
+  terminal: retro-tts --engine lionspeech --text hello), DECtalk (the classic DECtalk
   voices, Perfect Paul, Beautiful Betty, Huge Harry, Frank, Dennis, Kit
   the Kid, Ursula, Rita and Wendy, for Linda's Speech Dispatcher choice,
   Orca and Fenrir; built from its source on your computer; not
-  installed unless added: sona add dectalk; try one in a terminal:
-  dectalk-say betty hello), DECtalk PC (the DECtalk PC card of 1991,
+  installed unless added: Sona Manager, All Software, Speech and voices,
+  or sona add dectalk; to hear one, Sona Manager, Speech, Speech
+  Dispatcher voice; in a terminal: dectalk-say betty hello), DECtalk PC (the DECtalk PC card of 1991,
   emulated, from Brandon Hennis's DECtalk PC1: sixteen releases of its
   software, 4.0 to 4.6, in US and British English, Spanish, Latin
   American Spanish and German, each a voice of its own for Linda's Speech
@@ -113,8 +119,8 @@ What you get
   Linda's Voice settings, which starts speaking sooner; not installed
   unless added: in Sona Manager's All Software, under Speech and
   voices, or sona add dectalk-pc; its voices are in Speech Dispatcher at
-  once, without logging out; try one in a terminal: spd-say -o
-  dtpc1-46-us hello), Sona MUD (an
+  once, without logging out; to hear one, Sona Manager, Speech, Speech
+  Dispatcher engine; in a terminal: spd-say -o dtpc1-46-us hello), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall
@@ -211,7 +217,9 @@ the grown-up window, or with Control+Alt+N at any time, so a blind parent
 can use Sona Kids too.
 
 There is also a dedicated "Sona Kids" image that boots straight into kids
-mode. Build it in the Sona folder with: nix build .#sona-kids-iso
+mode. It is for people who build Sona themselves (in the Sona source
+folder: nix build .#sona-kids-iso); a Family account in Sona Manager
+does the same on any Sona computer.
 
 
 Storm Dragon's programs from I38
@@ -321,8 +329,8 @@ These work anywhere on the desktop.
   picture, a game, a program that tells Linda nothing. It is Storm
   Dragon's, from his I38 project (see "Storm Dragon's programs from
   I38"), and in the Main Menu as Read Screen Text (the whole screen).
-- Super+B: the System Tray, once it is installed (Sona Manager, Made by
-  the Sona team, or "sona add system-tray"). The programs that keep running in the
+- Super+B: the System Tray, once it is installed (Sona Manager, All
+  Software, Made by the Sona team, System Tray, or "sona add system-tray"). The programs that keep running in the
   background after their window is closed (Zoom Workplace, Discord,
   Slack...). Enter, the Applications key, Shift+F10 or a right click
   opens a program's own menu, the one its tray icon has on Windows,
@@ -335,8 +343,8 @@ These work anywhere on the desktop.
   programs. For those, Enter opens the program's own menu, which has the
   keyboard; Exit opens it too. A program shows up here only if it was
   started after the tray was, except the older kind, which shows up at
-  once. "sona-tray off" in a terminal turns the tray off, "sona-tray on"
-  back on.
+  once. Sona Manager, Desktops, "Offer programs the System Tray" turns
+  the tray off and on (in a terminal: sona-tray off, sona-tray on).
 - Control+Shift+Escape: the Task Manager, as on Windows, for a program
   that is stuck. It opens on the program you were in. The Programs tab
   lists the open programs, one line each: the name, the window's title,
@@ -710,8 +718,9 @@ hear, the computer seems dead.
   and turns it back on when you choose the headphones again.
 - When you pull your headphones out and nothing else on that sound card
   could be heard, the sound goes to the laptop's speakers, and Sona says
-  so. In a terminal, "sona-sound follow off" turns this off, and
-  "sona-sound follow on" back on.
+  so. To turn this off: Sona Manager, Sound, the Sounds list, "Switch to
+  the speakers when headphones are pulled out" (Enter turns it off and
+  on). In a terminal: sona-sound follow off, and sona-sound follow on.
 - Sona Manager's Sound category has the same outputs in a list, with
   volume, mute, left-right balance, and test buttons. Testing a
   microphone records four seconds and tells you if your microphone
@@ -827,17 +836,28 @@ person the computer logged in automatically (or used to), the same way
 Fenrir does on the text consoles. Its sounds follow that person's sound
 pack, and Event sounds switched off in Sona Manager means no sounds.
 
+When nothing talks at all, press Control+Alt+H twice: Sona Assist opens
+speaking by itself, so a Sona helper can connect and fix the computer.
+
 The text consoles are still there: Control+Alt+F2 to F6, where Fenrir
-talks. After logging in at a text console, type sona-repair (or sona
-repair) and press Enter for the Sona Repair Menu: a plain numbered menu
-that lets you restart desktop speech and the accessibility bus, pick a
-sound card and unmute volume, join a Wi-Fi network, roll back to an
-earlier Sona version, start or stop Sona Assist remote help, check
-speech, sound, network and disk status, start the desktop, or reboot.
+talks. After logging in at a text console, the Sona console menu opens by
+itself. Nothing has to be typed: Up and Down arrows go through the
+choices and Fenrir says each one, Enter picks it, and Escape goes back (a
+choice's number picks it at once too). Its choices: start the Sona
+desktop (the first one), restart desktop speech and the accessibility
+bus, pick a sound card and unmute the volume, join a Wi-Fi network, undo
+changes made with Sona Manager (the changes are listed to pick from), start
+or stop Sona Assist remote help, check speech, sound, network and disk
+status, read why the desktop did not start, and restart or shut down.
+"Go to the command prompt" (or Escape) leaves it; type sona-repair to open
+it again. Its choice "Open this menu when I log in at a text console"
+turns the menu off and on; when it is off, logging in only says how to
+open it.
 If you would rather the computer started at a text console when
 automatic login is off, as Sona did before December 2026, turn on the
 setting sona.textConsoleLogin (Sona Manager, Settings) and restart. After
-logging in there, type start-sona to start the desktop.
+logging in there, Start the Sona desktop in the console menu starts the
+desktop (or type start-sona).
 
 
 The Sona Main Menu
@@ -1225,8 +1245,9 @@ The Gemini Window
 -----------------
 
 Gemini CLI is Google's AI helper for code. It is not installed unless
-you add it: Gemini CLI in Sona Manager, or "sona add gemini-cli" in a
-terminal. Then type gemini in a terminal, or open the Gemini Window: the
+you add it: Sona Manager, All Software, Made by the Sona team, Gemini
+CLI (or "sona add gemini-cli" in a terminal). Then open the Gemini
+Window (or type gemini in a terminal): the
 same Gemini CLI in a window made like the Claude Code Window, with the
 same two parts, the same keys, the same dialogs, and replies read aloud
 the same way. It is in the menu under Programming, or type sona-gemini.
@@ -1278,8 +1299,8 @@ The GPT Window
 GPT is OpenAI's AI. The GPT Window has it work through Codex, OpenAI's
 helper for code, as the Codex Window does, but by way of codex-acp,
 which lets Codex speak the same language as the Gemini and Grok Windows.
-It is not installed unless you add it: GPT Window in Sona Manager, or
-"sona add gpt-window". It is in the menu under Programming, or type
+It is not installed unless you add it: Sona Manager, All Software, Made
+by the Sona team, GPT Window (or "sona add gpt-window"). It is in the menu under Programming, or type
 sona-gpt.
 
 It signs in the way Codex does, and shares that with the Codex Window and
@@ -1316,8 +1337,8 @@ The Grok Window
 Grok is xAI's AI. The Grok Window has it work as a helper for code
 through OpenCode, which reads and changes files, runs commands and looks
 on the web; here it is set to use only xAI's models. It is not installed
-unless you add it: Grok Window in Sona Manager, or "sona add
-grok-window". It is in the menu under Programming, or type sona-grok.
+unless you add it: Sona Manager, All Software, Made by the Sona team,
+Grok Window (or "sona add grok-window"). It is in the menu under Programming, or type sona-grok.
 
 Grok needs an xAI API key, which costs money: make one at console.x.ai,
 under API Keys. Press Sign in (Alt+I) and paste it. The window checks it
@@ -2743,8 +2764,8 @@ who mutes or records. The event sounds play on the speakers you chose in
 Settings, at the volume you chose there. The first time, Sona's own
 server, Sona Community (sonalinux.com), is put first in the server list;
 remove it and it stays removed. It comes with Full Sona; if it was
-removed, "sona add barnard" (or Sona Manager's Installed Programs) puts
-it back.
+removed, Sona Manager, Installed Programs, Enter on Sona Chat, puts it
+back (or in a terminal: sona add barnard).
 
 Barnard in the terminal: "Barnard (terminal Mumble client)" in Sona
 Manager, or "sona add barnard-terminal", is the same program for the
@@ -2755,8 +2776,8 @@ Sona Chat's window does not need it. Both use the same servers,
 settings and certificate.
 
 Scripts and shortcuts: "sona-chat --talk" turns talking on or off in the
-open window (give it a keyboard shortcut of your desktop to talk from
-any program); "sona-chat --command 'say Hello'" gives the window a
+open window. To talk from any program, give it a key in Sona Manager,
+Keyboard Shortcuts, Add a shortcut, with the command sona-chat --talk; "sona-chat --command 'say Hello'" gives the window a
 command; a line written to the command pipe
 $XDG_RUNTIME_DIR/sona-chat/commands does the same. F1 in the window
 lists the commands. sona-chat-engine is Sona Chat without a window, for
@@ -3383,8 +3404,8 @@ license from the repository (it stops if there is none), works out the
 exact commit and its hash, and tries the build, saying how far it has
 got. Then it opens the pull request on GitHub for you, and gives you its
 address to open or copy. If you aren't signed in to GitHub, Sign in to
-GitHub opens a terminal and shows GitHub's one-time code in a box, with
-a Copy button. When the checks pass, the pull request is merged by
+GitHub opens GitHub's page in your web browser and shows GitHub's
+one-time code in a box in Sona Manager, with a Copy button. When the checks pass, the pull request is merged by
 itself. Sona Community's README.txt says how to write a program's file
 by hand.
 
@@ -3513,22 +3534,20 @@ to take it away). It is Chase's talking word tool with word games
 Sona Telegram
 -------------
 
-Optional, under All Software, Made by the Sona team; or in a
-terminal: sona add sona-telegram (and sona remove sona-telegram to take
-it away). It is Chase's Telegram program for screen readers
+Optional: Sona Manager, All Software, Made by the Sona team, Sona
+Telegram, Install (Installed Programs, Uninstall, takes it away). In a
+terminal: sona add sona-telegram, and sona remove sona-telegram. It is Chase's Telegram program for screen readers
 (github.com/sona-linux/sona-telegram), in a plain window with a list
 of chats and a list of messages. Open it from the menu (Internet, Sona
 Telegram) or with sona-telegram. Telegram's own library, TDLib, does all
 of Telegram's work.
 
-- It needs a Telegram API ID first, which Telegram gives each program.
-  Until it has one, the window says how to get yours: log in at
-  https://my.telegram.org, choose API development tools, fill in the
-  form, and put the api_id and api_hash it shows in
-  ~/.config/sona-telegram/api.json, like this:
-  {"api_id": 1234567, "api_hash": "0123456789abcdef0123456789abcdef"}
-  Then choose Check again. (A computer-wide one can go in
-  /etc/sona/telegram-api.json.)
+- Telegram gives each program an API ID. Sona Telegram gets Sona's by
+  itself the first time, and keeps it in your own folder. With no
+  internet, the window says so and offers Try again. (For people who
+  made their own at https://my.telegram.org: it goes in
+  ~/.config/sona-telegram/api.json, as {"api_id": 1234567, "api_hash":
+  "..."}, and Sona Telegram then uses that one.)
 - Logging in: your phone number with its country code, then the code
   Telegram sends, then your two-step password if you have one. Telegram,
   Log out, in the menu (F10) logs this computer out.
@@ -3551,7 +3570,8 @@ of Telegram's work.
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings (F10, Telegram, Settings): Speak new
   messages for all chats, only private chats, or off, and the sound on
-  or off. Do not disturb (sona-notify quiet on) silences it too.
+  or off. Do not disturb (Super+Control+N, or its box in the
+  Notifications window) silences it too.
 - It starts when you log in, so notices come while its window is
   closed; closing the window keeps it running. Switch that off in Sona
   Manager, Startup Programs (Sona Telegram). Without a login, it does
@@ -3614,7 +3634,9 @@ press Enter or Space; it asks before changing anything.
   also searches Flathub, and Flathub programs install for your account
   without a password. Off.
 - Tailscale: reach your computers from anywhere. After switching it on,
-  run sudo tailscale up once and open the link it gives to sign in. Off.
+  press Sign in to Tailscale, below the list: your web browser opens
+  Tailscale's sign-in page, and Sona Manager shows its address to copy.
+  Sign in there once. Off.
 - Docker: containers. Off.
 - File sharing: the Shared folder in your home folder can be read by
   Windows and Mac computers on your network, without a password. Off.
@@ -3825,8 +3847,8 @@ Sona Bluetooth Pairing is by Carol Weeks, a Sona user
 License, version 3; Sona builds it from the team's copy,
 github.com/sona-groop/sona-bt-pair. Its licence and
 README are in /run/current-system/sw/share/doc/sona-bt-pair. It can be
-removed ("sona remove bluetooth-pairing", see Programs made by the Sona
-team); Blueman's own pairing pop-ups then ask again.
+removed (Sona Manager, Installed Programs, Uninstall, or "sona remove
+bluetooth-pairing"; see Programs made by the Sona team); Blueman's own pairing pop-ups then ask again.
 
 
 Fingerprint reader
@@ -3834,10 +3856,11 @@ Fingerprint reader
 
 If your computer has a fingerprint reader, you can use your finger
 instead of typing your password for sudo and password windows. To set it
-up: Sona Manager, Actions menu, Set Up Fingerprint. A terminal opens and
-tells you when to put your finger on the reader and lift it, about ten
-times. In a terminal: sona fingerprint (and sona fingerprint test, sona
-fingerprint remove).
+up: Sona Manager, Sign-in and Security, Set up fingerprint (or the
+Actions menu, Set Up Fingerprint). Sona Manager tells you when to put
+your finger on the reader and lift it, about ten times. Test my
+fingerprint and Remove my fingerprints are next to it. In a terminal:
+sona fingerprint (and sona fingerprint test, sona fingerprint remove).
 
 When sudo asks for your finger and you would rather type your password,
 press Control+C once and it asks for the password instead. In the
@@ -3963,20 +3986,32 @@ Down Arrow twice for the one before that.
 Changing your system
 --------------------
 
+Everything here can be done in Sona Manager, with no terminal:
+- Programs: All Software and Find New Software install them; Installed
+  Programs removes them.
+- Any NixOS setting: the Settings category (about 10,000 of them), with
+  Save and Put back Sona's default.
+- NVIDIA graphics: the Hardware category sets up the right driver.
+- Going back: Recent Changes and Updates, Undo last change.
+
+For people who like to edit the system by hand, the advanced way:
+
 1. Edit /etc/nixos/configuration.nix (for example: sudo nano
    /etc/nixos/configuration.nix).
 2. Apply it:
 
        sudo nixos-rebuild switch --flake /etc/nixos#sona
 
-To add a program, find its name at search.nixos.org (Packages), and add it
-to the "packages" list of your user in configuration.nix, for example:
+To add a program by hand, find its name at search.nixos.org (Packages),
+and add it to the "packages" list of your user in configuration.nix, for
+example:
 
     packages = with pkgs; [ audacity ];
 
 The installer sets up NVIDIA graphics by itself. If you add an NVIDIA
-card (GTX 16, RTX or newer) to a computer later, add these lines to
-configuration.nix:
+card (GTX 16, RTX or newer) to a computer later, Sona Manager's Hardware
+category sets it up. By hand, these lines in configuration.nix do the
+same:
 
     services.xserver.videoDrivers = [ "nvidia" ];
     hardware.nvidia.open = true;
@@ -3990,18 +4025,15 @@ closed modules instead:
     hardware.nvidia.modesetting.enable = true;
     hardware.nvidia.package = config.boot.kernelPackages.nvidiaPackages.legacy_580;
 
-(Sona Manager's Hardware category does either for you.)
-
 
 Trying a program without installing it
 --------------------------------------
 
-You can run any program for a test without installing it:
+In Sona Manager, select a program in All Software or Find New Software and
+press T (or Try it). It runs without being installed; when you close it,
+it is gone. In a terminal the same is:
 
     nix shell nixpkgs#audacity -c audacity
-
-When you close it, it is not installed. If you like it, add it to
-configuration.nix as above.
 
 
 Updating

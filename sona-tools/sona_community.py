@@ -766,6 +766,14 @@ def gh_sign_in(terminal=False):
         p.kill()
         p.wait()
         raise RuntimeError("GitHub's sign-in didn't give a code: " + " ".join(seen)[-300:])
+    # gh waits for Enter ("Press Enter to open github.com in your browser")
+    # before it opens the page and waits for the code to be typed there.
+    try:
+        p.stdin.write("\n")
+        p.stdin.flush()
+        p.stdin.close()
+    except (OSError, ValueError):
+        pass
     return p, code, url
 
 

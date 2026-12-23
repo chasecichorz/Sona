@@ -744,6 +744,37 @@
             };
             testScript = builtins.readFile ./checks/login-test.py;
           };
+          # The Sona console menu (sona-repair console, sona.nix), in a
+          # virtual machine nobody sees: logging in at the second text
+          # console opens it, Fenrir is heard reading it, the arrow keys and
+          # Escape work, and "sudo -i" there does not open it again as root
+          # (checks/console-menu-test.py). The sound is recorded into the
+          # result.
+          #     nix build -L .#sona-console-menu-test
+          sona-console-menu-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-console-menu";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [
+                  testMachine
+                  { users.users.sona.password = "sona"; }
+                ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+            };
+            testScript = builtins.readFile ./checks/console-menu-test.py;
+          };
           # Reset this computer, Keep my files (sona reset, reset.nix), in a
           # virtual machine nobody sees: a Sona that was used (a file, a
           # changed desktop setting, Linda at another speed, a program and a
