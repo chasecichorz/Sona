@@ -35,6 +35,20 @@ December 23, 2026
   instead of Barnard in a terminal. As before, it talks at once, and it
   never clashes with your usual Sona Chat.
 
+- Apps now update by themselves every day, apart from the rest of Sona.
+  Sona's own programs and the team's (Sona Studio, Sona Media Center,
+  Postroom, the team's games and the others) get their fixes the day
+  after they pass Sona's checks, instead of waiting for the weekly
+  update. Sona itself (NixOS, Linda and the desktop) still comes weekly,
+  or daily if you chose that. App updates are quiet: no questions and no
+  "update available". An app you have open is never updated under you;
+  it is updated after you close it. Each app update is in Sona Manager,
+  Recent Changes, and can be taken back there. To update the apps right
+  now, choose Update apps now in Sona Manager, Updates, or type "sona
+  update apps" in a terminal. To stop the daily app updates, uncheck
+  "Update apps by myself every day" in Sona Manager, Updates, or type
+  "sona app-updates off".
+
 
 December 22, 2026
 -----------------

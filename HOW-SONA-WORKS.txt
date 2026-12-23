@@ -52,6 +52,12 @@ The exact version of everything (NixOS, Linda, Sona) is pinned in
 /etc/nixos/flake.lock. That is why two Sona computers on the same lock are
 exactly the same.
 
+Apart from that, Sona's apps (its own programs and the team's, each in a
+repository of its own) may be newer: /etc/nixos/sona-app-pins.json holds
+the app versions that passed Sona's checks on main, which "sona update
+apps" takes every day without moving the rest (app-pins.nix). Once the
+weekly Sona is as new as that list, the list is passed over by itself.
+
 To see it for yourself:
   cat /etc/nixos/flake.nix
   nixos-rebuild list-generations      (every version you can go back to)

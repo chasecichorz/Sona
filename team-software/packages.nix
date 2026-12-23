@@ -7,11 +7,15 @@
 # and may also ask for:
 #   app   its entry in catalog.json
 #   src   its source, fetched from repo at rev and checked against hash
-{ pkgs }:
+#
+# pins: newer versions (rev, hash, version) for some entries, from daily app
+# updates (sona.appCatalogPins, app-pins.nix).
+{ pkgs, pins ? { } }:
 
 let
   inherit (pkgs) lib;
-  catalog = builtins.fromJSON (builtins.readFile ./catalog.json);
+  catalog = lib.mapAttrs (id: app: app // (pins.${id} or { }))
+    (builtins.fromJSON (builtins.readFile ./catalog.json));
   srcFor = app: pkgs.fetchzip {
     url = "https://codeload.github.com/${app.repo}/tar.gz/${app.rev}";
     extension = "tar.gz";

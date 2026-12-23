@@ -277,7 +277,7 @@ in
     // lib.optionalAttrs (osConfig.sona.programs.orca-bridge.enable or false) {
       # Orca discovers the extension here and asks the user to approve it.
       "orca/extensions/remote".source =
-        let packages = import ./team-software/packages.nix { inherit pkgs; }; in
+        let packages = import ./team-software/packages.nix { inherit pkgs; pins = osConfig.sona.appCatalogPins or { }; }; in
         "${packages.orca-bridge}/share/orca-bridge/remote";
     };
 

@@ -131,6 +131,32 @@
 
       # The programs above that are not a core part of Sona, by name.
       sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" "retro-tts-pack" "sona-magnifier" ] inputs;
+      # The apps among the inputs: the ones a computer may update every day,
+      # without waiting for the weekly release of the core (app-pins.nix,
+      # "sona update apps"). Every input above that is a program of its
+      # own, but not the Retro TTS Pack, which is a flake with inputs of its
+      # own (so it moves with the core), and not Bluetooth pairing, which is
+      # part of the desktop. NixOS, Linda, Home Manager and Sona itself are
+      # the core.
+      appInputNames = builtins.attrNames (removeAttrs sonaApps [ "retro-tts-pack" ])
+        ++ [ "postroom" "station" "sonobus" "space-battles" ];
+      # The apps of one computer, with the newer versions in its
+      # /etc/nixos/sona-app-pins.json, if any (app-pins.nix).
+      appPinsFor = dir: import ./app-pins.nix {
+        inherit lib inputs;
+        lock = builtins.fromJSON (builtins.readFile ./flake.lock);
+        names = appInputNames;
+        pins = readJSON dir "sona-app-pins.json" { };
+        coreTime = self.lastModified or 0;
+        catalog = builtins.fromJSON (builtins.readFile ./team-software/catalog.json);
+      };
+      # What Sona's files are handed (sonaArgs below), with those apps.
+      sonaArgsFor = dir:
+        let apps = (appPinsFor dir).inputs; in
+        sonaArgs // {
+          inherit (apps) postroom station sonobus space-battles;
+          sonaApps = sonaApps // removeAttrs apps [ "postroom" "station" "sonobus" "space-battles" ];
+        };
       # Sona's source with each of those programs in the folder it had
       # before it moved out, for the checks that read them from there.
       # (Carol's are left out: no check reads them, and her repositories
@@ -182,7 +208,7 @@
       #   homeModules: extra home settings for someone: { name = [ ./x.nix ]; }
       sonaSystem = args: lib.nixosSystem {
         system = "x86_64-linux";
-        specialArgs = sonaArgs;
+        specialArgs = sonaArgsFor args.dir;
         modules = sonaModules args;
       };
       # What Sona's files are handed besides the usual: where Linda and
@@ -194,6 +220,7 @@
         let
           added = lib.attrNames (lib.filterAttrs (n: p: p.new or false)
             (readJSON dir "sona-users.json" { }));
+          appPins = appPinsFor dir;
         in
         [
           ./sona.nix
@@ -213,12 +240,18 @@
             # The desktops chosen in Sona Manager (desktops.nix). No file:
             # the Sona desktop and MATE.
             sona.desktopChoice = readJSON dir "sona-desktops.json" { };
-            system.extraDependencies = sonaSources;
+            # Apps updated by themselves, every day (app-pins.nix): their
+            # sources are kept too, so a later change needs no download.
+            system.extraDependencies = sonaSources ++ appPins.pinnedSources;
+            sona.appCatalogPins = appPins.catalog;
+            # Which versions of the apps this system was built with, for
+            # "sona update apps" (sona-tools/sona).
+            environment.etc."sona/app-versions.json".text = builtins.toJSON appPins.versions;
           }
           home-manager.nixosModules.home-manager
           {
             home-manager.useGlobalPkgs = true;
-            home-manager.extraSpecialArgs = { inherit sonaApps; };
+            home-manager.extraSpecialArgs = { inherit (sonaArgsFor dir) sonaApps; };
             home-manager.useUserPackages = true;
             # When a file of the person's own is in the way of one of
             # Sona's (a copy of the README put back from a backup, say,
@@ -319,6 +352,9 @@
     {
       lib = {
         inherit sonaSystem systemWithPrograms;
+        # The inputs that are apps, which update every day (app-pins.nix,
+        # tools/publish-app-pins.sh).
+        inherit appInputNames;
         teamPrograms = import ./team-software/packages.nix {
           inherit (systemWithPrograms [ ]) pkgs;
         };
@@ -787,6 +823,63 @@
               };
             };
             testScript = builtins.readFile ./checks/update-track-vm-test.py;
+          };
+          # Apps update every day on their own, apart from the core (sona
+          # update apps, app-pins.nix), with the real Nix and the real timers'
+          # services, in a virtual machine nobody sees: a computer on weekly
+          # updates gets an app's new version from the app-pins branch while
+          # its Sona stays on stable; an open app is skipped and updated
+          # after it closes; sona revert takes an app update back; turned
+          # off, the daily run does nothing; the next weekly release then
+          # brings that version with the core. GitHub is a stand-in inside
+          # the machine (checks/fake-github.py) and the list is published
+          # there by the real tools/publish-app-pins.sh; building and
+          # switching are stand-ins (checks/app-updates-vm-test.py).
+          #     nix build -L .#sona-app-updates-test
+          sona-app-updates-test = let
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            fakeGithubCert = hostPkgs.runCommand "fake-github-cert"
+              { nativeBuildInputs = [ hostPkgs.openssl ]; } ''
+                mkdir $out
+                openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=Sona test authority" \
+                  -keyout ca.key -out $out/ca.pem
+                openssl req -newkey rsa:2048 -nodes -subj "/CN=github.com" -keyout $out/key.pem -out req.csr
+                printf 'subjectAltName=DNS:github.com,DNS:api.github.com\n' > ext
+                openssl x509 -req -in req.csr -CA $out/ca.pem -CAkey ca.key -CAcreateserial \
+                  -days 3650 -extfile ext -out $out/cert.pem
+              '';
+          in nixpkgs.lib.nixos.runTest {
+            name = "sona-app-updates";
+            inherit hostPkgs;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testMachine ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              environment.etc."sona-test/flake.nix".source = ./installer/flake.nix;
+              environment.etc."sona-test/app-pins.nix".source = ./app-pins.nix;
+              environment.etc."sona-test/app-pins.py".source = ./tools/app-pins.py;
+              environment.etc."sona-test/publish-app-pins.sh".source = ./tools/publish-app-pins.sh;
+              environment.systemPackages = [ pkgs.git pkgs.curl pkgs.python3 ];
+              networking.hosts."127.0.0.1" = [ "github.com" "api.github.com" ];
+              nix.settings.flake-registry = "";
+              security.pki.certificateFiles = [ "${fakeGithubCert}/ca.pem" ];
+              systemd.services.fake-github = {
+                wantedBy = [ "multi-user.target" ];
+                path = [ pkgs.git ];
+                environment.HOME = "/root";
+                environment.GIT_CONFIG_NOSYSTEM = "1";
+                serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./checks/fake-github.py} "
+                  + "/srv/Sona ${fakeGithubCert}/cert.pem ${fakeGithubCert}/key.pem /tmp/github.log";
+                serviceConfig.Restart = "always";
+              };
+            };
+            testScript = builtins.readFile ./checks/app-updates-vm-test.py;
           };
           # Reset this computer, Remove everything, and the talking
           # first-start setup after it (reset.nix, sona-tools/sona-first-start),
@@ -1699,6 +1792,12 @@
               # The weekly release's promotion of main to stable, against a
               # made-up repository (checks/promote-stable-test.sh).
               bash ${./checks/promote-stable-test.sh} ${sonaTestRoot}
+              # Apps update every day on their own, apart from the core: is
+              # it open, which apps move, sona update apps, revert, the choice,
+              # Arch (checks/app-updates-test.py), and the daily publishing
+              # of main's app versions (checks/publish-app-pins-test.sh).
+              python3 ${./checks/app-updates-test.py} ${sonaTestRoot}
+              bash ${./checks/publish-app-pins-test.sh} ${sonaTestRoot}
               # Sona Voice Chat: Barnard onto Sona's Mumble server, with
               # Sona's starting settings (checks/voice-chat-test.sh).
               bash ${./checks/voice-chat-test.sh} ${sonaTestRoot}

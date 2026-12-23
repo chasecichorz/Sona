@@ -48,7 +48,7 @@ let
   #   with      what else changes when it is removed (said before removing)
   catalog = builtins.fromJSON (builtins.readFile ./sona-tools/catalog.json);
   teamSoftware = builtins.fromJSON (builtins.readFile ./team-software/catalog.json);
-  teamPackages = import ./team-software/packages.nix { inherit pkgs; };
+  teamPackages = import ./team-software/packages.nix { inherit pkgs; pins = config.sona.appCatalogPins; };
   entries = catalog ++ lib.mapAttrsToList (id: app: {
     inherit id;
     inherit (app) name by about;
@@ -126,6 +126,14 @@ in
   };
 
   options.sona = {
+    appCatalogPins = lib.mkOption {
+      type = lib.types.attrs;
+      default = { };
+      description = ''
+        Newer versions of team programs (rev, hash and version by catalog
+        id), from daily app updates (app-pins.nix, set in flake.nix).
+      '';
+    };
     programChoice = lib.mkOption {
       type = lib.types.attrs;
       default = { };

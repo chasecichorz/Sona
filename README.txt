@@ -3159,6 +3159,18 @@ shortcuts for those same buttons.
   track weekly or sona track daily changes it (the old names stable and
   testing work too). Going from daily to weekly keeps the Sona you have
   until the weekly version is newer.
+  "Update apps now" updates only the apps: Sona's own programs and the
+  team's (Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
+  programs and the rest), to the newest versions that passed Sona's
+  checks, without the rest of Sona. An app that is open is left alone and
+  updated after you close it. "Update apps by myself every day" does the
+  same quietly every day, between noon and 4 PM (or at the next start if
+  the computer was off); it is on unless you turn it off. App updates
+  ask nothing and show no "update available"; each one is in Recent
+  Changes, where it can be taken back. In a terminal: sona update apps
+  updates the apps now, sona app-updates says whether they update by
+  themselves, and sona app-updates off (or on) changes it. sona update,
+  and sona update core, update Sona itself.
   When an update changes something that only takes effect after a
   restart, or after logging out and back in, the window at the end says
   what changed and offers to restart or log out now.
@@ -3864,6 +3876,23 @@ and Sona treats it just like the new address: same weekly or daily
 updates, and nothing is changed for the new name alone. When Sona writes
 the line (a new choice of weekly or daily, or the move to weekly), it
 writes the new address.
+
+Apps update every day, apart from the rest. The apps are Sona's own
+programs and the team's, each in a repository of its own (Sona Studio,
+Sona Media Center, Postroom, Virtual Cables and the others, and the team
+programs in Sona Manager's catalog). Everything else is the core: NixOS,
+Linda, the desktop and Sona Manager itself, which comes weekly or daily as
+chosen above. Every day, after main passed Sona's checks, a job on GitHub
+publishes main's app versions on Sona's app-pins branch. Each computer
+then takes them (sona update apps, by a timer every day unless the
+person turned it off): it writes them to /etc/nixos/sona-app-pins.json,
+which Sona reads next to flake.lock, and builds only the apps from it.
+flake.lock, and so the core, is not touched. An app that is open is
+updated after it closes. An app whose new version needs a newer core
+waits for the weekly release. Each app update is a change in Recent
+Changes, so Undo, sona revert and the boot menu's older versions take it
+back like any other. On Arch, the same buttons update Sona's installed
+app packages from Sona's repository, apart from the rest of Arch.
 
 Your computer's own part is in /etc/nixos:
 
