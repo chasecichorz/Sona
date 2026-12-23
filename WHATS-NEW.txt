@@ -10,6 +10,22 @@ says.
 December 23, 2026
 -----------------
 
+- On weekly updates, Sona no longer only says "up to date" while changes
+  wait for Monday. When this week has nothing new, Check for updates, the
+  notification at login and sona check say how many changes Daily updates
+  already have, and that they come with the weekly update on Monday at
+  4 AM (Chicago time, said in your own time). Sona Manager then offers
+  "Get this week's changes now", which brings them in once and keeps
+  weekly updates, and "Choose Daily updates". The same in a terminal:
+  sona update early, or sona track daily. On daily updates nothing
+  changes.
+
+- When apps have updated by themselves (every day, between noon and 4 PM),
+  a short notification now says which ones, for example "Postroom was
+  updated." Do not disturb keeps it silent. To turn it off: Sona Manager,
+  Updates, "Tell me when apps were updated by themselves", or: sona
+  app-updates notices off.
+
 - Sona on Arch now calls itself Sona everywhere: in the boot menus of its
   disc and of the installed computer, and in System Information. It says
   "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona

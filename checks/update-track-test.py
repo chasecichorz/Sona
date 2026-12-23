@@ -29,6 +29,12 @@
 #     the old flake.nix back when the update fails.
 #   - The update check (check_updates) looks at the branch the next update
 #     gets, and finds no Sona update while the weekly one is older.
+#   - On weekly updates, the changes Daily updates already have are counted
+#     (weekly_waiting), and when the weekly release comes is said in the
+#     computer's own time.
+#   - sona update early takes main's newest Sona once and stays on weekly,
+#     in a lock Nix takes as it is; later weekly updates keep it until a
+#     newer one comes. On daily it is turned down.
 
 import atexit
 import importlib.machinery
@@ -424,9 +430,117 @@ def scenario(home):
     check("without a stable branch, the check looks at main instead" + tag,
           f'"{home}"' in nix["checked"] and "Sona" in " ".join(changed))
 
+    # ---------- what waits for the weekly release ----------
+
+    mine = "- An old change.\n- Another old one,\n  on two lines.\n"
+    main_has = "- New one.\n- Two.\n- Three.\n" + mine
+
+    def waiting(text=main_has, fail=False):
+        def fetch():
+            if fail:
+                raise OSError("no internet")
+            return text
+        return m.weekly_waiting(fetch=fetch, have_text=mine)
+    setup(inst, ("m2", 200))
+    check("on weekly: the changes Daily updates have and this computer hasn't are "
+          "counted" + tag, waiting() == 3)
+    check("none waiting: 0" + tag, waiting(mine) == 0)
+    check("no internet: not known, and nothing is said" + tag, waiting(fail=True) is None)
+    check("an empty or odd answer is not a count" + tag, waiting("<html>") is None)
+    setup(bare, ("m2", 200))
+    check("a plain install about to move to weekly counts too" + tag, waiting() == 3)
+    setup(inst.replace("Sona/stable", "Sona/main"), ("m2", 200))
+    check("on daily nothing waits" + tag, waiting() is None)
+    setup(chase, ("m2", 200))
+    check("on a computer set up by hand nothing waits" + tag, waiting() is None)
+
+    # ---------- sona update early ----------
+
+    set_branches(main=("m3", 300), stable=("m2", 200))
+    setup(inst, ("m2", 200))
+    said.clear()
+    result = m.do_update_early(log)
+    lock = now_lock()
+    check("sona update early takes main's newest Sona" + tag, sona_rev() == "m3"
+          and lock["nodes"]["nixpkgs"]["locked"]["rev"] == "np-m3" and nix["rebuilds"] == 1)
+    check("and stays on weekly, its own address as it was" + tag,
+          now_url() == home + "/stable" and m.update_track() == "weekly")
+    check("in a lock that names the weekly branch, so Nix takes it as it is" + tag,
+          lock["nodes"]["sona"]["original"] == m.github_original(home + "/stable")
+          and lock["nodes"]["sona"]["original"]["ref"] == "stable")
+    check("and says so" + tag, result.startswith(m.EARLY_DONE))
+    result = m.do_update(log)
+    check("the next weekly update keeps the newer Sona" + tag, sona_rev() == "m3"
+          and m.HELD_BACK in result and now_url() == home + "/stable")
+    set_branches(main=("m5", 500), stable=("m4", 400))
+    m.do_update(log)
+    check("and the weekly version after that, newer, is taken" + tag, sona_rev() == "m4")
+    set_branches(main=("m3", 300), stable=("m2", 200))
+    setup(bare, ("m1", 100))
+    result = m.do_update_early(log)
+    check("a plain install that never chose: moved to weekly, with main's newest" + tag,
+          now_url() == NEW + "/stable" and sona_rev() == "m3"
+          and result.startswith(m.MOVED_TO_WEEKLY))
+    setup(inst, ("m2", 200))
+    nix["rebuild_works"] = False
+    try:
+        m.do_update_early(log)
+        check("a failed early update says so" + tag, False)
+    except RuntimeError:
+        check("a failed early update leaves flake.nix on weekly as it was" + tag,
+              now_url() == home + "/stable")
+    for other in (inst.replace("Sona/stable", "Sona/main"), chase):
+        setup(other, ("m2", 200))
+        try:
+            m.do_update_early(log)
+            check("sona update early on daily is turned down" + tag, False)
+        except RuntimeError as e:
+            check("sona update early on daily is turned down, in words" + tag,
+                  str(e) == m.EARLY_NOT_WEEKLY and nix["rebuilds"] == 0
+                  and now_url() == m.track_url(other))
+
 
 for home in (NEW, OLD):
     scenario(home)
+
+# ---------- when the weekly release comes, in words ----------
+
+import datetime  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
+
+UTC = datetime.timezone.utc
+CHICAGO = ZoneInfo("America/Chicago")
+
+
+def at(text, zone=UTC):
+    return datetime.datetime.fromisoformat(text).replace(tzinfo=zone)
+
+
+check("on a Wednesday in winter, in Chicago: Monday at 4 AM",
+      m.weekly_release_words(at("2026-12-23T13:00"), CHICAGO) == "Monday at 4 AM")
+check("the same, in UTC: Monday at 10 AM (Chicago is 6 hours behind in winter)",
+      m.weekly_release_words(at("2026-12-23T13:00"), UTC) == "Monday at 10 AM")
+check("in summer, in UTC: Monday at 9 AM",
+      m.weekly_release_words(at("2027-07-07T13:00"), UTC) == "Monday at 9 AM")
+check("on a Monday before 4 AM: today at 4 AM",
+      m.weekly_release_words(at("2026-12-28T02:00", CHICAGO), CHICAGO) == "today at 4 AM")
+check("on a Monday after 4 AM: next Monday",
+      m.next_weekly_release(at("2026-12-28T05:00", CHICAGO)).date() == datetime.date(2027, 1, 4))
+check("a half-hour zone keeps its minutes (India: Monday at 3:30 PM)",
+      m.weekly_release_words(at("2026-12-23T13:00"), ZoneInfo("Asia/Kolkata"))
+      == "Monday at 3:30 PM")
+check("one change, said as one",
+      m.waiting_words(1, at("2026-12-23T13:00"), CHICAGO)
+      == "1 change to Sona is waiting for the weekly update on Monday at 4 AM.")
+check("several, counted",
+      m.waiting_words(12, at("2026-12-23T13:00"), CHICAGO)
+      == "12 changes to Sona are waiting for the weekly update on Monday at 4 AM.")
+check("github_original reads flake.nix's address as Nix writes it",
+      m.github_original("github:sona-linux/Sona/stable")
+      == {"owner": "sona-linux", "repo": "Sona", "type": "github", "ref": "stable"}
+      and m.github_original("github:chasecichorz/Sona")
+      == {"owner": "chasecichorz", "repo": "Sona", "type": "github"}
+      and m.github_original("path:/x") is None)
 
 # ---------- not Sona's address, and Arch ----------
 
