@@ -10,6 +10,17 @@ says.
 December 23, 2026
 -----------------
 
+- The text console needs no typed commands any more. After logging in at
+  a text console (Control+Alt+F2, where Fenrir talks), the Sona console
+  menu opens by itself: Up and Down arrows go through the choices and
+  Fenrir says each one, Enter picks it, Escape goes back. Start the Sona
+  desktop is the first choice; the others repair speech, sound and Wi-Fi,
+  undo changes (picked from a list, no numbers to type), start Sona
+  Assist, read why the desktop did not start, and restart. To keep the
+  plain command prompt, choose "Open this menu when I log in at a text
+  console" in the menu, or press Escape to leave it; sona-repair opens it
+  again.
+
 - Sona Telegram 1.1.0 shows what was shared in a chat. Control+M, in the
   list of chats or in a chat, lists the kinds with how many there are:
   photos, videos, files, links, music, voice messages, video messages,
