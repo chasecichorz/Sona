@@ -1,6 +1,8 @@
 """Exercise Manager's distribution dispatch without running any package manager."""
 import contextlib
 import io
+import re
+import json
 import platform
 import tempfile
 import runpy
@@ -483,6 +485,184 @@ with tempfile.TemporaryDirectory() as tmp:
             transaction.assert_called_once_with("update", [], print)
             assert text.startswith("The package keys are made again. Arch update completed."), text
         assert "signatures" in arch.question("keyring-fix", [])
+
+# Arch's mirrors with no terminal: the fastest from Arch's mirror status (by country or anywhere),
+# tried here with rankmirrors, checked by pacman, and back to the list before.
+STATUS = {"urls": [
+    {"url": "https://fast.example/arch/", "protocol": "https", "active": True, "completion_pct": 1.0,
+     "score": 0.5, "country_code": "DE", "country": "Germany"},
+    {"url": "https://slow.example/arch/", "protocol": "https", "active": True, "completion_pct": 1.0,
+     "score": 3.0, "country_code": "DE", "country": "Germany"},
+    {"url": "https://old.example/arch/", "protocol": "https", "active": True, "completion_pct": 0.5,
+     "score": 0.1, "country_code": "DE", "country": "Germany"},
+    {"url": "http://plain.example/arch/", "protocol": "http", "active": True, "completion_pct": 1.0,
+     "score": 0.1, "country_code": "DE", "country": "Germany"},
+    {"url": "https://us.example/arch/", "protocol": "https", "active": True, "completion_pct": 1.0,
+     "score": 1.0, "country_code": "US", "country": "United States"},
+    {"url": "https://bad.example/a b/", "protocol": "https", "active": True, "completion_pct": 1.0,
+     "score": 0.2, "country_code": "US", "country": "United States"}]}
+reply = MagicMock()
+reply.__enter__.return_value = reply
+reply.read.return_value = json.dumps(STATUS).encode()
+with patch("urllib.request.urlopen", return_value=reply):
+    assert [u["url"] for u in arch.mirror_status()] == [
+        "https://fast.example/arch/", "https://slow.example/arch/", "https://us.example/arch/"]
+    assert arch.mirror_countries() == [("DE", "Germany"), ("US", "United States")]
+for args in (["fastest", "DE"], ["fastest", "all"], ["undo"]):
+    validate("mirrors", args)
+for args in ([], ["fastest"], ["fastest", "de"], ["fastest", "DEU"], ["fastest", "DE", "x"], ["undo", "x"]):
+    refuses(lambda: validate("mirrors", args), "Say it like this")
+assert "in DE" in arch.question("mirrors", ["fastest", "DE"])
+with tempfile.TemporaryDirectory() as tmp:
+    mirrorlist, conf = Path(tmp) / "mirrorlist", Path(tmp) / "pacman.conf"
+    mirrorlist.write_text("## Worldwide\nServer = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n#Server = https://x/\n")
+    conf.write_text(ARCH_CONF.replace("/etc/pacman.d/mirrorlist", str(mirrorlist)))
+    seen = []
+    ranked = subprocess.CompletedProcess([], 0, "# ranked\nServer = https://slow.example/arch/$repo/os/$arch\n"
+                                         "Server = https://fast.example/arch/$repo/os/$arch\n", "")
+    with patch.dict(arch_globals, {"MIRRORLIST": mirrorlist, "PACMAN_CONF": conf, "STATE": Path(tmp) / "state",
+                                   "SCRATCH": tmp, "PENDING": Path(tmp) / "rollback"}), \
+            patch("urllib.request.urlopen", return_value=reply), \
+            patch("shutil.which", return_value="/usr/bin/rankmirrors"), \
+            patch("subprocess.run", return_value=ranked) as run, \
+            patch.object(arch, "check_sources", side_effect=lambda text, log, sync: seen.append(
+                Path(re.search(r"^Include = (\S+)", text, re.M)[1]).read_text())):
+        assert arch.mirror_list() == ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
+        text = arch.change("mirrors", ["fastest", "DE"], print)
+        assert text.endswith("slow.example, fast.example."), text
+        assert run.call_args.args[0][:5] == ["rankmirrors", "-n", "6", "-m", "3"]
+        tried = Path(run.call_args.args[0][-1]).name
+        assert tried.startswith("sona-mirrors-"), tried
+        assert arch.mirror_list() == ["https://slow.example/arch/$repo/os/$arch",
+                                      "https://fast.example/arch/$repo/os/$arch"]
+        assert "Server = https://fast.example/arch/$repo/os/$arch" in seen[-1]  # pacman tried the new list
+        refuses(lambda: arch.change("mirrors", ["fastest", "FR"], print), "no up-to-date https mirror in FR")
+        arch.change("mirrors", ["undo"], print)
+        assert arch.mirror_list() == ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
+        # A list pacman can't read through is not kept.
+        arch.check_sources.side_effect = RuntimeError("could not all be read")
+        refuses(lambda: arch.change("mirrors", ["fastest", "US"], print), "could not all be read")
+        assert arch.mirror_list() == ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
+
+# An older version of a package: from the package cache and the Arch Linux Archive, older ones
+# only, newest first; then pacman -U of that one file, with a restore point first.
+def fake_vercmp(command, *a, **k):
+    if command[0] == "vercmp":
+        key = lambda v: [int(x) for x in re.findall(r"[0-9]+", v)]
+        a_, b_ = key(command[1]), key(command[2])
+        return subprocess.CompletedProcess(command, 0, str((a_ > b_) - (a_ < b_)), "")
+    return subprocess.CompletedProcess(command, 0, "", "")
+LISTING = (b'<a href="nano-8.1-1-x86_64.pkg.tar.zst">x</a> <a href="nano-8.1-1-x86_64.pkg.tar.zst.sig">x</a>'
+           b'<a href="nano-8.2-1-x86_64.pkg.tar.zst">x</a> <a href="nano-9.0-1-x86_64.pkg.tar.zst">x</a>'
+           b'<a href="nano-syntax-1.0-1-any.pkg.tar.zst">x</a>')
+with tempfile.TemporaryDirectory() as tmp:
+    cache = Path(tmp) / "pkg"
+    cache.mkdir()
+    (cache / "nano-8.3-1-x86_64.pkg.tar.zst").write_text("cached")
+    (cache / "nano-9.0-1-x86_64.pkg.tar.zst").write_text("installed one")
+    (cache / "nanox-1.0-1-x86_64.pkg.tar.zst").write_text("other")
+    def fake_query(command, *a, **k):
+        return {"pacman-conf": [str(cache)], "pacman": ["nano 9.0-1"]}[command[0]]
+    listing = MagicMock()
+    listing.__enter__.return_value = listing
+    listing.read.return_value = LISTING
+    with patch.dict(arch_globals, {"SNAP_CONFIG": Path(tmp) / "no-snapper", "PENDING": Path(tmp) / "rollback"}), \
+            patch.object(arch, "query", side_effect=fake_query), \
+            patch("subprocess.run", side_effect=fake_vercmp), \
+            patch("urllib.request.urlopen", return_value=listing), \
+            patch.object(arch, "transaction", return_value=False) as transaction:
+        assert arch.versions("nano") == [("8.3-1", "the package cache"), ("8.2-1", "the Arch Linux Archive"),
+                                         ("8.1-1", "the Arch Linux Archive")], arch.versions("nano")
+        text = arch.change("downgrade", ["nano", "8.3-1"], print)
+        transaction.assert_called_once_with("downgrade", [str(cache / "nano-8.3-1-x86_64.pkg.tar.zst")], print)
+        assert text.startswith("nano is at version 8.3-1 now."), text
+        refuses(lambda: arch.change("downgrade", ["nano", "7.0-1"], print), "isn't in the package cache")
+        # From the archive: the file and its signature are fetched into the cache first.
+        listing.read.side_effect = [LISTING, LISTING, LISTING]
+        downloads = []
+        def fetch(url, *a, **k):
+            if isinstance(url, str) and url.endswith((".zst", ".sig")):
+                downloads.append(url)
+                return io.BytesIO(b"package bytes")
+            return listing
+        with patch("urllib.request.urlopen", side_effect=fetch):
+            arch.change("downgrade", ["nano", "8.1-1"], print)
+        assert downloads == ["https://archive.archlinux.org/packages/n/nano/nano-8.1-1-x86_64.pkg.tar.zst",
+                             "https://archive.archlinux.org/packages/n/nano/nano-8.1-1-x86_64.pkg.tar.zst.sig"], downloads
+        assert (cache / "nano-8.1-1-x86_64.pkg.tar.zst").read_bytes() == b"package bytes"
+        assert transaction.call_args.args[1] == [str(cache / "nano-8.1-1-x86_64.pkg.tar.zst")]
+for args in (["nano", "8.1-1"], ["python-gobject", "1:3.50.0-1"]):
+    validate("downgrade", args) if args[0] == "nano" else None
+for args, why in ((["nano"], "Say it like this"), (["nano", "8.1"], "Say it like this"),
+                  (["nano", "8.1-1; rm"], "Say it like this"), (["../x", "1-1"], "Say it like this"),
+                  (["linux", "6.1-1"], "restore point"), (["linda-git", "1-1"], "restore point")):
+    refuses(lambda: validate("downgrade", args), why)
+assert "restore point is made first" in arch.question("downgrade", ["nano", "8.1-1"])
+
+# Kernels: add one (with its headers when DKMS builds drivers), remove one that is not running
+# when another is left, and the boot menu made again.
+with tempfile.TemporaryDirectory() as tmp:
+    grub = Path(tmp) / "grub.cfg"
+    grub.touch()
+    have = [{"name": "linux", "version": "6.18-1", "running": True}]
+    dkms = {"on": True}
+
+    def pacman_q(command, *a, **k):
+        installed = {"dkms"} if dkms["on"] else set()
+        installed |= {"linux-lts-headers"}
+        return subprocess.CompletedProcess(command, 0 if command[-1] in installed else 1, "", "")
+    with patch.dict(arch_globals, {"GRUB_CFG": grub, "SNAP_CONFIG": Path(tmp) / "no-snapper",
+                                   "PENDING": Path(tmp) / "rollback"}), \
+            patch.object(arch, "kernels", side_effect=lambda: have), \
+            patch.object(arch, "query", side_effect=lambda c, *a, **k: [
+                "linux", "linux-lts", "linux-lts-headers", "linux-zen"] if c[:2] == ["pacman", "-Slq"] else []) as query, \
+            patch("shutil.which", return_value="/usr/bin/grub-mkconfig"), \
+            patch("subprocess.run", side_effect=pacman_q), \
+            patch.object(arch, "transaction", return_value=False) as transaction:
+        text = arch.change("kernel", ["add", "linux-lts"], print)
+        assert transaction.call_args.args[:2] == ("add", ["linux-lts", "linux-lts-headers"]), transaction.call_args
+        assert ["grub-mkconfig", "-o", str(grub)] in [c.args[0] for c in query.call_args_list]
+        assert text.startswith("Added linux-lts. The boot menu lists it now"), text
+        assert "here already" in arch.change("kernel", ["add", "linux"], print)
+        refuses(lambda: arch.change("kernel", ["remove", "linux"], print), "running now")
+        have.append({"name": "linux-lts", "version": "6.12-1", "running": False})
+        transaction.reset_mock()
+        assert arch.change("kernel", ["remove", "linux-lts"], print).startswith("Removed linux-lts.")
+        transaction.assert_called_once_with("remove", ["linux-lts", "linux-lts-headers"], print)
+        have[:] = [{"name": "linux-lts", "version": "6.12-1", "running": False}]
+        refuses(lambda: arch.change("kernel", ["remove", "linux-lts"], print), "only kernel")
+        grub.unlink()
+        dkms["on"] = False
+        have[:] = [{"name": "linux", "version": "6.18-1", "running": True}]
+        text = arch.change("kernel", ["add", "linux-zen"], print)
+        assert transaction.call_args.args[:2] == ("add", ["linux-zen"]) and "doesn't boot with GRUB" in text
+for args in (["add"], ["add", "linux-ck"], ["wipe", "linux"], ["add", "linux", "x"]):
+    refuses(lambda: validate("kernel", args), "Say it like this")
+assert "boot menu" in arch.question("kernel", ["add", "linux-lts"])
+
+# A language is generated before it is chosen: its line in locale.gen turned on, or added from
+# glibc's list, then locale-gen; one that is there already is left alone.
+with tempfile.TemporaryDirectory() as tmp:
+    gen, supported = Path(tmp) / "locale.gen", Path(tmp) / "SUPPORTED"
+    gen.write_text("#  de_DE.UTF-8 UTF-8\n#de_DE.UTF-8 UTF-8\n#fr_FR.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n")
+    supported.write_text("de_DE.UTF-8 UTF-8\nnl_NL.UTF-8 UTF-8\n")
+    calls = []
+
+    def fake_locale(command, *a, **k):
+        calls.append(command)
+        return ["C", "C.utf8", "POSIX", "en_US.utf8"] if command == ["locale", "-a"] else []
+    with patch.dict(arch_globals, {"LOCALE_GEN": gen, "LOCALES_SUPPORTED": supported, "STATE": Path(tmp) / "state"}), \
+            patch.object(arch, "query", side_effect=fake_locale), \
+            patch.object(arch, "system_state", return_value={}):
+        arch.set_setting("i18n.defaultLocale", "fr_FR.UTF-8")
+        assert "\nfr_FR.UTF-8 UTF-8\n" in gen.read_text() and calls[-2:] == [
+            ["locale-gen"], ["localectl", "set-locale", "LANG=fr_FR.UTF-8"]], calls
+        arch.set_setting("i18n.defaultLocale", "nl_NL.UTF-8")
+        assert gen.read_text().endswith("nl_NL.UTF-8 UTF-8\n")
+        calls.clear()
+        arch.set_setting("i18n.defaultLocale", "en_US.UTF-8")
+        assert ["locale-gen"] not in calls, calls
+        refuses(lambda: arch.set_setting("i18n.defaultLocale", "xx_XX.UTF-8"), "no language called")
 
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],

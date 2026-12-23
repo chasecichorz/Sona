@@ -53,6 +53,21 @@ SCRATCH = "/run"  # root's own scratch space, for the trial pacman.conf and list
 # person's own copy is kept here when they take the new one.
 ETC_ROOT = Path("/etc")
 KEYRINGS = Path("/usr/share/pacman/keyrings")
+# Arch's mirrors: the fastest from here, chosen from Arch's own mirror status.
+MIRRORLIST = Path("/etc/pacman.d/mirrorlist")
+MIRROR_STATUS = "https://archlinux.org/mirrors/status/json/"
+# Older versions of a package: the package cache, and the Arch Linux Archive, which keeps every
+# version Arch published (wiki.archlinux.org/title/Arch_Linux_Archive).
+ARCHIVE = "https://archive.archlinux.org/packages/"
+# Kernels Sona Manager offers, in words; the boot menu (GRUB) is made again after a change.
+KERNELS = {"linux": "Arch's newest kernel", "linux-lts": "the long-term kernel: older, changes least",
+           "linux-zen": "the Zen kernel: tuned for a quick desktop", "linux-hardened": "the hardened kernel: more security, some programs may not work"}
+GRUB_CFG = Path("/boot/grub/grub.cfg")
+# A language must be generated before it can be used (ArchWiki: Locale).
+LOCALE_GEN = Path("/etc/locale.gen")
+LOCALES_SUPPORTED = Path("/usr/share/i18n/SUPPORTED")
+PKG_FILE = re.compile(r"(?P<name>.+)-(?P<version>(?:[0-9]+:)?[^-/]+-[^-/]+)-(?P<arch>x86_64|any)"
+                      r"\.pkg\.tar\.(?:zst|xz)")
 REPO_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%$/+-]*)?")
 # Arch's news: what to read before updating. Some Arch updates need a step by hand, and Arch
 # says so there first (wiki.archlinux.org/title/System_maintenance).
@@ -342,7 +357,8 @@ class ArchBackend:
                 "hold", "unhold", "holds", "try", "download-trial", "edition",
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
                 "needs", "mic-effects", "app-updates", "repo", "repos",
-                "pacnew", "pacnews", "orphans", "unlock", "keyring-fix"}
+                "pacnew", "pacnews", "orphans", "unlock", "keyring-fix",
+                "mirrors", "mirror-list", "downgrade", "versions", "kernel", "kernels"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -406,7 +422,13 @@ class ArchBackend:
                # Software sources: pacman.conf's repositories (repo_change).
                "repo": "repo",
                # Package upkeep (upkeep_change).
-               "pacnew": "pacnew", "unlock": "unlock", "keyring-fix": "keyring-fix"}
+               "pacnew": "pacnew", "unlock": "unlock", "keyring-fix": "keyring-fix",
+               # Arch's mirrors (mirrors_change).
+               "mirrors": "mirrors",
+               # An older version of one package (downgrade).
+               "downgrade": "downgrade",
+               # Kernels (kernel_change).
+               "kernel": "kernel"}
     help = """Sona Manager for Arch Linux
     sona gui            open Sona Manager
     sona try NAME       run a program without installing it
@@ -437,6 +459,14 @@ class ArchBackend:
     sona orphans        packages installed for others that nothing needs now
     sona keyring-fix    make pacman's keys again, then update (for signature errors)
     sona unlock         remove pacman's lock after a crash (db.lck)
+    sona mirror-list    the mirrors Arch's programs come from now
+    sona mirrors fastest COUNTRY   the fastest mirrors in a country (DE, US...), or all
+    sona mirrors undo   put the mirrors back as they were before the last change
+    sona versions NAME  the older versions of a package that can be put back
+    sona downgrade NAME VERSION   put back an older version (then hold it to keep it)
+    sona kernels        the kernels on this computer, and which one is running
+    sona kernel add linux-lts   add a kernel (linux, linux-lts, linux-zen, linux-hardened)
+    sona kernel remove NAME     remove one that is not running, if another is left
     sona hold NAME      block transactions that would change this package
     sona unhold NAME    allow updates to this package again
     sona find WORDS     search configured repositories
@@ -509,6 +539,24 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                     or ArchBackend.pacnew_path(args[1]) is None):
                 raise RuntimeError("Say it like this: sona pacnew keep FILE.pacnew, or sona pacnew use "
                                    "FILE.pacnew, with a file sona pacnews lists.")
+        elif action == "kernel":
+            if not (len(args) == 2 and args[0] in ("add", "remove") and args[1] in KERNELS):
+                raise RuntimeError("Say it like this: sona kernel add NAME or sona kernel remove NAME, "
+                                   "with NAME one of " + ", ".join(KERNELS) + ".")
+        elif action == "downgrade":
+            if not (len(args) == 2 and re.fullmatch(r"[a-z0-9@_+][a-z0-9@_+.\-]*", args[0])
+                    and re.fullmatch(r"(?:[0-9]+:)?[A-Za-z0-9._+~]+-[0-9.]+", args[1])):
+                raise RuntimeError("Say it like this: sona downgrade NAME VERSION, with a version "
+                                   "sona versions NAME lists.")
+            if args[0] in PROTECTED or args[0].startswith(PROTECTED_PREFIXES):
+                raise RuntimeError(f"{args[0]} is part of speech, sound, the desktop or the system. "
+                                   "Sona Manager doesn't put back an older version of it on its own; "
+                                   "choose a restore point instead.")
+        elif action == "mirrors":
+            if not (args == ["undo"] or (len(args) == 2 and args[0] == "fastest"
+                                         and (args[1] == "all" or re.fullmatch(r"[A-Z]{2}", args[1])))):
+                raise RuntimeError("Say it like this: sona mirrors fastest DE (a country's two letters, "
+                                   "or all), or sona mirrors undo.")
         elif action in ("unlock", "keyring-fix"):
             if args:
                 raise RuntimeError("Unexpected arguments. Run sona help.")
@@ -527,6 +575,22 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             original = args[1][:-len(".pacnew")]
             return (f"Keep your {original} and delete the new version beside it?" if args[0] == "keep" else
                     f"Use the new version of {original}? Yours is kept in /var/lib/sona-manager/pacnew-replaced.")
+        if action == "kernel":
+            if args[0] == "add":
+                return (f"Add {args[1]}, {KERNELS[args[1]]}? It is added to the boot menu (under Advanced "
+                        "options), and the whole Arch system is updated with it.")
+            return f"Remove the kernel {args[1]}? It goes from the boot menu too."
+        if action == "downgrade":
+            return (f"Put back version {args[1]} of {args[0]}? Arch is made to have every package at "
+                    "its newest, so an older one can stop other programs working; pacman refuses if it "
+                    "sees that. A restore point is made first. To keep it until you say, hold it "
+                    "afterwards (Hold a package).")
+        if action == "mirrors":
+            if args[0] == "undo":
+                return "Put Arch's mirrors back as they were before the last change?"
+            where = "anywhere" if args[1] == "all" else "in " + args[1]
+            return (f"Choose the fastest of Arch's mirrors {where}? Each is tried from here, which takes "
+                    "a minute or two. The list used now is kept, to go back to.")
         if action == "unlock":
             return ("Remove pacman's lock? Only do this when no program is installing or updating: "
                     "after a crash or a power cut.")
@@ -701,6 +765,12 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
         if action == "repo":
             return self.repo_change(args, log)
+        if action == "mirrors":
+            return self.mirrors_change(args, log)
+        if action == "downgrade":
+            return self.downgrade(args, log)
+        if action == "kernel":
+            return self.kernel_change(args, log)
         if action in ("pacnew", "unlock", "keyring-fix"):
             return self.upkeep_change(action, args, log)
         if action in ("hold", "unhold"):
@@ -775,11 +845,14 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                          # Sona's apps only, from the lists as they are (sync_sona_repo).
                          "update-apps": ["-S", "--needed"],
                          "add-built": ["-U", "--needed"],
-                         "add-built-deps": ["-U", "--needed", "--asdeps"]}.get(action, ["-Syu", "--needed"])
+                         "add-built-deps": ["-U", "--needed", "--asdeps"],
+                         # One older package file, from the cache or the archive (downgrade).
+                         "downgrade": ["-U"]}.get(action, ["-Syu", "--needed"])
             command = ["pacman", *operation, *flags, "--color", "never", "--noconfirm",
                        "--noprogressbar", "--", *args]
             log("Progress: " + ("Removing packages." if action == "remove" else
                                "Updating Sona's apps." if action == "update-apps" else
+                               "Putting back the older version." if action == "downgrade" else
                                "Checking repositories and applying the full Arch upgrade."))
             # No timeout or interactive stdin during a commit. Save pacman's
             # diagnostics separately so the screen reader gets a short result.
@@ -1307,6 +1380,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             value = changed[name]["previous"]
         cmd = self.setting_command(name, value)
         previous = self.system_state().get(name)
+        if name == "i18n.defaultLocale":
+            self.make_locale(value)
         self.query(cmd)
         if undo:
             del changed[name]
@@ -1315,6 +1390,27 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             changed[name] = {"value": value, "previous": previous}
         write_state(file, json.dumps(changed))
         return "Changed the setting."
+
+    def make_locale(self, value):
+        """Generate the language value (de_DE.UTF-8) if it isn't yet: its line in /etc/locale.gen
+        turned on (or added from glibc's list), then locale-gen."""
+        def short(name):
+            return name.lower().replace("utf-8", "utf8").replace("-", "")
+        have = {short(n) for n in self.query(["locale", "-a"], timeout=30)}
+        if short(value) in have:
+            return
+        text = LOCALE_GEN.read_text() if LOCALE_GEN.exists() else ""
+        line = re.search(r"^#\s*(" + re.escape(value) + r"\s+\S+)\s*$", text, re.M)
+        if line:
+            text = text[:line.start()] + line[1] + text[line.end():]
+        elif not re.search(r"^" + re.escape(value) + r"\s", text, re.M):
+            supported = LOCALES_SUPPORTED.read_text() if LOCALES_SUPPORTED.exists() else ""
+            known = re.search(r"^(" + re.escape(value) + r"\s+\S+)\s*$", supported, re.M)
+            if not known:
+                raise RuntimeError(f"Arch has no language called {value}. Nothing changed.")
+            text = text.rstrip("\n") + "\n" + known[1] + "\n"
+        write_state(LOCALE_GEN, text)
+        self.query(["locale-gen"], timeout=900)
 
     @staticmethod
     def changed():
@@ -1584,6 +1680,206 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         self.query(["pacman", "-Sy", "--needed", "--noconfirm", "--noprogressbar", "--color", "never",
                     "--", "archlinux-keyring"], timeout=1800)
         return "The package keys are made again. " + self.change("update", [], log)
+
+    @staticmethod
+    def mirror_list():
+        """The mirrors pacman uses now, in its order: [address]."""
+        try:
+            text = MIRRORLIST.read_text()
+        except OSError:
+            return []
+        return [line.split("=", 1)[1].strip() for line in text.splitlines()
+                if re.match(r"^\s*Server\s*=", line)]
+
+    @staticmethod
+    def mirror_status():
+        """Arch's mirror status: the mirrors that are up to date and reachable with https."""
+        import urllib.request
+        try:
+            request = urllib.request.Request(MIRROR_STATUS, headers={"User-Agent": "Sona Manager"})
+            with urllib.request.urlopen(request, timeout=30) as reply:
+                data = json.loads(reply.read(20_000_000))
+        except (OSError, ValueError) as e:
+            raise RuntimeError(f"Couldn't read Arch's list of mirrors ({e}). Is the internet connected?") from None
+        return [u for u in data.get("urls", [])
+                if u.get("protocol") == "https" and u.get("active", True)
+                and (u.get("completion_pct") or 0) >= 0.99 and u.get("score") is not None
+                and isinstance(u.get("url"), str) and REPO_SERVER.fullmatch(u["url"].rstrip("/"))]
+
+    def mirror_countries(self):
+        """[(two letters, country)] with up-to-date https mirrors, by country name."""
+        found = {u["country_code"]: u["country"] for u in self.mirror_status()
+                 if re.fullmatch(r"[A-Z]{2}", u.get("country_code") or "") and u.get("country")}
+        return sorted(found.items(), key=lambda item: item[1])
+
+    def mirrors_change(self, args, log):
+        before = STATE / "mirrorlist.before"
+        current = MIRRORLIST.read_text() if MIRRORLIST.exists() else ""
+        if args[0] == "undo":
+            if not before.exists():
+                raise RuntimeError("There is no change to Arch's mirrors to undo.")
+            new, done = before.read_text(), "Arch's mirrors are as they were before the last change."
+        else:
+            country = args[1]
+            log("Progress: Reading Arch's list of mirrors.")
+            mirrors = [u for u in self.mirror_status() if country == "all" or u.get("country_code") == country]
+            if not mirrors:
+                raise RuntimeError(f"Arch has no up-to-date https mirror in {country}. Nothing changed.")
+            # The 20 that Arch's status rates best (lower score: more often up to date, faster),
+            # then each tried from here (rankmirrors, pacman-contrib), the fastest six kept.
+            best = [u["url"].rstrip("/") + "/$repo/os/$arch" for u in sorted(mirrors, key=lambda u: u["score"])[:20]]
+            servers = best[:6]
+            if shutil.which("rankmirrors"):
+                log("Progress: Trying the mirrors from here. This takes a minute or two.")
+                with tempfile.NamedTemporaryFile("w", prefix="sona-mirrors-", dir=SCRATCH) as f:
+                    f.write("".join(f"Server = {u}\n" for u in best))
+                    f.flush()
+                    result = subprocess.run(["rankmirrors", "-n", "6", "-m", "3", f.name],
+                                            capture_output=True, text=True, timeout=900,
+                                            env=dict(os.environ, LC_ALL="C"))
+                ranked = [line.split("=", 1)[1].strip() for line in result.stdout.splitlines()
+                          if re.match(r"^\s*Server\s*=", line)]
+                servers = [u for u in ranked if u in best] or servers
+            where = "anywhere" if country == "all" else "in " + country
+            new = ("# Arch's mirrors, chosen by Sona Manager: the fastest from this computer " + where +
+                   ", from Arch's mirror status.\n# The list before is kept in " + str(before) + ".\n" +
+                   "".join(f"Server = {u}\n" for u in servers))
+            hosts = ", ".join(re.sub(r"^https://([^/]+).*", r"\1", u) for u in servers)
+            done = f"Arch's programs come from these mirrors now, the fastest first: {hosts}."
+        # pacman must read every list through the new mirrors before they are kept.
+        with tempfile.TemporaryDirectory(prefix="sona-mirrors-", dir=SCRATCH) as tmp:
+            os.chmod(tmp, 0o755)
+            trial = Path(tmp, "mirrorlist")
+            trial.write_text(new)
+            conf = PACMAN_CONF.read_text().replace("Include = " + str(MIRRORLIST), "Include = " + str(trial))
+            self.check_sources(conf, log, sync=True)
+        write_state(before, current)
+        with tempfile.NamedTemporaryFile("w", dir=MIRRORLIST.parent, prefix=".mirrorlist.", delete=False) as f:
+            f.write(new)
+        os.chmod(f.name, 0o644)
+        os.replace(f.name, MIRRORLIST)
+        return done
+
+    @staticmethod
+    def kernel_choices():
+        return dict(KERNELS)
+
+    def kernels(self):
+        """The kernels on this computer: [{"name", "version", "running"}]."""
+        running = Path("/usr/lib/modules", os.uname().release, "pkgbase")
+        running = running.read_text().strip() if running.exists() else None
+        names = sorted({p.read_text().strip() for p in Path("/usr/lib/modules").glob("*/pkgbase")})
+        versions = dict(line.split(maxsplit=1) for line in self.query(["pacman", "-Q", "--", *names], 1)) if names else {}
+        return [{"name": n, "version": versions.get(n, ""), "running": n == running} for n in names]
+
+    def kernels_text(self):
+        rows = self.kernels()
+        return "\n".join(f"{k['name']} {k['version']}" + (", running now" if k["running"] else "") +
+                         (f", {KERNELS[k['name']]}" if k["name"] in KERNELS else "") for k in rows) or "No kernel found."
+
+    def boot_menu(self, log):
+        """Make GRUB's menu again (Sona on Arch boots with GRUB), so it lists the kernels there are."""
+        if GRUB_CFG.exists() and shutil.which("grub-mkconfig"):
+            log("Progress: Making the boot menu again.")
+            self.query(["grub-mkconfig", "-o", str(GRUB_CFG)], timeout=600)
+            return " The boot menu lists it now, under Advanced options."
+        return " This computer doesn't boot with GRUB, so check its boot menu yourself."
+
+    def kernel_change(self, args, log):
+        op, name = args
+        have = {k["name"]: k for k in self.kernels()}
+        if op == "add":
+            if name in have:
+                return f"{name} is here already. Nothing changed."
+            extra = []
+            if subprocess.run(["pacman", "-Q", "dkms"], capture_output=True).returncode == 0:
+                extra.append(name + "-headers")  # drivers built with DKMS (NVIDIA's) need them
+            self.change("add", [name, *extra], log)
+            return f"Added {name}." + self.boot_menu(log)
+        if name not in have:
+            return f"{name} isn't on this computer. Nothing changed."
+        if have[name]["running"]:
+            raise RuntimeError(f"{name} is the kernel running now. Start the computer with another one "
+                               "first (boot menu, Advanced options), then remove it.")
+        if len(have) < 2:
+            raise RuntimeError("That is the only kernel. Nothing changed.")
+        targets = [name] + [h for h in (name + "-headers",)
+                            if subprocess.run(["pacman", "-Q", h], capture_output=True).returncode == 0]
+        if SNAP_CONFIG.exists():
+            number = self.snapshot(f"before removing kernel {name}")
+            log(f"Progress: Created root restore point {number}.")
+        self.transaction("remove", targets, log)
+        return f"Removed {name}." + self.boot_menu(log)
+
+    def cache_dirs(self):
+        return [d for d in self.query(["pacman-conf", "CacheDir"]) if os.path.isdir(d)] or \
+            ["/var/cache/pacman/pkg/"]
+
+    def versions(self, name):
+        """The versions of an installed package that can be put back, newest first:
+        [(version, "the package cache" or "the Arch Linux Archive")]. Not the installed one."""
+        installed = self.query(["pacman", "-Q", "--", name])[0].split()[1]
+        found = {}
+        for folder in self.cache_dirs():
+            for f in os.listdir(folder):
+                m = PKG_FILE.fullmatch(f)
+                if m and m["name"] == name:
+                    found.setdefault(m["version"], "the package cache")
+        # Arch's own packages are in the archive; for others it says 404, which is no list.
+        import urllib.request
+        try:
+            with urllib.request.urlopen(f"{ARCHIVE}{name[0]}/{name}/", timeout=30) as reply:
+                page = reply.read(5_000_000).decode("utf-8", "replace")
+        except (OSError, ValueError):
+            page = ""
+        for f in set(re.findall(r'href="([^"/]+\.pkg\.tar\.(?:zst|xz))"', page)):
+            m = PKG_FILE.fullmatch(f)
+            if m and m["name"] == name:
+                found.setdefault(m["version"], "the Arch Linux Archive")
+        found.pop(installed, None)
+        import functools
+
+        def newer(a, b):
+            return int(subprocess.run(["vercmp", a, b], capture_output=True, text=True).stdout.strip() or 0)
+        ordered = sorted(found, key=functools.cmp_to_key(newer), reverse=True)
+        return [(v, found[v]) for v in ordered if newer(v, installed) < 0][:20]
+
+    def downgrade(self, args, log):
+        name, version = args
+        where = dict(self.versions(name)).get(version)
+        if not where:
+            raise RuntimeError(f"Version {version} of {name} isn't in the package cache or the Arch Linux "
+                               "Archive. Nothing changed.")
+        path = None
+        for folder in self.cache_dirs():
+            for f in os.listdir(folder):
+                m = PKG_FILE.fullmatch(f)
+                if m and m["name"] == name and m["version"] == version:
+                    path = os.path.join(folder, f)
+        if path is None:
+            import urllib.request
+            log("Progress: Getting it from the Arch Linux Archive.")
+            try:
+                with urllib.request.urlopen(f"{ARCHIVE}{name[0]}/{name}/", timeout=30) as reply:
+                    page = reply.read(5_000_000).decode("utf-8", "replace")
+                file = next(f for f in re.findall(r'href="([^"/]+\.pkg\.tar\.(?:zst|xz))"', page)
+                            if (m := PKG_FILE.fullmatch(f)) and m["name"] == name and m["version"] == version)
+                path = os.path.join(self.cache_dirs()[0], file)
+                for suffix in ("", ".sig"):
+                    with urllib.request.urlopen(f"{ARCHIVE}{name[0]}/{name}/{file}{suffix}", timeout=300) as reply, \
+                            open(path + suffix + ".part", "wb") as out:
+                        shutil.copyfileobj(reply, out)
+                    os.replace(path + suffix + ".part", path + suffix)
+            except (OSError, ValueError, StopIteration) as e:
+                raise RuntimeError(f"Couldn't get version {version} of {name} from the Arch Linux Archive "
+                                   f"({e}). Nothing changed.") from None
+        if SNAP_CONFIG.exists():
+            number = self.snapshot(f"before downgrade {name} {version}"[:160])
+            log(f"Progress: Created root restore point {number}.")
+        # pacman always warns that it is downgrading; that warning is the point here.
+        self.transaction("downgrade", [path], log)
+        return (f"{name} is at version {version} now. Updates bring the newest again, unless you hold it "
+                "(Hold a package).")
 
     def clean(self, all_old):
         self.query(["paccache", "-r", "-k", "1" if all_old else "3"], timeout=None)

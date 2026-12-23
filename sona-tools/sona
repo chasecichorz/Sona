@@ -285,7 +285,9 @@ MANAGER_TOPICS = [
     ("update", "Updates",
      "updates windows update upgrade check for updates undo roll back linda updates whats new what changed weekly daily stable testing track apps app updates every day automatic "
      "software sources repositories repository pacman.conf multilib mirrors aur chaotic "
-     "pacnew pacsave settings files orphans leftover packages keyring keys signature unknown key db.lck lock"),
+     "pacnew pacsave settings files orphans leftover packages keyring keys signature unknown key db.lck lock "
+     "mirrors mirror mirrorlist fastest download slow downloads country "
+     "downgrade older version go back previous version archive kernel kernels linux lts zen hardened"),
     ("changes", "Recent Changes",
      "recent changes history generations roll back revert undo update"),
     ("reset", "Reset This Computer",
@@ -12898,6 +12900,15 @@ def cli(argv):
             print(", ".join(sorted(backend.holds())) or "No packages on hold.")
         elif on_arch() and cmd == "repos":
             print(backend.repos_text())
+        elif on_arch() and cmd == "kernels":
+            print(backend.kernels_text())
+        elif on_arch() and cmd == "versions" and len(args) == 1:
+            found = backend.versions(args[0])
+            print("\n".join(f"{v}, from {where}" for v, where in found) +
+                  f"\nTo put one back: sona downgrade {args[0]} VERSION" if found else
+                  f"No older version of {args[0]} is in the package cache or the Arch Linux Archive.")
+        elif on_arch() and cmd == "mirror-list":
+            print("\n".join(backend.mirror_list()) or "No mirrors are listed in /etc/pacman.d/mirrorlist.")
         elif on_arch() and cmd == "pacnews":
             print("\n".join(backend.pacnews()) or "No settings file has a new version waiting.")
         elif on_arch() and cmd == "orphans":
@@ -14225,7 +14236,10 @@ def run_gui(update=False, tab=None, fix=None):
                     ("Create restore point", self.make_snapshot),
                     ("Hold a package or release a hold", self.manage_holds),
                     ("Software sources (repositories)...", self.manage_sources),
-                    ("Package upkeep...", self.manage_upkeep)])
+                    ("Package upkeep...", self.manage_upkeep),
+                    ("Arch's mirrors...", self.manage_mirrors),
+                    ("Go back to an older version of a package...", self.downgrade_package),
+                    ("Kernels...", self.manage_kernels)])
             self.check_btn = buttons[0]
             self.refresh_pending()
             page.on_show = self.refresh_pending
@@ -15453,6 +15467,112 @@ def run_gui(update=False, tab=None, fix=None):
                 return
             if self.ask(backend.question("repo", args)):
                 self.work("Changing the software sources.", self.as_root(["repo", *args]),
+                          lambda r, e: self.tell(r, e))
+
+        def manage_kernels(self):
+            """The kernels on this computer: add a second one (the long-term kernel is a safe
+            choice at the boot menu), or remove one that is not running."""
+            if not self.free():
+                return
+            try:
+                have = {k["name"]: k for k in backend.kernels()}
+            except (OSError, RuntimeError) as e:
+                self.tell(f"Couldn't read the kernels: {e}", True)
+                return
+            kernels = backend.kernel_choices()
+            labels = {}
+            for name, words in kernels.items():
+                if name in have:
+                    k = have[name]
+                    labels[name] = (f"{name} {k['version']}, " + ("running now" if k["running"] else "installed")
+                                    + f": {words}")
+                else:
+                    labels[name] = f"{name}, not installed: {words}"
+            pick = self.choose_from("Kernels", list(kernels), labels)
+            if not pick:
+                return
+            if pick not in have:
+                args = ["add", pick]
+            elif have[pick]["running"]:
+                self.tell(f"{pick} is the kernel running now. To remove it, start the computer with "
+                          "another kernel first: at the boot menu, Advanced options.")
+                return
+            else:
+                args = ["remove", pick]
+            if self.ask(backend.question("kernel", args)):
+                self.work("Changing the kernels. This can take a while.", self.as_root(["kernel", *args]),
+                          lambda r, e: self.tell(r, e))
+
+        def downgrade_package(self):
+            """Put back an older version of one package, from the package cache or the Arch
+            Linux Archive, with a restore point first."""
+            if not self.free():
+                return
+            versions = backend.inventory()[0]
+            names = sorted(versions)
+            name = self.choose_from("Which package", names, {n: f"{n}, now {versions[n].strip()}" for n in names})
+            if not name:
+                return
+
+            def got(result, error):
+                if error:
+                    self.tell(result, True)
+                    return
+                if not result:
+                    self.tell(f"No older version of {name} is in the package cache or the Arch Linux Archive.")
+                    return
+                version = self.choose_from(f"Older versions of {name}", [v for v, _ in result],
+                                           {v: f"{v}, from {where}" for v, where in result})
+                if not version:
+                    return
+                args = [name, version]
+                try:
+                    backend.validate("downgrade", args)
+                except RuntimeError as e:
+                    self.tell(str(e), True)
+                    return
+                if self.ask(backend.question("downgrade", args)):
+                    self.work(f"Putting back version {version} of {name}.",
+                              self.as_root(["downgrade", *args]), lambda r, e: self.tell(r, e))
+            self.work(f"Looking for older versions of {name}.", lambda log: backend.versions(name), got)
+
+        def manage_mirrors(self):
+            """Where Arch's programs are downloaded from: the fastest mirrors, by country or
+            anywhere, tried from here; and back to the list before."""
+            if not self.free():
+                return
+            now = backend.mirror_list()
+            labels = {"show": f"Show the mirrors used now ({len(now)})",
+                      "country": "Choose the fastest mirrors in a country...",
+                      "all": "Choose the fastest mirrors anywhere",
+                      "undo": "Put the mirrors back as they were before the last change"}
+            pick = self.choose_from("Arch's mirrors", list(labels), labels)
+            if pick == "show":
+                self.tell("Arch's programs come from these mirrors, the first one first:\n" +
+                          ("\n".join(now) or "none"))
+                return
+            if pick == "undo":
+                args = ["mirrors", "undo"]
+            elif pick == "all":
+                args = ["mirrors", "fastest", "all"]
+            elif pick == "country":
+                def got(result, error):
+                    if error:
+                        self.tell(result, True)
+                        return
+                    code = self.choose_from("Mirrors in which country", [c for c, _ in result],
+                                            {c: f"{name} ({c})" for c, name in result})
+                    if code:
+                        self.change_mirrors(["mirrors", "fastest", code])
+                self.work("Reading Arch's list of mirrors.", lambda log: backend.mirror_countries(), got)
+                return
+            else:
+                return
+            self.change_mirrors(args)
+
+        def change_mirrors(self, args):
+            if self.ask(backend.question(args[0], args[1:])):
+                self.work("Choosing Arch's mirrors. This takes a minute or two.", self.as_root(args),
                           lambda r, e: self.tell(r, e))
 
         def manage_upkeep(self):
