@@ -1850,7 +1850,8 @@ class AcpBackend(Backend):
             argv = ["mate-terminal", "--disable-factory", "-t", title,
                     "--working-directory", folder, "-e", "sh -c " + shlex.quote(script)]
         else:
-            self.ui.note("Open a terminal and type: " + shlex.join(command))
+            self.ui.note("No terminal program is installed. Terminator is in Sona Manager, "
+                         "All Software, and puts this back.")
             return False
         try:
             subprocess.Popen(argv, start_new_session=True, env=env or self.env(), cwd=folder,

@@ -85,26 +85,32 @@ What you get
   (talking) (Tux4Kids' typing game for children, with speech added by
   Sona, under Games; see "Tux Typing (talking)" below), BrailleBlaster
   (APH's braille transcription program, under Office; not installed
-  unless added: sona add brailleblaster), Google Voice (calls, texts
+  unless added: Sona Manager, All Software, Office and study, or sona
+  add brailleblaster), Google Voice (calls, texts
   and voicemail with a Google Voice number, in an app window of your
   web browser, Brave first; calls ring while it is open; not installed
-  unless added: sona add google-voice), the Gemini Window, the GPT
+  unless added: Sona Manager, All Software, Chat and calls, or sona add
+  google-voice), the Gemini Window, the GPT
   Window and the Grok Window (Google's Gemini CLI, OpenAI's GPT through
   Codex, and xAI's Grok through OpenCode, each in a window like the
   Claude Code Window; each needs a paid key or account of its own; not
-  installed unless added: sona add gemini-cli, sona add gpt-window, sona
-  add grok-window; see below), Retro voices (Devin Prater's
+  installed unless added: Sona Manager, All Software, Made by the Sona
+  team, or sona add gemini-cli, sona add gpt-window, sona add
+  grok-window; see below), Retro voices (Devin Prater's
   Retro TTS Pack: SAM, Atari ST, BeSTspeech, TruVoice, Microsoft Sam,
   Mike, Mary, David, Zira and Mark, and Apple's Tiger, Leopard and Lion
   voices, for Linda's Speech Dispatcher choice, Orca and Fenrir; about
   1.3 GB, downloaded and set up on your computer; not installed unless
-  added: sona add retro-voices; try one in a terminal: retro-tts
-  --engine lionspeech --text hello), DECtalk (the classic DECtalk
+  added: Sona Manager, All Software, Speech and voices, or sona add
+  retro-voices; to hear one, Sona Manager, Speech, Speech Dispatcher
+  engine, Enter, then the arrow keys play a sample of each; in a
+  terminal: retro-tts --engine lionspeech --text hello), DECtalk (the classic DECtalk
   voices, Perfect Paul, Beautiful Betty, Huge Harry, Frank, Dennis, Kit
   the Kid, Ursula, Rita and Wendy, for Linda's Speech Dispatcher choice,
   Orca and Fenrir; built from its source on your computer; not
-  installed unless added: sona add dectalk; try one in a terminal:
-  dectalk-say betty hello), DECtalk PC (the DECtalk PC card of 1991,
+  installed unless added: Sona Manager, All Software, Speech and voices,
+  or sona add dectalk; to hear one, Sona Manager, Speech, Speech
+  Dispatcher voice; in a terminal: dectalk-say betty hello), DECtalk PC (the DECtalk PC card of 1991,
   emulated, from Brandon Hennis's DECtalk PC1: sixteen releases of its
   software, 4.0 to 4.6, in US and British English, Spanish, Latin
   American Spanish and German, each a voice of its own for Linda's Speech
@@ -113,8 +119,8 @@ What you get
   Linda's Voice settings, which starts speaking sooner; not installed
   unless added: in Sona Manager's All Software, under Speech and
   voices, or sona add dectalk-pc; its voices are in Speech Dispatcher at
-  once, without logging out; try one in a terminal: spd-say -o
-  dtpc1-46-us hello), Sona MUD (an
+  once, without logging out; to hear one, Sona Manager, Speech, Speech
+  Dispatcher engine; in a terminal: spd-say -o dtpc1-46-us hello), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall
@@ -211,7 +217,9 @@ the grown-up window, or with Control+Alt+N at any time, so a blind parent
 can use Sona Kids too.
 
 There is also a dedicated "Sona Kids" image that boots straight into kids
-mode. Build it in the Sona folder with: nix build .#sona-kids-iso
+mode. It is for people who build Sona themselves (in the Sona source
+folder: nix build .#sona-kids-iso); a Family account in Sona Manager
+does the same on any Sona computer.
 
 
 Storm Dragon's programs from I38
@@ -1234,8 +1242,9 @@ The Gemini Window
 -----------------
 
 Gemini CLI is Google's AI helper for code. It is not installed unless
-you add it: Gemini CLI in Sona Manager, or "sona add gemini-cli" in a
-terminal. Then type gemini in a terminal, or open the Gemini Window: the
+you add it: Sona Manager, All Software, Made by the Sona team, Gemini
+CLI (or "sona add gemini-cli" in a terminal). Then open the Gemini
+Window (or type gemini in a terminal): the
 same Gemini CLI in a window made like the Claude Code Window, with the
 same two parts, the same keys, the same dialogs, and replies read aloud
 the same way. It is in the menu under Programming, or type sona-gemini.
@@ -1287,8 +1296,8 @@ The GPT Window
 GPT is OpenAI's AI. The GPT Window has it work through Codex, OpenAI's
 helper for code, as the Codex Window does, but by way of codex-acp,
 which lets Codex speak the same language as the Gemini and Grok Windows.
-It is not installed unless you add it: GPT Window in Sona Manager, or
-"sona add gpt-window". It is in the menu under Programming, or type
+It is not installed unless you add it: Sona Manager, All Software, Made
+by the Sona team, GPT Window (or "sona add gpt-window"). It is in the menu under Programming, or type
 sona-gpt.
 
 It signs in the way Codex does, and shares that with the Codex Window and
@@ -1325,8 +1334,8 @@ The Grok Window
 Grok is xAI's AI. The Grok Window has it work as a helper for code
 through OpenCode, which reads and changes files, runs commands and looks
 on the web; here it is set to use only xAI's models. It is not installed
-unless you add it: Grok Window in Sona Manager, or "sona add
-grok-window". It is in the menu under Programming, or type sona-grok.
+unless you add it: Sona Manager, All Software, Made by the Sona team,
+Grok Window (or "sona add grok-window"). It is in the menu under Programming, or type sona-grok.
 
 Grok needs an xAI API key, which costs money: make one at console.x.ai,
 under API Keys. Press Sign in (Alt+I) and paste it. The window checks it
@@ -2750,8 +2759,8 @@ who mutes or records. The event sounds play on the speakers you chose in
 Settings, at the volume you chose there. The first time, Sona's own
 server, Sona Community (sonalinux.com), is put first in the server list;
 remove it and it stays removed. It comes with Full Sona; if it was
-removed, "sona add barnard" (or Sona Manager's Installed Programs) puts
-it back.
+removed, Sona Manager, Installed Programs, Enter on Sona Chat, puts it
+back (or in a terminal: sona add barnard).
 
 Barnard in the terminal: "Barnard (terminal Mumble client)" in Sona
 Manager, or "sona add barnard-terminal", is the same program for the
@@ -2762,8 +2771,8 @@ Sona Chat's window does not need it. Both use the same servers,
 settings and certificate.
 
 Scripts and shortcuts: "sona-chat --talk" turns talking on or off in the
-open window (give it a keyboard shortcut of your desktop to talk from
-any program); "sona-chat --command 'say Hello'" gives the window a
+open window. To talk from any program, give it a key in Sona Manager,
+Keyboard Shortcuts, Add a shortcut, with the command sona-chat --talk; "sona-chat --command 'say Hello'" gives the window a
 command; a line written to the command pipe
 $XDG_RUNTIME_DIR/sona-chat/commands does the same. F1 in the window
 lists the commands. sona-chat-engine is Sona Chat without a window, for
@@ -3533,22 +3542,20 @@ to take it away). It is Chase's talking word tool with word games
 Sona Telegram
 -------------
 
-Optional, under All Software, Made by the Sona team; or in a
-terminal: sona add sona-telegram (and sona remove sona-telegram to take
-it away). It is Chase's Telegram program for screen readers
+Optional: Sona Manager, All Software, Made by the Sona team, Sona
+Telegram, Install (Installed Programs, Uninstall, takes it away). In a
+terminal: sona add sona-telegram, and sona remove sona-telegram. It is Chase's Telegram program for screen readers
 (github.com/sona-linux/sona-telegram), in a plain window with a list
 of chats and a list of messages. Open it from the menu (Internet, Sona
 Telegram) or with sona-telegram. Telegram's own library, TDLib, does all
 of Telegram's work.
 
-- It needs a Telegram API ID first, which Telegram gives each program.
-  Until it has one, the window says how to get yours: log in at
-  https://my.telegram.org, choose API development tools, fill in the
-  form, and put the api_id and api_hash it shows in
-  ~/.config/sona-telegram/api.json, like this:
-  {"api_id": 1234567, "api_hash": "0123456789abcdef0123456789abcdef"}
-  Then choose Check again. (A computer-wide one can go in
-  /etc/sona/telegram-api.json.)
+- Telegram gives each program an API ID. Sona Telegram gets Sona's by
+  itself the first time, and keeps it in your own folder. With no
+  internet, the window says so and offers Try again. (For people who
+  made their own at https://my.telegram.org: it goes in
+  ~/.config/sona-telegram/api.json, as {"api_id": 1234567, "api_hash":
+  "..."}, and Sona Telegram then uses that one.)
 - Logging in: your phone number with its country code, then the code
   Telegram sends, then your two-step password if you have one. Telegram,
   Log out, in the menu (F10) logs this computer out.
@@ -3571,7 +3578,8 @@ of Telegram's work.
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings (F10, Telegram, Settings): Speak new
   messages for all chats, only private chats, or off, and the sound on
-  or off. Do not disturb (sona-notify quiet on) silences it too.
+  or off. Do not disturb (Super+Control+N, or its box in the
+  Notifications window) silences it too.
 - It starts when you log in, so notices come while its window is
   closed; closing the window keeps it running. Switch that off in Sona
   Manager, Startup Programs (Sona Telegram). Without a login, it does
@@ -3847,8 +3855,8 @@ Sona Bluetooth Pairing is by Carol Weeks, a Sona user
 License, version 3; Sona builds it from the team's copy,
 github.com/sona-groop/sona-bt-pair. Its licence and
 README are in /run/current-system/sw/share/doc/sona-bt-pair. It can be
-removed ("sona remove bluetooth-pairing", see Programs made by the Sona
-team); Blueman's own pairing pop-ups then ask again.
+removed (Sona Manager, Installed Programs, Uninstall, or "sona remove
+bluetooth-pairing"; see Programs made by the Sona team); Blueman's own pairing pop-ups then ask again.
 
 
 Fingerprint reader
@@ -3986,20 +3994,32 @@ Down Arrow twice for the one before that.
 Changing your system
 --------------------
 
+Everything here can be done in Sona Manager, with no terminal:
+- Programs: All Software and Find New Software install them; Installed
+  Programs removes them.
+- Any NixOS setting: the Settings category (about 10,000 of them), with
+  Save and Put back Sona's default.
+- NVIDIA graphics: the Hardware category sets up the right driver.
+- Going back: Recent Changes and Updates, Undo last change.
+
+For people who like to edit the system by hand, the advanced way:
+
 1. Edit /etc/nixos/configuration.nix (for example: sudo nano
    /etc/nixos/configuration.nix).
 2. Apply it:
 
        sudo nixos-rebuild switch --flake /etc/nixos#sona
 
-To add a program, find its name at search.nixos.org (Packages), and add it
-to the "packages" list of your user in configuration.nix, for example:
+To add a program by hand, find its name at search.nixos.org (Packages),
+and add it to the "packages" list of your user in configuration.nix, for
+example:
 
     packages = with pkgs; [ audacity ];
 
 The installer sets up NVIDIA graphics by itself. If you add an NVIDIA
-card (GTX 16, RTX or newer) to a computer later, add these lines to
-configuration.nix:
+card (GTX 16, RTX or newer) to a computer later, Sona Manager's Hardware
+category sets it up. By hand, these lines in configuration.nix do the
+same:
 
     services.xserver.videoDrivers = [ "nvidia" ];
     hardware.nvidia.open = true;
@@ -4013,18 +4033,15 @@ closed modules instead:
     hardware.nvidia.modesetting.enable = true;
     hardware.nvidia.package = config.boot.kernelPackages.nvidiaPackages.legacy_580;
 
-(Sona Manager's Hardware category does either for you.)
-
 
 Trying a program without installing it
 --------------------------------------
 
-You can run any program for a test without installing it:
+In Sona Manager, select a program in All Software or Find New Software and
+press T (or Try it). It runs without being installed; when you close it,
+it is gone. In a terminal the same is:
 
     nix shell nixpkgs#audacity -c audacity
-
-When you close it, it is not installed. If you like it, add it to
-configuration.nix as above.
 
 
 Updating

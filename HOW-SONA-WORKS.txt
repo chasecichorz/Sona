@@ -34,7 +34,8 @@ short. It says:
   - get Sona from github:sona-linux/Sona/stable (weekly updates; the
     stable branch moves up to main once a week, after Sona's checks), or
     from github:sona-linux/Sona/main (daily updates: every change at
-    once). sona track weekly or sona track daily changes it. (A computer
+    once). Sona Manager, Updates, Weekly or daily updates changes it (in a
+    terminal: sona track weekly or sona track daily). (A computer
     installed before December 23, 2026 may say github:chasecichorz/Sona,
     Sona's old home; GitHub sends it on, and Sona treats it the same.)
   - build "a Sona system" from it (sona.lib.sonaSystem)
@@ -131,7 +132,8 @@ computer has is chosen in Sona Manager's Desktops category and kept in
 /etc/nixos/sona-desktops.json (desktops.nix): the Sona desktop, MATE, i3
 with I38 and KDE Plasma are each built in only when chosen, and removing one rebuilds
 without it. No file means the Sona desktop and MATE. Between the Sona
-desktop and MATE each person chooses: "sona desktop mate" writes "mate"
+desktop and MATE each person chooses: choosing MATE in Sona Manager,
+Desktops (or "sona desktop mate") writes "mate"
 into ~/.config/sona/desktop, and the session's start (sona-desktop.nix)
 starts MATE instead, with Sona's keys as MATE keyboard shortcuts; "i3"
 starts sona-i3-session (i38.nix), which runs I38's setup with its
