@@ -10,6 +10,17 @@ says.
 December 23, 2026
 -----------------
 
+- Signing in to Claude Code needs no terminal any more. In the Claude
+  Code Window and Claude Chat, Sign in (Alt+I) opens Claude's sign-in
+  page in your web browser, and Sona shows a box for the code the page
+  may give: paste it and press Enter. If the page signs you in by
+  itself, the box closes by itself. Antigravity's "with a code" sign-in
+  works the same way now, instead of opening a terminal.
+- The Claude Code Window's Commands (Alt+D) has "Remote Control every
+  time": Enter turns Remote Control on by itself whenever Claude Code
+  starts, here and in the terminal, and Enter again turns that off. It
+  was a line to write in ~/.claude/settings.json by hand.
+
 - More of Sona needs no terminal:
   - The Notifications window (Super+N) has "Speak notifications" and
     "Play a sound for each one", to turn either off (they were only in a
