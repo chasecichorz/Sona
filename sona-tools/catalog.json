@@ -433,6 +433,19 @@
     "with": "Speech Dispatcher goes back to Sona's own voices; a program set to DECtalk uses Sona's usual one."
   },
   {
+    "about": "the DECtalk PC card of 1991, emulated, from Brandon Hennis's DECtalk PC1: sixteen releases of its software (4.0 to 4.6, in US and British English, Spanish, Latin American Spanish and German), for Speech Dispatcher, and as a voice for Linda itself",
+    "by": "",
+    "commands": [
+      "dectalk-pc"
+    ],
+    "id": "dectalk-pc",
+    "mb": 35,
+    "minimal": false,
+    "name": "DECtalk PC",
+    "optional": true,
+    "with": "Speech Dispatcher goes back to Sona's own voices, and DECtalk PC's Linda add-on goes too; a program set to DECtalk PC uses Sona's usual voice."
+  },
+  {
     "about": "accessible MUD and MOO client with Steam Audio 3D HRTF and MUSHclient soundpack support (Prometheus, Cosmic Rage, Alter Aeon and more)",
     "by": "Chase",
     "commands": [

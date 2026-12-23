@@ -104,7 +104,15 @@ What you get
   the Kid, Ursula, Rita and Wendy, for Linda's Speech Dispatcher choice,
   Orca and Fenrir; built from its source on your computer; not
   installed unless added: sona add dectalk; try one in a terminal:
-  dectalk-say betty hello), Sona MUD (an
+  dectalk-say betty hello), DECtalk PC (the DECtalk PC card of 1991,
+  emulated, from Brandon Hennis's DECtalk PC1: sixteen releases of its
+  software, 4.0 to 4.6, in US and British English, Spanish, Latin
+  American Spanish and German, each a voice of its own for Linda's Speech
+  Dispatcher choice, Orca and Fenrir, with Paul, Betty, Harry, Frank,
+  Dennis, Kit, Ursula, Rita and Wendy; and a voice for Linda itself, in
+  Linda's Voice settings, which starts speaking sooner; not installed
+  unless added: sona add dectalk-pc; try one in a terminal: spd-say -o
+  dtpc1-46-us hello), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall

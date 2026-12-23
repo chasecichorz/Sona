@@ -323,6 +323,28 @@ in
     fi
   '';
 
+  # DECtalk PC (dectalk-pc-module.nix) is a voice for Linda itself too:
+  # its synthesizer add-on, dtpc1, starts speaking sooner than the same card
+  # through Speech Dispatcher. It is put in Linda's add-ons while DECtalk PC
+  # is installed, fresh each time so it follows Sona's updates, and taken
+  # out again when DECtalk PC is removed. Sona's copy has a mark in it
+  # (.sona-dectalk-pc): a dtpc1 the person installed themselves, which has
+  # none, is never touched. Linda picks it up the next time it starts.
+  home.activation.dectalkPcAddon = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+    let dest = "$HOME/.config/linda/addons/dtpc1"; in
+    if osConfig.sona.programs.dectalk-pc.enable or false then ''
+      if [ ! -e "${dest}" ] || [ -e "${dest}/.sona-dectalk-pc" ]; then
+        mkdir -p "$HOME/.config/linda/addons"
+        rm -rf "${dest}"
+        cp -r --no-preserve=mode,ownership ${pkgs.callPackage ./dectalk-pc.nix { }}/share/linda/addons/dtpc1 "${dest}"
+        touch "${dest}/.sona-dectalk-pc"
+      fi
+    '' else ''
+      if [ -e "${dest}/.sona-dectalk-pc" ]; then
+        rm -rf "${dest}"
+      fi
+    '');
+
   # Since December 19, 2026 the desktops start the screen reader from
   # ordinary startup entries (sona.nix, reader.nix). Someone who chose
   # Orca before then has no entries of their own yet, so they are written
