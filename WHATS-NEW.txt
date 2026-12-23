@@ -10,6 +10,11 @@ says.
 December 23, 2026
 -----------------
 
+- Sona on Arch now calls itself Sona everywhere: in the boot menus of its
+  disc and of the installed computer, and in System Information. It says
+  "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
+  (Control+Alt+H, or support@sonalinux.com), not from Arch's forums.
+
 - Fun with Language 1.1.0 has nine new games: Deduction, Word Deduction,
   Flashcards, Letris (falling letters you play by ear), Memory Challenge,
   Word Blaster, Word Train, Keyboard Wizard and a Grammar Quiz. It also
