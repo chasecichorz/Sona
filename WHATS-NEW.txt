@@ -28,12 +28,62 @@ December 23, 2026
   own sources and Sona's stay. In a terminal: sona repos and sona repo.
   Nothing changes on NixOS.
 
+- Signing in to Claude Code needs no terminal any more. In the Claude
+  Code Window and Claude Chat, Sign in (Alt+I) opens Claude's sign-in
+  page in your web browser, and Sona shows a box for the code the page
+  may give: paste it and press Enter. If the page signs you in by
+  itself, the box closes by itself. Antigravity's "with a code" sign-in
+  works the same way now, instead of opening a terminal.
+- The Claude Code Window's Commands (Alt+D) has "Remote Control every
+  time": Enter turns Remote Control on by itself whenever Claude Code
+  starts, here and in the terminal, and Enter again turns that off. It
+  was a line to write in ~/.claude/settings.json by hand.
+
+- Sona Telegram 1.2.0 has a button for everything its keys do, for the
+  mouse, a touch screen, or someone helping you. In a chat: Reply, Edit,
+  Delete, Play, Open attachment, Save attachment, Say again, Older
+  messages, Newest message, Find in this chat, Shared media and Chat
+  info, and a Stop button while you reply, edit or record. Shared media
+  has a button for each kind and Open, Play, Save, Copy link, Go to the
+  message, Say again and More. Each button says its key. All the keys
+  still work. Update everything brings it if you have Sona Telegram.
+
+- More of Sona needs no terminal:
+  - The Notifications window (Super+N) has "Speak notifications" and
+    "Play a sound for each one", to turn either off (they were only in a
+    settings file).
+  - When a part of the desktop (the keys, the Desktop, notifications)
+    keeps stopping and Sona leaves it stopped, Sona now says so, and how
+    to get it back, instead of only writing it in a log.
+  - The login screen's help (F1) and its "The desktop could not be
+    started" message say that Control+Alt+F2 leads to the Sona console
+    menu, which repairs speech, sound and Wi-Fi.
+  - A community program with no window says so when it is installed;
+    one with a window no longer says its command is in the terminal.
+  - Station's menu entry says it opens in a text window. Microphone
+    effects that fail to start, and an i3 that can't be set up, point to
+    Get Support instead of a log file.
+- The Sona Manual, and the messages of the AI windows, the Talking Clock
+  and the desktop, now say where to go instead of what to type: Sona
+  Manager's All Software to add a program, Installed Programs to put one
+  back, Speech to hear a voice, Updates to choose weekly or daily. Sona
+  Telegram's part no longer asks for an API ID of your own (it gets
+  Sona's by itself). "Changing your system" starts with what Sona Manager
+  does; editing configuration.nix by hand is the advanced way. The web
+  page says that on a Sona computer, USB Utility writes the install disc
+  to a USB stick.
+- i3 with I38: the Alt+F1 menu now finds your programs. It looked for
+  them only in a folder Sona does not have, so its tabs and its search
+  showed almost nothing. Now it reads the same folders as the rest of
+  Sona. Programs you add to your own applications folder come first, and
+  the search list names each program once, not twice. Your i3 settings are
+  not touched: only I38's scripts are copied again, at your next log in to
+  i3.
 - Sona on Arch: before a full update, Sona Manager tells you Arch Linux's news
   from since the computer was last updated, in the same question that asks
   whether to update. Some Arch updates need a step by hand, and Arch says so
   there first. Without the internet the update is not held up. Nothing
   changes on NixOS.
-
 - Sona Manager needs no terminal for several more things:
   - Sign-in and Security, Set up fingerprint now talks you through it in
     Sona Manager itself (it used to open a terminal), and Test my
@@ -57,7 +107,6 @@ December 23, 2026
   - Messages that said to type a command now say where to go in Sona
     Manager. Where Sona Manager can't make a change because a file was
     written by hand, it now says that Get Support can sort it out with you.
-
 - The text console needs no typed commands any more. After logging in at
   a text console (Control+Alt+F2, where Fenrir talks), the Sona console
   menu opens by itself: Up and Down arrows go through the choices and
@@ -68,7 +117,6 @@ December 23, 2026
   plain command prompt, choose "Open this menu when I log in at a text
   console" in the menu, or press Escape to leave it; sona-repair opens it
   again.
-
 - Sona Telegram 1.1.0 shows what was shared in a chat. Control+M, in the
   list of chats or in a chat, lists the kinds with how many there are:
   photos, videos, files, links, music, voice messages, video messages,
@@ -87,6 +135,22 @@ December 23, 2026
   disc and of the installed computer, and in System Information. It says
   "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
   (Control+Alt+H, or support@sonalinux.com), not from Arch's forums.
+
+- On weekly updates, Sona no longer only says "up to date" while changes
+  wait for Monday. When this week has nothing new, Check for updates, the
+  notification at login and sona check say how many changes Daily updates
+  already have, and that they come with the weekly update on Monday at
+  4 AM (Chicago time, said in your own time). Sona Manager then offers
+  "Get this week's changes now", which brings them in once and keeps
+  weekly updates, and "Choose Daily updates". The same in a terminal:
+  sona update early, or sona track daily. On daily updates nothing
+  changes.
+
+- When apps have updated by themselves (every day, between noon and 4 PM),
+  a short notification now says which ones, for example "Postroom was
+  updated." Do not disturb keeps it silent. To turn it off: Sona Manager,
+  Updates, "Tell me when apps were updated by themselves", or: sona
+  app-updates notices off.
 
 - Fun with Language 1.1.0 has nine new games: Deduction, Word Deduction,
   Flashcards, Letris (falling letters you play by ear), Memory Challenge,

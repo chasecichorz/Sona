@@ -72,7 +72,7 @@ When {n} needs you:
 The buttons:
 {agent.help_buttons}
 
-Linda+Alt+A repeats the last reply (Orca+Alt+A with Orca). {p} in the terminal (type {agent.command}) is still there, and conversations can be carried on in either.
+Linda+Alt+A repeats the last reply (Orca+Alt+A with Orca). {p} in the terminal is still there, and conversations can be carried on in either.
 """
 
 
@@ -1711,6 +1711,136 @@ def run(agent, folder):
             got = entry.get_text() if d.run() == Gtk.ResponseType.OK else None
             d.destroy()
             return got
+
+        def sign_in_out_of_sight(self, argv, env=None, title=None, open_page=False, cwd=None):
+            """A program's own sign-in (claude auth login, say) with no
+            terminal: it runs out of sight (sonaagent/login.py) and opens its
+            sign-in page in the web browser itself. A dialog shows the page's
+            address, to open again or copy, and has a box for the code the
+            page may give, which is typed to the program. When the program
+            ends by itself (the page signed it in), the dialog closes and
+            that is said. open_page: the program only prints the address
+            (agy does), so the window opens it. Returns False if the program
+            could not start."""
+            from .login import LoginRun
+            title = title or f"Sign in to {P}"
+            state = {"dialog": None, "address": None}
+
+            def has_address(url):
+                post(show, url)
+
+            def ended(ok, last):
+                post(finish, ok, last)
+
+            run = LoginRun(argv, env=env, on_address=has_address, on_end=ended, cwd=cwd)
+            try:
+                run.start()
+            except OSError as e:
+                self.note(f"{P}'s sign-in could not start: {e.strerror or e}.")
+                return False
+            self.note(f"Starting {P}'s sign-in. Your web browser opens its sign-in page.")
+
+            def open_page_now(*_):
+                subprocess.Popen(["xdg-open", state["address"]], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            def copy_page(*_):
+                Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(state["address"], -1)
+                self.announce("Copied the address of the sign-in page.")
+
+            def show(url):
+                if run.ended.is_set() or self.closed:
+                    return
+                state["address"] = url
+                if open_page:
+                    open_page_now()
+                d = Gtk.Dialog(title=title, transient_for=self, modal=True)
+                d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+                d.add_button("_Sign in", Gtk.ResponseType.OK)
+                d.set_default_response(Gtk.ResponseType.OK)
+                area = d.get_content_area()
+                area.set_border_width(8)
+                words = (f"Your web browser opened {P}'s sign-in page. Sign in there. If "
+                         "the page then gives you a code, copy it, paste it here and press "
+                         "Enter. If the page says you are signed in, this closes by itself.")
+                text = Gtk.Label(label=words, xalign=0)
+                text.set_line_wrap(True)
+                text.set_max_width_chars(60)
+                area.pack_start(text, False, False, 4)
+                code = Gtk.Entry()
+                code.set_activates_default(True)
+                code.set_width_chars(50)
+                code.get_accessible().set_name("Code from the sign-in page")
+                code.get_accessible().set_description(words)
+                area.pack_start(self.labelled("_Code from the sign-in page:", code),
+                                False, False, 0)
+                area.pack_start(code, False, False, 4)
+                # The address in a box of its own, not said: it is long.
+                box = Gtk.Entry()
+                box.set_text(url)
+                box.set_editable(False)
+                box.get_accessible().set_name("Address of the sign-in page")
+                area.pack_start(self.labelled("Address of the sign-in _page:", box),
+                                False, False, 0)
+                area.pack_start(box, False, False, 4)
+                row = Gtk.Box(spacing=8)
+                again = Gtk.Button.new_with_mnemonic("_Open the page again")
+                again.connect("clicked", open_page_now)
+                copy = Gtk.Button.new_with_mnemonic("Cop_y the address")
+                copy.connect("clicked", copy_page)
+                row.pack_start(again, False, False, 0)
+                row.pack_start(copy, False, False, 0)
+                area.pack_start(row, False, False, 4)
+
+                def answered(dialog, response):
+                    if response == Gtk.ResponseType.OK:
+                        if run.give_code(code.get_text()):
+                            dialog.destroy()
+                            state["dialog"] = None
+                            self.note(f"Signing in to {P}.")
+
+                            def too_long():
+                                # A wrong code may be asked for again, out of
+                                # sight: stopped, and said, rather than left.
+                                if not run.ended.is_set():
+                                    # Signed in, but the program stays (agy acp
+                                    # goes on as a server): only stopped.
+                                    state["slow"] = not self.signed_in
+                                    run.cancel()
+                                return False
+                            GLib.timeout_add_seconds(90, too_long)
+                        else:
+                            self.announce("Paste the code from the sign-in page first.")
+                        return
+                    dialog.destroy()
+                    state["dialog"] = None
+                    run.cancel()
+                d.connect("response", answered)
+                state["dialog"] = d
+                d.show_all()
+                code.grab_focus()
+
+            def finish(ok, last):
+                if state["dialog"] is not None:
+                    state["dialog"].destroy()
+                    state["dialog"] = None
+                if self.closed:
+                    return
+                if self.signed_in and not ok:
+                    return      # stopped once signed in: the window said so already
+                if state.get("slow"):
+                    self.note(f"{P} did not finish signing in with that code. Press Sign in "
+                              "to try again, and paste the newest code the page gives.")
+                elif run.cancelled:
+                    self.note("Sign-in cancelled.")
+                elif ok:
+                    # The window's own look every few seconds then finds it
+                    # signed in, says so and starts the conversation.
+                    self.note(f"{P} says the sign-in worked.")
+                else:
+                    self.note(f"{P} could not be signed in"
+                              + (f": {last}" if last else "") + ". Press Sign in to try again.")
+            return True
 
         def choose(self, title, options, current=None, ok="_Choose"):
             """A list to pick one line from. A letter goes to the next

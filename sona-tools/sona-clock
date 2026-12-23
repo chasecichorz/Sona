@@ -61,7 +61,7 @@ ALARM_CHOICES = [("desktop", "The desktop sound pack's alarm"),
                  ("digital", "Digital watch alarm"), ("calm", "Blackbird singing")]
 # Said after a sound whose pack was removed (Sona Manager).
 NOT_HERE = (", but the clock sound packs are not installed, so the Standard sound "
-            "plays. Sona Manager puts them back: sona add clock-sounds")
+            "plays. Sona Manager, Installed Programs, puts them back.")
 DEFAULTS = {"chime": "off", "style": "speak", "hour24": False, "quiet": True,
             "quiet_from": "22:00", "quiet_to": "07:00", "alarms": [], "timers": [],
             "chime_sound": "westminster", "alarm_sound": "desktop"}

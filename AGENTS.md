@@ -73,8 +73,11 @@ that looks finished but is not read aloud is not finished.
   computers the next day, but a change in this repository (including how
   an app is built) waits for the weekly release. Never push to app-pins
   by hand. A fix that cannot wait a week gets the label
-  "urgent": once merged, it sends all of main to stable within the hour, after
-  the same checks.
+  "urgent": once merged, it sends all of main to stable after the same
+  checks. A merge by a person starts that at once; a merge by GitHub's own
+  token starts nothing, and waits for the next merge or GitHub's hourly
+  look, which GitHub runs seldom. Then start it by hand:
+  gh workflow run weekly-release.yml.
 - Changes go up as pull requests to main. Never merge one unless the
   owner (Chase) has said "merge" for it. Never force push, never delete
   someone else's branch.
@@ -119,6 +122,65 @@ that looks finished but is not read aloud is not finished.
   computer. A fix that is
   merged does nothing on a computer until it updates.
 
+## How to take on a job
+
+Sona's developers often give their helpers several jobs at once, and
+each one must hold up on NixOS and on Arch. Work like this, whoever you
+are working for.
+
+- Know what "done" means before you start. Write it in one or two
+  sentences at the top of your plan or pull request: what works, on
+  which systems, and which test proves it. If the person did not say,
+  use this: it works on NixOS and on Arch; a test fails before the
+  change and passes after it; and where speech matters, the speech was
+  recorded and turned back into text (LESSONS.md, sections 2 and 5).
+- Both systems, every time. Sona Manager, the apps and everything else
+  that also ships on Arch get checked on both ("On both systems", below,
+  says what exists today). Never say "works on both" when only one was
+  tested.
+- Proof, not promises. Write the test first and see it fail, then make
+  the fix. "It builds" and "exit code 0" say nothing about what a person
+  hears.
+- One goal, one branch, one pull request. Jobs that have nothing to do
+  with each other get a worktree and a pull request each, even when they
+  came in one message. In a bug hunt, each bug gets its own pull request.
+- Put a limit on open jobs. "Find and fix bugs" or "make it rock solid"
+  has no end. Take an area and a limit (at most ten bugs, unless the
+  person set another), fix those, then stop and list what is left, with
+  the cause where you know it.
+- Big jobs: plan first. Write the plan to a file: steps in order, each
+  small enough for one pull request, each with its own "done". Get the
+  person's yes, then do one step at a time. Keep the plan file up to
+  date, so that another helper can carry on from it.
+- Expect to be stopped. Helpers have a limit on how many steps they may
+  take, and computers restart. Commit and push your work in progress
+  before long builds and when you are near your limit. Then say exactly
+  where you stopped and what comes next.
+- Main moves often. Just before you mark a pull request ready, merge
+  origin/main into it again. Then run every required check and both
+  evaluations again on the result, not only the parts the merge touched.
+- A second opinion for risky changes. Before merging a change to
+  updates, the installer, login, Assist or anything that runs as root,
+  have a helper that did not write it review it. In Claude Code, that is
+  /code-review followed by the pull request's number.
+- Report in a few plain sentences, with no tables:
+  - what changed
+  - the pull request's name and number
+  - what was tested, and on which system
+  - what was not tested
+  - how far it has got (see the end of the section above)
+
+A job given well looks like this, and you can suggest it to the person:
+
+  "Goal: the Updates page works the same on NixOS and on Arch. Done
+  means a test that fails before the fix and passes after, on both. Run
+  the required checks and a hidden virtual machine on each. Record what
+  Linda says where speech matters. One pull request per fix, merge when
+  everything passes. Tell me what was not tested."
+
+When a job you are given is vague, write it out like this yourself.
+Before a big change, check it with the person.
+
 ## Before you call something done
 
 Run these from inside your worktree:
@@ -160,6 +222,21 @@ Run these from inside your worktree:
   while you still use them: Sona cleans the store once a day (the
   sona-clean timer), and takes what nothing points to. Build them with
   "-o" and a result link in your scratch folder, which keeps them.
+
+### On both systems
+
+Everything above runs on NixOS. For Arch, today:
+
+- The Arch side of Sona Manager (sona-tools/sona_arch.py) and the app
+  updates on Arch are tested with stand-ins for pacman and the rest, in
+  checks/manager-backends-test.py, checks/app-updates-test.py and
+  checks/software-categories-test.py. Add your Arch case there when you
+  change what Sona does on Arch.
+- Sona has no hidden Arch virtual machine test yet. Until it has one, a
+  pull request that touches Arch says "Arch: tested with stand-ins only".
+  It also names what a person should try on a real Arch computer.
+- Code that also runs on Arch must not take NixOS for granted (see "How
+  changes go in").
 
 Say plainly in the pull request what was tested and what was not (real
 hardware, a real screen reader, a real account).
