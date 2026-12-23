@@ -10,6 +10,26 @@ says.
 December 23, 2026
 -----------------
 
+- Sona Manager needs no terminal for several more things:
+  - Sign-in and Security, Set up fingerprint now talks you through it in
+    Sona Manager itself (it used to open a terminal), and Test my
+    fingerprint and Remove my fingerprints are new buttons next to it.
+  - Community Programs: Sign in to GitHub opens GitHub's page in your web
+    browser, with the code in Sona Manager, instead of a terminal.
+  - Sound, Sounds: "Switch to the speakers when headphones are pulled
+    out" turns that on or off (it was only sona-sound follow).
+  - Desktops: "Offer programs the System Tray" turns the System Tray off
+    or on (it was only sona-tray off and on).
+  - Speech: "Dictation's speech model" keeps dictation on the small model
+    (it was a file to write by hand).
+  - Network: Check for Wi-Fi drops says whether Wi-Fi dropped in the last
+    hour, and what to do. Updates: App update status says which apps wait
+    to be closed and when they were last looked for.
+  - Family: Log out and show the list of people, for switching to a kids
+    account when automatic login is on.
+  - Messages that said to type a command now say where to go in Sona
+    Manager.
+
 - All Software in Sona Manager now shows every program in a category. A
   long list shows 500 at a time, and its last line, "Show more", adds the
   next 500 when you press Enter on it. The keyboard goes to the first new

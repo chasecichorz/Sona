@@ -611,10 +611,12 @@ def check():
         options = choices_for(device, base)
         if "6" in options:
             text += (" 6 GHz needs WPA3 security, and this network is saved with WPA2. "
-                     "To use 6 GHz properly: sona wifi band 6. To stay on "
-                     f"{options[-1]} GHz: sona wifi band {options[-1]}")
+                     "Sona Manager, Network, Wi-Fi band chooses 6 GHz to use it properly, "
+                     f"or {options[-1]} GHz to stay off it (or in a terminal: sona wifi "
+                     f"band 6, or sona wifi band {options[-1]}).")
         else:
-            text += f" To stop it: sona wifi band {options[-1]}"
+            text += (f" To stop it: Sona Manager, Network, Wi-Fi band, {options[-1]} GHz "
+                     f"(or in a terminal: sona wifi band {options[-1]}).")
     print(text)
     return 0
 
