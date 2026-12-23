@@ -599,6 +599,47 @@ for args, why in ((["nano"], "Say it like this"), (["nano", "8.1"], "Say it like
     refuses(lambda: validate("downgrade", args), why)
 assert "restore point is made first" in arch.question("downgrade", ["nano", "8.1-1"])
 
+# Kernels: add one (with its headers when DKMS builds drivers), remove one that is not running
+# when another is left, and the boot menu made again.
+with tempfile.TemporaryDirectory() as tmp:
+    grub = Path(tmp) / "grub.cfg"
+    grub.touch()
+    have = [{"name": "linux", "version": "6.18-1", "running": True}]
+    dkms = {"on": True}
+
+    def pacman_q(command, *a, **k):
+        installed = {"dkms"} if dkms["on"] else set()
+        installed |= {"linux-lts-headers"}
+        return subprocess.CompletedProcess(command, 0 if command[-1] in installed else 1, "", "")
+    with patch.dict(arch_globals, {"GRUB_CFG": grub, "SNAP_CONFIG": Path(tmp) / "no-snapper",
+                                   "PENDING": Path(tmp) / "rollback"}), \
+            patch.object(arch, "kernels", side_effect=lambda: have), \
+            patch.object(arch, "query", side_effect=lambda c, *a, **k: [
+                "linux", "linux-lts", "linux-lts-headers", "linux-zen"] if c[:2] == ["pacman", "-Slq"] else []) as query, \
+            patch("shutil.which", return_value="/usr/bin/grub-mkconfig"), \
+            patch("subprocess.run", side_effect=pacman_q), \
+            patch.object(arch, "transaction", return_value=False) as transaction:
+        text = arch.change("kernel", ["add", "linux-lts"], print)
+        assert transaction.call_args.args[:2] == ("add", ["linux-lts", "linux-lts-headers"]), transaction.call_args
+        assert ["grub-mkconfig", "-o", str(grub)] in [c.args[0] for c in query.call_args_list]
+        assert text.startswith("Added linux-lts. The boot menu lists it now"), text
+        assert "here already" in arch.change("kernel", ["add", "linux"], print)
+        refuses(lambda: arch.change("kernel", ["remove", "linux"], print), "running now")
+        have.append({"name": "linux-lts", "version": "6.12-1", "running": False})
+        transaction.reset_mock()
+        assert arch.change("kernel", ["remove", "linux-lts"], print).startswith("Removed linux-lts.")
+        transaction.assert_called_once_with("remove", ["linux-lts", "linux-lts-headers"], print)
+        have[:] = [{"name": "linux-lts", "version": "6.12-1", "running": False}]
+        refuses(lambda: arch.change("kernel", ["remove", "linux-lts"], print), "only kernel")
+        grub.unlink()
+        dkms["on"] = False
+        have[:] = [{"name": "linux", "version": "6.18-1", "running": True}]
+        text = arch.change("kernel", ["add", "linux-zen"], print)
+        assert transaction.call_args.args[:2] == ("add", ["linux-zen"]) and "doesn't boot with GRUB" in text
+for args in (["add"], ["add", "linux-ck"], ["wipe", "linux"], ["add", "linux", "x"]):
+    refuses(lambda: validate("kernel", args), "Say it like this")
+assert "boot menu" in arch.question("kernel", ["add", "linux-lts"])
+
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],
     '{"legacyPackages.x.kdePackages.kate":{"description":"Editor"},'

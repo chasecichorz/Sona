@@ -59,6 +59,10 @@ MIRROR_STATUS = "https://archlinux.org/mirrors/status/json/"
 # Older versions of a package: the package cache, and the Arch Linux Archive, which keeps every
 # version Arch published (wiki.archlinux.org/title/Arch_Linux_Archive).
 ARCHIVE = "https://archive.archlinux.org/packages/"
+# Kernels Sona Manager offers, in words; the boot menu (GRUB) is made again after a change.
+KERNELS = {"linux": "Arch's newest kernel", "linux-lts": "the long-term kernel: older, changes least",
+           "linux-zen": "the Zen kernel: tuned for a quick desktop", "linux-hardened": "the hardened kernel: more security, some programs may not work"}
+GRUB_CFG = Path("/boot/grub/grub.cfg")
 PKG_FILE = re.compile(r"(?P<name>.+)-(?P<version>(?:[0-9]+:)?[^-/]+-[^-/]+)-(?P<arch>x86_64|any)"
                       r"\.pkg\.tar\.(?:zst|xz)")
 REPO_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%$/+-]*)?")
@@ -351,7 +355,7 @@ class ArchBackend:
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
                 "needs", "mic-effects", "app-updates", "repo", "repos",
                 "pacnew", "pacnews", "orphans", "unlock", "keyring-fix",
-                "mirrors", "mirror-list", "downgrade", "versions"}
+                "mirrors", "mirror-list", "downgrade", "versions", "kernel", "kernels"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -419,7 +423,9 @@ class ArchBackend:
                # Arch's mirrors (mirrors_change).
                "mirrors": "mirrors",
                # An older version of one package (downgrade).
-               "downgrade": "downgrade"}
+               "downgrade": "downgrade",
+               # Kernels (kernel_change).
+               "kernel": "kernel"}
     help = """Sona Manager for Arch Linux
     sona gui            open Sona Manager
     sona try NAME       run a program without installing it
@@ -455,6 +461,9 @@ class ArchBackend:
     sona mirrors undo   put the mirrors back as they were before the last change
     sona versions NAME  the older versions of a package that can be put back
     sona downgrade NAME VERSION   put back an older version (then hold it to keep it)
+    sona kernels        the kernels on this computer, and which one is running
+    sona kernel add linux-lts   add a kernel (linux, linux-lts, linux-zen, linux-hardened)
+    sona kernel remove NAME     remove one that is not running, if another is left
     sona hold NAME      block transactions that would change this package
     sona unhold NAME    allow updates to this package again
     sona find WORDS     search configured repositories
@@ -527,6 +536,10 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                     or ArchBackend.pacnew_path(args[1]) is None):
                 raise RuntimeError("Say it like this: sona pacnew keep FILE.pacnew, or sona pacnew use "
                                    "FILE.pacnew, with a file sona pacnews lists.")
+        elif action == "kernel":
+            if not (len(args) == 2 and args[0] in ("add", "remove") and args[1] in KERNELS):
+                raise RuntimeError("Say it like this: sona kernel add NAME or sona kernel remove NAME, "
+                                   "with NAME one of " + ", ".join(KERNELS) + ".")
         elif action == "downgrade":
             if not (len(args) == 2 and re.fullmatch(r"[a-z0-9@_+][a-z0-9@_+.\-]*", args[0])
                     and re.fullmatch(r"(?:[0-9]+:)?[A-Za-z0-9._+~]+-[0-9.]+", args[1])):
@@ -559,6 +572,11 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             original = args[1][:-len(".pacnew")]
             return (f"Keep your {original} and delete the new version beside it?" if args[0] == "keep" else
                     f"Use the new version of {original}? Yours is kept in /var/lib/sona-manager/pacnew-replaced.")
+        if action == "kernel":
+            if args[0] == "add":
+                return (f"Add {args[1]}, {KERNELS[args[1]]}? It is added to the boot menu (under Advanced "
+                        "options), and the whole Arch system is updated with it.")
+            return f"Remove the kernel {args[1]}? It goes from the boot menu too."
         if action == "downgrade":
             return (f"Put back version {args[1]} of {args[0]}? Arch is made to have every package at "
                     "its newest, so an older one can stop other programs working; pacman refuses if it "
@@ -748,6 +766,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return self.mirrors_change(args, log)
         if action == "downgrade":
             return self.downgrade(args, log)
+        if action == "kernel":
+            return self.kernel_change(args, log)
         if action in ("pacnew", "unlock", "keyring-fix"):
             return self.upkeep_change(action, args, log)
         if action in ("hold", "unhold"):
@@ -1713,6 +1733,57 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         os.chmod(f.name, 0o644)
         os.replace(f.name, MIRRORLIST)
         return done
+
+    @staticmethod
+    def kernel_choices():
+        return dict(KERNELS)
+
+    def kernels(self):
+        """The kernels on this computer: [{"name", "version", "running"}]."""
+        running = Path("/usr/lib/modules", os.uname().release, "pkgbase")
+        running = running.read_text().strip() if running.exists() else None
+        names = sorted({p.read_text().strip() for p in Path("/usr/lib/modules").glob("*/pkgbase")})
+        versions = dict(line.split(maxsplit=1) for line in self.query(["pacman", "-Q", "--", *names], 1)) if names else {}
+        return [{"name": n, "version": versions.get(n, ""), "running": n == running} for n in names]
+
+    def kernels_text(self):
+        rows = self.kernels()
+        return "\n".join(f"{k['name']} {k['version']}" + (", running now" if k["running"] else "") +
+                         (f", {KERNELS[k['name']]}" if k["name"] in KERNELS else "") for k in rows) or "No kernel found."
+
+    def boot_menu(self, log):
+        """Make GRUB's menu again (Sona on Arch boots with GRUB), so it lists the kernels there are."""
+        if GRUB_CFG.exists() and shutil.which("grub-mkconfig"):
+            log("Progress: Making the boot menu again.")
+            self.query(["grub-mkconfig", "-o", str(GRUB_CFG)], timeout=600)
+            return " The boot menu lists it now, under Advanced options."
+        return " This computer doesn't boot with GRUB, so check its boot menu yourself."
+
+    def kernel_change(self, args, log):
+        op, name = args
+        have = {k["name"]: k for k in self.kernels()}
+        if op == "add":
+            if name in have:
+                return f"{name} is here already. Nothing changed."
+            extra = []
+            if subprocess.run(["pacman", "-Q", "dkms"], capture_output=True).returncode == 0:
+                extra.append(name + "-headers")  # drivers built with DKMS (NVIDIA's) need them
+            self.change("add", [name, *extra], log)
+            return f"Added {name}." + self.boot_menu(log)
+        if name not in have:
+            return f"{name} isn't on this computer. Nothing changed."
+        if have[name]["running"]:
+            raise RuntimeError(f"{name} is the kernel running now. Start the computer with another one "
+                               "first (boot menu, Advanced options), then remove it.")
+        if len(have) < 2:
+            raise RuntimeError("That is the only kernel. Nothing changed.")
+        targets = [name] + [h for h in (name + "-headers",)
+                            if subprocess.run(["pacman", "-Q", h], capture_output=True).returncode == 0]
+        if SNAP_CONFIG.exists():
+            number = self.snapshot(f"before removing kernel {name}")
+            log(f"Progress: Created root restore point {number}.")
+        self.transaction("remove", targets, log)
+        return f"Removed {name}." + self.boot_menu(log)
 
     def cache_dirs(self):
         return [d for d in self.query(["pacman-conf", "CacheDir"]) if os.path.isdir(d)] or \

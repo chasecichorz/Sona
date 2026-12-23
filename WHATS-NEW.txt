@@ -10,6 +10,13 @@ says.
 December 23, 2026
 -----------------
 
+- Sona on Arch: Kernels, on Sona Manager's Updates page, lists the kernels
+  on the computer and which one is running, adds another (the long-term
+  kernel is a safe second choice at the boot menu, under Advanced options),
+  or removes one that is not running when another is left. The boot menu is
+  made again each time, and a kernel's headers come with it when drivers
+  such as NVIDIA's need them. In a terminal: sona kernels and sona kernel.
+
 - Sona on Arch: Go back to an older version of a package, on Sona Manager's
   Updates page: pick the package, then a version from the package cache or
   the Arch Linux Archive (which keeps every version Arch published). A

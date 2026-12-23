@@ -287,7 +287,7 @@ MANAGER_TOPICS = [
      "software sources repositories repository pacman.conf multilib mirrors aur chaotic "
      "pacnew pacsave settings files orphans leftover packages keyring keys signature unknown key db.lck lock "
      "mirrors mirror mirrorlist fastest download slow downloads country "
-     "downgrade older version go back previous version archive"),
+     "downgrade older version go back previous version archive kernel kernels linux lts zen hardened"),
     ("changes", "Recent Changes",
      "recent changes history generations roll back revert undo update"),
     ("reset", "Reset This Computer",
@@ -12900,6 +12900,8 @@ def cli(argv):
             print(", ".join(sorted(backend.holds())) or "No packages on hold.")
         elif on_arch() and cmd == "repos":
             print(backend.repos_text())
+        elif on_arch() and cmd == "kernels":
+            print(backend.kernels_text())
         elif on_arch() and cmd == "versions" and len(args) == 1:
             found = backend.versions(args[0])
             print("\n".join(f"{v}, from {where}" for v, where in found) +
@@ -14236,7 +14238,8 @@ def run_gui(update=False, tab=None, fix=None):
                     ("Software sources (repositories)...", self.manage_sources),
                     ("Package upkeep...", self.manage_upkeep),
                     ("Arch's mirrors...", self.manage_mirrors),
-                    ("Go back to an older version of a package...", self.downgrade_package)])
+                    ("Go back to an older version of a package...", self.downgrade_package),
+                    ("Kernels...", self.manage_kernels)])
             self.check_btn = buttons[0]
             self.refresh_pending()
             page.on_show = self.refresh_pending
@@ -15464,6 +15467,40 @@ def run_gui(update=False, tab=None, fix=None):
                 return
             if self.ask(backend.question("repo", args)):
                 self.work("Changing the software sources.", self.as_root(["repo", *args]),
+                          lambda r, e: self.tell(r, e))
+
+        def manage_kernels(self):
+            """The kernels on this computer: add a second one (the long-term kernel is a safe
+            choice at the boot menu), or remove one that is not running."""
+            if not self.free():
+                return
+            try:
+                have = {k["name"]: k for k in backend.kernels()}
+            except (OSError, RuntimeError) as e:
+                self.tell(f"Couldn't read the kernels: {e}", True)
+                return
+            kernels = backend.kernel_choices()
+            labels = {}
+            for name, words in kernels.items():
+                if name in have:
+                    k = have[name]
+                    labels[name] = (f"{name} {k['version']}, " + ("running now" if k["running"] else "installed")
+                                    + f": {words}")
+                else:
+                    labels[name] = f"{name}, not installed: {words}"
+            pick = self.choose_from("Kernels", list(kernels), labels)
+            if not pick:
+                return
+            if pick not in have:
+                args = ["add", pick]
+            elif have[pick]["running"]:
+                self.tell(f"{pick} is the kernel running now. To remove it, start the computer with "
+                          "another kernel first: at the boot menu, Advanced options.")
+                return
+            else:
+                args = ["remove", pick]
+            if self.ask(backend.question("kernel", args)):
+                self.work("Changing the kernels. This can take a while.", self.as_root(["kernel", *args]),
                           lambda r, e: self.tell(r, e))
 
         def downgrade_package(self):
