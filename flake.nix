@@ -2099,6 +2099,11 @@
               GI_TYPELIB_PATH=${lib.makeSearchPath "lib/girepository-1.0" (map (p: p.out) (with pkgs; [ gtk3 glib gdk-pixbuf pango harfbuzz at-spi2-core gobject-introspection ]))} \
                 ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ])}/bin/python3 ${./checks/bt-pair-test.py} ${sonaTestRoot} \
                 ${pkgs.callPackage ./bt-pair.nix { src = sona-bt-pair; }}
+              # A part of the Sona desktop that keeps stopping is said aloud,
+              # through notifications, the screen reader or speech-dispatcher
+              # (checks/session-tell-test.py).
+              GI_TYPELIB_PATH=${lib.makeSearchPath "lib/girepository-1.0" (map (p: p.out) (with pkgs; [ glib gobject-introspection ]))} \
+                ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ])}/bin/python3 ${./checks/session-tell-test.py} ${sonaTestRoot}
               # Apple Music played in Apple's own web player, driven through
               # Firefox's remote control, against a stand-in Firefox
               # (checks/apple-web-test.py; needs Python's websockets), and

@@ -10,22 +10,21 @@ says.
 December 23, 2026
 -----------------
 
-- On weekly updates, Sona no longer only says "up to date" while changes
-  wait for Monday. When this week has nothing new, Check for updates, the
-  notification at login and sona check say how many changes Daily updates
-  already have, and that they come with the weekly update on Monday at
-  4 AM (Chicago time, said in your own time). Sona Manager then offers
-  "Get this week's changes now", which brings them in once and keeps
-  weekly updates, and "Choose Daily updates". The same in a terminal:
-  sona update early, or sona track daily. On daily updates nothing
-  changes.
-
-- When apps have updated by themselves (every day, between noon and 4 PM),
-  a short notification now says which ones, for example "Postroom was
-  updated." Do not disturb keeps it silent. To turn it off: Sona Manager,
-  Updates, "Tell me when apps were updated by themselves", or: sona
-  app-updates notices off.
-
+- More of Sona needs no terminal:
+  - The Notifications window (Super+N) has "Speak notifications" and
+    "Play a sound for each one", to turn either off (they were only in a
+    settings file).
+  - When a part of the desktop (the keys, the Desktop, notifications)
+    keeps stopping and Sona leaves it stopped, Sona now says so, and how
+    to get it back, instead of only writing it in a log.
+  - The login screen's help (F1) and its "The desktop could not be
+    started" message say that Control+Alt+F2 leads to the Sona console
+    menu, which repairs speech, sound and Wi-Fi.
+  - A community program with no window says so when it is installed;
+    one with a window no longer says its command is in the terminal.
+  - Station's menu entry says it opens in a text window. Microphone
+    effects that fail to start, and an i3 that can't be set up, point to
+    Get Support instead of a log file.
 - The Sona Manual, and the messages of the AI windows, the Talking Clock
   and the desktop, now say where to go instead of what to type: Sona
   Manager's All Software to add a program, Installed Programs to put one
@@ -98,6 +97,22 @@ December 23, 2026
   disc and of the installed computer, and in System Information. It says
   "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
   (Control+Alt+H, or support@sonalinux.com), not from Arch's forums.
+
+- On weekly updates, Sona no longer only says "up to date" while changes
+  wait for Monday. When this week has nothing new, Check for updates, the
+  notification at login and sona check say how many changes Daily updates
+  already have, and that they come with the weekly update on Monday at
+  4 AM (Chicago time, said in your own time). Sona Manager then offers
+  "Get this week's changes now", which brings them in once and keeps
+  weekly updates, and "Choose Daily updates". The same in a terminal:
+  sona update early, or sona track daily. On daily updates nothing
+  changes.
+
+- When apps have updated by themselves (every day, between noon and 4 PM),
+  a short notification now says which ones, for example "Postroom was
+  updated." Do not disturb keeps it silent. To turn it off: Sona Manager,
+  Updates, "Tell me when apps were updated by themselves", or: sona
+  app-updates notices off.
 
 - Fun with Language 1.1.0 has nine new games: Deduction, Word Deduction,
   Flashcards, Letris (falling letters you play by ear), Memory Challenge,
