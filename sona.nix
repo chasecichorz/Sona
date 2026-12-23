@@ -459,12 +459,15 @@ in
   # the Sona desktop first, then the repair menu's choices, all with the
   # arrow keys and Enter (sona-repair console). Escape, or "Go to the
   # command prompt", leaves it; its own last choice stops it opening at
-  # login, and then only the two lines below are said.
+  # login, and then only the two lines below are said. Only a shell that
+  # login itself started opens it: "sudo -i" or "su -" at a text console
+  # are login shells too, and must not open the menu again as root.
   environment.loginShellInit = ''
     case "$(tty 2>/dev/null)" in
       /dev/tty[0-9]*)
         if [ -z "$DISPLAY" ]; then
-          if [ -t 0 ] && [ -t 1 ] && command -v sona-repair >/dev/null 2>&1; then
+          if [ -t 0 ] && [ -t 1 ] && command -v sona-repair >/dev/null 2>&1 \
+             && [ "$(cat /proc/$PPID/comm 2>/dev/null)" = login ]; then
             sona-repair console
           else
             echo "To start the Sona desktop, type start-sona and press Enter."

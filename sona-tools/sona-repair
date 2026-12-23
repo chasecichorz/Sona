@@ -708,7 +708,7 @@ def menu_loop(console=False):
                 if not sys.stdin.isatty():
                     break
                 continue
-            print("Leaving Sona Repair Menu.")
+            print("Leaving the Sona console menu." if console else "Leaving Sona Repair Menu.")
             if console:
                 print("To open this menu again, type sona-repair and press Enter.")
             break
