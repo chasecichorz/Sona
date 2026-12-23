@@ -110,11 +110,11 @@
         "openevv": "openevv"
       },
       "locked": {
-        "lastModified": 1797824055,
-        "narHash": "sha256-6ilNNkOseG+92q6rJxJWoMc0qdIquXovi6pZaqcDvh4=",
+        "lastModified": 1798001964,
+        "narHash": "sha256-UEI+8gQavjRyCI8zXd1+C0UU0LV+g4cde+47CTMVcNE=",
         "owner": "sona-linux",
         "repo": "linda",
-        "rev": "07dd39909b5b5a7ec0cb9d41f7fe8ae34dbcebab",
+        "rev": "9d9c10a1a171a161265b6267572c9ed6facddd09",
         "type": "github"
       },
       "original": {
