@@ -19,6 +19,12 @@ December 23, 2026
   own sources and Sona's stay. In a terminal: sona repos and sona repo.
   Nothing changes on NixOS.
 
+- Sona on Arch: before a full update, Sona Manager tells you Arch Linux's news
+  from since the computer was last updated, in the same question that asks
+  whether to update. Some Arch updates need a step by hand, and Arch says so
+  there first. Without the internet the update is not held up. Nothing
+  changes on NixOS.
+
 - Sona Manager needs no terminal for several more things:
   - Sign-in and Security, Set up fingerprint now talks you through it in
     Sona Manager itself (it used to open a terminal), and Test my

@@ -7,8 +7,10 @@ import runpy
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import patch, Mock
+from unittest.mock import patch, Mock, MagicMock
 
+# No test reads the internet: Arch's news (sona_arch.arch_news) is offline unless a test gives it.
+patch("urllib.request.urlopen", side_effect=OSError("no network in tests")).start()
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
 cli = runpy.run_path(str(root / "sona-tools/sona"))["cli"]
 manager = cli.__globals__
@@ -392,6 +394,43 @@ with tempfile.TemporaryDirectory() as tmp:
         status = cli(["repos"])
     text = stream.getvalue()
     assert status == 0 and "core: on, Arch's mirrors" in text and "multilib: off" in text, text
+# Arch's news before a full update: only what came after the last full upgrade, in plain words;
+# nothing for other changes, and nothing (no waiting) without the internet.
+arch_globals = arch.change.__globals__
+FEED = b"""<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel><title>Arch Linux: Recent news updates</title>
+<item><title>foo 2.0 needs a manual step</title>
+<description>&lt;p&gt;Remove &lt;code&gt;foo-old&lt;/code&gt; first, then update.&lt;/p&gt;</description>
+<pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate></item>
+<item><title>Older news</title><description>old</description>
+<pubDate>Tue, 01 Dec 2026 10:00:00 -0000</pubDate></item>
+</channel></rss>"""
+reply = MagicMock()
+reply.__enter__.return_value = reply
+reply.read.return_value = FEED
+ask_update = "Update the whole Arch system from its configured repositories?"
+with tempfile.TemporaryDirectory() as tmp:
+    log = Path(tmp) / "pacman.log"
+    log.write_text("[2026-11-01T09:00:00-0600] [PACMAN] Running 'pacman -S base'\n"
+                   "[2026-12-10T09:00:00-0600] [PACMAN] starting full system upgrade\n"
+                   "[2026-12-11T09:00:00-0600] [PACMAN] Running 'pacman -S vim'\n")
+    with patch.dict(arch_globals, {"PACMAN_LOG": log}), \
+            patch("urllib.request.urlopen", return_value=reply):
+        text = arch.question("update", [])
+        assert text.endswith(ask_update), text
+        assert "December 21, 2026: foo 2.0 needs a manual step. Remove foo-old first, then update." in text, text
+        assert "Older news" not in text and "<" not in text, text
+        assert "foo 2.0" in arch.question("add", ["vim"])
+        assert arch.question("remove", ["vim"]) == "Remove vim from this computer?"
+        # Updated since the news: nothing to read.
+        log.write_text("[2026-12-22T09:00:00+0000] [PACMAN] starting full system upgrade\n")
+        assert arch.question("update", []) == ask_update
+        # A new computer, never fully updated: the news since its log began.
+        log.write_text("[2026-11-30T09:00:00-0600] [PACMAN] Running 'pacstrap'\n")
+        text = arch.question("update", [])
+        assert "foo 2.0" in text and "Older news" in text and text.index("foo 2.0") < text.index("Older news")
+    with patch.dict(arch_globals, {"PACMAN_LOG": log}):
+        assert arch.question("update", []) == ask_update  # offline
 
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],
