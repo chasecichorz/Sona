@@ -13,10 +13,10 @@
       "version": "1.1.0"
     },
     "fun-with-language": {
-      "hash": "sha256-4FZ1OBSAvIz7ivCDrM8n7IZMIGSmnSsV5jiZ/JMZYOk=",
+      "hash": "sha256-IX8DBJbiEGT2uQIVzF7zAJleU4jbA7QJ97WbLYhtQi8=",
       "repo": "sona-linux/fun-with-language",
-      "rev": "a6d6800ea3949c9a4f0c561869e10ba75d11ab72",
-      "version": "1.0.0"
+      "rev": "5592c75b5eec187dfb74f8f0f9a15a8336602583",
+      "version": "1.1.0"
     },
     "gypsy-princess-rescue": {
       "hash": "sha256-wsbR5ecjb7zXnHRXJuz07W3cnqngWSECATaCOYTgTmo=",
@@ -97,10 +97,10 @@
       "version": "1.0"
     },
     "sona-telegram": {
-      "hash": "sha256-bMBZYu3L8vSG0clE9MWkhHJH+WV477CmUCMjCizVuJs=",
+      "hash": "sha256-PLNG9iixiFQj18OM1ye2y0OEbxbFAWXAxTUkuiJBVeA=",
       "repo": "sona-linux/sona-telegram",
-      "rev": "ee4012d2e2d50d38f5da45d3ce02f919ef87ed34",
-      "version": "1.0.1"
+      "rev": "b9748b46f41da06cb9a20df2e4b52f100922c7d4",
+      "version": "1.2.0"
     },
     "spell-buddy": {
       "hash": "sha256-hcuGd2aqHH3Bkrpk1jQwI5BESxSqwf4DxObLLkIpk9g=",
@@ -146,8 +146,8 @@
     }
   },
   "from": {
-    "lastModified": 1798015260,
-    "rev": "b307c1713373d7abb34849f96e1cca9a49928b68"
+    "lastModified": 1798052237,
+    "rev": "70df7a9067fe5c9bd05ce7eec792f312f1229929"
   },
   "inputs": {
     "audiovault-desktop": {
@@ -158,11 +158,11 @@
       "rev": "17a050251a8ae5463c5817bbea57d0c8bdf70677"
     },
     "barnard-window": {
-      "lastModified": 1798013806,
-      "narHash": "sha256-/Po5LcqK8vknvDyJ5qDkF/7TBU5Rl2YrWK/pt+XTt/s=",
+      "lastModified": 1798019965,
+      "narHash": "sha256-BwROECHt+udy58EK2VZJi8W8wWFtkI2RzDX7RiJcoo4=",
       "owner": "sona-linux",
       "repo": "barnard-window",
-      "rev": "e224b31bb6d21dcc473e8b238609c35f4cda509c"
+      "rev": "0d7c23ba9425c3123d1b8c26edd66a33c26f8866"
     },
     "coderabbit": {
       "lastModified": 1797884623,
@@ -179,11 +179,11 @@
       "rev": "4d23bc9b2764616bff7e998ef5f7cdd986848f20"
     },
     "postroom": {
-      "lastModified": 1797844057,
-      "narHash": "sha256-eqQyHBEoN4X/gi4s9EcwZSUuSN1VL+GQhh0o26ZYy28=",
+      "lastModified": 1798023631,
+      "narHash": "sha256-kVR0//gkXE4Fapf3bDeQCoEPO2WJ+VWt9i/UJatuCqY=",
       "owner": "sona-linux",
       "repo": "postroom",
-      "rev": "325c4d82e8877aa304ef166171584cd8be417dfd"
+      "rev": "898a8d43eb907eda954f4b5abddfe332166f5bdf"
     },
     "purple-desserts": {
       "lastModified": 1797642292,
@@ -193,11 +193,11 @@
       "rev": "e23b0e23cac9dd76ecf672d9e52e2b3ba97a1a18"
     },
     "sona-chat": {
-      "lastModified": 1798013803,
-      "narHash": "sha256-4q4l/+wpva0eBGCkQBDUFjiaeCIinlt2hKw18b0NEXM=",
+      "lastModified": 1798019960,
+      "narHash": "sha256-lAdVOkBpmjmabZ7G3gdiukH0uhW1KNgFXOfNeqpz64o=",
       "owner": "sona-linux",
       "repo": "sona-chat",
-      "rev": "b93688c85b42103758518bd69edaee74f724e83a"
+      "rev": "ba98c37430862e7c3d3fa009e68995b7a6b8dd6c"
     },
     "sona-jukebox": {
       "lastModified": 1796569698,
