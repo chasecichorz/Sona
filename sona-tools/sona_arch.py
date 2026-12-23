@@ -37,6 +37,19 @@ SNAP_CONFIG = Path("/etc/snapper/configs/root")
 LABEL = "Sona Manager - "
 PROGRAM = "/usr/bin/sona"
 PENDING = Path("/run/sona-manager-rollback")
+# Software sources (pacman.conf's repositories), changed with no terminal. Arch's own keep
+# their place at the top: a source listed before them could replace Arch's own programs.
+PACMAN_CONF = Path("/etc/pacman.conf")
+ARCH_REPOS = ("core-testing", "core", "extra-testing", "extra", "multilib-testing", "multilib")
+KEEP_REPOS = ("core", "extra")
+# A source Sona Manager turned off: "#[name] # off (Sona Manager)", its lines start with "#~ ".
+REPO_OFF = " # off (Sona Manager)"
+REPO_OFF_LINE = "#~ "
+REPO_HEADER = re.compile(r"^(#)?\[([^\]\s]+)\]( # off \(Sona Manager\))?\s*$")
+REPO_KEY_LINE = re.compile(r"^#\s*(Include|Server|SigLevel|Usage|CacheServer)\s*=")
+REPO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,40}")
+SCRATCH = "/run"  # root's own scratch space, for the trial pacman.conf and lists
+REPO_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%$/+-]*)?")
 
 
 DATA = Path(__file__).resolve().parent
@@ -134,6 +147,102 @@ def software():
     return sys.modules["sona_arch_software"]
 
 
+def repo_blocks(text):
+    """The repositories in pacman.conf's text, in order: [(name, on, first, end)], lines
+    first to end (not included). [options] is not one. A commented-out one counts if Sona
+    Manager turned it off, or if it is one of Arch's that Arch ships turned off ("#[multilib]");
+    pacman.conf's examples ("#[custom]") do not."""
+    lines = text.splitlines(keepends=True)
+    heads = []
+    for i, line in enumerate(lines):
+        m = REPO_HEADER.match(line)
+        if m:
+            # Every header ends the one before it, even an example's.
+            counted = not (m[1] and not m[3] and m[2] not in ARCH_REPOS) and m[2] != "options"
+            heads.append((i, m[2], m[1] is None, counted))
+    blocks = []
+    for n, (i, name, on, counted) in enumerate(heads):
+        end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
+        if counted:
+            blocks.append((name, on, i, end))
+    return blocks
+
+
+def repo_list(text):
+    """[{"name", "on", "where"}]: where its programs come from, in words."""
+    lines = text.splitlines()
+    rows = []
+    for name, on, first, end in repo_blocks(text):
+        where = ""
+        for line in lines[first + 1:end]:
+            m = re.match(r"^#?\s*(Include|Server)\s*=\s*(\S+)", line)
+            if m:
+                where = ("Arch's mirrors" if m[2] == "/etc/pacman.d/mirrorlist" else
+                         "the mirrors in " + m[2] if m[1] == "Include" else m[2])
+                break
+        rows.append({"name": name, "on": on, "where": where, "arch": name in ARCH_REPOS})
+    return rows
+
+
+def repo_edit(text, op, name, extra=()):
+    """pacman.conf's text after one change: on, off, up, down, remove, or add (extra: the
+    server and "signed" or "unsigned"). Raises RuntimeError when it may not be done."""
+    lines = text.splitlines(keepends=True)
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    blocks = {b[0]: b for b in repo_blocks(text)}
+    if op == "add":
+        if name in blocks or name == "options":
+            raise RuntimeError(f"There is already a software source called {name}.")
+        server, signed = extra
+        sig = "Required DatabaseOptional" if signed == "signed" else "Optional TrustAll"
+        while lines and not lines[-1].strip():
+            lines.pop()
+        return "".join(lines) + f"\n[{name}]\nSigLevel = {sig}\nServer = {server}\n"
+    if name not in blocks:
+        raise RuntimeError(f"There is no software source called {name}.")
+    _, on, first, end = blocks[name]
+    block = lines[first:end]
+    if op in ("off", "remove") and name in KEEP_REPOS:
+        raise RuntimeError(f"{name} is Arch's own, which Sona needs. It can't be turned off or removed.")
+    if op == "remove" and name == "sona":
+        raise RuntimeError("Sona's own software source is needed for Sona's updates.")
+    if op == "on":
+        if on:
+            raise RuntimeError(f"{name} is on already.")
+        if REPO_OFF in block[0]:
+            block = [block[0].replace(REPO_OFF, "")[1:]] + [
+                line[len(REPO_OFF_LINE):] if line.startswith(REPO_OFF_LINE) else line
+                for line in block[1:]]
+        else:  # Arch's, as Arch ships it: "#[multilib]" and "#Include = ..."
+            block = [block[0][1:]] + [re.sub(r"^#\s*", "", line) if REPO_KEY_LINE.match(line)
+                                      else line for line in block[1:]]
+    elif op == "off":
+        if not on:
+            raise RuntimeError(f"{name} is off already.")
+        block = ["#" + block[0].rstrip("\n") + REPO_OFF + "\n"] + [
+            line if not line.strip() or line.startswith("#") else REPO_OFF_LINE + line
+            for line in block[1:]]
+    elif op == "remove":
+        block = []
+    elif op in ("up", "down"):
+        if name in ARCH_REPOS:
+            raise RuntimeError("Arch's own software sources keep their order at the top.")
+        order = [b for b in repo_blocks(text) if b[0] not in ARCH_REPOS]
+        at = [b[0] for b in order].index(name)
+        other = at - 1 if op == "up" else at + 1
+        if not 0 <= other < len(order):
+            raise RuntimeError(f"{name} is already the {'first' if op == 'up' else 'last'} "
+                               "of the other software sources.")
+        a, b = sorted((blocks[name], order[other]), key=lambda x: x[2])
+        first_a, end_a, first_b, end_b = a[2], a[3], b[2], b[3]
+        return "".join(lines[:first_a] + lines[first_b:end_b] + lines[end_a:first_b]
+                       + lines[first_a:end_a] + lines[end_b:])
+    else:
+        raise RuntimeError("Unknown change to the software sources.")
+    return "".join(lines[:first] + block + lines[end:])
+
+
 class ArchBackend:
     name = "Arch Linux"
     is_arch = True
@@ -153,7 +262,7 @@ class ArchBackend:
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
                 "hold", "unhold", "holds", "try", "download-trial", "edition",
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
-                "needs", "mic-effects", "app-updates"}
+                "needs", "mic-effects", "app-updates", "repo", "repos"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -213,7 +322,9 @@ class ArchBackend:
                "snapshots": "snapshots", "undo": "undo", "hold": "hold", "unhold": "unhold",
                # For the AUR (sona_arch_software.py): its repository dependencies, and the
                # packages built from it by the person.
-               "add-deps": "add-deps", "add-built": "add-built", "add-built-deps": "add-built-deps"}
+               "add-deps": "add-deps", "add-built": "add-built", "add-built-deps": "add-built-deps",
+               # Software sources: pacman.conf's repositories (repo_change).
+               "repo": "repo"}
     help = """Sona Manager for Arch Linux
     sona gui            open Sona Manager
     sona try NAME       run a program without installing it
@@ -233,6 +344,12 @@ class ArchBackend:
     sona save-setup DIR save programs and settings. Restore with restore-setup DIR
     sona whats-new      read what changed in Sona
     sona holds          list packages protected from changes
+    sona repos          list the software sources (pacman's repositories)
+    sona repo on NAME   turn a source on; off, up, down and remove work the same way
+    sona repo add NAME https://ADDRESS signed [KEY [https://KEY-FILE]]
+                        add a source (unsigned for one with no key)
+    sona repo multilib on or off    Arch's 32-bit programs (for Steam and Wine)
+    sona repo undo      put the sources back as they were before the last change
     sona hold NAME      block transactions that would change this package
     sona unhold NAME    allow updates to this package again
     sona find WORDS     search configured repositories
@@ -280,6 +397,25 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         elif action == "undo":
             if len(args) != 1 or not re.fullmatch("[1-9][0-9]{0,9}", args[0]):
                 raise RuntimeError("Use sona snapshots, then sona undo NUMBER.")
+        elif action == "repo":
+            op = args[0] if args else ""
+            ok = {"on": 2, "off": 2, "up": 2, "down": 2, "remove": 2, "multilib": 2, "undo": 1}
+            if op in ok:
+                good = len(args) == ok[op] and (
+                    op == "undo" or (op == "multilib" and args[1] in ("on", "off"))
+                    or (op not in ("multilib", "undo") and bool(REPO_NAME.fullmatch(args[1]))))
+            elif op == "add":
+                good = (len(args) in (4, 5, 6) and bool(REPO_NAME.fullmatch(args[1]))
+                        and bool(REPO_SERVER.fullmatch(args[2])) and args[3] in ("signed", "unsigned")
+                        and (len(args) == 4 or (args[3] == "signed"
+                                                and bool(re.fullmatch(r"[0-9A-F]{40}", args[4]))))
+                        and (len(args) < 6 or bool(REPO_SERVER.fullmatch(args[5]))))
+            else:
+                good = False
+            if not good:
+                raise RuntimeError("Say it like this: sona repo on NAME (or off, up, down, remove), "
+                                   "sona repo add NAME https://ADDRESS signed [KEY FINGERPRINT [https://KEY-FILE]], "
+                                   "sona repo multilib on, or sona repo undo.")
         elif action == "update-apps":
             if not args or any(n not in APP_PACKAGES for n in args):
                 raise RuntimeError("Only Sona's app packages are updated this way.")
@@ -289,6 +425,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
     @staticmethod
     def question(action, args):
         names = ", ".join(args)
+        if action == "repo":
+            return ArchBackend.repo_question(args)
         return {
             "hold": f"Block updates that would change {names}?",
             "unhold": f"Allow changes to {names} again?",
@@ -302,6 +440,120 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             "undo": (f"Restore the entire system root from point {names} at the next boot? "
                      "Later changes to system files will be lost. Save your work first."),
         }[action]
+
+    @staticmethod
+    def repo_question(args):
+        op, name = args[0], (args[1] if len(args) > 1 else "")
+        if op == "add":
+            trust = (" Its programs are checked against its signing key." if args[3] == "signed"
+                     else " It is not signed, so nothing checks that its programs are really its.")
+            return (f"Add the software source {name}, at {args[2]}? Add only sources you trust: "
+                    "their programs can change anything on this computer." + trust)
+        return {
+            "on": f"Turn on the software source {name}?",
+            "off": f"Turn off the software source {name}? Programs from it get no updates until it is on again.",
+            "up": f"Move {name} up? Pacman takes a program from the first source that has it.",
+            "down": f"Move {name} down? Pacman takes a program from the first source that has it.",
+            "remove": f"Remove the software source {name}? Programs installed from it stay, but get no more updates.",
+            "multilib": (f"Turn {name} Arch's 32-bit programs (multilib), for Steam and Wine?"),
+            "undo": "Put the software sources back as they were before the last change?",
+        }[op]
+
+    @staticmethod
+    def repos():
+        return repo_list(PACMAN_CONF.read_text())
+
+    def repos_text(self):
+        return "\n".join(f"{r['name']}: {'on' if r['on'] else 'off'}" + (f", {r['where']}" if r["where"] else "")
+                         for r in self.repos()) or "No software sources."
+
+    def check_sources(self, text, log, sync):
+        """Stops with an error unless pacman reads text as its pacman.conf and, with sync,
+        can fetch every source's package list (into a scratch database: the real lists stay
+        as they are, so nothing moves ahead of the system)."""
+        with tempfile.TemporaryDirectory(prefix="sona-sources-", dir=SCRATCH) as tmp:
+            # pacman downloads as its own user (DownloadUser, alpm), which must reach the lists.
+            os.chmod(tmp, 0o755)
+            conf = Path(tmp, "pacman.conf")
+            conf.write_text(text)
+            self.query(["pacman-conf", "--config", str(conf), "--repo-list"])
+            if not sync:
+                return
+            db = Path(tmp, "db")
+            db.mkdir()
+            real = (self.query(["pacman-conf", "DBPath"]) or ["/var/lib/pacman/"])[0]
+            os.symlink(os.path.join(real, "local"), db / "local")
+            log("Progress: Trying the software sources.")
+            result = subprocess.run(["pacman", "-Sy", "--config", str(conf), "--dbpath", str(db),
+                                     "--noconfirm", "--noprogressbar", "--color", "never"],
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                    env=dict(os.environ, LC_ALL="C"), timeout=600)
+            if result.returncode:
+                why = " ".join((result.stderr or result.stdout).strip().splitlines()[-3:])
+                raise RuntimeError("Nothing changed: the software sources could not all be read. " + why)
+
+    def repo_change(self, args, log):
+        op = args[0]
+        current = PACMAN_CONF.read_text()
+        before = STATE / "pacman.conf.before"
+        key = args[4] if op == "add" and len(args) > 4 else None
+        key_url = args[5] if op == "add" and len(args) > 5 else None
+        if op == "undo":
+            if not before.exists():
+                raise RuntimeError("There is no change to the software sources to undo.")
+            new, done = before.read_text(), "The software sources are as they were before the last change."
+        elif op == "multilib":
+            new = repo_edit(current, args[1], "multilib")
+            done = f"Multilib, Arch's 32-bit programs, is {args[1]}."
+        elif op == "add":
+            new = repo_edit(current, "add", args[1], (args[2], args[3]))
+            done = f"Added the software source {args[1]}."
+        else:
+            new = repo_edit(current, op, args[1])
+            done = {"on": "Turned on", "off": "Turned off", "up": "Moved up", "down": "Moved down",
+                    "remove": "Removed"}[op] + f" the software source {args[1]}."
+        new_key = False
+        if key:
+            def has_key():
+                return subprocess.run(["pacman-key", "--list-keys", key],
+                                      capture_output=True).returncode == 0
+            if not has_key():
+                log("Progress: Getting the source's signing key.")
+                new_key = True
+                if key_url:
+                    import urllib.request
+                    try:
+                        with urllib.request.urlopen(key_url, timeout=30) as reply:
+                            data = reply.read(1_000_000)
+                    except (OSError, ValueError) as e:
+                        raise RuntimeError(f"Nothing changed: the key's file could not be fetched ({e}).") from None
+                    with tempfile.NamedTemporaryFile(prefix="sona-key-", dir=SCRATCH) as f:
+                        f.write(data)
+                        f.flush()
+                        self.query(["pacman-key", "--add", f.name], timeout=180)
+                    if not has_key():
+                        raise RuntimeError(f"Nothing changed: the key's file does not have the key {key}.")
+                else:
+                    try:
+                        self.query(["pacman-key", "--recv-keys", key], timeout=180)
+                    except RuntimeError:
+                        raise RuntimeError(f"Nothing changed: the key servers don't have the key {key}. "
+                                           "Give the address of the key's file too.") from None
+            self.query(["pacman-key", "--lsign-key", key], timeout=180)
+        try:
+            self.check_sources(new, log, sync=op in ("on", "add", "undo")
+                               or (op == "multilib" and args[1] == "on"))
+        except (RuntimeError, OSError, subprocess.TimeoutExpired):
+            if new_key:
+                subprocess.run(["pacman-key", "--delete", key], capture_output=True)
+            raise
+        write_state(before, current)
+        with tempfile.NamedTemporaryFile("w", dir=PACMAN_CONF.parent, prefix=".pacman.conf.",
+                                         delete=False) as f:
+            f.write(new)
+        os.chmod(f.name, 0o644)
+        os.replace(f.name, PACMAN_CONF)
+        return done + " It counts from the next update. To go back: Put the sources back as they were."
 
     def change_cli(self, argv, log):
         action, args = self.actions[argv[0]], argv[1:]
@@ -339,6 +591,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return "\n".join(f"{n}: {desc}" for n, desc in rows.items()) or "No Sona restore points."
         if PENDING.exists():
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
+        if action == "repo":
+            return self.repo_change(args, log)
         if action in ("hold", "unhold"):
             held = self.holds()
             if action == "hold":

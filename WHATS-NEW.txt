@@ -10,6 +10,15 @@ says.
 December 23, 2026
 -----------------
 
+- Sona on Arch: Software sources, on Sona Manager's Updates page, changes
+  pacman's repositories with no terminal: turn one on or off, move it up or
+  down, add one (with its signing key) or remove one, turn Arch's 32-bit
+  programs (multilib, for Steam and Wine) on or off, and put the sources back
+  as they were before the last change. Before a change is kept, pacman reads
+  the new list, and a source that is added or turned on must answer. Arch's
+  own sources and Sona's stay. In a terminal: sona repos and sona repo.
+  Nothing changes on NixOS.
+
 - Sona Manager needs no terminal for several more things:
   - Sign-in and Security, Set up fingerprint now talks you through it in
     Sona Manager itself (it used to open a terminal), and Test my
