@@ -293,7 +293,11 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - For GTK programs a test does not need to read, NO_AT_BRIDGE=1,
   GTK_A11Y=none and GSETTINGS_BACKEND=memory keep them off every bus.
 - Sona Manager logs where the keyboard focus goes when started with
-  SONA_DEBUG_FOCUS=1. Useful for key tests.
+  SONA_DEBUG_FOCUS=1. Useful for key tests. The "page:" at the end of a
+  focus line is the page open when the focus moved, and Alt and a letter
+  moves the focus first: after Alt+L the line names the new category but
+  the old page. Check the name, not the page. A dialog's focus is not
+  logged; look for its window by title (xdotool search --name).
 - Menus can be tested without keys at all: pyatspi doAction on the menu
   (ShowMenu). An early real-keys test of TeamTalk knocked the screen
   reader out and needed a restart of the computer.
@@ -890,6 +894,23 @@ a virtual machine.
   included (Alt+A Actions, Alt+B Backup, Alt+H Help). A new category, or a
   new mnemonic on a page, must use a letter that no category and no menu
   uses, or none at all. Feedback has none for that reason.
+- A category that is not in the GROUPS list of Sona Manager has a page,
+  but no line in the Categories list: All Software was reachable only by
+  Alt+L from December 21 to 23, 2026. Add every new category to GROUPS.
+  It also shared Alt+L with the Log, which lost it without a word (the
+  category added first wins). checks/all-software-page-test.py and
+  checks/software-categories-test.py now cover All Software.
+- In nixpkgs, nine packages in ten are in pkgs/by-name, so the folder of
+  a recipe says little about what kind of program it is. All Software's
+  categories use, in this order, a menu entry's freedesktop Categories,
+  the folder, Arch's package groups, and the words of the description
+  (sona-tools/sona, software_category). Reading every recipe's folder,
+  menu entries, main program and whether it uses GTK's or Qt's wrapper
+  (sona-tools/software-categories.nix, with nix-instantiate --eval) takes
+  about 6 seconds and 2.5 GB of memory; it is kept per nixpkgs in
+  ~/.cache/sona-manager. It reads only attributes (meta, desktopItems'
+  text, the names of nativeBuildInputs), never a package's outPath, so
+  nothing is built or instantiated.
 - Text people send in from Sona (the Feedback category) is posted on
   GitHub by a GitHub job, never by Sona's server, so the server holds no
   GitHub key. Anything that may be a password or personal detail stays

@@ -37,7 +37,7 @@
 let
   # One entry per program in the catalog, in the order Sona Manager lists
   # them under Installed Programs (and under Made by the Sona team in
-  # Popular Software when "by" is non-empty).
+  # All Software when "by" is non-empty).
   #   name      what Sona Manager calls it
   #   by        team member who made it ("" if not a team program)
   #   about     one line on what it is
@@ -181,7 +181,7 @@ in
       environment.systemPackages = lib.concatLists (lib.mapAttrsToList
         (id: package: lib.optional on.${id}.enable package) teamPackages);
 
-      # For Sona Manager's Installed Programs and Popular Software: every
+      # For Sona Manager's Installed Programs and All Software: every
       # catalog program (plus any other package name removed by hand),
       # whether it is installed now, whether its person removed it, and
       # what keeps it.

@@ -1808,6 +1808,10 @@
               bash ${./checks/voice-chat-test.sh} ${sonaTestRoot}
               python3 ${./checks/desktops-manager-test.py} ${sonaTestRoot}
               python3 ${./checks/manager-backends-test.py} ${sonaTestRoot}
+              # All Software's categories: where known packages go, libraries
+              # left out but found by a search, Sona's picks first, Control+J
+              # (checks/software-categories-test.py).
+              python3 ${./checks/software-categories-test.py} ${sonaTestRoot}
               # How notifications are turned into the words that are
               # spoken and listed (checks/notify-test.py).
               python3 ${./checks/notify-test.py} ${sonaTestRoot}

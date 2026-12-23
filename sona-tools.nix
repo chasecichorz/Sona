@@ -412,6 +412,9 @@ let
       X-Sona-AutoRestart=true
       EOF
       install -Dm644 popular.json $out/share/sona/popular.json
+      # Where each nixpkgs program belongs, for All Software's categories:
+      # Sona Manager reads it once for each nixpkgs and keeps the answer.
+      install -Dm644 software-categories.nix $out/share/sona/software-categories.nix
       install -Dm644 ${winmm-proxy}/winmm.dll $out/share/sona/winmm-proxy.dll
       # The installer's hardware detection, for the Hardware category.
       install -Dm644 ${./installer/sona-hardware.py} $out/share/sona/sona_hardware.py
@@ -596,7 +599,7 @@ let
     "security.sudo.wheelNeedsPassword" = config.security.sudo.wheelNeedsPassword;
   };
 
-  # Map Popular Software's Nix attributes to their installed package names.
+  # Map All Software's Nix attributes to their installed package names.
   # These may differ (for example, a program from a nested package set).
   popular = builtins.fromJSON (builtins.readFile ./sona-tools/popular.json);
   popularState = builtins.listToAttrs (lib.concatMap (entry:

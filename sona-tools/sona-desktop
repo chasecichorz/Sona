@@ -112,7 +112,7 @@ def removed_program(path):
     for p in items:
         if program in p.get("commands", []) and not p.get("installed"):
             return (f"{p['name']} is not installed. To put it back: Sona Manager, "
-                    f"Popular Software, Made by the Sona team, or the command "
+                    f"All Software, Made by the Sona team, or the command "
                     f"sona add {p['id']}.")
     return None
 

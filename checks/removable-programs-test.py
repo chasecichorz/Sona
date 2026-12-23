@@ -226,7 +226,7 @@ check("put back while kept: it is taken off the removed list",
       load_removed_now() == [] and "Purple Desserts" in out2)
 system_built(["purple-desserts"], {"purple-desserts": ["Sona Kids"]})
 state = m.removable_state(m.removable("purple-desserts"))
-check("Popular Software says it is kept for Sona Kids", "Sona Kids" in state)
+check("All Software (Popular Software) says it is kept for Sona Kids", "Sona Kids" in state)
 # do_remove of a needed one says so (the state file says neededBy).
 os.remove(m.PROGRAMS_FILE)
 system_built([], {"purple-desserts": ["Sona Kids"]})
@@ -234,21 +234,21 @@ out = m.do_remove(["purple-desserts"], log)
 check("removing what Sona Kids uses says it stays while Sona Kids uses it",
       "stays installed while Sona Kids uses it" in out)
 
-# Popular Software has the team's category with every program.
+# All Software (once Popular Software) has the team's category with every program.
 m.POPULAR_LIST = os.path.join(TOP, "sona-tools", "popular.json")
 m.POPULAR_STATE = os.path.join(STATE, "popular.json")
 m.installed_programs = lambda: []
 m.all_services = lambda words=(): []
 system_built(["jukebox"])
 items = [i for i in m.popular() if i[0] == m.TEAM_CATEGORY]
-check("Popular Software lists the team programs under Made by the Sona team",
+check("All Software lists the team programs under Made by the Sona team",
       {i[1] for i in items} == TEAM_IDS | {"sona-station", "sona-sonobus"})
 check("a removed one says Enter picks it to put it back",
       next(i[4] for i in items if i[1] == "jukebox").startswith("removed;"))
 check("an installed one says it can be removed",
       next(i[4] for i in items if i[1] == "open-world") == m.REMOVABLE)
 
-# Popular Software as a computer built from this Sona shows it: the real
+# All Software as a computer built from this Sona shows it: the real
 # catalog, with its "by", and nothing added. Programs that bring voices
 # for Speech Dispatcher are where people look for them, under Speech and
 # voices (DECtalk PC was not, on December 22, 2026). DECtalk PC is
@@ -267,7 +267,7 @@ check("the catalog's voice programs include DECtalk PC, DECtalk and Retro voices
       {"dectalk-pc", "dectalk", "retro-voices"} <= voice_programs)
 for name in sorted(voice_programs):
     where = [i[0] for i in everything if i[1] == name]
-    check(f"{name} is in Popular Software under Speech and voices "
+    check(f"{name} is in All Software under Speech and voices "
           f"({', '.join(where) or 'nowhere'})",
           "Speech and voices" in where
           and sorted(where) == sorted(["Speech and voices"]
@@ -283,6 +283,25 @@ check("by category, DECtalk PC is under Speech and voices and Made by the Sona t
       and "dectalk-pc" in dict(m.popular_rows(m.TEAM_CATEGORY)))
 check("a search for it finds it once",
       [n for n, _ in m.popular_rows(words=["dectalk", "pc"], include_core=True)] == ["dectalk-pc"])
+# The All Software page itself (software_page_rows): its categories.
+curated = m.curated_software()
+
+
+def page(view, words=()):
+    return m.software_page_rows(view, list(words), curated, [], m.NixSoftware.search)
+
+
+team_page = [r["name"] for r, _ in page("cat:" + m.TEAM_CATEGORY)]
+check("All Software's Made by the Sona team lists every team program, once",
+      set(team_page) == team | {"sona-station", "sona-sonobus"}
+      and len(team_page) == len(set(team_page)))
+speech = page("cat:Speech and voices")
+check("its Speech and voices has DECtalk PC, marked Made by the Sona team",
+      any(r["name"] == "dectalk-pc" and ", Made by the Sona team, " in t for r, t in speech))
+check("every voice program is under Speech and voices on the page",
+      voice_programs <= {r["name"] for r, _ in speech})
+check("a search on the page finds DECtalk PC once",
+      [r["name"] for r, _ in page("recommended", ["dectalk", "pc"])] == ["dectalk-pc"])
 
 # TeamTalk must stay in Chat and calls after removal. The add action uses
 # the catalog ID, including when an earlier install used a command alias.
@@ -298,10 +317,14 @@ items_all = {i[1]: i for i in m.popular(include_core=True)}
 check("a removed TeamTalk remains in Chat and calls with a restore action",
       items_default["teamtalk"][0] == "Chat and calls"
       and items_default["teamtalk"][4].startswith("removed;"))
-check("Popular Software hides installed core packages by default, keeps removed raw packages",
+chat = {r["name"]: t for r, t in m.software_page_rows(
+    "cat:Chat and calls", [], m.curated_software(), [], m.NixSoftware.search)}
+check(f"and on the All Software page, under Chat and calls, Space puts it back "
+      f"({chat.get('teamtalk')})", "Space picks it to put it back" in chat.get("teamtalk", ""))
+check("All Software hides installed core packages by default, keeps removed raw packages",
       "linda" not in items_default and "pipewire" not in items_default
       and items_default["yaru"][4].startswith("removed;"))
-check("Popular Software with include_core shows core packages with CORE_LABEL",
+check("All Software with include_core shows core packages with CORE_LABEL",
       items_all["linda"][0] == m.SONA_CATEGORY and items_all["linda"][4] == m.CORE_LABEL
       and items_all["pipewire"][4] == m.CORE_LABEL)
 rows_default = dict(m.installed_rows(include_core=False))

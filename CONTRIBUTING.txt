@@ -2,7 +2,7 @@ Adding your program to Sona
 ===========================
 
 This file is for people who made a program and want Sona to offer it.
-Your program then shows up in Sona Manager, under Popular Software, Made
+Your program then shows up in Sona Manager, under All Software, Made
 by the Sona team, and anyone with Sona can install it with one key press,
 or with "sona add ID" in a terminal.
 
@@ -287,7 +287,7 @@ that same commit, Sona merges it by itself, usually within 15 minutes. If
 you push a new commit after the approval, it needs a new approval.
 
 After the merge, every Sona computer offers your program with its next
-update: Sona Manager, Popular Software, Made by the Sona team, or "sona
+update: Sona Manager, All Software, Made by the Sona team, or "sona
 add ID" in a terminal.
 
 

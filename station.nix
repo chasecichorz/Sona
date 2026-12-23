@@ -9,7 +9,7 @@
 # TeamTalk callers put on the air without echo, recording, and streaming
 # to an AzuraCast or Icecast server. Arrow keys and Tab, like Barnard.
 #
-# It is not installed by default: it is in Sona Manager's Popular Software
+# It is not installed by default: it is in Sona Manager's All Software
 # (Music and video), or "sona add sona-station".
 #
 # Written in Go with only Go's own library. It runs ffmpeg for decoding,

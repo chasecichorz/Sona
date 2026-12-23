@@ -111,7 +111,7 @@ What you get
   Dispatcher choice, Orca and Fenrir, with Paul, Betty, Harry, Frank,
   Dennis, Kit, Ursula, Rita and Wendy; and a voice for Linda itself, in
   Linda's Voice settings, which starts speaking sooner; not installed
-  unless added: in Sona Manager's Popular Software, under Speech and
+  unless added: in Sona Manager's All Software, under Speech and
   voices, or sona add dectalk-pc; its voices are in Speech Dispatcher at
   once, without logging out; try one in a terminal: spd-say -o
   dtpc1-46-us hello), Sona MUD (an
@@ -2046,7 +2046,7 @@ itself and says how many came, for example "18 new effects in the list
 of effects to add". Delete removes a pack again. The most useful effects
 of each pack have a plain name and say what they do, such as "LSP
 Compressor (evens out loud and quiet)", and come first in the list. The
-packs are also in Sona Manager's Popular Software, under Making audio
+packs are also in Sona Manager's All Software, under Making audio
 and video, or: sona add sona-studio-effects-lsp (or calf, x42,
 airwindows, chow, zam, guitar).
 
@@ -2075,7 +2075,7 @@ that are not installed (after saying the whole size and the free room):
 After installing, Sona Studio looks for the new instruments and says
 how many came; after removing one, its instruments leave the list when
 Sona Studio is opened again. The packs are also in Sona Manager's
-Popular Software, under Making audio and video, or: sona add
+All Software, under Making audio and video, or: sona add
 sona-studio-instruments-helm (or obxd-tal, string-machine, jc303,
 synthv1, gm-fluidr3, gm-musescore).
 
@@ -2091,13 +2091,13 @@ Stop and Continue messages to chosen MIDI outputs. Tools, All notes off
 Windows plugins: instruments and effects made for Windows, in the VST3
 or the VST2 format, can be used too. They run in Wine, through a program called
 yabridge. This needs an extra program that is not installed by itself,
-because it takes about 1.9 GB: in Sona Manager, go to Popular Software,
+because it takes about 1.9 GB: in Sona Manager, go to All Software,
 and under Making audio and video choose "Windows plugins for Sona
 Studio". In Sona Studio, the last line of the kinds in the Sounds window
 (O), and the last line of the effects to add in the Effects window (E,
 then A), is "Windows plugins...". Enter on it opens a small window:
 - When the extra program is not installed, the window says so and how
-  to get it, and has a button that opens Sona Manager on Popular
+  to get it, and has a button that opens Sona Manager on All
   Software. Press Look again, or F5, when it is installed.
 - When it is, the window lists your Windows plugins. A adds one, and
   asks where it comes from: an installer (.exe or .msi) or a zip file;
@@ -2667,7 +2667,7 @@ TeamTalk callers on the air without them hearing themselves back,
 recording in several formats, and streaming to an AzuraCast or Icecast
 server with song titles.
 
-It is not installed by default. To add it: Sona Manager, Popular
+It is not installed by default. To add it: Sona Manager, All
 Software, Made by the Sona team, Station. Or in a terminal: sona add
 sona-station. It then appears in the menu under Sound and Video. Press h
 inside it for every key, one per line, and capital Q to quit. Its guide
@@ -2686,7 +2686,7 @@ called SonoBus in the menu. It runs SonoBus in the background, from
 Sona's copy of SonoBus with a control socket
 (github.com/sona-linux/sonobus).
 
-It is not installed by default. To add it: Sona Manager, Popular
+It is not installed by default. To add it: Sona Manager, All
 Software, Made by the Sona team, SonoBus. Or in a terminal: sona add
 sona-sonobus. It then appears in the menu under Sound and Video.
 
@@ -2938,7 +2938,7 @@ their state after their name, such as "phone, muted, video off". When
 you press Enter in the chat's message box, it says what was sent, such
 as "Message sent to everyone: hello", or "File sent to everyone:
 notes.pdf" for files you picked with the chat's File button. Zoom
-itself is in Sona Manager's Popular Software.
+itself is in Sona Manager's All Software.
 
 When someone shares their screen, Linda says "NAME has started screen
 sharing" and, when it ends, "NAME has stopped screen sharing", as the
@@ -2997,27 +2997,44 @@ shortcuts for those same buttons.
   installing it. When you have picked everything you want, Install
   picked programs (Control+Enter in the list, or the button below it)
   asks once and installs them all together; No clears your picks.
-- Popular Software (Alt+P): type a name and press Enter to search.
-  Use Show to choose a category. Chat and calls includes TeamTalk 5. Made by the Sona team
-  has apps, games and learning tools from the team's repositories.
-  Included with Sona lists the other packages that come with Sona,
-  including ones you removed. Space or Enter picks a program to
-  install or put back. Control+Enter installs your picks after asking.
-  Delete removes a program after asking, with a warning for core
-  packages. T tries programs that support a trial. The Making audio
-  and video category offers extra Sona Studio effects and instruments.
-  For Orca Bridge, install it here, then approve it in Orca's User
-  Extensions preferences. It can be uninstalled here like other apps.
-- All Software (Alt+L): every package in nixpkgs (programs; Show can
-  list the programming libraries too), Sona's own programs (The Killer,
-  Mega City and the others), what is installed (all of it, what you
-  added, what came with Sona), and Flathub when Flatpak is on. Each line
-  says the name, the version, where it is from, whether it is installed,
-  and what it is. The search box searches what Show lists; with
-  Everything it searches Flathub too. Enter says what a package needs and
-  what on this computer uses it. Before installing, Sona Manager says
-  what it downloads; then it rebuilds the system with it. The first time,
-  reading nixpkgs takes about 15 seconds; after that it is kept.
+- All Software (Alt+L, or Alt+P, the key of Popular Software, which it
+  took the place of): Sona's app store, every program there is, in
+  categories. First comes the list Software categories: Recommended
+  (Sona's own picks), Made by the Sona team (apps, games and learning
+  tools from the team's repositories), Included with Sona (what came
+  with Sona, also what you removed), then Speech and voices,
+  Accessibility, Sound and Music, Video, Internet, Chat and calls,
+  Games, Office, Education, Graphics, Programming, Science, Passwords and
+  security, Files and cloud, System, Utilities, Fonts and themes and
+  Other. After them: Everything, nixpkgs with the programming libraries
+  too, Sona's programs, Flathub (by search, when Flatpak is on), and what
+  is installed (all of it, what you added, what came with Sona).
+  The arrow keys choose a category, and its programs are listed: Sona's
+  picks first, marked Recommended or Made by the Sona team, then every
+  other program that belongs there, by name. Enter (or Tab) goes on to
+  them, and says how many. Each line says the name, the version, where
+  it is from, whether it is installed, and what it is.
+  Where a program belongs comes from its menu entry (the freedesktop
+  Categories of a program with a window), the folder of its recipe in
+  nixpkgs (pkgs/applications/audio is Sound and Music), and last the
+  words of its description. Programming libraries and other parts that
+  are not programs are in no category; a search finds them.
+  The search box searches everything, whatever category is chosen, and
+  Flathub too. In the list of programs: Enter says what a program needs
+  and what on this computer uses it; Space picks it (or switches a
+  service such as Mullvad VPN on or off), and Control+Enter installs your
+  picks after asking; Delete removes it after asking, with a warning for
+  core parts of Sona; T tries programs that support a trial. Install the
+  selected one first says what it downloads, then rebuilds the system
+  with it. Core system packages are hidden under Included with Sona
+  unless "Show core system packages (advanced)" is checked; a search
+  finds them too. TeamTalk 5 is under Chat and calls. Sona Studio's
+  extra effects and instruments are under Sound and Music. For Orca
+  Bridge, install it here, then approve it in Orca's User Extensions
+  preferences. The first time, reading nixpkgs takes about 20 seconds;
+  after that it is kept (also without the internet) until nixpkgs
+  changes. Control+J finds it by "app store", "store" or "software", and
+  "sona gui --tab all-software" opens it (the old --tab popular too).
 - Installed Programs (Alt+I): every program on the computer. Uninstall
   (or Delete) removes any program, including core parts of Sona (after a
   warning first). Enter on a removed program puts it back. Try it (or T)
@@ -3046,7 +3063,7 @@ shortcuts for those same buttons.
   seconds and plays it back).
 - Speech (Alt+E): Linda's voice, speed, pitch, volume and punctuation,
   and Speech Dispatcher's speed, pitch, volume and voice. Voices added
-  from Popular Software, Speech and voices (DECtalk, DECtalk PC, Retro
+  from All Software, Speech and voices (DECtalk, DECtalk PC, Retro
   voices), are in its list at once, without logging out.
 - Network (Alt+W): Wi-Fi networks in range; Connect to the selected
   network (or Enter) connects. Saved networks: Forget the selected
@@ -3175,7 +3192,8 @@ shortcuts for those same buttons.
   When an update changes something that only takes effect after a
   restart, or after logging out and back in, the window at the end says
   what changed and offers to restart or log out now.
-- Log (Alt+L): everything Sona Manager has said.
+- Log: everything Sona Manager has said (no key of its own: Alt+L is
+  All Software's).
 - F1: keyboard help. F10: the menus.
 
 Installing, updating and undoing ask for your password and can take a
@@ -3198,23 +3216,30 @@ and any missing dependencies without installing them. The trial runs
 with your account's permissions. Some programs need to be installed to
 work. Delete removes a program in Installed Programs.
 
-In Popular Software, choose Made by the Sona team or pick the Minimal
+In All Software, choose Made by the Sona team or pick the Minimal
 or Full set. Review the list before installing. This adds available
 programs and keeps your other programs. Some Sona programs have no
 Arch build yet. Manager says which ones are missing. Try sona edition
 to read both lists. If Flatpak is installed, you can also use Flathub.
 
-All Software (Alt+L) lists every package pacman can install. Show picks
-what is listed: everything, one repository (core, extra, multilib, Sona's
-and any other this computer uses), the AUR, or what is installed: all of
-it, what you asked for, what came as a dependency, what nothing needs any
-more, and what came from the AUR or a file. Each line says the name, the
-version, where it is from, whether it is installed, and what it is. The
-search box searches what Show lists; with Everything it searches the AUR
-too. Enter on a package says what it needs and what needs it. Before
-installing or removing, Sona Manager says what comes with it (and how much
-it downloads) or what goes with it, and asks. Remove what nothing needs
-takes away the dependencies no package needs any more.
+All Software (Alt+L, or Alt+P) is the same app store as on NixOS: the
+Software categories first (Recommended, Made by the Sona team, Included
+with Sona, and the kinds of program, from Speech and voices to Other),
+then Everything, each repository (core, extra, multilib, Sona's and any
+other this computer uses), the AUR, and what is installed: all of it,
+what you asked for, what came as a dependency, what nothing needs any
+more, and what came from the AUR or a file. On Arch, where a package
+belongs comes from its menu entry (for installed programs, and for the
+others when pacman's files database is there: pacman -Fy), its package
+groups (pro-audio, kde-games and the like) and the words of its
+description; python-, perl-, lib and similar packages are in no
+category, and a search finds them. Each line says the name, the version,
+where it is from, whether it is installed, and what it is. The search
+box searches everything and the AUR. Enter on a package says what it
+needs and what needs it. Before installing or removing, Sona Manager
+says what comes with it (and how much it downloads) or what goes with
+it, and asks. Remove what nothing needs takes away the dependencies no
+package needs any more.
 
 AUR packages are built on this computer, as you and never as root, from
 recipes (PKGBUILDs) that anyone can write and nobody checks. Read its AUR
@@ -3316,7 +3341,7 @@ On NixOS these commands work in a terminal:
 
 The programs you add are kept in /etc/nixos/sona-apps.json.
 
-Telegram is under Chat and calls in Popular Software. It detects your
+Telegram is under Chat and calls in All Software. It detects your
 screen reader whether you install it or choose Try. To turn this off,
 open Telegram's Settings, then Advanced, and choose "Disable screen
 reader mode".
@@ -3377,7 +3402,7 @@ Removing and putting back programs that come with Sona
 
 Any program on a Sona computer can be removed and put back later. Core
 system packages that run speech, sound, networking, updates and the
-desktop are hidden by default in Popular Software and Installed Programs
+desktop are hidden by default in All Software and Installed Programs
 so they are not removed by mistake; check "Show core system packages
 (advanced)" to see and manage them. Core packages are clearly labelled as
 recommended to keep, and removing one shows a warning explaining what that
@@ -3388,10 +3413,10 @@ programs until you remove one. New installations get Full Sona
 afterwards. Computers installed as Minimal Sona before December 21, 2026
 stay Minimal Sona.
 
-To remove one, find it in Popular Software or Installed Programs and
+To remove one, find it in All Software or Installed Programs and
 press Delete or Uninstall. After uninstalling, Sona Manager offers to remove older system
 versions to free disk space. To put a removed program back: select it in
-Installed Programs and press Enter (or pick it in Popular Software), or
+Installed Programs and press Enter (or pick it in All Software), or
 run in a terminal:
 
     sona remove talking-maps
@@ -3433,7 +3458,7 @@ Installed Programs, such as linda or yaru):
   Carol's programs. While a Sona Kids account shows Memory Match, Purple
   Desserts stays installed for it, even if it was removed.
 - system-tray: the System Tray, by Kevin. Optional: it is installed only
-  when added (Popular Software, Made by the Sona team, or "sona add
+  when added (All Software, Made by the Sona team, or "sona add
   system-tray"), and works from the next log in. Super+B, or System Tray
   in the Main Menu, lists the programs running in the background (see
   the Super+B key). Removed, Super+B does nothing and no tray is offered
@@ -3445,7 +3470,7 @@ Your choices (base, removed, added) are kept in
 Fun with Language
 -----------------
 
-Optional, under Popular Software, Made by the Sona team; or in a
+Optional, under All Software, Made by the Sona team; or in a
 terminal: sona add fun-with-language (and sona remove fun-with-language
 to take it away). It is Chase's talking word tool with word games
 (github.com/sona-linux/fun-with-language). Open it from the menu
@@ -3471,7 +3496,7 @@ to take it away). It is Chase's talking word tool with word games
 Sona Telegram
 -------------
 
-Optional, under Popular Software, Made by the Sona team; or in a
+Optional, under All Software, Made by the Sona team; or in a
 terminal: sona add sona-telegram (and sona remove sona-telegram to take
 it away). It is Chase's Telegram program for screen readers
 (github.com/sona-linux/sona-telegram), in a plain window with a list
@@ -3520,7 +3545,7 @@ of Telegram's work.
 Android and virtual machines
 ----------------------------
 
-Both are optional under Popular Software, Made by the Sona team.
+Both are optional under All Software, Made by the Sona team.
 
 - Accessible Waydroid runs Android 17 on Sona with Carol Weeks's desktop
   integration. After installing it, open Android Setup from the Main
@@ -3555,7 +3580,7 @@ Both are optional under Popular Software, Made by the Sona team.
   New connections default to this computer. Administrators can specify
   other allowed addresses as needed. The host CPU must support KVM.
 
-Removing either through Popular Software leaves its saved Android data
+Removing either through All Software leaves its saved Android data
 or virtual machine disks available for a later reinstall.
 
 
@@ -4014,7 +4039,7 @@ repository on GitHub, and open a pull request on Sona that adds one
 entry to team-software/catalog.json and, if it needs one, one recipe
 file. An automatic check on GitHub tries it and says in a comment what
 to fix. When it passes and a trusted Sona reviewer approves it, it is
-merged by itself, and every Sona computer offers it under Popular
+merged by itself, and every Sona computer offers it under All
 Software, Made by the Sona team. CONTRIBUTING.txt has every step, for
 the gh command or the GitHub website, and also says how to update a
 program or take it out:
