@@ -7,11 +7,13 @@
 #
 # Its own code is GPL-3.0 (the repository's LICENSE), the Unicorn emulator
 # in it GPL-2.0, and the card's ROMs and the DECtalk PC software DIGITAL's,
-# not free: so as a whole it is marked unfree. Like DECtalk (dectalk.nix:
-# Chase allowed Sona to use it, 2026-12-21), it is never put in Sona's
-# store of ready-built parts (ready-built.py) and is not carried on the
-# install disc: each computer that adds it fetches and puts it together
-# itself.
+# with DIGITAL's permission to use them free of charge as long as they are
+# not sold and nothing is done with them for money (as its author says, in
+# the repository's README). That is not free software, so as a whole it is
+# marked unfree (redistributable). Like DECtalk (dectalk.nix: Chase allowed
+# Sona to use it, 2026-12-21), it is never put in Sona's store of
+# ready-built parts (ready-built.py) and is not carried on the install
+# disc: each computer that adds it fetches and puts it together itself.
 #
 # What is kept:
 #   share/dectalk-pc/_dtpc1   the card (Python, with its own Linux build of
@@ -37,8 +39,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   src = fetchFromGitHub {
     owner = "kc0usm-collab";
     repo = "dtpc1";
-    rev = "33ea7d0e760269707e2864f091d6bc7abb393b6d";
-    hash = "sha256-KDAPC1OdjJY2IVUp5LX5iK3ZjS34s66/6pfDNhIIUt0=";
+    rev = "2aebb1c8af2a02a17a681344d1f09c4aaa2b9f68";
+    hash = "sha256-cY7kkT5E4nqF0U+i6/b7TJFOfEpXFPE6j8c83wVslIc=";
   };
 
   dontBuild = true;
@@ -84,7 +86,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   meta = {
     description = "DECtalk PC card emulation, as speech-dispatcher voices and a Linda add-on";
     homepage = "https://github.com/kc0usm-collab/dtpc1";
-    license = with lib.licenses; [ gpl3Only gpl2Only unfree ];
+    license = with lib.licenses; [ gpl3Only gpl2Only unfreeRedistributable ];
     platforms = [ "x86_64-linux" ];
   };
 })
