@@ -10,6 +10,14 @@ says.
 December 23, 2026
 -----------------
 
+- i3 with I38: the Alt+F1 menu now finds your programs. It looked for
+  them only in a folder Sona does not have, so its tabs and its search
+  showed almost nothing. Now it reads the same folders as the rest of
+  Sona. Programs you add to your own applications folder come first, and
+  the search list names each program once, not twice. Your i3 settings are
+  not touched: only I38's scripts are copied again, at your next log in to
+  i3.
+
 - Sona Telegram 1.1.0 shows what was shared in a chat. Control+M, in the
   list of chats or in a chat, lists the kinds with how many there are:
   photos, videos, files, links, music, voice messages, video messages,
