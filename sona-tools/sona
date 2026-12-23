@@ -12295,11 +12295,14 @@ class UnsupportedBackend:
 def detect_backend():
     import platform
     try:
-        distro = platform.freedesktop_os_release().get("ID")
+        release = platform.freedesktop_os_release()
     except OSError:
-        distro = None
-    # ID_LIKE does not guarantee compatible repositories or system tools.
-    if distro == "arch":
+        release = {}
+    distro = release.get("ID")
+    like = release.get("ID_LIKE", "").split()
+    # ID_LIKE does not guarantee compatible repositories or system tools, so it counts only
+    # for Sona's own Arch edition (ID=sona, ID_LIKE=arch), which uses Arch's repositories.
+    if distro == "arch" or (distro == "sona" and "arch" in like):
         # Arch installs the module beside the executable. Do not search the
         # working directory or PYTHONPATH for code used by the root helper.
         import importlib.util
