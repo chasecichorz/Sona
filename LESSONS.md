@@ -660,6 +660,19 @@ a virtual machine.
   github.com/OWNER/REPO/archive/REV.tar.gz, whose file times become
   lastModified (git archive gives the commit's time).
 
+- Daily app updates (December 2026) keep the apps' newer versions in
+  /etc/nixos/sona-app-pins.json, not in flake.lock. In a computer's
+  flake.lock the nodes of Sona's own inputs are worked out again from
+  Sona's flake.lock each time Sona moves, so editing them there would be
+  undone by the next core update; and nested overrides in the computer's
+  flake.nix would have to be written into every flake.nix. Instead Sona's
+  flake.nix reads the list (app-pins.nix) and fetches each app with
+  builtins.fetchTree { type = "github"; owner; repo; rev; narHash; }. That
+  is allowed in pure evaluation, because rev and narHash pin it exactly,
+  and gives the same store path as the flake input would, so only the
+  apps' own builds change. The list carries the time of the main commit
+  it was made from and is passed over once the core is as new, so a
+  weekly update never takes an app back and the list needs no cleaning.
 
 ## 9. Install discs and releases
 

@@ -48,7 +48,18 @@ that looks finished but is not read aloud is not finished.
   merged change reaches most people up to a week later; Chase, the team
   and testers choose Daily updates (sona track daily), which follow main.
   Pull requests still go to main; never push to stable or open pull
-  requests against it. A fix that cannot wait a week gets the label
+  requests against it.
+- Apps update daily, the core weekly. The apps are the app inputs in
+  flake.nix (lib.appInputNames) and the pinned entries of
+  team-software/catalog.json; the core is everything else (NixOS, Linda,
+  the desktop, Sona Manager). Every day .github/workflows/app-pins.yml
+  checks main and publishes its app versions on the app-pins branch
+  (tools/publish-app-pins.sh); computers take them with "sona update
+  apps" into /etc/nixos/sona-app-pins.json (app-pins.nix), never into
+  flake.lock. So a fix in an app's own repository reaches weekly
+  computers the next day, but a change in this repository (including how
+  an app is built) waits for the weekly release. Never push to app-pins
+  by hand. A fix that cannot wait a week gets the label
   "urgent": once merged, it sends all of main to stable at once, after
   the same checks.
 - Changes go up as pull requests to main. Never merge one unless the

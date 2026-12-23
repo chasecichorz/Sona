@@ -75,6 +75,14 @@ UNITS = {"ssh": ("sshd.service", "openssh"), "printing": ("cups.service", "cups"
 # These are activated on demand, without an enableable system service.
 ON_DEMAND = {"airplay": "uxplay", "scanning": "sane", "fingerprint": "fprintd", "flatpak": "flatpak"}
 BOOL_SETTINGS = {"services.timesyncd.enable", "time.hardwareClockInLocalTime"}
+# Sona's apps among its Arch packages: they update by themselves every day,
+# apart from the rest of the system (sona update apps, update_apps below).
+APP_PACKAGES = frozenset("""
+    postroom sona-jukebox sona-media-center sona-sonobus sona-sound-packs talking-maps
+    virtual-cables fun-with-language the-killer mega-city sona-studio sona-mud
+    sona-magnifier audiovault-desktop sona-chat storyshelf purple-desserts
+""".split())
+SONA_REPO_SERVER = "sonalinux.com/arch"
 
 
 def read_json(path, default):
@@ -144,7 +152,7 @@ class ArchBackend:
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
                 "hold", "unhold", "holds", "try", "download-trial", "edition",
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
-                "needs", "mic-effects"}
+                "needs", "mic-effects", "app-updates"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -271,6 +279,9 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         elif action == "undo":
             if len(args) != 1 or not re.fullmatch("[1-9][0-9]{0,9}", args[0]):
                 raise RuntimeError("Use sona snapshots, then sona undo NUMBER.")
+        elif action == "update-apps":
+            if not args or any(n not in APP_PACKAGES for n in args):
+                raise RuntimeError("Only Sona's app packages are updated this way.")
         elif action not in ("update", "snapshot", "snapshots") or args:
             raise RuntimeError("Unexpected arguments. Run sona help.")
 
@@ -367,6 +378,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             result = "Installed what the AUR package needs: " + ", ".join(args) + "."
         elif action == "add":
             result = "Installed or already up to date: " + ", ".join(args) + "."
+        elif action == "update-apps":
+            result = "Updated: " + ", ".join(args) + "."
         else:
             result = "Arch update completed."
         return result + (" Pacman reported warnings. Read /var/log/sona-manager-pacman.log." if warning else "")
@@ -394,11 +407,14 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             folders = [d for d in self.query(["pacman-conf", "HookDir"]) if os.path.isdir(d)]
             flags = [part for folder in [*folders, hooks] for part in ("--hookdir", folder)]
             operation = {"remove": ["-R"], "add-deps": ["-Syu", "--needed", "--asdeps"],
+                         # Sona's apps only, from the lists as they are (sync_sona_repo).
+                         "update-apps": ["-S", "--needed"],
                          "add-built": ["-U", "--needed"],
                          "add-built-deps": ["-U", "--needed", "--asdeps"]}.get(action, ["-Syu", "--needed"])
             command = ["pacman", *operation, *flags, "--color", "never", "--noconfirm",
                        "--noprogressbar", "--", *args]
             log("Progress: " + ("Removing packages." if action == "remove" else
+                               "Updating Sona's apps." if action == "update-apps" else
                                "Checking repositories and applying the full Arch upgrade."))
             # No timeout or interactive stdin during a commit. Save pacman's
             # diagnostics separately so the screen reader gets a short result.
@@ -478,6 +494,74 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         self.query([*SNAPPER, "--ambit", "classic", "rollback", number], timeout=None)
         PENDING.write_text(number + "\n")
         return f"Selected restore point {number}. Save your work and restart to use it."
+
+    def sona_repo(self):
+        """The name pacman.conf gives Sona's repository, or None."""
+        for name in self.query(["pacman-conf", "--repo-list"]):
+            servers = self.query(["pacman-conf", "--repo", name, "Server"])
+            if any(SONA_REPO_SERVER in s for s in servers):
+                return name
+        return None
+
+    def sync_sona_repo(self, log):
+        """Refresh the package list of Sona's repository only. The rest of
+        Arch's lists stay as the last full update left them, so nothing
+        else can move ahead of the system (pacman -Sy would do that)."""
+        repo = self.sona_repo()
+        if repo is None:
+            raise RuntimeError("Sona's repository is not in pacman.conf, so Sona's apps "
+                               "update with the rest of Arch (Update Sona).")
+        keys = ("RootDir", "DBPath", "CacheDir", "GPGDir", "HookDir", "LogFile",
+                "Architecture", "SigLevel", "LocalFileSigLevel", "RemoteFileSigLevel")
+        options = [line for line in self.query(["pacman-conf"])
+                   if line.split("=", 1)[0].strip() in keys]
+        section = self.query(["pacman-conf", "--repo", repo])
+        with tempfile.NamedTemporaryFile("w", prefix="sona-apps-", suffix=".conf",
+                                         dir="/run") as conf:
+            conf.write("[options]\n" + "".join(line + "\n" for line in options)
+                       + f"\n[{repo}]\n" + "".join(line + "\n" for line in section
+                                                     if not line.startswith("[")))
+            conf.flush()
+            log("Progress: Looking for new versions of Sona's apps.")
+            result = subprocess.run(["pacman", "-Sy", "--config", conf.name, "--noconfirm",
+                                     "--noprogressbar", "--color", "never"],
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                    env=dict(os.environ, LC_ALL="C"), timeout=600)
+        if result.returncode:
+            raise RuntimeError("Couldn't get the list of Sona's apps. Is the internet connected?")
+
+    def update_apps(self, log, in_use):
+        """Update the installed Sona app packages that are not open, from
+        Sona's repository, without the rest of Arch. in_use({package: its
+        files}) says which are open. An app whose new version would also
+        change another installed package (one that is not an app) waits for
+        the next full update. Returns {"update": [...], "open": [...],
+        "failed": [...]}."""
+        if PENDING.exists():
+            raise RuntimeError("A restore point has been selected. Restart before making more changes.")
+        mine = [n for n in self.query(["pacman", "-Qq"]) if n in APP_PACKAGES]
+        result = {"update": [], "open": [], "failed": []}
+        if not mine:
+            return result
+        self.sync_sona_repo(log)
+        newer = sorted({line.split()[0] for line in self.query(["pacman", "-Qu"], 1)
+                        if line.split() and line.split()[0] in mine})
+        if not newer:
+            return result
+        files = {n: set(self.query(["pacman", "-Qlq", n])) for n in newer}
+        result["open"] = sorted(in_use(files))
+        installed = set(self.query(["pacman", "-Qq"]))
+        held = self.holds()
+        for name in [n for n in newer if n not in result["open"]]:
+            planned = self.query(["pacman", "-S", "--print", "--print-format", "%n", "--needed",
+                                  "--", name])
+            if name in held or any(p in installed and p not in APP_PACKAGES for p in planned):
+                result["failed"].append(name)
+            else:
+                result["update"].append(name)
+        if result["update"]:
+            log(self.change("update-apps", result["update"], log))
+        return result
 
     @staticmethod
     def holds():

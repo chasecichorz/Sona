@@ -8,10 +8,16 @@ Terminal:
     sona list            show programs added or removed in Sona Manager
     sona try NAME        run a program once without installing it
     sona check           see whether updates are available
-    sona update          update everything
+    sona update          update Sona itself: NixOS, Linda, the desktop and
+                         Sona Manager (the same: sona update core)
     sona track           say whether this computer gets weekly or daily
                          updates of Sona; sona track weekly (or daily)
                          changes it
+    sona update apps     update only the apps (Sona's own programs and the
+                         team's), not the ones that are open; sona update
+                         core (or sona update) updates Sona itself
+    sona app-updates     say whether apps update by themselves every day;
+                         sona app-updates off (or on) changes it
     sona wifi            say the Wi-Fi network, band and signal; sona wifi
                          band 6 (or 5, 2.4 or auto) chooses the band, sona
                          wifi speed tests the internet speed, sona wifi check
@@ -269,7 +275,7 @@ MANAGER_TOPICS = [
     ("all", "Services",
      "services task manager background services daemon systemd running services ssh syncthing flatpak"),
     ("update", "Updates",
-     "updates windows update upgrade check for updates undo roll back linda updates whats new what changed weekly daily stable testing track"),
+     "updates windows update upgrade check for updates undo roll back linda updates whats new what changed weekly daily stable testing track apps app updates every day automatic"),
     ("changes", "Recent Changes",
      "recent changes history generations roll back revert undo update"),
     ("reset", "Reset This Computer",
@@ -1456,6 +1462,542 @@ def do_track(name, log):
         write_file(path, old)
         raise
     return "This computer gets " + TRACK_WORDS[want] + ". " + result
+
+
+# ---------- app updates: every day, on their own ----------
+
+# Sona's apps (its optional and team programs, each in a repository of its
+# own: Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
+# programs...) update every day, quietly, without waiting for the weekly
+# release of the core (NixOS, Linda, the desktop and Sona Manager itself).
+#
+# On NixOS: every day, after Sona's checks passed on main, a GitHub job
+# publishes main's app versions on the app-pins branch
+# (.github/workflows/app-pins.yml, tools/app-pins.py). "sona update apps"
+# fetches that small list, takes out the apps that are open right now, and
+# writes the rest to /etc/nixos/sona-app-pins.json, which flake.nix reads
+# (app-pins.nix); then it rebuilds. flake.lock, and so the core, is never
+# touched. An app that was open is updated after it has been closed: a
+# timer looks every half hour while one waits (sona-app-updates-waiting).
+# An app that the core does not know yet, or whose update did not build
+# with this core, waits for the weekly release.
+# On Arch: the installed Sona app packages, from Sona's repository only
+# (sona_arch.py, update_apps).
+APP_PINS_FILE = "/etc/nixos/sona-app-pins.json"
+APP_VERSIONS = "/etc/sona/app-versions.json"
+APP_PINS_REF = "github:chasecichorz/Sona/app-pins"
+# What an app is called, and the package or command names its processes
+# go by (a program in /nix/store/HASH-NAME-VERSION, or a command NAME).
+APP_INPUTS = {
+    "sona-studio": ("Sona Studio", ("sona-studio",)),
+    "sona-mud": ("Sona MUD", ("sona-mud",)),
+    "sona-jukebox": ("Sona Jukebox", ("sona-jukebox",)),
+    "talking-maps": ("Talking Maps", ("talking-maps",)),
+    "audiovault-desktop": ("AudioVault Desktop", ("audiovault-desktop",)),
+    "virtual-cables": ("Virtual Cables", ("virtual-cables",)),
+    "sonobus": ("SonoBus", ("sona-sonobus", "sonobus")),
+    "sonobus-window": ("the SonoBus window", ("sona-sonobus", "sonobus")),
+    "sona-chat": ("Sona Chat", ("barnard", "sona-barnard", "sona-chat")),
+    "barnard-window": ("the Sona Chat window", ("sona-barnard", "sona-chat")),
+    "teamtalk-bot": ("the TeamTalk bot", ("sona-teamtalk-bot",)),
+    "codex-access": ("Codex Access", ("sona-codex-access", "codex-access")),
+    "coderabbit": ("CodeRabbit", ("coderabbit",)),
+    "sound-packs": ("Sona's sound packs", ()),
+    "sona-media-center": ("Sona Media Center", ("sona-media-center",)),
+    "purple-desserts": ("Purple Desserts", ("purple-desserts",)),
+    "storyshelf": ("StoryShelf", ("storyshelf",)),
+    "sona-magnifier": ("Sona Magnifier", ("sona-magnifier",)),
+    "postroom": ("Postroom", ("postroom",)),
+    "station": ("Station", ("station",)),
+    "space-battles": ("Space Battles", ("space-battles",)),
+}
+APP_UPDATES_ON = (
+    "Apps update by themselves every day: Sona's own programs and the team's, "
+    "quietly, and never while one is open. Sona itself (NixOS, Linda and the "
+    "desktop) still updates as you chose")
+APP_UPDATES_OFF = (
+    "Apps update only when you update them: Sona Manager, Updates, Update apps, "
+    "or: sona update apps")
+
+
+def app_state_path():
+    return ("/var/lib/sona-manager/app-updates.json" if on_arch()
+            else "/var/lib/sona/app-updates.json")
+
+
+def app_waiting_flag():
+    """There while an app waits to be closed; the half-hourly timer runs only then."""
+    return os.path.join(os.path.dirname(app_state_path()), "app-updates-waiting")
+
+
+def load_app_state():
+    state = load_json(app_state_path(), {})
+    return state if isinstance(state, dict) else {}
+
+
+def save_app_state(state, choice=False):
+    """Keep the app updates' state. Only do_app_updates_choice (choice=True)
+    changes the person's choice; an update that ran meanwhile keeps it."""
+    path = app_state_path()
+    if not choice:
+        state = dict(state)
+        state.pop("daily", None)
+        disk = load_app_state()
+        if "daily" in disk:
+            state["daily"] = disk["daily"]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    write_file(path, json.dumps(state, indent=2) + "\n")
+    os.chmod(path, 0o644)
+    flag = app_waiting_flag()
+    if state.get("waiting"):
+        write_file(flag, "\n".join(state["waiting"]) + "\n")
+    elif os.path.exists(flag):
+        os.remove(flag)
+
+
+def app_updates_daily(state=None):
+    """The person's choice: True (the default) if apps update by themselves
+    every day. Only the person changes it (sona app-updates on or off)."""
+    state = load_app_state() if state is None else state
+    return state.get("daily", True) is not False
+
+
+def do_app_updates_choice(on):
+    state = load_app_state()
+    state["daily"] = bool(on)
+    save_app_state(state, choice=True)
+    return (APP_UPDATES_ON if on else APP_UPDATES_OFF) + "."
+
+
+# ----- which apps are open -----
+
+STORE_ITEM = re.compile(r"/nix/store/[0-9a-z]{32}-([^/]+)")
+
+
+def process_names(argv, exe):
+    """The names a process goes by: the packages its program and script
+    come from (/nix/store/HASH-sona-studio-0.1/... gives sona-studio) and
+    their file names (.sona-studio-wrapped gives sona-studio)."""
+    names = set()
+    for item in [exe] + [a for a in argv[:4] if a.startswith("/")] + argv[:1]:
+        if not item:
+            continue
+        m = STORE_ITEM.match(item)
+        if m:
+            names.add(re.sub(r"-[0-9][^-]*$", "", m.group(1)))
+        base = os.path.basename(item)
+        names.add(re.sub(r"^\.(.+)-wrapped$", r"\1", base))
+    names.discard("")
+    return names
+
+
+def read_processes(proc="/proc"):
+    """Every process: pid, parent, uid, argv, exe, whether it has a terminal,
+    its cgroup, and the folder to read more from."""
+    out = []
+    for pid in os.listdir(proc):
+        if not pid.isdigit():
+            continue
+        where = os.path.join(proc, pid)
+        try:
+            with open(os.path.join(where, "cmdline"), "rb") as f:
+                argv = [a.decode(errors="replace") for a in f.read().split(b"\0") if a]
+            with open(os.path.join(where, "stat")) as f:
+                fields = f.read().rsplit(")", 1)[1].split()
+            uid = os.stat(where).st_uid
+        except (OSError, IndexError):
+            continue
+        if not argv:
+            continue  # a kernel thread
+        try:
+            exe = os.readlink(os.path.join(where, "exe"))
+        except OSError:
+            exe = ""
+        try:
+            with open(os.path.join(where, "cgroup")) as f:
+                cgroup = f.read().strip().splitlines()[-1].split(":", 2)[-1]
+        except (OSError, IndexError):
+            cgroup = ""
+        out.append({"pid": int(pid), "ppid": int(fields[1]), "uid": uid, "argv": argv,
+                    "exe": exe, "tty": fields[4] != "0", "cgroup": cgroup, "dir": where})
+    return out
+
+
+def process_env(p):
+    try:
+        with open(os.path.join(p["dir"], "environ"), "rb") as f:
+            items = f.read().split(b"\0")
+    except OSError:
+        return {}
+    env = {}
+    for item in items:
+        key, _, value = item.decode(errors="replace").partition("=")
+        if key in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY"):
+            env[key] = value
+    return env
+
+
+def x_window_pids(display, xauthority):
+    """The processes that have a window open on an X display (each window's
+    _NET_WM_PID), or None if the display can't be asked."""
+    env = dict(os.environ, DISPLAY=display)
+    if xauthority:
+        env["XAUTHORITY"] = xauthority
+    try:
+        out = subprocess.run(["xprop", "-root", "-notype", "_NET_CLIENT_LIST"], env=env,
+                             capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if out.returncode != 0 or "_NET_CLIENT_LIST" not in out.stdout:
+        return None
+    pids = set()
+    for window in re.findall(r"0x[0-9a-f]+", out.stdout.split(":", 1)[-1]):
+        try:
+            one = subprocess.run(["xprop", "-id", window, "-notype", "_NET_WM_PID"], env=env,
+                                 capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        m = re.search(r"=\s*(\d+)", one.stdout)
+        if m:
+            pids.add(int(m.group(1)))
+    return pids
+
+
+def names_match(apps, p):
+    """The apps a process belongs to, by the names it goes by (NixOS)."""
+    names = process_names(p["argv"], p["exe"])
+    return [key for key, wanted in apps.items() if names & set(wanted)]
+
+
+def files_match(apps, p):
+    """The apps a process belongs to, by the files it runs (Arch: an app's
+    files are the ones its package installed, pacman -Ql)."""
+    paths = {p["exe"]} | {os.path.realpath(a) for a in p["argv"][:4] if a.startswith("/")}
+    return [key for key, files in apps.items() if paths & files]
+
+
+def apps_open(apps, procs=None, windows=x_window_pids, match=names_match):
+    """Which of apps ({key: set of names its processes go by}, or of files
+    with match=files_match) are in use.
+
+    A process of an app counts as in use when:
+    - it, or a process it started, has a window open (on X: listed in the
+      window manager's _NET_CLIENT_LIST, by _NET_WM_PID), or
+    - it, or a process it started, runs in a terminal (it has one);
+    - and only when its windows can't be known (no X display to ask, or a
+      Wayland session): when it was started by the person, not by systemd
+      as a service.
+    So an app's background service, or its login entry (systemd runs those
+    as app-NAME@autostart.service), counts only while its window is open:
+    a closed window is a closed app, even if something of it still runs in
+    the background."""
+    procs = read_processes() if procs is None else procs
+    by_pid = {p["pid"]: p for p in procs}
+    mine = {}
+    for p in procs:
+        for key in match(apps, p):
+            mine.setdefault(key, []).append(p)
+    if not mine:
+        return set()
+    # Each display is asked once.
+    asked, has_window = {}, set()
+    for p in [p for ps in mine.values() for p in ps]:
+        env = p["env"] if "env" in p else process_env(p)
+        p["seen"] = None
+        if env.get("WAYLAND_DISPLAY") or not env.get("DISPLAY"):
+            continue
+        where = (env["DISPLAY"], env.get("XAUTHORITY", ""))
+        if where not in asked:
+            asked[where] = windows(*where)
+        if asked[where] is not None:
+            p["seen"] = asked[where]
+            has_window |= asked[where]
+    # A window or terminal of a child counts for its parents.
+    shown = set()
+    for p in procs:
+        if p["pid"] in has_window or p["tty"]:
+            pid, hops = p["pid"], 0
+            while pid in by_pid and pid not in shown and hops < 64:
+                shown.add(pid)
+                pid, hops = by_pid[pid]["ppid"], hops + 1
+    used = set()
+    for key, ps in mine.items():
+        for p in ps:
+            if p["pid"] in shown:
+                used.add(key)
+            elif p["seen"] is None and not p["cgroup"].endswith(".service"):
+                used.add(key)
+    return used
+
+
+# ----- which apps move -----
+
+def app_plan(published, current, local, open_apps=(), failed=None):
+    """What "sona update apps" does, worked out without changing anything.
+
+    published: the list from main (tools/app-pins.py); current: what this
+    system was built with (/etc/sona/app-versions.json, app-pins.nix);
+    local: this computer's sona-app-pins.json as it is; open_apps: the apps
+    in use now; failed: {app: rev} of updates that did not build here.
+
+    Returns a dict:
+      pins     the new sona-app-pins.json (None if nothing is to change)
+      update   the apps that move now
+      open     the apps that move once they are closed
+      failed   the apps whose update did not build here, which wait for
+               the next weekly release (or a newer version)
+      unknown  apps on main that this computer's Sona does not know yet,
+               which come with the weekly release
+    Only apps move: the core's versions (flake.lock) are not part of it."""
+    failed = failed or {}
+    result = {"pins": None, "update": [], "open": [], "failed": [], "unknown": []}
+    when = (published.get("from") or {}).get("lastModified")
+    if not isinstance(when, int) or when <= (current.get("core") or {}).get("lastModified", 0):
+        # The Sona this computer runs is as new as the list: it has these
+        # versions already, or newer ones.
+        return result
+    pins = {"version": 1, "from": published["from"], "inputs": {}, "catalog": {}}
+    for kind in ("inputs", "catalog"):
+        now = current.get(kind) or {}
+        before = (local.get(kind) or {}) if isinstance(local, dict) else {}
+        for key, pin in sorted((published.get(kind) or {}).items()):
+            if not isinstance(pin, dict) or not pin.get("rev"):
+                continue
+            if key not in now:
+                result["unknown"].append(key)
+                continue
+            have = now[key].get("rev")
+            moving = pin["rev"] != have
+            stay = None
+            if moving and failed.get(key) == pin["rev"]:
+                result["failed"].append(key)
+                stay = True
+            elif moving and key in open_apps:
+                result["open"].append(key)
+                stay = True
+            if stay:
+                # Keep what it has: its own pin, if it runs one; else the
+                # core's version, which it gets with no pin at all.
+                old = before.get(key)
+                if now[key].get("pinned") and isinstance(old, dict) and old.get("rev") == have:
+                    pins[kind][key] = dict(old, held=True)
+                continue
+            pins[kind][key] = {k: v for k, v in pin.items() if k != "held"}
+            if moving:
+                result["update"].append(key)
+    if result["update"]:
+        result["pins"] = pins
+    return result
+
+
+def app_label(key):
+    if key in APP_INPUTS:
+        return APP_INPUTS[key][0]
+    for p in removable_programs():
+        if p.get("id") == key:
+            return p.get("name") or key
+    return key
+
+
+def app_process_names(keys):
+    names = {}
+    programs = {p.get("id"): p for p in removable_programs()}
+    for key in keys:
+        if key in APP_INPUTS:
+            names[key] = set(APP_INPUTS[key][1])
+        else:
+            names[key] = {key} | set((programs.get(key) or {}).get("commands") or [])
+    return names
+
+
+def said_list(items):
+    items = list(items)
+    if len(items) < 2:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def fetch_app_pins(log):
+    """The app versions that passed Sona's checks on main (the app-pins branch)."""
+    log("Progress: Looking for new versions of the apps.")
+    try:
+        out = subprocess.run(["nix", "flake", "prefetch", "--json", "--refresh", APP_PINS_REF],
+                             capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        raise DownloadFailed("Couldn't get the list of new app versions. Is the internet "
+                             "connected?") from None
+    if out.returncode != 0:
+        if github_limit(out.stderr):
+            raise DownloadFailed("Couldn't look for app updates just now. " + GITHUB_LIMIT)
+        raise DownloadFailed("Couldn't get the list of new app versions. Is the internet "
+                             "connected?")
+    try:
+        where = json.loads(out.stdout)["storePath"]
+        with open(os.path.join(where, "app-pins.json")) as f:
+            pins = json.load(f)
+    except (OSError, ValueError, KeyError, TypeError):
+        raise RuntimeError("The list of new app versions could not be read.") from None
+    if (not isinstance(pins, dict) or pins.get("version") != 1
+            or not isinstance((pins.get("from") or {}).get("lastModified"), int)):
+        raise RuntimeError("The list of new app versions is not one this Sona Manager knows.")
+    return pins
+
+
+def app_result(plan, done):
+    """What to say after "sona update apps"."""
+    words = []
+    if done:
+        words.append("Updated: " + said_list(app_label(k) for k in done) + ".")
+    if plan["open"]:
+        names = said_list(app_label(k) for k in plan["open"])
+        words.append(f"{names} {'is' if len(plan['open']) == 1 else 'are'} open, so "
+                     + ("it is" if len(plan["open"]) == 1 else "they are")
+                     + " updated after you close "
+                     + ("it" if len(plan["open"]) == 1 else "them") + ".")
+    if plan["failed"]:
+        words.append(said_list(app_label(k) for k in plan["failed"]) + " could not be "
+                     "updated on this Sona yet, and waits for Sona's next weekly update.")
+    if not words:
+        words.append("Your apps are up to date.")
+    return " ".join(words)
+
+
+def try_each_app(directory, plan, log):
+    """After the update of several apps did not build: the ones that build
+    on their own, each tried with what already worked. Nothing is switched
+    to here. Returns (the pins that build, the apps they move)."""
+    kept = {"version": 1, "from": plan["pins"]["from"], "inputs": {}, "catalog": {}}
+    # The apps that don't move keep what they had.
+    for kind in ("inputs", "catalog"):
+        for key, pin in plan["pins"][kind].items():
+            if key not in plan["update"]:
+                kept[kind][key] = pin
+    good = []
+    target = flake().split("#", 1)
+    attr = f"{directory}#nixosConfigurations.{target[1]}.config.system.build.toplevel"
+    for key in plan["update"]:
+        kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
+        trial = json.loads(json.dumps(kept))
+        trial[kind][key] = plan["pins"][kind][key]
+        write_file(APP_PINS_FILE, json.dumps(trial, indent=2) + "\n")
+        log(f"Progress: Trying {app_label(key)} on its own.")
+        if run_logged(["nix", "build", "--no-link", attr], log, timeout=3600):
+            kept, good = trial, good + [key]
+    return kept, good
+
+
+def do_update_apps(log, scheduled=False, waiting=False):
+    """Update the apps that are not open now (sona update apps). scheduled:
+    started by the daily timer, which does nothing when the person turned
+    daily app updates off. waiting: only the apps that were open last
+    time, with the list that was fetched then (the half-hourly timer)."""
+    import time
+    state = load_app_state()
+    if scheduled and not app_updates_daily(state):
+        state.pop("waiting", None)
+        save_app_state(state)
+        return "Daily app updates are off, so nothing was done. " + APP_UPDATES_OFF + "."
+    if on_arch():
+        if waiting and not state.get("waiting"):
+            return "No app is waiting to be updated."
+        try:
+            plan = backend.update_apps(log, lambda files: apps_open(files, match=files_match))
+        except RuntimeError as e:
+            if not scheduled:
+                raise
+            return str(e) + " The apps are tried again tomorrow."
+        state["waiting"], state["last"] = plan["open"], int(time.time())
+        save_app_state(state)
+        return app_result(plan, plan["update"])
+    need_flake()
+    current = load_json(APP_VERSIONS, None)
+    if not isinstance(current, dict):
+        raise RuntimeError("This Sona can't update its apps on their own yet. Update Sona "
+                           "first (Update Sona in Sona Manager, or: sona update).")
+    if waiting:
+        published = state.get("published")
+        if not isinstance(published, dict) or not state.get("waiting"):
+            state.pop("waiting", None)
+            save_app_state(state)
+            return "No app is waiting to be updated."
+    else:
+        try:
+            published = fetch_app_pins(log)
+        except DownloadFailed as e:
+            if not scheduled:
+                raise
+            # Quietly: the next day's run tries again.
+            return str(e) + " The apps are tried again tomorrow."
+        state["published"] = published
+    directory = flake().split("#")[0]
+    try:
+        with open(APP_PINS_FILE) as f:
+            local_text = f.read()
+        local = json.loads(local_text)
+    except (OSError, ValueError):
+        local_text, local = None, {}
+    failed = state.get("failed") or {}
+    plan = app_plan(published, current, local, (), failed)
+    in_use = apps_open(app_process_names(plan["update"])) if plan["update"] else set()
+    if in_use:
+        plan = app_plan(published, current, local, in_use, failed)
+    done = []
+    if plan["pins"] is not None:
+        log("Progress: Updating " + said_list(app_label(k) for k in plan["update"]) + ".")
+        write_file(APP_PINS_FILE, json.dumps(plan["pins"], indent=2) + "\n")
+        ok = rebuild(log)
+        if not ok and len(plan["update"]) > 1:
+            log("Progress: The apps did not build together. Trying each one.")
+            pins, good = try_each_app(directory, plan, log)
+            bad = [k for k in plan["update"] if k not in good]
+            for key in bad:
+                kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
+                failed[key] = plan["pins"][kind][key]["rev"]
+            plan["failed"] += bad
+            plan["update"] = good
+            if good:
+                write_file(APP_PINS_FILE, json.dumps(pins, indent=2) + "\n")
+                ok = rebuild(log)
+        if ok:
+            done = plan["update"]
+        else:
+            # Put the list back as it was: the system did not change.
+            if local_text is None:
+                if os.path.exists(APP_PINS_FILE):
+                    os.remove(APP_PINS_FILE)
+            else:
+                write_file(APP_PINS_FILE, local_text)
+            for key in plan["update"]:
+                kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
+                failed[key] = plan["pins"][kind][key]["rev"]
+            state["failed"] = failed
+            state["waiting"] = plan["open"]
+            save_app_state(state)
+            raise RuntimeError("The app updates didn't work on this Sona, so nothing was "
+                               "changed. They wait for Sona's next weekly update, which may "
+                               "bring what they need. The log says why.")
+    # A failed update is tried again once main has a newer version of it.
+    state["failed"] = {k: v for k, v in failed.items() if k in plan["failed"]}
+    state["waiting"] = plan["open"]
+    state["last"] = int(time.time())
+    save_app_state(state)
+    return app_result(plan, done)
+
+
+def app_updates_status():
+    """What "sona app-updates" says."""
+    state = load_app_state()
+    lines = [(APP_UPDATES_ON if app_updates_daily(state) else APP_UPDATES_OFF) + "."]
+    if state.get("waiting"):
+        lines.append("Waiting to be closed: " + said_list(app_label(k) for k in state["waiting"])
+                     + ".")
+    if state.get("last"):
+        import time
+        lines.append("Last looked for app updates: "
+                     + time.strftime("%A %d %B, %H:%M", time.localtime(state["last"])) + ".")
+    lines.append("Change it with: sona app-updates on, or sona app-updates off. "
+                 "Update the apps now with: sona update apps")
+    return "\n".join(lines)
 
 
 # ---------- Linda's updates: with Sona, or straight from Linda ----------
@@ -7448,7 +7990,10 @@ def managed_files():
     return [APPS_FILE, SERVICES_FILE, EXTRA_FILE, SETTINGS_FILE, USERS_FILE,
             HARDWARE_FILE, PROGRAMS_FILE, DESKTOPS_FILE, os.path.join(directory, "flake.lock"),
             # Weekly or daily updates is a line in flake.nix, so Undo covers it.
-            os.path.join(directory, "flake.nix")]
+            os.path.join(directory, "flake.nix"),
+            # The apps' own newer versions (sona update apps): Undo and
+            # Recent Changes take an app update back too.
+            APP_PINS_FILE]
 
 
 def snapshot():
@@ -10745,7 +11290,7 @@ LOCK = None
 # versions. These don't wait for a change that is being made: an update
 # must not keep anyone from changing a password, adding a printer or
 # ending sighted help.
-UNLOCKED = {"password", "passwd", "printer-find", "printer-add", "printer-remove",
+UNLOCKED = {"app-updates", "password", "passwd", "printer-find", "printer-add", "printer-remove",
             "clean-schedule", "braille"}
 
 
@@ -11288,6 +11833,11 @@ def cli(argv):
     if isinstance(backend, UnsupportedBackend):
         print("Sona Manager does not yet support this distribution.")
         return 1
+    if argv[:1] in (["update"], ["upgrade"]) and "core" in argv[1:3]:
+        # "sona update core" is "sona update": NixOS, Linda, the desktop and
+        # Sona Manager itself (the weekly release, or every day on Daily
+        # updates). The apps: sona update apps.
+        argv = [a for a in argv if a != "core"]
     if backend.commands is not None:
         if argv and argv[0] not in backend.commands:
             print("This command isn't available on Arch Linux. Run sona help.")
@@ -11297,7 +11847,7 @@ def cli(argv):
             return 0
         if argv and argv[0] in ("aur-find", "aur-add", "aur-updates", "needs"):
             return arch_software_cli(argv)
-        if argv and argv[0] in backend.actions and not (
+        if argv and argv[0] in backend.actions and "apps" not in argv[1:3] and not (
                 argv[0] in ("add", "install", "remove", "uninstall") and flatpak_on()
                 and any(a.startswith("flatpak:") for a in argv[1:])):
             return backend.change_cli(argv, print_safely)
@@ -11887,6 +12437,27 @@ def cli(argv):
             rest = [a for a in args if not a.startswith("flatpak:")]
             if rest:
                 return cli([cmd, *rest])
+        elif cmd in ("update", "upgrade") and "apps" in args[:2]:
+            # Only the apps, and not the ones that are open (do_update_apps).
+            # On Arch the password window's copy has --confirmed first.
+            args = [a for a in args if a not in ("--confirmed", "apps")]
+            if [a for a in args if a not in ("--scheduled", "--waiting")]:
+                raise RuntimeError("Say sona update apps.")
+            code = as_root(argv)
+            if code is not None:
+                return code
+            result_out(do_update_apps(log, scheduled="--scheduled" in args,
+                                      waiting="--waiting" in args))
+        elif cmd == "app-updates":
+            if not args or args == ["status"]:
+                print(app_updates_status())
+            elif args in (["on"], ["off"]):
+                code = as_root(argv)
+                if code is not None:
+                    return code
+                print_safely(do_app_updates_choice(args[0] == "on"))
+            else:
+                raise RuntimeError("Say sona app-updates on, or sona app-updates off.")
         elif cmd in ("add", "install", "remove", "uninstall", "update", "upgrade", "undo"):
             code = as_root(argv)
             if code is not None:
@@ -12138,6 +12709,9 @@ on one goes back to how things were before it.
 
 Updates: check for updates and install them, undo the last change,
 choose how Linda updates, and choose weekly or daily updates of Sona.
+Update apps now updates Sona's own programs and the team's, but not the
+ones that are open; Update apps by myself every day does that quietly
+every day (on unless you turn it off).
 
 Get Support: every way of getting help from a person. Control+Alt+H, from
 anywhere on the computer, opens Sona Manager here. Ask a Sona helper to
@@ -12696,6 +13270,7 @@ def run_gui(update=False, tab=None, fix=None):
             self.pending_btn.set_no_show_all(True)
             for label, cb in (("_Check for updates", self.check),
                               (None, self.pending_btn),
+                              ("Update _apps now", self.update_apps),
                               ("Choose a rest_ore point" if on_arch() else "Und_o last change", self.undo),
                               ("_Linda updates...", self.linda_updates),
                               ("_Weekly or daily updates...", self.choose_track),
@@ -12720,6 +13295,14 @@ def run_gui(update=False, tab=None, fix=None):
             self.speak_check.connect("toggled", self.on_speak_toggled)
             page.pack_start(self.speak_check, False, False, 0)
             buttons.append(self.speak_check)
+            # Apps (Sona's own programs and the team's) update by themselves
+            # every day unless the person turns it off (do_update_apps).
+            self.app_daily_check = Gtk.CheckButton.new_with_label(
+                "Update apps by myself every day")
+            self.app_daily_check.set_active(app_updates_daily())
+            self.app_daily_check.connect("toggled", self.on_app_daily_toggled)
+            page.pack_start(self.app_daily_check, False, False, 0)
+            buttons.append(self.app_daily_check)
             self.add_tab(page, "Upda_tes", buttons, "update")
 
             # Get Support category: every way of getting help from a
@@ -16180,6 +16763,38 @@ def run_gui(update=False, tab=None, fix=None):
                 self.say(" ".join([lines[0]] + [x for x in lines if x.startswith("Hear yourself")
                                                 and st["hear"]]))
             self.background(lambda: mod.apply(st), done)
+
+        def update_apps(self):
+            """Update the apps now, but not the ones that are open."""
+            if not self.free() or not self.need_installed():
+                return
+            self.work("Updating the apps that are not open. This can take a few minutes. "
+                      "You may be asked for your password.",
+                      self.as_root(["update", "apps"]), self.after_apps)
+
+        def after_apps(self, result, error):
+            self.refresh_mine()
+            self.say(("Error: " if error else "") + result)
+
+        def on_app_daily_toggled(self, w):
+            if getattr(self, "app_daily_quiet", False):
+                return
+            on = w.get_active()
+            if not self.free():
+                self.app_daily_quiet = True
+                w.set_active(not on)
+                self.app_daily_quiet = False
+                return
+
+            def done(result, error):
+                if error:
+                    # Not changed: show the choice as it still is.
+                    self.app_daily_quiet = True
+                    w.set_active(not on)
+                    self.app_daily_quiet = False
+                self.say(("Error: " if error else "") + result)
+            self.work("Turning daily app updates " + ("on." if on else "off."),
+                      self.as_root(["app-updates", "on" if on else "off"]), done)
 
         def on_speak_toggled(self, w):
             prefs = manager_prefs()

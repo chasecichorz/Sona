@@ -7,21 +7,26 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
-December 22, 2026
+December 23, 2026
 -----------------
 
-- The Killer, build 12: every sound uses the 3D audio system (HRTF) when
-  it is on, including map sounds and distant gunfire. And in the game's
-  Settings, Game, you can choose the server and port to play on, for
-  servers people host themselves; "Use the official server" goes back to
-  sonalinux.com.
+- Apps now update by themselves every day, apart from the rest of Sona.
+  Sona's own programs and the team's (Sona Studio, Sona Media Center,
+  Postroom, the team's games and the others) get their fixes the day
+  after they pass Sona's checks, instead of waiting for the weekly
+  update. Sona itself (NixOS, Linda and the desktop) still comes weekly,
+  or daily if you chose that. App updates are quiet: no questions and no
+  "update available". An app you have open is never updated under you;
+  it is updated after you close it. Each app update is in Sona Manager,
+  Recent Changes, and can be taken back there. To update the apps right
+  now, choose Update apps now in Sona Manager, Updates, or type "sona
+  update apps" in a terminal. To stop the daily app updates, uncheck
+  "Update apps by myself every day" in Sona Manager, Updates, or type
+  "sona app-updates off".
 
-- The Killer, build 11: all of Massacre (TM) is in. Everyone starts in
-  the safe zone, and the stores are in three malls (shortcuts in the
-  safe zone at 10, 130). New: 15 weapons, new bombs, food and drink, the
-  wand with 19 spells (X), levels (L), story mode with 5 quests, arenas
-  with gifts, trains, banks, pianos, and the showroom with test drives.
-  Type /helptopics in the game to learn more.
+
+December 22, 2026
+-----------------
 
 - Sona Telegram works out of the box: it gets Sona's Telegram API ID by
   itself. You no longer need to make your own at my.telegram.org. It is

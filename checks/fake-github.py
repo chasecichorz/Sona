@@ -4,6 +4,10 @@ machine that must never reach the real one (checks/update-track-vm-test.py).
 
     fake-github.py REPO CERT KEY LOG
 
+REPO is Sona's repository. Any other repository is a git repository of
+the same name next to it (/srv/sona-studio next to /srv/Sona), if there
+is one, and Sona's otherwise.
+
 It answers on 127.0.0.1:443, with HTTPS (CERT and KEY, for github.com and
 api.github.com, which the machine's /etc/hosts sends here), only what Nix
 asks for a "github:" flake input, from the git repository REPO:
@@ -18,6 +22,7 @@ branch was asked for. Anything else gets 404.
 
 import http.server
 import json
+import os
 import re
 import ssl
 import subprocess
@@ -26,8 +31,14 @@ import sys
 REPO, CERT, KEY, LOG = sys.argv[1:5]
 
 
-def git(*args):
-    return subprocess.run(["git", "-C", REPO, *args], capture_output=True, check=False)
+def git(*args, repo=REPO):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, check=False)
+
+
+def repo_named(name):
+    """The repository for OWNER/NAME: NAME next to Sona's, or Sona's."""
+    other = os.path.join(os.path.dirname(REPO), name)
+    return other if name != os.path.basename(REPO) and os.path.isdir(other) else REPO
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -43,20 +54,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         with open(LOG, "a") as f:
             f.write(f"{host}{self.path}\n")
         path = self.path.split("?")[0]
-        m = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/([^/]+)", path)
+        m = re.fullmatch(r"/repos/[^/]+/([^/]+)/commits/([^/]+)", path)
         if m and host == "api.github.com":
-            rev = git("rev-parse", "--verify", "--quiet", m.group(1) + "^{commit}")
+            repo = repo_named(m.group(1))
+            rev = git("rev-parse", "--verify", "--quiet", m.group(2) + "^{commit}", repo=repo)
             if rev.returncode != 0:
                 return self.send(422, json.dumps({"message": "No commit found for SHA: "
-                                                  + m.group(1)}).encode())
+                                                  + m.group(2)}).encode())
             rev = rev.stdout.decode().strip()
-            tree = git("rev-parse", rev + "^{tree}").stdout.decode().strip()
+            tree = git("rev-parse", rev + "^{tree}", repo=repo).stdout.decode().strip()
             return self.send(200, json.dumps({"sha": rev, "commit": {"tree": {"sha": tree}}}).encode())
         m = (re.fullmatch(r"/[^/]+/([^/]+)/archive/([0-9a-f]{40})\.tar\.gz", path)
              if host == "github.com" else
              re.fullmatch(r"/repos/[^/]+/([^/]+)/tarball/([0-9a-f]{40})", path))
         if m:
-            out = git("archive", "--format=tar.gz", f"--prefix={m.group(1)}-{m.group(2)}/", m.group(2))
+            out = git("archive", "--format=tar.gz", f"--prefix={m.group(1)}-{m.group(2)}/",
+                      m.group(2), repo=repo_named(m.group(1)))
             if out.returncode == 0:
                 return self.send(200, out.stdout, "application/x-gzip")
         self.send(404, b'{"message": "Not Found"}')

@@ -870,6 +870,49 @@ in
       networking.firewall.allowedUDPPorts = [ 6000 6001 7011 ];
     })
 
+    # Apps update by themselves every day ("sona update apps", app-pins.nix):
+    # Sona's own programs and the team's, quietly, only the ones that are not
+    # open, and never the core (NixOS, Linda, the desktop, Sona Manager),
+    # which keeps to weekly or daily updates as chosen. Once a day between
+    # noon and 4 PM, or at the next start if the computer was off then. The
+    # person can turn it off (Sona Manager, Updates, or: sona app-updates
+    # off); the service then does nothing. While an app waits to be closed,
+    # a second timer looks every half hour (only while the waiting file is
+    # there), with the list fetched before, so it asks GitHub nothing.
+    (lib.mkIf (config.sona.flake != "") {
+      systemd.services.sona-app-updates = {
+        description = "Update Sona's apps that are not open";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          Nice = 15;
+        };
+        script = "${sona-manager}/bin/sona update apps --scheduled";
+      };
+      systemd.timers.sona-app-updates = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = "*-*-* 12:00:00";
+          RandomizedDelaySec = "4h";
+          Persistent = true;
+        };
+      };
+      systemd.services.sona-app-updates-waiting = {
+        description = "Update Sona's apps that were open, once they are closed";
+        unitConfig.ConditionPathExists = "/var/lib/sona/app-updates-waiting";
+        serviceConfig = {
+          Type = "oneshot";
+          Nice = 15;
+        };
+        script = "${sona-manager}/bin/sona update apps --scheduled --waiting";
+      };
+      systemd.timers.sona-app-updates-waiting = {
+        wantedBy = [ "timers.target" ];
+        timerConfig.OnCalendar = "*:0/30";
+      };
+    })
+
     # Update every night at 3:30 by itself ("sona update"). If the computer
     # is off then, it updates the next time it is on.
     (lib.mkIf (on.autoupdate && config.sona.flake != "") {
