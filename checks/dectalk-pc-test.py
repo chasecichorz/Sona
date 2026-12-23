@@ -4,7 +4,13 @@
 # with real sound (not silence) streamed to the server as it is made; and a
 # stop must end the speech at once.
 #
-#     python3 checks/dectalk-pc-test.py PACKAGE
+#     python3 checks/dectalk-pc-test.py PACKAGE [SOURCE]
+#
+# SOURCE, its download from the dtpc1 repository, must not name a Nix
+# store path: Nix refuses such a download on every computer that fetches
+# it fresh, and adding DECtalk PC then ends in "The change didn't work".
+# A computer that already has the download never fetches it again, so
+# only looking finds it (December 23, 2026).
 #
 # PACKAGE is the built dectalk-pc. Nothing is played: the sound comes back
 # in the module's 705 AUDIO blocks, as it goes to speech-dispatcher, and is
@@ -17,6 +23,7 @@ import array
 import math
 import os
 import queue
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,6 +31,7 @@ import threading
 import time
 
 PACKAGE = os.path.abspath(sys.argv[1])
+SOURCE = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
 MODULE = os.path.join(PACKAGE, "libexec", "speech-dispatcher-modules", "sd_dtpc1")
 CONFS = os.path.join(PACKAGE, "etc", "speech-dispatcher", "modules")
 SCRATCH = tempfile.mkdtemp(prefix="sona-dectalk-pc-test-")
@@ -156,6 +164,18 @@ def loudness(samples):
         return 0
     return math.sqrt(sum(s * s for s in samples) / len(samples))
 
+
+if SOURCE:
+    store_path = re.compile(rb"/nix/store/[0-9a-df-np-sv-z]{32}-")
+    named = []
+    for folder, _dirs, files in os.walk(SOURCE):
+        for f in files:
+            path = os.path.join(folder, f)
+            if not os.path.islink(path):
+                with open(path, "rb") as fh:
+                    if store_path.search(fh.read()):
+                        named.append(os.path.relpath(path, SOURCE))
+    check("its download names no Nix store path", not named, str(named))
 
 confs = sorted(f[:-5] for f in os.listdir(CONFS) if f.endswith(".conf"))
 check("sixteen releases, each a module", len(confs) == 16, str(confs))

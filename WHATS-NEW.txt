@@ -10,6 +10,12 @@ says.
 December 22, 2026
 -----------------
 
+- DECtalk PC can now be added. Adding it in Sona Manager ended in "The
+  change didn't work. The log says why." on every computer: a file in its
+  download still named a path of the computer it was made on, and Nix
+  refuses such downloads. If that happened to you, add DECtalk PC again
+  after this update (Popular Software, or sona add dectalk-pc).
+
 - DECtalk PC is easier to find, and its voices are there as soon as you
   add it. In Sona Manager's Popular Software it is now also under Speech
   and voices, next to DECtalk, where voices are looked for, and it is
@@ -25,6 +31,16 @@ December 22, 2026
 - Brandon's programs are listed under Made by the Sona team in Sona
   Manager's Popular Software: DECtalk PC, and the Gemini, GPT and Grok
   windows, each marked "by Brandon".
+
+- The Killer, build 10: brings in Massacre's creatures, maps and
+  vehicles. A portal on the main map (at 240, 245) takes you to
+  Massacre's safe zone, and from there to its cities, forests, towers
+  and demon realms, each with its own creatures (91 in all). Massacre's
+  earthquakes and volcanoes now strike too, with a warning minutes
+  before. Nine more vehicles in the vehicle store. K lists the bots near
+  you, and W tracks one. The game now reconnects by itself when the
+  server restarts. The download is larger (about 410 MB), for the new
+  sounds.
 
 - Microphone effects are steadier. Changing an effect, or its strength,
   while a voice chat or a recorder uses your microphone no longer sends

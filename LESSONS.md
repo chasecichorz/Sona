@@ -540,6 +540,18 @@ a virtual machine.
   now reads with a profile that has the person's own database only
   (DCONF_PROFILE pointing at a file that says "user-db:user"). Do the
   same wherever "set by the person" matters.
+- A download in a recipe (fetchFromGitHub, fetchzip, fetchurl: a
+  fixed-output derivation) must not contain a /nix/store path. Nix
+  refuses it ("fixed-output derivations must not reference store paths")
+  on every computer that downloads it. A computer that already has it
+  never downloads it again, so every check there passes, and "nix flake
+  prefetch" puts it there under the same name and hash. DECtalk PC,
+  December 22, 2026: a library in its repository kept the text of an old
+  /nix/store/...-glibc RUNPATH, and adding it failed everywhere else.
+  Before you pin a new download, run it again from nothing: nix build
+  --rebuild DRV^out (DRV is the recipe's .src.drvPath). Clean store paths
+  out of files in a repository the way nixpkgs' nuke-refs does.
+
 - On a switch, a person's Home Manager service runs again only if their
   home settings changed. A step that has to follow a system setting must
   carry it: home.nix's speechdRefresh has a hash of
