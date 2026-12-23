@@ -10,6 +10,12 @@ says.
 December 22, 2026
 -----------------
 
+- Sona Telegram works out of the box: it gets Sona's Telegram API ID by
+  itself. You no longer need to make your own at my.telegram.org. It is
+  saved in your own folder, and only you can read it. If you already
+  made your own, Sona Telegram keeps using yours. With no internet, the
+  window says so and offers Try again.
+
 - Sona now comes out once a week, instead of almost every day. Each
   Monday at 4 AM Chicago time, the week's changes go out together, and
   only if they pass Sona's checks. Urgent fixes still come at once. Your

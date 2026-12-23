@@ -7,7 +7,9 @@
 #   {"api_id": 1234567, "api_hash": "0123456789abcdef0123456789abcdef"}
 # to build into the package (made at https://my.telegram.org). Left out,
 # the program reads ~/.config/sona-telegram/api.json or
-# /etc/sona/telegram-api.json instead. For example:
+# /etc/sona/telegram-api.json instead, and with none of those it fetches
+# Sona's shared one from https://sonalinux.com/telegram-api.json once
+# and saves it as ~/.config/sona-telegram/api.json. For example:
 #   sona-telegram.override { apiFile = /home/me/private/telegram-api.json; }
 # The file then sits in the Nix store, which every account on the
 # computer can read. That is how every Telegram program ships its ID.
