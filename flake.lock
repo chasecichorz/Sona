@@ -191,11 +191,11 @@
     "postroom": {
       "flake": false,
       "locked": {
-        "lastModified": 1797844057,
-        "narHash": "sha256-eqQyHBEoN4X/gi4s9EcwZSUuSN1VL+GQhh0o26ZYy28=",
+        "lastModified": 1798020545,
+        "narHash": "sha256-wqXtnQ+CS5yrDGleMliZ562uMQCS4KxsKN4PmcAL988=",
         "owner": "sona-linux",
         "repo": "postroom",
-        "rev": "325c4d82e8877aa304ef166171584cd8be417dfd",
+        "rev": "1d3031c083f44de1c1091779a714a56cf876842e",
         "type": "github"
       },
       "original": {

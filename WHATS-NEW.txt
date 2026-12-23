@@ -10,6 +10,8 @@ says.
 December 23, 2026
 -----------------
 
+- Fixed: Postroom could not open some emails (it showed nothing for them).
+
 - Sona's outside sources now come from copies in sona-linux. Nothing
   changes on your computer.
 
