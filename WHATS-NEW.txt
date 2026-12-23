@@ -10,6 +10,8 @@ says.
 December 23, 2026
 -----------------
 
+- Fixed: Postroom could not open some emails (it showed nothing for them).
+
 - Sona Manager has an app store: Popular Software is now All Software,
   the one place for software (Alt+L, or Alt+P as before). It starts
   with a list of categories: Recommended, Sona's own picks; Made by the
@@ -30,6 +32,16 @@ December 23, 2026
 
 - Sona's outside sources now come from copies in sona-linux. Nothing
   changes on your computer.
+
+- Sona Chat has an audio quality choice, on Linux and on Windows (the
+  Settings menu, Audio Quality; on Windows the Audio menu). Automatic,
+  the best the server allows, is the usual one and stays chosen.
+  Highest, High (about 96 kilobits in stereo, 64 in mono), Medium (about
+  48), Low (about 24, to save data on a weak connection) and Custom (a
+  number you choose) are new. You can also send in mono, and choose the
+  audio packet length. It never goes above what the server allows.
+  Control+I says the quality, and scripts can change it:
+  sona-chat --command "quality high".
 
 - Sona's code now lives at github.com/sona-linux. Nothing changes on your
   computer.
