@@ -63,6 +63,7 @@ _sona() {
     'service:Start, stop, or inspect a system service'
     'hardware:Show hardware details'
     'linda-updates:Choose Linda update source'
+    'track:Weekly or daily updates of Sona'
     'desktop:Choose, install or remove the Sona desktop, MATE, i3 or KDE'
     'teamtalk-sounds:Manage TeamTalk sound packs'
     'community:Programs from the Sona community, for your account: list, search, install, remove, update, submit'
@@ -131,6 +132,11 @@ _sona() {
     linda-updates)
       if (( CURRENT == 3 )); then
         compadd direct sona status
+      fi
+      ;;
+    track)
+      if (( CURRENT == 3 )); then
+        compadd weekly daily status
       fi
       ;;
     desktop)

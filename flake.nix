@@ -732,6 +732,60 @@
             };
             testScript = builtins.readFile ./checks/reset-keep-test.py;
           };
+          # Weekly or daily updates (sona update, sona check, sona track) with
+          # the real Nix, in a virtual machine nobody sees: a Sona installed
+          # before weekly updates (main) updates onto the stable branch and
+          # keeps working, one ahead of stable keeps its newer Sona, and one
+          # that chose daily stays on main. GitHub is a stand-in inside the
+          # machine (checks/fake-github.py), so nothing reaches the internet;
+          # building and switching are stand-ins (checks/update-track-vm-test.py).
+          #     nix build -L .#sona-update-track-test
+          sona-update-track-test = let
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            # A certificate for the stand-in GitHub, from a made-up
+            # authority only this machine trusts.
+            fakeGithubCert = hostPkgs.runCommand "fake-github-cert"
+              { nativeBuildInputs = [ hostPkgs.openssl ]; } ''
+                mkdir $out
+                openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=Sona test authority" \
+                  -keyout ca.key -out $out/ca.pem
+                openssl req -newkey rsa:2048 -nodes -subj "/CN=github.com" -keyout $out/key.pem -out req.csr
+                printf 'subjectAltName=DNS:github.com,DNS:api.github.com\n' > ext
+                openssl x509 -req -in req.csr -CA $out/ca.pem -CAkey ca.key -CAcreateserial \
+                  -days 3650 -extfile ext -out $out/cert.pem
+              '';
+          in nixpkgs.lib.nixos.runTest {
+            name = "sona-weekly-or-daily-updates";
+            inherit hostPkgs;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testMachine ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              environment.etc."sona-test/flake.nix".source = ./installer/flake.nix;
+              environment.systemPackages = [ pkgs.git pkgs.curl ];
+              networking.hosts."127.0.0.1" = [ "github.com" "api.github.com" ];
+              # No internet here: Nix must not look for its global list of
+              # flake names (channels.nixos.org) either.
+              nix.settings.flake-registry = "";
+              security.pki.certificateFiles = [ "${fakeGithubCert}/ca.pem" ];
+              systemd.services.fake-github = {
+                wantedBy = [ "multi-user.target" ];
+                path = [ pkgs.git ];
+                environment.HOME = "/root";
+                environment.GIT_CONFIG_NOSYSTEM = "1";
+                serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./checks/fake-github.py} "
+                  + "/srv/Sona ${fakeGithubCert}/cert.pem ${fakeGithubCert}/key.pem /tmp/github.log";
+                serviceConfig.Restart = "always";
+              };
+            };
+            testScript = builtins.readFile ./checks/update-track-vm-test.py;
+          };
           # Reset this computer, Remove everything, and the talking
           # first-start setup after it (reset.nix, sona-tools/sona-first-start),
           # in a virtual machine nobody sees: the account, its files and its
@@ -1635,6 +1689,13 @@
               # puts back and keeps, and the part done at the next start
               # (checks/reset-test.py).
               python3 ${./checks/reset-test.py} ${sonaTestRoot}
+              # Weekly or daily updates: which computers move to weekly, the
+              # newer Sona kept, sona track, and the update check against the
+              # right branch (checks/update-track-test.py).
+              python3 ${./checks/update-track-test.py} ${sonaTestRoot}
+              # The weekly release's promotion of main to stable, against a
+              # made-up repository (checks/promote-stable-test.sh).
+              bash ${./checks/promote-stable-test.sh} ${sonaTestRoot}
               # Sona Voice Chat: Barnard onto Sona's Mumble server, with
               # Sona's starting settings (checks/voice-chat-test.sh).
               bash ${./checks/voice-chat-test.sh} ${sonaTestRoot}

@@ -10,6 +10,18 @@ says.
 December 22, 2026
 -----------------
 
+- Sona now comes out once a week, instead of almost every day. Each
+  Monday at 4 AM Chicago time, the week's changes go out together, and
+  only if they pass Sona's checks. Urgent fixes still come at once. Your
+  next update moves this computer to these Weekly updates, once, and
+  says so; you keep the Sona you have until the weekly version is newer.
+  To get every change the day it is made, as before, choose Daily
+  updates in Sona Manager, Updates, Weekly or daily updates, or type
+  "sona track daily" in a terminal ("sona track weekly" goes back). If
+  you already chose, nothing changes, and a computer set up by hand
+  stays as it is. After a weekly update, the What changed in Sona window
+  shows the whole week's changes.
+
 - New: Sona Telegram, Chase's Telegram program for screen readers, under
   Popular Software, Made by the Sona team (or "sona add sona-telegram").
   Chats and messages are plain lists your screen reader reads, with

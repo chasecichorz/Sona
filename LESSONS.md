@@ -634,6 +634,31 @@ a virtual machine.
 - GitHub's own checks take ten minutes or more and repeat what can be
   run locally. Run them locally on every pull request, also other
   people's, checked out in a worktree of your own.
+- Weekly updates (December 2026): most computers follow the stable
+  branch, which lags main by up to a week. Moving a computer from main
+  to stable, or from daily to weekly, would take it back to an older
+  Sona, with older NixOS parts. Sona Manager keeps the newer one instead
+  (hold_back in sona-tools/sona). When it keeps an old flake.lock, the
+  Sona node's "original" must name the new branch (ref "stable"), or Nix
+  sees a lock that does not match flake.nix and fetches the older
+  version anyway. The install disc's flake.lock (installer.nix) names
+  stable for the same reason.
+- A merge made with GitHub's own token (merge-approved-prs.yml, the
+  daily refresh) starts no other workflow, not even one that listens for
+  merged pull requests. The weekly release therefore also looks every
+  hour for an "urgent" pull request that is merged and not on stable.
+- GitHub's timetable (cron) is in UTC only. For 4 AM in Chicago all year
+  the weekly release has two lines, 09:00 and 10:00 UTC on Monday, and
+  goes on for the line that matches Chicago's offset that day (not the
+  clock time now, because GitHub sometimes starts a job late).
+- A test of "github:" inputs with the real Nix and no internet: a
+  stand-in GitHub inside the virtual machine (checks/fake-github.py),
+  with a certificate from a made-up authority the machine trusts, and
+  /etc/hosts sending github.com and api.github.com to it. Nix asks
+  api.github.com/repos/OWNER/REPO/commits/REF (it needs "sha" and
+  "commit.tree.sha", and checks the tree), then downloads
+  github.com/OWNER/REPO/archive/REV.tar.gz, whose file times become
+  lastModified (git archive gives the commit's time).
 
 
 ## 9. Install discs and releases

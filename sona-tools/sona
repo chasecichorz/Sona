@@ -9,6 +9,9 @@ Terminal:
     sona try NAME        run a program once without installing it
     sona check           see whether updates are available
     sona update          update everything
+    sona track           say whether this computer gets weekly or daily
+                         updates of Sona; sona track weekly (or daily)
+                         changes it
     sona wifi            say the Wi-Fi network, band and signal; sona wifi
                          band 6 (or 5, 2.4 or auto) chooses the band, sona
                          wifi speed tests the internet speed, sona wifi check
@@ -266,7 +269,7 @@ MANAGER_TOPICS = [
     ("all", "Services",
      "services task manager background services daemon systemd running services ssh syncthing flatpak"),
     ("update", "Updates",
-     "updates windows update upgrade check for updates undo roll back linda updates whats new what changed"),
+     "updates windows update upgrade check for updates undo roll back linda updates whats new what changed weekly daily stable testing track"),
     ("changes", "Recent Changes",
      "recent changes history generations roll back revert undo update"),
     ("reset", "Reset This Computer",
@@ -1176,21 +1179,38 @@ def github_limit(said):
                for line in said.splitlines())
 
 
+class DownloadFailed(RuntimeError):
+    """Nix couldn't get the newest versions; nothing was built."""
+
+
 def do_update(log):
     need_flake()
     directory = flake().split("#")[0]
-    was_testing = back_to_stable(log)
+    # A plain install that never chose moves to weekly updates first, and
+    # one on the old testing track to daily (due_track_move).
+    was, moved = move_track_if_due(log)
     try:
+        result = update_now(directory, log)
+    except DownloadFailed:
+        if was is None:
+            raise
+        # The other branch couldn't be had (no stable branch yet, say):
+        # stay where it was, update as before, and try again next time.
+        write_file(flake_nix(), was)
+        log("Couldn't get that version of Sona just now, so this update stays as "
+            "before, and the change is tried again at the next update.")
         return update_now(directory, log)
     except RuntimeError:
-        if was_testing is not None:
+        if was is not None:
             # Stay on the version that works.
-            write_file(flake_nix(), was_testing)
+            write_file(flake_nix(), was)
         raise
+    return (moved + " " + result) if moved else result
 
 
 def update_now(directory, log):
-    old_nodes = lock_nodes(directory)
+    old_lock = load_json(os.path.join(directory, "flake.lock"), {})
+    old_nodes = old_lock.get("nodes", {})
     old_system = os.path.realpath("/run/current-system")
     log("Downloading the newest versions.")
     log("Progress: Downloading the newest versions.")
@@ -1202,9 +1222,11 @@ def update_now(directory, log):
     if not run_logged(["nix", "flake", "update", "--refresh", "--flake", directory], heard,
                       timeout=900):
         if github_limit("\n".join(said)):
-            raise RuntimeError("Couldn't download the updates just now. " + GITHUB_LIMIT
-                               + " Your system is unchanged.")
-        raise RuntimeError("Couldn't download the updates. Is the internet connected?")
+            raise DownloadFailed("Couldn't download the updates just now. " + GITHUB_LIMIT
+                                 + " Your system is unchanged.")
+        raise DownloadFailed("Couldn't download the updates. Is the internet connected?")
+    # Weekly updates never go back to an older Sona than this one.
+    held = hold_back(directory, old_lock, log)
     if not rebuild(log):
         # Put the old version list back too, or the next change (adding a
         # program, a service) would try the failed versions again.
@@ -1219,6 +1241,8 @@ def update_now(directory, log):
                            os.path.realpath(SYSTEM_PROFILE), log)
     start = ("The update is done. " + report if report else
              "Everything was already up to date, so nothing changed.")
+    if held:
+        start = HELD_BACK + " " + start
     if WAITS_FOR_RESTART:
         # Built for the next start only (see login_change_waiting): nothing
         # of it is in use yet, so "No restart is needed" would be wrong.
@@ -1233,56 +1257,205 @@ def update_now(directory, log):
     return start + " No restart is needed."
 
 
-# ---------- stable or testing ----------
+# ---------- weekly or daily updates ----------
 
-# Sona had two versions: stable (the main branch) and testing (the testing
-# branch). The testing version was taken out on December 7, 2026: it had
-# fallen far behind, so a computer on it got no updates. Which one a
-# computer follows is one line in its flake.nix; an update moves a
-# computer still on testing back to stable (back_to_stable).
+# Sona comes out in two ways, and which one a computer follows is one line
+# in its flake.nix (inputs.sona.url):
+#   weekly (SONA_URL/stable): the stable branch, which a GitHub job moves
+#     up to main once a week, on Monday at 4 AM Chicago time, and only when
+#     main passes Sona's checks (.github/workflows/weekly-release.yml). An
+#     urgent fix goes out at once the same way. Normal computers follow it.
+#   daily (SONA_URL/main): every change the day it is merged. For Chase,
+#     the team and testers.
+# Before December 2026 every computer followed main with the bare
+# SONA_URL. A plain installed Sona with the bare SONA_URL never chose, so
+# its next update moves it to weekly, once, and says so (due_track_move).
+# A computer set up by hand (Chase's own desktop) is never moved. Someone
+# who chooses daily gets "/main" written out, so they are never moved
+# either. The testing branch (SONA_URL/testing) was taken out on December
+# 7, 2026; a computer still on it chose to get changes early, so it moves
+# to daily.
 SONA_URL = "github:chasecichorz/Sona"
-TRACKS = {"stable": SONA_URL, "testing": SONA_URL + "/testing"}
+TRACKS = {"weekly": SONA_URL + "/stable", "daily": SONA_URL + "/main"}
+OLD_TESTING_URL = SONA_URL + "/testing"
+# What "sona track" takes; stable and testing are the old names.
+TRACK_NAMES = {"weekly": "weekly", "daily": "daily",
+               "stable": "weekly", "testing": "daily"}
 TRACK_LINE = re.compile(r'(inputs\.sona\.url\s*=\s*")([^"]*)(")')
+TRACK_ARCH = ("On Arch, Sona's packages come from Sona's Arch repository with the rest "
+              "of Arch's updates. Weekly or daily updates is a choice for Sona on NixOS.")
 TRACK_WORDS = {
-    "stable": "the stable version of Sona: changes arrive after they have been "
-              "tried out in the testing version",
-    "testing": "the testing version of Sona: every change arrives as soon as it "
-               "is made, before it has been tried for long",
+    "weekly": "Weekly updates: Sona's changes come once a week, on Monday, after "
+              "they have passed Sona's checks and been used by the Sona team for "
+              "some days. Urgent fixes come at once",
+    "daily": "Daily updates: every change to Sona comes the day it is made, before "
+             "most people have it. You get fixes sooner, and sometimes a fault "
+             "that nobody has found yet",
 }
+MOVED_TO_WEEKLY = (
+    "Sona now comes out once a week instead of almost every day, so this computer "
+    "now gets Weekly updates. To get every change as soon as it is made, choose "
+    "Daily updates in Sona Manager, Updates, Weekly or daily updates, or run: "
+    "sona track daily.")
+MOVED_FROM_TESTING = (
+    "The testing version of Sona was taken out, so this computer now gets Daily "
+    "updates: every change as soon as it is made. To get Sona once a week instead, "
+    "run: sona track weekly.")
+HELD_BACK = (
+    "This computer already has a newer Sona than this week's version, so it keeps "
+    "the one it has. Sona's next weekly version comes on Monday.")
 
 
 def flake_nix():
     return os.path.join((flake() or "/etc/nixos#").split("#")[0], "flake.nix")
 
 
-def update_track():
-    """"stable" or "testing"; None if this computer's flake.nix gets Sona
-    from somewhere else (a copy on disk, someone's own version)."""
+def flake_text(path):
+    """A file as it is (read() strips it), or "" if it isn't there."""
     try:
-        with open(flake_nix()) as f:
-            m = TRACK_LINE.search(f.read())
+        with open(path) as f:
+            return f.read()
     except OSError:
-        return None
-    url = m.group(2) if m else None
-    if url in (SONA_URL, SONA_URL + "/main"):
-        return "stable"
-    return "testing" if url == TRACKS["testing"] else None
+        return ""
 
 
-def back_to_stable(log):
-    """Move a computer that still follows the testing version to the
-    stable one, before an update. Returns the flake.nix as it was, to put
-    back if the update fails, or None if nothing was changed."""
-    if update_track() != "testing":
+def track_url(text):
+    """The address flake.nix gets Sona from, or None if it has no such line."""
+    m = TRACK_LINE.search(text or "")
+    return m.group(2) if m else None
+
+
+def track_of_url(url):
+    """"weekly" or "daily" for an address of Sona; None for anything else
+    (a copy on disk, someone's own version of Sona)."""
+    if url == TRACKS["weekly"]:
+        return "weekly"
+    if url in (SONA_URL, TRACKS["daily"], OLD_TESTING_URL):
+        return "daily"
+    return None
+
+
+def update_track():
+    """"weekly" or "daily"; None if this computer's flake.nix gets Sona
+    from somewhere else (a copy on disk, someone's own version)."""
+    return track_of_url(track_url(flake_text(flake_nix())))
+
+
+def plain_install(text):
+    """True if flake.nix is the one the installer writes (PLAIN_FLAKE), for
+    the setup the installer names: not a computer set up by hand."""
+    return flake() == PLAIN_SETUP and bool(PLAIN_FLAKE.fullmatch(plain_flake_text(text)))
+
+
+def due_track_move(text, plain):
+    """(new flake.nix text, what to tell the person) when an update must
+    move this computer to another track first, or None. Only two cases: a
+    plain install that never chose goes to weekly; the old testing track
+    goes to daily. A choice someone made is never changed."""
+    url = track_url(text)
+    if url == OLD_TESTING_URL:
+        to, words = TRACKS["daily"], MOVED_FROM_TESTING
+    elif url == SONA_URL and plain:
+        to, words = TRACKS["weekly"], MOVED_TO_WEEKLY
+    else:
         return None
+    return (TRACK_LINE.sub(lambda m: m.group(1) + to + m.group(3), text, count=1), words)
+
+
+def move_track_if_due(log):
+    """Before an update: move the computer as due_track_move says. Returns
+    (the flake.nix as it was, the words said), or (None, "") if nothing
+    was changed."""
     path = flake_nix()
-    with open(path) as f:
-        old = f.read()
-    write_file(path, TRACK_LINE.sub(
-        lambda m: m.group(1) + TRACKS["stable"] + m.group(3), old, count=1))
-    log("The testing version of Sona was taken out, so this computer now "
-        "gets the stable version, like every other Sona computer.")
-    return old
+    old = flake_text(path)
+    move = due_track_move(old, plain_install(old)) if old else None
+    if move is None:
+        return None, ""
+    write_file(path, move[0])
+    log(move[1])
+    return old, move[1]
+
+
+def sona_key(nodes):
+    """The name of the "sona" node in flake.lock's nodes, or None."""
+    key = nodes.get("root", {}).get("inputs", {}).get("sona")
+    return key if isinstance(key, str) and key in nodes else None
+
+
+def older_sona(old_nodes, new_nodes):
+    """True if the new flake.lock has an older Sona than the old one: the
+    weekly version can be some days behind the daily one this computer had
+    (a computer just moved, or a new install from a disc built from main)."""
+    a, b = sona_key(old_nodes), sona_key(new_nodes)
+    if not a or not b:
+        return False
+    old_time = old_nodes[a].get("locked", {}).get("lastModified") or 0
+    new_time = new_nodes[b].get("locked", {}).get("lastModified") or 0
+    return bool(old_time and new_time and new_time < old_time)
+
+
+def held_lock(old_lock, new_lock):
+    """The old flake.lock, kept, with its Sona node's "original" (where it
+    is got from: the branch) as flake.nix now says, so Nix takes it as it
+    is and does not fetch the older version anyway."""
+    kept = json.loads(json.dumps(old_lock))
+    a, b = sona_key(kept.get("nodes", {})), sona_key(new_lock.get("nodes", {}))
+    if a and b and "original" in new_lock["nodes"][b]:
+        kept["nodes"][a]["original"] = new_lock["nodes"][b]["original"]
+    return kept
+
+
+def hold_back(directory, old_lock, log):
+    """After "nix flake update" on weekly updates: never go back to an older
+    Sona. Puts the old versions back (held_lock), and takes only Linda new
+    when it comes straight from its developers. True if it held back."""
+    path = os.path.join(directory, "flake.lock")
+    new_lock = load_json(path, {})
+    if update_track() != "weekly" or not older_sona(old_lock.get("nodes", {}),
+                                                    new_lock.get("nodes", {})):
+        return False
+    write_file(path, json.dumps(held_lock(old_lock, new_lock), indent=2) + "\n")
+    if linda_direct():
+        run_logged(["nix", "flake", "update", "linda", "--flake", directory], log,
+                   timeout=900)
+    log(HELD_BACK)
+    return True
+
+
+def do_track(name, log):
+    """Weekly or daily updates (sona track NAME). Choosing daily writes
+    "/main" out, so Sona never moves this computer to weekly; going to
+    another branch updates at once."""
+    if on_arch():
+        raise RuntimeError(TRACK_ARCH)
+    need_flake()
+    want = TRACK_NAMES.get(name)
+    if want is None:
+        raise RuntimeError("Say sona track daily, or sona track weekly.")
+    path = flake_nix()
+    old = flake_text(path)
+    url = track_url(old)
+    if track_of_url(url) is None:
+        raise RuntimeError("This computer's flake.nix gets Sona from somewhere else, "
+                           "so weekly or daily updates can't be chosen here.")
+    if url == TRACKS[want]:
+        return "Nothing to change. This computer gets " + TRACK_WORDS[want] + "."
+    write_file(path, TRACK_LINE.sub(lambda m: m.group(1) + TRACKS[want] + m.group(3),
+                                    old, count=1))
+    if track_of_url(url) == want:
+        # The bare address (main) to "/main": the same branch, so nothing to
+        # update; it only says the choice was made.
+        log("Daily updates chosen.")
+        return ("This computer gets " + TRACK_WORDS[want] + ". It already had them, "
+                "and Sona will not move it to weekly updates.")
+    log("Weekly updates chosen." if want == "weekly" else "Daily updates chosen.")
+    try:
+        result = update_now(os.path.dirname(path), log)
+    except RuntimeError:
+        # Stay on the updates that work.
+        write_file(path, old)
+        raise
+    return "This computer gets " + TRACK_WORDS[want] + ". " + result
 
 
 # ---------- Linda's updates: with Sona, or straight from Linda ----------
@@ -4537,8 +4710,8 @@ def installed_versions():
             rev = locked.get("rev", "")[:7]
             out.append((label, f"from {day.strftime('%B')} {day.day}, {day.year}"
                                + (f" ({rev})" if rev else "")
-                               + (", testing version" if key == "sona"
-                                  and update_track() == "testing" else "")))
+                               + ((", " + update_track() + " updates")
+                                  if key == "sona" and update_track() else "")))
     return out
 
 
@@ -7274,7 +7447,7 @@ def managed_files():
     directory = (flake() or "/etc/nixos#").split("#")[0]
     return [APPS_FILE, SERVICES_FILE, EXTRA_FILE, SETTINGS_FILE, USERS_FILE,
             HARDWARE_FILE, PROGRAMS_FILE, DESKTOPS_FILE, os.path.join(directory, "flake.lock"),
-            # Stable or testing is a line in flake.nix, so Undo covers it.
+            # Weekly or daily updates is a line in flake.nix, so Undo covers it.
             os.path.join(directory, "flake.nix")]
 
 
@@ -7381,12 +7554,12 @@ RESET_KEEP_SETTINGS = ("services.displayManager.autoLogin.", "sona.textConsoleLo
                        "sona.consoleLogin", "security.sudo.wheelNeedsPassword",
                        "services.xserver.xkb.", "console.keyMap", "console.useXkbConfig")
 # The flake.nix the installer writes (installer/flake.nix), with its
-# comments and spaces taken out. Only the stable or testing line and the
+# comments and spaces taken out. Only the weekly or daily line and the
 # name of the account may differ, and Linda may come straight from its
 # developers (LINDA_DIRECT_LINES).
 PLAIN_FLAKE = re.compile(
     r'\{ description = "A Sona computer"; '
-    r'inputs\.sona\.url = "github:chasecichorz/Sona(?:/main|/testing)?"; '
+    r'inputs\.sona\.url = "github:chasecichorz/Sona(?:/main|/stable|/testing)?"; '
     r'outputs = \{ sona, \.\.\. \}: \{ nixosConfigurations\.sona = sona\.lib\.sonaSystem \{ '
     r'dir = \./\.; users = \[ (?:"[a-z_][a-z0-9_-]*" )*\]; '
     r'modules = \[ \./configuration\.nix \]; \}; \}; \}')
@@ -9044,6 +9217,14 @@ def check_updates():
     with tempfile.TemporaryDirectory() as tmp:
         for name in ("flake.nix", "flake.lock"):
             shutil.copy(os.path.join(directory, name), tmp)
+        # Compared with the branch the next update gets: the one this
+        # computer follows, or weekly if that update moves it there
+        # (due_track_move).
+        text = flake_text(os.path.join(directory, "flake.nix"))
+        move = due_track_move(text, plain_install(text))
+        if move:
+            write_file(os.path.join(tmp, "flake.nix"), move[0])
+        weekly = track_of_url(track_url(move[0] if move else text)) == "weekly"
         command = ["nix", "flake", "update", "--refresh", "--flake", "path:" + tmp]
 
         def look():
@@ -9070,6 +9251,12 @@ def check_updates():
                 elif name.startswith("tarball-cache") and not os.path.islink(path):
                     shutil.rmtree(path, ignore_errors=True)
             out = look()
+        if out.returncode != 0 and move:
+            # That branch can't be had (no stable branch yet, say): the
+            # update then stays where it is (do_update), so check that.
+            shutil.copy(os.path.join(directory, "flake.nix"), tmp)
+            weekly = track_of_url(track_url(text)) == "weekly"
+            out = look()
         if out.returncode != 0 and github_limit(out.stderr):
             raise RuntimeError("Couldn't check for updates just now. " + GITHUB_LIMIT)
         if out.returncode != 0:
@@ -9083,6 +9270,11 @@ def check_updates():
             old = json.load(f)["nodes"]
         with open(os.path.join(tmp, "flake.lock")) as f:
             new = json.load(f)["nodes"]
+    if weekly and older_sona(old, new):
+        # The update keeps the newer Sona this computer has (hold_back):
+        # only Linda, if it comes straight from its developers, is new.
+        new = dict(old, **{k: v for k, v in new.items()
+                           if k == "linda" and linda_direct()})
     changed = parts_changed(old, new)
     # Sona's own changes can be named before updating: its What's new file
     # says them. Programs can't be, without building the new system.
@@ -11728,15 +11920,22 @@ def cli(argv):
                 raise RuntimeError("Say sona linda-updates direct, or sona "
                                    "linda-updates with-sona.")
         elif cmd == "track":
-            if not args:
+            if on_arch():
+                print(TRACK_ARCH)
+            elif not args or args[0] == "status":
                 now = update_track()
                 print(f"This computer gets {TRACK_WORDS[now]}." if now else
                       "This computer's flake.nix gets Sona from somewhere else.")
+                print("Change it with: sona track weekly, or sona track daily")
+            elif args[0] in TRACK_NAMES:
+                code = as_root(argv)
+                if code is not None:
+                    if code == 0:
+                        print_finish_advice()
+                    return code
+                result_out(do_track(args[0], log))
             else:
-                print("The testing version was taken out of Sona. Every Sona "
-                      "computer gets the stable version, and the next update "
-                      "moves a computer that was on testing back to it.")
-                return 2
+                raise RuntimeError("Say sona track weekly, or sona track daily.")
         elif cmd == "braille":
             if not args:
                 now = braille_chosen()
@@ -11938,7 +12137,7 @@ Recent Changes: the changes made with Sona Manager, newest first. Enter
 on one goes back to how things were before it.
 
 Updates: check for updates and install them, undo the last change,
-and choose how Linda updates.
+choose how Linda updates, and choose weekly or daily updates of Sona.
 
 Get Support: every way of getting help from a person. Control+Alt+H, from
 anywhere on the computer, opens Sona Manager here. Ask a Sona helper to
@@ -12129,6 +12328,7 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Choose a Restore Poi_nt" if on_arch() else "U_ndo Last Change",
                  self.undo, "<Control>z", accel),
                 ("_Linda Updates...", self.linda_updates, None, None),
+                ("_Weekly or Daily Updates...", self.choose_track, None, None),
                 (None, None, None, None),
                 ("Show _All Services (Advanced)...", self.show_all_services, "<Control>l", accel),
                 ("Set Up Fin_gerprint", self.setup_fingerprint, None, None),
@@ -12498,6 +12698,7 @@ def run_gui(update=False, tab=None, fix=None):
                               (None, self.pending_btn),
                               ("Choose a rest_ore point" if on_arch() else "Und_o last change", self.undo),
                               ("_Linda updates...", self.linda_updates),
+                              ("_Weekly or daily updates...", self.choose_track),
                               ("What changed since last update...", self.show_whats_changed)):
                 if label is None:
                     b = cb
@@ -13651,6 +13852,44 @@ def run_gui(update=False, tab=None, fix=None):
                           "take a while. You may be asked for your password.",
                           self.as_root(["linda-updates", "with-sona" if now else "direct"]),
                           self.after_update)
+
+        def choose_track(self):
+            """Weekly updates (the stable branch) or daily ones (main)."""
+            if on_arch():
+                self.tell(TRACK_ARCH)
+                return
+            if not self.free() or not self.need_installed():
+                return
+            now = update_track()
+            if now is None:
+                self.tell("This computer's flake.nix gets Sona from somewhere else, so "
+                          "weekly or daily updates can't be chosen here.", True)
+                return
+            other = "weekly" if now == "daily" else "daily"
+            d = Gtk.MessageDialog(transient_for=self, modal=True,
+                                  message_type=Gtk.MessageType.QUESTION,
+                                  buttons=Gtk.ButtonsType.NONE,
+                                  text="This computer gets " + TRACK_WORDS[now] + ".")
+            d.format_secondary_text(
+                "With weekly updates, Sona's changes come once a week, on Monday, "
+                "after they passed Sona's checks and the Sona team used them for "
+                "some days. That is the safer choice, and the one most people have. "
+                "With daily updates, every change comes the day it is made. That is "
+                "for the Sona team and for people who like to try things first.\n\n"
+                + ("Changing to daily updates updates the computer now, which can "
+                   "take a while." if other == "daily" else
+                   "Changing to weekly updates keeps the Sona you have until this "
+                   "week's version is newer than it.")
+                + " The same on the command line: sona track " + other + ".")
+            d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+            d.add_button("Get _daily updates" if other == "daily" else
+                         "Get _weekly updates", 1)
+            answer = d.run()
+            d.destroy()
+            if answer == 1:
+                self.work(("Choosing " + other + " updates, and updating. This can "
+                           "take a while. You may be asked for your password."),
+                          self.as_root(["track", other]), self.after_update)
 
         def undo(self):
             if on_arch():

@@ -85,6 +85,43 @@ December 11, 2026
         mod.mark_whats_new_seen(text=v2, seen_path=seen)
         check(mod.unseen_whats_new(text=v2, seen_path=seen) == [], "marking seen clears unseen entries")
 
+        # 5b. A weekly update: several days' headings arrive at once. Every
+        # entry not seen yet is shown, newest day first, each under its
+        # own day, and an entry seen before stays out.
+        week = v2.replace("December 12, 2026\n-----------------\n", """December 19, 2026
+-----------------
+
+- Sunday's change.
+
+December 15, 2026
+-----------------
+
+- Wednesday's first change.
+- Wednesday's second change,
+  on two lines.
+
+December 13, 2026
+-----------------
+
+- Monday's change.
+
+December 12, 2026
+-----------------
+""", 1)
+        weekly = mod.unseen_whats_new(text=week, seen_path=seen)
+        check([d for d, _ in weekly] == ["December 19, 2026", "December 15, 2026",
+                                          "December 15, 2026", "December 13, 2026"]
+              and weekly[2][1] == "Wednesday's second change, on two lines.",
+              f"a week of entries at once: all four new ones, newest first: {weekly}")
+        shown = mod.format_whats_new_items(weekly)
+        check(all(shown.count(day) == 1 for day in ("December 19, 2026", "December 15, 2026",
+                                                     "December 13, 2026"))
+              and "December 12, 2026" not in shown and "Brand new feature" not in shown
+              and shown.index("December 19") < shown.index("December 15") < shown.index("December 13"),
+              "a week of entries is shown under each day's heading, once")
+        mod.mark_whats_new_seen(text=week, seen_path=seen)
+        check(mod.unseen_whats_new(text=week, seen_path=seen) == [], "and after that, nothing")
+
         # 6. Real repo WHATS-NEW.txt parses cleanly
         real_text = open(os.path.join(sona_dir, "WHATS-NEW.txt"), encoding="utf-8").read()
         real_items = mod.news_entries_dated(real_text)
