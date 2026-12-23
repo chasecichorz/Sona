@@ -170,6 +170,16 @@ means a free hidden display number such as :91 or :93, never :0.
   This is how a MIDI rescan that stopped Sona Studio songs after about
   three seconds was found, and how Virtual Cables' on-air modes were
   checked tone by tone.
+- A voice chat test needs a microphone, and OpenAL Soft's "wave" backend
+  (the usual way to keep a test silent) has none: talking then fails with
+  "no microphone was found", and every check that only looked at chat
+  passed. Give the test a PulseAudio server of its own instead, started
+  with -n and only these modules: its own socket in the test folder,
+  module-pipe-source fed with a tone from a pipe (the microphone), and
+  module-null-sink (the speakers). Let the pipe source make its pipe: a
+  pipe made before makes the module fail ("File exists"). Prove with
+  "pactl info" that it is the one answering. checks/chat-window-test.py
+  does this, also inside the Nix build sandbox.
 - A sound filter of Sona's own (microphone effects, sona-mic-effects)
   runs as a second, small PipeWire: "pipewire -c FILE" with only the
   filter modules in FILE. A file in ~/.config/pipewire/pipewire.conf.d
@@ -858,6 +868,21 @@ a virtual machine.
   script that edited sites-available changed nothing, and "nginx -t"
   passed anyway. Edit what nginx really reads (readlink -f on the
   sites-enabled file), and check the new address answers from outside.
+
+- Sona Chat (Mumble) on Linux is one engine, sona-chat-engine, the same
+  core as SonaChat.exe for Windows; the window (sona-barnard) only drives
+  it over its control link, and scripts over its command pipe. Put new
+  Mumble features in the engine's core (chasecichorz/sona-chat, core/),
+  not in the window and not in terminal Barnard, so both platforms get
+  them. The engine keeps Barnard's own settings file (~/.barnard.toml),
+  so terminal Barnard and the window share it. In that file, keys are
+  written as Barnard's key names (ctrl_t, alt_m, f9), not as "Ctrl+T": a
+  key it does not know makes Barnard and the engine refuse to start.
+- Two Mumble clients with the same certificate are one person to the
+  server: it throws one off for the other, both come back at once, and
+  the server bans the address. Anything that opens a second client next
+  to Sona Chat (voice help) connects with no certificate (sona-chat
+  --private, or the engine's -certificate "").
 
 ## 12. Working with other AI helpers
 

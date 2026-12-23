@@ -74,14 +74,16 @@
     sonobus-window.url = "github:sona-linux/sonobus-window";
     sonobus-window.flake = false;
     # Sona Chat: Chase's Barnard (Mumble voice chat for screen reader
-    # users, with channel passwords and the window's control link), the
-    # same code as Sona Chat for Windows (barnard.nix).
+    # users), the same code as Sona Chat for Windows: Sona Chat's engine
+    # under the window (sona-chat-engine.nix) and terminal Barnard
+    # (barnard.nix, an optional program).
     sona-chat.url = "github:sona-linux/sona-chat";
     sona-chat.flake = false;
     # Sona Chat's window (sona-barnard, sona-chat), by Kevin: Mumble voice
     # chat in a window made for screen readers (barnard-window.nix).
     # Chase's fork of it, with the options voice help needs (--server,
-    # --username, --channel); Kevin may take them into his.
+    # --username, --channel, --private) and Sona Chat's engine under it;
+    # Kevin may take them into his.
     barnard-window.url = "github:sona-linux/barnard-window";
     barnard-window.flake = false;
     teamtalk-bot.url = "github:sona-linux/teamtalk-bot";
@@ -1436,8 +1438,9 @@
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage "${sonaApps.coderabbit}/package.nix" { };
           barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
+          sona-chat-engine = pkgs.callPackage ./sona-chat-engine.nix { src = sonaApps.sona-chat; };
           sona-barnard = pkgs.callPackage ./barnard-window.nix {
-            barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
+            sona-chat-engine = pkgs.callPackage ./sona-chat-engine.nix { src = sonaApps.sona-chat; };
             src = sonaApps.barnard-window;
           };
           fenrir = pkgs.callPackage ./fenrir.nix { };
@@ -2185,20 +2188,22 @@
               ${pkgs.murmur}/bin/mumble-server $TMPDIR/t
             touch $out
           '';
-          # Sona Chat's window opened straight into a server and a channel,
-          # as Get Support's voice help opens it: the real window on a
-          # hidden display, the real Sona Chat with no sound card, and a
-          # Mumble server of the check's own (checks/chat-window-test.py).
+          # Sona Chat's window on Sona Chat's engine: the real window on a
+          # hidden display, the real engine, a Mumble server and a
+          # PulseAudio of the check's own (a tone for the microphone, a null
+          # sink for the speakers), and Sona Assist's voice help in a
+          # private window beside it (checks/chat-window-test.py).
           chat-window = pkgs.runCommand "sona-chat-window-check" {
-            nativeBuildInputs = [ pkgs.python3 pkgs.dbus ];
+            nativeBuildInputs = [ pkgs.python3 pkgs.dbus pkgs.openssl ];
           } ''
             export HOME=$TMPDIR/home
             mkdir -p $HOME $TMPDIR/t
             dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
               python3 ${./checks/chat-window-test.py} \
               ${self.packages.x86_64-linux.sona-barnard}/bin/sona-barnard \
-              ${self.packages.x86_64-linux.barnard}/bin/barnard \
-              ${pkgs.murmur}/bin/mumble-server ${pkgs.xorg.xvfb}/bin/Xvfb $TMPDIR/t
+              ${self.packages.x86_64-linux.sona-chat-engine}/bin/sona-chat-engine \
+              ${pkgs.murmur}/bin/mumble-server ${pkgs.xorg.xvfb}/bin/Xvfb \
+              ${pkgs.pulseaudio}/bin ${pkgs.xdotool}/bin/xdotool ${./assist/sona-assist} $TMPDIR/t
             touch $out
           '';
           # The talking login screen takes a password typed before LightDM

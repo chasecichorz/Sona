@@ -53,12 +53,17 @@ How a session works
 Voice help
 In the window, "Talk with the helper by voice" (Alt+T) is off unless the
 person checks it. Checked, the request says so, and once it is with the
-helpers, Barnard opens in a window of its own, joins the main room of
-Sona's Mumble server (sonalinux.com:64738) as "NAME, Sona Assist", and
-transmits at once: nothing has to be pressed. Everyone in the main room
-hears them. The helper's Barnard opens there when the helper connects
-(sona-assist-helper; Control+T talks). Barnard closes when the help
-session ends. The text console has no voice help.
+helpers, Sona Chat opens in a window of its own (sona-chat --private
+--transmit), joins the main room of Sona's Mumble server
+(sonalinux.com:64738) as "NAME, Sona Assist", and transmits at once:
+nothing has to be pressed. Everyone in the main room hears them. It has
+no certificate, so the server never takes it and the person's usual Sona
+Chat for one person, and it saves nothing to their server list. The
+helper's Sona Chat opens there when the helper connects
+(sona-assist-helper; Control+T talks). The window closes when the help
+session ends. Only without Sona Chat is terminal Barnard used, in a
+terminal, also without a certificate. The text console has no voice
+help.
 
 The help desk's own account
 On the help server, the help desk runs as an account of its own,
