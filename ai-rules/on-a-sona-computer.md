@@ -89,3 +89,13 @@ Every rule below comes from something that really went wrong.
 - On NixOS, "bash -c" with a bare environment reads /etc/bashrc and sets
   PATH anew, so stand-in programs on PATH can be bypassed. Run test
   scripts as files and prove first that only the stand-in is found.
+
+## When you work on Sona or one of its programs
+
+- Before you change Sona, or any program from github.com/sona-linux or
+  github.com/sona-groop, read AGENTS.md and LESSONS.md in Sona's
+  repository (github.com/sona-linux/Sona). They say how to take on a
+  job, how to test on both NixOS and Arch, and when a change counts as
+  done. Follow them in that program's own repository too.
+- If there is no copy of Sona's repository on this computer, read the
+  two files on GitHub, or ask the person.
