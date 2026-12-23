@@ -291,7 +291,7 @@ def scenario(home):
     check("a plain install that never chose updates onto weekly" + tag,
           now_url() == NEW + "/stable" and sona_rev() == "m2")
     check("and is told so, once, in the result" + tag, result.startswith(m.MOVED_TO_WEEKLY)
-          and "sona track daily" in result)
+          and "Weekly or daily updates" in result)
     check("and the lock says the stable branch" + tag,
           now_lock()["nodes"]["sona"]["original"].get("ref") == "stable")
     said.clear()
