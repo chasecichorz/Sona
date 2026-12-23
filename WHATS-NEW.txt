@@ -17,6 +17,12 @@ December 23, 2026
 December 22, 2026
 -----------------
 
+- The Killer, build 12: every sound uses the 3D audio system (HRTF) when
+  it is on, including map sounds and distant gunfire. And in the game's
+  Settings, Game, you can choose the server and port to play on, for
+  servers people host themselves; "Use the official server" goes back to
+  sonalinux.com.
+
 - The Killer, build 11: all of Massacre (TM) is in. Everyone starts in
   the safe zone, and the stores are in three malls (shortcuts in the
   safe zone at 10, 130). New: 15 weapons, new bombs, food and drink, the
