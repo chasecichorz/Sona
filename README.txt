@@ -3154,7 +3154,7 @@ shortcuts for those same buttons.
   "Weekly or daily updates" chooses how often Sona itself changes.
   Weekly updates, which most computers have: Sona's changes come once a
   week, on Monday at 4 AM Chicago time, and only if they pass Sona's
-  checks. Urgent fixes come at once. Daily updates: every change the day
+  checks. Urgent fixes come within the hour. Daily updates: every change the day
   it is made, for the Sona team and people who like to try things first.
   In a terminal: sona track says which one this computer has, and sona
   track weekly or sona track daily changes it (the old names stable and

@@ -73,7 +73,7 @@ that looks finished but is not read aloud is not finished.
   computers the next day, but a change in this repository (including how
   an app is built) waits for the weekly release. Never push to app-pins
   by hand. A fix that cannot wait a week gets the label
-  "urgent": once merged, it sends all of main to stable at once, after
+  "urgent": once merged, it sends all of main to stable within the hour, after
   the same checks.
 - Changes go up as pull requests to main. Never merge one unless the
   owner (Chase) has said "merge" for it. Never force push, never delete

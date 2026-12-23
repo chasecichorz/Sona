@@ -41,6 +41,11 @@ jobs:
   check:
     name: Contributed program check
     runs-on: ubuntu-latest
+    # Only pull requests from forks are contributed programs. A branch in
+    # Sona itself can only be pushed by a maintainer, whose changes are
+    # checked the usual way (CONTRIBUTING.txt, AGENTS.md); running this on
+    # them only failed and mailed everyone.
+    if: github.event.pull_request.head.repo.full_name != github.repository
     # Building one program, Sona's programs check and evaluating a whole
     # Sona computer.
     timeout-minutes: 150
