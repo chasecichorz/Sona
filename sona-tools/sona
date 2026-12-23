@@ -887,7 +887,7 @@ def core_remove_warning(pkg_id, display_name, where="All Software or Installed P
         f"Warning: {display_name} is a core part of Sona, and it is strongly "
         f"recommended to keep it.\n\n{reason}\n\n"
         f"If you remove it and something stops working, you can put it back in "
-        f"{where}, run sona add {pkg_id}, or restart and pick an older system "
+        f"{where}, or restart and pick an older system "
         f"version from the boot menu.\n\nRemove {display_name} anyway?"
     )
 
@@ -920,7 +920,8 @@ def do_add(names, log):
         elif n in apps:
             log(f"{n} is already installed.")
         elif not exists(n):
-            raise RuntimeError(f"There is no program called {n}. Try sona find.")
+            raise RuntimeError(f"There is no program called {n}. Look for it in Sona Manager, "
+                               "Find New Software (or in a terminal: sona find).")
         else:
             new.append(n)
     if not new and not back and not back_raw:
@@ -998,8 +999,8 @@ def do_remove(names, log):
         done += (f" {p['name']} stays installed while {' and '.join(p['neededBy'])} "
                  "uses it, and goes when that no longer does.")
     if out or raw_out:
-        done += (" To put it back: sona add "
-                 + " ".join([p["id"] for p in out] + raw_out) + ".")
+        done += (" To put it back: Sona Manager, Installed Programs, Enter on it (or in a "
+                 "terminal: sona add " + " ".join([p["id"] for p in out] + raw_out) + ").")
     return change(apps, [a for a in apps if a not in gone], log, done, prog_arg)
 
 
@@ -1311,15 +1312,18 @@ TRACK_WORDS = {
              "most people have it. You get fixes sooner, and sometimes a fault "
              "that nobody has found yet",
 }
+# Added where Sona Manager can't make a change because a file was written
+# by hand: the person is not left at a dead end, or sent to a terminal.
+HAND_HELP = (" A Sona helper can sort this out with you: Sona Manager, Get Support "
+             "(Control+Alt+H).")
 MOVED_TO_WEEKLY = (
     "Sona now comes out once a week instead of almost every day, so this computer "
     "now gets Weekly updates. To get every change as soon as it is made, choose "
-    "Daily updates in Sona Manager, Updates, Weekly or daily updates, or run: "
-    "sona track daily.")
+    "Daily updates in Sona Manager, Updates, Weekly or daily updates.")
 MOVED_FROM_TESTING = (
     "The testing version of Sona was taken out, so this computer now gets Daily "
     "updates: every change as soon as it is made. To get Sona once a week instead, "
-    "run: sona track weekly.")
+    "choose Weekly updates in Sona Manager, Updates, Weekly or daily updates.")
 HELD_BACK = (
     "This computer already has a newer Sona than this week's version, so it keeps "
     "the one it has. Sona's next weekly version comes on Monday.")
@@ -1467,7 +1471,7 @@ def do_track(name, log):
     url = track_url(old)
     if track_of_url(url) is None:
         raise RuntimeError("This computer's flake.nix gets Sona from somewhere else, "
-                           "so weekly or daily updates can't be chosen here.")
+                           "so weekly or daily updates can't be chosen here." + HAND_HELP)
     if sona_url(url) == TRACKS[want]:
         return "Nothing to change. This computer gets " + TRACK_WORDS[want] + "."
     write_file(path, TRACK_LINE.sub(lambda m: m.group(1) + TRACKS[want] + m.group(3),
@@ -1540,8 +1544,7 @@ APP_UPDATES_ON = (
     "quietly, and never while one is open. Sona itself (NixOS, Linda and the "
     "desktop) still updates as you chose")
 APP_UPDATES_OFF = (
-    "Apps update only when you update them: Sona Manager, Updates, Update apps, "
-    "or: sona update apps")
+    "Apps update only when you update them: Sona Manager, Updates, Update apps now")
 
 
 def app_state_path():
@@ -1937,7 +1940,7 @@ def do_update_apps(log, scheduled=False, waiting=False):
     current = load_json(APP_VERSIONS, None)
     if not isinstance(current, dict):
         raise RuntimeError("This Sona can't update its apps on their own yet. Update Sona "
-                           "first (Update Sona in Sona Manager, or: sona update).")
+                           "first: Sona Manager, Updates, Check for updates.")
     if waiting:
         published = state.get("published")
         if not isinstance(published, dict) or not state.get("waiting"):
@@ -2019,8 +2022,9 @@ def app_updates_status():
         import time
         lines.append("Last looked for app updates: "
                      + time.strftime("%A %d %B, %H:%M", time.localtime(state["last"])) + ".")
-    lines.append("Change it with: sona app-updates on, or sona app-updates off. "
-                 "Update the apps now with: sona update apps")
+    lines.append("Change it in Sona Manager, Updates: Update apps by myself every day, and "
+                 "Update apps now (or in a terminal: sona app-updates on or off, and "
+                 "sona update apps).")
     return "\n".join(lines)
 
 
@@ -2071,7 +2075,7 @@ def do_linda_direct(on, log):
     now = linda_direct()
     if now is None:
         raise RuntimeError("This computer's flake.nix was changed by hand, so where "
-                           "Linda comes from can't be changed here.")
+                           "Linda comes from can't be changed here." + HAND_HELP)
     if now == on:
         return "Nothing to change: " + LINDA_WORDS[on] + "."
     path = flake_nix()
@@ -2081,7 +2085,7 @@ def do_linda_direct(on, log):
         m = re.search(r"[ \t]*inputs\.sona\.url\s*=\s*\"[^\"]*\";\n", old)
         if not m:
             raise RuntimeError("This computer's flake.nix was changed by hand, so "
-                               "where Linda comes from can't be changed here.")
+                               "where Linda comes from can't be changed here." + HAND_HELP)
         new = old[:m.end()] + LINDA_DIRECT_LINES + old[m.end():]
     else:
         new = LINDA_DIRECT_RE.sub("", old, count=1)
@@ -2122,7 +2126,8 @@ def do_try(name, log, wait=True):
     if on_arch():
         return backend.try_program(name, log, wait)
     if not exists(name):
-        raise RuntimeError(f"There is no program called {name}. Try sona find.")
+        raise RuntimeError(f"There is no program called {name}. Look for it in Sona Manager, "
+                           "Find New Software (or in a terminal: sona find).")
     if name in SONA_PROGRAMS:
         raise RuntimeError(f"{name} is one of Sona's own programs and can't be tried "
                            "without installing. Install it; it can be uninstalled again.")
@@ -2191,7 +2196,7 @@ SERVICES = [
     ("fenrir", "Fenrir", "a screen reader for the text consoles, Control+Alt+F2 to F6"),
     ("flatpak", "Flatpak", "many more programs from Flathub, found by Find programs"),
     ("tailscale", "Tailscale", "reach your computers from anywhere; after switching "
-                               "it on, run sudo tailscale up once to sign in"),
+                               "it on, Sign in to Tailscale, below, signs in once"),
     ("docker", "Docker", "containers"),
     ("filesharing", "File sharing", "the Shared folder in your home folder can be read "
                                     "by Windows and Mac computers on your network"),
@@ -2312,7 +2317,8 @@ def do_extra(name, value, log):
         return do_service(SAME_AS[name], value, log)
     found = {n: (on, added) for n, on, added, _ in all_services()}
     if name not in found:
-        raise RuntimeError(f"There is no service called {name}. Try sona service --all WORDS.")
+        raise RuntimeError(f"There is no service called {name}. Look for it in Sona Manager, "
+                           "All Services (or in a terminal: sona service --all WORDS).")
     on, added = found[name]
     # Already off only if it isn't in the file either (see do_service).
     if on == value and (value or not added):
@@ -2641,7 +2647,8 @@ def set_desktop_choice(which):
     installed, start = desktops_state()
     if which not in installed:
         raise RuntimeError(f"{desktop_name(which)} is not installed on this computer. "
-                           f"To install it: sona desktop add {which}")
+                           "To install it: Sona Manager, Desktops, Install the selected "
+                           f"desktop (or in a terminal: sona desktop add {which}).")
     path = desktop_choice_file()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".new", "w") as f:
@@ -2650,7 +2657,8 @@ def set_desktop_choice(which):
     name = desktop_name(which)
     if start == "kde":
         return (f"{name} is your choice, but KDE starts on this computer. To start "
-                f"{name} instead: sona desktop start {which}")
+                f"{name} instead: Sona Manager, Desktops, Use the selected desktop on "
+                f"{name} (or in a terminal: sona desktop start {which}).")
     if desktop_running() == which:
         return f"{name} is the desktop that starts when you log in."
     return (f"{name} starts the next time you log in. To change now, log out: "
@@ -2737,8 +2745,9 @@ def desktops_after(action, which):
         return left, ("x" if which == "kde" else start)
     if action == "start":
         if which not in installed:
-            raise RuntimeError(f"{name} is not installed. To install it: "
-                               f"sona desktop add {which}")
+            raise RuntimeError(f"{name} is not installed. To install it: Sona Manager, "
+                               "Desktops, Install the selected desktop (or in a "
+                               f"terminal: sona desktop add {which}).")
         return installed, ("kde" if which == "kde" else "x")
     raise ValueError(action)
 
@@ -4077,9 +4086,10 @@ def face_add(user, log):
         reason = next((l for l in text.splitlines() if "rror" in l or "dark" in l.lower()),
                       text.splitlines()[-1] if text else "it didn't work")
         raise RuntimeError("Couldn't add your face: " + reason + ". If every picture "
-                           "was too dark, the camera's IR light isn't on yet; a "
-                           "sighted helper can switch it on with: sudo "
-                           "linux-enable-ir-emitter configure")
+                           "was too dark, the camera's IR light isn't on yet. Switching "
+                           "it on needs someone who can see the light: Get Support in "
+                           "Sona Manager (Get Help from a Sighted Helper) connects one. "
+                           "They run sudo linux-enable-ir-emitter configure.")
     if on_arch():
         return "Howdy saved your face. Sign-in depends on your existing authentication settings."
     return "Your face is added. Next time you're asked for your password, look at the "\
@@ -4636,7 +4646,8 @@ def do_set_time(value, log):
     import re
     m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?", value.strip())
     if not m:
-        raise RuntimeError('Say it like this: sona set-time "2026-12-16 16:45"')
+        raise RuntimeError("Give the date and the time like this: 2026-12-16 16:45 "
+                           "(Sona Manager, Date and Time, Set the date and time by hand).")
     try:
         when = datetime.datetime(*(int(g or 0) for g in m.groups()))
     except ValueError:
@@ -4649,6 +4660,77 @@ def do_set_time(value, log):
     if r.returncode != 0:
         raise RuntimeError("The time couldn't be set: " + (r.stderr.strip().splitlines() or ["no reason given"])[-1])
     return f"The date and time are now {time_now_words(when=when)}."
+
+
+def do_tailscale_operator(user):
+    """Let an account run Tailscale's own sign-in (tailscale up) without root:
+    Tailscale calls this its operator. Sona Manager's Sign in to Tailscale
+    asks for it, then runs tailscale up as the person and opens the sign-in
+    page it gives."""
+    import pwd
+    try:
+        pwd.getpwnam(user)
+    except KeyError:
+        raise RuntimeError(f"There is no account called {user}.") from None
+    if not shutil.which("tailscale"):
+        raise RuntimeError("Tailscale is not on this computer. Switch it on in Sona Manager, "
+                           "Recommended Services, first.")
+    r = subprocess.run(["tailscale", "set", "--operator=" + user], capture_output=True,
+                       text=True, timeout=60)
+    if r.returncode != 0:
+        said = (r.stderr.strip() or r.stdout.strip()).splitlines()
+        raise RuntimeError("Tailscale isn't running yet, so it can't be signed in: "
+                           + (said[-1] if said else "no reason given")
+                           + ". Switch it on in Recommended Services, then try again.")
+    return f"Done: {user} can sign Tailscale in."
+
+
+def tailscale_sign_in_address(timeout=60):
+    """Start tailscale up as this account and return the sign-in address it
+    gives, or "" when it is signed in already. tailscale up keeps running
+    until the sign-in is done in the browser, and then ends by itself."""
+    import queue
+    import threading
+    import time
+    p = subprocess.Popen(["tailscale", "up"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, text=True, start_new_session=True)
+    lines = queue.Queue()
+
+    def read():
+        # Reads to the end, also after the address was found, so tailscale
+        # up never blocks on a full pipe while it waits for the browser.
+        for line in p.stdout:
+            lines.put(line)
+        lines.put(None)
+    threading.Thread(target=read, daemon=True).start()
+    seen = []
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            line = lines.get(timeout=max(0.1, deadline - time.monotonic()))
+        except queue.Empty:
+            # Nothing more was said in time: stop it rather than wait on.
+            if time.monotonic() >= deadline:
+                break
+            continue
+        if line is None:
+            break
+        seen.append(line.strip())
+        m = re.search(r"https://\S+", line)
+        if m:
+            return m.group(0)
+    if p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        raise RuntimeError("Tailscale gave no sign-in page within a minute. Check that this "
+                           "computer is online, then try Sign in to Tailscale again.")
+    if p.wait() == 0:
+        return ""
+    raise RuntimeError("Tailscale didn't give a sign-in page: "
+                       + (" ".join(x for x in seen if x)[-300:] or "no reason given"))
 
 
 LOCALES = [
@@ -4978,7 +5060,7 @@ def do_user_admin(name, on, log):
         return f"{name} is already {'an administrator' if on else 'not an administrator'}."
     if not on and not mine.get("admin"):
         raise RuntimeError(f"{name} is an administrator in configuration.nix, so that "
-                           "can't be changed here.")
+                           "can't be changed here." + HAND_HELP)
     new = dict(users)
     new[name] = dict(mine, admin=on)
     return json_change(USERS_FILE, new, log,
@@ -6868,7 +6950,7 @@ def startup_set(file, on):
     target = os.path.join(USER_AUTOSTART, file)
     if os.path.realpath(target).startswith("/nix/store/"):
         raise RuntimeError("That one is part of Sona's own settings (home.nix), so it "
-                           "can't be switched here.")
+                           "can't be switched here." + HAND_HELP)
     source = next((os.path.join(d, file) for d in autostart_dirs()
                    if os.path.exists(os.path.join(d, file))), None)
     if source and on:
@@ -7971,6 +8053,14 @@ DICTATE_SOUND_SETS = {
     "off": "Off: no sounds",
 }
 DICTATE_VOLUMES = {"100": "Full (the usual)", "50": "Half", "25": "Quiet"}
+# Which speech model dictation uses (sona-dictate reads it): "small" keeps the
+# small one; anything else lets it fetch the more accurate one (about 550 MB,
+# once) when the graphics card is fast enough.
+DICTATE_MODEL = os.path.expanduser("~/.config/sona/dictate-model")
+DICTATE_MODELS = {
+    "best": "More accurate when the graphics card is fast (the usual; fetched once, about 550 MB)",
+    "small": "Small: the small model always, nothing more fetched",
+}
 # The screen reader each person starts with (sona-reader keeps the choice).
 READER_FILE = os.path.expanduser("~/.config/sona/reader")
 READERS = {
@@ -8649,7 +8739,7 @@ def without_accounts(text):
     if re.search(r"\busers\.users\b|\busers\s*=\s*\{|autoLogin", code):
         raise RuntimeError(NOT_PLAIN + "This computer's configuration.nix has accounts or "
                            "automatic login written by hand, so they can't be removed, and "
-                           "nothing was changed.")
+                           "nothing was changed." + HAND_HELP)
     return text
 
 
@@ -8686,12 +8776,12 @@ def reset_problem():
     if not PLAIN_FLAKE.fullmatch(plain_flake_text(text)):
         return (NOT_PLAIN + "This computer's /etc/nixos/flake.nix was changed by hand "
                 "(it has parts of its own), so Sona can't tell what to keep, and it "
-                "was not reset.")
+                "was not reset." + HAND_HELP)
     own = sorted(n for n in os.listdir(directory) if n.endswith(".nix")
                  and n not in ("flake.nix", "configuration.nix", "hardware-configuration.nix"))
     if own:
         return (NOT_PLAIN + "This computer's /etc/nixos has files of its own ("
-                + ", ".join(own) + "), so it was not reset.")
+                + ", ".join(own) + "), so it was not reset." + HAND_HELP)
     if not os.path.isfile(os.path.join(directory, "configuration.nix")):
         return NOT_PLAIN + "This computer has no /etc/nixos/configuration.nix, so it was not reset."
     if os.path.exists(RESET_PENDING):
@@ -10178,8 +10268,11 @@ TOUR = [
      "Aira. If nothing is talking, press Control+Alt+H twice, and Sona Assist "
      "opens speaking by itself."),
     ("If the desktop doesn't start",
-     "Press Control+Alt+F2 for a text console, where the Fenrir screen reader "
-     "talks. Log in there, and type sona help to see what Sona can do. "
+     "Press Control+Alt+H twice: Sona Assist opens speaking by itself, so a "
+     "Sona helper can connect. Or press Control+Alt+F2 for a text console, "
+     "where the Fenrir screen reader talks. Log in there, and the Sona console "
+     "menu opens: Up and Down arrows choose, Enter picks. It starts the "
+     "desktop, fixes speech, sound and Wi-Fi, and undoes changes. "
      "Control+Alt+F1 goes back to the desktop."),
     ("That's the tour",
      "You're ready. The Sona Manual on your desktop explains everything in "
@@ -10937,14 +11030,16 @@ ENROLL_TEXT = {
     "enroll-remove-and-retry": "Lift your finger and try again.",
     "enroll-completed": "Done. Your fingerprint is saved.",
     "enroll-failed": "Setting up the fingerprint failed. Try again later.",
-    "enroll-data-full": "The reader is full. Remove old fingerprints first: sona fingerprint remove",
+    "enroll-data-full": ("The reader is full. Remove old fingerprints first: Sona Manager, "
+                         "Sign-in and Security, Remove my fingerprints."),
     "enroll-duplicate": "That finger is already set up.",
     "enroll-disconnected": "The reader was disconnected.",
     "enroll-unknown-error": "Something went wrong with the reader.",
 }
 VERIFY_TEXT = {
     "verify-match": "It worked: that's your fingerprint.",
-    "verify-no-match": "That didn't match. You can try again with: sona fingerprint test",
+    "verify-no-match": ("That didn't match. You can try again: Sona Manager, Sign-in and "
+                        "Security, Test my fingerprint."),
     "verify-retry-scan": "That didn't read. Try again.",
     "verify-swipe-too-short": "Too quick. Try again.",
     "verify-finger-not-centered": "Put your finger in the middle of the reader.",
@@ -12499,6 +12594,8 @@ def cli(argv):
         "autologin": (1, "sona autologin USERNAME (or off)"),
         "admin-password": (1, "sona admin-password on (or off)"),
         "set-time": (1, 'sona set-time "2026-12-16 16:45", when the time is not set from the internet'),
+        "tailscale-operator": (1, "sona tailscale-operator USERNAME, so that account can sign "
+                                  "Tailscale in (then: tailscale up)"),
         "restore-system": (1, "sona restore-setup FOLDER"),
     }
     if cmd in wants and (len(args) != wants[cmd][0]
@@ -12741,7 +12838,8 @@ def cli(argv):
         elif cmd in ("revert", "clean", "printer-find", "printer-add", "printer-remove"):
             if cmd == "revert" and int(args[0]) not in {h["id"] for h in recent_changes()}:
                 # Said before the password is asked, not after.
-                print(f"There is no change {args[0]}. sona changes lists them.")
+                print(f"There is no change {args[0]}. Recent Changes in Sona Manager lists "
+                      "them (or in a terminal: sona changes).")
                 return 1
             code = as_root(argv)
             if code is not None:
@@ -12766,7 +12864,8 @@ def cli(argv):
             else:
                 print(printer_remove(args[0]))
         elif cmd in ("set", "unset", "user-add", "user-remove", "user-admin",
-                     "user-accessibility", "passwd", "autologin", "admin-password", "set-time"):
+                     "user-accessibility", "passwd", "autologin", "admin-password", "set-time",
+                     "tailscale-operator"):
             code = as_root(argv)
             if code is not None:
                 return code
@@ -12796,6 +12895,8 @@ def cli(argv):
                 result_out(do_user_accessibility(args[0], args[1] == "on", log))
             elif cmd == "set-time":
                 result_out(do_set_time(args[0], log))
+            elif cmd == "tailscale-operator":
+                print(do_tailscale_operator(args[0]))
             elif cmd == "passwd":
                 set_password(args[0], read_password())
                 print(f"Password changed for {args[0]}.")
@@ -13119,7 +13220,8 @@ def cli(argv):
         # Something wasn't what Sona expected: a file with the wrong
         # contents, or a word missing from the command.
         print(f"Error: that didn't work, because something wasn't as Sona expected "
-              f"({type(e).__name__}: {e}). Run sona help to check the command.")
+              f"({type(e).__name__}: {e}). Sona Manager's Feedback page can send it to "
+              "the Sona team.")
         return 1
     return 0
 
@@ -13287,7 +13389,7 @@ Linda and Linux it runs and the main hardware; the box under it shows
 exactly what is sent. Unless you check "This is private", it becomes public
 on GitHub. Anything that looks like a password, a key, a card or phone
 number or an email address is kept private by Sona's server, and you are
-told why. In a terminal: sona feedback.
+told why.
 
 Log: everything Sona Manager has said, to read again.
 
@@ -13303,8 +13405,9 @@ a window Linda reads. Stop Sighted Help ends it.
 The Backup menu backs up your files, and saves or restores your setup:
 your programs, services and Linda settings.
 Control+Q: quit.
-Set Up Fingerprint (in the Actions menu): opens a terminal that walks you
-through it.
+Set Up Fingerprint (in the Actions menu, and in Sign-in and Security): talks
+you through it here, step by step. Sign-in and Security also has Test my
+fingerprint and Remove my fingerprints.
 F1: this help.
 
 When you log in, Sona checks for updates once a day and asks in a window
@@ -13585,7 +13688,8 @@ def run_gui(update=False, tab=None, fix=None):
             page.pack_start(hint, False, False, 4)
             page.pack_start(self.titled("Recommended services", self.services), True, True, 0)
             svc_btns = self.buttons(page, [
-                ("Switch the selected service on or off", self.toggle_service)])
+                ("Switch the selected service on or off", self.toggle_service),
+                ("Sign in to Tailscale", self.tailscale_sign_in)])
             self.add_tab(page, "Reco_mmended Services", [self.services] + svc_btns,
                          "recommended")
 
@@ -13643,10 +13747,10 @@ def run_gui(update=False, tab=None, fix=None):
                       "the up and down arrows. If automatic login is on, Log Out "
                       "and restarting both log you straight back in and never "
                       "show the list of people; save your work first, because "
-                      "this closes every program without asking, and run "
-                      "sona-session logout in the Run window or a terminal "
-                      "instead, or turn automatic login off under Accounts if "
-                      "switching will be routine. To leave Sona Kids, press "
+                      "this closes every program without asking. Use Log out "
+                      "and show the list of people, below, instead, or turn "
+                      "automatic login off under Accounts if switching will be "
+                      "routine. To leave Sona Kids, press "
                       "Control+Alt+Shift+Q, even inside a game, and type a "
                       "grown-up's password, then choose Log Out and pick "
                       "yourself at the login screen. The screen reader is off "
@@ -13662,7 +13766,10 @@ def run_gui(update=False, tab=None, fix=None):
                               ("_Turn Sona Kids on or off for the selected account",
                                self.kids_toggle),
                               ("Screen _reader in Sona Kids on or off (for a blind parent)",
-                               self.kids_reader_toggle)):
+                               self.kids_reader_toggle),
+                              ("Log out and show the list of people", self.family_logout)):
+                if cb == self.family_logout and not shutil.which("sona-session"):
+                    continue
                 b = Gtk.Button.new_with_label(nm(label))
                 b.connect("clicked", lambda w, f=cb: f())
                 fbox.pack_start(b, False, False, 0)
@@ -13778,6 +13885,7 @@ def run_gui(update=False, tab=None, fix=None):
             for label, cb in (("_Check for updates", self.check),
                               (None, self.pending_btn),
                               ("Update _apps now", self.update_apps),
+                              ("App update status", self.app_status),
                               ("Choose a rest_ore point" if on_arch() else "Und_o last change", self.undo),
                               ("_Linda updates...", self.linda_updates),
                               ("_Weekly or daily updates...", self.choose_track),
@@ -14712,8 +14820,7 @@ def run_gui(update=False, tab=None, fix=None):
                 return
             where = "All Software or Installed Programs"
             question = core_remove_warning(p["id"], name, where) or (
-                f"Remove {name}? You can put it back in {where} "
-                f"or with sona add {p['id']}."
+                f"Remove {name}? You can put it back in {where}."
             )
             if p.get("with"):
                 question += "\n\n" + p["with"]
@@ -14917,7 +15024,7 @@ def run_gui(update=False, tab=None, fix=None):
             now = linda_direct()
             if now is None:
                 self.tell("This computer's flake.nix was changed by hand, so where "
-                          "Linda comes from can't be changed here.", True)
+                          "Linda comes from can't be changed here." + HAND_HELP, True)
                 return
             d = Gtk.MessageDialog(transient_for=self, modal=True,
                                   message_type=Gtk.MessageType.QUESTION,
@@ -14974,8 +15081,7 @@ def run_gui(update=False, tab=None, fix=None):
                 + ("Changing to daily updates updates the computer now, which can "
                    "take a while." if other == "daily" else
                    "Changing to weekly updates keeps the Sona you have until this "
-                   "week's version is newer than it.")
-                + " The same on the command line: sona track " + other + ".")
+                   "week's version is newer than it."))
             d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
             d.add_button("Get _daily updates" if other == "daily" else
                          "Get _weekly updates", 1)
@@ -15003,16 +15109,48 @@ def run_gui(update=False, tab=None, fix=None):
                 self.work("Undoing the last change.", self.as_root(["undo"]),
                           self.after_everything)
 
+        def spoken_run(self, start_text, argv, limit=300):
+            """Run a command of this user's (no root) with no terminal, and say
+            each line it prints as it comes, then the last one as the result."""
+            def run(log):
+                p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     stdin=subprocess.DEVNULL, text=True, bufsize=1)
+                hung = []
+                watchdog = threading.Timer(limit, lambda: (hung.append(True), p.kill()))
+                watchdog.start()
+                last = ""
+                try:
+                    for line in p.stdout:
+                        line = line.strip()
+                        if line:
+                            last = line
+                            log("Progress: " + line)
+                    code = p.wait()
+                finally:
+                    watchdog.cancel()
+                if hung:
+                    raise RuntimeError("It took too long and was stopped.")
+                if code != 0:
+                    raise RuntimeError(last or "It didn't work.")
+                return last
+            self.work(start_text, run, lambda r, e: (self.tell(r, e), self.refresh_security()))
+
         def setup_fingerprint(self):
-            term = shutil.which("terminator")
-            if not term:
-                self.say("Open a terminal and run: sona fingerprint")
+            # Each step ("Good. Lift your finger...") is said as it comes,
+            # here in Sona Manager. It used to open a terminal for this.
+            me = os.path.realpath(sys.argv[0])
+            self.spoken_run("Setting up your fingerprint.", [me, "fingerprint", "add"])
+
+        def test_fingerprint(self):
+            me = os.path.realpath(sys.argv[0])
+            self.spoken_run("Testing your fingerprint.", [me, "fingerprint", "test"], 90)
+
+        def remove_fingerprints(self):
+            if not self.ask("Remove all your saved fingerprints? You can set one up again "
+                            "afterwards."):
                 return
             me = os.path.realpath(sys.argv[0])
-            subprocess.Popen([term, "--title", "Set up fingerprint", "-x",
-                              me, "fingerprint", "add", "--wait"],
-                             start_new_session=True)
-            self.say("The fingerprint setup opened in a terminal window.")
+            self.spoken_run("Removing your fingerprints.", [me, "fingerprint", "remove"], 60)
 
         def refresh_mine(self, announce=False, announce_toggle=False):
             words = self.inst_find.get_text().lower().split()
@@ -15648,6 +15786,20 @@ def run_gui(update=False, tab=None, fix=None):
             if not name:
                 self.say("Pick an account in the list first.")
             return name
+
+        def family_logout(self):
+            """Log out to the login screen's list of people, also when automatic
+            login is on (sona-session logout). It used to be typed in the Run
+            window or a terminal."""
+            if not self.ask("Log out now and show the list of people? Every program is "
+                            "closed without asking, so save your work first."):
+                return
+            try:
+                subprocess.Popen(["sona-session", "logout"], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.say("Logging out.")
+            except OSError as e:
+                self.say(f"Couldn't log out: {e}")
 
         def kids_add(self):
             if not self.free() or not self.need_installed():
@@ -16843,6 +16995,11 @@ def run_gui(update=False, tab=None, fix=None):
             ask = load_json(SOUND_CHOOSER, {}).get("ask") is not False
             rows.append(("ask-card", "Ask which sound card to use when a new one is "
                                      f"found: {'on' if ask else 'off'}"))
+            # sona-sound watch: when headphones are pulled out, go to the same
+            # card's speakers (sona-sound follow).
+            follow = load_json(SOUND_CHOOSER, {}).get("follow") is not False
+            rows.append(("follow-card", "Switch to the speakers when headphones are "
+                                        f"pulled out: {'on' if follow else 'off'}"))
             rows.append(("mono", f"Mono audio (combine left and right in both ears): "
                                  f"{'on' if mono_audio_on() else 'off'}"))
             keep = self.selected(self.sounds)
@@ -16876,6 +17033,14 @@ def run_gui(update=False, tab=None, fix=None):
                 ask = load_json(SOUND_CHOOSER, {}).get("ask") is not False
                 try:
                     subprocess.run(["sona-sound", "ask", "off" if ask else "on"],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   timeout=10)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            elif key == "follow-card":
+                follow = load_json(SOUND_CHOOSER, {}).get("follow") is not False
+                try:
+                    subprocess.run(["sona-sound", "follow", "off" if follow else "on"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    timeout=10)
                 except (OSError, subprocess.TimeoutExpired):
@@ -18313,7 +18478,7 @@ def run_gui(update=False, tab=None, fix=None):
                 if not self.need_installed():
                     return
                 question = core_remove_warning(name, name, "All Software") or (
-                    f"Remove {name}? You can put it back here, or with sona add {name}.")
+                    f"Remove {name}? You can put it back here.")
                 if self.ask(question):
                     self.work(f"Removing {name}. You may be asked for your password.",
                               self.as_root(["remove", name]), self.sw_changed)
@@ -18787,16 +18952,17 @@ def run_gui(update=False, tab=None, fix=None):
 
         def comm_sign_in(self, entry):
             """Not signed in to GitHub: a Sign in button, which runs GitHub's
-            own sign-in (gh auth login --web) in a terminal and shows its
-            one-time code in a read-only box with a Copy button."""
+            own sign-in (gh auth login --web) out of sight, opens GitHub's
+            page in the web browser, and shows its one-time code in a
+            read-only box with a Copy button. (It used to open a terminal.)"""
             C = community_module()
             d = Gtk.Dialog(title="Sign in to GitHub", transient_for=self, modal=True)
             d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
             d.add_button("_Sign in to GitHub", Gtk.ResponseType.OK)
             d.set_default_response(Gtk.ResponseType.OK)
             text = (f"{entry['name']} builds. To open the pull request, Sona Manager needs "
-                    "you to sign in to GitHub once. Sign in to GitHub opens a terminal and "
-                    "gives you a one-time code to type on GitHub's page.")
+                    "you to sign in to GitHub once. Sign in to GitHub opens GitHub's page in "
+                    "your web browser and gives you a one-time code to type there.")
             lab = Gtk.Label(label=text, xalign=0)
             lab.set_line_wrap(True)
             lab.set_max_width_chars(60)
@@ -18822,7 +18988,7 @@ def run_gui(update=False, tab=None, fix=None):
                 else:
                     self.tell("You are not signed in to GitHub yet. Choose Submit a program "
                               "again when you are.", True)
-            self.background(lambda: C.gh_sign_in(terminal=True), started)
+            self.background(lambda: C.gh_sign_in(terminal=False), started)
 
         def comm_code_dialog(self, proc, code, url):
             """GitHub's one-time code, until the sign-in is finished."""
@@ -19635,8 +19801,7 @@ def run_gui(update=False, tab=None, fix=None):
                       "the computer with only the desktops you keep, which takes a few "
                       "minutes. Your settings in each are kept apart, so going back "
                       "finds them as you left them. KDE is chosen for the whole "
-                      "computer; the Sona desktop, MATE or i3 for each person. In a "
-                      "terminal: sona desktop.")
+                      "computer; the Sona desktop, MATE or i3 for each person.")
             self.desktops = self.make_list("Desktops", None, "No desktops.")
             page.pack_start(self.titled("Desktops", self.desktops), True, True, 0)
             self.keyed(self.desktops, {"Return": self.desktop_use,
@@ -19647,10 +19812,39 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Use the selected desktop", self.desktop_use),
                 ("Install the selected desktop", lambda: self.desktop_change("add")),
                 ("Remove the selected desktop", lambda: self.desktop_change("remove"))])
+            # The System Tray (sona-tray, Super+B), when it is installed:
+            # whether programs are offered a tray to hide in (sona-tray on/off).
+            self.tray_check = Gtk.CheckButton.new_with_label(nm(
+                "Offer programs the System Tray (Super+B)"))
+            self.tray_check.set_no_show_all(True)
+            self.tray_check.connect("toggled", self.tray_toggled)
+            page.pack_start(self.tray_check, False, False, 0)
             page.on_show = self.refresh_desktops
-            self.add_tab(page, "Desktops", [self.desktops] + btns, "desktops")
+            self.add_tab(page, "Desktops", [self.desktops] + btns + [self.tray_check], "desktops")
+
+        def tray_toggled(self, check):
+            if getattr(self, "tray_sync", False):
+                return
+            want = check.get_active()
+            try:
+                out = subprocess.run(["sona-tray", "on" if want else "off"], capture_output=True,
+                                     text=True, timeout=10)
+                self.say(out.stdout.strip() or out.stderr.strip() or
+                         ("System Tray on." if want else "System Tray off."))
+            except (OSError, subprocess.TimeoutExpired) as e:
+                self.say(f"The System Tray setting couldn't be changed: {e}")
+
+        def refresh_tray_check(self):
+            there = bool(shutil.which("sona-tray"))
+            self.tray_check.set_visible(there)
+            if there:
+                data = load_json(os.path.expanduser("~/.config/sona/tray.json"), {})
+                self.tray_sync = True
+                self.tray_check.set_active(not (isinstance(data, dict) and data.get("tray") is False))
+                self.tray_sync = False
 
         def refresh_desktops(self):
+            self.refresh_tray_check()
             installed, _ = desktops_state()
             chosen, running = desktop_choice(), desktop_running()
             rows = []
@@ -20239,6 +20433,8 @@ def run_gui(update=False, tab=None, fix=None):
             page.pack_start(self.titled("Sign-in", self.sec_list), True, True, 0)
             btns = self.buttons(page, [
                 ("Set up fingerprint", self.setup_fingerprint),
+                ("Test my fingerprint", self.test_fingerprint),
+                ("Remove my fingerprints", self.remove_fingerprints),
                 ("Set up face recognition", self.face_setup),
                 ("Turn face recognition off", self.face_off),
                 ("Change my password", self.change_my_password),
@@ -21281,6 +21477,8 @@ def run_gui(update=False, tab=None, fix=None):
                     read_word(DICTATE_SOUNDS, DICTATE_SOUND_SETS, "beeps")].split(":")[0]),
                 ("dictate-volume", "Dictation sounds, how loud: " + DICTATE_VOLUMES[
                     read_word(DICTATE_VOLUME, DICTATE_VOLUMES, "100")]),
+                ("dictate-model", "Dictation's speech model: " + DICTATE_MODELS[
+                    read_word(DICTATE_MODEL, DICTATE_MODELS, "best")].split(" (")[0].split(":")[0]),
                 ("DefaultModule", "Speech Dispatcher engine: "
                                   + SPEECHD_ENGINES.get(sd["DefaultModule"], sd["DefaultModule"])),
                 ("DefaultRate", f"Speech Dispatcher speed: {sd['DefaultRate']}"),
@@ -21325,10 +21523,12 @@ def run_gui(update=False, tab=None, fix=None):
                 self.work("Changing the screen reader. Speech stops for a few seconds.",
                           change, lambda r, e: (self.refresh_speech(), self.tell(r, e)))
                 return
-            if key in ("dictate-sounds", "dictate-volume"):
+            if key in ("dictate-sounds", "dictate-volume", "dictate-model"):
                 path, labels, title, usual = (
                     (DICTATE_SOUNDS, DICTATE_SOUND_SETS, "Dictation sounds", "beeps")
                     if key == "dictate-sounds" else
+                    (DICTATE_MODEL, DICTATE_MODELS, "Dictation's speech model", "best")
+                    if key == "dictate-model" else
                     (DICTATE_VOLUME, DICTATE_VOLUMES, "How loud dictation's sounds are",
                      "100"))
                 got = self.choose_from(title, list(labels), labels,
@@ -21417,6 +21617,7 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Forget the selected saved network", self.wifi_forget),
                 ("Wi-Fi band...", self.wifi_band),
                 ("Test the internet speed", self.wifi_speed),
+                ("Check for Wi-Fi drops", self.wifi_drops),
             ])
             self.wifi_ask = Gtk.CheckButton.new_with_label(nm(
                 "Offer a _fix when Wi-Fi keeps dropping"))
@@ -21588,6 +21789,59 @@ def run_gui(update=False, tab=None, fix=None):
                 return " ".join(lines)
             self.work("Changing the Wi-Fi band. Wi-Fi goes off for a few seconds.", change,
                       lambda r, e: (self.refresh_network(False), self.tell(r, e)))
+
+        def tailscale_sign_in(self):
+            """Tailscale's sign-in, with no terminal: Sona Manager lets this
+            account sign Tailscale in (sona tailscale-operator, as root), runs
+            tailscale up, and shows and opens the page it gives."""
+            if not shutil.which("tailscale"):
+                self.tell("Tailscale is off. Select Tailscale in this list and switch it on "
+                          "first.", True)
+                return
+            me = pwd.getpwuid(os.getuid()).pw_name
+            allow = self.as_root(["tailscale-operator", me])
+
+            def run(log):
+                allow(log)
+                return tailscale_sign_in_address()
+
+            def done(url, error):
+                if error:
+                    self.tell(url, True)
+                    return
+                if not url:
+                    self.tell("Tailscale is signed in already.")
+                    return
+                subprocess.Popen(["xdg-open", url], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.comm_show_address(
+                    "Sign in to Tailscale",
+                    "Your web browser opened Tailscale's sign-in page. Sign in there; "
+                    "Tailscale is then on for this computer. Its address:", url,
+                    "Tailscale sign-in address")
+            self.work("Getting Tailscale's sign-in page. You may be asked for your password.",
+                      run, done)
+
+        def app_status(self):
+            """Whether apps update by themselves, which wait to be closed, and
+            when they were last looked for (sona app-updates)."""
+            try:
+                self.tell(app_updates_status())
+            except (OSError, ValueError) as e:
+                self.tell(f"Couldn't read the app updates: {e}", True)
+
+        def wifi_drops(self):
+            """Whether Wi-Fi dropped in the last hour, and what to do (sona-wifi
+            check, which was only in a terminal)."""
+            def check(log):
+                r = subprocess.run(["sona-wifi", "check"], capture_output=True, text=True,
+                                   timeout=60)
+                said = r.stdout.strip() or r.stderr.strip()
+                if r.returncode != 0:
+                    raise RuntimeError(said or "The check didn't work.")
+                return said
+            self.work("Looking for Wi-Fi drops in the last hour.", check,
+                      lambda r, e: self.tell(r, e))
 
         def wifi_speed(self):
             def test(log):

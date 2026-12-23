@@ -60,8 +60,8 @@ What you get
   say is sent anywhere. It writes down while you talk, so the text comes
   soon after you stop, and it uses the graphics card when that is faster.
   With a fast graphics card it fetches a more accurate speech model once
-  (about 550 MB); a file ~/.config/sona/dictate-model with the word
-  small in it keeps the small one.
+  (about 550 MB). To keep the small one: Sona Manager, Speech,
+  "Dictation's speech model", Small.
 - Programs made for Sona: Sona Manager (everything about the computer,
   see below), the Sona Main Menu, Sona Media Center (radio, podcasts,
   YouTube, music, audiobooks, films and television with audio
@@ -321,8 +321,8 @@ These work anywhere on the desktop.
   picture, a game, a program that tells Linda nothing. It is Storm
   Dragon's, from his I38 project (see "Storm Dragon's programs from
   I38"), and in the Main Menu as Read Screen Text (the whole screen).
-- Super+B: the System Tray, once it is installed (Sona Manager, Made by
-  the Sona team, or "sona add system-tray"). The programs that keep running in the
+- Super+B: the System Tray, once it is installed (Sona Manager, All
+  Software, Made by the Sona team, System Tray, or "sona add system-tray"). The programs that keep running in the
   background after their window is closed (Zoom Workplace, Discord,
   Slack...). Enter, the Applications key, Shift+F10 or a right click
   opens a program's own menu, the one its tray icon has on Windows,
@@ -335,8 +335,8 @@ These work anywhere on the desktop.
   programs. For those, Enter opens the program's own menu, which has the
   keyboard; Exit opens it too. A program shows up here only if it was
   started after the tray was, except the older kind, which shows up at
-  once. "sona-tray off" in a terminal turns the tray off, "sona-tray on"
-  back on.
+  once. Sona Manager, Desktops, "Offer programs the System Tray" turns
+  the tray off and on (in a terminal: sona-tray off, sona-tray on).
 - Control+Shift+Escape: the Task Manager, as on Windows, for a program
   that is stuck. It opens on the program you were in. The Programs tab
   lists the open programs, one line each: the name, the window's title,
@@ -710,8 +710,9 @@ hear, the computer seems dead.
   and turns it back on when you choose the headphones again.
 - When you pull your headphones out and nothing else on that sound card
   could be heard, the sound goes to the laptop's speakers, and Sona says
-  so. In a terminal, "sona-sound follow off" turns this off, and
-  "sona-sound follow on" back on.
+  so. To turn this off: Sona Manager, Sound, the Sounds list, "Switch to
+  the speakers when headphones are pulled out" (Enter turns it off and
+  on). In a terminal: sona-sound follow off, and sona-sound follow on.
 - Sona Manager's Sound category has the same outputs in a list, with
   volume, mute, left-right balance, and test buttons. Testing a
   microphone records four seconds and tells you if your microphone
@@ -827,17 +828,28 @@ person the computer logged in automatically (or used to), the same way
 Fenrir does on the text consoles. Its sounds follow that person's sound
 pack, and Event sounds switched off in Sona Manager means no sounds.
 
+When nothing talks at all, press Control+Alt+H twice: Sona Assist opens
+speaking by itself, so a Sona helper can connect and fix the computer.
+
 The text consoles are still there: Control+Alt+F2 to F6, where Fenrir
-talks. After logging in at a text console, type sona-repair (or sona
-repair) and press Enter for the Sona Repair Menu: a plain numbered menu
-that lets you restart desktop speech and the accessibility bus, pick a
-sound card and unmute volume, join a Wi-Fi network, roll back to an
-earlier Sona version, start or stop Sona Assist remote help, check
-speech, sound, network and disk status, start the desktop, or reboot.
+talks. After logging in at a text console, the Sona console menu opens by
+itself. Nothing has to be typed: Up and Down arrows go through the
+choices and Fenrir says each one, Enter picks it, and Escape goes back (a
+choice's number picks it at once too). Its choices: start the Sona
+desktop (the first one), restart desktop speech and the accessibility
+bus, pick a sound card and unmute the volume, join a Wi-Fi network, undo
+changes made with Sona Manager (the changes are listed to pick from), start
+or stop Sona Assist remote help, check speech, sound, network and disk
+status, read why the desktop did not start, and restart or shut down.
+"Go to the command prompt" (or Escape) leaves it; type sona-repair to open
+it again. Its choice "Open this menu when I log in at a text console"
+turns the menu off and on; when it is off, logging in only says how to
+open it.
 If you would rather the computer started at a text console when
 automatic login is off, as Sona did before December 2026, turn on the
 setting sona.textConsoleLogin (Sona Manager, Settings) and restart. After
-logging in there, type start-sona to start the desktop.
+logging in there, Start the Sona desktop in the console menu starts the
+desktop (or type start-sona).
 
 
 The Sona Main Menu
@@ -3378,8 +3390,8 @@ license from the repository (it stops if there is none), works out the
 exact commit and its hash, and tries the build, saying how far it has
 got. Then it opens the pull request on GitHub for you, and gives you its
 address to open or copy. If you aren't signed in to GitHub, Sign in to
-GitHub opens a terminal and shows GitHub's one-time code in a box, with
-a Copy button. When the checks pass, the pull request is merged by
+GitHub opens GitHub's page in your web browser and shows GitHub's
+one-time code in a box in Sona Manager, with a Copy button. When the checks pass, the pull request is merged by
 itself. Sona Community's README.txt says how to write a program's file
 by hand.
 
@@ -3609,7 +3621,9 @@ press Enter or Space; it asks before changing anything.
   also searches Flathub, and Flathub programs install for your account
   without a password. Off.
 - Tailscale: reach your computers from anywhere. After switching it on,
-  run sudo tailscale up once and open the link it gives to sign in. Off.
+  press Sign in to Tailscale, below the list: your web browser opens
+  Tailscale's sign-in page, and Sona Manager shows its address to copy.
+  Sign in there once. Off.
 - Docker: containers. Off.
 - File sharing: the Shared folder in your home folder can be read by
   Windows and Mac computers on your network, without a password. Off.
@@ -3829,10 +3843,11 @@ Fingerprint reader
 
 If your computer has a fingerprint reader, you can use your finger
 instead of typing your password for sudo and password windows. To set it
-up: Sona Manager, Actions menu, Set Up Fingerprint. A terminal opens and
-tells you when to put your finger on the reader and lift it, about ten
-times. In a terminal: sona fingerprint (and sona fingerprint test, sona
-fingerprint remove).
+up: Sona Manager, Sign-in and Security, Set up fingerprint (or the
+Actions menu, Set Up Fingerprint). Sona Manager tells you when to put
+your finger on the reader and lift it, about ten times. Test my
+fingerprint and Remove my fingerprints are next to it. In a terminal:
+sona fingerprint (and sona fingerprint test, sona fingerprint remove).
 
 When sudo asks for your finger and you would rather type your password,
 press Control+C once and it asks for the password instead. In the
