@@ -3477,21 +3477,33 @@ to take it away). It is Chase's talking word tool with word games
 (Education or Games, Fun with Language) or with fun-with-language WORD.
 
 - The main menu: D Dictionary, T Thesaurus, S Spelling Help, I Word Info,
-  G Grammar Guide, A Games, E Settings, Q Quit.
+  O Sound by Sound, W Wildcard Search, X Mixed-up Words, M My Word List,
+  R Recent Words, G Grammar Guide, A Games, E Settings, Q Quit.
 - Escape goes back, F1 gives help, Control+R repeats, Control+C copies a
   definition, Control+Q quits. In the Dictionary, Alt+S spells the word
-  letter by letter and Alt+P with the phonetic alphabet.
+  letter by letter and Alt+P with the phonetic alphabet, Alt+M adds it to
+  My Word List, Alt+X shows words it is easy to mix up with, and Alt+Y
+  its word family. In any result, Enter on the word at the caret looks
+  that word up; Escape comes back.
 - Spelling Help finds words you can only spell by ear: fonetik finds
-  phonetic.
-- Games: Hangman, Anagrams, Word Builder, Jumble, Spelling Bee, Word Quiz
-  and Letter Race, each easy, medium or hard. Best scores are kept in
-  ~/.local/share/fun-with-language.
+  phonetic. Wildcard Search helps with crosswords: c?t, *tion, un*able.
+- Word Info gives syllables, split points (pho-net-ic), forms (run, runs,
+  ran, running), sound-alikes and rhymes. Sound by Sound steps through a
+  word's sounds with the arrow keys: w, as in wet.
+- My Word List takes any word, names too, can be split into two lists,
+  and the games can use either list.
+- Games: Hangman, Anagrams, Word Builder, Jumble, Spelling Bee, Word Quiz,
+  Letter Race, Deduction, Word Deduction, Flashcards, Letris, Memory
+  Challenge, Word Blaster, Word Train, Keyboard Wizard and Grammar Quiz,
+  each easy, medium or hard. Best scores are kept in
+  ~/.local/share/fun-with-language. Games with a clock pause with Alt+P.
 - Your screen reader reads every screen. Its own voice speaks game words
   and answers; in Settings it can speak everything, or nothing but the
   Spelling Bee's words. It uses Keynote Gold when Retro voices are
-  installed, with its own rate and pitch.
-- Word data: WordNet 3.0, the CMU Pronouncing Dictionary and Hunspell
-  en_US, all free; the licenses are in its README.
+  installed, with its own rate, pitch and volume.
+- Word data: WordNet 3.0, the CMU Pronouncing Dictionary, Hunspell en_US
+  and the en_US hyphenation patterns, all free; the licenses are in its
+  README.
 
 Sona Telegram
 -------------

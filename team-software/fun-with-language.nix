@@ -3,10 +3,10 @@
 # two the same. packages.nix gives it the pinned source from catalog.json.
 { lib, stdenvNoCC, fetchurl, makeWrapper, wrapGAppsHook3, gobject-introspection
 , gtk3, gsettings-desktop-schemas, python3, wordnet, hunspellDicts, speechd, pipewire
-, enchant, src, version ? "1.0.0" }:
+, enchant, src, version ? "1.1.0" }:
 
 let
-  python = python3.withPackages (p: [ p.pygobject3 p.pycairo p.pyenchant ]);
+  python = python3.withPackages (p: [ p.pygobject3 p.pycairo p.pyenchant p.pyphen ]);
   # The CMU Pronouncing Dictionary (BSD-style license), pinned.
   # From Sona's copy of github.com/cmusphinx/cmudict (tools/mirrors.conf).
   cmudict = fetchurl {
@@ -53,6 +53,8 @@ stdenvNoCC.mkDerivation {
     install -Dm644 DATA-LICENSES.txt $out/share/licenses/fun-with-language/DATA-LICENSES.txt
     install -Dm644 ${wordnet}/lib/wnres/license.txt $out/share/licenses/fun-with-language/WordNet-LICENSE.txt
     install -Dm644 ${hunspell}/share/doc/*.txt $out/share/licenses/fun-with-language/SCOWL-README.txt
+    install -Dm644 ${python3.pkgs.pyphen}/${python3.sitePackages}/pyphen/dictionaries/README_hyph_en_US.txt \
+      $out/share/licenses/fun-with-language/hyph_en_US-README.txt
     runHook postInstall
   '';
 
