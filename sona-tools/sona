@@ -1505,7 +1505,7 @@ def do_track(name, log):
 # (sona_arch.py, update_apps).
 APP_PINS_FILE = "/etc/nixos/sona-app-pins.json"
 APP_VERSIONS = "/etc/sona/app-versions.json"
-APP_PINS_REF = "github:chasecichorz/Sona/app-pins"
+APP_PINS_REF = "github:sona-linux/Sona/app-pins"
 # What an app is called, and the package or command names its processes
 # go by (a program in /nix/store/HASH-NAME-VERSION, or a command NAME).
 APP_INPUTS = {
