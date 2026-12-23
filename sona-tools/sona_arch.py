@@ -63,6 +63,9 @@ ARCHIVE = "https://archive.archlinux.org/packages/"
 KERNELS = {"linux": "Arch's newest kernel", "linux-lts": "the long-term kernel: older, changes least",
            "linux-zen": "the Zen kernel: tuned for a quick desktop", "linux-hardened": "the hardened kernel: more security, some programs may not work"}
 GRUB_CFG = Path("/boot/grub/grub.cfg")
+# A language must be generated before it can be used (ArchWiki: Locale).
+LOCALE_GEN = Path("/etc/locale.gen")
+LOCALES_SUPPORTED = Path("/usr/share/i18n/SUPPORTED")
 PKG_FILE = re.compile(r"(?P<name>.+)-(?P<version>(?:[0-9]+:)?[^-/]+-[^-/]+)-(?P<arch>x86_64|any)"
                       r"\.pkg\.tar\.(?:zst|xz)")
 REPO_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%$/+-]*)?")
@@ -1377,6 +1380,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             value = changed[name]["previous"]
         cmd = self.setting_command(name, value)
         previous = self.system_state().get(name)
+        if name == "i18n.defaultLocale":
+            self.make_locale(value)
         self.query(cmd)
         if undo:
             del changed[name]
@@ -1385,6 +1390,27 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             changed[name] = {"value": value, "previous": previous}
         write_state(file, json.dumps(changed))
         return "Changed the setting."
+
+    def make_locale(self, value):
+        """Generate the language value (de_DE.UTF-8) if it isn't yet: its line in /etc/locale.gen
+        turned on (or added from glibc's list), then locale-gen."""
+        def short(name):
+            return name.lower().replace("utf-8", "utf8").replace("-", "")
+        have = {short(n) for n in self.query(["locale", "-a"], timeout=30)}
+        if short(value) in have:
+            return
+        text = LOCALE_GEN.read_text() if LOCALE_GEN.exists() else ""
+        line = re.search(r"^#\s*(" + re.escape(value) + r"\s+\S+)\s*$", text, re.M)
+        if line:
+            text = text[:line.start()] + line[1] + text[line.end():]
+        elif not re.search(r"^" + re.escape(value) + r"\s", text, re.M):
+            supported = LOCALES_SUPPORTED.read_text() if LOCALES_SUPPORTED.exists() else ""
+            known = re.search(r"^(" + re.escape(value) + r"\s+\S+)\s*$", supported, re.M)
+            if not known:
+                raise RuntimeError(f"Arch has no language called {value}. Nothing changed.")
+            text = text.rstrip("\n") + "\n" + known[1] + "\n"
+        write_state(LOCALE_GEN, text)
+        self.query(["locale-gen"], timeout=900)
 
     @staticmethod
     def changed():

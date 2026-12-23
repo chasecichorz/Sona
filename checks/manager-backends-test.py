@@ -640,6 +640,30 @@ for args in (["add"], ["add", "linux-ck"], ["wipe", "linux"], ["add", "linux", "
     refuses(lambda: validate("kernel", args), "Say it like this")
 assert "boot menu" in arch.question("kernel", ["add", "linux-lts"])
 
+# A language is generated before it is chosen: its line in locale.gen turned on, or added from
+# glibc's list, then locale-gen; one that is there already is left alone.
+with tempfile.TemporaryDirectory() as tmp:
+    gen, supported = Path(tmp) / "locale.gen", Path(tmp) / "SUPPORTED"
+    gen.write_text("#  de_DE.UTF-8 UTF-8\n#de_DE.UTF-8 UTF-8\n#fr_FR.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n")
+    supported.write_text("de_DE.UTF-8 UTF-8\nnl_NL.UTF-8 UTF-8\n")
+    calls = []
+
+    def fake_locale(command, *a, **k):
+        calls.append(command)
+        return ["C", "C.utf8", "POSIX", "en_US.utf8"] if command == ["locale", "-a"] else []
+    with patch.dict(arch_globals, {"LOCALE_GEN": gen, "LOCALES_SUPPORTED": supported, "STATE": Path(tmp) / "state"}), \
+            patch.object(arch, "query", side_effect=fake_locale), \
+            patch.object(arch, "system_state", return_value={}):
+        arch.set_setting("i18n.defaultLocale", "fr_FR.UTF-8")
+        assert "\nfr_FR.UTF-8 UTF-8\n" in gen.read_text() and calls[-2:] == [
+            ["locale-gen"], ["localectl", "set-locale", "LANG=fr_FR.UTF-8"]], calls
+        arch.set_setting("i18n.defaultLocale", "nl_NL.UTF-8")
+        assert gen.read_text().endswith("nl_NL.UTF-8 UTF-8\n")
+        calls.clear()
+        arch.set_setting("i18n.defaultLocale", "en_US.UTF-8")
+        assert ["locale-gen"] not in calls, calls
+        refuses(lambda: arch.set_setting("i18n.defaultLocale", "xx_XX.UTF-8"), "no language called")
+
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],
     '{"legacyPackages.x.kdePackages.kate":{"description":"Editor"},'

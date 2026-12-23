@@ -10,6 +10,10 @@ says.
 December 23, 2026
 -----------------
 
+- Sona on Arch: choosing another language in Sona Manager now also makes it
+  (locale-gen), as Arch needs. Before, programs could fall back to plain
+  English with no accents.
+
 - Sona on Arch: Kernels, on Sona Manager's Updates page, lists the kernels
   on the computer and which one is running, adds another (the long-term
   kernel is a safe second choice at the boot menu, under Advanced options),
