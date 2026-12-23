@@ -28,6 +28,15 @@ def invoke(distro, args, output="", code=0, error=""):
     return status, stream.getvalue(), [call.args[0] for call in run.call_args_list]
 
 
+# Sona's Arch edition names itself in os-release (ID=sona, ID_LIKE=arch) and gets the Arch
+# backend; another system that is only like Arch does not.
+with patch.object(platform, "freedesktop_os_release", return_value={"ID": "sona", "ID_LIKE": "arch"}):
+    assert manager["detect_backend"]().is_arch
+with patch.object(platform, "freedesktop_os_release", return_value={"ID": "manjaro", "ID_LIKE": "arch"}):
+    assert not getattr(manager["detect_backend"](), "is_arch", False)
+with patch.object(platform, "freedesktop_os_release", return_value={"ID": "sona"}):
+    assert not getattr(manager["detect_backend"](), "is_arch", False)
+
 status, text, commands = invoke("arch", ["find", "vim"],
     "extra/gvim 1-1\n    Graphical editor\ncore/vim 2-1 [installed]\n"
     "    Editor\nother/vim 3-1\n    Duplicate\n")
