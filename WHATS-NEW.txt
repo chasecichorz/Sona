@@ -10,6 +10,16 @@ says.
 December 23, 2026
 -----------------
 
+- Sona Telegram 1.1.0 shows what was shared in a chat. Control+M, in the
+  list of chats or in a chat, lists the kinds with how many there are:
+  photos, videos, files, links, music, voice messages, video messages,
+  GIFs, polls, mentions, pinned messages and chat photos. Enter opens or
+  plays an item, Control+S saves it in Downloads, Control+L copies a
+  link, and Control+G goes to the message in the chat. Typing searches,
+  and Alt+A searches all your chats. Control+I tells you about the chat:
+  what it is about, its link, and its members. F1 lists all the keys.
+  Update everything brings it if you have Sona Telegram.
+
 - Sona on Arch now calls itself Sona everywhere: in the boot menus of its
   disc and of the installed computer, and in System Information. It says
   "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
