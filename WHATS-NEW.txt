@@ -30,6 +30,21 @@ December 23, 2026
   - Messages that said to type a command now say where to go in Sona
     Manager.
 
+- Sona on Arch now calls itself Sona everywhere: in the boot menus of its
+  disc and of the installed computer, and in System Information. It says
+  "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
+  (Control+Alt+H, or support@sonalinux.com), not from Arch's forums.
+
+- Fun with Language 1.1.0 has nine new games: Deduction, Word Deduction,
+  Flashcards, Letris (falling letters you play by ear), Memory Challenge,
+  Word Blaster, Word Train, Keyboard Wizard and a Grammar Quiz. It also
+  has Mixed-up Words (affect or effect, their or there), a Wildcard Search
+  for crosswords, Sound by Sound, Recent Words, and My Word List, whose
+  words the games can use. The Dictionary now shows a word's forms, its
+  word family and words that sound the same, and Enter on any word in a
+  result looks it up. Settings has a volume for its own voice. Update
+  everything brings it if you have Fun with Language.
+
 - All Software in Sona Manager now shows every program in a category. A
   long list shows 500 at a time, and its last line, "Show more", adds the
   next 500 when you press Enter on it. The keyboard goes to the first new
