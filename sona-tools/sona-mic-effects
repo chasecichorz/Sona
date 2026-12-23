@@ -1047,8 +1047,9 @@ def main(argv):
     ok = apply(st)
     print("\n".join(status_lines(st)))
     if not ok:
-        print("The effects could not be started. See: journalctl --user -u " + UNIT
-              if have_unit() else "The effects could not be started.")
+        print("The effects could not be started. Sona Manager, Get Support, can find out "
+              "why with you" + (" (its log: journalctl --user -u " + UNIT + ")."
+                                if have_unit() else "."))
         return 1
     return 0
 

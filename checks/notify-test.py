@@ -171,6 +171,11 @@ check("settings, and what a newer Sona added",
 check("do not disturb off", (m.set_quiet(False), m.load_settings()["quiet"]), (False, False))
 check("do not disturb the other way round", (m.set_quiet(None), m.load_settings()["later"]),
       (True, [1]))
+check("speaking off, from the window's switch", (m.set_setting("speak", False),
+      m.load_settings()["speak"], m.load_settings()["sound"]), (False, False, False))
+check("the sound back on, the rest kept", (m.set_setting("sound", True),
+      m.load_settings()["speak"], m.load_settings()["later"]), (True, False, [1]))
+m.set_setting("speak", True)
 check("nothing left beside the settings", os.listdir(os.path.dirname(m.CONFIG)),
       ["notifications.json"])
 
