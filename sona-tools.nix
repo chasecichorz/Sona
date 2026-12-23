@@ -139,8 +139,12 @@ let
       install -Dm755 sona-claude $out/bin/sona-claude
       install -Dm755 sona-codex $out/bin/sona-codex
       install -Dm755 sona-antigravity $out/bin/sona-antigravity
+      install -Dm755 sona-gemini $out/bin/sona-gemini
+      install -Dm755 sona-gpt $out/bin/sona-gpt
+      install -Dm755 sona-grok $out/bin/sona-grok
       # The common part of the agent windows (sona-claude, sona-codex,
-      # sona-antigravity):
+      # sona-antigravity, and sona-gemini, sona-gpt and sona-grok with its
+      # ACP part, sonaagent/acp.py):
       # each finds it in ../lib/sona-agent beside its own bin folder.
       install -Dm644 -t $out/lib/sona-agent/sonaagent sonaagent/*.py
       install -Dm755 sona-clock $out/bin/sona-clock
@@ -259,6 +263,50 @@ let
       Categories=Development;Utility;
       Keywords=AI;Antigravity;agy;Google;Gemini;assistant;helper;chat;
       StartupWMClass=sona-antigravity
+      EOF
+      # The Gemini Window, the GPT Window and the Grok Window: Google's
+      # Gemini CLI (gemini --acp), OpenAI's GPT through Codex (codex-acp)
+      # and xAI's Grok through OpenCode (opencode acp, set to xAI's models
+      # only), each in a window made like the Claude Code Window. Their
+      # programs come with their catalog entries (gemini-cli, gpt-window
+      # and grok, sona.nix), which are offered, not installed by
+      # themselves, and are found by their names when the windows run.
+      # home.nix hides each window while its program is not installed.
+      cat > $out/share/applications/sona-gemini.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Gemini Window
+      Comment=Gemini CLI, Google's AI helper for code, in a window made for screen readers
+      Exec=sona-gemini
+      Icon=utilities-terminal
+      Terminal=false
+      Categories=Development;Utility;
+      Keywords=AI;Gemini;Google;assistant;helper;chat;code;
+      StartupWMClass=sona-gemini
+      EOF
+      cat > $out/share/applications/sona-gpt.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=GPT Window
+      Comment=OpenAI's GPT, through Codex, in a window made for screen readers
+      Exec=sona-gpt
+      Icon=utilities-terminal
+      Terminal=false
+      Categories=Development;Utility;
+      Keywords=AI;GPT;ChatGPT;OpenAI;Codex;assistant;helper;chat;code;
+      StartupWMClass=sona-gpt
+      EOF
+      cat > $out/share/applications/sona-grok.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Grok Window
+      Comment=Grok, xAI's AI, as a helper for code in a window made for screen readers
+      Exec=sona-grok
+      Icon=utilities-terminal
+      Terminal=false
+      Categories=Development;Utility;
+      Keywords=AI;Grok;xAI;assistant;helper;chat;code;
+      StartupWMClass=sona-grok
       EOF
       # Notifications: the list of them, in the menu (Super+N opens it too).
       cat > $out/share/applications/sona-notify.desktop <<EOF
@@ -394,7 +442,7 @@ let
       install -Dm644 sona-welcome.desktop $out/etc/xdg/autostart/sona-welcome.desktop
     '';
     postFixup = ''
-      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-mic-effects-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
+      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-gemini-wrapped .sona-gpt-wrapped .sona-grok-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-mic-effects-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
         [ -e $out/bin/$f ] && sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/$f
       done
       # The Task Manager reads the windows and asks them whether their

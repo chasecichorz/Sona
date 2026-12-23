@@ -261,6 +261,9 @@ in
       ++ lib.optional (!(osConfig.sona.programs.claude-code.enable or true)) "sona-claude"
       ++ lib.optional (!(osConfig.sona.programs.codex.enable or true)) "sona-codex"
       ++ lib.optional (!(osConfig.sona.programs.antigravity.enable or true)) "sona-antigravity"
+      ++ lib.optional (!(osConfig.sona.programs.gemini-cli.enable or false)) "sona-gemini"
+      ++ lib.optional (!(osConfig.sona.programs.gpt-window.enable or false)) "sona-gpt"
+      ++ lib.optional (!(osConfig.sona.programs.grok-window.enable or false)) "sona-grok"
       ++ lib.optional (!(osConfig.sona.programs.talking-clock.enable or true)) "sona-clock"
     ))
     (path: {

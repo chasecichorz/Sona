@@ -1,0 +1,657 @@
+#!/usr/bin/env python3
+"""Grok Window: xAI's Grok in a window made for screen readers.
+
+    sona-grok                       open the window, working in the folder used last
+    sona-grok FOLDER                open it working in that folder
+    sona-grok --terminal [SESSION]  Grok in this terminal (OpenCode's own screen),
+                                    carrying on SESSION when it is given
+
+Grok is xAI's AI, used with an xAI API key (from console.x.ai). Here it
+works through OpenCode, a helper for code that can use Grok's models: it
+reads and changes files, runs commands and looks on the web, asking first
+as the permission mode says. This window is made like the Claude Code
+Window (sona-claude), with the same keys, layout and speech: the
+conversation, a plain text you read with the arrow keys, and a box to type
+your message in. Each reply is read aloud when it is finished. What Grok
+asks along the way (permission to run a command or change files, a
+question) comes as a dialog with buttons. Its own things (reasoning
+effort, its commands, tool servers, more workspace folders, attaching files
+and pictures) each have a button or a line in Commands, and a key.
+
+It runs OpenCode (opencode acp), set to use only xAI's models, and talks to
+it in the Agent Client Protocol (ACP: JSON-RPC, a line of JSON each way).
+The window hands it the API key, the permission mode, the tool servers
+added here, and Sona's rules for AI helpers (/etc/sona/ai-rules.md).
+Conversations are kept by OpenCode, so one started here can be carried on
+in the terminal (sona-grok --terminal) and the other way round.
+
+The keys (F1 in the window reads them): the same as the Claude Code
+Window's, and Control+Shift with a letter for Grok's own buttons (F1 and
+the Commands list name each one); where the other agent windows have the
+same thing, the key is the same.
+
+Suggested follow-ups are made by a second, small request straight to xAI
+(a fast Grok model, nothing saved) after each reply.
+
+Kept in ~/.config/sona: grok.json (the folder, model, reasoning effort,
+permission mode, workspace folders and tool servers chosen in the window),
+grok-history.json (the messages you sent, for Up and Down; only you can
+read it), grok-sessions.json (which conversations were started here) and
+grok-key (the xAI API key; only you can read it). XAI_API_KEY, when it is
+set, is used instead of grok-key.
+"""
+
+import hashlib
+import json
+import os
+import shlex
+import shutil
+import sys
+import urllib.error
+import urllib.request
+
+# The common part of Sona's agent windows (sonaagent/__init__.py; the ACP
+# part is sonaagent/acp.py): beside this program in sona-tools, and in
+# lib/sona-agent where it is installed.
+_here = os.path.dirname(os.path.realpath(__file__))
+for _folder in (_here, os.path.join(_here, "..", "lib", "sona-agent")):
+    if os.path.isdir(os.path.join(_folder, "sonaagent")):
+        sys.path.insert(0, _folder)
+        break
+
+TITLE = "Grok Window"
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME")
+                          or os.path.expanduser("~/.config"), "sona")
+SETTINGS = os.path.join(CONFIG_DIR, "grok.json")
+HISTORY = os.path.join(CONFIG_DIR, "grok-history.json")
+SESSIONS = os.path.join(CONFIG_DIR, "grok-sessions.json")
+KEY_FILE = os.path.join(CONFIG_DIR, "grok-key")
+# xAI's API. SONA_GROK_BASE_URL is for tests, with a stand-in for it.
+BASE_URL = (os.environ.get("SONA_GROK_BASE_URL") or "https://api.x.ai/v1").rstrip("/")
+# Sona's rules for every AI helper, and this window's own words to Grok.
+RULES = ["/etc/sona/ai-rules.md", "/etc/claude-code/CLAUDE.md"]
+
+# The permission modes, in plain words. (key, short name, the line in the list.)
+MODES = [("ask", "Ask first",
+          "Ask first: Grok asks before it changes files, runs commands or uses the web"),
+         ("edits", "Accept edits",
+          "Accept edits: Grok changes files without asking, and asks before commands and "
+          "the web"),
+         ("plan", "Plan",
+          "Plan: Grok only reads and plans, and changes nothing"),
+         ("all", "Allow all",
+          "Allow all: Grok changes files, runs any command and uses the web without ever "
+          "asking")]
+# What OpenCode is told for each (its permission settings).
+ASK = {"edit": "ask", "bash": "ask", "webfetch": "ask", "websearch": "ask",
+       "external_directory": "ask"}
+PERMISSIONS = {"ask": ASK, "edits": dict(ASK, edit="allow"), "plan": ASK, "all": "allow"}
+
+MODELS = [("default", "Default: OpenCode's choice of Grok model")]
+
+
+# ---------- the key, and xAI ----------
+
+def api_key():
+    """The xAI API key: XAI_API_KEY, else the one kept by this window."""
+    key = os.environ.get("XAI_API_KEY")
+    if key:
+        return key.strip()
+    try:
+        with open(KEY_FILE) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def keep_key(key):
+    """Keeps the key where only its owner can read it (None forgets it)."""
+    if key is None:
+        try:
+            os.unlink(KEY_FILE)
+        except FileNotFoundError:
+            pass
+        return
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    tmp = KEY_FILE + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(key + "\n")
+    os.replace(tmp, KEY_FILE)
+
+
+def xai(path, key, body=None, timeout=20, holder=None):
+    """A request to xAI's API: (HTTP status, answer as a dict). Status 0
+    when xAI could not be reached."""
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(BASE_URL + path, data=data, method="POST" if data else "GET",
+                                     headers={"Authorization": f"Bearer {key}",
+                                              "Content-Type": "application/json",
+                                              "User-Agent": "sona-grok"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as answer:
+            if holder is not None:
+                holder[0] = answer.close
+            raw = answer.read()
+            status = answer.status
+    except urllib.error.HTTPError as e:
+        try:
+            raw, status = e.read(), e.code
+        except OSError:
+            raw, status = b"", e.code
+    except (OSError, ValueError):
+        return 0, {}
+    try:
+        got = json.loads(raw.decode("utf-8", errors="replace") or "{}")
+    except ValueError:
+        got = {"error": raw.decode("utf-8", errors="replace")[:300]}
+    return status, got if isinstance(got, dict) else {"data": got}
+
+
+def key_problem(key):
+    """None when xAI takes the key (or can't be reached to ask); else what
+    is wrong with it, in words."""
+    status, got = xai("/api-key", key, timeout=15)
+    if status in (401, 403):
+        why = got.get("error") if isinstance(got.get("error"), str) else ""
+        return "xAI does not accept this key" + (f": {one_line(why, 200)}" if why else "")
+    if status == 200 and (got.get("api_key_blocked") or got.get("api_key_disabled")):
+        return "this key is switched off on xAI's console"
+    return None
+
+
+def opencode_program():
+    return shutil.which("opencode")
+
+
+# This window's own words to Grok, handed to OpenCode as instructions after
+# Sona's rules: who it is, and how its replies are heard.
+GROK_WORDS = """# The Grok Window
+
+You are Grok, made by xAI. Here you work through OpenCode, a helper for
+code, inside Sona's Grok Window (sona-grok): a window made for screen
+readers. When you are asked who or what you are, say that you are Grok, by
+xAI, working in the Grok Window.
+
+The person reads the conversation with a screen reader, and each of your
+replies is read aloud when it is finished. The window turns your Markdown
+into plain text: headings, bold and list marks are taken out, and code
+blocks are kept, between a line "Code:" and a line "End of code.". So write
+short, plain sentences, put code in code blocks, and keep tables, emoji and
+decorative symbols out of your replies.
+"""
+
+
+def own_words_file():
+    """GROK_WORDS in a file, for OpenCode's instructions (it takes files):
+    in the cache folder, written again only when they changed. None when it
+    can't be written."""
+    folder = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+                          "sona")
+    path = os.path.join(folder, "grok-window.md")
+    try:
+        with open(path) as f:
+            if f.read() == GROK_WORDS:
+                return path
+    except OSError:
+        pass
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(path + ".tmp", "w") as f:
+            f.write(GROK_WORDS)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        return None
+    return path
+
+
+def instructions():
+    """The files OpenCode hands Grok as instructions: Sona's rules for AI
+    helpers, and this window's own words."""
+    out = []
+    for path in RULES:
+        if os.path.exists(path):
+            out.append(path)
+            break
+    own = own_words_file()
+    if own:
+        out.append(own)
+    return out
+
+
+def opencode_config(settings, mode=None):
+    """OpenCode's settings for this window (OPENCODE_CONFIG_CONTENT, added
+    to OpenCode's own): xAI only, the permission mode, the tool servers."""
+    mode = mode or settings.get("mode") or "ask"
+    config = {"enabled_providers": ["xai"], "autoupdate": False, "share": "disabled",
+              "permission": PERMISSIONS.get(mode, ASK), "instructions": instructions()}
+    servers = settings.get("mcp") if isinstance(settings.get("mcp"), dict) else {}
+    if servers:
+        config["mcp"] = servers
+    if os.environ.get("SONA_GROK_BASE_URL"):
+        config["provider"] = {"xai": {"options": {"baseURL": BASE_URL}}}
+    return config
+
+
+def grok_env(settings, speech_off=True, mode=None):
+    env = dict(os.environ)
+    if speech_off:
+        env["SONA_AGENT_SPEECH_OFF"] = "1"
+    key = api_key()
+    if key:
+        env["XAI_API_KEY"] = key
+    env["OPENCODE_CONFIG_CONTENT"] = json.dumps(opencode_config(settings, mode))
+    return env
+
+
+def terminal_main(args):
+    """sona-grok --terminal [SESSION]: OpenCode's own screen, with Grok."""
+    program = opencode_program()
+    if not program:
+        print("OpenCode is not installed on this computer.", file=sys.stderr)
+        return 2
+    try:
+        with open(SETTINGS) as f:
+            settings = json.load(f)
+    except (OSError, ValueError):
+        settings = {}
+    if not isinstance(settings, dict):
+        settings = {}
+    if not api_key():
+        print("Grok has no xAI API key yet. Open the Grok Window (sona-grok) and press "
+              "Sign in, or set XAI_API_KEY.", file=sys.stderr)
+        return 2
+    argv = [program] + (["--session", args[0]] if args else [])
+    os.execvpe(program, argv, grok_env(settings, speech_off=False))
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--terminal"]:
+    sys.exit(terminal_main(sys.argv[2:]))
+
+from sonaagent.common import SUGGEST, one_line, short_path, suggest_request, suggestions_in  # noqa: E402,E501
+from sonaagent import window as agent_window  # noqa: E402
+from sonaagent.acp import Action, AcpAgent, AcpBackend, error_words, secret_dialog  # noqa: E402
+
+
+def fast_model(models, chosen):
+    """A quick Grok model for the follow-ups: one that is fast, or does
+    not reason, from the models OpenCode offers."""
+    ids = [m[len("xai/"):] for m, _w in models if m.startswith("xai/")]
+    for word in ("fast", "non-reasoning", "mini"):
+        for ident in ids:
+            if word in ident:
+                return ident
+    if chosen and chosen.startswith("xai/"):
+        return chosen[len("xai/"):]
+    return ids[0] if ids else "grok-4.20-0309-non-reasoning"
+
+
+def suggestions_for(prompt, reply, holder, models, chosen):
+    """Asks Grok for follow-ups (see SUGGEST), apart from the conversation:
+    one request straight to xAI, nothing saved. holder[0] stops it."""
+    key = api_key()
+    if not key:
+        return []
+    status, got = xai("/chat/completions", key, {
+        "model": fast_model(models, chosen), "max_tokens": 300, "temperature": 0.7,
+        "messages": [{"role": "system", "content": SUGGEST},
+                     {"role": "user", "content": suggest_request(prompt, reply)}]},
+        timeout=60, holder=holder)
+    if status != 200:
+        return []
+    try:
+        text = got["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        return []
+    return suggestions_in(text if isinstance(text, str) else "")
+
+
+# ---------- the window ----------
+
+class GrokBackend(AcpBackend):
+    """OpenCode, with Grok, for the window: one "opencode acp", kept while
+    the window is open (started again when the key, the permission mode or
+    the tool servers change), and one of its conversations at a time in it."""
+
+    client_name = "sona_grok_window"
+
+    def argv(self):
+        program = opencode_program()
+        return [program, "acp"] if program else None
+
+    def missing(self):
+        return "OpenCode, which runs Grok, is not installed on this computer."
+
+    def env(self):
+        return grok_env(self.ui.settings, mode=self.ui.settings.get("mode"))
+
+    def wanted_flags(self):
+        key = api_key() or ""
+        return [hashlib.sha256(key.encode()).hexdigest()[:16],
+                json.dumps(opencode_config(self.ui.settings), sort_keys=True)]
+
+    def model_wanted(self, value):
+        return value.startswith("xai/")
+
+    def model_words(self, value, name, description):
+        name = str(name or value)
+        if name.startswith("xai/"):
+            name = name[len("xai/"):]
+        return name + (f": {description}" if description else "")
+
+    def mode_steps(self, session, mode):
+        mode_option = self.option("mode")
+        if not mode_option:
+            return []
+        return [("session/set_config_option", {
+            "sessionId": session, "configId": mode_option["id"],
+            "value": "plan" if mode == "plan" else "build"})]
+
+    def mode_from_option(self, value):
+        if value == "plan":
+            return "plan"
+        if self.ui.mode_now == "plan":
+            return self.ui.settings["mode"] if self.ui.settings["mode"] != "plan" else "ask"
+        return None
+
+    def change(self, kind, value):
+        if kind == "mode" and PERMISSIONS.get(value) != PERMISSIONS.get(self.ui.mode_now):
+            # What may be done without asking is one of OpenCode's settings:
+            # it is started again with it, in the same conversation.
+            self.ui.settings["mode"] = value
+            self.restart_soon()
+            return "done"
+        return super().change(kind, value)
+
+    def title_wanted(self, title):
+        return bool(title) and not title.startswith("New session - ")
+
+    def signed_out(self, error):
+        words = error_words(error).lower()
+        return super().signed_out(error) or "incorrect api key" in words or \
+            ("401" in words and "key" in words) or "no api key" in words or \
+            "xai_api_key" in words or ("no models" in words and not api_key())
+
+    def terminal_command(self, session):
+        return ["sona-grok", "--terminal"] + ([session] if session else [])
+
+    def open_terminal(self):
+        ui = self.ui
+        rows = [("here", f"Grok in {short_path(ui.folder)}")]
+        if ui.session:
+            rows.insert(1, ("this", "This conversation, to carry it on in the terminal"))
+        got = ui.choose("Open Grok in a terminal", rows, ok="_Open")
+        if not got:
+            return
+        program = shutil.which("sona-grok") or os.path.realpath(__file__)
+        self.terminal("Grok", [program, "--terminal"] + (
+            [ui.session] if got == "this" and ui.session else []), env=dict(os.environ))
+
+    def account_lines(self):
+        key = api_key()
+        if not key:
+            return ["Grok has no xAI API key yet: press Sign in."]
+        lines = []
+        if os.environ.get("XAI_API_KEY"):
+            lines.append("The xAI API key comes from XAI_API_KEY, set where this window was "
+                         "started.")
+        status, got = xai("/api-key", key)
+        if status == 200:
+            name = got.get("name")
+            lines.append("xAI API key" + (f" \"{name}\"" if name else "")
+                         + (f", {got['redacted_api_key']}" if got.get("redacted_api_key")
+                            else "") + ".")
+            if got.get("api_key_blocked") or got.get("api_key_disabled"):
+                lines.append("This key is switched off on xAI's console.")
+            if got.get("team_blocked"):
+                lines.append("Your xAI team is blocked: look at console.x.ai.")
+        elif status in (401, 403):
+            lines.append("xAI does not accept this key any more. Press Sign in to give "
+                         "another.")
+        elif status == 0:
+            lines.append("xAI could not be reached to ask about the key.")
+        else:
+            lines.append(f"xAI answered with an error ({status}) about the key.")
+        lines.append("How much you have spent, and your credits: on xAI's console, "
+                     "https://console.x.ai.")
+        return lines
+
+    # ----- Grok's own buttons -----
+    def tool_servers(self):
+        servers = dict(self.ui.settings.get("mcp") or {})
+        rows = []
+        for name, spec in sorted(servers.items()):
+            on = spec.get("enabled", True) is not False
+            if spec.get("type") == "remote":
+                where, kind = str(spec.get("url") or ""), "on the web"
+            else:
+                where, kind = " ".join(str(w) for w in spec.get("command") or []), "a program"
+            rows.append((("server", name), f"{name}, {'on' if on else 'off'}, {kind}: {where}"))
+        rows.append((("add",), "Add a tool server..."))
+        got = self.ui.choose("Tool servers (MCP)" if servers else
+                             "Tool servers (MCP): there are none yet", rows, ok="_Choose")
+        if not got:
+            return
+        if got[0] == "add":
+            self.add_tool_server(servers)
+            return
+        name = got[1]
+        on = servers[name].get("enabled", True) is not False
+        what = self.ui.choose(f"The tool server {name}", [
+            ("toggle", "Switch it off" if on else "Switch it on"),
+            ("remove", "Remove it")], ok="_Do it")
+        if what == "toggle":
+            servers[name] = dict(servers[name], enabled=not on)
+        elif what == "remove" and self.ui.confirm(f"Remove the tool server {name}?"):
+            servers.pop(name)
+        else:
+            return
+        self.servers_changed(servers)
+
+    def add_tool_server(self, servers):
+        name = (self.ui.ask_text("Add a tool server", "_Name (one word):") or "").strip()
+        if not name:
+            return
+        where = (self.ui.ask_text(
+            "Add a tool server", "_Command, or web address:", note=(
+                "For a program, its command and what follows it, such as: npx -y "
+                "@modelcontextprotocol/server-filesystem ~/Projects. For a tool server on "
+                "the web, its address, starting with https://.")) or "").strip()
+        if not where:
+            return
+        if where.startswith(("http://", "https://")):
+            header = self.ui.ask_text("Add a tool server", "_Header (or leave empty):",
+                                      note=("Only if the tool server needs one, such as: "
+                                            "Authorization: Bearer and your key."))
+            if header is None:
+                return
+            spec = {"type": "remote", "url": where, "enabled": True}
+            if ":" in header:
+                field, _, value = header.partition(":")
+                spec["headers"] = {field.strip(): value.strip()}
+        else:
+            try:
+                words = shlex.split(where)
+            except ValueError:
+                words = where.split()
+            spec = {"type": "local", "command": words, "enabled": True}
+        servers[name.split()[0]] = spec
+        self.servers_changed(servers)
+
+    def servers_changed(self, servers):
+        self.ui.settings["mcp"] = servers
+        self.ui.save()
+        self.ui.note("Tool servers changed. Grok starts again with them as soon as it is not "
+                     "working, carrying on this conversation.")
+        self.restart_soon()
+
+    def sign_out(self):
+        if os.environ.get("XAI_API_KEY") and not os.path.exists(KEY_FILE):
+            self.ui.tell("The xAI API key comes from XAI_API_KEY, set where this window was "
+                         "started. Take it out there to sign out.")
+            return
+        if not self.ui.confirm("Forget the xAI API key? Grok then can't answer, here or in "
+                               "the terminal, until you give a key again."):
+            return
+        try:
+            keep_key(None)
+        except OSError as e:
+            self.ui.note(f"The key could not be removed: {e.strerror or e}.")
+            return
+        self.restart = True
+        self.ui.signed_in = None
+        self.ui.sign_in_known(False)
+
+
+ACTIONS = [
+    Action("diff", "Show changes", "what Grok changed, as a diff, to read, copy or save",
+           "Control+Shift+D", GrokBackend.show_changes, "Show changes"),
+    Action("compact", "Shorten conversation", "Grok sums up the conversation so far, to make "
+           "room", "Control+Shift+K", GrokBackend.compact, "Shorten conversation"),
+    Action("limits", "Usage and account", "your xAI API key, what this conversation has cost, "
+           "and the settings in use", "Control+Shift+L", GrokBackend.usage_and_account,
+           "Usage and account"),
+    Action("attach", "Attach files", "files and pictures to go with your next message",
+           "Control+Shift+A", GrokBackend.attach, "Attach fi_les..."),
+    Action("effort", "Reasoning effort", "how long Grok thinks before it answers",
+           "Control+Shift+E", GrokBackend.choose_effort, None),
+    Action("skills", "Commands and skills", "Grok's own slash commands, to put in the "
+           "message box", "Control+Shift+S", GrokBackend.skills, "Commands and skills..."),
+    Action("mcp", "Tool servers", "the tool servers (MCP) Grok may use: add, remove, switch "
+           "on or off", "Control+Shift+M", GrokBackend.tool_servers, "Tool servers..."),
+    Action("dirs", "Workspace folders", "more folders Grok may work in, besides the folder",
+           "Control+Shift+O", GrokBackend.workspace_folders, "Workspace folders..."),
+    Action("continue", "Continue last conversation", "the most recent conversation in this "
+           "folder", "Control+Shift+C", GrokBackend.continue_last,
+           "Continue last conversation"),
+    Action("terminal", "Open in a terminal", "Grok in a terminal, in OpenCode's own screen: "
+           "here, or this conversation to carry it on", "Control+Shift+Y",
+           GrokBackend.open_terminal, "Open in a terminal..."),
+    Action("signout", "Sign out", "forget the xAI API key", "", GrokBackend.sign_out, None),
+]
+
+
+class GrokAgent(AcpAgent):
+    """The Grok Window's words, files and buttons."""
+
+    title = TITLE
+    prgname = "sona-grok"
+    name = "Grok"
+    program = "Grok"
+    command = "sona-grok --terminal"
+    source = "Grok"
+    settings_file, history_file, sessions_file = SETTINGS, HISTORY, SESSIONS
+    modes = MODES
+    default_mode = "ask"
+    models = MODELS
+    effort = True
+    actions = ACTIONS
+    rows = [["diff", "compact", "limits", "attach", "skills", "mcp"],
+            ["dirs", "continue", "terminal"]]
+    dangerous = {"all": "Allow all lets Grok change files, run any command on this computer "
+                        "and use the web, without ever asking. Use it?"}
+    sign_in_label = "Sign _in to Grok"
+    welcome = ("This is the Grok Window, for xAI's Grok. Type a message below and press "
+               "Enter. F1 reads the keys.")
+    not_signed_in_words = (
+        "Grok needs an xAI API key before it can answer. Make one at https://console.x.ai, "
+        "under API Keys, then press Alt+I, the Sign in button, and paste it there.")
+    commands_title = "Grok's commands"
+    commands_ok = "_Do it"
+    help_does = (
+        "Each thing Grok does is a line in the conversation, such as \"Grok is editing "
+        "notes.txt, in ~\" or \"Grok is running the command: git status\". Files are said by "
+        "name, then the folder they are in. When Grok makes a plan, the plan is in the "
+        "conversation too, each step with whether it is done. With Read aloud on "
+        "Everything, each is also said. When Grok can't go on (your xAI credits are used "
+        "up, say), that is said in its own words.\n")
+    help_needs = (
+        "Whether Grok asks depends on the permission mode. When it asks, a dialog says what "
+        "it wants to do. Allow lets it, this once. Allow always lets it from now on; it is "
+        "only there when it is offered, and the dialog says what it covers. Deny refuses, "
+        "and Grok carries on another way. Deny and say why refuses, and lets you tell Grok "
+        "what to do instead: that goes to it as your next message.\n"
+        "Grok may also ask you questions with choices. Each comes as a dialog.")
+
+    @property
+    def help_buttons(self):
+        return self.buttons_help()
+
+    def backend(self, ui):
+        return GrokBackend(ui)
+
+    def load_settings(self, data):
+        dirs = data.get("dirs") if isinstance(data.get("dirs"), list) else []
+        servers = data.get("mcp") if isinstance(data.get("mcp"), dict) else {}
+        return {"dirs": [d for d in dirs if isinstance(d, str)],
+                "mcp": {str(k): v for k, v in servers.items() if isinstance(v, dict)}}
+
+    def sign_in_state(self):
+        return bool(api_key())
+
+    def sign_in(self, ui):
+        key = secret_dialog(
+            ui, "Sign in to Grok", "Your xAI _API key:",
+            "Paste your xAI API key. Make one at https://console.x.ai, under API Keys. It "
+            "is kept in ~/.config/sona/grok-key, and only you can read it.")
+        if not key:
+            return False
+        ui.note("Checking the key with xAI.", speak=False)
+
+        def check():
+            return key_problem(key)
+
+        def checked(problem):
+            if problem:
+                ui.note(f"The key was not kept: {problem}. Press Sign in to try another.")
+                return
+            try:
+                keep_key(key)
+            except OSError as e:
+                ui.note(f"The key could not be kept: {e.strerror or e}.")
+                return
+            ui.backend.restart = True
+            ui.sign_in_known(True)
+        ui.backend.in_thread(check, checked)
+        return False
+
+    def suggest(self, prompt, reply, holder):
+        ui = getattr(self, "_ui", None)
+        models = list(ui.models) if ui is not None else []
+        chosen = ui.settings.get("model") if ui is not None else None
+        return suggestions_for(prompt, reply, holder, models, chosen)
+
+    def relabel(self, ui):
+        self._ui = ui
+        super().relabel(ui)
+
+
+GROK = GrokAgent()
+HELP = agent_window.help_text(GROK)
+
+
+def load_settings():
+    return agent_window.load_settings(GROK)
+
+
+def window(folder):
+    agent_window.run(GROK, folder)
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (["-h"], ["--help"]) or len(args) > 1:
+        print(__doc__)
+        return 0 if args[:1] in (["-h"], ["--help"]) else 2
+    folder = None
+    if args:
+        folder = os.path.abspath(os.path.expanduser(args[0]))
+        if not os.path.isdir(folder):
+            print(f"{args[0]} is not a folder.", file=sys.stderr)
+            return 2
+    window(folder)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
