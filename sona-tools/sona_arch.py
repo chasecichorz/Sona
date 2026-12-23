@@ -77,6 +77,12 @@ PACMAN_LOG = Path("/var/log/pacman.log")
 
 DATA = Path(__file__).resolve().parent
 ETC = Path("/etc/sona")
+# The firewall (nftables): one table of Sona's own, so other programs' rules (libvirt, containers)
+# are never flushed. What it allows is in ETC/firewall.json, readable without a password.
+NFT_CONF = Path("/etc/nftables.conf")
+NFT_MARK = "# Made by Sona Manager"
+NFT_TABLE = "sona_firewall"
+FIREWALL_NAME = re.compile(r"[A-Za-z0-9 ,.()'+-]{0,60}")
 STATE = Path("/var/lib/sona-manager")
 LIGHTDM = Path("/etc/lightdm")
 LIGHTDM_DEFAULTS = Path("/usr/share/lightdm/lightdm.conf.d")
@@ -358,7 +364,8 @@ class ArchBackend:
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
                 "needs", "mic-effects", "app-updates", "repo", "repos",
                 "pacnew", "pacnews", "orphans", "unlock", "keyring-fix",
-                "mirrors", "mirror-list", "downgrade", "versions", "kernel", "kernels"}
+                "mirrors", "mirror-list", "downgrade", "versions", "kernel", "kernels",
+                "firewall", "firewall-status"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -428,7 +435,9 @@ class ArchBackend:
                # An older version of one package (downgrade).
                "downgrade": "downgrade",
                # Kernels (kernel_change).
-               "kernel": "kernel"}
+               "kernel": "kernel",
+               # The firewall (firewall_change).
+               "firewall": "firewall"}
     help = """Sona Manager for Arch Linux
     sona gui            open Sona Manager
     sona try NAME       run a program without installing it
@@ -467,6 +476,10 @@ class ArchBackend:
     sona kernels        the kernels on this computer, and which one is running
     sona kernel add linux-lts   add a kernel (linux, linux-lts, linux-zen, linux-hardened)
     sona kernel remove NAME     remove one that is not running, if another is left
+    sona firewall-status            whether the firewall is on, and the open ports
+    sona firewall on (or off)       turn the firewall on or off
+    sona firewall open 8080/tcp [NAME]   open a port; close takes it away again
+    sona firewall sona              open Sona's own ports (Jukebox, AirPlay, printers...)
     sona hold NAME      block transactions that would change this package
     sona unhold NAME    allow updates to this package again
     sona find WORDS     search configured repositories
@@ -539,6 +552,15 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                     or ArchBackend.pacnew_path(args[1]) is None):
                 raise RuntimeError("Say it like this: sona pacnew keep FILE.pacnew, or sona pacnew use "
                                    "FILE.pacnew, with a file sona pacnews lists.")
+        elif action == "firewall":
+            op = args[0] if args else ""
+            good = ((op in ("on", "off", "sona") and len(args) == 1)
+                    or (op == "close" and len(args) == 2 and ArchBackend.port_spec(args[1]))
+                    or (op == "open" and len(args) in (2, 3) and ArchBackend.port_spec(args[1])
+                        and (len(args) == 2 or bool(FIREWALL_NAME.fullmatch(args[2])))))
+            if not good:
+                raise RuntimeError("Say it like this: sona firewall on (or off), sona firewall open "
+                                   "8080/tcp [NAME], sona firewall close 8080/tcp, or sona firewall sona.")
         elif action == "kernel":
             if not (len(args) == 2 and args[0] in ("add", "remove") and args[1] in KERNELS):
                 raise RuntimeError("Say it like this: sona kernel add NAME or sona kernel remove NAME, "
@@ -575,6 +597,18 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             original = args[1][:-len(".pacnew")]
             return (f"Keep your {original} and delete the new version beside it?" if args[0] == "keep" else
                     f"Use the new version of {original}? Yours is kept in /var/lib/sona-manager/pacnew-replaced.")
+        if action == "firewall":
+            if args[0] == "on":
+                return ("Turn the firewall on? Other computers can then reach only the ports you open "
+                        "here. Programs on this computer can still reach the internet.")
+            if args[0] == "off":
+                return "Turn the firewall off? Every port this computer listens on can then be reached."
+            if args[0] == "sona":
+                return ("Open Sona's own ports: " + "; ".join(
+                    f"{p['port']}/{p['proto']} ({p['name']})" for p in ArchBackend.sona_ports()) + "?")
+            if args[0] == "open":
+                return f"Open port {args[1]} to other computers?"
+            return f"Close port {args[1]}?"
         if action == "kernel":
             if args[0] == "add":
                 return (f"Add {args[1]}, {KERNELS[args[1]]}? It is added to the boot menu (under Advanced "
@@ -771,6 +805,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return self.downgrade(args, log)
         if action == "kernel":
             return self.kernel_change(args, log)
+        if action == "firewall":
+            return self.firewall_change(args, log)
         if action in ("pacnew", "unlock", "keyring-fix"):
             return self.upkeep_change(action, args, log)
         if action in ("hold", "unhold"):
@@ -1759,6 +1795,132 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         os.chmod(f.name, 0o644)
         os.replace(f.name, MIRRORLIST)
         return done
+
+    @staticmethod
+    def port_spec(text):
+        """(port, "tcp" or "udp") from "8080/tcp", or None."""
+        m = re.fullmatch(r"([0-9]{1,5})/(tcp|udp)", text or "")
+        return (int(m[1]), m[2]) if m and 1 <= int(m[1]) <= 65535 else None
+
+    @staticmethod
+    def firewall():
+        """{"on": bool, "ports": [{"port", "proto", "name"}]}, from ETC/firewall.json."""
+        state = read_json(ETC / "firewall.json", {})
+        return {"on": bool(state.get("on")), "ports": list(state.get("ports", []))}
+
+    def firewall_text(self):
+        state = self.firewall()
+        ports = "; ".join(f"{p['port']}/{p['proto']}" + (f" ({p['name']})" if p.get("name") else "")
+                          for p in state["ports"]) or "none"
+        return f"The firewall is {'on' if state['on'] else 'off'}. Open ports: {ports}."
+
+    @staticmethod
+    def sona_ports():
+        """The ports Sona on NixOS opens, for what is here: [{"port", "proto", "name"}]."""
+        def have(name):
+            return subprocess.run(["pacman", "-Q", name], capture_output=True).returncode == 0
+
+        def enabled(unit):
+            return subprocess.run(["systemctl", "is-enabled", "--quiet", unit],
+                                  capture_output=True).returncode == 0
+        ports = [(5353, "udp", "finding printers and AirPlay on the network")]
+        if have("sona-jukebox"):
+            ports += [(47830, "tcp", "Sona Jukebox"), (47831, "tcp", "Sona Jukebox"),
+                      (47830, "udp", "Sona Jukebox"), (47832, "udp", "Sona Jukebox")]
+        if have("uxplay"):
+            ports += [(p, "tcp", "AirPlay") for p in (7000, 7001, 7100)]
+            ports += [(p, "udp", "AirPlay") for p in (6000, 6001, 7011)]
+        if enabled("sshd.service"):
+            ports.append((22, "tcp", "SSH"))
+        if enabled("smb.service"):
+            ports += [(139, "tcp", "file sharing"), (445, "tcp", "file sharing"),
+                      (137, "udp", "file sharing"), (138, "udp", "file sharing")]
+        if enabled("wsdd.service"):
+            ports += [(5357, "tcp", "Windows finding this computer"), (3702, "udp", "Windows finding this computer")]
+        return [{"port": p, "proto": proto, "name": name} for p, proto, name in ports]
+
+    @staticmethod
+    def firewall_rules(ports):
+        """The nftables file: Sona's own table only, as Sona's firewall on NixOS: what this
+        computer started, its own loopback, ping and IPv6's own messages, DHCPv6, and the open
+        ports; the rest from other computers is dropped."""
+        tcp = sorted({p["port"] for p in ports if p["proto"] == "tcp"})
+        udp = sorted({p["port"] for p in ports if p["proto"] == "udp"})
+        lines = [f"{NFT_MARK}, from /etc/sona/firewall.json. Change it there (Sona Manager, Updates,",
+                 "# Firewall); this file is written again.",
+                 f"table inet {NFT_TABLE}", f"delete table inet {NFT_TABLE}", f"table inet {NFT_TABLE} {{",
+                 "  chain input {", "    type filter hook input priority filter; policy drop;",
+                 "    ct state invalid drop", "    ct state { established, related } accept",
+                 '    iifname "lo" accept', "    meta l4proto { icmp, ipv6-icmp } accept",
+                 "    ip6 daddr fe80::/64 udp dport 546 accept"]
+        if tcp:
+            lines.append("    tcp dport { " + ", ".join(map(str, tcp)) + " } accept")
+        if udp:
+            lines.append("    udp dport { " + ", ".join(map(str, udp)) + " } accept")
+        lines += ["  }", "}"]
+        return "\n".join(lines) + "\n"
+
+    def firewall_change(self, args, log):
+        op = args[0]
+        state = self.firewall()
+        ports = state["ports"]
+        if op in ("open", "close"):
+            port, proto = self.port_spec(args[1])
+            ports = [p for p in ports if (p["port"], p["proto"]) != (port, proto)]
+            if op == "open":
+                ports.append({"port": port, "proto": proto, "name": args[2] if len(args) > 2 else ""})
+            done = f"Port {args[1]} is {'open' if op == 'open' else 'closed'}"
+        elif op == "sona":
+            have = {(p["port"], p["proto"]) for p in ports}
+            new = [p for p in self.sona_ports() if (p["port"], p["proto"]) not in have]
+            ports = ports + new
+            done = ("Opened Sona's own ports: " + ", ".join(f"{p['port']}/{p['proto']}" for p in new)
+                    if new else "Sona's own ports were open already")
+        else:
+            done = "The firewall is " + op
+        on = state["on"] if op not in ("on", "off") else op == "on"
+        ports = sorted(ports, key=lambda p: (p["proto"], p["port"]))
+        for other in ("ufw.service", "firewalld.service"):
+            if on and subprocess.run(["systemctl", "is-active", "--quiet", other],
+                                     capture_output=True).returncode == 0:
+                raise RuntimeError(f"Another firewall ({other[:-8]}) is running. Sona Manager leaves the "
+                                   "firewall to it. Nothing changed.")
+        # While it is off, a change is only written down, unless the file is Sona's already.
+        if on or (NFT_CONF.exists() and NFT_CONF.read_text().startswith(NFT_MARK)):
+            self.firewall_apply(on, ports, log)
+        write_state(ETC / "firewall.json", json.dumps({"on": on, "ports": ports}, indent=1) + "\n")
+        if op in ("open", "close", "sona") and not on:
+            done += ". The firewall is off, so this counts when it is turned on"
+        return done + "."
+
+    def firewall_apply(self, on, ports, log):
+        """Write /etc/nftables.conf (only when it is Arch's own or Sona's) and load it now."""
+        if not shutil.which("nft"):
+            if not on:
+                return
+            log("Progress: Installing nftables, the firewall.")
+            self.change("add", ["nftables"], log)
+        if NFT_CONF.exists() and not NFT_CONF.read_text().startswith(NFT_MARK):
+            backup = self.query(["pacman", "-Qii", "nftables"], 1)
+            # "Backup Files    : /etc/nftables.conf [unmodified]" (pacman -Qii; UNMODIFIED before 7)
+            if not any(re.search(r"\s/etc/nftables\.conf\s+(UNMODIFIED|\[unmodified\])\s*$", line)
+                       for line in backup):
+                raise RuntimeError("/etc/nftables.conf has firewall rules someone wrote by hand. Sona "
+                                   "Manager leaves them alone. Nothing changed.")
+        text = self.firewall_rules(ports)
+        with tempfile.NamedTemporaryFile("w", prefix="sona-firewall-", suffix=".nft", dir=SCRATCH) as f:
+            f.write(text)
+            f.flush()
+            self.query(["nft", "-c", "-f", f.name])
+        write_state(NFT_CONF, text)
+        if on:
+            log("Progress: Turning the firewall on.")
+            self.query(["nft", "-f", str(NFT_CONF)])
+            self.query(["systemctl", "enable", "nftables.service"])
+        else:
+            # Only Sona's table goes: "systemctl stop nftables" would flush every program's rules.
+            subprocess.run(["nft", "delete", "table", "inet", NFT_TABLE], capture_output=True)
+            subprocess.run(["systemctl", "disable", "nftables.service"], capture_output=True)
 
     @staticmethod
     def kernel_choices():

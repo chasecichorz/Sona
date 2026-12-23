@@ -10,6 +10,15 @@ says.
 December 23, 2026
 -----------------
 
+- Sona on Arch: Firewall, on Sona Manager's Sign-in and Security page, turns
+  a firewall on or off with no terminal, lists the open ports, opens or
+  closes one, and opens Sona's own ports in one step (the ones Sona on
+  NixOS opens: Jukebox, AirPlay, finding printers, and SSH or file sharing
+  when they are on). It only takes over /etc/nftables.conf while that is
+  still Arch's own, leaves other programs' firewall rules alone, and stays
+  off until you turn it on. In a terminal: sona firewall-status and sona
+  firewall. Nothing changes on NixOS.
+
 - Sona on Arch: choosing another language in Sona Manager now also makes it
   (locale-gen), as Arch needs. Before, programs could fall back to plain
   English with no accents.
