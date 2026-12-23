@@ -664,6 +664,79 @@ with tempfile.TemporaryDirectory() as tmp:
         assert ["locale-gen"] not in calls, calls
         refuses(lambda: arch.set_setting("i18n.defaultLocale", "xx_XX.UTF-8"), "no language called")
 
+# The firewall with no terminal: nftables with Sona's own table only (never "flush ruleset"),
+# its settings in /etc/sona/firewall.json, Sona's own ports in one step, and a person's own
+# nftables.conf or another firewall left alone.
+validate = arch_globals["ArchBackend"].validate
+for args in (["on"], ["off"], ["sona"], ["open", "8080/tcp"], ["open", "53/udp", "my DNS"], ["close", "22/tcp"]):
+    validate("firewall", args)
+for args in ([], ["open"], ["open", "0/tcp"], ["open", "70000/tcp"], ["open", "80/sctp"], ["open", "80"],
+             ["close", "80/tcp", "x"], ["open", "80/tcp", "bad; name\n"], ["on", "now"], ["flush"]):
+    refuses(lambda: validate("firewall", args), "Say it like this")
+rules = arch.firewall_rules([{"port": 47830, "proto": "tcp", "name": ""}, {"port": 22, "proto": "tcp", "name": ""},
+                             {"port": 5353, "proto": "udp", "name": ""}])
+assert "tcp dport { 22, 47830 } accept" in rules and "udp dport { 5353 } accept" in rules
+assert "policy drop" in rules and "flush ruleset" not in rules and rules.startswith("# Made by Sona Manager")
+assert "delete table inet sona_firewall" in rules
+with tempfile.TemporaryDirectory() as tmp:
+    etc, conf = Path(tmp) / "etc", Path(tmp) / "nftables.conf"
+    etc.mkdir()
+    ran, active = [], set()
+
+    def fake_run(command, *a, **k):
+        ran.append(command)
+        if command[:2] == ["systemctl", "is-active"]:
+            return subprocess.CompletedProcess(command, 0 if command[-1] in active else 3, "", "")
+        if command[:2] == ["pacman", "-Q"]:
+            return subprocess.CompletedProcess(command, 0 if command[-1] == "sona-jukebox" else 1, "", "")
+        if command[:2] == ["systemctl", "is-enabled"]:
+            return subprocess.CompletedProcess(command, 0 if command[-1] == "sshd.service" else 1, "", "")
+        return subprocess.CompletedProcess(command, 0, "", "")
+    queried = []
+    pacman_qii = ["Backup Files    : /etc/nftables.conf [unmodified]"]
+
+    def fake_query(command, *a, **k):
+        queried.append(command)
+        return pacman_qii if command[:2] == ["pacman", "-Qii"] else []
+    with patch.dict(arch_globals, {"ETC": etc, "NFT_CONF": conf, "SCRATCH": tmp, "PENDING": Path(tmp) / "rollback"}), \
+            patch("subprocess.run", side_effect=fake_run), \
+            patch("shutil.which", return_value="/usr/bin/nft"), \
+            patch.object(arch, "query", side_effect=fake_query):
+        assert arch.firewall() == {"on": False, "ports": []}
+        # Off: opening a port only writes it down; nftables.conf is not made.
+        assert "counts when it is turned on" in arch.change("firewall", ["open", "8080/tcp", "my web page"], print)
+        assert not conf.exists() and arch.firewall()["ports"] == [{"port": 8080, "proto": "tcp", "name": "my web page"}]
+        # Sona's ports, for what is here: mDNS always, the Jukebox (installed), SSH (turned on).
+        assert {(p["port"], p["proto"]) for p in arch.sona_ports()} == {
+            (5353, "udp"), (47830, "tcp"), (47831, "tcp"), (47830, "udp"), (47832, "udp"), (22, "tcp")}
+        arch.change("firewall", ["sona"], print)
+        assert len(arch.firewall()["ports"]) == 7
+        # On, over Arch's own unchanged nftables.conf: checked, written, loaded, enabled.
+        conf.write_text("#!/usr/bin/nft -f\n# Arch's\nflush ruleset\n")
+        assert arch.change("firewall", ["on"], print) == "The firewall is on."
+        assert conf.read_text().startswith("# Made by Sona Manager") and "8080" in conf.read_text()
+        assert [c[:2] for c in queried if c[0] == "nft"] == [["nft", "-c"], ["nft", "-f"]], queried
+        assert ["systemctl", "enable", "nftables.service"] in queried and arch.firewall()["on"]
+        assert "The firewall is on. Open ports:" in arch.firewall_text()
+        queried.clear()
+        arch.change("firewall", ["close", "8080/tcp"], print)
+        assert "8080" not in conf.read_text() and ["nft", "-f", str(conf)] in queried
+        # Off: only Sona's table goes, never every program's rules.
+        arch.change("firewall", ["off"], print)
+        assert ["nft", "delete", "table", "inet", "sona_firewall"] in ran
+        assert not any(c[:2] == ["systemctl", "stop"] or "flush" in c for c in ran), ran
+        assert not arch.firewall()["on"]
+        # A person's own rules are left alone, and so is another firewall.
+        conf.write_text("table inet mine {}\n")
+        pacman_qii[:] = ["Backup Files    : /etc/nftables.conf [modified]"]
+        refuses(lambda: arch.change("firewall", ["on"], print), "wrote by hand")
+        assert conf.read_text() == "table inet mine {}\n" and not arch.firewall()["on"]
+        active.add("ufw.service")
+        refuses(lambda: arch.change("firewall", ["on"], print), "Another firewall (ufw)")
+with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1, "", "")):
+    assert arch.question("firewall", ["sona"]) == (
+        "Open Sona's own ports: 5353/udp (finding printers and AirPlay on the network)?")
+
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],
     '{"legacyPackages.x.kdePackages.kate":{"description":"Editor"},'

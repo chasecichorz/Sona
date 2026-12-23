@@ -12900,6 +12900,8 @@ def cli(argv):
             print(", ".join(sorted(backend.holds())) or "No packages on hold.")
         elif on_arch() and cmd == "repos":
             print(backend.repos_text())
+        elif on_arch() and cmd == "firewall-status":
+            print(backend.firewall_text())
         elif on_arch() and cmd == "kernels":
             print(backend.kernels_text())
         elif on_arch() and cmd == "versions" and len(args) == 1:
@@ -15467,6 +15469,46 @@ def run_gui(update=False, tab=None, fix=None):
                 return
             if self.ask(backend.question("repo", args)):
                 self.work("Changing the software sources.", self.as_root(["repo", *args]),
+                          lambda r, e: self.tell(r, e))
+
+        def manage_firewall(self):
+            """Arch's firewall with no terminal: on or off, the open ports, and Sona's own ports
+            (the ones Sona on NixOS opens) in one step."""
+            if not self.free():
+                return
+            state = backend.firewall()
+            labels = {"toggle": ("Turn the firewall off" if state["on"] else "Turn the firewall on")
+                      + f" (it is {'on' if state['on'] else 'off'} now)",
+                      "sona": "Open Sona's own ports (Jukebox, AirPlay, finding printers, and what is turned on)",
+                      "open": "Open a port..."}
+            for p in state["ports"]:
+                key = f"{p['port']}/{p['proto']}"
+                labels[key] = f"Open: {key}" + (f", {p['name']}" if p.get("name") else "") + ". Choose it to close it"
+            pick = self.choose_from("Firewall", list(labels), labels)
+            if not pick:
+                return
+            if pick == "toggle":
+                args = ["off" if state["on"] else "on"]
+            elif pick == "sona":
+                args = ["sona"]
+            elif pick == "open":
+                v = self.form("Open a port", [("_Port number, 1 to 65535", "text", ""),
+                                              ("_TCP (most programs) or UDP", "choice",
+                                               ([("tcp", "TCP"), ("udp", "UDP")], "tcp")),
+                                              ("What it is _for (optional)", "text", "")], ok="_Open")
+                if not v:
+                    return
+                port, proto, name = v[0].strip(), v[1], v[2].strip()
+                args = ["open", f"{port}/{proto}"] + ([name] if name else [])
+            else:
+                args = ["close", pick]
+            try:
+                backend.validate("firewall", args)
+            except RuntimeError as e:
+                self.tell(str(e), True)
+                return
+            if self.ask(backend.question("firewall", args)):
+                self.work("Changing the firewall.", self.as_root(["firewall", *args]),
                           lambda r, e: self.tell(r, e))
 
         def manage_kernels(self):
@@ -21062,6 +21104,8 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Turn face recognition off", self.face_off),
                 ("Change my password", self.change_my_password),
             ])
+            if on_arch():
+                btns += self.buttons(page, [("Firewall...", self.manage_firewall)])
             page.on_show = self.refresh_security
             self.add_tab(page, "Sign-in and Security", [self.sec_list] + btns, "security")
 
