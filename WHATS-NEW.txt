@@ -10,6 +10,11 @@ says.
 December 23, 2026
 -----------------
 
+- All Software in Sona Manager now shows every program in a category. A
+  long list shows 500 at a time, and its last line, "Show more", adds the
+  next 500 when you press Enter on it. The keyboard goes to the first new
+  program, and Sona says how many are shown out of how many.
+
 - Postroom, checked from top to bottom: a mail that can't be shown now says
   why instead of staying on "Loading message"; forwarded mails and bounces
   are readable; a mail that is only a PDF or a picture can be saved; being

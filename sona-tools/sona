@@ -17701,7 +17701,9 @@ def run_gui(update=False, tab=None, fix=None):
         # (It took the place of Popular Software on December 23, 2026: Alt+P,
         # "sona gui --tab popular" and the Control+J words come here.)
 
-        SW_LIMIT = 500
+        # How many programs a list shows before its Show more line
+        # (SONA_SW_LIMIT only for tests).
+        SW_LIMIT = max(1, int(os.environ.get("SONA_SW_LIMIT", "500") or 500))
 
         def sw_views(self):
             """The lines of the Software categories list: (id, what it says)."""
@@ -17990,11 +17992,12 @@ def run_gui(update=False, tab=None, fix=None):
                 shown = rows + [(r, None) for r in self.sw_aur_found if r["name"] not in names]
                 keep = self.selected(self.sw_list)
                 self.sw_rows = {}
-                items = []
-                for r, text in shown[:self.SW_LIMIT]:
-                    self.sw_rows[r["name"]] = r
-                    items.append((r["name"], text or sw.describe(r)))
-                self.fill(self.sw_list, items)
+                # The whole list is kept; the first SW_LIMIT are shown, and the
+                # last line, "Show more", adds the next SW_LIMIT (Chase,
+                # December 23, 2026: long categories looked cut short).
+                self.sw_all_shown = shown
+                self.sw_shown_count = min(self.SW_LIMIT, len(shown))
+                self.fill(self.sw_list, self.sw_items())
                 if not (announce or focus):
                     self.reselect(self.sw_list, keep)
                 where = "the AUR" if on_arch() else "Flathub"
@@ -18008,8 +18011,8 @@ def run_gui(update=False, tab=None, fix=None):
                     elif not shown:
                         self.say("Nothing found. Try other words." if words else "Nothing here.")
                     else:
-                        more = (f" Showing the first {self.SW_LIMIT}; search to find the others."
-                                if len(shown) > self.SW_LIMIT else "")
+                        more = (f" Showing the first {self.SW_LIMIT}; the last line, Show more, "
+                                "adds more." if len(shown) > self.SW_LIMIT else "")
                         extra = (f", {len(self.sw_aur_found)} of them from {where}"
                                  if self.sw_aur_found and words else "")
                         self.say(("1 program" if len(shown) == 1 else
@@ -18060,7 +18063,47 @@ def run_gui(update=False, tab=None, fix=None):
             if not error:
                 self.sw_refill()
 
+        SW_MORE = "__show_more__"
+
+        def sw_items(self):
+            """The rows shown now, and the Show more line when there are more."""
+            sw = backend.tools()
+            shown = getattr(self, "sw_all_shown", [])
+            count = getattr(self, "sw_shown_count", 0)
+            items = []
+            for r, text in shown[:count]:
+                self.sw_rows[r["name"]] = r
+                items.append((r["name"], text or sw.describe(r)))
+            left = len(shown) - count
+            if left > 0:
+                n = min(self.SW_LIMIT, left)
+                items.append((self.SW_MORE, f"Show more: the next {n} of {left} programs "
+                                            "not shown yet. Press Enter."))
+            return items
+
+        def sw_show_more(self):
+            """The Show more line: the next SW_LIMIT programs are added, and the
+            keyboard goes to the first new one."""
+            shown = getattr(self, "sw_all_shown", [])
+            first_new = self.sw_shown_count
+            self.sw_shown_count = min(len(shown), self.sw_shown_count + self.SW_LIMIT)
+            self.fill(self.sw_list, self.sw_items())
+            row = self.sw_list.get_row_at_index(first_new)
+            if row:
+                self.sw_list.select_row(row)
+                row.grab_focus()
+            self.say(f"Showing {self.sw_shown_count} of {len(shown)} programs.")
+
+        def sw_on_more(self):
+            """True (and more are shown) when the Show more line is selected."""
+            if self.selected(self.sw_list) == self.SW_MORE:
+                self.sw_show_more()
+                return True
+            return False
+
         def sw_needs(self):
+            if self.sw_on_more():
+                return
             row = self.sw_selected()
             if not row:
                 return
@@ -18076,6 +18119,8 @@ def run_gui(update=False, tab=None, fix=None):
                           f"What {row['name']} needs", r))
 
         def sw_pick(self):
+            if self.sw_on_more():
+                return
             row = self.sw_selected()
             if not row:
                 return
@@ -18093,6 +18138,8 @@ def run_gui(update=False, tab=None, fix=None):
             self.toggle_pick(self.sw_list, name, name.removeprefix("flatpak:"))
 
         def sw_try(self):
+            if self.sw_on_more():
+                return
             row = self.sw_selected()
             if not row:
                 return
@@ -18237,6 +18284,8 @@ def run_gui(update=False, tab=None, fix=None):
                       lambda log: sw.aur_plan(names, log), asked)
 
         def sw_remove(self):
+            if self.sw_on_more():
+                return
             row = self.sw_selected()
             if not row:
                 return

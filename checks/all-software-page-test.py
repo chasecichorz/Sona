@@ -149,7 +149,7 @@ try:
         "XDG_CACHE_HOME": CACHE,
         "DISPLAY": display, "DBUS_SESSION_BUS_ADDRESS": os.environ["DBUS_SESSION_BUS_ADDRESS"],
         "NO_AT_BRIDGE": "1", "GDK_BACKEND": "x11", "GSETTINGS_BACKEND": "memory",
-        "LANG": "C.UTF-8", "SONA_DEBUG_FOCUS": "1", "XDG_CURRENT_DESKTOP": "Sona",
+        "LANG": "C.UTF-8", "SONA_DEBUG_FOCUS": "1", "SONA_SW_LIMIT": "3", "XDG_CURRENT_DESKTOP": "Sona",
         "GI_TYPELIB_PATH": os.environ.get("GI_TYPELIB_PATH", ""),
         "XDG_DATA_DIRS": os.environ.get("XDG_DATA_DIRS", ""),
     }
@@ -258,11 +258,23 @@ try:
     check(any(" programs." in line or " program." in line for line in said),
           "and says how many", repr(said[-3:]))
     games = []
-    for _ in range(30):
-        games.append(name_of(last_focus()))
+    more_lines = 0
+    for _ in range(40):
+        here = name_of(last_focus())
+        if here.startswith("Show more: "):
+            # Three programs a page in this test (SONA_SW_LIMIT): Enter on the
+            # last line shows the next ones, and the keyboard goes to the
+            # first new one.
+            more_lines += 1
+            key("Return")
+            time.sleep(1)
+            continue
+        games.append(here)
         key("Down")
         if name_of(last_focus()) == games[-1]:
             break
+    check(more_lines >= 1, "a long list ends in Show more, and Enter on it shows the next programs",
+          repr(games))
     picks = [g for g in games if ", Recommended, " in g or ", Made by the Sona team, " in g]
     rest = [g for g in games if ", nixpkgs" in g]
     first_nix = games.index(rest[0]) if rest else len(games)
