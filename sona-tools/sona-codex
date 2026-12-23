@@ -1289,8 +1289,9 @@ class CodexBackend(Backend):
                     words += ". Trouble: " + str(s["toolsError"])
                 lines.append(words + ".")
             self.ui.show_text("Tool servers (MCP)", "\n\n".join(lines) if lines else (
-                "Codex has no tool servers. They are added in Codex's settings, or in a "
-                "terminal with: codex mcp add"), "Tool servers")
+                "Codex has no tool servers. They are added in Codex's own settings "
+                "(config.toml); the GPT Window's Commands, Tool servers, can add them "
+                "too, and Codex uses them."), "Tool servers")
         params = {"detail": "toolsAndAuthOnly"}
         if self.thread:
             params["threadId"] = self.thread
@@ -1550,7 +1551,8 @@ class CodexAgent(Agent):
     def sign_in(self, ui):
         server = ui.backend.ensure_server()
         if server is None:
-            ui.note("Open a terminal and type: codex login")
+            ui.note("Codex could not start, so signing in can't begin. Close this window "
+                    "and open it again, then press Sign in.")
             return False
 
         def started_(result, error):
@@ -1558,7 +1560,7 @@ class CodexAgent(Agent):
             if error or not isinstance(url, str):
                 ui.note("Codex could not start signing in"
                         + (": " + str(error.get("message")) if error else "")
-                        + ". Open a terminal and type: codex login")
+                        + ". Press Sign in to try again.")
                 return
             ui.open_link(url)
             ui.note("Your web browser opened ChatGPT's sign-in page. Sign in there with your "

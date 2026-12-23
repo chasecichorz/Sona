@@ -10,6 +10,16 @@ says.
 December 23, 2026
 -----------------
 
+- The Sona Manual, and the messages of the AI windows, the Talking Clock
+  and the desktop, now say where to go instead of what to type: Sona
+  Manager's All Software to add a program, Installed Programs to put one
+  back, Speech to hear a voice, Updates to choose weekly or daily. Sona
+  Telegram's part no longer asks for an API ID of your own (it gets
+  Sona's by itself). "Changing your system" starts with what Sona Manager
+  does; editing configuration.nix by hand is the advanced way. The web
+  page says that on a Sona computer, USB Utility writes the install disc
+  to a USB stick.
+
 - Sona on Arch now calls itself Sona everywhere: in the boot menus of its
   disc and of the installed computer, and in System Information. It says
   "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
