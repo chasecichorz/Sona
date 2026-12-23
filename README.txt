@@ -81,7 +81,9 @@ What you get
   (Mumble voice chat made for screen readers, with Sona's own server
   first in its list: Internet in the Main Menu, see "Sona Chat" below),
   RS Games
-  (accessible online games, under Games in the menu), BrailleBlaster
+  (accessible online games, under Games in the menu), Tux Typing
+  (talking) (Tux4Kids' typing game for children, with speech added by
+  Sona, under Games; see "Tux Typing (talking)" below), BrailleBlaster
   (APH's braille transcription program, under Office; not installed
   unless added: sona add brailleblaster), Google Voice (calls, texts
   and voicemail with a Google Voice number, in an app window of your
@@ -2644,6 +2646,43 @@ Sona Chat's settings, and the channel passwords that worked, stay in
 passwords are in it), and the window's own choices in
 ~/.config/sona/barnard.json.
 
+Tux Typing (talking)
+--------------------
+
+Tux Typing is the typing game for children by the Tux4Kids team
+(github.com/tux4kids/tuxtype). Sona adds speech to it, through Speech
+Dispatcher, so a child who cannot see the screen can play by ear. Open
+it from Games in the menu, or type tuxtype in a terminal. The arrow keys,
+Enter and Escape are all you need.
+
+What it says:
+
+- Menus and lists: the screen title, then each item as you move to it,
+  for example "Comet Zap, 2 of 5". F1 says the keys.
+- Lessons and Phrase Typing: the lesson text, the phrase to type, then
+  each letter as it is due ("next: capital T"). A wrong key says the key
+  you pressed and the key wanted. At the end of a phrase: words per
+  minute and accuracy.
+- Fish Cascade and Comet Zap: each new word as it appears, then spelled,
+  with a short tick from the left or the right speaker where it falls.
+  "Hurry" about three seconds before a word lands, the word when you hit
+  it, "missed" when one lands, and the level, score and lives. F2 says
+  them again. Escape or the Pause key pauses; Space goes back to the game.
+
+Keys in the menus:
+
+- F5 turns speech off (for children who can see the screen) and on.
+- F6 and F7 make speech slower or faster.
+- F8 and F9 make the games slower or faster while speech is on. They
+  start at 70 percent of their normal speed.
+
+These are kept in ~/.tuxtype/settings.txt. In a terminal: tuxtype
+--nospeech, tuxtype --speech-rate 20, tuxtype --game-speed 50.
+
+Remove it in Sona Manager, Installed Programs, or with: sona remove
+tux-typing. The word list editor does not speak yet.
+
+
 Windows audio games
 -------------------
 
@@ -3172,7 +3211,7 @@ Installed Programs, such as linda or yaru):
 - brave, dictation, orca, talking-clock, terminal, calculator,
   developer-tools, claude-code, codex, antigravity, postroom,
   thunderbird, evolution, vlc, spotify, sona-studio, virtual-cables,
-  teamtalk, barnard, rs-games, wine, steam, appimage,
+  teamtalk, barnard, rs-games, tux-typing, wine, steam, appimage,
   cloud-storage, iphone, onboard, space-battles.
 
 - media-center: Sona Media Center, by Josh. Your music, recordings and
@@ -3185,6 +3224,8 @@ Installed Programs, such as linda or yaru):
 - jukebox: Sona Jukebox, by Josh. The network ports it opens for a
   room at home (TCP 47830 and 47831, UDP 47830 and 47832) close with it.
 - open-world: Open World, Josh's audio game.
+- tux-typing: Tux Typing (talking), Tux4Kids' typing game with Sona's
+  speech. Your settings stay in ~/.tuxtype.
 - clock-sounds: the Talking Clock's sound packs, by Josh (grandfather
   clock, church bells, cuckoo clock, farmyard, digital and calm). The
   Talking Clock stays, with its Standard sounds: the Westminster chime

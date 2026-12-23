@@ -48,6 +48,8 @@ let
   virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
   teamtalk = pkgs.callPackage ./teamtalk.nix { };
   rsgames = pkgs.callPackage ./rsgames.nix { };
+  # Tux Typing, Tux4Kids' typing game, with Sona's speech patch.
+  tuxtype-accessible = pkgs.callPackage ./tuxtype-accessible.nix { };
   brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
   google-voice = pkgs.callPackage ./google-voice.nix { };
   # Sona Magnifier, the screen magnifier (its keys: sona-desktop.nix).
@@ -1057,6 +1059,7 @@ in
     # computer.)
     open-world-game
     space-battles-game
+    tuxtype-accessible
     sona-dictate
     sona-reader
     sona-assist
@@ -1085,6 +1088,9 @@ in
   # RS Games, accessible online games, from its official Linux build
   # (rsgames.nix).
   ++ lib.optional (have "rs-games") rsgames
+  # Tux Typing (talking): Tux4Kids' typing game for children, made to
+  # speak through Speech Dispatcher (tuxtype-accessible.nix).
+  ++ lib.optional (have "tux-typing") tuxtype-accessible
   # BrailleBlaster, APH's braille transcription program, from its official
   # Linux build (brailleblaster.nix). Offered, not installed by default.
   ++ lib.optional (have "brailleblaster") brailleblaster

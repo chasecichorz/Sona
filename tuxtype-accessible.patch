@@ -1,0 +1,1370 @@
+diff --git a/configure.ac b/configure.ac
+index 644642c..ca2d614 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -248,6 +248,11 @@ LIBS="$LIBS $XML2_LIBS"
+ 
+ dnl libt4kcommon is now required: --------------------------------------------
+ 
++dnl Speech Dispatcher, for the speech in speech.c:
++PKG_CHECK_MODULES([SPEECHD], [speech-dispatcher])
++CFLAGS="$CFLAGS $SPEECHD_CFLAGS"
++LIBS="$LIBS $SPEECHD_LIBS"
++
+ PKG_CHECK_MODULES([T4K_COMMON],
+ 	[t4k_common],
+ 	[],
+diff --git a/src/Makefile.am b/src/Makefile.am
+index 15ce86f..9627854 100644
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -80,6 +80,7 @@ tuxtype_SOURCES = 	\
+ 	SDL_extras.c	\
+ 	setup.c		\
+ 	snow.c		\
++	speech.c	\
+ 	theme.c		\
+ 	titlescreen.c
+ TuxType_SOURCES  = $(tuxtype_SOURCES)
+@@ -96,6 +97,7 @@ EXTRA_DIST =		\
+ 	globals.h 	\
+ 	input_methods.h	\
+ 	laser.h		\
++	speech.h	\
+ 	mysetenv.h	\
+ 	pixels.h	\
+ 	playgame.h 	\
+diff --git a/src/editor.c b/src/editor.c
+index 3ca484d..ab7f12d 100644
+--- a/src/editor.c
++++ b/src/editor.c
+@@ -34,6 +34,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ #include "SDL_image.h"
+ #include "convert_utf.h"
+ #include "editor.h"
++#include "speech.h"
+ 
+ 
+ void ChooseListToEdit(void)
+@@ -59,6 +60,7 @@ void ChooseListToEdit(void)
+   int i, j = 0;
+   int redraw = 0;
+   int change = 0;
++  int spoken = 0;
+ 
+ 
+   //Arrays for the list of editable word lists:
+@@ -410,6 +412,11 @@ void ChooseListToEdit(void)
+     {
+       int start;
+ 
++      tts_list(spoken ? NULL : _("Edit word lists, choose a list. "
++                                 "The editor itself does not speak yet"),
++               num_lists ? list_titles[loc] : NULL, loc, num_lists);
++      spoken = 1;
++
+       if(CurrentBkgd())
+         SDL_BlitSurface(CurrentBkgd(), NULL, screen, NULL);
+ 
+diff --git a/src/globals.h b/src/globals.h
+index 25efba9..3b5233e 100644
+--- a/src/globals.h
++++ b/src/globals.h
+@@ -108,6 +108,9 @@ typedef struct game_option_type{
+   int o_lives;
+   int sound_vol;
+   int hidden; // Read the README file in the image directory for info on this ;)
++  int speech;            // speak menus, lessons and games (speech.c)
++  int speech_rate;       // -100 to 100
++  int speech_game_speed; // percent of the game speed while speech is on
+ } game_option_type;
+ 
+ 
+diff --git a/src/laser.c b/src/laser.c
+index 7ece5d4..ae6874a 100644
+--- a/src/laser.c
++++ b/src/laser.c
+@@ -32,6 +32,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ #include "funcs.h"
+ #include "SDL_extras.h"
+ #include "laser.h"
++#include "speech.h"
++#include <wctype.h>
+ 
+ 
+ #define FPS (1000 / 15)   /* 15 fps max */
+@@ -93,6 +95,9 @@ int PlayLaserGame(int diff_level)
+ 	SDL_Rect  src, dest;
+ 	/* str[] is a buffer to draw the scores, waves, etc. (don't need wchar_t) */
+ 	char str[64]; 
++	float fall = 0;       /* speech: fraction of a pixel still to fall */
++	int step;             /* pixels the comets fall this frame         */
++	int shields_lost, cities_lost;
+ 
+ 	LOG( "starting Comet Zap game\n" );
+ 	DOUT( diff_level );
+@@ -184,9 +189,21 @@ int PlayLaserGame(int diff_level)
+ 				if (key == SDLK_F11)
+ 					SDL_SaveBMP( screen, "laser.bmp");
+ 
+-				if (key == SDLK_ESCAPE)
++				if (key == SDLK_ESCAPE || key == SDLK_PAUSE)
+ 					paused = 1;
+ 
++				if (key == SDLK_F2) {
++					int alive = 0;
++					for (i = 0; i < NUM_CITIES; i++)
++						if (cities[i].alive && !cities[i].expl)
++							alive++;
++					tts_menu(_("Wave %d. Score %d. %d cities left."), wave, score, alive);
++				}
++
++				/* Keys that type nothing are not answers: */
++				if (event.key.keysym.unicode == 0)
++					continue;
++
+ 				/* --- eat other keys until level wait has passed --- */ 
+ 				if (level_start_wait > 0) 
+ 					key = SDLK_UNKNOWN;
+@@ -249,6 +266,15 @@ int PlayLaserGame(int diff_level)
+ 				/* Destroy comet: */
+ 		  
+ 				comets[lowest].expl = COMET_EXPL_START;
++
++				/* Speech: the word, once its last letter is hit: */
++				if (!comets[lowest].next)
++				{
++					if (comets[lowest].word)
++						tts_word(comets[lowest].word, 0);
++					else
++						tts_char(NULL, comets[lowest].ch);
++				}
+ 				/* Make next letter in word shootable: */
+ 				comets[lowest].shootable = 0;
+                                 if (comets[lowest].next)
+@@ -364,7 +390,13 @@ int PlayLaserGame(int diff_level)
+      
+ 		num_comets_alive = 0;
+ 
+-		distanceMoved += speed;
++		/* Slower while speech is on (settings.speech_game_speed): */
++		fall += speed * tts_game_speed();
++		step = (int)fall;
++		fall -= step;
++
++		distanceMoved += step;
++		shields_lost = cities_lost = 0;
+       
+ 		for (i = 0; i < MAX_COMETS; i++) {
+ 			if (comets[i].alive) {
+@@ -372,7 +404,20 @@ int PlayLaserGame(int diff_level)
+ 				num_comets_alive++;
+ 
+ 				comets[i].x = comets[i].x + 0;
+-				comets[i].y = comets[i].y + speed;
++				comets[i].y = comets[i].y + step;
++
++				/* Speech: "hurry" and the letter to type, about three */
++				/* seconds before a word lands:                         */
++				if (comets[i].shootable && !comets[i].warned && comets[i].expl == 0
++				 && speed > 0
++				 && (screen->h - images[IMG_CITY_BLUE]->h - comets[i].y)
++				    < 3 * 15 * speed * tts_game_speed()) {
++					comet_type* c;
++					for (c = &comets[i]; c; c = c->next)
++						c->warned = 1;
++					tts_say(_("hurry"));
++					tts_char(NULL, towlower(comets[i].ch));
++				}
+ 	      
+ 				if (comets[i].y >= (screen->h - images[IMG_CITY_BLUE]->h) && comets[i].expl == 0) {
+ 
+@@ -380,10 +425,12 @@ int PlayLaserGame(int diff_level)
+ 		      
+ 					if (cities[comets[i].city].shields) {
+ 						cities[comets[i].city].shields = 0;
++						shields_lost++;
+ 						PlaySound(sounds[SND_SHIELDSDOWN]);
+ 						laser_add_score(-50 * (diff_level+1));
+ 					} else {
+ 						cities[comets[i].city].expl = CITY_EXPL_START;
++						cities_lost++;
+ 						PlaySound(sounds[SND_EXPLOSION]);
+ 						laser_add_score(-100 * (diff_level+1));
+ 					}
+@@ -408,6 +455,19 @@ int PlayLaserGame(int diff_level)
+ 		}
+ 
+ 
++		/* Speech: once per frame, what the comets that landed did: */
++		if (shields_lost || cities_lost) {
++			int alive = 0;
++			for (i = 0; i < NUM_CITIES; i++)
++				if (cities[i].alive && !cities[i].expl)
++					alive++;
++			tts_say(_("missed"));
++			if (shields_lost)
++				tts_say(_("%d shields down"), shields_lost);
++			if (cities_lost)
++				tts_say(_("%d cities lost, %d left"), cities_lost, alive);
++		}
++
+ 		/* Handle laser: */
+ 
+ 		if (laser.alive > 0)
+@@ -442,6 +502,7 @@ int PlayLaserGame(int diff_level)
+ 
+ 						/* No more cities!  Game over! */
+ 						gameover = GAMEOVER_COUNTER_START;
++						tts_say(_("Game over. Score %d, wave %d."), score, wave);
+ 					}
+ 				}
+ 			}
+@@ -477,8 +538,10 @@ int PlayLaserGame(int diff_level)
+ 				done = 1;
+ 		}
+                 
+-                if ((num_cities_alive==0) && (gameover == 0))
++                if ((num_cities_alive==0) && (gameover == 0)) {
+                     gameover = GAMEOVER_COUNTER_START;
++                    tts_say(_("Game over. Score %d, wave %d."), score, wave);
++                }
+       
+ 		/* Draw background: */
+      
+@@ -805,6 +868,21 @@ static void laser_reset_level(int diff_level)
+ 
+   pre_wave_score = score;
+ 
++  /* Speech: the wave, the score and the cities: */
++  {
++    int alive = 0;
++    for (i = 0; i < NUM_CITIES; i++)
++      if (cities[i].alive && !cities[i].expl)
++        alive++;
++    if (wave == 1)
++    {
++      tts_stop();
++      tts_say(_("Comet Zap. Type each word, letter by letter, before it lands. "
++                "Escape pauses, F2 says the score."));
++    }
++    tts_say(_("Wave %d. Score %d. %d cities."), wave, score, alive);
++  }
++
+   /* Set number of attackers & speed for this wave: */
+ 
+   switch (diff_level) {
+@@ -866,6 +944,10 @@ static void laser_add_comet(int diff_level)
+               /* single letters always shootable: */
+               comets[location].shootable = 1;
+               comets[location].next = NULL;
++              comets[location].warned = 0;
++              comets[location].word = NULL;
++              tts_cue(target, NUM_CITIES);
++              tts_char(NULL, towlower(comets[location].ch));
+ 
+               add--;
+             }
+@@ -895,6 +977,10 @@ static void laser_add_comet(int diff_level)
+           } while (target == last);
+           last = target;
+ 
++          /* Speech: the new word, spelled, with a tick above its first city: */
++          tts_cue(target, NUM_CITIES);
++          tts_word(word, 1);
++
+ 		for (i = 0; i < wcslen(word); i++)
+ 		{
+  			while ((comets[location].alive == 1) && (location < MAX_COMETS))
+@@ -914,6 +1000,8 @@ static void laser_add_comet(int diff_level)
+ 				comets[location].y = 0;
+ 				comets[location].ch = word[i];
+ 				comets[location].next = NULL;
++				comets[location].warned = 0;
++				comets[location].word = word;
+ 
+ 				/* Take care of link from previous letter's comet: */
+ 				if (prev_comet)
+diff --git a/src/laser.h b/src/laser.h
+index 22ec576..b322f3f 100644
+--- a/src/laser.h
++++ b/src/laser.h
+@@ -45,6 +45,8 @@ typedef struct comet_type {
+   int shootable;
+   struct comet_type* next;
+   wchar_t ch;
++  int warned;            /* speech: "hurry" said */
++  const wchar_t* word;   /* speech: the word this letter belongs to */
+ } comet_type;
+ 
+ typedef struct city_type {
+diff --git a/src/main.c b/src/main.c
+index 34b2d6c..a8c71f4 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -30,6 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ #include "globals.h"
+ #include "funcs.h"
+ #include "SDL_extras.h"
++#include "speech.h"
+ 
+ SDL_Surface* screen;
+ SDL_Event  event;
+@@ -82,6 +83,12 @@ int main(int argc, char *argv[])
+         fprintf(stderr, "\n\n\t-sp, --speed");
+         fprintf(stderr, "\n\t\tSpeed up gameplay (for use on slower");
+         fprintf(stderr, "\n\t\tmachines)");
++        fprintf(stderr, "\n\n\t--speech, --nospeech");
++        fprintf(stderr, "\n\t\tSpeak menus, lessons and games (default), or not");
++        fprintf(stderr, "\n\n\t--speech-rate {N}");
++        fprintf(stderr, "\n\t\tSpeech rate, -100 (slow) to 100 (fast)");
++        fprintf(stderr, "\n\n\t--game-speed {N}");
++        fprintf(stderr, "\n\t\tGame speed in percent while speech is on (20 to 100)");
+         fprintf(stderr, "\n\n\t-d, --debug");
+         fprintf(stderr, "\n\t\tEnable debug mode (output)\n");
+         fprintf(stderr, "\n\n\t-v, --version");
+@@ -128,6 +135,18 @@ int main(int argc, char *argv[])
+          || (strcmp(argv[i], "-hidden") == 0))
+         settings.hidden = 1;
+ 
++      if (strcmp(argv[i], "--speech") == 0)
++        settings.speech = 1;
++
++      if (strcmp(argv[i], "--nospeech") == 0)
++        settings.speech = 0;
++
++      if (strcmp(argv[i], "--speech-rate") == 0 && i + 1 < argc)
++        settings.speech_rate = atoi(argv[++i]);
++
++      if (strcmp(argv[i], "--game-speed") == 0 && i + 1 < argc)
++        settings.speech_game_speed = atoi(argv[++i]);
++
+       if (  (strcmp(argv[i], "-t") == 0)
+          || (strcmp(argv[i], "--theme") == 0))
+         SetupPaths(argv[++i]);
+@@ -184,11 +203,15 @@ int main(int argc, char *argv[])
+   LoadLang();
+   LoadKeyboard();
+ 
++  tts_init();
++
+   /* Now actually play the game: */
+   TitleScreen();
+ 
+   SaveSettings();
+ 
++  tts_quit();
++
+   /* Release heap: */
+   Cleanup();
+ 
+diff --git a/src/options.c b/src/options.c
+index 95aa08f..7e89494 100644
+--- a/src/options.c
++++ b/src/options.c
+@@ -30,6 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ #include "globals.h"
+ #include "funcs.h"
++#include "speech.h"
+ 
+ /* Local function prototypes: */
+ 
+@@ -54,4 +55,7 @@ void Opts_Initialize(void)
+   settings.o_lives = DEFAULT_O_LIVES;
+   settings.sound_vol = DEFAULT_SOUND_VOL;
+   settings.hidden = DEFAULT_HIDDEN; 
++  settings.speech = DEFAULT_SPEECH;
++  settings.speech_rate = DEFAULT_SPEECH_RATE;
++  settings.speech_game_speed = DEFAULT_SPEECH_GAME_SPEED;
+ }
+diff --git a/src/pause.c b/src/pause.c
+index 015efe7..aafbc9a 100644
+--- a/src/pause.c
++++ b/src/pause.c
+@@ -31,6 +31,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ #include "globals.h"
+ #include "funcs.h"
+ #include "SDL_extras.h"
++#include "speech.h"
+ 
+ static Mix_Chunk *pause_sfx = NULL;
+ static SDL_Surface *up = NULL, *down = NULL, *left = NULL, *right = NULL;
+@@ -91,6 +92,9 @@ int Pause(void)
+ 
+ 	SDL_EnableKeyRepeat( 1, 20 );
+ 
++	tts_menu(_("Paused. Space goes back to the game, Escape leaves it. "
++	           "Left and right arrows: effects volume. Up and down arrows: music volume."));
++
+ 	/* --- wait for space, click, or exit --- */
+ 
+ 	while (paused) {
+@@ -190,6 +194,10 @@ int Pause(void)
+ 			    }
+ 
+ 				draw_vols(sfx_volume, mus_volume);
++				if (sfx_volume != old_sfx_volume)
++					tts_menu(_("Effects %d percent"), sfx_volume * 100 / MIX_MAX_VOLUME);
++				else
++					tts_menu(_("Music %d percent"), mus_volume * 100 / MIX_MAX_VOLUME);
+ 				settings.mus_volume=mus_volume;
+ 				settings.sfx_volume=sfx_volume;
+ 				SDL_Flip(screen);
+@@ -201,6 +209,8 @@ int Pause(void)
+ 
+ 	/* --- Return to previous state --- */
+ 
++	tts_menu(quit ? _("Leaving the game") : _("Back to the game"));
++
+ 	SDL_EnableKeyRepeat( 0, SDL_DEFAULT_REPEAT_INTERVAL );
+ 
+ 	SDL_ShowCursor(0);
+diff --git a/src/playgame.c b/src/playgame.c
+index ff37ad7..eed4acf 100644
+--- a/src/playgame.c
++++ b/src/playgame.c
+@@ -34,6 +34,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ #include "snow.h"
+ #include "SDL_extras.h"
+ #include "input_methods.h"
++#include "speech.h"
+ 
+ /* Should these be constants? */
+ static int tux_max_width = 0;                // the max width of the images of tux
+@@ -234,6 +235,14 @@ int PlayCascade(int diflevel)
+ 
+       ResetObjects();
+ 
++      /* Speech: the level, the fish to catch and the lives: */
++      tts_stop();
++      if (curlevel == 0)
++        tts_say(_("Fish Cascade. Type each word before its fish lands. "
++                  "Escape pauses, F2 says the score."));
++      tts_say(_("Level %d. Catch %d fish. %d lives."),
++              curlevel + 1, fish_left, curlives);
++
+       if (settings.sys_sound)
+       {
+         //TODO make use of more music files
+@@ -279,6 +288,11 @@ int PlayCascade(int diflevel)
+                 SDL_SaveBMP(screen, "screenshot.bmp");
+                 break;
+ 
++              case SDLK_F2:
++                tts_menu(_("Level %d. %d fish left to catch. %d lives."),
++                         curlevel + 1, fish_left, curlives);
++                break;
++
+               case SDLK_F6:
+                 settings.o_lives = settings.o_lives - 10;
+                 curlives = curlives - 10;
+@@ -306,6 +320,7 @@ int PlayCascade(int diflevel)
+                 break;
+ 
+               case SDLK_ESCAPE:
++              case SDLK_PAUSE:
+                 /* Pause() returns 1 if quitting, */
+                 /* 0 if returning to game:        */
+                 if (Pause() == 1)
+@@ -449,6 +464,8 @@ int PlayCascade(int diflevel)
+         if (curlevel < 4)  /* Advance to next level */
+         {
+           LOG( "--->NEXT LEVEL!\n" );
++          tts_stop();
++          tts_say(_("Level complete!"));
+           done_frames = MAX_END_FRAMES_BETWEEN_LEVELS;
+           playing_level = 1;
+           xamp = 0;
+@@ -458,6 +475,8 @@ int PlayCascade(int diflevel)
+         else
+         {
+           LOG( "--->WINNER!\n" );
++          tts_stop();
++          tts_say(_("You won the game!"));
+           done_frames = MAX_END_FRAMES_WIN_GAME;
+           still_playing = 0;
+           xamp = WIN_GAME_XAMP;
+@@ -480,6 +499,9 @@ int PlayCascade(int diflevel)
+       else  /* Did not win the level  :-(     */
+       {
+         LOG( "--->LOST :(\n" );
++        tts_stop();
++        tts_say(_("Game over. You caught %d fish on level %d."),
++                local_max_fishies - fish_left, curlevel + 1);
+         done_frames = MAX_END_FRAMES_GAMEOVER;
+         xamp = 0;
+         yamp = 0;
+@@ -1053,6 +1075,7 @@ static void SpawnFishies(int diflevel, int* fishies, int* frame)
+   fish_object[*fishies].len = wcslen(new_word); //using wchar_t[] now
+   fish_object[*fishies].alive = 1;
+   fish_object[*fishies].can_eat = 0;
++  fish_object[*fishies].warned = 0;
+   fish_object[*fishies].w = fish_sprite->frame[0]->w * fish_object[*fishies].len;
+   fish_object[*fishies].x = rand() % (screen->w - fish_object[*fishies].w);
+   fish_object[*fishies].y = 0;
+@@ -1082,6 +1105,13 @@ static void SpawnFishies(int diflevel, int* fishies, int* frame)
+       fprintf(stderr, "SpawnFishies() - invalid diflevel: %d\n", diflevel);
+   }
+ 
++  /* Slower while speech is on, so it can be played by ear (settings.speech_game_speed): */
++  fish_object[*fishies].dy *= tts_game_speed();
++
++  /* Speech: the new word, spelled, with a tick placed where it falls: */
++  tts_cue((int)(fish_object[*fishies].x + fish_object[*fishies].w / 2) * 9 / screen->w, 9);
++  tts_word(new_word, 1);
++
+   /* Calculate the frame number at which the bottom of the fish will reach the top of Tux */
+   fish_object[*fishies].splat_time = *frame + 
+            (screen->h - fish_sprite->frame[0]->h - tux_object.spr[TUX_STANDING][0]->frame[0]->h)
+@@ -1206,6 +1236,11 @@ static void AddSplat(int* splats, struct fishypoo* f, int* curlives, int* frame)
+   if (*curlives <= 0)
+     *curlives = 0;
+ 
++  /* Speech: the missed word and the lives left: */
++  tts_say(_("missed"));
++  tts_word(f->word, 0);
++  tts_say(_("%d lives left"), *curlives);
++
+   if (settings.sys_sound) 
+     Mix_PlayChannel(SPLAT_WAV, sound[SPLAT_WAV], 0);
+ 
+@@ -1334,6 +1369,17 @@ static void MoveFishies(int *fishies, int *splats, int *lifes, int *frame)
+         EraseSprite( fish_sprite, fish_object[i].x + (fish_sprite->frame[0]->w*j), fish_object[i].y );
+ 	            
+       fish_object[i].y += fish_object[i].dy;
++
++      /* Speech: "hurry" about three seconds before an untyped word lands: */
++      if (!fish_object[i].can_eat && !fish_object[i].warned
++       && fish_object[i].dy > 0
++       && ((screen->h) - fish_sprite->frame[fish_sprite->cur]->h - 1 - fish_object[i].y)
++          / fish_object[i].dy < 3 * FRAMES_PER_SEC)
++      {
++        fish_object[i].warned = 1;
++        tts_say(_("hurry"));
++        tts_word(fish_object[i].word, 0);
++      }
+ 	
+       if (fish_object[i].y >= (screen->h) - fish_sprite->frame[fish_sprite->cur]->h - 1) 
+          AddSplat( splats, &fish_object[i], lifes, frame );
+@@ -1394,6 +1440,8 @@ void UpdateTux(wchar_t letter_pressed, int fishies, int frame) {
+ 
+ 	if (which!=-1) {
+ 		fish_object[which].can_eat = 1;
++		/* Speech: say the word that was hit: */
++		tts_word(fish_object[which].word, 0);
+ 		tux_object.wordlen = 0;
+ 		tux_object.word[0] = 0;
+ 	}
+diff --git a/src/playgame.h b/src/playgame.h
+index e1d7329..d8608bb 100644
+--- a/src/playgame.h
++++ b/src/playgame.h
+@@ -112,6 +112,7 @@ struct fishypoo {
+     size_t len;
+     int    splat_time;
+     double dy;
++    int    warned;  /* speech: "hurry" said */
+ } fish_object[MAX_FISHIES_HARD + 1];
+ 
+ struct fishypoo null_fishy;
+diff --git a/src/practice.c b/src/practice.c
+index 603a2e5..264e3b8 100644
+--- a/src/practice.c
++++ b/src/practice.c
+@@ -23,6 +23,7 @@ Sreyas Kurumanghat <k.sreyas@gmail.com>
+ 
+ #include "globals.h"
+ #include "funcs.h"
++#include "speech.h"
+ #include "SDL_extras.h"
+ #include "convert_utf.h"
+ 
+@@ -134,6 +135,9 @@ int Phrases(wchar_t* pphrase )
+   float accuracy = 0;
+   int cur_phrase = 0;
+   int keytimes[MAX_PHRASE_LENGTH] = {0};
++  int speak_phrase = 1;   /* speech: say the whole phrase next      */
++  int spoken_cursor = -1; /* speech: the letter last said as "next" */
++  int intro = 1;
+   char time_str[20];
+   char chars_typed_str[20];
+   char cpm_str[20];
+@@ -192,6 +196,7 @@ int Phrases(wchar_t* pphrase )
+         prev_wrap = 0;
+         correct_chars = 0;
+         wrong_chars = 0;
++        speak_phrase = 1;
+         /* No 'break;' so we drop through to do case 1 as well : */
+ 
+       /* state == 1 means complete redraw needed                          */
+@@ -382,6 +387,27 @@ int Phrases(wchar_t* pphrase )
+     /* This blits the next character onto the screen in a large font: */
+     display_next_letter(phrases[cur_phrase], cursor);
+ 
++    /* Speech: the phrase when it is new, then each letter as it is due: */
++    if (speak_phrase)
++    {
++      tts_stop();
++      if (intro && !once_only)
++        tts_say(_("Phrase typing. Up and down arrows change the phrase, "
++                  "Escape pauses."));
++      intro = 0;
++      tts_say(_("Type:"));
++      tts_wsay(phrases[cur_phrase]);
++      speak_phrase = 0;
++      spoken_cursor = -1;
++    }
++    if (cursor != spoken_cursor && cursor < wcslen(phrases[cur_phrase]))
++    {
++      if (spoken_cursor != -1)
++        tts_stop();
++      tts_char(_("next:"), phrases[cur_phrase][cursor]);
++      spoken_cursor = cursor;
++    }
++
+     while  (SDL_PollEvent(&event))
+     {
+       if (event.type == SDL_KEYDOWN)
+@@ -397,10 +423,13 @@ int Phrases(wchar_t* pphrase )
+         switch(event.key.keysym.sym)
+         {
+           case  SDLK_ESCAPE:
++          case  SDLK_PAUSE:
+             if (Pause() == 1)
+                quit = 1;
+             // continue loop and/or redraw screen
+             state = 1;
++            /* speech: say the next letter again */
++            spoken_cursor = -2;
+             break;
+ 
+           case  SDLK_F10:
+@@ -745,6 +774,12 @@ int Phrases(wchar_t* pphrase )
+ 
+               PlaySound(cheer);
+ 
++              tts_stop();
++              tts_say(_("Well done! %.0f words per minute, accuracy %.0f percent. "
++                        "Press any key."),
++                      total > 0 ? ((float)correct_chars / 5) / ((float)total / 60000) : 0.0,
++                      accuracy * 100);
++
+               while (!done)
+               {
+                 while (SDL_PollEvent(&event))
+@@ -805,6 +840,15 @@ int Phrases(wchar_t* pphrase )
+             {
+               wrong_chars++;
+               PlaySound(wrong);
++
++              /* Speech: the key pressed and the key wanted: */
++              if (event.key.keysym.unicode)
++              {
++                tts_stop();
++                tts_char(_("You typed"), (wchar_t)event.key.keysym.unicode);
++                tts_char(_("wanted"), phrases[cur_phrase][cursor]);
++                spoken_cursor = cursor;
++              }
+             }
+           }
+         }
+diff --git a/src/scripting.c b/src/scripting.c
+index 812f910..34a57f5 100644
+--- a/src/scripting.c
++++ b/src/scripting.c
+@@ -28,6 +28,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ 
+ #include "scripting.h"
++#include "speech.h"
+ #define MAX_LESSONS 100
+ #include "SDL_extras.h"
+ #include "convert_utf.h"
+@@ -146,6 +147,7 @@ int XMLLesson(void)
+   int loc = 0;
+   int old_loc = 1;
+   int found = 0;
++  int spoken = 0;
+ 
+ 
+   LOG("Entering XMLLesson():\n");
+@@ -434,6 +436,10 @@ int XMLLesson(void)
+     {
+       int start;
+ 
++      tts_list(spoken ? NULL : _("Lessons, choose a lesson"),
++               num_scripts ? script_filenames[loc] : NULL, loc, num_scripts);
++      spoken = 1;
++
+       SDL_BlitSurface(CurrentBkgd(), NULL, screen, NULL );
+ 
+       start = loc - (loc % 8);
+@@ -1141,6 +1147,9 @@ static void run_script(void)
+ 
+     curItem = curPage->items;
+ 
++    /* Speech: a new page stops what the last page was saying: */
++    tts_stop();
++
+     /* --- setup background color --- */
+     if (curPage->bgcolor)
+       SDL_FillRect( screen, NULL, COL2RGB(curPage->bgcolor));
+@@ -1298,6 +1307,8 @@ static void run_script(void)
+ 
+           shown = 0;
+ 
++          /* Speech: read the text out, after what came before it: */
++          tts_say("%s", curItem->data);
+ 
+           do 
+           {
+@@ -1395,6 +1406,8 @@ static void run_script(void)
+           // Make sure everything is on screen 
+           SDL_Flip(screen);
+ 
++          tts_say(_("Press space or Enter to go on, Left arrow to go back, Escape to leave."));
++
+           while (!done)
+           {
+             SDL_Delay(100);
+@@ -1462,6 +1475,8 @@ static void run_script(void)
+           // Make sure everything is on screen 
+           SDL_Flip(screen);
+ 
++          tts_say(_("Press P to start, Escape to leave."));
++
+           while (!done)
+           {
+             SDL_Delay(100);
+diff --git a/src/setup.c b/src/setup.c
+index 7e5ca3b..caaad20 100644
+--- a/src/setup.c
++++ b/src/setup.c
+@@ -199,7 +199,7 @@ void LibInit(Uint32 lib_flags)
+     {
+       LOG("About to call Mix_OpenAudio():\n");
+ //    if (Mix_OpenAudio(22050, AUDIO_S16, 1, 2048) == -1)
+-      if(Mix_OpenAudio(MIX_DEFAULT_FREQUENCY, MIX_DEFAULT_FORMAT, 1, 2048) ==
++      if(Mix_OpenAudio(MIX_DEFAULT_FREQUENCY, MIX_DEFAULT_FORMAT, 2, 2048) ==
+ 		      -1)
+       {
+         fprintf(stderr, "Warning: Mix_OpenAudio() failed\n - Reasons: %s\n", SDL_GetError());
+@@ -335,6 +335,21 @@ static int load_settings_fp(FILE* fp)
+       settings.menu_music = atoi(value);
+       setting_found = 1;
+     }
++    else if (strncmp(setting, "speech", FNLEN) == 0)
++    {
++      settings.speech = atoi(value);
++      setting_found = 1;
++    }
++    else if (strncmp(setting, "speech_rate", FNLEN) == 0)
++    {
++      settings.speech_rate = atoi(value);
++      setting_found = 1;
++    }
++    else if (strncmp(setting, "speech_game_speed", FNLEN) == 0)
++    {
++      settings.speech_game_speed = atoi(value);
++      setting_found = 1;
++    }
+     else if (strncmp( setting, "fullscreen", FNLEN ) == 0 )
+     {
+       settings.fullscreen = atoi(value);
+@@ -421,6 +436,9 @@ void SaveSettings(void)
+ 	fprintf( settingsFile, "sfx_volume=%d\n", settings.sfx_volume );
+ 	fprintf( settingsFile, "menu_music=%d\n", settings.menu_music );
+ 	fprintf( settingsFile, "fullscreen=%d\n", settings.fullscreen);
++	fprintf( settingsFile, "speech=%d\n", settings.speech);
++	fprintf( settingsFile, "speech_rate=%d\n", settings.speech_rate);
++	fprintf( settingsFile, "speech_game_speed=%d\n", settings.speech_game_speed);
+ 
+ 
+ // 	if (screen->flags & SDL_FULLSCREEN){
+diff --git a/src/speech.c b/src/speech.c
+new file mode 100644
+index 0000000..606e147
+--- /dev/null
++++ b/src/speech.c
+@@ -0,0 +1,351 @@
++/*
++   speech.c:
++
++   Speech for Tux Typing, through Speech Dispatcher (libspeechd), so that
++   blind children can play by ear.  Added for Sona (sonalinux.com).
++
++   Menus stop older speech before they speak, so the newest item is the
++   one heard.  Games and lessons queue their words, so none are dropped.
++   Only Tux Typing's own speech is ever stopped (spd_cancel works on this
++   program's connection alone), never a screen reader's.
++
++   Copyright 2026 the Sona developers.
++
++   speech.c is part of Tux Typing.
++
++   Tux Typing is free software; you can redistribute it and/or modify
++   it under the terms of the GNU General Public License as published by
++   the Free Software Foundation; either version 3 of the License, or
++   (at your option) any later version.
++*/
++
++#include <stdarg.h>
++#include <wctype.h>
++#include <libspeechd.h>
++
++#include "globals.h"
++#include "funcs.h"
++#include "speech.h"
++
++static SPDConnection* conn = NULL;
++
++#define CUE_COLUMNS 9
++static Mix_Chunk* cues[CUE_COLUMNS] = {NULL};
++static Uint8* cue_data[CUE_COLUMNS] = {NULL};
++static int cue_channel = -1;
++
++static void say_raw(const char* text)
++{
++  if (conn && text && *text)
++    spd_say(conn, SPD_MESSAGE, text);
++}
++
++static void apply_rate(void)
++{
++  if (conn)
++    spd_set_voice_rate(conn, settings.speech_rate);
++}
++
++void tts_init(void)
++{
++  if (settings.speech_rate < -100) settings.speech_rate = -100;
++  if (settings.speech_rate > 100) settings.speech_rate = 100;
++  if (settings.speech_game_speed < 20) settings.speech_game_speed = 20;
++  if (settings.speech_game_speed > 100) settings.speech_game_speed = 100;
++
++  conn = spd_open("tuxtype", "main", NULL, SPD_MODE_SINGLE);
++  if (!conn)
++  {
++    fprintf(stderr, "Tux Typing: cannot reach Speech Dispatcher, no speech.\n");
++    return;
++  }
++  apply_rate();
++}
++
++void tts_quit(void)
++{
++  int i;
++
++  if (conn)
++  {
++    spd_close(conn);
++    conn = NULL;
++  }
++  for (i = 0; i < CUE_COLUMNS; i++)
++  {
++    if (cues[i])
++      Mix_FreeChunk(cues[i]);
++    free(cue_data[i]);
++    cues[i] = NULL;
++    cue_data[i] = NULL;
++  }
++}
++
++int tts_on(void)
++{
++  return conn && settings.speech;
++}
++
++void tts_stop(void)
++{
++  if (conn)
++    spd_cancel(conn);
++}
++
++void tts_menu(const char* fmt, ...)
++{
++  char buf[1024];
++  va_list ap;
++
++  if (!tts_on())
++    return;
++  va_start(ap, fmt);
++  vsnprintf(buf, sizeof(buf), fmt, ap);
++  va_end(ap);
++  spd_cancel(conn);
++  say_raw(buf);
++}
++
++void tts_say(const char* fmt, ...)
++{
++  char buf[1024];
++  va_list ap;
++
++  if (!tts_on())
++    return;
++  va_start(ap, fmt);
++  vsnprintf(buf, sizeof(buf), fmt, ap);
++  va_end(ap);
++  say_raw(buf);
++}
++
++void tts_list(const char* title, const char* item, int index, int count)
++{
++  char name[256];
++  char* p;
++
++  if (count < 1 || !item)
++  {
++    if (title)
++      tts_menu("%s. %s", title, _("The list is empty"));
++    return;
++  }
++  /* File names read better without ".xml" and underscores: */
++  snprintf(name, sizeof(name), "%s", item);
++  p = strstr(name, ".xml");
++  if (p && p[4] == '\0')
++    *p = '\0';
++  for (p = name; *p; p++)
++    if (*p == '_')
++      *p = ' ';
++  if (title)
++    tts_menu("%s. %s, %d of %d", title, name, index + 1, count);
++  else
++    tts_menu("%s, %d of %d", name, index + 1, count);
++}
++
++/* wchar_t (UCS-4) to UTF-8, without needing a UTF-8 locale. */
++static void to_utf8(const wchar_t* in, char* out, int size)
++{
++  int n = 0;
++
++  for (; in && *in && n < size - 5; in++)
++  {
++    unsigned long c = (unsigned long)*in;
++
++    if (c < 0x80)
++      out[n++] = c;
++    else if (c < 0x800)
++    {
++      out[n++] = 0xC0 | (c >> 6);
++      out[n++] = 0x80 | (c & 0x3F);
++    }
++    else if (c < 0x10000)
++    {
++      out[n++] = 0xE0 | (c >> 12);
++      out[n++] = 0x80 | ((c >> 6) & 0x3F);
++      out[n++] = 0x80 | (c & 0x3F);
++    }
++    else
++    {
++      out[n++] = 0xF0 | (c >> 18);
++      out[n++] = 0x80 | ((c >> 12) & 0x3F);
++      out[n++] = 0x80 | ((c >> 6) & 0x3F);
++      out[n++] = 0x80 | (c & 0x3F);
++    }
++  }
++  out[n] = '\0';
++}
++
++void tts_wsay(const wchar_t* text)
++{
++  char buf[1024];
++
++  if (!tts_on() || !text)
++    return;
++  to_utf8(text, buf, sizeof(buf));
++  say_raw(buf);
++}
++
++/* Say one character by its name, as its own message (spd_char), so a
++   lone "a" is read as the letter and not as a word. */
++static void say_char(wchar_t c)
++{
++  wchar_t one[2];
++  char buf[8];
++
++  if (c == L' ')
++  {
++    say_raw(_("space"));
++    return;
++  }
++  one[0] = c;
++  one[1] = L'\0';
++  to_utf8(one, buf, sizeof(buf));
++  spd_char(conn, SPD_MESSAGE, buf);
++}
++
++void tts_char(const char* prefix, wchar_t c)
++{
++  char buf[256];
++
++  if (!tts_on())
++    return;
++  if (iswupper(c))
++  {
++    snprintf(buf, sizeof(buf), "%s %s", prefix ? prefix : "", _("capital"));
++    say_raw(buf);
++    c = towlower(c);
++  }
++  else if (prefix && *prefix)
++    say_raw(prefix);
++  say_char(c);
++}
++
++void tts_word(const wchar_t* word, int spell)
++{
++  wchar_t lower[256];
++  int i;
++
++  if (!tts_on() || !word)
++    return;
++  /* The games keep their words in capitals; say them as words: */
++  for (i = 0; word[i] && i < 255; i++)
++    lower[i] = towlower(word[i]);
++  lower[i] = L'\0';
++  tts_wsay(lower);
++  if (spell && wcslen(lower) > 1)
++    for (i = 0; lower[i]; i++)
++      say_char(lower[i]);
++}
++
++/* Make the ticks, one per column, panned from left to right and a little
++   higher in pitch to the right, for those who hear in mono. */
++static void make_cues(void)
++{
++  int freq, channels, col, i, len;
++  Uint16 format;
++
++  if (cues[0] || !settings.sys_sound)
++    return;
++  if (!Mix_QuerySpec(&freq, &format, &channels)
++   || format != AUDIO_S16SYS || channels != 2)
++    return;
++
++  len = freq / 12; /* about 80 ms */
++  for (col = 0; col < CUE_COLUMNS; col++)
++  {
++    float pan = (float)col / (CUE_COLUMNS - 1);
++    float left = cos(pan * M_PI / 2), right = sin(pan * M_PI / 2);
++    float pitch = 660.0 * pow(1.06, col);
++    Sint16* s = malloc(len * 2 * sizeof(Sint16));
++
++    if (!s)
++      return;
++    for (i = 0; i < len; i++)
++    {
++      float env = (i < len / 10) ? (float)i / (len / 10) : (float)(len - i) / (len - len / 10);
++      float v = sin(2 * M_PI * pitch * i / freq) * env * 9000;
++      s[2 * i] = (Sint16)(v * left);
++      s[2 * i + 1] = (Sint16)(v * right);
++    }
++    cue_data[col] = (Uint8*)s;
++    cues[col] = Mix_QuickLoad_RAW(cue_data[col], len * 2 * sizeof(Sint16));
++  }
++  /* One channel of our own, so the game's own sounds do not cut it: */
++  cue_channel = Mix_AllocateChannels(-1);
++  Mix_AllocateChannels(cue_channel + 1);
++}
++
++void tts_cue(int col, int cols)
++{
++  if (!tts_on() || !settings.sys_sound)
++    return;
++  make_cues();
++  if (!cues[0] || cols < 1)
++    return;
++  if (cols > 1)
++    col = col * (CUE_COLUMNS - 1) / (cols - 1);
++  if (col < 0) col = 0;
++  if (col >= CUE_COLUMNS) col = CUE_COLUMNS - 1;
++  Mix_PlayChannel(cue_channel, cues[col], 0);
++}
++
++float tts_game_speed(void)
++{
++  if (!tts_on())
++    return 1.0;
++  return settings.speech_game_speed / 100.0;
++}
++
++int tts_menu_key(SDLKey key)
++{
++  switch (key)
++  {
++    case SDLK_F1:
++      tts_menu(_("Tux Typing help. Up and down arrows move, Enter chooses, "
++                 "Escape goes back. In a game, Escape or the Pause key pauses "
++                 "and F2 says the score. F5 turns speech off or on. "
++                 "F6 and F7 make speech slower or faster. "
++                 "F8 and F9 make the games slower or faster."));
++      return 1;
++
++    case SDLK_F5:
++      if (!conn)
++        return 1;
++      if (settings.speech)
++      {
++        tts_menu(_("Speech off"));
++        settings.speech = 0;
++      }
++      else
++      {
++        settings.speech = 1;
++        tts_menu(_("Speech on"));
++      }
++      SaveSettings();
++      return 1;
++
++    case SDLK_F6:
++    case SDLK_F7:
++      settings.speech_rate += (key == SDLK_F6) ? -10 : 10;
++      if (settings.speech_rate < -100) settings.speech_rate = -100;
++      if (settings.speech_rate > 100) settings.speech_rate = 100;
++      apply_rate();
++      tts_menu(_("Speech rate %d"), settings.speech_rate);
++      SaveSettings();
++      return 1;
++
++    case SDLK_F8:
++    case SDLK_F9:
++      settings.speech_game_speed += (key == SDLK_F8) ? -10 : 10;
++      if (settings.speech_game_speed < 20) settings.speech_game_speed = 20;
++      if (settings.speech_game_speed > 100) settings.speech_game_speed = 100;
++      tts_menu(_("Game speed %d percent"), settings.speech_game_speed);
++      SaveSettings();
++      return 1;
++
++    default:
++      return 0;
++  }
++}
+diff --git a/src/speech.h b/src/speech.h
+new file mode 100644
+index 0000000..e69454b
+--- /dev/null
++++ b/src/speech.h
+@@ -0,0 +1,60 @@
++/*
++   speech.h:
++
++   Speech for Tux Typing, through Speech Dispatcher (libspeechd), so that
++   blind children can play by ear.  Added for Sona (sonalinux.com).
++
++   Copyright 2026 the Sona developers.
++
++   speech.h is part of Tux, of Math Command Typing, er, Tux Typing.
++
++   Tux Typing is free software; you can redistribute it and/or modify
++   it under the terms of the GNU General Public License as published by
++   the Free Software Foundation; either version 3 of the License, or
++   (at your option) any later version.
++*/
++
++#ifndef SPEECH_H
++#define SPEECH_H
++
++#include <wchar.h>
++#include "SDL.h"
++
++/* Defaults for the settings (settings.speech, settings.speech_rate and
++   settings.speech_game_speed): speech on, normal rate, and games at 70
++   percent of their speed while speech is on. */
++#define DEFAULT_SPEECH            1
++#define DEFAULT_SPEECH_RATE       0
++#define DEFAULT_SPEECH_GAME_SPEED 70
++
++void tts_init(void);
++void tts_quit(void);
++int  tts_on(void);
++
++/* Stop whatever Tux Typing is saying (only its own speech). */
++void tts_stop(void);
++/* Menus: stop older speech, then say this. */
++void tts_menu(const char* fmt, ...);
++/* Games and lessons: say this after what is already queued. */
++void tts_say(const char* fmt, ...);
++/* The same for wide (wchar_t) text, as the games use. */
++void tts_wsay(const wchar_t* text);
++/* Say a word, then spell it letter by letter, all queued. */
++void tts_word(const wchar_t* word, int spell);
++/* Say PREFIX then one character by name ("next", capital T), queued. */
++void tts_char(const char* prefix, wchar_t c);
++
++/* A list screen: say TITLE (when not NULL), then ITEM, INDEX + 1 of COUNT. */
++void tts_list(const char* title, const char* item, int index, int count);
++
++/* A short tick placed left to right: column COL of COLS. */
++void tts_cue(int col, int cols);
++
++/* The game speed factor: 1.0 with speech off, else speech_game_speed/100. */
++float tts_game_speed(void);
++
++/* F1 help and the speech keys (F5 to F9), for the menus.  Returns 1 when
++   the key was one of them. */
++int tts_menu_key(SDLKey key);
++
++#endif
+diff --git a/src/theme.c b/src/theme.c
+index e2b40bf..937a4e3 100644
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -29,6 +29,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ #include "globals.h"
+ #include "funcs.h"
+ #include "SDL_extras.h"
++#include "speech.h"
+ 
+ 
+ #define MAX_LANGUAGES 100
+@@ -51,6 +52,7 @@ void ChooseTheme(void)
+   int stop = 0;
+   int loc = 0;
+   int old_loc = 1;
++  int spoken = 0;
+ 
+   int themes = 1;
+   int i;
+@@ -268,6 +270,10 @@ void ChooseTheme(void)
+     {
+       int start;
+ 
++      tts_list(spoken ? NULL : _("Setup language, choose a language"),
++               loc ? themeNames[loc] : "English", loc, themes);
++      spoken = 1;
++
+       SDL_BlitSurface(CurrentBkgd(), NULL, screen, NULL );
+       SDL_BlitSurface( world, NULL, screen, &worldRect );
+ 
+diff --git a/src/titlescreen.c b/src/titlescreen.c
+index bb553f6..00f394e 100644
+--- a/src/titlescreen.c
++++ b/src/titlescreen.c
+@@ -33,6 +33,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ #include "SDL_extras.h"
+ #include "convert_utf.h"
+ #include "editor.h"
++#include "speech.h"
+ 
+ /* --- media for menus --- */
+ 
+@@ -105,6 +106,40 @@ static const char* menu_text[] =
+ 
+ 
+ 
++/* Speech: the screen title for a menu depth, and saying the menu. */
++static const char* menu_title(int depth)
++{
++  switch (depth)
++  {
++    case CASCADE_SUBMENU: return _("Fish Cascade, choose a level");
++    case LASER_SUBMENU:   return _("Comet Zap, choose a level");
++    case OPTIONS_SUBMENU: return _("Options");
++    default:              return _("Main menu");
++  }
++}
++
++static void speak_menu(int depth, int item, int with_title)
++{
++  static int welcomed = 0;
++
++  if (item < 1 || item > TITLE_MENU_ITEMS)
++    return;
++  if (!welcomed && tts_on())
++  {
++    welcomed = 1;
++    tts_menu("%s. %s. %s, %d of %d", _("Tux Typing, press F1 for help"),
++             menu_title(depth), gettext(menu_text[depth + 5 * item]),
++             item, TITLE_MENU_ITEMS);
++  }
++  else if (with_title)
++    tts_menu("%s. %s, %d of %d", menu_title(depth),
++             gettext(menu_text[depth + 5 * item]), item, TITLE_MENU_ITEMS);
++  else
++    tts_menu("%s, %d of %d", gettext(menu_text[depth + 5 * item]),
++             item, TITLE_MENU_ITEMS);
++}
++
++
+ /************************************************************************/
+ /*                                                                      */ 
+ /*         "Public" functions (callable throughout program)             */
+@@ -136,6 +171,8 @@ void TitleScreen(void)
+   int redraw = 0;
+   int key_menu = 1;
+   int old_key_menu = 5;
++  int spoken_depth = 0;   /* what the speech said last */
++  int spoken_item = 0;
+ 
+ 
+   if (settings.sys_sound)
+@@ -361,6 +398,21 @@ void TitleScreen(void)
+             }
+ 
+ 
++            case SDLK_F1:
++            case SDLK_F5:
++            case SDLK_F6:
++            case SDLK_F7:
++            case SDLK_F8:
++            case SDLK_F9:
++            {
++              tts_menu_key(event.key.keysym.sym);
++              /* After turning speech on, say where we are: */
++              if (event.key.keysym.sym == SDLK_F5)
++                spoken_depth = 0;
++              break;
++            }
++
++
+             /* Toggle screen mode: */
+             case SDLK_F10:
+             {
+@@ -459,7 +511,10 @@ void TitleScreen(void)
+ 
+ 
+     if (menu_opt == QUIT_GAME)
++    {
+       done = 1;
++      tts_menu(_("Goodbye"));
++    }
+ 
+ 
+     if (menu_opt == LASER)
+@@ -677,6 +732,17 @@ void TitleScreen(void)
+ 
+ 
+ 
++    /* Say the screen title when it changes or comes back (after a game), */
++    /* and each item as it is highlighted:                                 */
++    if (redraw)
++      spoken_depth = 0;
++    if (!done && (menu_depth != spoken_depth || key_menu != spoken_item))
++    {
++      speak_menu(menu_depth, key_menu, menu_depth != spoken_depth);
++      spoken_depth = menu_depth;
++      spoken_item = key_menu;
++    }
++
+     if (redraw)
+     {
+       LOG("TitleScreen() - redraw requested\n");
+@@ -1215,6 +1281,7 @@ static int chooseWordlist(void)
+   int old_loc = 1;
+   int lists = 0;
+   int i;
++  int spoken = 0;
+   int result = 0;;
+   char wordPath[FNLEN];
+   char wordlistFile[MAX_WORD_LISTS][200];
+@@ -1566,6 +1633,10 @@ static int chooseWordlist(void)
+     {
+       int start;
+ 
++      tts_list(spoken ? NULL : _("Choose a word list"),
++               lists ? wordlistName[loc] : NULL, loc, lists);
++      spoken = 1;
++
+       SDL_BlitSurface(CurrentBkgd(), NULL, screen, NULL );
+ 
+       start = loc - (loc % 8);

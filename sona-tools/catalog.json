@@ -325,6 +325,17 @@
     "name": "RS Games"
   },
   {
+    "about": "Tux4Kids' typing game for children, with speech added by Sona: menus, lessons, Fish Cascade and Comet Zap all talk",
+    "by": "",
+    "commands": [
+      "tuxtype"
+    ],
+    "id": "tux-typing",
+    "mb": 30,
+    "minimal": false,
+    "name": "Tux Typing (talking)"
+  },
+  {
     "about": "APH's free braille transcription program: turns Word, EPUB, NIMAS and text files into braille to read, emboss or save as BRF",
     "by": "",
     "commands": [
