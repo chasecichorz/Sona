@@ -432,6 +432,58 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.dict(arch_globals, {"PACMAN_LOG": log}):
         assert arch.question("update", []) == ask_update  # offline
 
+# Package upkeep with no terminal: new versions of settings files (.pacnew), pacman's lock and
+# the package keys.
+with tempfile.TemporaryDirectory() as tmp:
+    etc, state = Path(tmp) / "etc", Path(tmp) / "state"
+    (etc / "pacman.d").mkdir(parents=True)
+    (etc / "a.conf").write_text("mine\n")
+    (etc / "a.conf.pacnew").write_text("new\n")
+    (etc / "pacman.d" / "mirrorlist.pacnew").write_text("Server = x\n")
+    (Path(tmp) / "outside.pacnew").write_text("no\n")
+    (etc / "link.pacnew").symlink_to(Path(tmp) / "outside.pacnew")
+    with patch.dict(arch_globals, {"ETC_ROOT": etc, "STATE": state, "PENDING": Path(tmp) / "rollback"}):
+        assert arch.pacnews() == [str(etc / "a.conf.pacnew"), str(etc / "link.pacnew"),
+                                  str(etc / "pacman.d" / "mirrorlist.pacnew")], arch.pacnews()
+        for bad in (["keep", str(etc / "link.pacnew")], ["keep", str(Path(tmp) / "outside.pacnew")],
+                    ["keep", str(etc / "a.conf")], ["use", str(etc / "pacman.d/../../outside.pacnew")],
+                    ["wipe", str(etc / "a.conf.pacnew")], ["keep"]):
+            refuses(lambda: validate("pacnew", bad), "Say it like this")
+        assert "Keep your" in arch.question("pacnew", ["keep", str(etc / "a.conf.pacnew")])
+        assert "Kept your" in arch.change("pacnew", ["keep", str(etc / "pacman.d" / "mirrorlist.pacnew")], print)
+        assert not (etc / "pacman.d" / "mirrorlist.pacnew").exists()
+        assert "the new version now" in arch.change("pacnew", ["use", str(etc / "a.conf.pacnew")], print)
+        assert (etc / "a.conf").read_text() == "new\n" and not (etc / "a.conf.pacnew").exists()
+        assert (state / "pacnew-replaced" / "a.conf").read_text() == "mine\n"
+        (Path(tmp) / "db.lck").touch()
+        with patch.object(arch, "query", return_value=[tmp]), \
+                patch.object(arch, "pacman_running", return_value=["pacman"]):
+            refuses(lambda: arch.change("unlock", [], print), "pacman is still running")
+            assert (Path(tmp) / "db.lck").exists()
+            arch.pacman_running.return_value = []
+            assert "lock is removed" in arch.change("unlock", [], print)
+            assert not (Path(tmp) / "db.lck").exists()
+            assert "not locked" in arch.change("unlock", [], print)
+        refuses(lambda: validate("unlock", ["now"]), "Unexpected")
+        rings = Path(tmp) / "keyrings"
+        rings.mkdir()
+        for k in ("archlinux", "sona-archive", "stormux"):
+            (rings / (k + ".gpg")).touch()
+        (Path(tmp) / "pubring.kbx").touch()
+        with patch.dict(arch_globals, {"KEYRINGS": rings}), \
+                patch.object(arch, "query", side_effect=lambda c, *a, **k: [tmp] if c[0] == "pacman-conf" else []) as query, \
+                patch.object(arch, "change", wraps=arch.change) as change, \
+                patch.object(arch, "transaction", return_value=False) as transaction, \
+                patch.dict(arch_globals, {"SNAP_CONFIG": Path(tmp) / "no-snapper"}):
+            text = arch.upkeep_change("keyring-fix", [], print)
+            commands = [c.args[0] for c in query.call_args_list if c.args[0][0] != "pacman-conf"]
+            assert commands[0] == ["pacman-key", "--populate", "archlinux", "sona-archive", "stormux"], commands
+            assert commands[1][:2] == ["pacman", "-Sy"] and commands[1][-1] == "archlinux-keyring", commands
+            assert ["pacman-key", "--init"] not in commands
+            transaction.assert_called_once_with("update", [], print)
+            assert text.startswith("The package keys are made again. Arch update completed."), text
+        assert "signatures" in arch.question("keyring-fix", [])
+
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],
     '{"legacyPackages.x.kdePackages.kate":{"description":"Editor"},'

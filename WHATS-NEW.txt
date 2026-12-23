@@ -10,6 +10,15 @@ says.
 December 23, 2026
 -----------------
 
+- Sona on Arch: Package upkeep, on Sona Manager's Updates page, does with no
+  terminal what Arch otherwise asks you to type: settings files an update
+  brought a new version of (.pacnew), where you can read what is different,
+  keep yours or take the new one (yours is kept); leftover packages that
+  nothing needs; Fix the package keys, for errors about signatures or
+  unknown keys; and removing pacman's lock after a crash, only when nothing
+  is installing. In a terminal: sona pacnews, sona pacnew, sona orphans,
+  sona keyring-fix and sona unlock. Nothing changes on NixOS.
+
 - Sona on Arch: Software sources, on Sona Manager's Updates page, changes
   pacman's repositories with no terminal: turn one on or off, move it up or
   down, add one (with its signing key) or remove one, turn Arch's 32-bit

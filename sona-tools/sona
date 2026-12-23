@@ -280,7 +280,8 @@ MANAGER_TOPICS = [
      "services task manager background services daemon systemd running services ssh syncthing flatpak"),
     ("update", "Updates",
      "updates windows update upgrade check for updates undo roll back linda updates whats new what changed weekly daily stable testing track apps app updates every day automatic "
-     "software sources repositories repository pacman.conf multilib mirrors aur chaotic"),
+     "software sources repositories repository pacman.conf multilib mirrors aur chaotic "
+     "pacnew pacsave settings files orphans leftover packages keyring keys signature unknown key db.lck lock"),
     ("changes", "Recent Changes",
      "recent changes history generations roll back revert undo update"),
     ("reset", "Reset This Computer",
@@ -12616,6 +12617,12 @@ def cli(argv):
             print(", ".join(sorted(backend.holds())) or "No packages on hold.")
         elif on_arch() and cmd == "repos":
             print(backend.repos_text())
+        elif on_arch() and cmd == "pacnews":
+            print("\n".join(backend.pacnews()) or "No settings file has a new version waiting.")
+        elif on_arch() and cmd == "orphans":
+            found = backend.orphans()
+            print("\n".join(found) + "\nTo remove them: sona remove " + " ".join(found) if found
+                  else "No leftover packages.")
         elif on_arch() and cmd == "edition":
             for minimal in (True, False):
                 print("Minimal" if minimal else "Full")
@@ -13904,7 +13911,8 @@ def run_gui(update=False, tab=None, fix=None):
                 buttons += self.buttons(page, [
                     ("Create restore point", self.make_snapshot),
                     ("Hold a package or release a hold", self.manage_holds),
-                    ("Software sources (repositories)...", self.manage_sources)])
+                    ("Software sources (repositories)...", self.manage_sources),
+                    ("Package upkeep...", self.manage_upkeep)])
             self.check_btn = buttons[0]
             self.refresh_pending()
             page.on_show = self.refresh_pending
@@ -15075,6 +15083,65 @@ def run_gui(update=False, tab=None, fix=None):
             if self.ask(backend.question("repo", args)):
                 self.work("Changing the software sources.", self.as_root(["repo", *args]),
                           lambda r, e: self.tell(r, e))
+
+        def manage_upkeep(self):
+            """Arch's upkeep with no terminal: settings files an update brought a new version
+            of (.pacnew), leftover packages, the package keys, and pacman's lock."""
+            if not self.free():
+                return
+            try:
+                pacnews, orphans = backend.pacnews(), backend.orphans()
+            except (OSError, RuntimeError) as e:
+                self.tell(f"Couldn't look at the packages: {e}", True)
+                return
+            labels = {"pacnew": f"Settings files with a new version: {len(pacnews)}",
+                      "orphans": f"Leftover packages nothing needs: {len(orphans)}",
+                      "keyring-fix": "Fix the package keys (for errors about signatures or unknown keys)",
+                      "unlock": "Remove pacman's lock (only after a crash or power cut)"}
+            pick = self.choose_from("Package upkeep", list(labels), labels)
+            if pick == "pacnew":
+                if not pacnews:
+                    self.tell("No settings file has a new version waiting.")
+                    return
+                path = self.choose_from("Settings files with a new version", pacnews,
+                                        {p: p[:-len(".pacnew")] for p in pacnews})
+                if not path:
+                    return
+                original = path[:-len(".pacnew")]
+                ops = {"diff": "Show what is different", "keep": "Keep mine", "use": "Use the new version"}
+                op = self.choose_from(original, list(ops), ops)
+                if op == "diff":
+                    try:
+                        with open(original) as a, open(path) as b:
+                            import difflib
+                            text = "".join(difflib.unified_diff(a.readlines(), b.readlines(),
+                                                                "yours", "new version", n=2))
+                    except OSError:
+                        text = None
+                    self.tell(("Lines starting with a minus are only in yours, lines with a plus only "
+                               "in the new version.\n" + text) if text else
+                              "The two are the same, or only an administrator may read them.")
+                    return
+                if op:
+                    args = ["pacnew", op, path]
+                else:
+                    return
+            elif pick == "orphans":
+                if not orphans:
+                    self.tell("No leftover packages.")
+                    return
+                if not self.ask("Remove these packages, which were installed for others and are not "
+                                "needed any more? " + ", ".join(orphans)):
+                    return
+                self.work("Removing leftover packages.", self.as_root(["remove", *orphans]),
+                          lambda r, e: self.tell(r, e))
+                return
+            elif pick in ("keyring-fix", "unlock"):
+                args = [pick]
+            else:
+                return
+            if self.ask(backend.question(args[0], args[1:])):
+                self.work("Package upkeep.", self.as_root(args), lambda r, e: self.tell(r, e))
 
         def linda_updates(self):
             if on_arch():
