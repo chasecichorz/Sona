@@ -10,6 +10,25 @@ says.
 December 22, 2026
 -----------------
 
+- Microphone effects are steadier. Changing an effect, or its strength,
+  while a voice chat or a recorder uses your microphone no longer sends
+  it back to your plain microphone: it keeps Sona microphone (with
+  effects), with only a moment of silence while the new effects start.
+  Turning effects on and off quickly, one after another, no longer ends
+  in "The microphone effects could not be started", and no longer leaves
+  them half on. Nothing to do: your effects stay as you chose them.
+
+- Three more AI helpers for code, each in a window made like the Claude
+  Code Window, with the same keys and the same speech: the Gemini Window
+  (Google's Gemini CLI), the GPT Window (OpenAI's GPT, through Codex)
+  and the Grok Window (xAI's Grok, through OpenCode). They are offered,
+  not installed: each needs a paid key or account of its own. Add them
+  in Sona Manager (Gemini CLI, GPT Window, Grok Window), or with "sona
+  add gemini-cli", "sona add gpt-window" or "sona add grok-window", and
+  remove them the same way. Gemini CLI no longer works with personal
+  Google accounts (Google's change in June 2026); for those, the
+  Antigravity Window is the way. README.txt says more about each.
+
 - DECtalk PC: the DECtalk PC card of 1991, emulated, with sixteen
   releases of its software (4.0 to 4.6; US and British English, Spanish,
   Latin American Spanish and German), from Brandon Hennis's DECtalk PC1.

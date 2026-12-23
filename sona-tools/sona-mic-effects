@@ -25,18 +25,33 @@ every program uses. When all effects are off it goes away again, and the
 microphone you used before is given back. The speakers and headphones are
 never touched, so the screen reader sounds as before.
 
-It runs as a second, small PipeWire program of its own (pipewire -c with a
-settings file made here, in $XDG_RUNTIME_DIR/sona-mic-effects), so the
+It runs as two small PipeWire programs of its own (pipewire -c with
+settings files made here, in $XDG_RUNTIME_DIR/sona-mic-effects), so the
 person's own PipeWire is never restarted and its settings files are never
-written. What is chosen is kept in ~/.config/sona/mic-effects.json.
+written:
+    the microphone   "Sona microphone (with effects)" itself, a loopback
+                     that takes its sound from the effects. It stays as
+                     long as any effect is on, so programs that record from
+                     it (a voice chat, a recorder) stay with it through
+                     every change, and never fall back to the plain
+                     microphone.
+    the effects      the filters, from the real microphone to the
+                     microphone above. A change of effects or strength
+                     makes only this part again: a moment of silence, no
+                     more.
+A change is handed to the running background part (SIGHUP), which makes the
+effects again; it is never restarted for it. Changes wait their turn, and the
+last one wins. What is chosen is kept in ~/.config/sona/mic-effects.json.
 """
 
+import fcntl
 import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -47,11 +62,17 @@ UNIT = "sona-mic-effects.service"
 # them is ever taken for the person's real microphone.
 PREFIX = "sona_mic_effects"
 SOURCE = PREFIX                       # the microphone programs record from
+BRIDGE = PREFIX + "_bridge"           # its input: what the effects make
+CHAIN = PREFIX + "_chain"             # the effects' end, which BRIDGE takes
 CAPTURE = PREFIX + "_capture"         # the filter's input from the real mic
 ECHO_SOURCE = PREFIX + "_echo"        # echo removal's output, when both run
 ECHO_CAPTURE = PREFIX + "_echo_capture"
 HEAR = PREFIX + "_hear"               # Hear yourself: to the headphones
 DESCRIPTION = "Sona microphone (with effects)"
+CHAIN_DESCRIPTION = "Sona microphone (effects step)"
+# How long a start may take: the first start of a heavy effect (Rubber
+# Band, RNNoise, echo removal) can take several seconds on a slow computer.
+START_SECONDS = 30
 
 CLEANUP = [
     ("noise", "Noise removal"),
@@ -117,12 +138,22 @@ def load_state():
 
 
 def save_state(st):
-    os.makedirs(os.path.dirname(STATE), exist_ok=True)
-    tmp = STATE + ".new"
-    with open(tmp, "w") as f:
-        json.dump(st, f, indent=2)
-        f.write("\n")
-    os.replace(tmp, STATE)
+    # A file of its own for each writer: two changes saved at once (quick
+    # clicks) once shared one ".new" file, and one of them failed.
+    folder = os.path.dirname(STATE)
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".mic-effects.json.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(st, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, STATE)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def any_on(st):
@@ -328,14 +359,17 @@ def config_text(st, mic):
            "  { name = libpipewire-module-protocol-native }",
            "  { name = libpipewire-module-client-node }",
            "  { name = libpipewire-module-adapter }"]
-    # The stream that takes the real microphone is never linked to our own
-    # microphone, though that is the default: WirePlumber never links a
-    # filter to itself (node.link-group, checked through the whole chain).
-    # When the microphone goes away, sona-mic-effects run gives it the next
-    # best one.
+    # The stream that takes the real microphone must never be linked to our
+    # own microphone, though that is the default: that would be a loop.
+    # Our microphone is in the other PipeWire of ours (bridge_text), so
+    # WirePlumber's own guard (node.link-group) can't always see it: when
+    # its microphone is not there, this stream waits (node.dont-fallback,
+    # node.linger) instead of taking the default, and sona-mic-effects run
+    # gives it the next best microphone.
     first_capture = (f"node.name = {q(ECHO_CAPTURE if echo else CAPTURE)} "
                      f"target.object = {q(mic)} "
-                     "node.passive = true stream.dont-remix = true")
+                     "node.passive = true stream.dont-remix = true "
+                     "node.dont-fallback = true node.linger = true")
     if echo:
         last = not nodes
         out += ["  { name = libpipewire-module-echo-cancel",
@@ -348,9 +382,9 @@ def config_text(st, mic):
                 "webrtc.noise_suppression = false webrtc.gain_control = false }",
                 f"      capture.props = {{ {first_capture} }}",
                 "      source.props = { "
-                f"node.name = {q(SOURCE if last else ECHO_SOURCE)} "
-                f"node.description = {q(DESCRIPTION if last else 'Sona microphone (echo step)')} "
-                "media.class = Audio/Source }",
+                f"node.name = {q(CHAIN if last else ECHO_SOURCE)} "
+                f"node.description = {q(CHAIN_DESCRIPTION if last else 'Sona microphone (echo step)')} "
+                "media.class = Audio/Source priority.session = 0 }",
                 f"      playback.props = {{ node.name = {q(PREFIX + '_echo_reference')} "
                 "node.passive = true }",
                 "    }",
@@ -381,8 +415,8 @@ def config_text(st, mic):
                 f"        outputs = [ {q(nodes[-1][0] + ':' + nodes[-1][6])} ]",
                 "      }",
                 f"      capture.props = {{ {capture} }}",
-                f"      playback.props = {{ node.name = {q(SOURCE)} "
-                f"node.description = {q(DESCRIPTION)} media.class = Audio/Source "
+                f"      playback.props = {{ node.name = {q(CHAIN)} "
+                f"node.description = {q(CHAIN_DESCRIPTION)} media.class = Audio/Source "
                 "priority.session = 0 }",
                 "    }",
                 "  }"]
@@ -404,6 +438,48 @@ def config_text(st, mic):
     return "\n".join(out) + "\n"
 
 
+def bridge_text():
+    """The settings file for our other PipeWire: "Sona microphone (with
+    effects)" itself, a loopback whose input takes the end of the effects
+    (CHAIN). It stays while effects change: when the effects are made again,
+    its input waits for the new end (node.dont-fallback, node.linger)
+    instead of taking any other microphone, so programs recording from it
+    get a moment of silence, never the plain microphone."""
+    mono = "audio.channels = 1 audio.position = [ MONO ]"
+    return "\n".join([
+        "# Made by sona-mic-effects. Do not change: it is made again each time.",
+        "context.properties = { log.level = 2 }",
+        "context.spa-libs = {",
+        "    audio.convert.* = audioconvert/libspa-audioconvert",
+        "    support.* = support/libspa-support",
+        "}",
+        "context.modules = [",
+        "  { name = libpipewire-module-rt args = { } flags = [ ifexists nofail ] }",
+        "  { name = libpipewire-module-protocol-native }",
+        "  { name = libpipewire-module-client-node }",
+        "  { name = libpipewire-module-adapter }",
+        "  { name = libpipewire-module-loopback",
+        "    args = {",
+        f"      node.description = {q(DESCRIPTION)}",
+        f"      {mono}",
+        "      target.delay.sec = 0.0",
+        f"      capture.props = {{ node.name = {q(BRIDGE)} target.object = {q(CHAIN)} "
+        "node.passive = true stream.dont-remix = true node.dont-fallback = true "
+        "node.linger = true node.latency = 480/48000 }",
+        f"      playback.props = {{ node.name = {q(SOURCE)} node.description = {q(DESCRIPTION)} "
+        "media.class = Audio/Source priority.session = 0 node.latency = 480/48000 }",
+        "    }",
+        "  }",
+        "]"]) + "\n"
+
+
+def chain_key(st):
+    """What the effects are made from: when this is the same, a change needs
+    nothing made again (the microphone they take is followed apart)."""
+    return json.dumps({k: st[k] for k in ("noise", "echo", "volume", "voice", "strength", "hear")},
+                      sort_keys=True)
+
+
 # ---------- the part that runs in the background ----------
 
 def stream_index(node_name):
@@ -423,32 +499,96 @@ def log(text):
 
 
 class Daemon:
+    """The background part: our two PipeWires, the microphone (bridge_text)
+    and the effects (config_text), kept as what is chosen says, and
+    following the person's microphone. SIGHUP: what is chosen changed, so
+    the effects are made again (the microphone stays); SIGTERM: stop."""
+
     def __init__(self):
-        self.child = None
+        self.bridge = None          # the PipeWire of our microphone: stays
+        self.chain = None           # the PipeWire of the effects: made again
         self.target = ""
         self.stopping = False
+        self.reloading = False
+        self.broken = False         # our microphone went away: both again
+        self.wake = threading.Event()
         self.lock = threading.Lock()
-        self.starts = []
+        self.starts = []            # when a part ended by itself and was started again
+        self.subscriber = None
+        self.made = None            # chain_key() of what the effects were made from
 
-    def start_child(self, st):
+    # ----- signals: a stop and a change both take effect at once -----
+    def stop(self, *_a):
+        self.stopping = True
+        self.wake.set()
+
+    def reload(self, *_a):
+        self.reloading = True
+        self.wake.set()
+
+    def nap(self, seconds):
+        """A wait that a stop, a change or a sound event ends at once."""
+        self.wake.wait(seconds)
+        self.wake.clear()
+
+    @staticmethod
+    def alive(proc):
+        return proc is not None and proc.poll() is None
+
+    # ----- the two parts -----
+    def write(self, name, text):
         os.makedirs(runtime_dir(), mode=0o700, exist_ok=True)
-        conf = os.path.join(runtime_dir(), "pipewire.conf")
-        mic = self.target = best_real(st)
-        with open(conf, "w") as f:
-            f.write(config_text(st, mic))
-        log(f"Starting the effects on {mic or 'no microphone yet'}.")
-        self.starts.append(time.monotonic())
-        self.child = subprocess.Popen(["pipewire", "-c", conf], stdin=subprocess.DEVNULL)
+        path = os.path.join(runtime_dir(), name)
+        with open(path + ".new", "w") as f:
+            f.write(text)
+        os.replace(path + ".new", path)
+        return path
 
-    def wait_for_source(self, seconds=10):
+    def start_bridge(self):
+        conf = self.write("bridge.conf", bridge_text())
+        log("Starting the effects microphone.")
+        self.bridge = subprocess.Popen(["pipewire", "-c", conf], stdin=subprocess.DEVNULL)
+
+    def start_chain(self, st):
+        mic = self.target = best_real(st)
+        conf = self.write("pipewire.conf", config_text(st, mic))
+        log(f"Starting the effects on {mic or 'no microphone yet'}.")
+        self.made = chain_key(st)
+        self.chain = subprocess.Popen(["pipewire", "-c", conf], stdin=subprocess.DEVNULL)
+
+    def wait_for(self, name, proc, seconds=START_SECONDS):
+        """Until the node name is in the sound system. A stop ends the
+        wait at once."""
         end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if SOURCE in source_names():
+        while time.monotonic() < end and not self.stopping:
+            if name in source_names():
                 return True
-            if self.child and self.child.poll() is not None:
+            if not self.alive(proc):
                 return False
             time.sleep(0.1)
         return False
+
+    def end(self, proc):
+        if self.alive(proc):
+            proc.terminate()
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+    def end_chain(self):
+        self.end(self.chain)
+        self.chain = None
+
+    def end_all(self):
+        self.end_chain()
+        self.end(self.bridge)
+        self.bridge = None
+
+    def mark_applied(self):
+        """For apply(): what was chosen is what runs now."""
+        self.write("applied", self.made or "")
 
     def make_default(self, st):
         old = default_source()
@@ -487,12 +627,13 @@ class Daemon:
                 return
             if SOURCE not in source_names():
                 # Our microphone went away (our PipeWire lost a part):
-                # start it again. Meanwhile the sound system has picked
-                # another default by itself, which is not the person's
-                # choice, so it is not remembered.
-                if self.child and self.child.poll() is None:
+                # both are started again. Meanwhile the sound system has
+                # picked another default by itself, which is not the
+                # person's choice, so it is not remembered.
+                if self.alive(self.bridge):
                     log("The effects microphone went away. Starting it again.")
-                    self.stop_watching()
+                    self.broken = True
+                    self.wake.set()
                 return
             mics = [m[0] for m in real_sources()]
             default = default_source()
@@ -510,48 +651,67 @@ class Daemon:
             if want and idx is not None and (now != want or self.target != want):
                 self.retarget(st, want)
 
-    def stop_watching(self):
-        sub = getattr(self, "subscriber", None)
-        if sub and sub.poll() is None:
-            sub.terminate()
-
     def watch(self):
-        """pactl subscribe, until the sound system goes away or we stop."""
+        """Follows the sound system (pactl subscribe) until something is
+        to be done. Says what: "stop", "change", "broken" (our microphone
+        went away), "part" (one of our PipeWires ended) or "sound" (the
+        sound system went away)."""
         proc = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE,
                                 stdin=subprocess.DEVNULL, text=True,
                                 env=dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C"))
         self.subscriber = proc
         pending = threading.Event()
 
-        def later():
-            while not self.stopping and proc.poll() is None:
-                if pending.wait(0.5):
-                    time.sleep(0.25)
+        def read():
+            for line in proc.stdout:
+                if " on server" in line or " on source #" in line or " on card" in line:
+                    pending.set()
+                    self.wake.set()
+            self.wake.set()
+        threading.Thread(target=read, daemon=True).start()
+        try:
+            while True:
+                if self.stopping:
+                    return "stop"
+                if self.broken:
+                    return "broken"
+                if self.reloading:
+                    return "change"
+                if proc.poll() is not None:
+                    return "sound"
+                if not self.alive(self.bridge) or not self.alive(self.chain):
+                    return "part"
+                if pending.is_set():
+                    time.sleep(0.25)        # a burst of changes settles first
                     pending.clear()
                     try:
                         self.reconcile()
                     except Exception as e:  # noqa: BLE001
                         log(f"Could not follow a change: {e}")
-        threading.Thread(target=later, daemon=True).start()
-        for line in proc.stdout:
-            if self.stopping:
-                break
-            if " on server" in line or " on source #" in line or " on card" in line:
-                pending.set()
-            if self.child and self.child.poll() is not None:
-                break
-        proc.wait()
-
-    def stop(self, *_a):
-        self.stopping = True
-        self.stop_watching()
+                    continue
+                self.nap(0.5)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
 
     def run(self):
         signal.signal(signal.SIGTERM, self.stop)
         signal.signal(signal.SIGINT, self.stop)
+        signal.signal(signal.SIGHUP, self.reload)
         os.makedirs(runtime_dir(), mode=0o700, exist_ok=True)
         with open(os.path.join(runtime_dir(), "pid"), "w") as f:
             f.write(str(os.getpid()))
+        # Nothing runs yet: a note left by one that was killed is wrong.
+        try:
+            os.remove(os.path.join(runtime_dir(), "applied"))
+        except OSError:
+            pass
+        # This one takes changes without being restarted (apply() asks).
+        self.write("reloads", "1\n")
         code = 0
         try:
             while not self.stopping:
@@ -563,51 +723,65 @@ class Daemon:
                     if d and not is_ours(d):
                         st["mic"] = d
                         save_state(st)
-                # Too many quick restarts: something is wrong, so stop and
-                # let the service manager decide.
+                # Parts that keep ending by themselves: something is wrong,
+                # so stop and let the service manager decide. (Changes do
+                # not count: they are asked for.)
                 self.starts = [t for t in self.starts if time.monotonic() - t < 60]
                 if len(self.starts) >= 5:
                     log("The effects stopped too often. Giving up for now.")
                     code = 1
                     break
-                self.start_child(st)
-                if not self.wait_for_source():
-                    log("The effects microphone did not appear.")
-                    self.end_child()
-                    time.sleep(2)
-                    continue
-                self.make_default(st)
-                self.reconcile()
-                self.watch()
-                if self.stopping:
-                    break
-                # The sound system or our PipeWire went away: wait for the
-                # sound system and start again.
-                self.end_child()
-                for _ in range(60):
-                    if self.stopping or (run(["pactl", "info"]) or
-                                         subprocess.CompletedProcess([], 1)).returncode == 0:
+                if self.broken or not self.alive(self.bridge):
+                    self.broken = False
+                    self.end_all()
+                    self.start_bridge()
+                    if not self.wait_for(SOURCE, self.bridge):
+                        if not self.stopping:
+                            log("The effects microphone did not appear.")
+                        self.end_all()
+                        self.nap(2)
+                        continue
+                if self.reloading or not self.alive(self.chain):
+                    self.reloading = False
+                    st = load_state()
+                    if not any_on(st):
                         break
-                    time.sleep(0.5)
+                    if not (self.alive(self.chain) and chain_key(st) == self.made):
+                        self.end_chain()
+                        self.start_chain(st)
+                        if not self.wait_for(CHAIN, self.chain):
+                            if not self.stopping:
+                                log("The effects did not start.")
+                            self.end_chain()
+                            self.nap(2)
+                            continue
+                self.make_default(st)
+                self.mark_applied()
+                self.reconcile()
+                why = self.watch()
+                if why == "stop":
+                    break
+                if why == "part":
+                    self.starts.append(time.monotonic())
+                elif why == "sound":
+                    # The sound system went away: wait for it, and start
+                    # both again.
+                    self.end_all()
+                    for _ in range(60):
+                        if self.stopping or (run(["pactl", "info"]) or
+                                             subprocess.CompletedProcess([], 1)).returncode == 0:
+                            break
+                        self.nap(0.5)
         finally:
-            self.end_child()
+            self.end_all()
             if not any_on(load_state()):
                 give_back(load_state())
-            try:
-                os.remove(os.path.join(runtime_dir(), "pid"))
-            except OSError:
-                pass
+            for name in ("applied", "reloads", "pid"):
+                try:
+                    os.remove(os.path.join(runtime_dir(), name))
+                except OSError:
+                    pass
         return code
-
-    def end_child(self):
-        if self.child and self.child.poll() is None:
-            self.child.terminate()
-            try:
-                self.child.wait(5)
-            except subprocess.TimeoutExpired:
-                self.child.kill()
-                self.child.wait()
-        self.child = None
 
 
 def give_back(st):
@@ -655,34 +829,93 @@ def stop_own(wait=10):
         time.sleep(0.1)
 
 
-def apply(st):
-    """Start, restart or stop the background part for what is chosen now.
-    Returns True when it worked."""
-    on = any_on(st)
+def applied_key():
+    """chain_key() of what the running background part has made, or None."""
+    try:
+        with open(os.path.join(runtime_dir(), "applied")) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def takes_changes():
+    """Whether the running background part takes a change without a
+    restart (an older one, from before an update, does not)."""
+    return os.path.exists(os.path.join(runtime_dir(), "reloads"))
+
+
+def start_background():
+    """Starts the background part (again, if an older one runs). False when
+    it could not be started."""
     if have_unit():
-        r = run(["systemctl", "--user", "restart" if on else "stop", UNIT], timeout=30)
-        ok = bool(r and r.returncode == 0)
-    else:
-        # Without the service (another Linux, or a test): a background
-        # process of our own, found by its pid file.
-        stop_own()
-        ok = True
-        if on:
-            log_path = os.path.join(runtime_dir(), "log")
-            os.makedirs(runtime_dir(), mode=0o700, exist_ok=True)
-            with open(log_path, "a") as logf:
-                subprocess.Popen([sys.executable, os.path.realpath(__file__), "run"],
-                                 stdin=subprocess.DEVNULL, stdout=logf, stderr=logf,
-                                 start_new_session=True)
-    if on:
-        end = time.monotonic() + 10
-        while time.monotonic() < end:
-            if SOURCE in source_names() and default_source() == SOURCE:
-                return ok
-            time.sleep(0.2)
+        # A start refused earlier (too many in a row) is forgotten: this
+        # one was asked for by the person.
+        run(["systemctl", "--user", "reset-failed", UNIT])
+        r = run(["systemctl", "--user", "restart", UNIT], timeout=40)
+        return bool(r and r.returncode == 0)
+    # Without the service (another Linux, or a test): a background process
+    # of our own, found by its pid file.
+    stop_own()
+    log_path = os.path.join(runtime_dir(), "log")
+    os.makedirs(runtime_dir(), mode=0o700, exist_ok=True)
+    with open(log_path, "a") as logf:
+        subprocess.Popen([sys.executable, os.path.realpath(__file__), "run"],
+                         stdin=subprocess.DEVNULL, stdout=logf, stderr=logf,
+                         start_new_session=True)
+    return True
+
+
+def apply(st=None):
+    """Start, change or stop the background part for what is chosen now.
+    Returns True when it worked.
+
+    One at a time: a call waits for the one before it (Sona Manager starts
+    one for each click), and reads what is chosen when its turn comes, so
+    the last change always wins. st is not needed: what is chosen is in the
+    file."""
+    os.makedirs(runtime_dir(), mode=0o700, exist_ok=True)
+    with open(os.path.join(runtime_dir(), "apply.lock"), "a") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        return apply_now(load_state())
+
+
+def apply_now(st):
+    if not any_on(st):
+        if have_unit():
+            r = run(["systemctl", "--user", "stop", UNIT], timeout=30)
+            ok = bool(r and r.returncode == 0)
+        else:
+            stop_own()
+            ok = True
+        give_back(st)
+        return ok
+    pid = own_pid()
+    if not (pid and takes_changes()) and not start_background():
         return False
-    give_back(st)
-    return ok
+    # Until what is chosen runs. What is chosen is read again each time: a
+    # change made meanwhile (another click) is the one to wait for, and the
+    # background part is told of it, so a newer choice never leaves this
+    # waiting for an older one.
+    told = None
+    end = time.monotonic() + START_SECONDS
+    while time.monotonic() < end:
+        now = load_state()
+        if not any_on(now):
+            return True         # all turned off since: that change is the one
+        want = chain_key(now)
+        if applied_key() == want and SOURCE in source_names() and default_source() == SOURCE:
+            return True
+        pid = own_pid()
+        if pid and takes_changes() and want != told:
+            # It runs: it makes the effects again itself, and the
+            # microphone programs record from stays where it is.
+            try:
+                os.kill(pid, signal.SIGHUP)
+                told = want
+            except OSError:
+                pass
+        time.sleep(0.2)
+    return False
 
 
 # ---------- plain words ----------

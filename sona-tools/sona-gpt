@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+"""GPT Window: OpenAI's GPT, through Codex, in a window made for screen readers.
+
+    sona-gpt             open the window, working in the folder used last
+    sona-gpt FOLDER      open it working in that folder
+
+GPT is OpenAI's AI. Here it works through Codex, OpenAI's helper for code,
+used with a ChatGPT account or an OpenAI API key. This window is made like
+the Claude Code Window (sona-claude), with the same keys, layout and
+speech: the conversation, a plain text you read with the arrow keys, and a
+box to type your message in. Each reply is read aloud when it is finished.
+What GPT asks along the way (permission to run a command or change files,
+a question) comes as a dialog with buttons. Its own things (reasoning
+effort, fast mode, its commands, tool servers, more workspace folders,
+attaching files and pictures) each have a button or a line in Commands, and
+a key.
+
+It runs the real Codex, the same as "codex" in the terminal, with your own
+sign-in, settings and AGENTS.md files, through codex-acp, which lets it
+speak the Agent Client Protocol (ACP: JSON-RPC, a line of JSON each way).
+Conversations are kept by Codex itself, so one started here can be carried
+on in the terminal (codex resume) and the other way round.
+
+The keys (F1 in the window reads them): the same as the Claude Code
+Window's, and Control+Shift with a letter for GPT's own buttons (F1 and the
+Commands list name each one); where the Codex Window has the same thing,
+the key is the same.
+
+Speech: as in the Claude Code Window. Codex is started with
+SONA_AGENT_SPEECH_OFF=1, so the hook that reads Codex's replies in the
+terminal keeps quiet here, and with SONA_CODEX_ACCESS=0 and
+SONA_CODEX_OVERLAY=0, so Sona's Codex overlay for the terminal does not
+open beside this window.
+
+Suggested follow-ups are made by a second, small request to Codex (codex
+exec, nothing saved, read only) after each reply.
+
+Kept in ~/.config/sona: gpt.json (the folder, model, reasoning effort,
+permission mode and switches chosen in the window), gpt-history.json (the
+messages you sent, for Up and Down; only you can read it) and
+gpt-sessions.json (which conversations were started here).
+"""
+
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+# The common part of Sona's agent windows (sonaagent/__init__.py; the ACP
+# part is sonaagent/acp.py): beside this program in sona-tools, and in
+# lib/sona-agent where it is installed.
+_here = os.path.dirname(os.path.realpath(__file__))
+for _folder in (_here, os.path.join(_here, "..", "lib", "sona-agent")):
+    if os.path.isdir(os.path.join(_folder, "sonaagent")):
+        sys.path.insert(0, _folder)
+        break
+
+from sonaagent.common import (  # noqa: E402
+    SUGGEST, one_line, reap, short_path, started, suggest_request, suggestions_in)
+from sonaagent import window as agent_window  # noqa: E402
+from sonaagent.acp import LIMIT, Action, AcpAgent, AcpBackend, secret_dialog  # noqa: E402
+
+TITLE = "GPT Window"
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME")
+                          or os.path.expanduser("~/.config"), "sona")
+SETTINGS = os.path.join(CONFIG_DIR, "gpt.json")
+HISTORY = os.path.join(CONFIG_DIR, "gpt-history.json")
+SESSIONS = os.path.join(CONFIG_DIR, "gpt-sessions.json")
+
+# Codex's permission modes (codex-acp's session modes), in plain words.
+# (key, short name, the line in the list.)
+MODES = [("read-only", "Read only",
+          "Read only: GPT reads and answers, and asks before it changes files or uses the "
+          "internet"),
+         ("workspace-write", "Workspace access",
+          "Workspace access: GPT changes files in the folder, and asks before anything "
+          "outside it or on the internet"),
+         ("agent", "Auto review",
+          "Auto review: GPT asks only about actions that look unsafe"),
+         ("agent-full-access", "Full access",
+          "Full access: GPT can change anything on this computer and use the internet, and "
+          "never asks")]
+
+MODELS = [("default", "Default: the model Codex is set to use")]
+
+
+# ---------- the programs ----------
+
+def codex_acp_program():
+    return shutil.which("codex-acp")
+
+
+def codex_program():
+    """Codex itself, for signing in and out, tool servers and follow-ups."""
+    return shutil.which("codex")
+
+
+def codex_env():
+    """Codex's surroundings: Sona's speech hook and Codex overlay for the
+    terminal keep quiet, as this window reads the replies itself."""
+    env = dict(os.environ, SONA_AGENT_SPEECH_OFF="1", SONA_CODEX_ACCESS="0",
+               SONA_CODEX_OVERLAY="0")
+    for name in ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_CODE_TOOL_USE_ID"):
+        env.pop(name, None)
+    return env
+
+
+def run_codex(args, timeout=LIMIT, folder=None, stdin_text=None):
+    """Runs codex to list or change something: (worked, what it wrote)."""
+    program = codex_program()
+    if not program:
+        return False, "Codex is not installed on this computer."
+    try:
+        r = subprocess.run([program, *args], capture_output=True, text=True, timeout=timeout,
+                           env=codex_env(), cwd=folder or os.path.expanduser("~"),
+                           input=stdin_text, stdin=None if stdin_text is not None
+                           else subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return False, f"codex did not finish within {timeout} seconds."
+    except OSError as e:
+        return False, f"codex could not be started: {e.strerror or e}."
+    return r.returncode == 0, (r.stdout + ("\n" + r.stderr if r.stderr.strip() else "")).strip()
+
+
+def sign_in_state():
+    """True when Codex is signed in, False when not, None when it can't
+    say."""
+    if not codex_program():
+        return None
+    ok, said = run_codex(["login", "status"])
+    low = said.lower()
+    if ok and "logged in" in low and "not logged in" not in low:
+        return True
+    if "not logged in" in low:
+        return False
+    return None
+
+
+def suggestions_for(prompt, reply, holder):
+    """Asks Codex for follow-ups (see SUGGEST), apart from the
+    conversation: codex exec, read only, nothing saved, no web, low effort,
+    not read aloud. holder[0] is the running program, so the window can
+    stop it."""
+    program = codex_program()
+    if not program:
+        return []
+    fd, answer = tempfile.mkstemp(prefix="sona-gpt-suggest-", suffix=".txt")
+    os.close(fd)
+    try:
+        proc = subprocess.Popen(
+            [program, "exec", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config",
+             "--ignore-rules", "--sandbox", "read-only", "-c", "notify=[]",
+             "-c", 'model_reasoning_effort="low"', "-c", 'web_search="disabled"',
+             "--output-last-message", answer, "-"],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env=codex_env(), cwd=tempfile.gettempdir(), start_new_session=True)
+        started(proc)
+        holder[0] = proc
+        proc.communicate((SUGGEST + "\n\n" + suggest_request(prompt, reply)).encode(),
+                         timeout=60)
+        with open(answer) as f:
+            text = f.read()
+    except subprocess.TimeoutExpired:
+        reap(proc, 0)
+        return []
+    except OSError:
+        return []
+    finally:
+        try:
+            os.unlink(answer)
+        except OSError:
+            pass
+    return suggestions_in(text)
+
+
+def mcp_servers_in(listing):
+    """The tool servers in "codex mcp list --json": [(name, kind, on,
+    where)]. kind is stdio or http."""
+    # The first JSON in it: Codex may write warnings after it.
+    try:
+        start = min([i for i in (listing.find("["), listing.find("{")) if i >= 0] or [0])
+        data, _end = json.JSONDecoder().raw_decode(listing[start:])
+    except ValueError:
+        return []
+    if isinstance(data, dict):
+        data = data.get("servers") or data.get("mcp_servers") or []
+        if isinstance(data, dict):
+            data = [{"name": k, **v} for k, v in data.items() if isinstance(v, dict)]
+    out = []
+    for s in data if isinstance(data, list) else []:
+        if not isinstance(s, dict) or not s.get("name"):
+            continue
+        transport = s.get("transport") if isinstance(s.get("transport"), dict) else s
+        url = transport.get("url")
+        if url:
+            out.append((str(s["name"]), "http", s.get("enabled") is not False, str(url)))
+        else:
+            where = str(transport.get("command") or "")
+            if isinstance(transport.get("args"), list) and transport["args"]:
+                where += " " + " ".join(str(a) for a in transport["args"])
+            out.append((str(s["name"]), "stdio", s.get("enabled") is not False, where))
+    return out
+
+
+# ---------- the window ----------
+
+class GptBackend(AcpBackend):
+    """Codex for the window: one codex-acp, kept while the window is open,
+    and one of its conversations at a time in it."""
+
+    client_name = "sona_gpt_window"
+
+    def argv(self):
+        program = codex_acp_program()
+        return [program] if program else None
+
+    def missing(self):
+        return "Codex for ACP (codex-acp) is not installed on this computer."
+
+    def env(self):
+        return codex_env()
+
+    def model_words(self, value, name, description):
+        name = str(name or value)
+        if name[:1].isdigit():
+            name = "GPT-" + name
+        return name + (f": {description}" if description else "")
+
+    def setup_steps(self, session):
+        steps = super().setup_steps(session)
+        fast = self.option("speed")
+        if self.ui.settings.get("fast") and fast:
+            steps.append(("session/set_config_option", {
+                "sessionId": session, "configId": fast["id"], "value": "on"}, "fast mode"))
+        return steps
+
+    def terminal_command(self, session):
+        program = shutil.which("codex") or codex_program() or "codex"
+        return [program, "resume", session] if session else [program]
+
+    def open_terminal(self):
+        ui = self.ui
+        rows = [("here", f"Codex in {short_path(ui.folder)}")]
+        if ui.session:
+            rows.insert(1, ("this", "This conversation, to carry it on in the terminal"))
+        got = ui.choose("Open Codex in a terminal", rows, ok="_Open")
+        if got:
+            self.terminal("Codex", self.terminal_command(ui.session if got == "this"
+                                                         else None), env=dict(os.environ))
+
+    def account_lines(self):
+        ok, said = run_codex(["login", "status"])
+        lines = []
+        if said:
+            # Its own words, with an API key cut short.
+            lines.append(" ".join(w if not w.startswith("sk-") else w[:6] + "..." + w[-4:]
+                                  for w in one_line(said, 400).split()))
+        elif not ok:
+            lines.append("Codex could not say how it is signed in.")
+        lines.append("How much of your limits you have used: in the Codex Window "
+                     "(sona-codex), Usage and limits, or for a ChatGPT account at "
+                     "https://chatgpt.com/codex/settings/usage, and for an API key at "
+                     "https://platform.openai.com/usage.")
+        return lines
+
+    # ----- GPT's own buttons -----
+    def toggle_fast(self):
+        fast = self.option("speed")
+        now = bool(self.ui.settings.get("fast"))
+        if not fast and self.session:
+            self.ui.tell("The model in use has no fast mode.")
+            return
+        self.ui.settings["fast"] = not now
+        self.ui.save()
+        self.ui.relabel()
+        if fast and self.running() and self.session:
+            self.server.request("session/set_config_option", {
+                "sessionId": self.session, "configId": fast["id"],
+                "value": "off" if now else "on"}, lambda r, e: self.take_result(r))
+        self.ui.announce("Fast mode " + ("off." if now else
+                                         "on: faster answers that use more of your limits."))
+
+    def tool_servers(self):
+        folder = self.ui.folder
+
+        def listed(result):
+            ok, text = result
+            if not ok:
+                self.ui.tell("Codex could not list its tool servers: " + text)
+                return
+            servers = mcp_servers_in(text)
+            rows = [(("server", name, kind, on, where),
+                     f"{name}, {'on' if on else 'off'}, "
+                     f"{'on the web' if kind == 'http' else 'a program'}"
+                     + (f": {where}" if where else ""))
+                    for name, kind, on, where in servers]
+            rows.append((("add",), "Add a tool server..."))
+            got = self.ui.choose("Tool servers (MCP)" if servers else
+                                 "Tool servers (MCP): there are none yet", rows, ok="_Choose")
+            if not got:
+                return
+            if got[0] == "add":
+                self.add_tool_server()
+                return
+            _s, name, kind, _on, where = got
+            choices = [("details", "Say what it is")]
+            if kind == "http":
+                choices += [("login", "Log in to it"), ("logout", "Log out of it")]
+            choices.append(("remove", "Remove it"))
+            what = self.ui.choose(f"The tool server {name}", choices, ok="_Do it")
+            if what == "details":
+                self.in_thread(lambda: run_codex(["mcp", "get", name], folder=folder),
+                               lambda r: self.ui.show_text(
+                                   f"The tool server {name}", r[1] or where,
+                                   f"The tool server {name}"))
+            elif what == "login":
+                self.ui.note(f"Your web browser opens to log in to {name}.")
+                self.codex_change(["mcp", "login", name], timeout=300)
+            elif what == "logout":
+                self.codex_change(["mcp", "logout", name])
+            elif what == "remove" and self.ui.confirm(f"Remove the tool server {name}?"):
+                self.codex_change(["mcp", "remove", name])
+        self.in_thread(lambda: run_codex(["mcp", "list", "--json"], folder=folder), listed)
+
+    def add_tool_server(self):
+        name = (self.ui.ask_text("Add a tool server", "_Name (one word):") or "").strip()
+        if not name:
+            return
+        where = (self.ui.ask_text(
+            "Add a tool server", "_Command, or web address:", note=(
+                "For a program, its command and what follows it, such as: npx -y "
+                "@modelcontextprotocol/server-filesystem ~/Projects. For a tool server on "
+                "the web, its address, starting with https://.")) or "").strip()
+        if not where:
+            return
+        if where.startswith(("http://", "https://")):
+            args = ["mcp", "add", name.split()[0], "--url", where]
+        else:
+            try:
+                words = shlex.split(where)
+            except ValueError:
+                words = where.split()
+            args = ["mcp", "add", name.split()[0], "--", *words]
+        self.codex_change(args)
+
+    def codex_change(self, args, timeout=LIMIT):
+        def done(result):
+            ok, text = result
+            words = one_line(text, 300) if text else ("Done." if ok else "It did not work.")
+            if ok:
+                self.ui.note(words + " GPT uses it in new conversations.")
+            else:
+                self.ui.note("That did not work: " + words)
+        folder = self.ui.folder
+        self.in_thread(lambda: run_codex(args, timeout, folder), done)
+
+    def sign_out(self):
+        if not self.ui.confirm(
+                "Sign out of Codex? GPT then can't answer, here, in the Codex Window or in "
+                "the terminal, until you sign in again."):
+            return
+
+        def done(result):
+            ok, text = result
+            if not ok:
+                self.ui.note("Codex could not sign out: " + one_line(text, 300))
+                return
+            self.restart = True
+            self.ui.signed_in = None
+            self.ui.sign_in_known(False)
+        self.in_thread(lambda: run_codex(["logout"]), done)
+
+
+ACTIONS = [
+    Action("diff", "Show changes", "what GPT changed, as a diff, to read, copy or save",
+           "Control+Shift+D", GptBackend.show_changes, "Show changes"),
+    Action("compact", "Shorten conversation", "GPT sums up the conversation so far, to make "
+           "room", "Control+Shift+K", GptBackend.compact, "Shorten conversation"),
+    Action("limits", "Usage and account", "how Codex is signed in, and the settings in use",
+           "Control+Shift+L", GptBackend.usage_and_account, "Usage and account"),
+    Action("attach", "Attach files", "files and pictures to go with your next message",
+           "Control+Shift+A", GptBackend.attach, "Attach fi_les..."),
+    Action("effort", "Reasoning effort", "how long GPT thinks before it answers",
+           "Control+Shift+E", GptBackend.choose_effort, None),
+    Action("fast", "Fast mode", "on or off: faster answers that use more of your limits",
+           "Control+Shift+T", GptBackend.toggle_fast, "Fast mode"),
+    Action("skills", "Commands and skills", "GPT's own slash commands, to put in the message "
+           "box", "Control+Shift+S", GptBackend.skills, "Commands and skills..."),
+    Action("mcp", "Tool servers", "the tool servers (MCP): say what one is, add, remove, log "
+           "in", "Control+Shift+M", GptBackend.tool_servers, "Tool servers..."),
+    Action("dirs", "Workspace folders", "more folders GPT may work in, besides the folder",
+           "Control+Shift+O", GptBackend.workspace_folders, "Workspace folders..."),
+    Action("continue", "Continue last conversation", "the most recent conversation in this "
+           "folder", "Control+Shift+C", GptBackend.continue_last,
+           "Continue last conversation"),
+    Action("terminal", "Open in a terminal", "Codex in a terminal: here, or this conversation "
+           "to carry it on", "Control+Shift+Y", GptBackend.open_terminal,
+           "Open in a terminal..."),
+    Action("signout", "Sign out", "of Codex, here and in the terminal", "",
+           GptBackend.sign_out, None),
+]
+
+
+class GptAgent(AcpAgent):
+    """The GPT Window's words, files and buttons."""
+
+    title = TITLE
+    prgname = "sona-gpt"
+    name = "GPT"
+    program = "GPT"
+    command = "codex"
+    source = "GPT"
+    settings_file, history_file, sessions_file = SETTINGS, HISTORY, SESSIONS
+    modes = MODES
+    default_mode = "workspace-write"
+    models = MODELS
+    effort = True
+    actions = ACTIONS
+    rows = [["diff", "compact", "limits", "attach", "fast", "skills", "mcp"],
+            ["dirs", "continue", "terminal"]]
+    dangerous = {"agent-full-access": "Full access lets GPT change anything on this computer "
+                                      "and use the internet, without ever asking. Use it?"}
+    sign_in_label = "Sign _in to ChatGPT"
+    welcome = ("This is the GPT Window, for OpenAI's GPT through Codex. Type a message below "
+               "and press Enter. F1 reads the keys.")
+    not_signed_in_words = (
+        "Codex is not signed in for your account on this computer, so GPT cannot answer "
+        "yet. Press Alt+I, the Sign in button, and choose how: with your ChatGPT account, "
+        "in your web browser, or with an OpenAI API key.")
+    commands_title = "GPT's commands"
+    commands_ok = "_Do it"
+    help_does = (
+        "Each thing GPT does is a line in the conversation, such as \"GPT is editing "
+        "notes.txt, in ~\" or \"GPT is running the command: git status\". Files are said by "
+        "name, then the folder they are in. When GPT makes a plan, the plan is in the "
+        "conversation too, each step with whether it is done. With Read aloud on "
+        "Everything, each is also said. When GPT can't go on (its limits are used up, say), "
+        "that is said in its own words.\n")
+    help_needs = (
+        "Whether GPT asks depends on the permission mode. When it asks, a dialog says what "
+        "it wants to do. Allow lets it, this once. Allow always lets it from now on; it is "
+        "only there when Codex offers it, and the dialog says what it covers. Deny refuses, "
+        "and GPT carries on another way. Deny and say why refuses, and lets you tell GPT "
+        "what to do instead: that goes to it as your next message.\n"
+        "GPT may also ask you questions with choices, or ask you to open a web page. Each "
+        "comes as a dialog.")
+
+    @property
+    def help_buttons(self):
+        return self.buttons_help()
+
+    def backend(self, ui):
+        return GptBackend(ui)
+
+    def load_settings(self, data):
+        dirs = data.get("dirs") if isinstance(data.get("dirs"), list) else []
+        return {"dirs": [d for d in dirs if isinstance(d, str)],
+                "fast": data.get("fast") is True}
+
+    def relabel(self, ui):
+        super().relabel(ui)
+        for b in getattr(ui, "_fast_buttons", []):
+            b.set_label("Fast mode: " + ("on" if ui.settings.get("fast") else "off"))
+
+    def more_rows(self, ui):
+        rows = super().more_rows(ui)
+        ui._fast_buttons = [b for row in rows for b in row if b.get_label() == "Fast mode"]
+        self.relabel(ui)
+        return rows
+
+    def status_extra(self, ui):
+        return super().status_extra(ui) + ("Fast mode on. " if ui.settings.get("fast") else "")
+
+    def sign_in_state(self):
+        return sign_in_state()
+
+    def sign_in(self, ui):
+        backend = ui.backend
+        methods = backend.auth_methods()
+        ids = [m.get("id") or m.get("methodId") for m in methods] or ["chat-gpt", "api-key"]
+        words = {
+            "chat-gpt": "With your ChatGPT account: your web browser opens ChatGPT's sign-in "
+                        "page",
+            "chat-gpt-device-code": "With your ChatGPT account and a code: a web page to "
+                                    "open in any browser, and a code to type there",
+            "api-key": "With an OpenAI API key, from platform.openai.com: you type it in"}
+        rows = [(m, words[m]) for m in ("chat-gpt", "chat-gpt-device-code", "api-key")
+                if m in ids]
+        got = ui.choose("Sign in to ChatGPT", rows, ok="_Sign in")
+        if not got:
+            return False
+
+        def then(ok, why):
+            if ok:
+                backend.restart = True      # a new sign-in is read when Codex starts
+                ui.sign_in_known(True)
+            else:
+                ui.note(f"Signing in did not work: {why}.")
+        if got == "api-key":
+            key = secret_dialog(ui, "Sign in with an OpenAI API key", "Your OpenAI _API key:",
+                                "Paste the API key from platform.openai.com. Codex keeps it "
+                                "in ~/.codex/auth.json, where Codex in the terminal and the "
+                                "Codex Window find it too, and only you can read it.")
+            if not key:
+                return False
+            backend.authenticate("api-key", {"api-key": {"apiKey": key}}, then)
+            return False
+        if got == "chat-gpt":
+            ui.note("Your web browser opens ChatGPT's sign-in page. Sign in there, then come "
+                    "back to this window.")
+        backend.authenticate(got, None, then)
+        return False
+
+    def suggest(self, prompt, reply, holder):
+        return suggestions_for(prompt, reply, holder)
+
+
+GPT = GptAgent()
+HELP = agent_window.help_text(GPT)
+
+
+def load_settings():
+    return agent_window.load_settings(GPT)
+
+
+def window(folder):
+    agent_window.run(GPT, folder)
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (["-h"], ["--help"]) or len(args) > 1:
+        print(__doc__)
+        return 0 if args[:1] in (["-h"], ["--help"]) else 2
+    folder = None
+    if args:
+        folder = os.path.abspath(os.path.expanduser(args[0]))
+        if not os.path.isdir(folder):
+            print(f"{args[0]} is not a folder.", file=sys.stderr)
+            return 2
+    window(folder)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
