@@ -36,7 +36,6 @@ December 23, 2026
   - Station's menu entry says it opens in a text window. Microphone
     effects that fail to start, and an i3 that can't be set up, point to
     Get Support instead of a log file.
-
 - The Sona Manual, and the messages of the AI windows, the Talking Clock
   and the desktop, now say where to go instead of what to type: Sona
   Manager's All Software to add a program, Installed Programs to put one
@@ -46,7 +45,6 @@ December 23, 2026
   does; editing configuration.nix by hand is the advanced way. The web
   page says that on a Sona computer, USB Utility writes the install disc
   to a USB stick.
-
 - i3 with I38: the Alt+F1 menu now finds your programs. It looked for
   them only in a folder Sona does not have, so its tabs and its search
   showed almost nothing. Now it reads the same folders as the rest of
@@ -54,13 +52,11 @@ December 23, 2026
   the search list names each program once, not twice. Your i3 settings are
   not touched: only I38's scripts are copied again, at your next log in to
   i3.
-
 - Sona on Arch: before a full update, Sona Manager tells you Arch Linux's news
   from since the computer was last updated, in the same question that asks
   whether to update. Some Arch updates need a step by hand, and Arch says so
   there first. Without the internet the update is not held up. Nothing
   changes on NixOS.
-
 - Sona Manager needs no terminal for several more things:
   - Sign-in and Security, Set up fingerprint now talks you through it in
     Sona Manager itself (it used to open a terminal), and Test my
@@ -84,7 +80,6 @@ December 23, 2026
   - Messages that said to type a command now say where to go in Sona
     Manager. Where Sona Manager can't make a change because a file was
     written by hand, it now says that Get Support can sort it out with you.
-
 - The text console needs no typed commands any more. After logging in at
   a text console (Control+Alt+F2, where Fenrir talks), the Sona console
   menu opens by itself: Up and Down arrows go through the choices and
@@ -95,7 +90,6 @@ December 23, 2026
   plain command prompt, choose "Open this menu when I log in at a text
   console" in the menu, or press Escape to leave it; sona-repair opens it
   again.
-
 - Sona Telegram 1.1.0 shows what was shared in a chat. Control+M, in the
   list of chats or in a chat, lists the kinds with how many there are:
   photos, videos, files, links, music, voice messages, video messages,
@@ -114,6 +108,22 @@ December 23, 2026
   disc and of the installed computer, and in System Information. It says
   "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
   (Control+Alt+H, or support@sonalinux.com), not from Arch's forums.
+
+- On weekly updates, Sona no longer only says "up to date" while changes
+  wait for Monday. When this week has nothing new, Check for updates, the
+  notification at login and sona check say how many changes Daily updates
+  already have, and that they come with the weekly update on Monday at
+  4 AM (Chicago time, said in your own time). Sona Manager then offers
+  "Get this week's changes now", which brings them in once and keeps
+  weekly updates, and "Choose Daily updates". The same in a terminal:
+  sona update early, or sona track daily. On daily updates nothing
+  changes.
+
+- When apps have updated by themselves (every day, between noon and 4 PM),
+  a short notification now says which ones, for example "Postroom was
+  updated." Do not disturb keeps it silent. To turn it off: Sona Manager,
+  Updates, "Tell me when apps were updated by themselves", or: sona
+  app-updates notices off.
 
 - Fun with Language 1.1.0 has nine new games: Deduction, Word Deduction,
   Flashcards, Letris (falling letters you play by ear), Memory Challenge,
