@@ -10,6 +10,12 @@ says.
 December 22, 2026
 -----------------
 
+- DECtalk PC can now be added. Adding it in Sona Manager ended in "The
+  change didn't work. The log says why." on every computer: a file in its
+  download still named a path of the computer it was made on, and Nix
+  refuses such downloads. If that happened to you, add DECtalk PC again
+  after this update (Popular Software, or sona add dectalk-pc).
+
 - Brandon's programs are listed under Made by the Sona team in Sona
   Manager's Popular Software: DECtalk PC, and the Gemini, GPT and Grok
   windows, each marked "by Brandon".
