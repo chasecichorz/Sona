@@ -17219,7 +17219,8 @@ def run_gui(update=False, tab=None, fix=None):
                 self.refresh_mic_effects()
                 if error or not ok:
                     self.say("The microphone effects could not be started. "
-                             + (ok if error else ""))
+                             + (ok + " " if error else "")
+                             + "Get Support can find out why with you.")
                     return
                 lines = mod.status_lines(st)
                 self.say(" ".join([lines[0]] + [x for x in lines if x.startswith("Hear yourself")

@@ -947,6 +947,9 @@ sessions has "Sona desktop" and "MATE" too.
   other buttons, Delete removes it, Escape closes the list.
   Super+Control+N (or the Do not disturb box in that window) stops them
   being said; they are still kept. Press it again to hear them again.
+  In the same window, "Speak notifications" (Alt+S) and "Play a sound
+  for each one" (Alt+U) turn the speaking and the sound off for good,
+  each on its own.
   With Orca, Orca says them in its own voice and also keeps them in its
   own list of notifications, for those who use Orca's keys for that.
 - A USB stick or drive is ready to use when you plug it in, and Sona
@@ -2669,9 +2672,11 @@ server with song titles.
 
 It is not installed by default. To add it: Sona Manager, All
 Software, Made by the Sona team, Station. Or in a terminal: sona add
-sona-station. It then appears in the menu under Sound and Video. Press h
-inside it for every key, one per line, and capital Q to quit. Its guide
-is /run/current-system/sw/share/doc/station/README.txt.
+sona-station. It then appears in the menu under Sound and Video. It is a
+text-screen program, so the menu opens it in a text window of its own;
+nothing has to be typed to start it. Press h inside it for every key,
+one per line, and capital Q to quit. Its guide is
+/run/current-system/sw/share/doc/station/README.txt.
 
 
 SonoBus: playing music and talking together

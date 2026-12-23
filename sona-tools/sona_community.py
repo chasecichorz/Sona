@@ -189,6 +189,28 @@ def profile_names():
     return set(elements)
 
 
+def has_window(name):
+    """True when the program name in this person's nix profile has a menu
+    entry (share/applications), False when it has none, and None when that
+    can't be told."""
+    out = _nix(["profile", "list", "--json"])
+    try:
+        elements = json.loads(out.stdout or "{}").get("elements", {})
+    except ValueError:
+        return None
+    if isinstance(elements, list):
+        found = [e for e in elements if e.get("attrPath", "").rsplit(".", 1)[-1] == name]
+    else:
+        found = [elements[name]] if isinstance(elements.get(name), dict) else []
+    paths = [p for e in found for p in e.get("storePaths", [])]
+    if not paths:
+        return None
+    return any(os.path.isdir(os.path.join(p, "share", "applications"))
+               and any(f.endswith(".desktop")
+                       for f in os.listdir(os.path.join(p, "share", "applications")))
+               for p in paths)
+
+
 def installed():
     """{name: {"rev": the program's commit, "catalogRev": ...}} for the
     community programs this person has. One removed some other way (nix
@@ -359,9 +381,13 @@ def install(catalog, name, log=print):
     if r.returncode != 0:
         raise RuntimeError(f"Couldn't install {name}: {_why(r.stderr)}")
     _remember(name, {"rev": p.get("rev", ""), "catalogRev": catalog.rev, "ref": ref})
-    return (f"Installed {name} for your account. If it has a window, it is in the menu "
-            "(after you log in again, if not at once). Its command is in the terminal. "
-            f"{NOT_CHECKED}.")
+    window = has_window(name)
+    if window is False:
+        where = "It has no window of its own: it is a command, for a terminal."
+    else:
+        where = ("If it has a window, it is in the menu (after you log in again, if not "
+                 "at once).")
+    return f"Installed {name} for your account. {where} {NOT_CHECKED}."
 
 
 def remove(name, log=print):

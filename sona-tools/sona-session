@@ -193,6 +193,44 @@ def log(*words):
     print(time.strftime("%H:%M:%S"), "sona-session:", *words, file=sys.stderr, flush=True)
 
 
+def tell(text):
+    """Tells the person something, out loud, when no window can: as a
+    notification (sona-notify speaks it with the screen reader and keeps it
+    in its list), or, when notifications are what is broken, straight to the
+    screen reader, and only then with speech-dispatcher."""
+    try:
+        Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+            "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications", "Notify",
+            GLib.Variant("(susssasa{sv}i)", ("Sona desktop", 0, "", "Sona desktop", text,
+                                              [], {}, -1)),
+            None, Gio.DBusCallFlags.NO_AUTO_START, 3000, None)
+        return
+    except GLib.Error:
+        pass
+    import json
+    import socket
+    folder = os.environ.get("XDG_RUNTIME_DIR")
+    if folder:
+        request = json.dumps({"kind": "alert", "text": text, "source": "Sona desktop",
+                              "pids": []}).encode() + b"\n"
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+                sock.settimeout(1.0)
+                sock.connect(os.path.join(folder, "sona-agent-speech.sock"))
+                sock.sendall(request)
+                if sock.recv(16) == b"ok\n":
+                    return
+        except OSError:
+            pass
+    try:
+        subprocess.run(["spd-say", "-P", "message", "--", text], timeout=10,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 # ---------- the environment programs are started with ----------
 
 def clean_environment():
@@ -465,6 +503,11 @@ class Session:
         if len(recent) >= 5:
             log(f"{part.name} stopped five times in a minute. It is left stopped.")
             part.gave_up = True
+            # Said, not only logged: a part of the desktop that is gone
+            # (the keys, the Desktop, notifications) is otherwise a puzzle.
+            tell(f"A part of the desktop, {part.name}, keeps stopping, so Sona left it "
+                 "stopped. Logging out and back in starts it again. If it keeps "
+                 "happening, Control+Alt+H gets help.")
             return
         log(f"{part.name} stopped (status {status}). Starting it again.")
         GLib.timeout_add(1000 if len(recent) < 3 else 5000, self.start_again, part)

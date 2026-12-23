@@ -40,7 +40,9 @@ buildGoModule {
     (makeDesktopItem {
       name = "station";
       desktopName = "Station";
-      comment = "Radio broadcasting from the terminal, made for screen readers";
+      # It is a text-screen program: the menu opens it in a text window of
+      # its own, so nothing has to be typed to start it.
+      comment = "Radio broadcasting, made for screen readers; opens in a text window";
       exec = "station";
       icon = "audio-x-generic";
       terminal = true;

@@ -275,6 +275,9 @@ HELP = ("Keys on the login screen. Type your password and press Enter to log in.
         "Tab moves to the buttons. "
         "Alt+S shuts the computer down, Alt+R restarts it; both ask first. "
         "Alt+W says again where you are. Control stops the speech. "
+        "If the desktop won't start, Control+Alt+F2 goes to a text console, where "
+        "Fenrir talks: log in there, and the Sona console menu opens, to repair "
+        "speech, sound and Wi-Fi or undo changes. Control+Alt+F1 comes back here. "
         "F1 or Alt+H says this help.")
 
 
@@ -775,7 +778,9 @@ class Screen:
                 log(f"The desktop could not be started: {e}")
                 self.problem.set_text("The desktop could not be started.")
                 self.say("The desktop could not be started. Try again, or restart "
-                         "the computer with Alt+R.")
+                         "the computer with Alt+R. Control+Alt+F2 goes to a text "
+                         "console: log in there, and the Sona console menu helps "
+                         "repair it.")
                 self.choose(*self.person)
             return
         self.voice.sound("wrong")
