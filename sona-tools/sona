@@ -283,7 +283,8 @@ MANAGER_TOPICS = [
     ("all", "Services",
      "services task manager background services daemon systemd running services ssh syncthing flatpak"),
     ("update", "Updates",
-     "updates windows update upgrade check for updates undo roll back linda updates whats new what changed weekly daily stable testing track apps app updates every day automatic"),
+     "updates windows update upgrade check for updates undo roll back linda updates whats new what changed weekly daily stable testing track apps app updates every day automatic "
+     "software sources repositories repository pacman.conf multilib mirrors aur chaotic"),
     ("changes", "Recent Changes",
      "recent changes history generations roll back revert undo update"),
     ("reset", "Reset This Computer",
@@ -12894,6 +12895,8 @@ def cli(argv):
             print(health_text(health_check()))
         elif on_arch() and cmd == "holds":
             print(", ".join(sorted(backend.holds())) or "No packages on hold.")
+        elif on_arch() and cmd == "repos":
+            print(backend.repos_text())
         elif on_arch() and cmd == "edition":
             for minimal in (True, False):
                 print("Minimal" if minimal else "Full")
@@ -14213,7 +14216,8 @@ def run_gui(update=False, tab=None, fix=None):
             if on_arch():
                 buttons += self.buttons(page, [
                     ("Create restore point", self.make_snapshot),
-                    ("Hold a package or release a hold", self.manage_holds)])
+                    ("Hold a package or release a hold", self.manage_holds),
+                    ("Software sources (repositories)...", self.manage_sources)])
             self.check_btn = buttons[0]
             self.refresh_pending()
             page.on_show = self.refresh_pending
@@ -15383,6 +15387,64 @@ def run_gui(update=False, tab=None, fix=None):
             if self.ask(backend.question(action, [name]) +
                         " A hold stops the whole update when that package would change."):
                 self.work("Changing package holds.", self.as_root([action, name]),
+                          lambda r, e: self.tell(r, e))
+
+        def manage_sources(self):
+            """Arch's software sources (pacman.conf's repositories): turn on or off, order,
+            add, remove, multilib, and put back the last change, with no terminal."""
+            if not self.free():
+                return
+            try:
+                rows = backend.repos()
+            except OSError as e:
+                self.tell(f"Couldn't read the software sources: {e}", True)
+                return
+            labels = {r["name"]: f"{r['name']}, {'on' if r['on'] else 'off'}"
+                      + (f", {r['where']}" if r["where"] else "")
+                      + (", Arch's own" if r["arch"] else "") for r in rows}
+            multilib = next((r for r in rows if r["name"] == "multilib"), None)
+            extra = {"+add": "Add a software source...",
+                     "+undo": "Put the sources back as they were before the last change"}
+            if multilib:
+                extra["+multilib"] = ("Turn off" if multilib["on"] else "Turn on") + \
+                    " Arch's 32-bit programs (multilib), for Steam and Wine"
+            labels.update(extra)
+            pick = self.choose_from("Software sources", [r["name"] for r in rows] + list(extra), labels)
+            if not pick:
+                return
+            if pick == "+add":
+                v = self.form("Add a software source", [
+                    ("_Name, one word", "text", ""),
+                    ("_Address, starting with https://", "text", "https://"),
+                    ("Signing _key fingerprint, 40 letters and digits (empty if it has none)", "text", ""),
+                    ("Address of the key's _file, if the key servers don't have it", "text", "")],
+                    ok="_Add")
+                if not v:
+                    return
+                name, server, key, key_url = (x.strip() for x in v)
+                key = key.replace(" ", "").upper()
+                args = ["add", name, server] + (["signed", key] if key else ["unsigned"]) + (
+                    [key_url] if key and key_url else [])
+            elif pick == "+undo":
+                args = ["undo"]
+            elif pick == "+multilib":
+                args = ["multilib", "off" if multilib["on"] else "on"]
+            else:
+                row = next(r for r in rows if r["name"] == pick)
+                ops = {"off" if row["on"] else "on": "Turn off" if row["on"] else "Turn on"}
+                if not row["arch"]:
+                    ops.update({"up": "Move up", "down": "Move down", "remove": "Remove"})
+                op = self.choose_from(f"{pick}: what to do", list(ops), ops)
+                if not op:
+                    return
+                args = [op, pick]
+            try:
+                backend.validate("repo", args)
+            except RuntimeError as e:
+                self.tell(str(e), True)
+                return
+            if self.ask(backend.question("repo", args)):
+                self.work("Changing the software sources.", self.as_root(["repo", *args]),
                           lambda r, e: self.tell(r, e))
 
         def linda_updates(self):

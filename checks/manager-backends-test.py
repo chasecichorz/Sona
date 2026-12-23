@@ -267,6 +267,133 @@ with tempfile.TemporaryDirectory() as tmp:
             arch.service("airplay", False, print)
             change.assert_called_with("remove", ["uxplay"], print)
 
+# Software sources (pacman.conf's repositories) with no terminal: turn on and off, order, add,
+# remove, multilib and undo, on Arch's own pacman.conf; pacman checks the file (and, when a
+# source is added or turned on, reads every list into a scratch database) before it is used.
+arch_globals = arch.change.__globals__
+ARCH_CONF = """[options]
+HoldPkg     = pacman glibc
+Architecture = auto
+SigLevel    = Required DatabaseOptional
+LocalFileSigLevel = Optional
+
+# Repository entries are of the format:
+#       [repo-name]
+#       Server = ServerName
+#       Include = IncludePath
+
+#[core-testing]
+#Include = /etc/pacman.d/mirrorlist
+
+[core]
+Include = /etc/pacman.d/mirrorlist
+
+[extra]
+Include = /etc/pacman.d/mirrorlist
+
+#[multilib]
+#Include = /etc/pacman.d/mirrorlist
+
+# An example of a custom package repository.
+#[custom]
+#SigLevel = Optional TrustAll
+#Server = file:///home/custompkgs
+
+[sona]
+SigLevel = Required DatabaseOptional
+Server = https://sonalinux.com/arch/$arch
+"""
+edit, listed = arch_globals["repo_edit"], arch_globals["repo_list"]
+names = lambda text: [(r["name"], r["on"]) for r in listed(text)]
+assert names(ARCH_CONF) == [("core-testing", False), ("core", True), ("extra", True),
+                            ("multilib", False), ("sona", True)], names(ARCH_CONF)
+assert listed(ARCH_CONF)[1]["where"] == "Arch's mirrors" and listed(ARCH_CONF)[4]["where"].startswith("https://")
+text = edit(ARCH_CONF, "on", "multilib")
+assert "\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n" in text and "#[custom]\n#SigLevel" in text, text
+assert edit(edit(text, "off", "multilib"), "on", "multilib") == text
+text = edit(text, "add", "stormux", ("https://packages.stormux.org/$arch", "signed"))
+text = edit(text, "add", "jenux", ("https://repo.jenux.dev", "unsigned"))
+assert text.endswith("[jenux]\nSigLevel = Optional TrustAll\nServer = https://repo.jenux.dev\n"), text
+moved = edit(text, "up", "jenux")
+assert [n for n, _ in names(moved)][-3:] == ["sona", "jenux", "stormux"], names(moved)
+assert edit(moved, "down", "jenux") == text
+off = edit(text, "off", "stormux")
+assert "#[stormux] # off (Sona Manager)\n#~ SigLevel" in off and ("stormux", False) in names(off)
+assert edit(off, "on", "stormux") == text
+assert "jenux" not in edit(text, "remove", "jenux")
+for args, reason in ((("off", "core"), "Arch's own"), (("remove", "extra"), "Arch's own"),
+                     (("remove", "sona"), "Sona's updates"), (("up", "core"), "keep their order"),
+                     (("up", "sona"), "already the first"), (("on", "core"), "on already"),
+                     (("off", "custom"), "no software source"), (("add", "core", ("https://a.b", "signed")), "already")):
+    refuses(lambda: edit(text, *args), reason)
+validate = arch_globals["ArchBackend"].validate
+for args in (["on", "x"], ["add", "x", "https://a.example/$repo/os/$arch", "unsigned"],
+             ["add", "x", "https://a.example", "signed", "A" * 40], ["multilib", "on"], ["undo"]):
+    validate("repo", args)
+for args in ([], ["on"], ["on", "x; rm"], ["add", "x", "http://plain.example", "signed"],
+             ["add", "x", "https://a.example\nServer = https://evil", "unsigned"],
+             ["add", "x", "https://a.example", "unsigned", "A" * 40], ["add", "x", "https://a", "signed", "short"],
+             ["multilib", "maybe"], ["undo", "x"], ["wipe", "x"]):
+    refuses(lambda: validate("repo", args), "Say it like this")
+assert "not signed" in arch.question("repo", ["add", "x", "https://a.example", "unsigned"])
+assert arch.question("repo", ["multilib", "on"]).startswith("Turn on Arch's 32-bit programs")
+
+with tempfile.TemporaryDirectory() as tmp:
+    conf = Path(tmp) / "pacman.conf"
+    conf.write_text(ARCH_CONF)
+    checked = []
+    with patch.dict(arch_globals, {"PACMAN_CONF": conf, "STATE": Path(tmp) / "state",
+                                   "PENDING": Path(tmp) / "rollback"}), \
+            patch.object(arch, "check_sources", side_effect=lambda t, log, sync: checked.append(sync)), \
+            patch.object(arch, "query", return_value=[]) as query, \
+            patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1, "", "")):
+        assert "Multilib, Arch's 32-bit programs, is on." in arch.change("repo", ["multilib", "on"], print)
+        assert ("multilib", True) in names(conf.read_text()) and checked == [True]
+        assert arch.repos()[3] == {"name": "multilib", "on": True, "where": "Arch's mirrors", "arch": True}
+        arch.change("repo", ["add", "stormux", "https://packages.stormux.org/$arch", "signed", "A" * 40], print)
+        assert ["pacman-key", "--recv-keys", "A" * 40] in [c.args[0] for c in query.call_args_list]
+        assert ["pacman-key", "--lsign-key", "A" * 40] in [c.args[0] for c in query.call_args_list]
+        assert ("stormux", True) in names(conf.read_text()) and checked[-1] is True
+        arch.change("repo", ["off", "stormux"], print)
+        assert checked[-1] is False and ("stormux", False) in names(conf.read_text())
+        arch.change("repo", ["undo"], print)
+        assert ("stormux", True) in names(conf.read_text())
+        assert "stormux: on, https://packages.stormux.org/$arch" in arch.repos_text()
+    # A source that can't be read: pacman.conf stays as it was, and a key fetched for it goes.
+    before = conf.read_text()
+    with patch.dict(arch_globals, {"PACMAN_CONF": conf, "STATE": Path(tmp) / "state",
+                                   "PENDING": Path(tmp) / "rollback"}), \
+            patch.object(arch, "check_sources", side_effect=RuntimeError("could not all be read")), \
+            patch.object(arch, "query", return_value=[]), \
+            patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1, "", "")) as run:
+        refuses(lambda: arch.change("repo", ["add", "bad", "https://bad.example", "signed", "B" * 40], print),
+                "could not all be read")
+        assert conf.read_text() == before
+        assert ["pacman-key", "--delete", "B" * 40] in [c.args[0] for c in run.call_args_list]
+    # check_sources itself: the file through pacman-conf, the lists into a scratch database.
+    with patch.dict(arch_globals, {"SCRATCH": tmp}), \
+            patch.object(arch, "query", return_value=["/var/lib/pacman/"]) as query, \
+            patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
+        arch.check_sources(ARCH_CONF, print, True)
+        command = run.call_args.args[0]
+        assert command[:2] == ["pacman", "-Sy"] and "--dbpath" in command and "-u" not in command, command
+        run.return_value = subprocess.CompletedProcess([], 1, "", "error: failed to synchronize all databases")
+        refuses(lambda: arch.check_sources(ARCH_CONF, print, True), "failed to synchronize")
+        run.reset_mock()
+        arch.check_sources(ARCH_CONF, print, False)
+        run.assert_not_called()
+
+assert invoke("arch", ["repo", "on", "x;y"])[0] == 1
+assert "Say it like this" in invoke("arch", ["repo", "wipe", "x"])[1]
+with tempfile.TemporaryDirectory() as tmp:
+    (Path(tmp) / "pacman.conf").write_text(ARCH_CONF)
+    manager["backend"] = arch  # invoke() loads the module again; this one is patched
+    stream = io.StringIO()
+    with patch.dict(arch_globals, {"PACMAN_CONF": Path(tmp) / "pacman.conf"}), \
+            contextlib.redirect_stdout(stream):
+        status = cli(["repos"])
+    text = stream.getvalue()
+    assert status == 0 and "core: on, Arch's mirrors" in text and "multilib: off" in text, text
 # Arch's news before a full update: only what came after the last full upgrade, in plain words;
 # nothing for other changes, and nothing (no waiting) without the internet.
 arch_globals = arch.change.__globals__
