@@ -171,6 +171,19 @@
     "rev": "24914af3557eabbf232ffa302e9c5249b23e7000",
     "hash": "sha256-P7uteMA86au6Fxfq8HDlTKajDAasE91OQubvCdH5Gjs="
   },
+  "sona-telegram": {
+    "name": "Sona Telegram",
+    "about": "Telegram chats and voice messages in a window made for screen readers, with spoken notices of new messages. It needs a Telegram API ID; the window says how to get one",
+    "by": "Chase",
+    "version": "1.0.0",
+    "commands": [
+      "sona-telegram"
+    ],
+    "repo": "chasecichorz/sona-telegram",
+    "rev": "f307995e2e64094db1b2767d55947447a1f7d13f",
+    "hash": "sha256-hWi+VUED4IXVlp4xEEy5yijVMxcfsq5JegvnVgks8hg=",
+    "with": "Sona Telegram and its login entry go. Your Telegram login and chats stay in ~/.local/share/sona-telegram."
+  },
   "spell-buddy": {
     "name": "Spell Buddy",
     "about": "an accessible spelling and word practice app",
