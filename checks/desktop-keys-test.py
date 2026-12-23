@@ -18,6 +18,12 @@
 # French), Num Lock and Caps Lock, Linda's own keys (the desktop must not
 # take them), and a tap of the Super key against Super with another key.
 #
+# And the Main Menu's Places (each place said, a bookmark and a USB stick
+# among them; Home Folder and Connect to Server open in Caja), and Sona
+# Manager's Keyboard Shortcuts page: a new key pressed, a taken key
+# refused, back to Sona's key, and a shortcut of one's own, each working
+# at once.
+#
 # Every check is tried even when one before it failed; the list of what
 # passed and what failed is printed at the end, and the test fails if
 # anything did.
@@ -218,7 +224,7 @@ start_all()
 machine.wait_for_unit("multi-user.target")
 machine.wait_for_x()
 machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=180)
-machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity'", timeout=180)
+machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=180)
 machine.wait_until_succeeds(person("linda -k"), timeout=240)
 machine.wait_for_file("/home/sona/.Xauthority")
 machine.succeed("xauth merge /home/sona/.Xauthority")
@@ -281,11 +287,11 @@ time.sleep(5)
 to_desktop()
 time.sleep(3)
 
-# ----- Metacity's own keys and the Desktop -----
+# ----- The window manager's keys and the Desktop -----
 
 
 def super_d():
-    background("xed /home/sona/Desktop/keys-test.txt")
+    background("pluma /home/sona/Desktop/keys-test.txt")
     wait_active("keys-test")
     time.sleep(3)
     m = mark()
@@ -435,7 +441,7 @@ def desktop_enter():
     time.sleep(1)
     m = mark()
     key("Return")
-    wait_active("thunar", by_class=True, timeout=60)
+    wait_active("caja", by_class=True, timeout=60)
     got = said(m, "sona")
     key("alt+F4")
     wait_active("^Desktop$")
@@ -448,7 +454,7 @@ check("Enter on Home folder opens it in the file manager", desktop_enter, tidy=[
 def editor_open():
     """A text editor window with the keyboard, for the window keys."""
     if count("keys-test") == 0:
-        background("xed /home/sona/Desktop/keys-test.txt")
+        background("pluma /home/sona/Desktop/keys-test.txt")
         time.sleep(3)
     run("for w in $(xdotool search --onlyvisible --name keys-test); do "
         "xdotool windowactivate --sync $w; done")
@@ -461,8 +467,9 @@ def window_keys():
     got = []
     m = mark()
     key("alt+space")
-    got.append(said(m, "menu"))
-    # (Its first line, said at once since the window manager chooses it.)
+    # Its first line, said at once since the window manager chooses it.
+    # (Linda says "menu" before it only some of the time, so the line is
+    # what is waited for.)
     got.append(said(m, "Minimize"))
     key("Escape")
     time.sleep(1)
@@ -537,14 +544,33 @@ to_desktop()
 def ctrl_alt_t():
     m = mark()
     key("ctrl+alt+t")
-    wait_active("terminator", by_class=True, timeout=60)
+    wait_active("mate-terminal", by_class=True, timeout=60)
     got = said(m, timeout=20)
+    # Wait until the shell in the terminal is waiting for typing. zsh,
+    # Sona's shell, takes a moment to start (its completion is set up
+    # first), and a Control+D pressed before then was lost, so the
+    # terminal stayed open. A person never types that fast.
+    machine.wait_until_succeeds(
+        "for s in $(ps -u sona -o pid=,tty=,comm= | awk '$2 ~ /^pts/ && $3 == \"zsh\" {print $1}'); do "
+        "grep -qE 'n_tty_read|wait_woken|poll_schedule|do_select|do_sys_poll' /proc/$s/wchan && exit 0; done; exit 1", timeout=30)
     key("ctrl+d")
-    wait_active("^Desktop$", timeout=20)
+    try:
+        wait_active("^Desktop$", timeout=20)
+    except AssertionError as e:
+        # What still runs in the terminal, to see why Control+D did not
+        # end the shell.
+        inside = machine.execute(
+            "for t in $(pgrep -f mate-terminal); do ps -o pid,stat,args --ppid $t; done; "
+            "for s in $(pgrep -u sona -x zsh); do ps -o pid,stat,args --ppid $s; "
+            "cat /proc/$s/wchan; echo; done")[1]
+        raise AssertionError(f"{e}; in the terminal: {inside!r}") from None
     return got
 
 
-check("Control+Alt+T opens a terminal", ctrl_alt_t, tidy=["@"])
+# Under bash the terminal's title had "@" (sona@machine); under zsh it is
+# the shell's path. A terminal left open took the keyboard from every
+# check after it.
+check("Control+Alt+T opens a terminal", ctrl_alt_t, tidy=["@", "zsh$"])
 
 
 def menu_key(keys, label):
@@ -618,6 +644,282 @@ check("Super held with another key does not open the menu", super_with_key_not_m
       tidy=["^Notifications$"])
 
 
+# ----- Sona Magnifier: the Super+Alt keys -----
+# The desktop owns the keys (sona-desktop.nix); the first press starts the
+# magnifier. Its messages are said by Linda (the agent speech socket), not
+# by speech-dispatcher beside her, and Linda keeps running.
+
+def magnifier_keys():
+    to_desktop()
+    before = linda_pid()
+    try:
+        since = mark()
+        key("super+alt+m")
+        machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-magnifier'", timeout=60)
+        said(since, "Magnifier on", timeout=40)
+        since = mark()
+        key("super+alt+equal")
+        said(since, "Zoom 2.5 times")
+        since = mark()
+        key("super+alt+i")
+        said(since, "Inverted colors on")
+        key("super+alt+i")
+        since = mark()
+        key("super+alt+m")
+        said(since, "Magnifier off")
+        after = linda_pid()
+    finally:
+        # Never leave it magnifying the screen for the checks after this one.
+        ok("sona-magnifier --quit")
+        # Inside the test machine only: if --quit did not reach it.
+        machine.execute("sleep 3; pkill -u sona -f 'bin/[.]?sona-magnifier'")
+    machine.wait_until_fails("pgrep -u sona -f 'bin/[.]?sona-magnifier'", timeout=30)
+    assert before and after == before, f"Linda changed: {before} -> {after}"
+    return "Super+Alt+M, Equals, I and M again: each said by Linda, who kept running"
+
+
+check("Super+Alt+M starts the magnifier; its keys work and Linda says them", magnifier_keys)
+
+
+# ----- Places in the Sona Main Menu -----
+# As MATE's Places menu: Home Folder, Desktop, Documents and the other
+# folders, the person's bookmarks, Computer, the drives plugged in,
+# Network and Connect to Server; each opens in Caja, and Linda says each.
+
+def plug_stick():
+    """A USB stick called STICK, plugged in (with a file system on it,
+    so it is made ready and listed)."""
+    import tempfile
+    stick = tempfile.mkdtemp() + "/stick.img"
+    with open(stick, "wb") as f:
+        f.truncate(64 * 1024 * 1024)
+
+    def plug(number):
+        machine.send_monitor_command(
+            f"drive_add 0 if=none,id=stick{number},file={stick},format=raw")
+        machine.send_monitor_command(
+            f"device_add usb-storage,bus=usb.0,drive=stick{number},id=plugged{number},removable=on")
+        machine.wait_until_succeeds("lsblk -S -n -o NAME,TRAN | grep -q usb", timeout=60)
+
+    plug(1)
+    device = "/dev/" + machine.succeed(
+        "lsblk -S -n -o NAME,TRAN | awk '$2 == \"usb\" { print $1; exit }'").strip()
+    machine.succeed(f"mkfs.ext4 -q -F -L STICK {device} && sync")
+    machine.send_monitor_command("device_del plugged1")
+    machine.wait_until_fails("lsblk -S -n -o NAME,TRAN | grep -q usb", timeout=60)
+    time.sleep(3)
+    plug(2)
+    machine.wait_until_succeeds("findmnt -n /run/media/sona/STICK", timeout=60)
+    time.sleep(5)
+
+
+def places_names():
+    out = run("sona-menu --places")
+    return [line.split("    ")[0] for line in out.splitlines() if line.strip() != "-"]
+
+
+def open_places():
+    """The Main Menu open on Places, with its first line (Home Folder)
+    chosen. Returns what Linda said."""
+    to_desktop()
+    m = mark()
+    key("TAP_L")
+    wait_active("^Sona Main Menu$", timeout=30)
+    time.sleep(1)
+    # Programs, Settings, then Places (the line between is skipped).
+    key("Down", "Down")
+    got = said(m, "Places")
+    m = mark()
+    key("Right")
+    return got + " / " + said(m, "Home Folder")
+
+
+def places_read():
+    run("mkdir -p ~/Projects ~/.config/gtk-3.0 && "
+        "printf 'file:///home/sona/Projects Projects folder\\n' >> ~/.config/gtk-3.0/bookmarks")
+    plug_stick()
+    names = places_names()
+    for want in ("Home Folder", "Desktop", "Documents", "Downloads", "Music", "Pictures",
+                 "Videos", "Projects folder", "Computer", "STICK", "Network",
+                 "Connect to Server"):
+        assert want in names, f"{want} is not in Places: {names}"
+    got = open_places()
+    for name in names[1:]:
+        m = mark()
+        key("Down")
+        got += " / " + said(m, name)
+    key("Escape", "Escape", "Escape")
+    return f"{len(names)} places, each said: {got[-400:]}"
+
+
+check("Places in the Main Menu: every place is said, bookmarks and a USB stick too",
+      places_read)
+
+
+def places_home():
+    open_places()
+    m = mark()
+    key("Return")
+    wait_active("caja", by_class=True, timeout=60)
+    got = said(m, "sona")
+    # Caja did not put its own Desktop over the Sona desktop's.
+    assert not ok("xdotool search --classname desktop_window"), "Caja drew its own Desktop"
+    key("alt+F4")
+    wait_active("^Desktop$")
+    return got
+
+
+check("Places: Home Folder opens in Caja, and Caja draws no Desktop of its own",
+      places_home, tidy=["^sona"])
+
+
+def places_connect():
+    open_places()
+    # Up from the first line goes round to the last: Connect to Server.
+    m = mark()
+    key("Up")
+    said(m, "Connect to Server")
+    m = mark()
+    key("Return")
+    wait_active("Connect to Server", timeout=60)
+    got = said(m, "Connect to Server", timeout=30)
+    key("Escape")
+    time.sleep(2)
+    close_all(["Connect to Server"])
+    return got
+
+
+check("Places: Connect to Server opens Caja's window for it", places_connect,
+      tidy=["Connect to Server"])
+
+
+# ----- Sona Manager's Keyboard Shortcuts page -----
+
+def shortcuts_open():
+    """Sona Manager on Keyboard Shortcuts, with the keyboard on Terminal,
+    the first line of the list."""
+    background("sona gui --tab shortcuts")
+    wait_active("Sona Manager", timeout=120)
+    time.sleep(5)
+    for _ in range(12):
+        m = mark()
+        key("Tab")
+        try:
+            # (Its key is Control+Alt+T, or another after a change.)
+            return said(m, "Terminal, ", timeout=4)
+        except AssertionError:
+            pass
+    raise AssertionError("Tab never reached the list of shortcuts")
+
+
+def own_keys():
+    return run("cat ~/.config/sona/keys 2>/dev/null || true")
+
+
+def shortcuts_change():
+    got = shortcuts_open()
+    # Enter asks for the new key; Super+T is pressed.
+    m = mark()
+    key("Return")
+    got += " / " + said(m, "New key for Terminal", timeout=20)
+    time.sleep(2)
+    m = mark()
+    key("super+t")
+    got += " / " + said(m, "Terminal is on Super+T now", timeout=20)
+    mine = own_keys()
+    assert "instead of ctrl + alt + t" in mine and "super + t" in mine, mine
+    # The keys program was started again on the merged file.
+    machine.wait_until_succeeds(
+        "pgrep -u sona -af sxhkd | grep -q /run/user/1000/sona-keys", timeout=30)
+    merged = run("cat $XDG_RUNTIME_DIR/sona-keys")
+    assert "super + t\n    mate-terminal" in merged and "ctrl + alt + t" not in merged, merged
+    # A key that is taken: Control+Alt+K is the clock's.
+    m = mark()
+    key("Return")
+    said(m, "New key for Terminal", timeout=20)
+    time.sleep(2)
+    m = mark()
+    key("ctrl+alt+k")
+    got += " / " + said(m, "Say the time and date already uses Control+Alt+K", timeout=20)
+    key("Return")          # the message's OK
+    time.sleep(2)
+    # Escape in the question changes nothing.
+    m = mark()
+    key("Return")
+    said(m, "New key for Terminal", timeout=20)
+    time.sleep(1)
+    m = mark()
+    key("Escape")
+    got += " / " + said(m, "Nothing changed", timeout=20)
+    key("alt+F4")
+    wait_gone("Sona Manager", timeout=30)
+    # On the desktop, Super+T opens the terminal now.
+    to_desktop()
+    m = mark()
+    key("super+t")
+    wait_active("mate-terminal", by_class=True, timeout=60)
+    time.sleep(3)
+    key("alt+F4")
+    time.sleep(2)
+    return got
+
+
+check("Keyboard Shortcuts: a new key is pressed and works at once; a taken key is refused",
+      shortcuts_change, tidy=["Sona Manager", "@", "zsh$"])
+
+
+def shortcuts_add_and_back():
+    got = shortcuts_open()
+    # Back to Sona's key: Enter, then Control+Alt+T again.
+    m = mark()
+    key("Return")
+    said(m, "New key for Terminal", timeout=20)
+    time.sleep(2)
+    m = mark()
+    key("ctrl+alt+t")
+    got += " / " + said(m, "Terminal is on Control+Alt+T now", timeout=20)
+    assert "instead of" not in own_keys(), own_keys()
+    # Add a shortcut of your own: Tab twice from the list.
+    key("Tab", "Tab")
+    m = mark()
+    key("Return")
+    got += " / " + said(m, "Add a shortcut", timeout=20)
+    time.sleep(1)
+    run("xdotool type --delay 40 'Pluma test'")
+    key("Tab")
+    run("xdotool type --delay 40 pluma")
+    m = mark()
+    key("Return")
+    said(m, "New key for Pluma test", timeout=20)
+    time.sleep(2)
+    m = mark()
+    key("ctrl+alt+p")
+    got += " / " + said(m, "Pluma test is on Control+Alt+P now", timeout=20)
+    assert "# Pluma test\nctrl + alt + p\n    pluma" in own_keys(), own_keys()
+    key("alt+F4")
+    wait_gone("Sona Manager", timeout=30)
+    time.sleep(2)
+    keys_now = run("cat $XDG_RUNTIME_DIR/sona-keys; pgrep -u sona -af sxhkd")
+    assert "ctrl + alt + p\n    pluma" in keys_now, keys_now
+    to_desktop()
+    key("ctrl+alt+p")
+    try:
+        wait_active("pluma", by_class=True, timeout=60)
+    except AssertionError as e:
+        raise AssertionError(f"{e}; the keys program has: {keys_now!r}") from None
+    key("alt+F4")
+    time.sleep(2)
+    return got
+
+
+check("Keyboard Shortcuts: back to Sona's key, and a shortcut of your own", shortcuts_add_and_back,
+      tidy=["Sona Manager", "Unsaved Document"])
+run("rm -f ~/.config/sona/keys")
+machine.succeed(person("gdbus call --session --dest org.gnome.SessionManager "
+                       "--object-path /org/sona/Session --method org.sona.Session.ReloadKeys"))
+time.sleep(3)
+
+
 def run_window():
     to_desktop()
     m = mark()
@@ -629,9 +931,9 @@ def run_window():
     key("Return")
     got += " / " + said(m, "didn't work")
     key("ctrl+a")
-    run("xdotool type --delay 40 xed")
+    run("xdotool type --delay 40 pluma")
     key("Return")
-    wait_active("xed", by_class=True, timeout=30)
+    wait_active("pluma", by_class=True, timeout=30)
     wait_gone("^Run$")
     key("alt+F4")
     wait_active("^Desktop$")
@@ -732,7 +1034,7 @@ check("A key while another dialog is open (Control+Alt+Delete over Run)", leave_
 
 def keys_over_program(keys, pattern, label):
     def fn():
-        background("xed /home/sona/Desktop/focus-test.txt")
+        background("pluma /home/sona/Desktop/focus-test.txt")
         wait_active("focus-test")
         time.sleep(2)
         run("xdotool type --delay 60 'typing first'")
@@ -767,7 +1069,7 @@ def keys_in_menu():
     time.sleep(2)
     key("ctrl+alt+t")
     time.sleep(6)
-    opened = ok("xdotool search --class terminator")
+    opened = ok("xdotool search --class mate-terminal")
     key("Escape")
     time.sleep(1)
     close_all(["@"])
@@ -810,35 +1112,200 @@ check("A tap of Super while a menu is open chooses nothing in it", super_tap_in_
 to_desktop()
 
 
-def password_window():
-    # The password window for administrator tasks (polkit's agent).
+# ----- the password window for administrator tasks (sona-password) -----
+
+PASSWORD_TITLE = "^Administrator password needed$"
+
+
+def pkexec_from_run(command):
+    """Asks for an administrator task from inside the desktop (the Run
+    window), as a person does: a command started from outside it has no
+    password window to ask."""
     to_desktop()
-    run("rm -f /tmp/pkexec-ok")
-    m = mark()
-    # Started from inside the desktop (the Run window), as a person does:
-    # a command started from outside it has no password window to ask.
     key("alt+F2")
     wait_active("^Run$")
-    run("xdotool type --delay 40 'pkexec /run/current-system/sw/bin/touch /tmp/pkexec-ok "
-        ">/tmp/pkexec.log 2>&1'")
+    run("xdotool type --delay 40 " + "'" + command.replace("'", "'\\''") + "'")
     key("Return")
+
+
+def password_ready():
+    # The password field takes typing once the system has asked for the
+    # password (at once, as a rule); the window says nothing about it.
+    time.sleep(2)
+
+
+def password_window():
+    run("rm -f /tmp/pk-ok /tmp/pk-ok.log")
+    m = mark()
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-ok >/tmp/pk-ok.log 2>&1")
     try:
-        wait_active("Authenticat", timeout=60)
+        wait_active(PASSWORD_TITLE, timeout=60)
     except AssertionError as e:
-        raise AssertionError(f"{e}; pkexec said: "
-                             + machine.execute("cat /tmp/pkexec.log; ls -l /tmp/pkexec-ok; "
-                                               "pgrep -af polkit")[1]) from None
-    got = said(m, "Password", timeout=30)
-    time.sleep(1)
+        raise AssertionError(f"{e}; pkexec said: " + machine.execute(
+            "cat /tmp/pk-ok.log; pgrep -af 'polkit|sona-password'")[1]) from None
+    got = said(m, "Administrator password needed", "Authentication is needed", "password",
+               timeout=30)
+    password_ready()
+    m = mark()
+    run("xdotool type --delay 80 not-the-password")
+    key("Return")
+    got += " / " + said(m, "That password was not right. Try again.", timeout=30)
+    assert count(PASSWORD_TITLE) == 1, "the window went away after a wrong password"
+    assert not ok("test -e /tmp/pk-ok"), "a wrong password was taken"
+    time.sleep(3)
+    wait_active(PASSWORD_TITLE, timeout=10)
     run("xdotool type --delay 80 sona")
     key("Return")
-    machine.wait_until_succeeds("test -e /tmp/pkexec-ok", timeout=60)
+    machine.wait_until_succeeds("test -e /tmp/pk-ok", timeout=60)
+    wait_gone(PASSWORD_TITLE)
     return got
 
 
-check("The password window for administrator tasks is read, and works", password_window,
-      tidy=["Authenticat"])
+check("Password window (polkit): read by Linda, a wrong password said, the right one works",
+      password_window, tidy=[PASSWORD_TITLE])
 to_desktop()
+
+
+def password_escape():
+    run("rm -f /tmp/pk-esc /tmp/pk-esc.log")
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-esc >/tmp/pk-esc.log 2>&1")
+    wait_active(PASSWORD_TITLE, timeout=60)
+    password_ready()
+    key("Escape")
+    wait_gone(PASSWORD_TITLE)
+    machine.wait_until_fails("pgrep -x pkexec", timeout=30)
+    said_by_pkexec = machine.succeed("cat /tmp/pk-esc.log").strip()
+    assert not ok("test -e /tmp/pk-esc"), "the task was done after Escape"
+    return f"pkexec: {said_by_pkexec!r}"
+
+
+check("Password window: Escape cancels, and nothing is done", password_escape,
+      tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_queue():
+    run("rm -f /tmp/pk-q1 /tmp/pk-q2")
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-q1 >/dev/null 2>&1 & "
+                    "sleep 2; pkexec /run/current-system/sw/bin/touch /tmp/pk-q2 >/dev/null 2>&1")
+    wait_active(PASSWORD_TITLE, timeout=60)
+    time.sleep(5)
+    n = count(PASSWORD_TITLE)
+    assert n == 1, f"{n} password windows at once"
+    machine.succeed("test $(pgrep -cx pkexec) = 2")
+    password_ready()
+    run("xdotool type --delay 80 sona")
+    key("Return")
+    machine.wait_until_succeeds("test -e /tmp/pk-q1", timeout=60)
+    assert not ok("test -e /tmp/pk-q2"), "the second task was done without a password"
+    m = mark()
+    # The second request's window comes after the first has gone.
+    time.sleep(2)
+    wait_active(PASSWORD_TITLE, timeout=30)
+    got = said(m, "Administrator password needed", timeout=30)
+    password_ready()
+    run("xdotool type --delay 80 sona")
+    key("Return")
+    machine.wait_until_succeeds("test -e /tmp/pk-q2", timeout=60)
+    wait_gone(PASSWORD_TITLE)
+    return f"one window at a time; the second said {got[:80]!r}"
+
+
+check("Password window: a second request waits its turn", password_queue,
+      tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_caller_gone():
+    run("rm -f /tmp/pk-gone")
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-gone >/dev/null 2>&1")
+    wait_active(PASSWORD_TITLE, timeout=60)
+    password_ready()
+    m = mark()
+    pid = machine.succeed("pgrep -x pkexec").split()[0]
+    machine.succeed(f"kill {pid}")
+    got = said(m, "no longer needs it", timeout=30)
+    wait_gone(PASSWORD_TITLE)
+    return got
+
+
+check("Password window: the program that asked stops asking, said, and it closes",
+      password_caller_gone, tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_three_wrong():
+    run("rm -f /tmp/pk-3 /tmp/pk-3.log")
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-3 >/tmp/pk-3.log 2>&1")
+    wait_active(PASSWORD_TITLE, timeout=60)
+    m = mark()
+    for i in range(3):
+        password_ready()
+        run(f"xdotool type --delay 60 wrong{i}")
+        key("Return")
+        time.sleep(4)
+    got = said(m, "That password was not right three times", timeout=30)
+    wait_gone(PASSWORD_TITLE)
+    machine.wait_until_fails("pgrep -x pkexec", timeout=30)
+    assert not ok("test -e /tmp/pk-3"), "the task was done after three wrong passwords"
+    return got + " / pkexec: " + machine.succeed("cat /tmp/pk-3.log").strip()
+
+
+check("Password window: three wrong passwords, said, and nothing is done",
+      password_three_wrong, tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_after_polkit_restart():
+    # NixOS restarts polkit whenever the installed programs change, and a
+    # restarted polkit has forgotten every password window. Before
+    # December 2026 the window registered only at login, so every change
+    # after the first one failed at once with "No authentication agent
+    # found" and the person was never asked.
+    run("rm -f /tmp/pk-again /tmp/pk-again.log")
+    machine.succeed("systemctl restart polkit.service")
+    machine.wait_until_succeeds(
+        "journalctl -b --no-pager -o cat | grep -c 'sona-password: ready for session'"
+        " | grep -qx 2", timeout=60)
+    pkexec_from_run("pkexec /run/current-system/sw/bin/touch /tmp/pk-again "
+                    ">/tmp/pk-again.log 2>&1")
+    try:
+        wait_active(PASSWORD_TITLE, timeout=60)
+    except AssertionError as e:
+        raise AssertionError(f"{e}; pkexec said: " + machine.execute(
+            "cat /tmp/pk-again.log")[1]) from None
+    password_ready()
+    run("xdotool type --delay 80 sona")
+    key("Return")
+    machine.wait_until_succeeds("test -e /tmp/pk-again", timeout=60)
+    wait_gone(PASSWORD_TITLE)
+    return "registered again after polkit restarted, and the password worked"
+
+
+check("Password window: still asks after polkit restarts (as after an install)",
+      password_after_polkit_restart, tidy=[PASSWORD_TITLE])
+to_desktop()
+
+
+def password_journal():
+    journal = machine.succeed("journalctl -b --no-pager -o cat")
+    ours = [line for line in journal.splitlines() if "sona-password" in line]
+    # Polkit 128 no longer logs every agent registration at info level;
+    # sona-password logs "ready for session N" only after RegisterAuthenticationAgent succeeds.
+    registered = [line for line in journal.splitlines()
+                  if ("Registered Authentication Agent" in line and "/org/sona/PasswordAgent" in line)
+                  or "sona-password: ready for session" in line]
+    problems = [line for line in ours
+                if re.search(r"Traceback|Error|error|did not take|not in a login session", line)]
+    problems += [line for line in journal.splitlines()
+                 if re.search(r"No authentication agent|polkit-gnome|Error executing command"
+                              r" as another user: No authentication agent", line)]
+    assert registered, "polkit never registered sona-password"
+    assert not problems, "the journal has: " + " | ".join(problems[:6])
+    return registered[0][:160] + f" / {len(ours)} lines from sona-password, none a problem"
+
+
+check("Password window: registered with polkit, and no problems in the journal", password_journal)
 
 
 def clock():
@@ -906,6 +1373,59 @@ def notifications_twice():
 check("Super+N twice opens one window", notifications_twice, tidy=["^Notifications$"])
 
 
+def system_tray():
+    """Super+B: the System Tray window opens and is read. The tray itself
+    was started at login (sona-session): the window says so if it had to
+    start it."""
+    to_desktop()
+    m = mark()
+    key("super+b")
+    wait_active("^System Tray$", timeout=30)
+    said(m, "system tray")
+    time.sleep(3)
+    got = spoken(m)
+    assert "was not running" not in got, \
+        f"The system tray was not started at login: {got}"
+    key("Escape")
+    wait_gone("^System Tray$")
+    return got
+
+
+check("Super+B opens the System Tray, read", system_tray, tidy=["^System Tray$"])
+
+
+def task_manager():
+    """Control+Shift+Escape in a program: the Task Manager opens on that
+    program's line, and is read. Pressed again while it is open, it comes
+    forward: still one window. Delete ends the program, and Linda says so."""
+    to_desktop()
+    background("pluma /home/sona/Desktop/task-manager-test.txt")
+    wait_active("task-manager-test")
+    time.sleep(3)
+    m = mark()
+    key("ctrl+shift+Escape")
+    wait_active("^Task Manager$", timeout=30)
+    said(m, "task manager", "task-manager-test")
+    key("ctrl+shift+Escape")
+    time.sleep(3)
+    n = count("^Task Manager$")
+    assert n == 1, f"Control+Shift+Escape twice made {n} windows"
+    wait_active("^Task Manager$", timeout=10)
+    m2 = mark()
+    key("Delete")
+    said(m2, "has ended", timeout=20)
+    wait_gone("task-manager-test")
+    got = spoken(m)
+    key("Escape")
+    wait_gone("^Task Manager$")
+    assert ok("linda -k"), "Linda is not running after the Task Manager"
+    return got
+
+
+check("Control+Shift+Escape opens the Task Manager on the program you were in; Delete ends it",
+      task_manager, tidy=["^Task Manager$", "task-manager-test"])
+
+
 def support():
     to_desktop()
     m = mark()
@@ -924,7 +1444,7 @@ def home_folder():
     to_desktop()
     m = mark()
     key("ctrl+shift+alt+h")
-    wait_active("thunar", by_class=True, timeout=60)
+    wait_active("caja", by_class=True, timeout=60)
     got = said(m, "sona")
     key("alt+F4")
     wait_active("^Desktop$")
@@ -938,7 +1458,7 @@ def explorer_key():
     to_desktop()
     m = mark()
     key("XF86Explorer")
-    wait_active("thunar", by_class=True, timeout=60)
+    wait_active("caja", by_class=True, timeout=60)
     got = said(m, "sona")
     key("alt+F4")
     wait_active("^Desktop$")
@@ -998,7 +1518,10 @@ to_desktop()
 
 
 def screenshot():
-    run("rm -rf ~/Pictures/Screenshot*")
+    # find, not a bare "Screenshot*": under zsh, Sona's shell, a pattern
+    # that matches nothing is an error, and the check failed before the
+    # key was even pressed.
+    run("find ~/Pictures -maxdepth 1 -name 'Screenshot*' -exec rm -rf {} + 2>/dev/null; true")
     m = mark()
     key("Print")
     machine.wait_until_succeeds(person("ls ~/Pictures/Screenshot*.png"), timeout=20)
@@ -1189,6 +1712,47 @@ def num_lock():
 check("Num Lock switches and is remembered for the next log in", num_lock)
 
 
+def numlock_at_login():
+    # Num Lock as remembered is put back when the desktop's settings
+    # start (at log in): sona-settings, through sona-keyboard. Its
+    # starting again (sona-session does that when it stops) stands in for
+    # a new log in.
+    run("sona-keyboard numlock off")
+    time.sleep(2)
+    run("dconf write /org/sona/desktop/keyboard/numlock-state \"'on'\"")
+    pid = machine.succeed("pgrep -u sona -f 'bin/[.]?sona-settings(-wrapped)? daemon'").split()[0]
+    machine.succeed(f"kill {pid}")
+    machine.wait_until_succeeds(person("xset q | grep -q 'Num Lock: *on'"), timeout=60)
+    back = run("sona-keyboard numlock").strip()
+    run("sona-keyboard numlock off")
+    time.sleep(2)
+    return f"sona-settings {pid} started again; Num Lock {back}"
+
+
+check("Num Lock as remembered is set when the desktop's settings start", numlock_at_login)
+
+
+def typing_help_applies():
+    # Sticky keys and the rest, through sona-keyboard (they were xkbset's).
+    run("dconf write /org/sona/desktop/typing-help/slowkeys-delay 450")
+    run("dconf write /org/sona/desktop/typing-help/stickykeys-enable true")
+    run("dconf write /org/sona/desktop/typing-help/slowkeys-enable true")
+    machine.wait_until_succeeds(person("sona-keyboard show | grep -qx 'slow 450'"), timeout=30)
+    on = run("sona-keyboard show")
+    run("dconf write /org/sona/desktop/typing-help/slowkeys-enable false")
+    run("dconf write /org/sona/desktop/typing-help/stickykeys-enable false")
+    machine.wait_until_succeeds(person("sona-keyboard show | grep -qx 'sticky off'"), timeout=30)
+    off = run("sona-keyboard show")
+    for line in ("sticky on", "sticky-lock on", "slow 450", "shortcuts off", "keep on"):
+        assert line in on.splitlines(), f"{line!r} not set: {on}"
+    for line in ("sticky off", "slow off", "shortcuts off"):
+        assert line in off.splitlines(), f"{line!r} not set: {off}"
+    return on.replace("\n", "; ") + " // then " + off.replace("\n", "; ")
+
+
+check("Sticky keys and slow keys switch on and off from the settings", typing_help_applies)
+
+
 def caps_lock():
     # Caps Lock is one of Linda's own keys in Sona (as in NVDA's laptop
     # layout): pressed once it is Linda's, pressed twice quickly it
@@ -1245,7 +1809,7 @@ check("German layout: Sona's keys still work",
                       ("alt+F2", "^Run$"), ("TAP_L", "menu")]))
 # For the French layout, Control+Alt+W (the web browser key; W is where Z
 # is on other keyboards) is pointed at the text editor, which opens fast.
-run("xdg-mime default org.x.editor.desktop x-scheme-handler/https")
+run("xdg-mime default pluma.desktop x-scheme-handler/https")
 check("French layout: Sona's keys still work (W and A move on AZERTY)",
       layout(["fr"], [("ctrl+alt+Delete", "^Leave Sona$"), ("super+n", "^Notifications$"),
                       ("alt+F2", "^Run$"), ("ctrl+alt+w", "Unsaved Document"),
@@ -1269,40 +1833,120 @@ check("Emptying the layouts goes back to the computer's own layout", layout_back
 # its log of what it says) -----
 
 
-def reader_switch():
+def reader_keys():
     to_desktop()
     record("switch-orca")
-    key("ctrl+alt+shift+s")
+    key("ctrl+alt+o")
     machine.wait_until_succeeds("pgrep -u sona -x orca", timeout=120)
     machine.wait_until_fails(person("linda -k"), timeout=60)
-    machine.wait_until_succeeds(person("grep -qx orca ~/.config/sona/reader"), timeout=60)
     time.sleep(5)
     to_orca = heard("switch-orca")
-    assert to_orca > HEARD, f"The switch to Orca said nothing ({to_orca})"
+    assert to_orca > HEARD, f"Control+Alt+O said nothing ({to_orca})"
+    # The keys start a screen reader now; the choice for login stays.
+    machine.fail(person("grep -qx orca ~/.config/sona/reader"))
+    # Control+Alt+O again, with Orca running: Orca starts again.
+    before = run("pgrep -u sona -x orca").split()
+    time.sleep(8)
+    key("ctrl+alt+o")
+    deadline = time.time() + 120
+    now = before
+    while time.time() < deadline and (not now or set(now) & set(before)):
+        time.sleep(1)
+        now = run("pgrep -u sona -x orca || true").split()
+    assert now and not set(now) & set(before), f"Orca was not started again ({before} -> {now})"
+    machine.fail(person("linda -k"))
     record("switch-linda")
-    key("ctrl+alt+shift+s")
+    time.sleep(8)
+    key("ctrl+alt+n")
     machine.wait_until_succeeds(person("linda -k"), timeout=120)
     machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
-    machine.wait_until_succeeds(person("grep -qx linda ~/.config/sona/reader"), timeout=60)
     time.sleep(8)
     to_linda = heard("switch-linda")
-    assert to_linda > HEARD, f"The switch back to Linda said nothing ({to_linda})"
-    # Control+Alt+N starts the chosen one: with Orca chosen, Orca.
-    run("echo orca > ~/.config/sona/reader")
-    key("ctrl+alt+n")
+    assert to_linda > HEARD, f"Control+Alt+N, back to Linda, said nothing ({to_linda})"
+    # A second Control+Alt+O pressed while Orca is still starting is let go
+    # (and says so): it must not end up with nothing, or with two.
+    key("ctrl+alt+o")
+    time.sleep(1)
+    key("ctrl+alt+o")
     machine.wait_until_succeeds("pgrep -u sona -x orca", timeout=120)
-    machine.wait_until_fails(person("linda -k"), timeout=60)
-    # Control+Alt+N holds on until Orca has stayed up a few seconds; a
-    # switch pressed before that is let go (and says so).
-    time.sleep(8)
-    key("ctrl+alt+shift+s")
+    time.sleep(10)
+    machine.succeed("pgrep -u sona -x orca")
+    machine.fail(person("linda -k"))
+    key("ctrl+alt+n")
     machine.wait_until_succeeds(person("linda -k"), timeout=120)
     machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
-    return f"to Orca, said ({to_orca}); back to Linda, said ({to_linda}); Control+Alt+N started Orca"
+    return (f"Control+Alt+O to Orca, said ({to_orca}), and again restarted it; "
+            f"Control+Alt+N back to Linda, said ({to_linda})")
 
 
-check("Control+Alt+Shift+S switches between Linda and Orca; Control+Alt+N starts the chosen one",
-      reader_switch)
+check("Control+Alt+O starts Orca, Control+Alt+N starts Linda; each quits the other",
+      reader_keys)
+
+
+CTHULHU = r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'"
+
+
+def cthulhu_key():
+    """Control+Alt+C starts Cthulhu (added for this test) and Linda quits;
+    it speaks; Control+Alt+N goes back to Linda."""
+    to_desktop()
+    record("switch-cthulhu")
+    key("ctrl+alt+c")
+    machine.wait_until_succeeds(CTHULHU, timeout=120)
+    machine.wait_until_fails(person("linda -k"), timeout=60)
+    time.sleep(8)
+    loud = heard("switch-cthulhu")
+    assert loud > HEARD, f"Control+Alt+C said nothing ({loud})"
+    machine.fail(person("grep -qx cthulhu ~/.config/sona/reader"))
+    key("ctrl+alt+n")
+    machine.wait_until_succeeds(person("linda -k"), timeout=120)
+    machine.wait_until_fails(CTHULHU, timeout=60)
+    time.sleep(5)
+    return f"Control+Alt+C to Cthulhu, said ({loud}); Control+Alt+N back to Linda"
+
+
+check("Control+Alt+C starts Cthulhu, and Control+Alt+N Linda again", cthulhu_key)
+
+
+def orca_agent_speech():
+    """With Orca, the AI helpers and the notifications are spoken by Orca
+    (Sona's Orca extension, orca/extensions/sona_agent_speech.py), not by
+    speech-dispatcher beside it."""
+    to_desktop()
+    key("ctrl+alt+o")
+    machine.wait_until_succeeds("pgrep -u sona -x orca", timeout=120)
+    machine.wait_until_fails(person("linda -k"), timeout=60)
+    time.sleep(8)
+    try:
+        # The socket Sona's programs speak through is Orca's now.
+        machine.wait_until_succeeds("ss -xlp | grep sona-agent-speech.sock | grep -q orca",
+                                    timeout=60)
+        record("orca-alert")
+        answer = run("sona-test-agent-speech alert "
+                     "'Orca speaks this alert, in its own voice, for the test.'").strip()
+        # Orca's speech takes a few seconds to be heard, as in the switch above.
+        time.sleep(5)
+        loud = heard("orca-alert")
+        assert answer == "ok", f"Orca did not take the alert (answer: {answer})"
+        assert loud > HEARD, f"Orca took the alert but said nothing ({loud})"
+        # Orca+Alt+A twice: the last reply in a window.
+        answer = run("sona-test-agent-speech reply 'A reply for Orca plus Alt plus A.'").strip()
+        assert answer == "ok", f"Orca did not take the reply (answer: {answer})"
+        time.sleep(5)
+        run("xdotool key --clearmodifiers --delay 120 Insert+alt+a Insert+alt+a")
+        wait_active("^Test's last reply$")
+        key("Escape")
+        machine.wait_until_fails(person("xdotool search --name \"^Test's last reply$\""),
+                                 timeout=30)
+        return f"Orca took an alert and said it ({loud}); Orca+Alt+A twice opened the reply"
+    finally:
+        key("ctrl+alt+n")
+        machine.wait_until_succeeds(person("linda -k"), timeout=120)
+        machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
+
+
+check("With Orca, AI helpers and notifications are spoken by Orca, and Orca+Alt+A repeats",
+      orca_agent_speech)
 
 # ===================================================================
 

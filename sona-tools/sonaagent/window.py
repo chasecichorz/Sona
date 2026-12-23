@@ -15,9 +15,9 @@ import time
 import warnings
 
 from .permissions import RulesError
-from .common import (TEST_UPDATE, clip, end_all, for_speech, full_link, links_in, names,
-                     lines_of, load_json, one_line, plain, reap, save_json, short_path,
-                     spd_say, to_reader, when_words, Plain)
+from .common import (TEST_UPDATE, clip, effort_name, end_all, for_speech, full_link,
+                     links_in, names, lines_of, load_json, one_line, plain, reap, save_json,
+                     short_path, spd_say, to_reader, when_words, Plain)
 
 HISTORY_KEPT = 300
 SESSIONS_KEPT = 1000
@@ -38,6 +38,9 @@ def help_text(agent):
     """F1's text: what is the same in every agent window, with the agent's
     own parts (agent.help_* ) put in."""
     n, p = agent.name, agent.program
+    if agent.help_whole:
+        # A chat has a help text of its own: no files, tests or terminal.
+        return f"{agent.title}\n\n{agent.help_whole}"
     return f"""{agent.title}
 
 Type what you want in the message box and press Enter. {n}'s reply appears in the conversation and is read aloud when it is finished.
@@ -69,7 +72,7 @@ When {n} needs you:
 The buttons:
 {agent.help_buttons}
 
-Linda+Alt+A repeats the last reply. {p} in the terminal (type {agent.command}) is still there, and conversations can be carried on in either.
+Linda+Alt+A repeats the last reply (Orca+Alt+A with Orca). {p} in the terminal (type {agent.command}) is still there, and conversations can be carried on in either.
 """
 
 
@@ -104,6 +107,8 @@ def load_settings(agent):
            "speak": data.get("speak") if data.get("speak") in names(speak_choices(agent.name))
            else None,
            "suggest": data.get("suggest") is not False}
+    if agent.effort:
+        out["effort"] = data.get("effort") if isinstance(data.get("effort"), str) else "default"
     out.update(agent.load_settings(data))
     return out
 
@@ -149,6 +154,9 @@ def run(agent, folder):
                             if isinstance(p, str) and p.strip()]
             self.own = [x for x in load_json(agent.sessions_file, list) if isinstance(x, str)]
             self.folder = folder or self.settings["folder"] or os.path.expanduser("~")
+            if agent.fixed_folder:
+                os.makedirs(agent.fixed_folder, mode=0o700, exist_ok=True)
+                self.folder = agent.fixed_folder
             if not os.path.isdir(self.folder):
                 self.folder = os.path.expanduser("~")
             # The permission mode right now. The agent may change it itself
@@ -305,9 +313,15 @@ def run(agent, folder):
                 self.permissions_button = self.button("Permissions...", self.permissions_dialog)
                 self.permissions_button.get_accessible().set_description("Control+Shift+U")
                 extra.append(self.permissions_button)
-            row(self.model_button, *agent.model_row(self), self.mode_button, self.folder_button,
-                *extra)
-            row(self.button("Comman_ds...", self.pick_command),
+            if agent.chat:
+                # A chat: the model only (no folder, no permissions, no commands).
+                row(self.model_button, *agent.model_row(self), *extra)
+                commands = []
+            else:
+                row(self.model_button, *agent.model_row(self), self.mode_button,
+                    self.folder_button, *extra)
+                commands = [self.button("Comman_ds...", self.pick_command)]
+            row(*commands,
                 self.button("Cop_y last reply", self.copy_reply),
                 self.button("Sa_ve conversation...", self.save_conversation),
                 self.speak_button, self.suggest_check, self.button("_Help", self.help))
@@ -336,6 +350,10 @@ def run(agent, folder):
             self.folder_button.set_label("_Folder: " + short_path(self.folder).replace("_", "__"))
             self.speak_button.set_label("Read _aloud: " + names(SPEAK)[self.speaking()])
             agent.relabel(self)
+
+        def in_folder(self):
+            """", in FOLDER" for a note, or nothing in a chat."""
+            return "" if agent.chat else f", in {short_path(self.folder)}"
 
         def model_name(self):
             model = self.settings["model"]
@@ -1256,7 +1274,7 @@ def run(agent, folder):
             self.session = None
             self.clear_conversation()
             if self.begin():
-                self.note(f"New conversation, in {short_path(self.folder)}. The one before "
+                self.note(f"New conversation{self.in_folder()}. The one before "
                           "is kept: Resume lists it.")
             self.box.grab_focus()
 
@@ -1297,7 +1315,7 @@ def run(agent, folder):
         def carry_on(self, chosen):
             """Goes to an earlier conversation: what was said in it is
             fetched, and the agent is started to carry on with it."""
-            if chosen["folder"] and os.path.isdir(chosen["folder"]):
+            if chosen["folder"] and os.path.isdir(chosen["folder"]) and not agent.fixed_folder:
                 self.folder = chosen["folder"]
                 self.save()
                 self.relabel()
@@ -1320,7 +1338,7 @@ def run(agent, folder):
                     self.entry(f"{N}: " + plain(text) + "\n")
                     self.last_reply = text
             if self.begin(session):
-                self.note(f"This conversation is resumed, in {short_path(self.folder)}. "
+                self.note(f"This conversation is resumed{self.in_folder()}. "
                           + ("What was said before is above. " if said else "")
                           + "Type a message to carry on.")
             self.box.grab_focus()
@@ -1341,6 +1359,18 @@ def run(agent, folder):
             if got is None or got == self.settings["model"]:
                 return
             self.change("model", got)
+
+        def choose_effort(self):
+            """Reasoning effort (Control+Shift+E): Default, and the levels
+            the backend says the model has."""
+            if not agent.effort:
+                return
+            now = self.settings.get("effort", "default")
+            rows = [("default", f"Default: what {P} is set to use")] + [
+                (e, line or effort_name(e)) for e, line in self.backend.effort_rows()]
+            got = self.choose("Reasoning effort", rows, now)
+            if got is not None and got != now:
+                self.change("effort", got)
 
         def choose_mode(self):
             got = self.choose(agent.mode_title, lines_of(agent.modes), self.mode_now)
@@ -1744,7 +1774,13 @@ def run(agent, folder):
                 self.permissions_dialog()
                 return True
             if mods(event):
-                return bool(agent.window_key(self, name, mods(event)))
+                if agent.window_key(self, name, mods(event)):
+                    return True
+                if (agent.effort and name in ("e", "E") and mods(event)
+                        == Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK):
+                    self.choose_effort()
+                    return True
+                return False
             if name == "F6":
                 (self.out if self.box.is_focus() else self.box).grab_focus()
                 return True
@@ -1785,8 +1821,10 @@ def run(agent, folder):
                                  else f" {n} messages are queued."))
             else:
                 self.announce(f"{self.status_text} Model: {self.model_name()}. "
+                              + (f"Reasoning effort: {effort_name(self.settings.get('effort'))}. "
+                                 if agent.effort else "")
                               + agent.status_extra(self)
-                              + f"Folder: {short_path(self.folder)}.")
+                              + ("" if agent.chat else f"Folder: {short_path(self.folder)}."))
 
         def on_close(self, *_):
             if self.busy and not self.confirm(f"{N} is still working. Close the window and "

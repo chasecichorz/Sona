@@ -1,0 +1,578 @@
+--- a/vmctl
++++ b/vmctl
+@@ -32,18 +32,17 @@
+ 
+ VMCTL_VERSION=1.3
+ SELF=$(readlink -f "$0")
+-CONF_DIR=/etc/vmctl
++CONF_DIR=/var/lib/sona-vmctl
+ CONF=$CONF_DIR/vmctl.conf
+ VMS_DIR=$CONF_DIR/vms
+ VIEWER_DIR=$CONF_DIR/viewer
+ NFT_FILE=$CONF_DIR/forwards.nft
+-UNIT=/etc/systemd/system/vmctl-forwards.service
+ VIRSH=(virsh -q -c qemu:///system)
+-SHARE_WRAPPER=/usr/sbin/vmctl-virtiofsd   # libvirt starts it instead of virtiofsd (see ensure_share_wrapper)
++SHARE_WRAPPER="$CONF_DIR/virtiofsd"   # libvirt starts it instead of virtiofsd (see ensure_share_wrapper)
+ SHARE_TAG=vmctl-share                      # the shared folder's name inside the VM
+ 
+ # ---------------------------------------------------------------- defaults
+-# Anything here can be overridden in /etc/vmctl/vmctl.conf.
++# Anything here can be overridden in /var/lib/sona-vmctl/vmctl.conf.
+ STORE=/var/lib/libvirt/images/vmctl
+ NET_NAME=vmctl
+ BRIDGE=virbr-vmctl
+@@ -51,7 +50,7 @@
+ RDP_BASE=13389
+ SSH_BASE=12201
+ SPICE_BASE=5910
+-PUBLIC_HOST=
++PUBLIC_HOST=127.0.0.1
+ WIN_LOCALE=en-US
+ WIN_TIMEZONE=UTC
+ RESERVE_RAM_MB=4096
+@@ -149,8 +148,8 @@
+ # Where disks, ISOs and install media are stored:
+ #STORE=$STORE
+ # Host name or IP that remote-viewer files and connection hints point to.
+-# Empty = this server's main IP address.
+-#PUBLIC_HOST=
++# For local use this is 127.0.0.1.
++#PUBLIC_HOST=127.0.0.1
+ # First host port handed out for each kind of access:
+ #RDP_BASE=$RDP_BASE
+ #SSH_BASE=$SSH_BASE
+@@ -380,19 +379,10 @@
+ }
+ 
+ # ---------------------------------------------------------------- dependencies
+-pkg_mgr() {
+-    if command -v apt-get >/dev/null; then echo apt
+-    elif command -v dnf >/dev/null; then echo dnf
+-    elif command -v zypper >/dev/null; then echo zypper
+-    elif command -v pacman >/dev/null; then echo pacman
+-    else echo none; fi
+-}
+-
+ ovmf_present() {
+-    local f
+-    for f in /usr/share/OVMF/OVMF_CODE*.fd /usr/share/edk2/ovmf/OVMF_CODE*.fd \
+-             /usr/share/edk2/x64/OVMF_CODE*.fd /usr/share/qemu/ovmf-x86_64*.bin; do
+-        return 0
++    local firmware
++    for firmware in /run/libvirt/nix-ovmf/*.fd; do
++        [[ -f $firmware ]] && return 0
+     done
+     return 1
+ }
+@@ -403,7 +393,7 @@
+         command -v "$c" >/dev/null || echo "$c"
+     done
+     command -v genisoimage >/dev/null || command -v mkisofs >/dev/null || command -v xorriso >/dev/null || echo "genisoimage"
+-    [[ -x /usr/bin/qemu-system-x86_64 || -x /usr/libexec/qemu-kvm ]] || command -v qemu-system-x86_64 >/dev/null || echo "qemu"
++    command -v qemu-system-x86_64 >/dev/null || echo "qemu"
+     ovmf_present || echo "OVMF (UEFI firmware)"
+     # Screen reading (boot messages, sign-in detection) needs OCR.
+     command -v tesseract >/dev/null || echo "tesseract (OCR)"
+@@ -412,7 +402,7 @@
+ }
+ deps_ok() { [[ -z $(deps_missing) ]]; }
+ 
+-# Kernel modules VMs need, loaded now and on every boot (/etc/modules-load.d).
++# Kernel modules VMs need. Sona loads common ones at boot.
+ # name|why|required (1 = cannot run VMs without it)
+ kernel_module_list() {
+     local cpu=kvm_intel
+@@ -438,7 +428,7 @@
+ vmsg() { (( CHECK_VERBOSE )) && msg "$@"; return 0; }
+ 
+ ensure_kernel_modules() {
+-    local mod why req want=() changed=0 conf=/etc/modules-load.d/vmctl.conf
++    local mod why req
+     vmsg "Checking the processor and kernel for virtual machines:"
+     if grep -Eq '\b(vmx|svm)\b' /proc/cpuinfo; then
+         vmsg "  Processor: hardware virtualization ($(grep -q svm /proc/cpuinfo && echo AMD-V || echo Intel VT-x)) is available"
+@@ -446,7 +436,6 @@
+         msg "  Processor: no VT-x / AMD-V flag found; it may be switched off in the BIOS"
+     fi
+     while IFS='|' read -r mod why req; do
+-        want+=("$mod")
+         if module_loaded "$mod"; then
+             vmsg "  Kernel module $mod: already loaded ($why)"
+             continue
+@@ -466,61 +455,39 @@
+     done < <(kernel_module_list)
+     [[ -e /dev/kvm ]] || die "/dev/kvm is missing: enable VT-x / AMD-V in the BIOS (or nested virtualization on a VPS)"
+     vmsg "  /dev/kvm is present: VMs will run with hardware acceleration"
+-    # Load them again on every boot.
+-    if [[ ! -f $conf ]] || [[ $(grep -v '^#' "$conf") != "$(printf '%s\n' "${want[@]}")" ]]; then
+-        { echo "# Kernel modules needed by vmctl's virtual machines (written by vmctl)"; printf '%s\n' "${want[@]}"; } >"$conf"
+-        changed=1
+-    fi
+-    if (( changed )); then msg "  Saved the kernel module list in $conf so they load on every boot"
+-    else vmsg "  The module list in $conf makes them load on every boot"; fi
+     return 0
+ }
+ 
+ ensure_deps() {
+     (( CHECK_VERBOSE )) && step "Checking this server"
+     vmsg "Checking the required software (QEMU, libvirt, virt-install, UEFI firmware, TPM emulator, OCR...)"
+-    if ! deps_ok; then
+-        step "Installing missing software: $(deps_missing | paste -sd, - | sed 's/,/, /g')"
+-        local pm; pm=$(pkg_mgr)
+-        case $pm in
+-            apt)
+-                local want=(qemu-system-x86 qemu-utils qemu-system-modules-spice libvirt-daemon-system
+-                            libvirt-clients virtinst ovmf swtpm swtpm-tools genisoimage curl jq openssl
+-                            nftables dnsmasq-base iproute2 tesseract-ocr python3-pil) have=() p
+-                export DEBIAN_FRONTEND=noninteractive
+-                msg "This takes a minute or two. Details go to /var/log/vmctl-install.log."
+-                apt-get update -q >>/var/log/vmctl-install.log 2>&1
+-                # Older releases lack some packages (e.g. spice is built in); skip those.
+-                for p in "${want[@]}"; do apt-cache show "$p" >/dev/null 2>&1 && have+=("$p"); done
+-                apt-get install -y -q "${have[@]}" >>/var/log/vmctl-install.log 2>&1 \
+-                    || die "package installation failed; see /var/log/vmctl-install.log"
+-                msg "Packages installed." ;;
+-            dnf)    dnf install -y qemu-kvm qemu-img libvirt virt-install edk2-ovmf swtpm swtpm-tools \
+-                        xorriso curl jq openssl nftables iproute tesseract python3-pillow ;;
+-            zypper) zypper --non-interactive install qemu-kvm libvirt virt-install qemu-ovmf-x86_64 swtpm \
+-                        xorriso curl jq openssl nftables iproute2 tesseract-ocr tesseract-ocr-traineddata-english python3-Pillow ;;
+-            pacman) pacman -Sy --needed --noconfirm qemu-full libvirt virt-install edk2-ovmf swtpm \
+-                        libisoburn curl jq openssl nftables dnsmasq iproute2 tesseract tesseract-data-eng python-pillow ;;
+-            *) die "no supported package manager found; install qemu, libvirt, virt-install, OVMF, swtpm, genisoimage, curl, jq, tesseract (OCR) and python3 Pillow yourself" ;;
+-        esac
+-        deps_ok || die "some required tools are still missing after installing packages"
+-    else
+-        vmsg "  All required software is installed"
++    deps_ok || die "Sona's vmctl dependencies are missing: $(deps_missing | paste -sd, -). Reinstall vmctl in Popular Software."
++    vmsg "  All required software is installed"
++    # The desktop way to use the virtual machines, instead of remote-viewer.
++    # Only Sona's vmctl offers it; Sona installs programs with "sona add".
++    if (( CHECK_VERBOSE )); then
++        if [[ -x /run/current-system/sw/bin/virt-manager ]]; then
++            vmsg "  Virtual Machine Manager is installed (Main Menu): it opens, starts and stops these VMs, instead of remote-viewer"
++        elif (( INTERACTIVE )) && [[ -x /run/current-system/sw/bin/sona ]]; then
++            msg "  Virtual Machine Manager is not installed. It is the desktop way to open, start and stop these"
++            msg "  VMs, if you would rather not use remote-viewer."
++            if yes_no "  Install it now with sona add virt-manager? It takes a few minutes."; then
++                /run/current-system/sw/bin/sona add virt-manager \
++                    || warn "installing Virtual Machine Manager did not work; try again later with: sona add virt-manager"
++            else
++                msg "  Not installing it. Install it any time with: sona add virt-manager"
++            fi
++        else
++            vmsg "  Virtual Machine Manager is not installed; install it with: sona add virt-manager"
++        fi
+     fi
+ 
+     ensure_kernel_modules
+ 
+     vmsg "Checking the libvirt service"
+     if ! "${VIRSH[@]}" uri >/dev/null 2>&1; then
+-        local u
+-        msg "  libvirt is not answering; starting its services"
+-        if systemctl list-unit-files libvirtd.socket >/dev/null 2>&1; then
+-            systemctl enable --now libvirtd.socket libvirtd.service >/dev/null 2>&1 || true
+-        fi
+-        for u in virtqemud.socket virtnetworkd.socket virtstoraged.socket; do
+-            systemctl list-unit-files "$u" >/dev/null 2>&1 && systemctl enable --now "$u" >/dev/null 2>&1 || true
+-        done
+-        "${VIRSH[@]}" uri >/dev/null 2>&1 || die "cannot connect to libvirt (qemu:///system)"
++        systemctl start libvirtd.service
++        "${VIRSH[@]}" uri >/dev/null 2>&1 || die "cannot connect to Sona's libvirt service"
+         msg "  libvirt started"
+     else
+         vmsg "  libvirt is running ($("${VIRSH[@]}" version --daemon 2>/dev/null | sed -n 's/^Running against daemon: *//p' | head -n1))"
+@@ -529,8 +496,6 @@
+     install -d -m 711 "$STORE" "$STORE/isos" "$STORE/disks" "$STORE/logs"
+     install -d -m 711 "$STORE/seed"
+     install -d -m 700 "$CONF_DIR" "$VMS_DIR" "$VIEWER_DIR"
+-    ensure_unit
+-    configure_guest_shutdown
+ }
+ 
+ mkiso() {   # mkiso OUT LABEL DIR
+@@ -661,7 +626,7 @@
+ # Rebuild the nftables DNAT/masquerade table from every VM's .fwd file, plus
+ # plain-iptables accept rules on hosts without ufw.
+ dnat_rules() {   # one "fib daddr type local ... dnat" line per forward of every VM
+-    local f name ip proto hp gp allow label
++    local f name ip proto hp gp allow label src
+     for f in "$VMS_DIR"/*.fwd; do
+         name=$(basename "$f" .fwd)
+         [[ -f $(vm_env "$name") ]] || continue
+@@ -669,7 +634,13 @@
+         echo "    # $name"
+         while read -r proto hp gp allow label; do
+             [[ -n ${proto:-} && ${proto:0:1} != '#' ]] || continue
+-            echo "    fib daddr type local $proto dport $hp dnat to $ip:$gp"
++            while read -r src; do
++                if [[ $src == any ]]; then
++                    echo "    fib daddr type local $proto dport $hp dnat to $ip:$gp"
++                else
++                    echo "    ip saddr $src fib daddr type local $proto dport $hp dnat to $ip:$gp"
++                fi
++            done < <(split_allow "$allow")
+         done <"$f"
+     done
+ }
+@@ -753,25 +724,6 @@
+ # When the server shuts down, shut every VM down cleanly; when it boots, start
+ # only the VMs with automatic start on. (libvirt's defaults instead suspend VMs
+ # to disk and bring back whatever happened to be running.)
+-configure_guest_shutdown() {
+-    local f=/etc/default/libvirt-guests
+-    [[ -d /etc/sysconfig && ! -f $f ]] && f=/etc/sysconfig/libvirt-guests
+-    systemctl cat libvirt-guests.service >/dev/null 2>&1 || return 0
+-    grep -q '^# vmctl settings' "$f" 2>/dev/null && return 0
+-    [[ -f $f ]] && cp -n "$f" "$f.bak-vmctl"
+-    cat >>"$f" <<'EOF'
+-
+-# vmctl settings: when this server shuts down, every VM is shut down cleanly
+-# (each gets up to 5 minutes); when it boots, only VMs with automatic start
+-# on are started (vmctl autostart NAME on|off).
+-ON_BOOT=ignore
+-ON_SHUTDOWN=shutdown
+-SHUTDOWN_TIMEOUT=300
+-PARALLEL_SHUTDOWN=4
+-EOF
+-    systemctl enable libvirt-guests.service >/dev/null 2>&1 || true
+-}
+-
+ # After a server restart: give unfinished Windows installs their watcher back
+ # (the VM is started even if automatic start is off, so setup can finish).
+ resume_installs() {
+@@ -809,26 +761,6 @@
+     esac
+ }
+ 
+-ensure_unit() {
+-    [[ -f $UNIT ]] && return
+-    cat >"$UNIT" <<EOF
+-[Unit]
+-Description=vmctl VM port forwards (nftables DNAT)
+-After=network-online.target nftables.service ufw.service libvirtd.service
+-Wants=network-online.target
+-
+-[Service]
+-Type=oneshot
+-RemainAfterExit=yes
+-ExecStart=$SELF apply
+-
+-[Install]
+-WantedBy=multi-user.target
+-EOF
+-    systemctl daemon-reload
+-    systemctl enable vmctl-forwards.service >/dev/null 2>&1 || true
+-}
+-
+ # ---------------------------------------------------------------- network
+ ensure_network() {
+     local clash
+@@ -871,13 +803,8 @@
+     else
+         vmsg "  The network is running"
+     fi
+-    if [[ $(sysctl -n net.ipv4.ip_forward) != 1 ]]; then
+-        msg "  Turning on IP forwarding so VMs can reach the internet (saved in /etc/sysctl.d/90-vmctl.conf)"
+-        echo 'net.ipv4.ip_forward = 1' >/etc/sysctl.d/90-vmctl.conf
+-        sysctl -q -w net.ipv4.ip_forward=1
+-    else
+-        vmsg "  IP forwarding is on"
+-    fi
++    [[ $(sysctl -n net.ipv4.ip_forward) == 1 ]] ||
++        die "IP forwarding is disabled. The Sona vmctl package enables it for guests."
+     fw_net
+     if ! nft list table ip vmctl >/dev/null 2>&1; then
+         msg "  Loading vmctl's NAT and port-forward table (nftables table ip vmctl)"
+@@ -1177,15 +1104,7 @@
+     command -v setfacl >/dev/null || miss+=(acl)
+     command -v genisoimage >/dev/null || miss+=(genisoimage)   # rebuilding the ISO (UDF)
+     (( ${#miss[@]} )) || { vmsg "  Tiny11 extras (virtiofsd, wimtools, acl, genisoimage) are installed"; return 0; }
+-    msg "Installing what Tiny11 VMs need: ${miss[*]}. Details go to /var/log/vmctl-install.log."
+-    case $(pkg_mgr) in
+-        apt)    DEBIAN_FRONTEND=noninteractive apt-get install -y -q "${miss[@]}" >>/var/log/vmctl-install.log 2>&1 ;;
+-        dnf)    dnf install -y "${miss[@]/wimtools/wimlib-utils}" >>/var/log/vmctl-install.log 2>&1 ;;
+-        zypper) zypper --non-interactive install "${miss[@]}" >>/var/log/vmctl-install.log 2>&1 ;;
+-        pacman) local p=("${miss[@]/wimtools/wimlib}"); pacman -S --needed --noconfirm "${p[@]/genisoimage/cdrtools}" >>/var/log/vmctl-install.log 2>&1 ;;
+-        *) false ;;
+-    esac || die "could not install ${miss[*]}; install them yourself (see /var/log/vmctl-install.log)"
+-    msg "  Installed."
++    die "Sona's Tiny11 tools are missing: ${miss[*]}. Reinstall vmctl in Popular Software."
+ }
+ 
+ # prep_tiny11_iso ISO - sets INSTALL_ISO to the ISO Windows Setup should boot,
+@@ -1470,35 +1389,22 @@
+     [[ -x /usr/libexec/virtiofsd || -x /usr/lib/qemu/virtiofsd ]] || command -v virtiofsd >/dev/null || miss+=(virtiofsd)
+     command -v setfacl >/dev/null || miss+=(acl)
+     (( ${#miss[@]} )) || return 0
+-    msg "Installing what shared folders need: ${miss[*]}. Details go to /var/log/vmctl-install.log."
+-    case $(pkg_mgr) in
+-        apt)    DEBIAN_FRONTEND=noninteractive apt-get install -y -q "${miss[@]}" >>/var/log/vmctl-install.log 2>&1 ;;
+-        dnf)    dnf install -y "${miss[@]}" >>/var/log/vmctl-install.log 2>&1 ;;
+-        zypper) zypper --non-interactive install "${miss[@]}" >>/var/log/vmctl-install.log 2>&1 ;;
+-        pacman) pacman -S --needed --noconfirm "${miss[@]}" >>/var/log/vmctl-install.log 2>&1 ;;
+-        *) false ;;
+-    esac || die "could not install ${miss[*]}; install them yourself (see /var/log/vmctl-install.log)"
+-    msg "  Installed."
++    die "Sona's shared-folder tools are missing: ${miss[*]}. Reinstall vmctl in Popular Software."
+ }
+ 
+-# (Re)writes $SHARE_WRAPPER when it is missing or out of date. It lives in
+-# /usr/sbin because libvirt's AppArmor profile only lets it start programs
+-# from the usual system folders.
++# Keep the wrapper in vmctl's root-owned state directory.
+ ensure_share_wrapper() {
+     local t; t=$(mktemp)
+     cat >"$t" <<'EOF'
+-#!/bin/bash
++#!@bash@
++PATH=@sharePath@
+ # Written by vmctl (do not edit; vmctl rewrites it). libvirt starts this
+ # instead of virtiofsd for the shared folder of a vmctl VM. It looks the
+ # folder up in the VM records and runs the real virtiofsd as the VM's owner:
+ # the VM can reach only what that server user can reach, and everything the
+ # VM writes there (also as root inside the VM) belongs to that user. A VM
+ # with no owner (only root and admins use it) gets virtiofsd as root.
+-real=
+-for r in /usr/libexec/virtiofsd /usr/lib/qemu/virtiofsd /usr/bin/virtiofsd; do
+-    [[ -x $r ]] && { real=$r; break; }
+-done
+-[[ -n $real ]] || { echo "vmctl-virtiofsd: virtiofsd is not installed" >&2; exit 1; }
++real=@virtiofsd@
+ dir= prev=
+ for a in "$@"; do
+     case $a in --print-capabilities|--version|-V|--help|-h) exec "$real" "$@" ;; esac
+@@ -2828,13 +2734,15 @@
+             fi
+             msg "Give IPs or subnets separated by commas, for example 203.0.113.5,198.51.100.0/24."
+             while :; do
+-                ask ALLOW "Press Enter to allow everyone" "any"
++                ask ALLOW "Press Enter to allow only this computer" "127.0.0.1"
+                 valid_allow "$ALLOW" && break
+             done
+-        else ALLOW=any; fi
++        else ALLOW=127.0.0.1; fi
+     fi
+     valid_allow "$ALLOW" || die "bad --allow"
+     ALLOW=$(split_allow "$ALLOW" | paste -sd, -)
++    local spice_address=0.0.0.0
++    [[ $ALLOW != 127.0.0.1 && $ALLOW != 127.0.0.1/32 ]] || spice_address=127.0.0.1
+ 
+     # --- start with the server?
+     while :; do
+@@ -2992,7 +2900,7 @@
+     local args=(--connect qemu:///system --name "$NAME" --memory "$RAM_MB" --vcpus "$CPUS"
+                 --cpu host-passthrough --machine q35
+                 --network "network=$NET_NAME,model=virtio,mac=$MAC"
+-                --graphics "spice,listen=0.0.0.0,port=$SPICE_PORT,password=$SPICE_PASS,defaultMode=insecure,image.compression=auto_glz"
++                --graphics "spice,listen=$spice_address,port=$SPICE_PORT,password=$SPICE_PASS,defaultMode=insecure,image.compression=auto_glz"
+                 --sound ich9 --channel spicevmc
+                 --channel unix,target.type=virtio,name=org.qemu.guest_agent.0
+                 --memballoon virtio --rng /dev/urandom
+@@ -3488,52 +3396,9 @@
+ WOF_COMMIT=94d55d4196a62d257280e6405e0c4caca2f728e8
+ WOF_SHA256=fdeeedd7aee88469c5ed5f856d35079643bf4aea02cb81675e064abb318b50b6
+ ensure_wof_plugin() {
+-    local dir so app tgz work
+-    dir=$( { strings "$(command -v ntfs-3g)" 2>/dev/null || true; } | sed -n 's|^Plugin path: ||p' | head -n1)
+-    [[ -n $dir ]] || dir=/usr/lib/$(gcc -print-multiarch 2>/dev/null || echo x86_64-linux-gnu)/ntfs-3g
+-    so=$dir/ntfs-plugin-80000017.so
+-    app=$(ls -d /usr/lib/*/guestfs/supermin.d /usr/lib64/guestfs/supermin.d 2>/dev/null | head -n1 || true)
+-    tgz=${app:+$app/zz-vmctl-ntfs3g-plugin.tar.gz}
+-    if [[ -f $so ]] && [[ -z $tgz || -f $tgz ]]; then return 0; fi
+-    if [[ ! -f $so ]]; then
+-        step "Adding support for compressed Windows system files (ntfs-3g system-compression plugin)"
+-        msg "Windows 10 and 11 keep many system files compressed; without this plugin vmctl cannot look inside them."
+-        msg "It is built once from its source code; details go to /var/log/vmctl-install.log."
+-        case $(pkg_mgr) in
+-            apt) DEBIAN_FRONTEND=noninteractive apt-get install -y -q ntfs-3g-dev build-essential autoconf automake libtool pkg-config binutils \
+-                     >>/var/log/vmctl-install.log 2>&1 || { warn "could not install the build tools"; return 1; } ;;
+-            dnf) dnf install -y ntfs-3g-devel gcc make autoconf automake libtool pkgconf binutils >>/var/log/vmctl-install.log 2>&1 || { warn "could not install the build tools"; return 1; } ;;
+-            zypper) zypper --non-interactive install ntfs-3g-devel gcc make autoconf automake libtool pkgconf binutils >>/var/log/vmctl-install.log 2>&1 || { warn "could not install the build tools"; return 1; } ;;
+-            pacman) pacman -Sy --needed --noconfirm ntfs-3g base-devel autoconf automake libtool pkgconf binutils >>/var/log/vmctl-install.log 2>&1 || { warn "could not install the build tools"; return 1; } ;;
+-            *)   warn "install the ntfs-3g system-compression plugin yourself (https://github.com/ebiggers/ntfs-3g-system-compression)"; return 1 ;;
+-        esac
+-        # strings comes with the build tools: ask ntfs-3g for its plugin folder again
+-        dir=$( { strings "$(command -v ntfs-3g)" 2>/dev/null || true; } | sed -n 's|^Plugin path: ||p' | head -n1)
+-        [[ -n $dir ]] && so=$dir/ntfs-plugin-80000017.so
+-        work=$(mktemp -d)
+-        if ! curl -fsSL -o "$work/src.tar.gz" "https://github.com/ebiggers/ntfs-3g-system-compression/archive/$WOF_COMMIT.tar.gz"; then
+-            rm -rf "$work"; warn "could not download the plugin's source code"; return 1
+-        fi
+-        if [[ $(sha256sum "$work/src.tar.gz" | cut -d' ' -f1) != "$WOF_SHA256" ]]; then
+-            rm -rf "$work"; warn "the plugin's source code did not match its checksum; not building it"; return 1
+-        fi
+-        if ! ( cd "$work" && tar xzf src.tar.gz && cd ntfs-3g-system-compression-* && autoreconf -i && ./configure && make ) \
+-               >>/var/log/vmctl-install.log 2>&1; then
+-            rm -rf "$work"; warn "building the plugin failed; see /var/log/vmctl-install.log"; return 1
+-        fi
+-        install -D -m 644 "$(ls "$work"/ntfs-3g-system-compression-*/.libs/ntfs-plugin-80000017.so)" "$so"
+-        rm -rf "$work"
+-        msg "  Plugin installed: $so"
+-    fi
+-    if [[ -n $tgz ]]; then
+-        # libguestfs builds its small helper VM from the host's files; this
+-        # tarball adds the plugin to it. Its cached copy is rebuilt next time.
+-        work=$(mktemp -d)
+-        install -D -m 644 "$so" "$work$so"
+-        tar -C "$work" -czf "$tgz" "${so#/}"
+-        rm -rf "$work" /var/tmp/.guestfs-0
+-        msg "  Added the plugin to the libguestfs helper (used by virt-v2v)"
+-    fi
++    # On Sona the libguestfs appliance comes ready-made with Sona, so vmctl
++    # cannot add the system-compression plugin to it.
++    return 1
+ }
+ 
+ # A tool for unpacking, installed when an archive needs it.
+@@ -3902,7 +3767,7 @@
+                  msg "which this server cannot read yet. So vmctl cannot add VirtIO drivers or the guest agent to it."
+                  msg "It can still be started in compatibility mode (SATA disk, e1000e network card). Then Remote Desktop"
+                  msg "and NVDA are not set up automatically: install the drivers from the VirtIO disc that stays attached."
+-                 msg "Fix: vmctl normally builds the ntfs-3g system-compression plugin for this; see the warning above, then import again."
++                 msg "Reading these files needs the ntfs-3g system-compression plugin, which Sona's image tools do not have yet."
+                  DRIVERS=compat IMG_VIRTIO=no IMG_QGA=no ;;
+         *)       KIND=linux; OS_LABEL="Imported system"
+                  if [[ -n $IMG_CRYPT ]]; then
+@@ -4607,14 +4472,8 @@
+ 
+ ensure_ocr() {
+     ocr_available && return 0
+-    msg "Installing the screen reader helper (tesseract OCR); details go to /var/log/vmctl-install.log."
+-    case $(pkg_mgr) in
+-        apt)    DEBIAN_FRONTEND=noninteractive apt-get install -y -q tesseract-ocr python3-pil ;;
+-        dnf)    dnf install -y tesseract python3-pillow ;;
+-        zypper) zypper --non-interactive install tesseract-ocr tesseract-ocr-traineddata-english python3-Pillow ;;
+-        pacman) pacman -S --needed --noconfirm tesseract tesseract-data-eng python-pillow ;;
+-    esac >>/var/log/vmctl-install.log 2>&1 || true
+-    ocr_available || { warn "OCR is not available, so screen text cannot be shown"; return 1; }
++    warn "Sona's screen reading tools are missing. Reinstall vmctl in Popular Software."
++    return 1
+ }
+ 
+ screen_text() {   # prints the text on the VM's screen, one cleaned line per line
+@@ -5829,12 +5688,6 @@
+         nft delete table ip vmctl
+     fi
+     rm -f "$NFT_FILE" "$(vm_host all)"
+-    if [[ -f /etc/sysctl.d/90-vmctl.conf ]]; then
+-        # Only vmctl's own setting file; forwarding stays on until the next
+-        # boot, since other software (Docker, for example) may rely on it.
+-        msg "  Removing vmctl's IP forwarding setting (/etc/sysctl.d/90-vmctl.conf)"
+-        rm -f /etc/sysctl.d/90-vmctl.conf
+-    fi
+     msg "  Done. 'vmctl create' sets the network and firewall rules up again."
+ }
+ 
+@@ -5936,9 +5789,7 @@
+ # use every command on every VM.
+ 
+ CALLER=root
+-SNAPS_UNIT=/etc/systemd/system/vmctl-snapshots.service
+-SNAPS_TIMER=/etc/systemd/system/vmctl-snapshots.timer
+-SNAPS_SUDOERS=/etc/sudoers.d/vmctl-snapshot
++SNAPS_TIMER_DIR=/run/systemd/system/vmctl-snapshots.timer.d
+ 
+ set_caller() {   # who is really running vmctl: root, or a plain user through sudo
+     local g
+@@ -6453,45 +6304,15 @@
+ }
+ 
+ ensure_snapshot_timer() {
+-    local want="OnCalendar=*-*-* $SNAP_TIME:00"
+-    if [[ ! -f $SNAPS_UNIT ]]; then
+-        cat >"$SNAPS_UNIT" <<EOF
+-[Unit]
+-Description=vmctl daily VM snapshots
+-After=libvirtd.service
+-
+-[Service]
+-Type=oneshot
+-ExecStart=$SELF _auto-snapshot
+-EOF
+-    fi
+-    if ! grep -qxF "$want" "$SNAPS_TIMER" 2>/dev/null; then
+-        cat >"$SNAPS_TIMER" <<EOF
+-[Unit]
+-Description=vmctl daily VM snapshots (time: SNAP_TIME in $CONF, or vmctl snapshot time HH:MM)
+-
+-[Timer]
+-$want
+-Persistent=true
+-
+-[Install]
+-WantedBy=timers.target
+-EOF
++    local want="OnCalendar=*-*-* $SNAP_TIME:00" dropin="$SNAPS_TIMER_DIR/schedule.conf"
++    systemctl cat vmctl-snapshots.timer >/dev/null 2>&1 ||
++        die "Sona's vmctl-snapshots.timer is missing. Reinstall vmctl in Popular Software."
++    if ! grep -qxF "$want" "$dropin" 2>/dev/null; then
++        install -d -m 755 "$SNAPS_TIMER_DIR"
++        printf '[Timer]\nOnCalendar=\n%s\n' "$want" >"$dropin"
+         systemctl daemon-reload
+-        systemctl enable vmctl-snapshots.timer >/dev/null 2>&1 || true
+-        systemctl restart vmctl-snapshots.timer >/dev/null 2>&1 || true
++        systemctl restart vmctl-snapshots.timer
+     fi
+-    if ! grep -q " share" "$SNAPS_SUDOERS" 2>/dev/null && command -v visudo >/dev/null; then
+-        local t; t=$(mktemp)
+-        cat >"$t" <<EOF
+-# vmctl: any user may run "sudo vmctl snapshot ..." and "sudo vmctl share ...".
+-# vmctl itself only lets a user touch the VMs they own (vmctl owner NAME USER).
+-ALL ALL=(root) NOPASSWD: $SELF snapshot, $SELF snapshot *, $SELF share, $SELF share *
+-EOF
+-        if visudo -cqf "$t"; then install -m 440 -o root -g root "$t" "$SNAPS_SUDOERS"; else warn "sudoers rule for snapshots and shares failed its check; not installed"; fi
+-        rm -f "$t"
+-    fi
+-    return 0
+ }
+ 
+ cmd_owner() {   # vmctl owner NAME [USER|none]
+@@ -6502,8 +6323,8 @@
+     if [[ ${who,,} == none ]]; then set_env "$name" OWNER ""; msg "$name has no owner now; only root and admins can use its snapshots."; return 0; fi
+     id -u "$who" >/dev/null 2>&1 || die "there is no user called $who on this server"
+     set_env "$name" OWNER "$who"
+-    msg "$who now owns $name and can run: sudo vmctl snapshot   (take, list, restore, delete, daily settings)"
+-    msg "  and: sudo vmctl share   (give $name a folder from their home on this server)"
++    msg "$who now owns $name. Sona administrators manage its snapshots and shared folders."
++    msg "  Shared folders for $name run as $who."
+     if [[ -n ${SHARE_DIR:-} ]]; then
+         msg "Its shared folder $SHARE_DIR is now shared as $who, from $name's next start. If $who cannot"
+         msg "reach it, pick another one: sudo vmctl share add $name FOLDER"
+@@ -6634,6 +6455,7 @@
+ main() {
+     local cmd=${1:-help}; shift || true
+     case $cmd in help|-h|--help) usage; return ;; esac
++    case "$cmd ${1-}" in "create help"|"create -h"|"create --help") cmd_create --help; return ;; esac
+     case "$cmd ${1-}" in "snapshot help"|"snapshot -h"|"snapshot --help") load_conf 2>/dev/null || true; usage_snapshot; return ;; esac
+     case "$cmd ${1-}" in "share help"|"share -h"|"share --help") usage_share; return ;; esac
+     case "$cmd ${1-}" in "edit help"|"edit -h"|"edit --help") usage_edit; return ;; esac
+@@ -6642,12 +6464,9 @@
+     write_default_conf
+     load_conf
+     set_caller
+-    # A plain user coming in through the sudoers rule gets snapshots and the
+-    # shared folder of their own VMs and nothing else.
+-    is_admin || [[ $cmd == snapshot || $cmd == share ]] \
+-        || die "you can only use: sudo vmctl snapshot, sudo vmctl share (see: vmctl snapshot help, vmctl share help)"
+-    # Install anything missing before doing real work. Not at boot (apply) or
+-    # in the background watcher, which must never wait on a package install.
++    is_admin || die "Run vmctl from a Sona administrator account."
++    # Check dependencies before interactive work. Boot jobs already use
++    # the commands supplied by Sona.
+     case $cmd in create|check|import) CHECK_VERBOSE=1 ;; esac
+     case $cmd in apply|_watch-install|_finish-import|_auto-snapshot) ;; *) ensure_deps; ensure_snapshot_timer ;; esac
+     case $cmd in
+@@ -6669,7 +6488,10 @@
+         console)  load_vm "${1:?NAME}"; exec virsh -c qemu:///system console "$1" ;;
+         eject)    cmd_eject "$@" ;;
+         delete|rm) cmd_delete "$@" ;;
+-        apply)    apply_forwards; resume_installs ;;
++        apply)    ensure_snapshot_timer
++                  if "${VIRSH[@]}" net-info "$NET_NAME" >/dev/null 2>&1; then
++                      apply_forwards; resume_installs
++                  fi ;;
+         hostport|hostports) cmd_hostport "$@" ;;
+         autostart) cmd_autostart "$@" ;;
+         check)    ensure_network; vmsg "Server check finished: ready to run virtual machines" ;;

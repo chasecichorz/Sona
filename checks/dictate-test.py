@@ -317,6 +317,18 @@ check("pieces joined into one text",
 
 # ----- Clean-up of Whisper's notes -----
 check("clean", m.clean(" [BLANK_AUDIO] Hello (wind blowing)  there\n"), "Hello there")
+# The "Thank you." Whisper adds at the end of a piece, after a pause.
+check("thanks at the end", m.clean(" Everything goes through the HyperX. Thank you.\n"),
+      "Everything goes through the HyperX.")
+check("only thanks", m.clean(" Thank you.\n"), "")
+check("thanks for watching", m.clean("Turn it on. Thanks for watching!"), "Turn it on.")
+check("two of them", m.clean("Done. Thank you. Thank you very much."), "Done.")
+check("a real thank you in a sentence", m.clean("I wanted to thank you."),
+      "I wanted to thank you.")
+check("thank you in the middle", m.clean("Thank you, Kevin, for the fix."),
+      "Thank you, Kevin, for the fix.")
+check("thanks not at the end", m.clean("Thank you. Now open the file."),
+      "Thank you. Now open the file.")
 
 print(f"dictate-test: {count} checks, {len(failures)} failed")
 for f in failures:

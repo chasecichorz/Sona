@@ -16,10 +16,19 @@
 #     "runs" but is silent fails.
 #   - The screen reader is running, and it really speaks when a window
 #     opens. Again the sound is recorded and measured.
+#   - Orca can be chosen (sona-reader use orca, as Sona Manager does):
+#     it speaks, the person's own startup entries are written, and the
+#     next login starts Orca only. Linda chosen back takes them away.
+#     Control+Alt+O starts Orca at once, Control+Alt+N Linda.
+#   - Cthulhu, added for the test, can be chosen and speaks, and
+#     Control+Alt+C starts it at once.
 #   - The Sona desktop's own parts are up: the window manager, the
 #     Desktop, the settings, the keys, notifications (which must be
 #     spoken), and the window that asks about shutting down.
 #   - Settings a person chose while Sona ran inside MATE are carried over.
+#   - MATE, installed too, starts none of its own parts on the Sona
+#     desktop; it can be chosen instead (Sona Manager, Desktops), runs
+#     with Sona's additions and speaks, and the Sona desktop chosen back.
 #   - A USB stick is made ready when plugged in, said aloud, and removed
 #     safely from the Desktop.
 #   - The Claude Code Window opens, and the screen reader reads it.
@@ -80,13 +89,25 @@ with subtest("Sona reaches the desktop by itself"):
     machine.wait_for_file("/home/sona/.Xauthority")
     machine.succeed("xauth merge /home/sona/.Xauthority")
     machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=180)
-    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity' || pgrep -u sona -f metacity", timeout=180)
-    # Nothing of MATE is left to start.
-    machine.fail("pgrep -u sona -f 'mate-session|mate-panel|mate-settings-daemon|marco|caja'")
+    # The window manager is Marco (MATE's), with its own settings profile.
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=180)
+    wm = machine.succeed("pid=$(pgrep -u sona -f 'bin/[.]?marco' | head -1); tr '\\0' '\\n' < /proc/$pid/environ")
+    assert "DCONF_PROFILE=sona-desktop-wm" in wm, "Marco runs without its Sona desktop profile"
+    # Nothing else of MATE is left to start.
+    machine.fail("pgrep -u sona -f 'mate-session|mate-panel|mate-settings-daemon|caja'")
 
 with subtest("The person's own settings were put in place"):
     machine.wait_for_unit("home-manager-sona.service")
-    machine.succeed("test -e '/home/sona/Desktop/Sona README.txt'")
+    machine.succeed("test -e '/home/sona/Desktop/Sona Manual.desktop'")
+    # Sona Manager on the desktop, given once: deleted, it stays deleted.
+    machine.succeed("test -x '/home/sona/Desktop/Sona Manager.desktop'")
+    machine.succeed("grep -qx 'Exec=sona gui' '/home/sona/Desktop/Sona Manager.desktop'")
+    machine.succeed("test -e /home/sona/.local/state/sona/desktop-sona-manager-given")
+    machine.succeed("rm '/home/sona/Desktop/Sona Manager.desktop'")
+    machine.succeed("systemctl restart home-manager-sona.service")
+    machine.fail("test -e '/home/sona/Desktop/Sona Manager.desktop'")
+    machine.fail("test -e '/home/sona/Desktop/Sona README.txt'")
+    machine.succeed("test -f /etc/sona/manual/index.html")
     machine.succeed("test -e \"/home/sona/Desktop/What's new in Sona.txt\"")
     machine.succeed("test -e /home/sona/.config/linda/nvda.ini")
     machine.succeed("test -d /home/sona/.config/linda/addons/agentSpeech")
@@ -161,14 +182,14 @@ with subtest("A file in the way does not stop the settings being put in place"):
     # Restore My Files once put an ordinary copy of this document where
     # Sona keeps a link. Home Manager then stopped at it, at every start
     # and every update. Now the file is moved aside and the link goes in.
-    readme = "/home/sona/Desktop/Sona README.txt"
-    machine.succeed(person(f"rm '{readme}' && echo An old copy. > '{readme}'"))
+    manual = "/home/sona/Desktop/Sona Manual.desktop"
+    machine.succeed(person(f"rm '{manual}' && echo An old copy. > '{manual}'"))
     machine.succeed("systemctl reset-failed home-manager-sona.service; "
                     "timeout 60 systemctl restart home-manager-sona.service", timeout=120)
-    machine.succeed(f"test -L '{readme}'")
-    kept = machine.succeed(f"cat '{readme}.kept-by-sona'").strip()
+    machine.succeed(f"test -L '{manual}'")
+    kept = machine.succeed(f"cat '{manual}.kept-by-sona'").strip()
     assert kept == "An old copy.", kept
-    machine.succeed(f"rm '{readme}.kept-by-sona'")
+    machine.succeed(f"rm '{manual}.kept-by-sona'")
 
 with subtest("Sound works"):
     machine.wait_until_succeeds(person("pactl info"), timeout=120)
@@ -203,6 +224,12 @@ with subtest("The keyring was made without asking for a password, and only once"
     after = machine.succeed(person(ask.format("", get + "Service Collections")))
     assert before == after, f"Logging in again made another keyring:\n{before}\n{after}"
     assert default == machine.succeed(person(ask.format("", "Secret.Service.ReadAlias default")))
+    # The question about a keyring password comes later, after the screen
+    # reader (sona-keyring ask). With a keyring that has no password there
+    # is nothing to ask, and it ends at once, without a window.
+    machine.succeed("test -e /etc/xdg/autostart/sona-keyring-ask.desktop")
+    machine.succeed(person("timeout 10 sona-keyring ask"))
+    machine.fail("pgrep -u sona -f gcr-prompter")
 
 with subtest("The welcome tour opens for a new person"):
     machine.wait_for_window("Sona tour", timeout=180)
@@ -240,8 +267,8 @@ with subtest("The voice everything uses by default is OpenEVV"):
 with subtest("The screen reader speaks when a window opens"):
     machine.sleep(3)
     record("screen-reader")
-    machine.execute(person("xed '/home/sona/Desktop/Sona README.txt'") + " >/dev/null 2>&1 &")
-    machine.wait_for_window("Sona README", timeout=120)
+    machine.execute(person("pluma \"/home/sona/Desktop/What's new in Sona.txt\"") + " >/dev/null 2>&1 &")
+    machine.wait_for_window("What's new in Sona", timeout=120)
     machine.sleep(10)
     loud = heard("screen-reader")
     streams = machine.succeed(person("pactl list sink-inputs"))
@@ -249,11 +276,20 @@ with subtest("The screen reader speaks when a window opens"):
         "The screen reader has no sound stream at all:\n" + streams
     assert loud > HEARD, f"A window opened and the screen reader said nothing ({loud})."
 
+ENTRIES = "/home/sona/.config/autostart"
+MARK = "X-Sona-Reader-Choice=true"
+
 with subtest("Orca can be chosen instead, and Linda chosen back"):
     said = machine.succeed(person("sona-reader use orca"), timeout=300)
     assert "Orca is now your screen reader" in said, said
     machine.succeed("pgrep -u sona -x orca")
     machine.fail(person("linda -k"))
+    # The choice is written as the person's own startup entries: Sona's
+    # Linda entry switched off, and one that starts Orca.
+    machine.succeed(f"grep -qx Hidden=true {ENTRIES}/linda.desktop")
+    machine.succeed(f"grep -qx {MARK} {ENTRIES}/linda.desktop")
+    machine.succeed(f"grep -qx 'Exec=sona-reader at-login orca' {ENTRIES}/sona-orca.desktop")
+    machine.succeed(f"grep -qx {MARK} {ENTRIES}/sona-orca.desktop")
     machine.sleep(5)
     # Another program this time: the text editor is still open, and would
     # only add the file to the window it already has.
@@ -263,21 +299,29 @@ with subtest("Orca can be chosen instead, and Linda chosen back"):
     machine.sleep(10)
     loud = heard("orca")
     assert loud > HEARD, f"A window opened and Orca said nothing ({loud})."
+    # A startup entry of the person's own is never touched.
+    machine.succeed(person(f"printf '[Desktop Entry]\\nType=Application\\nExec=true\\n' > {ENTRIES}/mine.desktop"))
     said = machine.succeed(person("sona-reader use linda"), timeout=300)
     assert "Linda is now your screen reader" in said, said
     machine.wait_until_succeeds(person("linda -k"), timeout=120)
     machine.fail("pgrep -u sona -x orca")
+    machine.fail(f"test -e {ENTRIES}/linda.desktop")
+    machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
+    machine.succeed(f"test -e {ENTRIES}/mine.desktop")
+    machine.succeed(f"rm {ENTRIES}/mine.desktop")
 
-with subtest("Control+Alt+Shift+S switches to Orca at once, and back to Linda"):
+with subtest("Control+Alt+O starts Orca at once, and Control+Alt+N Linda again"):
     machine.sleep(5)
     record("switch-to-orca")
-    machine.succeed(person("xdotool key ctrl+alt+shift+s"))
+    machine.succeed(person("xdotool key ctrl+alt+o"))
     machine.wait_until_succeeds("pgrep -u sona -x orca", timeout=120)
     machine.wait_until_fails(person("linda -k"), timeout=60)
-    machine.wait_until_succeeds(person("grep -qx orca ~/.config/sona/reader"), timeout=60)
     machine.sleep(5)
     loud = heard("switch-to-orca")
-    assert loud > HEARD, f"The switch to Orca said nothing ({loud})."
+    assert loud > HEARD, f"Control+Alt+O said nothing ({loud})."
+    # The keys start a screen reader now; what starts at login stays.
+    machine.succeed(person("grep -qx linda ~/.config/sona/reader"))
+    machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
     # Orca, now running, reads: the Run window (Alt+F2) is opened and shut.
     machine.sleep(3)
     record("orca-reads")
@@ -286,16 +330,15 @@ with subtest("Control+Alt+Shift+S switches to Orca at once, and back to Linda"):
     machine.succeed(person("xdotool key Escape"))
     machine.sleep(2)
     loud = heard("orca-reads")
-    assert loud > HEARD, f"After the switch, Orca read nothing ({loud})."
+    assert loud > HEARD, f"After Control+Alt+O, Orca read nothing ({loud})."
     machine.sleep(3)
     record("switch-to-linda")
-    machine.succeed(person("xdotool key ctrl+alt+shift+s"))
+    machine.succeed(person("xdotool key ctrl+alt+n"))
     machine.wait_until_succeeds(person("linda -k"), timeout=120)
     machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
-    machine.wait_until_succeeds(person("grep -qx linda ~/.config/sona/reader"), timeout=60)
     machine.sleep(8)
     loud = heard("switch-to-linda")
-    assert loud > HEARD, f"The switch back to Linda said nothing ({loud})."
+    assert loud > HEARD, f"Control+Alt+N, back to Linda, said nothing ({loud})."
     # And Linda, back again, reads the same window.
     machine.sleep(3)
     record("linda-reads")
@@ -304,10 +347,51 @@ with subtest("Control+Alt+Shift+S switches to Orca at once, and back to Linda"):
     machine.succeed(person("xdotool key Escape"))
     machine.sleep(2)
     loud = heard("linda-reads")
-    assert loud > HEARD, f"After switching back, Linda read nothing ({loud})."
+    assert loud > HEARD, f"After Control+Alt+N, Linda read nothing ({loud})."
     # Kept with the result, so what was said can be turned into text.
     for name in ("switch-to-orca", "orca-reads", "switch-to-linda", "linda-reads"):
         machine.copy_from_machine(f"/tmp/{name}.wav")
+
+with subtest("Cthulhu can be chosen, Control+Alt+C starts it, and it speaks"):
+    # Installed for this test (flake.nix adds it): it is not part of Sona
+    # until someone adds it in Installed Programs.
+    machine.sleep(3)
+    record("cthulhu")
+    said = machine.succeed(person("sona-reader use cthulhu"), timeout=300)
+    assert "Cthulhu is now your screen reader" in said, said
+    machine.succeed(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'")
+    machine.fail(person("linda -k"))
+    machine.succeed(f"grep -qx 'Exec=sona-reader at-login cthulhu' {ENTRIES}/sona-cthulhu.desktop")
+    machine.succeed(f"grep -qx Hidden=true {ENTRIES}/linda.desktop")
+    machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
+    machine.sleep(5)
+    machine.succeed(person("xdotool key alt+F2"))
+    machine.sleep(7)
+    machine.succeed(person("xdotool key Escape"))
+    machine.sleep(2)
+    loud = heard("cthulhu")
+    machine.copy_from_machine("/tmp/cthulhu.wav")
+    assert loud > HEARD, f"Cthulhu was chosen and said nothing ({loud})."
+    said = machine.succeed(person("sona-reader use linda"), timeout=300)
+    assert "Linda is now your screen reader" in said, said
+    machine.wait_until_succeeds(person("linda -k"), timeout=120)
+    machine.wait_until_fails(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'", timeout=60)
+    machine.fail(f"test -e {ENTRIES}/sona-cthulhu.desktop")
+    machine.fail(f"test -e {ENTRIES}/linda.desktop")
+    # The key: Cthulhu at once, Linda quits; Control+Alt+N back.
+    machine.sleep(3)
+    record("switch-to-cthulhu")
+    machine.succeed(person("xdotool key ctrl+alt+c"))
+    machine.wait_until_succeeds(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'", timeout=120)
+    machine.wait_until_fails(person("linda -k"), timeout=60)
+    machine.sleep(8)
+    loud = heard("switch-to-cthulhu")
+    machine.copy_from_machine("/tmp/switch-to-cthulhu.wav")
+    assert loud > HEARD, f"Control+Alt+C said nothing ({loud})."
+    machine.succeed(person("xdotool key ctrl+alt+n"))
+    machine.wait_until_succeeds(person("linda -k"), timeout=120)
+    machine.wait_until_fails(r"pgrep -u sona '^(cthulhu|\.cthulhu-wrappe)$'", timeout=60)
+    machine.sleep(5)
 
 with subtest("The guard brings the accessibility bus back, and the screen reader with it"):
     machine.succeed("pgrep -u sona -f 'sona-reader guard'")
@@ -343,22 +427,47 @@ with subtest("The guard brings the accessibility bus back, and the screen reader
     record("after-guard")
     machine.execute(person("gnome-calculator") + " >/dev/null 2>&1 &")
     machine.wait_for_window("[Cc]alculator", timeout=120)
+    # A program started from outside the desktop asks for the keyboard with
+    # no time on its request, and the window manager sometimes doesn't give
+    # it ("Buggy client sent a _NET_ACTIVE_WINDOW message with a timestamp
+    # of 0"). Then nothing is in focus to be read, and this check failed
+    # now and then (December 14 and 16, 2026, in the daily version refresh)
+    # with the same Linda that passed it an hour later. Giving it the
+    # keyboard, as a click would, keeps what this checks: Linda only says
+    # it if it hears the programs on the restarted bus.
+    machine.succeed(person(
+        "w=$(xdotool search --onlyvisible --name '[Cc]alculator' | head -n 1); "
+        "xdotool windowactivate --sync \"$w\""))
     machine.sleep(10)
     loud = heard("after-guard")
+    if loud <= HEARD:
+        print("windows: " + machine.execute(person(
+            "for w in $(xdotool search --onlyvisible --name .); do xdotool getwindowname $w; done; "
+            "echo active: $(xdotool getactivewindow getwindowname)"))[1])
     assert loud > HEARD, f"After the bus came back, a window opened and nothing was said ({loud})."
 
 with subtest("The Sona desktop's own parts are up"):
     # The Desktop: where the focus lands when no window is open.
     machine.succeed(person("xdotool search --name '^Desktop$'"))
     for part in ("sona-settings", "sona-desktop", "sona-notify", "sxhkd", "xsettingsd",
-                 "polkit-gnome-au"):
+                 "sona-password"):
         machine.succeed(f"pgrep -u sona -f '{part}'")
     # The look reached the programs: the XP theme a new account starts with.
     look = machine.succeed(person("cat $XDG_RUNTIME_DIR/sona/xsettingsd.conf"))
     assert 'Net/ThemeName "Windows XP Luna"' in look, look
-    # A key: Control+Alt+T opens a terminal.
+    # MATE is installed too, but none of its own parts start here (they
+    # say "only in MATE"): not its settings daemon, panel, power manager,
+    # screen lock or password window.
+    for part in ("mate-settings-daemon", "mate-panel", "mate-power-manager",
+                 "mate-screensaver", "polkit-mate-authentication-agent"):
+        machine.fail(f"pgrep -u sona -f 'bin/[.]?{part}'")
+    # Notifications are Sona's own (said aloud and listed), not MATE's.
+    owner = machine.succeed(person(
+        "busctl --user status org.freedesktop.Notifications | grep '^CommandLine='"))
+    assert "sona-notify" in owner, owner
+    # A key: Control+Alt+T opens a terminal (MATE Terminal).
     machine.succeed(person("xdotool key ctrl+alt+t"))
-    machine.wait_until_succeeds(person("xdotool search --class terminator"), timeout=60)
+    machine.wait_until_succeeds(person("xdotool search --class mate-terminal"), timeout=60)
     # The window that asks about shutting down opens, and Escape closes it.
     machine.succeed(person("xdotool key ctrl+alt+Delete"))
     machine.wait_for_window("Leave Sona", timeout=60)
@@ -400,12 +509,15 @@ with subtest("The screen reader reads the Sona desktop's own windows"):
     # The file manager, on the home folder.
     machine.sleep(2)
     record("files")
-    machine.execute(person("thunar /home/sona") + " >/dev/null 2>&1 &")
-    machine.wait_until_succeeds(person("xdotool search --class thunar"), timeout=60)
+    machine.execute(person("xdg-open /home/sona") + " >/dev/null 2>&1 &")
+    machine.wait_until_succeeds(person("xdotool search --class caja"), timeout=60)
     machine.sleep(8)
     loud = heard("files")
     assert loud > HEARD, f"The file manager opened and the screen reader said nothing ({loud})."
     said("files-down", "Down", 4, "Down Arrow moved in the file manager's list")
+    # Caja, the file manager, did not put its own Desktop (a field of
+    # icons) over the Sona desktop's.
+    machine.fail(person("xdotool search --classname desktop_window"))
     # Alt+Tab, held: Tab twice, then let go. Two windows are open (the
     # text editor and the file manager), so this lands on another window.
     machine.sleep(2)
@@ -416,8 +528,18 @@ with subtest("The screen reader reads the Sona desktop's own windows"):
     assert loud > HEARD, f"Alt+Tab switched windows and the screen reader said nothing ({loud})."
     # Closing a window with Alt+F4 lands on another window or the Desktop.
     said("alt-f4", "alt+F4", 7, "Alt+F4 closed a window")
+    # The Sona Main Menu (Super+Space), and its Places: Down twice goes
+    # from Programs past Settings to Places, Right opens it on Home Folder,
+    # and Down reads the next place.
+    said("menu", "super+space", 7, "The Sona Main Menu opened")
+    said("menu-places", "Down Down", 5, "Places in the Main Menu was reached")
+    said("menu-places-open", "Right", 5, "Places opened on Home Folder")
+    said("menu-places-down", "Down", 4, "Down Arrow moved to the next place")
+    machine.succeed(person("xdotool key Escape Escape Escape"))
+    machine.sleep(2)
     for name in ("desktop", "desktop-down", "run-window", "leave-window", "leave-window-tab",
-                 "files", "files-down", "alt-tab", "alt-f4", "notification", "screen-reader"):
+                 "files", "files-down", "alt-tab", "alt-f4", "menu", "menu-places",
+                 "menu-places-open", "menu-places-down", "notification", "screen-reader"):
         machine.copy_from_machine(f"/tmp/{name}.wav")
 
 with subtest("The Claude Code Window opens and the screen reader reads it"):
@@ -473,6 +595,9 @@ with subtest("A USB stick is made ready when plugged in, said aloud, and removed
     machine.sleep(10)
     loud = heard("usb-stick")
     assert loud > HEARD, f"A USB stick was plugged in and nothing was said ({loud})."
+    # It is in the Main Menu's Places too, and opens in Caja from there.
+    places = machine.succeed(person("sona-menu --places"))
+    assert "STICK    caja --no-desktop file:///run/media/sona/STICK" in places, places
     # It is on the Desktop, after the home folder and the trash. The Menu
     # key there offers Safely remove.
     machine.succeed(person("xdotool key super+d"))
@@ -522,17 +647,80 @@ with subtest("Nothing that matters failed to start"):
 
 with subtest("Logging out to finish an update logs straight back in"):
     # With automatic login, Sona Manager's "Log out now" (after an
-    # update) logs straight back in, without a password.
+    # update) logs straight back in, without a password. Orca is chosen
+    # first: the next login must start Orca only, from the person's own
+    # startup entries, and not Linda.
+    answer = machine.succeed(person("sona-reader use orca"), timeout=300)
+    assert "Orca is now your screen reader" in answer, answer
     old = machine.succeed("pgrep -u sona -f 'bin/[.]?sona-session'").split()
     machine.succeed(person("sona-session relogin"))
     for pid in old:
         machine.wait_until_fails(f"kill -0 {pid}", timeout=60)
     machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=120)
-    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?metacity'", timeout=120)
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=120)
     machine.succeed("systemctl is-active display-manager.service")
+    # Orca started by the new session itself (its child), and no Linda.
+    started = ("pgrep -u sona -x orca -P "
+               "\"$(pgrep -d, -u sona -f 'bin/[.]?sona-session')\"")
+    machine.wait_until_succeeds(started, timeout=120)
+    machine.sleep(15)
+    machine.fail(person("linda -k"))
+    machine.succeed(started)
+    # Orca reads the Run window (Alt+F2), opened and shut. (A window
+    # opened from outside the desktop, such as the calculator, may not get the
+    # keyboard in a session this new, and then nothing is read.)
+    record("login-orca")
+    machine.succeed(person("xdotool key alt+F2"))
+    machine.sleep(7)
+    machine.succeed(person("xdotool key Escape"))
+    machine.sleep(2)
+    loud = heard("login-orca")
+    assert loud > HEARD, f"After logging in with Orca chosen, Orca said nothing ({loud})."
+    machine.copy_from_machine("/tmp/login-orca.wav")
+    # Back to Linda, for the rest of the test (MATE starts Linda).
+    answer = machine.succeed(person("sona-reader use linda"), timeout=300)
+    assert "Linda is now your screen reader" in answer, answer
+    machine.wait_until_succeeds(person("linda -k"), timeout=120)
+    machine.wait_until_fails("pgrep -u sona -x orca", timeout=60)
+    machine.fail(f"test -e {ENTRIES}/sona-orca.desktop")
+
+with subtest("MATE can be chosen instead of the Sona desktop, and back"):
+    # Sona Manager's Desktops category, or "sona desktop mate".
+    machine.succeed(person("sona desktop mate"))
+    machine.succeed("grep -qx mate /home/sona/.config/sona/desktop")
+    old = machine.succeed("pgrep -u sona -f 'bin/[.]?sona-session'").split()
+    machine.succeed(person("sona-session relogin"))
+    for pid in old:
+        machine.wait_until_fails(f"kill -0 {pid}", timeout=60)
+    machine.wait_until_succeeds("pgrep -u sona -x mate-session || pgrep -u sona -f 'bin/[.]?mate-session'", timeout=120)
+    # (Marco's command line is plainly "marco".)
+    machine.wait_until_succeeds("pgrep -u sona -f '^(/[^ ]*/)?[.]?marco( |$)'", timeout=120)
+    machine.wait_until_succeeds("pgrep -u sona -f 'mate-panel'", timeout=120)
+    # Sona's additions in MATE: the Super key opens MATE's menu, USB drives
+    # are said aloud, the accessibility guard.
+    # (A Python program's command line has its wrapper's name,
+    # .sona-desktop-wrapped.)
+    for part in ("sona-super-tap(-wrapped)? --mate-menu", "sona-desktop(-wrapped)? drives",
+                 "sona-reader(-wrapped)? guard"):
+        machine.wait_until_succeeds(f"pgrep -u sona -f -- '{part}'", timeout=60)
+    machine.fail("pgrep -u sona -f 'bin/[.]?sxhkd'")
+    machine.wait_until_succeeds("pgrep -u sona -f 'linda'", timeout=120)
+    machine.sleep(10)
+    record("mate-window")
+    machine.execute(person("mate-terminal") + " >/dev/null 2>&1 &")
+    machine.sleep(10)
+    assert heard("mate-window") > HEARD, "In MATE a window opened and nothing was said."
+    machine.copy_from_machine("/tmp/mate-window.wav")
+    # And back to the Sona desktop. (In MATE, "relogin" leaves a mark that
+    # the session's start finds once MATE has ended.)
+    machine.succeed(person("sona desktop sona"))
+    machine.succeed(person("sona-session relogin"))
+    machine.wait_until_fails("pgrep -u sona -f 'mate-panel'", timeout=120)
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=120)
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=120)
 
 SESSION = "pgrep -u sona -f 'bin/[.]?sona-session'"
-METACITY = "pgrep -u sona -f 'bin/[.]?metacity'"
+MARCO = "pgrep -u sona -f 'bin/[.]?marco'"
 
 with subtest("A log out that doesn't come back ends at the login screen, which talks"):
     # Here, one a program asks for. The login screen (login-screen.nix)
@@ -543,7 +731,7 @@ with subtest("A log out that doesn't come back ends at the login screen, which t
     record("login-screen")
     machine.succeed(person("sona-session logout"))
     machine.wait_until_fails(SESSION, timeout=60)
-    machine.wait_until_fails(METACITY, timeout=30)
+    machine.wait_until_fails(MARCO, timeout=30)
     machine.succeed("systemctl is-active display-manager.service")
     machine.wait_until_succeeds("pgrep -u lightdm -f 'sona-login(-wrapped)? greeter'", timeout=120)
     machine.wait_until_succeeds(f"[ $({greeted}) -gt {before} ]", timeout=120)
@@ -565,8 +753,11 @@ with subtest("Logging in at the login screen works"):
     machine.succeed("echo sona:sona | chpasswd")
     machine.send_chars("sona\n")
     machine.wait_until_succeeds(SESSION, timeout=120)
-    machine.wait_until_succeeds(METACITY, timeout=120)
+    machine.wait_until_succeeds(MARCO, timeout=120)
     machine.succeed("systemctl is-active display-manager.service")
+    # Linda chosen again: Sona's own entry starts Linda, and no Orca.
+    machine.wait_until_succeeds(person("linda -k"), timeout=240)
+    machine.fail("pgrep -u sona -x orca")
 
 with subtest("After a log out, the next start logs in by itself"):
     machine.sleep(10)
@@ -579,4 +770,4 @@ with subtest("After a log out, the next start logs in by itself"):
     machine.start()
     machine.wait_for_unit("display-manager.service", timeout=180)
     machine.wait_until_succeeds(SESSION, timeout=180)
-    machine.wait_until_succeeds(METACITY, timeout=120)
+    machine.wait_until_succeeds(MARCO, timeout=120)

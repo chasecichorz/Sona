@@ -12,6 +12,14 @@ Read and follow ai-rules/on-a-sona-computer.md before anything else. On a
 Sona computer it is already loaded for you. It says how not to break the
 screen reader of the person you work with, and how to fix it if you do.
 
+## Then: what was learned the hard way
+
+LESSONS.md holds what earlier helpers learned while building and testing
+Sona: what went wrong, why, and what to do instead, by area (speech,
+sound, private test displays, hidden virtual machines, made-up hardware,
+Nix and startup, updates, install discs, Wine). Read the sections that
+touch your work before you start, and add new lessons there.
+
 ## Who Sona is for
 
 Sona is a Linux, built on NixOS, for blind people. Its developers use
@@ -20,6 +28,17 @@ that looks finished but is not read aloud is not finished.
 
 ## How changes go in
 
+- Programs that are not a core part of Sona live in repositories of
+  their own (since December 16, 2026), and Sona builds them from there:
+  Sona Studio, Sona Media Center, Sona MUD, Sona Jukebox, Talking Maps,
+  AudioVault Desktop, Virtual Cables, the SonoBus window, the TeamTalk
+  bot, Codex Access, CodeRabbit and the sound packs (all
+  github.com/chasecichorz/NAME), Carol's programs (github.com/sona-groop),
+  Open World and the rest of the team's games. Change a program in its
+  own repository; Sona's daily version refresh brings it in (flake.nix,
+  sonaApps). The checks for them stay here, and get them in their old
+  folders (sonaTestRoot in flake.nix). New programs get a repository of
+  their own too, not a folder here.
 - Never push to main. Work on a branch, in a git worktree of your own
   (git worktree add), not in the person's main checkout.
 - Changes go up as pull requests to main. Never merge one unless the
@@ -35,6 +54,18 @@ that looks finished but is not read aloud is not finished.
 - Never change a choice a user already made, in an update (their sound
   pack, their screen reader, a switch they turned off). New things are
   offered, not forced.
+- Sona is not always the only desktop or the only system. The same
+  programs run on Arch (Sona's Arch packages, sonalinux.com/arch), next
+  to GNOME, KDE or anything else the person has. So:
+  - Never write over a setting the person made outside Sona: another
+    desktop's theme, font, keys or screen reader settings. Write into
+    another program's settings only where nobody set them, or where Sona
+    wrote them before (sona-settings: share_setting does this for GNOME's
+    look; checks/shared-settings-test.py).
+  - Never start, restart or keep alive something the person closed (a
+    screen reader quit with Insert+Q stays quit).
+  - Do not assume NixOS: no /run/current-system or /nix paths written into
+    a program, and no writing to /etc/nixos except through Sona Manager.
 - Ask before big changes that reach every Sona user (swapping a part of
   the desktop, removing a feature or a program).
 - Do not change servers you were not given (Sona's help desk relay and
@@ -60,10 +91,15 @@ Run these from inside your worktree:
 - One Python file:
   nix shell --inputs-from . nixpkgs#python3Packages.pyflakes -c pyflakes FILE
 - The checks every pull request must pass:
-  nix build --no-link .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware .#checks.x86_64-linux.installer
+  nix build --no-link .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware .#checks.x86_64-linux.installer .#checks.x86_64-linux.linda-sources
 - That a whole system and the install disc still evaluate:
   nix eval --raw .#sona-system.drvPath
   nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath
+- For changes to the installer, or to what an installation needs: a real
+  installation from the install disc in a hidden virtual machine, with
+  GitHub cut off (the top of the script says more).
+  nix build .#sona-iso
+  nix shell --inputs-from . nixpkgs#qemu nixpkgs#libarchive -c python3 tools/test-install-disc.py result/iso/*.iso minimal nogithub
 - For changes to startup, the desktop, keys or speech, the big test: a
   whole Sona in a hidden virtual machine that must reach the desktop and
   speak. Unset DISPLAY and WAYLAND_DISPLAY first.
@@ -106,7 +142,7 @@ box by first letter (as Windows lists do) and takes every letter typed on
 its rows: L, M, S and the other letter keys of Sona Studio's lists never
 arrived, and every window test passed. A list whose rows have letter keys
 of their own gets the plain role "list" (own_letter_keys in
-sona-studio/sonastudio/a11y.py; the same in virtual-cables and in
+sona-studio's sonastudio/a11y.py; the same in virtual-cables and in
 sona-tools/sona's make_list), which Linda reads the same and does not
 search. A key is only proven when it was typed with Linda running:
 checks/studio-keys-test.py does that, and also proves it can tell, by

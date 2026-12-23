@@ -8,7 +8,7 @@
 # Things that only fit Chase (his account and password-free sudo) are in
 # configuration.nix, not here.
 
-{ config, lib, pkgs, linda, postroom, sona-bt-pair, station, sonobus, github-notifier, open-world, road-ready, space-battles, ... }:
+{ config, lib, options, pkgs, linda, postroom, sona-bt-pair, station, sonobus, space-battles, sonaApps, ... }:
 
 let
   # Which services are on (Sona Manager's Services list, sona-tools.nix).
@@ -45,11 +45,19 @@ let
       { dir = "gecko"; file = wineSources.gecko32; }
       { dir = "gecko"; file = wineSources.gecko64; }
     ]);
-  virtual-cables = pkgs.callPackage ./virtual-cables.nix { };
+  virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
   teamtalk = pkgs.callPackage ./teamtalk.nix { };
   rsgames = pkgs.callPackage ./rsgames.nix { };
-  coderabbit = pkgs.callPackage ./coderabbit/package.nix { };
-  barnard = pkgs.callPackage ./barnard.nix { };
+  # Tux Typing, Tux4Kids' typing game, with Sona's speech patch.
+  tuxtype-accessible = pkgs.callPackage ./tuxtype-accessible.nix { };
+  brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
+  google-voice = pkgs.callPackage ./google-voice.nix { };
+  # Sona Magnifier, the screen magnifier (its keys: sona-desktop.nix).
+  sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
+  coderabbit = pkgs.callPackage "${sonaApps.coderabbit}/package.nix" { };
+  barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
+  # Sona Chat's window, for Barnard without the terminal (barnard-window.nix).
+  sona-barnard = pkgs.callPackage ./barnard-window.nix { inherit barnard; src = sonaApps.barnard-window; };
   fenrir = pkgs.callPackage ./fenrir.nix { };
 
   # start-sona: start the desktop after logging in at a text console. It
@@ -116,11 +124,6 @@ let
     grep -q 'SONA_SHIFT_F10_MENU' $out/types/pc
   '';
 
-  # VMware's guest tools discs (the list; see vmware-tools.nix), and every
-  # file name among them, including the signature kept beside a disc.
-  vmwareTools = import ./vmware-tools.nix;
-  vmwareToolsNames = lib.concatMap (d: [ d.name ] ++ map (e: e.name) (d.extra or [ ])) vmwareTools;
-
   sonaXinitrc = pkgs.writeShellScript "sona-xinitrc" ''
     export XDG_SESSION_TYPE=x11
     # Tells sona-session that start-sona started it, so that "log out and
@@ -163,7 +166,7 @@ let
       *) echo "start-sona starts the desktop from a text console. This is not a text console."
          exit 1 ;;
     esac
-    if [ -n "$DISPLAY" ] || ${pkgs.procps}/bin/pgrep -u "$(id -u)" -f 'bin/[.]?sona-session' >/dev/null; then
+    if [ -n "$DISPLAY" ] || ${pkgs.procps}/bin/pgrep -u "$(id -u)" -f 'bin/[.]?(sona|mate)-session' >/dev/null; then
       echo "Your desktop is already running."
       exit 1
     fi
@@ -216,8 +219,8 @@ let
   # Sona Media Center (once Sona Radio): radio, podcasts, music,
   # audiobooks and CDs. Its code lives in Sona, in the sona-media-center
   # folder; package.nix there says how it is built.
-  sona-media-center-app = pkgs.callPackage ./sona-media-center/package.nix { };
-  audiovault-desktop = pkgs.callPackage ./audiovault-desktop/package.nix { };
+  sona-media-center-app = pkgs.callPackage "${sonaApps.sona-media-center}/package.nix" { };
+  audiovault-desktop = pkgs.callPackage "${sonaApps.audiovault-desktop}/package.nix" { };
   # The TeamTalk bot that Media Center's TeamTalk Bot page runs: StreamerBot
   # (by kcrpine), made to run on a Sona computer (the teamtalk-bot folder),
   # with BearWare's TeamTalk SDK, which each computer fetches from
@@ -225,55 +228,64 @@ let
   # PATH, so Media Center itself stays in the ready-built store and these
   # never are.
   teamtalk-sdk = pkgs.callPackage ./teamtalk-sdk.nix { };
-  sona-teamtalk-bot = pkgs.callPackage ./teamtalk-bot/package.nix { inherit teamtalk-sdk; };
+  sona-teamtalk-bot = pkgs.callPackage "${sonaApps.teamtalk-bot}/package.nix" { inherit teamtalk-sdk; };
   # Talking Maps: weather, maps, places nearby, directions and alerts. Its
   # code lives in Sona, in the talking-maps folder; package.nix there says
   # how it is built.
-  talking-maps-app = pkgs.callPackage ./talking-maps/package.nix { };
+  talking-maps-app = pkgs.callPackage "${sonaApps.talking-maps}/package.nix" { };
   # Sona Jukebox: a listening room shared by the computers in a home. Its
   # code is in the sona-jukebox folder.
-  sona-jukebox-app = pkgs.callPackage ./sona-jukebox/package.nix { };
+  sona-jukebox-app = pkgs.callPackage "${sonaApps.sona-jukebox}/package.nix" { };
   # Sona Studio: make songs from loops, by ear and with the keyboard (an
   # early first version). Its code is in the sona-studio folder.
-  sona-studio-app = pkgs.callPackage ./sona-studio/package.nix { };
-  # Carol's programs (the carol folder): LifePulse Atlas, a life simulation
-  # game; Story Shelf, to write, read aloud and publish stories; and Purple
+  sona-studio-app = pkgs.callPackage "${sonaApps.sona-studio}/package.nix" { };
+  # Valve Steam Audio C SDK (Apache 2.0, libphonon) and Sona MUD: native Linux
+  # accessible MUD/MOO client with Steam Audio 3D HRTF and MUSHclient / MUSH-Z
+  # soundpack support (the sona-mud folder).
+  steam-audio = pkgs.callPackage ./steam-audio.nix { };
+  sona-mud-app = pkgs.callPackage "${sonaApps.sona-mud}/package.nix" { inherit steam-audio; };
+  # Carol's programs (the carol folder): Story Shelf, to write, read aloud and publish stories; and Purple
   # Desserts, three games in one window.
-  lifepulse-atlas-game = pkgs.callPackage ./carol/lifepulse-atlas/package.nix { };
-  storyshelf-app = pkgs.callPackage ./carol/storyshelf/package.nix { };
-  purple-desserts-game = pkgs.callPackage ./carol/purple-desserts/package.nix { };
+  carolApps = pkgs.callPackage ./carol.nix { inherit sonaApps; };
+  storyshelf-app = carolApps.storyshelf;
+  purple-desserts-game = carolApps.purple-desserts;
 
-  # GitHub Notifier (github.com/chasecichorz/github-notifier), a helper
-  # that runs in the background from login. For someone signed in to
-  # GitHub (gh auth login) it opens a window, which the screen reader
-  # reads, when anything happens in their repositories. For everyone else
-  # it does nothing. It has no menu entry: the github-notifier command
-  # opens its window. To bring a new version into Sona:
-  #     nix flake update github-notifier
-  github-notifier-app = (pkgs.callPackage "${github-notifier}/package.nix" { }).overrideAttrs (old: {
-    postFixup = (old.postFixup or "") + ''
-      rm -f $out/share/applications/github-notifier.desktop
-      # Listed in Sona Manager's Startup Programs, so it can be switched off.
-      sed -i -e '/^NoDisplay=/d' -e '$ a Comment=Tells you what happens in your GitHub repositories, once you are signed in with gh' \
-        $out/etc/xdg/autostart/github-notifier.desktop
-    '';
-  });
-  # Josh's audio games, from their own GitHub. To bring new versions in:
-  #     nix flake update open-world road-ready
-  open-world-game =
-    if builtins.pathExists "${open-world}/package.nix"
-    then pkgs.callPackage "${open-world}/package.nix" { }
-    else import "${open-world}/default.nix" { inherit pkgs; };
-  road-ready-game = pkgs.callPackage "${road-ready}/sona/package.nix" { };
+  # Josh's audio game, from its own GitHub. To bring new versions in:
+  #     tools/update-open-world.sh (open-world.nix says why it is built here)
+  open-world-game = pkgs.callPackage ./open-world.nix { };
   # Chase's audio space combat game, from its own GitHub:
   #     nix flake update space-battles
   space-battles-game = pkgs.callPackage "${space-battles}/sona/package.nix" { };
+  # Linda, from its own flake, with the sources of its eSpeak NG fetched
+  # when eSpeak NG is built and not while this system is worked out, so that
+  # installing does not need GitHub (linda-package.nix).
+  sona-linda = (import ./linda-package.nix { inherit linda; }).package;
   # OpenEVV for Speech Dispatcher, from the same OpenEVV source Linda uses.
   openevv-speechd = pkgs.callPackage ./openevv-speechd.nix { src = linda.inputs.openevv; };
   # RHVoice with English only: its 8 English voices (Alan, BDL, CLB, Dasha,
   # Evgeniy, KSP, Lyubov, SLT) instead of every language, which is about
   # 1 GB. To add a language later, keep its folder here too.
+  #
+  # Two fixes to its Speech Dispatcher module (Chase, December 19, 2026: "it
+  # does not change from Alan and not all the voices are listed"):
+  #   - Speech Dispatcher sends the language as "en-us"; the module only
+  #     knew "en", found no voice for it, and always spoke with its first
+  #     voice, Alan. It now takes the part before "-" or "_".
+  #   - Speech Dispatcher has three male and three female voice types and
+  #     RHVoice has four of each: the child types pick the fourth male and
+  #     the fourth female voice, so all eight can be chosen (Sona
+  #     Manager's Speech category names them).
   rhvoice-english = pkgs.rhvoice.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace src/sd_module/config_command.cpp \
+        --replace-fail 'bool result=conf.set(name,*it);' \
+          'std::string value(*it); if(name=="language") value=value.substr(0,value.find_first_of("-_")); bool result=conf.set(name,value);'
+      substituteInPlace src/sd_module/tts_params.hpp \
+        --replace-fail 'voice_male3=-3,' 'voice_male4=-4, voice_male3=-3,' \
+        --replace-fail 'voice_female3=3' 'voice_female3=3, voice_female4=4' \
+        --replace-fail 'voice_id.define("female3",voice_female3);' \
+          'voice_id.define("female3",voice_female3); voice_id.define("child_male",voice_male4); voice_id.define("child_female",voice_female4);'
+    '';
     postFixup = (old.postFixup or "") + ''
       cd $out/share/RHVoice
       for d in languages/*; do
@@ -285,7 +297,13 @@ let
     '';
   });
   sona-dictate = pkgs.callPackage ./dictate.nix { };
-  sona-reader = pkgs.callPackage ./reader.nix { };
+  # Cthulhu, the third screen reader to choose (cthulhu.nix).
+  cthulhu = pkgs.callPackage ./cthulhu.nix { };
+  sona-reader = pkgs.callPackage ./reader.nix {
+    withOrca = have "orca";
+    inherit cthulhu;
+    withCthulhu = have "cthulhu";
+  };
   sona-assist = pkgs.callPackage ./assist.nix { };
   # Runs a Windows program with Wine when it's opened in the file manager.
   # Wine's own entry misses the type file managers give .exe files
@@ -304,12 +322,23 @@ let
     noDisplay = true;
     mimeTypes = windows-program-types;
   };
+
+  # Syncthing's web page for its own person only (see services.syncthing).
+  syncthingGui = config.services.syncthing.guiAddress;
+  syncthingGuiOwnOnly = config.services.syncthing.enable
+    && !(lib.hasPrefix "unix://" syncthingGui);
+  syncthingGuiPort = lib.last (lib.splitString ":" syncthingGui);
+  syncthingGuiRulesOff = ''
+    ip46tables -D OUTPUT -o lo -p tcp --dport ${syncthingGuiPort} -j sona-syncthing-gui 2>/dev/null || true
+    ip46tables -F sona-syncthing-gui 2>/dev/null || true
+    ip46tables -X sona-syncthing-gui 2>/dev/null || true
+  '';
 in
 {
   # Sona Manager (sona-tools.nix).
-  imports = [ ./sona-tools.nix ./sona-desktop.nix ./login-screen.nix ./ready-built.nix ./braille.nix ./codex-access/module.nix ./kids.nix ./sona-programs.nix ];
+  imports = [ ./sona-tools.nix ./reset.nix ./desktops.nix ./sona-desktop.nix ./login-screen.nix ./ready-built.nix ./braille.nix "${sonaApps.codex-access}/module.nix" ./kids.nix ./sona-programs.nix ./team-software/virtual-machines/module.nix ./secure-boot/installed.nix ./assist-login.nix ./retro-voices-module.nix ./dectalk-module.nix ./dectalk-pc-module.nix ];
 
-  sona.codexAccess.enable = lib.mkDefault true;
+  sona.codexAccess.enable = lib.mkDefault (have "codex");
 
   # ===== Network, time and language =====
 
@@ -342,8 +371,10 @@ in
     after = [ "systemd-modules-load.service" ];
     path = [ pkgs.iw pkgs.kmod pkgs.coreutils pkgs.gawk ];
     serviceConfig.Type = "oneshot";
-    # Never hold up the network for long if a Wi-Fi driver hangs.
-    serviceConfig.TimeoutStartSec = 10;
+    # It takes about 5 seconds. 10 was too tight on a slow or busy computer
+    # (it failed the test on GitHub's machines on 2026-12-13), so it gets
+    # 60. If a Wi-Fi driver really hangs, the network waits that long once.
+    serviceConfig.TimeoutStartSec = 60;
     script = ''
       zone=$(readlink -f /etc/localtime)
       zone=''${zone#*/zoneinfo/}
@@ -361,7 +392,7 @@ in
   # USB cable, and access to the phone's files. usbmuxd pairs with the
   # phone (the phone asks "Trust this computer?"); after that the phone
   # shows up in NetworkManager as a wired connection.
-  services.usbmuxd.enable = true;
+  services.usbmuxd.enable = have "iphone";
 
   # These four are defaults: the installer replaces them with your choices.
   time.timeZone = lib.mkDefault "America/Chicago";
@@ -371,14 +402,13 @@ in
   # ===== The desktop =====
 
   # The Sona desktop itself is in sona-desktop.nix.
-  # The terminal is Terminator. Linda reads it well (it is a VTE terminal),
-  # and it can split one window into several terminals. Control+Alt+T
-  # opens it (sona-desktop.nix).
-  # Programs that need a terminal (Terminal=true in their menu entry) open
-  # in Terminator too.
+  # The terminal is MATE Terminal (since December 18, 2026; it was
+  # Terminator, which stays installed). Linda reads it well (it is a VTE
+  # terminal). Control+Alt+T opens it (sona-desktop.nix). Programs that
+  # need a terminal (Terminal=true in their menu entry) open in it too.
   xdg.terminal-exec = {
     enable = true;
-    settings.default = [ "terminator.desktop" ];
+    settings.default = [ "mate-terminal.desktop" ];
   };
   # LightDM starts the desktop. Each computer turns on automatic login for
   # its own user, so you go straight to the desktop. Its login screen is
@@ -429,8 +459,112 @@ in
       /dev/tty[0-9]*)
         if [ -z "$DISPLAY" ]; then
           echo "To start the Sona desktop, type start-sona and press Enter."
+          echo "For the Sona repair menu, type sona-repair and press Enter."
         fi ;;
     esac
+  '';
+
+  # ===== Shell and tab completion =====
+
+  # Zsh is the default shell on Sona, with full tab completion and usability
+  # defaults tailored for screen reader users (plain prompt, no ghost text,
+  # case-insensitive completion, matches listed on the first Tab, and Up/Down
+  # prefix history search). Using lib.mkDefault keeps any shell someone
+  # explicitly chose in /etc/nixos/configuration.nix.
+  programs.zsh = {
+    enable = true;
+    enableCompletion = true;
+    enableBashCompletion = true;
+    enableLsColors = true;
+    histSize = 10000;
+    setOptions = [
+      "HIST_IGNORE_DUPS"
+      "HIST_IGNORE_SPACE"
+      "HIST_REDUCE_BLANKS"
+      "SHARE_HISTORY"
+      "APPEND_HISTORY"
+      "INC_APPEND_HISTORY"
+      "AUTO_CD"
+      "INTERACTIVE_COMMENTS"
+      "AUTO_MENU"
+      "AUTO_LIST"
+      "NO_LIST_AMBIGUOUS"
+      "COMPLETE_IN_WORD"
+      "ALWAYS_TO_END"
+      "NO_BEEP"
+      "NO_LIST_BEEP"
+    ];
+    promptInit = lib.mkDefault ''
+      PS1='%n@%m:%~%# '
+      unset RPS1 RPROMPT
+    '';
+    loginShellInit = ''
+      if [ -r "$HOME/.profile" ] && [ ! -e "$HOME/.zprofile" ]; then
+        emulate sh -c '. "$HOME/.profile"'
+      fi
+      if [ -d "$HOME/.local/bin" ]; then
+        case ":$PATH:" in
+          *":$HOME/.local/bin:"*) ;;
+          *) export PATH="$HOME/.local/bin:$PATH" ;;
+        esac
+      fi
+    '';
+    # Do not ambush brand-new accounts with zsh's interactive first-run
+    # wizard. It must be in /etc/zshenv: zsh starts the wizard right after
+    # that file and before /etc/zshrc, and skips it only if this function
+    # already exists. In interactiveShellInit it came too late, and a new
+    # account's first terminal opened in the wizard, where Control+D does
+    # not close it.
+    shellInit = ''
+      zsh-newuser-install() { :; }
+    '';
+    interactiveShellInit = ''
+      # Ensure ~/.local/bin is on PATH in non-login interactive terminals too.
+      if [ -d "$HOME/.local/bin" ]; then
+        case ":$PATH:" in
+          *":$HOME/.local/bin:"*) ;;
+          *) export PATH="$HOME/.local/bin:$PATH" ;;
+        esac
+      fi
+
+      # Case-insensitive and partial-word tab completion, and automatic command
+      # rehash so newly installed programs complete right away.
+      zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'
+      zstyle ':completion:*' rehash true
+      zstyle ':completion:*' squeeze-slashes true
+      zstyle ':completion:*' special-dirs true
+
+      # Up and Down arrows search history by what has been typed so far.
+      autoload -U up-line-or-beginning-search down-line-or-beginning-search
+      zle -N up-line-or-beginning-search
+      zle -N down-line-or-beginning-search
+      bindkey '^[[A' up-line-or-beginning-search
+      bindkey '^[[B' down-line-or-beginning-search
+      bindkey '^[OA' up-line-or-beginning-search
+      bindkey '^[OB' down-line-or-beginning-search
+      [[ -n "''${terminfo[kcuu1]:-}" ]] && bindkey "''${terminfo[kcuu1]}" up-line-or-beginning-search
+      [[ -n "''${terminfo[kcud1]:-}" ]] && bindkey "''${terminfo[kcud1]}" down-line-or-beginning-search
+    '';
+  };
+  # Priority 900 overrides NixOS bash.nix's mkDefault (1000) while still letting
+  # a plain users.defaultUserShell or users.users.<name>.shell in
+  # /etc/nixos/configuration.nix (priority 100) take precedence.
+  users.defaultUserShell = lib.mkOverride 900 pkgs.zsh;
+
+  # Bash stays installed with working, screen-reader-friendly tab completion
+  # for anyone who uses Bash: list all matches on the first Tab (instead of
+  # sitting silent when bell-style is none), match case-insensitively, and
+  # search history by prefix with Up and Down.
+  programs.bash.completion.enable = true;
+  programs.bash.interactiveShellInit = ''
+    bind 'set completion-ignore-case on' 2>/dev/null || true
+    bind 'set completion-map-case on' 2>/dev/null || true
+    bind 'set show-all-if-ambiguous on' 2>/dev/null || true
+    bind 'set show-all-if-unmodified on' 2>/dev/null || true
+    bind 'set mark-symlinked-directories on' 2>/dev/null || true
+    bind 'set skip-completed-text on' 2>/dev/null || true
+    bind '"\e[A": history-search-backward' 2>/dev/null || true
+    bind '"\e[B": history-search-forward' 2>/dev/null || true
   '';
   # Fenrir speaks through the first user's sound server (see Fenrir below).
   # "linger" starts that sound server when the computer starts, so there is
@@ -448,24 +582,40 @@ in
   # instructions say it must be on.
   services.gnome.at-spi2-core.enable = true;
 
-  # Start the screen reader every time you log in. This makes a startup
-  # entry for it, which sona-session starts before the others.
-  # sona-reader (reader.nix) starts Linda, unless the person logging in
-  # chose Orca, and falls back to Linda if Orca doesn't come up.
+  # Linda starts at every login in Sona's own desktops: the Sona desktop
+  # (sona-session starts it before the other startup programs), MATE, i3
+  # and KDE. It is a plain startup entry, so the desktop itself starts it,
+  # and nothing stands between them. Other desktops (GNOME, Cinnamon and
+  # the rest) start the screen reader their own settings say.
+  #
+  # To turn it off for yourself: Sona Manager, Startup Programs, or a
+  # linda.desktop of your own in ~/.config/autostart with Hidden=true.
+  # Choosing Orca in Sona Manager (Speech, Screen reader) does exactly
+  # that, and adds an entry that starts Orca instead (sona-reader use,
+  # reader.nix); so does choosing Cthulhu. Control+Alt+N starts Linda,
+  # Control+Alt+O Orca and Control+Alt+C Cthulhu at any time, whatever
+  # starts at login.
+  #
+  # "sona-reader at-login linda" (reader.nix) starts nothing for an account
+  # with accessibility off in Sona Manager's Accounts tab
+  # (/etc/sona/no-reader-users, sona-extra.nix), in every one of these
+  # desktops, and is Linda itself (exec) for everyone else.
   environment.etc."xdg/autostart/linda.desktop".text = ''
     [Desktop Entry]
     Type=Application
     Name=Screen reader
-    Comment=Start the screen reader at login (Linda, unless you chose another)
-    Exec=sona-reader start
+    Comment=Starts Linda at login. To turn it off, choose another screen reader in Sona Manager, Speech, or switch it off in Startup Programs
+    Exec=sona-reader at-login linda
+    OnlyShowIn=Sona;MATE;i3;KDE;
     NoDisplay=true
   '';
 
   # Linda is the screen reader everyone starts with. Orca is installed
   # too, for people who choose it (Sona Manager's Speech category, or
-  # Control+Alt+Shift+S to switch at once); it never starts by itself
-  # (home.nix), only through sona-reader. (Orca was taken out on
-  # December 6, 2026, and came back as a choice on December 8.)
+  # Control+Alt+O to start it at once); GNOME's own setting that starts it
+  # is off (home.nix), so it starts only from the person's own entry or a
+  # key. (Orca was taken out on December 6, 2026, and came back as a
+  # choice on December 8.)
 
   # speech-dispatcher, the speech service other programs talk through:
   # Fenrir on the text consoles, RS Games, TeamTalk's announcements, spd-say.
@@ -475,6 +625,11 @@ in
   # English voices) and eSpeak NG are there too, for programs that let you
   # pick a voice. Only these three are loaded, so speech-dispatcher can never
   # fall back to the Pico voice, which is hard to understand.
+  # Its sound goes out through libao, the package's first choice. Its own
+  # PipeWire output is a little quicker to stop (16 instead of 39 ms) but
+  # goes silent for good when PipeWire restarts, and also wherever there is
+  # no PipeWire of its own (Fenrir's and the login screen's), so it is not
+  # used (LESSONS.md, section 2; the "programs" check keeps it out).
   services.speechd.config =
     builtins.readFile "${config.services.speechd.package}/etc/speech-dispatcher/speechd.conf"
     + ''
@@ -509,23 +664,45 @@ in
         commandLineArgs = "--force-renderer-accessibility";
       };
     })
+    # Telegram checks for ScreenReaderEnabled on the X11 accessibility bus.
+    # The bus on Sona only exposes IsEnabled. Tell Telegram a reader is
+    # present in its own launcher, including when D-Bus starts it for a link.
+    (_: prev: {
+      telegram-desktop = prev.telegram-desktop.overrideAttrs (old: {
+        preFixup = (old.preFixup or "") + ''
+          qtWrapperArgs+=(--set QT_LINUX_ACCESSIBILITY_ALWAYS_ON 1)
+        '';
+      });
+    })
     # Sona's own programs that are not installed by default. Sona Manager
     # adds them by these names (Popular Software, or "sona add NAME"); the
     # names are also in SONA_PROGRAMS in sona-tools/sona.
     (final: _: {
       sona-station = final.callPackage ./station.nix { src = station; };
-      sona-sonobus = final.callPackage ./sonobus.nix { src = sonobus; };
+      sona-sonobus = final.callPackage ./sonobus.nix { src = sonobus; windowSrc = sonaApps.sonobus-window; };
       # Windows plugins for Sona Studio (yabridge and the Wine it needs,
       # about 1.9 GB: never on the install disc).
-      sona-studio-windows-plugins = final.callPackage ./sona-studio/windows-plugins.nix { };
+      sona-studio-windows-plugins = final.callPackage "${sonaApps.sona-studio}/windows-plugins.nix" { };
     })
+    # Papa Sangre, Papa Sangre II, The Nightjar and Audio Defence: players'
+    # Linux ports, downloaded on each computer (audio-game-ports.nix).
+    # (The names are written out: an overlay's names must not depend on
+    # what it makes.)
+    (final: _:
+      let ports = final.callPackage ./audio-game-ports.nix { }; in
+      lib.genAttrs [ "sona-papa-sangre" "sona-papa-sangre-2" "sona-the-nightjar" "sona-audio-defence" ]
+        (name: ports.${name}))
+    # Chase's NVGT games, which play on sonalinux.com: The Killer (the-killer.nix,
+    # port 10000) and Mega City, the new game made from it (mega-city.nix, port 10001).
+    (final: _: { sona-the-killer = final.callPackage ./the-killer.nix { };
+                 sona-mega-city = final.callPackage ./mega-city.nix { }; })
     # More effects for Sona Studio, one pack at a time (none on the install
     # disc): sona-studio-effects-lsp, -calf, -x42, -airwindows, -chow, -zam
     # and -guitar (sona-studio/effect-packs.nix).
     # (The names are written out: an overlay's names must not depend on
     # what it makes.)
     (final: _:
-      let packs = final.callPackage ./sona-studio/effect-packs.nix { }; in
+      let packs = final.callPackage "${sonaApps.sona-studio}/effect-packs.nix" { }; in
       lib.genAttrs' [ "lsp" "calf" "x42" "airwindows" "chow" "zam" "guitar" ]
         (id: lib.nameValuePair "sona-studio-effects-${id}" packs.${id}))
     # More instruments for Sona Studio, the same way (none on the install
@@ -533,7 +710,7 @@ in
     # -jc303, -synthv1, -gm-fluidr3 and -gm-musescore
     # (sona-studio/instrument-packs.nix).
     (final: _:
-      let packs = final.callPackage ./sona-studio/instrument-packs.nix { }; in
+      let packs = final.callPackage "${sonaApps.sona-studio}/instrument-packs.nix" { }; in
       lib.genAttrs' [ "obxd-tal" "string-machine" "helm" "jc303" "synthv1" "gm-fluidr3" "gm-musescore" ]
         (id: lib.nameValuePair "sona-studio-instruments-${id}" packs.${id}))
   ];
@@ -563,6 +740,9 @@ in
     # because Sona logs in by itself, or, with automatic login off, because
     # of "linger" above.
     environment.PULSE_SERVER = "unix:/run/user/1000/pulse/native";
+    # Not while the first-start setup is on the first text screen
+    # (reset.nix): it talks by itself, and there is no account yet.
+    unitConfig.ConditionPathExists = "!/var/lib/sona/first-start";
     path = [ pkgs.speechd ];
     serviceConfig = {
       # The OpenEVV voice, like Linda.
@@ -599,8 +779,12 @@ in
   services.pipewire = {
     enable = true;
     alsa.enable = true;
-    # 32-bit sound, for Wine.
-    alsa.support32Bit = true;
+    # 32-bit sound, for Wine and Steam. mkOverride 90, as for printing
+    # below: the installer's configuration.nix says alsa.support32Bit =
+    # true for every desktop, and on Minimal Sona (no Wine, no Steam) the
+    # two disagreed and the install stopped ("install failed"); a Full Sona
+    # with Wine and Steam both removed couldn't update either.
+    alsa.support32Bit = lib.mkOverride 90 (have "wine" || have "steam");
     # Lets PulseAudio programs (TeamTalk, pactl, pavucontrol) use PipeWire.
     pulse.enable = true;
   };
@@ -613,11 +797,32 @@ in
   # nothing.
   boot.kernelModules = [ "ntsync" ];
 
+  # Intel's VMD (Volume Management Device): many laptops (an Acer Nitro
+  # ANV15, for one) come with it switched on in the firmware, and then the
+  # internal NVMe drive is only seen through Linux's vmd driver. Without it
+  # in the first start-up stage, the drive wasn't there in time: Sona
+  # started from Windows (the Sona Linux Installer's SONAWIN partition), or
+  # installed on such a drive, ended in emergency mode. Windows has the
+  # driver built in, which is why Windows saw the drive (until December 20,
+  # 2026). On a computer without VMD it does nothing.
+  boot.initrd.availableKernelModules = [ "vmd" ];
+
+  # Windows drives: NTFS (Windows' own disks and many external drives) and
+  # exFAT (most USB sticks and memory cards over 32 GB). Files opens both
+  # with the kernel's own drivers already; this adds the tools to check,
+  # format and name them in a terminal, and mounting them there too
+  # (December 21, 2026: a Windows drive could not be opened in a terminal).
+  # mkDefault: one computer can still turn either off.
+  boot.supportedFilesystems = {
+    ntfs = lib.mkDefault true;
+    exfat = lib.mkDefault true;
+  };
+
   # ===== Graphics =====
 
-  # Graphics support, plus 32-bit graphics for Wine.
+  # Graphics support, plus 32-bit graphics for Wine and Steam.
   hardware.graphics.enable = true;
-  hardware.graphics.enable32Bit = true;
+  hardware.graphics.enable32Bit = have "wine" || have "steam";
 
   # NVIDIA's driver refuses to start the desktop when it finds no monitor:
   # none plugged in, one that is switched off, or one behind a switch box.
@@ -632,6 +837,30 @@ in
     Option "AllowEmptyInitialConfiguration"
   '';
 
+  # Intel and AMD graphics with no monitor plugged in: unlike NVIDIA, X starts,
+  # but every output stays "disconnected", so SDL2 games (such as Freight Fate),
+  # Qt apps (such as TeamTalk) and Wine programs see zero displays and refuse
+  # to launch. Before the display manager starts, if no real monitor is
+  # connected on any KMS/DRM card, enable one virtual display output. When a
+  # real monitor is plugged in, this does nothing.
+  systemd.services.sona-headless-display = {
+    description = "Enable a virtual display on headless Intel or AMD graphics";
+    wantedBy = [ "multi-user.target" ];
+    before = [ "display-manager.service" ];
+    after = [ "systemd-udev-settle.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.python3}/bin/python3 ${./sona-tools/sona-headless-display}";
+    };
+  };
+
+  services.xserver.displayManager.setupCommands = lib.mkAfter ''
+    if ${pkgs.xrandr}/bin/xrandr --query 2>/dev/null | ${pkgs.gnugrep}/bin/grep -q ' connected' \
+       && ! ${pkgs.xrandr}/bin/xrandr --query 2>/dev/null | ${pkgs.gnugrep}/bin/grep -q '\*'; then
+      ${pkgs.xrandr}/bin/xrandr --auto 2>/dev/null || true
+    fi
+  '';
+
   # ===== Everyday services =====
 
   # What Enter on a file in the file manager opens it with, for an account
@@ -639,8 +868,8 @@ in
   # in Default Programs or the file manager's Open With; their choice wins.
   #
   # A Windows program (.exe, .msi, .bat, shortcuts) runs with Wine.
-  xdg.mime.defaultApplications = lib.genAttrs windows-program-types (t: "sona-wine.desktop")
-    # Text files, scripts and program source open in Xed, the plain text
+  xdg.mime.defaultApplications = lib.optionalAttrs (have "wine") (lib.genAttrs windows-program-types (t: "sona-wine.desktop"))
+    # Text files, scripts and program source open in Pluma, the plain text
     # editor. Left to itself the desktop picked gVim, the first program in
     # its list that says it reads text, which is no editor to land in by
     # accident. A script opens to be read, not run.
@@ -649,27 +878,28 @@ in
       "text/x-c++hdr" "text/x-c++src" "text/x-chdr" "text/x-csrc" "text/x-java"
       "text/x-makefile" "text/x-moc" "text/x-pascal" "text/x-tcl" "text/x-tex"
       "text/x-python" "text/x-log" "text/markdown" "text/csv" "application/json"
-    ] (t: "xed.desktop")
+    ] (t: "pluma.desktop")
     # Pictures open in the picture viewer, not the web browser.
     // lib.genAttrs [
       "image/jpeg" "image/png" "image/gif" "image/webp" "image/bmp" "image/tiff"
       "image/svg+xml"
-    ] (t: "xviewer.desktop")
+    ] (t: "eom.desktop")
     # Music and video open in VLC, and stay with it if another program that
     # plays them is installed later.
-    // lib.genAttrs [
+    // lib.optionalAttrs (have "vlc") (lib.genAttrs [
       "audio/mpeg" "audio/mp4" "audio/aac" "audio/flac" "audio/x-flac" "audio/ogg"
       "audio/x-vorbis+ogg" "audio/opus" "audio/x-opus+ogg" "audio/x-wav" "audio/wav"
       "audio/x-ms-wma" "audio/x-m4a" "audio/x-aiff" "audio/x-mpegurl" "audio/x-scpls"
       "video/mp4" "video/mpeg" "video/x-matroska" "video/webm" "video/quicktime"
       "video/x-msvideo" "video/x-ms-wmv" "video/x-flv" "video/ogg" "video/mp2t"
       "video/3gpp"
-    ] (t: "vlc.desktop")
+    ] (t: "vlc.desktop"))
     // {
-    # PDFs open in Xreader, the document viewer, and folders in Thunar, the
+    # PDFs open in Atril, the document viewer, and folders in Caja, the
     # file manager.
-    "application/pdf" = "xreader.desktop";
-    "inode/directory" = "thunar.desktop";
+    "application/pdf" = "atril.desktop";
+    "inode/directory" = "caja-folder-handler.desktop";
+  } // lib.optionalAttrs (have "postroom") {
     # Postroom is the email program: Control+Alt+E and mail links open it.
     # People can pick Evolution or Thunderbird in Default Programs instead.
     "x-scheme-handler/mailto" = "io.github.postroom.Postroom.desktop";
@@ -679,7 +909,7 @@ in
   # other Linux systems. Sona Manager's Advanced Software category has
   # "Run an AppImage" too.
   programs.appimage = {
-    enable = true;
+    enable = have "appimage";
     binfmt = true;
   };
 
@@ -742,20 +972,19 @@ in
         # login screen still needs it.
         linger = true;
       };
-    }
-    # The "sshd" system account, for Sona Assist's own login service when
-    # SSH is switched off (see "SSH" further down).
-    // lib.optionalAttrs (!on.ssh) {
-      sshd = {
-        isSystemUser = true;
-        group = "sshd";
-        description = "SSH privilege separation, for Sona Assist";
-      };
     };
 
   # Evolution, for email, contacts and calendar. Turning it on this way
   # also starts the background services it needs.
-  programs.evolution.enable = true;
+  programs.evolution.enable = have "evolution";
+
+  # The GnuPG agent, with a password window that the screen reader reads
+  # (GNOME's prompt, GTK 3), so that pass and Storm Dragon's Password
+  # Manager (i38-tools.nix) can unlock a GnuPG key outside a terminal.
+  programs.gnupg.agent = {
+    enable = true;
+    pinentryPackage = pkgs.pinentry-gnome3;
+  };
 
   # Fingerprint readers: once you set up your finger (Sona Manager, Set Up
   # Fingerprint, or "sona fingerprint"), it works instead of typing your
@@ -766,8 +995,21 @@ in
   zramSwap.enable = true;
 
   # Lets programs downloaded from the internet, which expect a normal Linux
-  # system, run on NixOS anyway.
+  # system, run on NixOS anyway. On top of the libraries nix-ld gives them
+  # already, these are added, which games made for blind players look
+  # for: sound (ALSA, PulseAudio, PipeWire), D-Bus, speech-dispatcher,
+  # and a window with graphics (X11, Wayland, OpenGL, Vulkan). The Linux
+  # builds of Freight Fate (its alpha and beta snapshots,
+  # linux-x64.tar.gz) do not start without ALSA and D-Bus, and without
+  # the rest they have no window, no sound and no voice.
   programs.nix-ld.enable = true;
+  programs.nix-ld.libraries = options.programs.nix-ld.libraries.default
+    ++ map lib.getLib (with pkgs; [
+      alsa-lib dbus libpulseaudio pipewire speechd-minimal
+      libx11 libxext libxcursor libxi libxrandr libxfixes libxscrnsaver
+      libxinerama libxrender libxcb libxkbcommon libdecor wayland
+      libGL vulkan-loader libdrm libgbm
+    ]);
 
   # ===== Wine =====
 
@@ -782,12 +1024,12 @@ in
 
   # The background services that keep each virtual cable running
   # (virtual-cable@, virtual-cable-listen@ and virtual-cable-feed@).
-  systemd.packages = [ virtual-cables ];
+  systemd.packages = lib.optional (have "virtual-cables") virtual-cables;
 
   # ===== Programs =====
 
   # Allow programs that are free to use but not open source, like TeamTalk,
-  # Brave, VMware, Steam and Claude Code.
+  # Brave, Steam and Claude Code.
   nixpkgs.config.allowUnfree = true;
 
   # Sona's own parts that are offered ready-built (ready-built.nix): the
@@ -796,25 +1038,28 @@ in
   # look, which are not ours to hand out. Each computer goes on making
   # those from their makers' own downloads.
   sona.readyBuilt = [
-    linda.packages.x86_64-linux.default
+    sona-linda
     openevv-speechd
     rhvoice-english
     fenrir
     barnard
+    sona-barnard
     virtual-cables
     postroom-mail
     sona-media-center-app
+    sona-magnifier
     audiovault-desktop
     talking-maps-app
     sona-jukebox-app
     sona-studio-app
+    steam-audio
+    sona-mud-app
     # (Carol's programs are left out until she has given them a license;
     # see carol/LICENSE-PENDING.txt. They are quick to make on each
     # computer.)
-    github-notifier-app
     open-world-game
-    road-ready-game
     space-battles-game
+    tuxtype-accessible
     sona-dictate
     sona-reader
     sona-assist
@@ -827,26 +1072,45 @@ in
     # "How Sona works underneath" (HOW-SONA-WORKS.txt), for the curious:
     # /run/current-system/sw/share/doc/sona/how-sona-works.txt
     (pkgs.writeTextDir "share/doc/sona/how-sona-works.txt" (builtins.readFile ./HOW-SONA-WORKS.txt))
-    # Linda, from its own flake.
-    linda.packages.x86_64-linux.default
-    # Wine and winetricks.
-    wine
-    pkgs.winetricks
-    # Virtual Cables.
-    virtual-cables
-    # TeamTalk 5, from BearWare's official Linux download (teamtalk.nix).
-    teamtalk
-    # RS Games, accessible online games, from its official Linux build
-    # (rsgames.nix).
-    rsgames
-    # iPhone and iPad tools: idevicepair (pairing) and ifuse (the phone's
-    # files).
-    pkgs.libimobiledevice
-    pkgs.ifuse
-    # Dictation: Alt+Shift+D, talk, Alt+Shift+D again (dictate.nix).
-    sona-dictate
-    sona-reader
-    pkgs.orca
+    # Linda, from its own flake (sona-linda above).
+    sona-linda
+    # eSpeak NG's own commands, espeak and espeak-ng. Programs that speak by
+    # running "espeak" need them: RetroArch's menu reading (accessibility
+    # on) was silent without (December 21, 2026).
+    pkgs.espeak-ng
+  ]
+  # Wine and winetricks.
+  ++ lib.optionals (have "wine") [ wine pkgs.winetricks ]
+  # Virtual Cables.
+  ++ lib.optional (have "virtual-cables") virtual-cables
+  # TeamTalk 5, from BearWare's official Linux download (teamtalk.nix).
+  ++ lib.optional (have "teamtalk") teamtalk
+  # RS Games, accessible online games, from its official Linux build
+  # (rsgames.nix).
+  ++ lib.optional (have "rs-games") rsgames
+  # Tux Typing (talking): Tux4Kids' typing game for children, made to
+  # speak through Speech Dispatcher (tuxtype-accessible.nix).
+  ++ lib.optional (have "tux-typing") tuxtype-accessible
+  # BrailleBlaster, APH's braille transcription program, from its official
+  # Linux build (brailleblaster.nix). Offered, not installed by default.
+  ++ lib.optional (have "brailleblaster") brailleblaster
+  # Google Voice in a window of its own (google-voice.nix). Offered, not
+  # installed by default.
+  ++ lib.optional (have "google-voice") google-voice
+  # Sona Magnifier: full screen or a lens, color filters, following the
+  # focus, reading highlighted text aloud. Waits for Super+Alt+M; nothing
+  # runs until then (the desktop's key starts it).
+  ++ lib.optional (have "magnifier") sona-magnifier
+  # iPhone and iPad tools: idevicepair (pairing) and ifuse (the phone's
+  # files).
+  ++ lib.optionals (have "iphone") [ pkgs.libimobiledevice pkgs.ifuse ]
+  # Dictation: Alt+Shift+D, talk, Alt+Shift+D again (dictate.nix).
+  ++ lib.optional (have "dictation") sona-dictate
+  ++ [ sona-reader ]
+  ++ lib.optional (have "orca") pkgs.orca
+  # Cthulhu: not installed unless someone adds it (Installed Programs).
+  ++ lib.optional (have "cthulhu") cthulhu
+  ++ [
     # Sona Assist: ask a trusted helper to connect and fix this computer,
     # even when the screen reader isn't talking (assist.nix).
     sona-assist
@@ -856,51 +1120,49 @@ in
   # Sona Media Center: radio, podcasts, music, audiobooks and CDs in one
   # window, laid out like Sona Manager (the sona-media-center folder).
   # Its sona-radio command still works. Its TeamTalk Bot page runs
-  # sona-teamtalk-bot (teamtalk-bot/package.nix), which goes with it.
-  ++ lib.optionals (have "media-center") [ sona-media-center-app ]
-  ++ [ audiovault-desktop ]
-  ++ lib.optionals (have "media-center") [ sona-teamtalk-bot ]
+  # sona-teamtalk-bot (teamtalk-bot/package.nix), when installed.
+  ++ lib.optional (have "media-center") sona-media-center-app
+  ++ lib.optional (have "audiovault-desktop") audiovault-desktop
+  ++ lib.optional (have "sona-teamtalk-bot") sona-teamtalk-bot
   # Talking Maps: weather, maps, nearby places, directions, and alerts for
   # rain, sunny days, severe weather and traffic (the talking-maps folder).
   ++ lib.optional (have "talking-maps") talking-maps-app
   # Sona Jukebox: every computer at home plays the same queue together
   # (the sona-jukebox folder).
   ++ lib.optional (have "jukebox") sona-jukebox-app
-  ++ [
-    # Sona Studio: copy a loop, go to a bar, paste; songs from loops that
-    # follow the song's tempo and key (the sona-studio folder).
-    sona-studio-app
-    # GitHub Notifier, in the background, for people who use GitHub.
-    github-notifier-app
-  ]
-  # Josh's audio games: Open World and Road Ready (removable).
+  # Sona Studio: copy a loop, go to a bar, paste; songs from loops that
+  # follow the song's tempo and key (the sona-studio folder).
+  ++ lib.optional (have "sona-studio") sona-studio-app
+  # Sona MUD: native Linux accessible MUD/MOO client with Steam Audio 3D HRTF
+  # and MUSHclient / MUSH-Z soundpack support (the sona-mud folder).
+  ++ lib.optional (have "sona-mud") sona-mud-app
+  # Josh's audio game: Open World (removable).
   ++ lib.optional (have "open-world") open-world-game
-  ++ lib.optional (have "road-ready") road-ready-game
-  ++ [
-    # Chase's audio space combat game, Space Battles.
-    space-battles-game
-  ]
-  # Carol's programs (the carol folder): LifePulse Atlas and Purple Desserts
+  # Chase's audio space combat game, Space Battles.
+  ++ lib.optional (have "space-battles") space-battles-game
+  # Carol's programs (the carol folder): Purple Desserts
   # in Games, Story Shelf in Office (removable).
-  ++ lib.optional (have "lifepulse-atlas") lifepulse-atlas-game
   ++ lib.optional (have "storyshelf") storyshelf-app
   ++ lib.optional (have "purple-desserts") purple-desserts-game
+  # Opening a Windows program in the file manager runs it with Wine.
+  ++ lib.optional (have "wine") wine-open
+  # Cloud storage (Google Drive, OneDrive, Dropbox...) for Sona Manager's
+  # Cloud Storage category.
+  ++ lib.optional (have "cloud-storage") pkgs.rclone
+  # Sona Chat: Barnard, a terminal client for Mumble voice chat
+  # (barnard.nix, from Chase's sona-chat), and the window that drives it,
+  # for using it without the terminal (barnard-window.nix).
+  ++ lib.optionals (have "barnard") [ barnard sona-barnard ]
   ++ [
-    # Opening a Windows program in the file manager runs it with Wine.
-    wine-open
-    # Cloud storage (Google Drive, OneDrive, Dropbox...) for Sona Manager's
-    # Cloud Storage category.
-    pkgs.rclone
-    # Barnard, a terminal client for Mumble voice chat (barnard.nix).
-    barnard
     # Fenrir, the console screen reader (fenrir.nix); it runs as a service
     # set up further up.
     fenrir
     # start-sona: starts the desktop from a text console.
     start-sona
-    # Postroom, the email program made for screen readers (postroom.nix).
-    postroom-mail
-  ] ++ lib.optionals (on.bluetooth && have "bluetooth-pairing") [
+  ]
+  # Postroom, the email program made for screen readers (postroom.nix).
+  ++ lib.optional (have "postroom") postroom-mail
+  ++ lib.optionals (on.bluetooth && have "bluetooth-pairing") [
     # Sona Bluetooth Pairing (see Bluetooth above): sona-bt-pair,
     # sona-bt-pair-now, and its window with "Your phone on this computer".
     sona-bt-pair-app
@@ -914,18 +1176,19 @@ in
       icon = "phone";
       categories = [ "Utility" ];
     })
-  ] ++ (with pkgs; [
-    # Web browser.
-    brave
-    # Thunderbird, another email program (Postroom and Evolution are the
-    # others).
-    thunderbird
-    # Spotify.
-    spotify
-    # Terminal tools, and Terminator, the terminal itself.
-    terminator
-    git
-    vim
+  ]
+  # Web browser.
+  ++ lib.optional (have "brave") pkgs.brave
+  # Thunderbird, another email program (Postroom and Evolution are the
+  # others).
+  ++ lib.optional (have "thunderbird") pkgs.thunderbird
+  # Spotify.
+  ++ lib.optional (have "spotify") pkgs.spotify
+  # Terminal tools, and Terminator, the terminal itself.
+  ++ lib.optional (have "terminal") pkgs.terminator
+  ++ lib.optionals (have "developer-tools") [ pkgs.git pkgs.vim ]
+  ++ (with pkgs; [
+    zsh-completions
     nano
     wget
     curl
@@ -950,40 +1213,75 @@ in
     yt-dlp
     sox
     magic-wormhole
+    # Storm Dragon's Magic Wormhole window, from I38.
+    (callPackage ./magic-wormhole-window.nix { })
+    # More of Storm Dragon's I38 programs: Notes, Password Manager,
+    # Reminders, AI Assistant, Create Desktop Shortcut and Record Sound as
+    # Video (i38-tools.nix).
+    (callPackage ./i38-tools.nix { })
+    # Storm Dragon's Clipboard History (Super+V) and Game Controller
+    # Battery, from I38; both off at login until switched on
+    # (i38-background.nix).
+    (callPackage ./i38-background.nix { })
+    # Storm Dragon's Read Screen Text (OCR), from I38: Super+O and
+    # Super+Shift+O (i38-ocr.nix).
+    (callPackage ./i38-ocr.nix { })
     translate-shell
     xdotool
     python3
-    # Sound and media.
-    vlc
-    pavucontrol
-    # The on-screen keyboard.
-    onboard
-    # The GitHub command line, and AI coding helpers for the terminal:
-    # Claude Code (claude), OpenAI's Codex (codex) and Google's Antigravity
-    # (agy). Claude Code and Codex read their replies aloud (sona-tools.nix).
-    # Antigravity's graphical editor isn't usable with a screen reader, so
-    # it's the terminal version. All three also have windows of Sona's
-    # own, the Claude Code Window (sona-claude), the Codex Window
-    # (sona-codex) and the Antigravity Window (sona-antigravity), in
-    # sona-tools.nix, which run these same claude, codex and agy programs.
-    # And CodeRabbit's command line (coderabbit), which reviews changes
-    # before they go up and reads CodeRabbit's findings on a pull request
-    # (coderabbit/package.nix).
-    gh
-    claude-code
-    codex
-    antigravity-cli
-    coderabbit
+  ])
+  # Sound and media.
+  ++ lib.optional (have "vlc") pkgs.vlc
+  ++ [ pkgs.pavucontrol ]
+  # The on-screen keyboard.
+  ++ lib.optional (have "onboard") pkgs.onboard
+  # The GitHub command line, and AI coding helpers for the terminal:
+  # Claude Code (claude), OpenAI's Codex (codex) and Google's Antigravity
+  # (agy). Claude Code and Codex read their replies aloud (sona-tools.nix).
+  # Antigravity's graphical editor isn't usable with a screen reader, so
+  # it's the terminal version. All three also have windows of Sona's
+  # own, the Claude Code Window (sona-claude), the Codex Window
+  # (sona-codex) and the Antigravity Window (sona-antigravity), in
+  # sona-tools.nix, which run these same claude, codex and agy programs.
+  # And CodeRabbit's command line (coderabbit), which reviews changes
+  # before they go up and reads CodeRabbit's findings on a pull request
+  # (coderabbit/package.nix).
+  ++ lib.optionals (have "developer-tools") [ pkgs.gh ]
+  ++ lib.optional (have "claude-code") pkgs.claude-code
+  ++ lib.optional (have "codex") pkgs.codex
+  ++ lib.optional (have "antigravity") pkgs.antigravity-cli
+  # The helpers behind the Gemini, GPT and Grok Windows (sona-gemini,
+  # sona-gpt and sona-grok, in sona-tools.nix), each with its catalog entry:
+  # Google's Gemini CLI; codex-acp, which lets the GPT Window drive OpenAI's
+  # Codex (it brings its own codex); and OpenCode, which the Grok Window
+  # runs with xAI's models only. They are offered in Sona Manager, not
+  # installed by themselves: each needs an account or a key that costs
+  # money. Gemini CLI is marked for removal in nixpkgs (since June 2026
+  # Google serves personal accounts only in Antigravity): when it is gone,
+  # the Gemini Window says it is not installed, and the system still builds.
+  ++ lib.optional (have "gemini-cli" && pkgs ? gemini-cli
+                   && (builtins.tryEval pkgs.gemini-cli.outPath).success) pkgs.gemini-cli
+  ++ lib.optional (have "gpt-window") pkgs.codex-acp
+  ++ lib.optional (have "grok-window") pkgs.opencode
+  ++ lib.optionals (have "developer-tools") [ coderabbit ]
+  ++ [
     # Headset settings (battery, sidetone).
-    headsetcontrol
-    # Game tools.
-    mangohud
-    umu-launcher
-  ]);
+    pkgs.headsetcontrol
+  ]
+  # Game tools.
+  ++ lib.optionals (have "steam") [ pkgs.mangohud pkgs.umu-launcher ];
 
-  # The Sona README, at /etc/sona/README.txt, and how Sona Assist works,
-  # at /etc/sona/sona-assist.txt (the README points there).
+  # The offline Sona Manual (HTML pages built from README.txt) at
+  # /etc/sona/manual, the plain-text source at /etc/sona/README.txt, and
+  # how Sona Assist works at /etc/sona/sona-assist.txt.
+  environment.etc."sona/manual".source = pkgs.runCommand "sona-manual"
+    { nativeBuildInputs = [ pkgs.python3 ]; }
+    ''
+      python3 -I ${./website/make-manual.py} --offline \
+        --style ${./website/how-sona-works.html} ${./README.txt} $out
+    '';
   environment.etc."sona/README.txt".source = ./README.txt;
+  environment.etc."sona/WHATS-NEW.txt".source = ./WHATS-NEW.txt;
   # The rules every AI helper on a Sona computer follows (Claude Code,
   # Codex, Gemini, Antigravity): how not to break the screen reader, and how
   # to fix it. Claude Code reads /etc/claude-code/CLAUDE.md by itself; for
@@ -997,30 +1295,15 @@ in
 
   # ===== More programs and services =====
 
-  # VMware Workstation, with its networking and USB pass-through services.
-  virtualisation.vmware.host.enable = on.vmware;
-  # "Install VMware Tools" in a virtual machine's menu needs the guest tools
-  # discs in VMware's own folder, where VMware can't download them on NixOS.
-  # They are too big to ship (see vmware-tools.nix), so VMware's folder gets
-  # a link for each disc into /var/lib/sona/vmware-tools, and Sona Manager's
-  # "VMware Guest Tools" category downloads the ones someone asks for there.
-  # A disc that hasn't been downloaded is a link to nothing, which VMware
-  # takes as "not there", as before.
-  virtualisation.vmware.host.package = pkgs.vmware-workstation.overrideAttrs (old: {
-    postInstall = (old.postInstall or "") + lib.concatMapStrings (name: ''
-      ln -s /var/lib/sona/vmware-tools/${name} $out/lib/vmware/isoimages/${name}
-    '') vmwareToolsNames;
-  });
   systemd.tmpfiles.rules = lib.mkMerge [
-    (lib.mkIf on.vmware [ "d /var/lib/sona/vmware-tools 0755 root root -" ])
     # Wine looks for its Mono and Gecko installers in /usr/share/wine, so a
     # new Windows folder gets them at once, with no download and no window
     # to answer. One link per folder, so an update replaces both.
-    [
+    (lib.mkIf (have "wine") [
       "d /usr/share/wine 0755 root root -"
       "L+ /usr/share/wine/mono - - - - ${wine-addons}/mono"
       "L+ /usr/share/wine/gecko - - - - ${wine-addons}/gecko"
-    ]
+    ])
     # The Claude desktop app is no longer part of Sona (December 2026: it
     # was unstable). While it was, Sona made /opt/claude-desktop with two
     # links into the app, because the app wrote that location into its
@@ -1037,61 +1320,29 @@ in
       "r /opt/claude-desktop/resources"
       "r /opt/claude-desktop"
     ]
+    # VMware Workstation left Sona on 2026-12-20. Its guest tools discs,
+    # which Sona Manager downloaded for it, are taken away with it: only
+    # VMware used them, and together they could be 560 MB.
+    [ "R /var/lib/sona/vmware-tools" ]
   ];
-  # The list of discs for Sona Manager, and the program that makes a disc
-  # out of the one that VMware publishes as an installer.
-  environment.etc."sona/vmware-tools.json" = lib.mkIf on.vmware {
-    text = builtins.toJSON {
-      discs = vmwareTools;
-      xorriso = "${pkgs.xorriso}/bin/xorriso";
-    };
-  };
-  # VMware's USB pass-through can't work when Sona itself runs in a virtual
-  # machine, and its failing to start made updates there look as if they had
-  # failed. In a virtual machine it is skipped instead.
-  systemd.services.vmware-usbarbitrator = lib.mkIf on.vmware {
-    unitConfig.ConditionVirtualization = "!vm";
-  };
 
-  # A fix for a bug in NixOS 26.11 (found 2026-11-28 while testing this
-  # setup). NixOS 26.11 expects every kernel driver to come with a small
-  # signature file, but its VMware drivers (vmmon and vmnet) are built
-  # without one, so the whole system fails to build. These lines take
-  # NixOS's normal set of kernel drivers and add the missing signatures to
-  # the VMware ones with kmodigest, the tool NixOS uses for its own drivers.
-  # Once NixOS fixes the bug, the .extend part can be deleted.
-  #
   # The newest Linux kernel (linuxPackages_latest), not the long-term one:
   # newer kernels support newer hardware (Wi-Fi, Bluetooth, graphics).
   # A computer can go back to the long-term kernel with the Settings tab
   # or "boot.kernelPackages = lib.mkForce pkgs.linuxPackages;".
-  boot.kernelPackages = pkgs.linuxPackages_latest.extend (final: prev: {
-    vmware = prev.vmware.overrideAttrs (old: {
-      nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.kmodigest ];
-      # postFixup runs last, after the drivers are trimmed, so the
-      # signatures stay valid.
-      postFixup = (old.postFixup or "") + ''
-        for module in $out/lib/modules/*/misc/*.ko; do
-          kmodigest "$module"
-        done
-      '';
-    });
-  });
+  boot.kernelPackages = pkgs.linuxPackages_latest;
 
   # Steam, with the extra parts games need.
-  programs.steam.enable = true;
+  programs.steam.enable = have "steam";
   # GameMode, which speeds the computer up while a game runs.
-  programs.gamemode.enable = true;
+  programs.gamemode.enable = have "steam";
 
   # SSH, so you can log in to this computer from another one.
   services.openssh.enable = on.ssh;
 
-  # Sona Assist runs a small login service of its own for the time of a
-  # help session, and that service needs the "sshd" system account. With
-  # SSH on, NixOS makes the account. With SSH switched off it has to be
-  # made here, or nobody who switched SSH off could be helped.
-  # (The account itself is with the other accounts, further up.)
-  users.groups.sshd = lib.mkIf (!on.ssh) { };
+  # Sona Assist's own login service, also with SSH switched off
+  # (assist-login.nix).
+  sona.assistLogin.sshOff = !on.ssh;
 
   # Lets headsetcontrol talk to your headset without root.
   services.udev.packages = [ pkgs.headsetcontrol ];
@@ -1109,6 +1360,19 @@ in
     dataDir = "/home/${user}";
     configDir = "/home/${user}/.local/state/syncthing";
   };
+  # Syncthing's web page has no password, and it can see and share the
+  # whole home folder. Only its own person (and root) may open it: other
+  # accounts on this computer get "connection refused". The menu's
+  # Syncthing Web UI keeps working, as it opens the page as that person.
+  networking.firewall.extraCommands = lib.mkIf syncthingGuiOwnOnly ''
+    ${syncthingGuiRulesOff}
+    ip46tables -N sona-syncthing-gui
+    ip46tables -A sona-syncthing-gui -m owner --uid-owner ${config.services.syncthing.user} -j RETURN
+    ip46tables -A sona-syncthing-gui -m owner --uid-owner 0 -j RETURN
+    ip46tables -A sona-syncthing-gui -p tcp -j REJECT --reject-with tcp-reset
+    ip46tables -A OUTPUT -o lo -p tcp --dport ${syncthingGuiPort} -j sona-syncthing-gui
+  '';
+  networking.firewall.extraStopCommands = lib.mkIf syncthingGuiOwnOnly syncthingGuiRulesOff;
 
   # ===== Keeping NixOS tidy =====
 

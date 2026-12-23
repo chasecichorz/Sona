@@ -17,6 +17,8 @@ import time
 
 sona = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..")
 scratch = tempfile.mkdtemp(prefix="sona-instwifi-")
+os.makedirs(os.path.join(scratch, "home"), exist_ok=True)
+os.environ["HOME"] = os.path.join(scratch, "home")
 state_file = os.path.join(scratch, "state.json")
 calls_file = os.path.join(scratch, "calls.log")
 bindir = os.path.join(scratch, "bin")
@@ -100,6 +102,7 @@ elif args[:3] == ["connection", "edit", "id"]:
     name = args[3]
     for line in sys.stdin.read().splitlines():
         print("nmcli> " + line)       # as the real one: it repeats what it is given
+        line = line.strip()           # and, as the real one, trims each line
         if line.startswith("set 802-11-wireless-security.psk "):
             value = line[len("set 802-11-wireless-security.psk "):]
             if st.get("edit_rejects"):
@@ -110,6 +113,36 @@ elif args[:3] == ["connection", "edit", "id"]:
 elif args[:3] == ["connection", "up", "id"]:
     name = args[3]
     p = profiles[name]
+    if args[4:5] == ["passwd-file"]:
+        # As the real nmcli reads it: "setting.property:value", spaces at
+        # both ends trimmed, backslash escapes (three octal digits, or a
+        # letter) turned back. NetworkManager saves the secret it was given.
+        path = args[5]
+        st["passwd_file_mode"] = oct(os.stat(path).st_mode & 0o777)
+        for raw in open(path, encoding="utf-8").read().splitlines():
+            key, _, val = raw.lstrip().partition(":")
+            if key.strip() != "802-11-wireless-security.psk":
+                continue
+            val, out, i, keep = val.lstrip(), "", 0, 0
+            while i < len(val):
+                c = val[i]
+                if c == "\\" and i + 1 < len(val):
+                    j = i + 1
+                    if val[j].isdigit():
+                        k = j + 1
+                        while k < len(val) and k < j + 3 and val[k] in "01234567":
+                            k += 1
+                        out += chr(int(val[j:k], 8) & 0xFF)
+                        i = k
+                    else:
+                        out += {"n": "\n", "t": "\t"}.get(val[j], val[j])
+                        i = j + 1
+                    keep = len(out)
+                    continue
+                out += c
+                i += 1
+            # unescaped spaces at the end are trimmed, escaped ones kept
+            p["psk"] = out[:keep] + out[keep:].rstrip()
     if st.get("connect_delay"):
         time.sleep(st["connect_delay"])
     if st.get("connect_timeout"):
@@ -233,18 +266,20 @@ def heard(part):
     return any(part in t for t in spoken)
 
 
-# 1. Online already: the installer starts at once, and no window.
+# 1. Online already: the speech speed chooser runs once, then the installer starts.
 setup(online=True)
 started = []
 m.start = lambda argv: started.append(argv) or 0
 m.window_main = lambda installer: started.append(["window"]) or 0
+m.speech_rate_window = lambda: (started.append(["speech-rate"]), m.mark_speech_rate_asked())
 m.main([])
 setup(online=True)
-check("online: installer started at once", started == [["pkexec", "calamares"]], repr(started))
+check("online: speech rate prompt runs once, then installer starts",
+      started == [["speech-rate"], ["pkexec", "calamares"]], repr(started))
 started.clear()
 m.main(["stand-in-installer", "--x"])
-check("online: the installer command given is used", started == [["stand-in-installer", "--x"]],
-      repr(started))
+check("online: second run skips speech rate prompt and runs installer command",
+      started == [["stand-in-installer", "--x"]], repr(started))
 
 # 2. Offline: the window comes.
 setup(online=False)
@@ -315,6 +350,39 @@ check("password given through the editor, then saved",
       ["connection", "edit", "id", "Home"] in calls(), repr(calls()))
 check("switched on with no one to ask for another password",
       ["--wait", str(m.CONNECT_WAIT), "connection", "up", "id", "Home"] in calls(), repr(calls()))
+
+# 8a. A password that starts or ends with a space: nmcli's editor trims
+#     those, so it goes in a passwd-file, kept exactly, off the command
+#     line, readable by this user only, and removed afterwards.
+setup(networks=[["Cafe", 80, "WPA2"]], passwords={"Cafe": "  two spaces\\ and a tab\t "})
+r = m.connect("Cafe", "WPA2", "  two spaces\\ and a tab\t ")
+check("password with spaces at its ends: joined", r.ok, r.text)
+check("password with spaces at its ends: saved exactly",
+      state()["profiles"].get("Cafe", {}).get("psk") == "  two spaces\\ and a tab\t ",
+      repr(state()["profiles"]))
+check("password with spaces at its ends: not through the editor",
+      not any(c[:2] == ["connection", "edit"] for c in calls()), repr(calls()))
+ups = [c for c in calls() if "up" in c]
+check("password with spaces at its ends: given in a passwd-file",
+      ups and ups[0][-2] == "passwd-file", repr(ups))
+check("password with spaces at its ends: never on a command line",
+      not any("two spaces" in a for c in calls() for a in c), repr(calls()))
+check("the passwd-file is readable by this user only",
+      state().get("passwd_file_mode") == "0o600", repr(state().get("passwd_file_mode")))
+check("the passwd-file is removed afterwards",
+      ups and not os.path.exists(ups[0][-1]), repr(ups))
+setup(networks=[["Cafe", 80, "WPA2"]], passwords={"Cafe": " right one "})
+r = m.connect("Cafe", "WPA2", " wrong one ")
+ups = [c for c in calls() if "up" in c]
+check("wrong password with spaces: said, forgotten, file removed",
+      r.kind == "password" and state()["saved"] == []
+      and ups and not os.path.exists(ups[0][-1]), r.text)
+check("passwd-file escapes spaces, tabs and backslashes",
+      m.passwd_file_text(" a\\b\t") == "802-11-wireless-security.psk:\\040a\\134b\\011\n",
+      repr(m.passwd_file_text(" a\\b\t")))
+check("an ordinary password still goes through the editor",
+      not m.needs_passwd_file("right one") and m.needs_passwd_file(" right one")
+      and m.needs_passwd_file("right one\t"))
 
 # 8b. Too short for WPA: said before trying.
 setup(networks=[["Home", 80, "WPA2"]], passwords={"Home": "right one"})

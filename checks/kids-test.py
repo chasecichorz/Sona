@@ -56,7 +56,7 @@ with subtest("The computer boots straight into the locked kids launcher"):
     machine.wait_for_file("/home/kid/.Xauthority")
     machine.succeed("xauth merge /home/kid/.Xauthority")
     machine.wait_until_succeeds("pgrep -u kid -f 'bin/[.]?sona-session'", timeout=180)
-    machine.wait_until_succeeds("pgrep -u kid -f metacity", timeout=180)
+    machine.wait_until_succeeds("pgrep -u kid -f marco", timeout=180)
     machine.wait_until_succeeds("pgrep -u kid -f 'bin/[.]?sona-kids'", timeout=180)
     machine.wait_for_window("Sona Kids", timeout=120)
 
@@ -65,13 +65,22 @@ with subtest("The normal desktop is not started for a kids account"):
     # of these ran, a child could reach files or programs they shouldn't.
     machine.fail("pgrep -u kid -f 'bin/[.]?sona-desktop'")
     machine.fail("pgrep -u kid -f 'sona-menu'")
-    machine.fail("pgrep -u kid -f 'bin/[.]?Thunar'")
-    # The keys loaded are the short, safe kids set, not the full desktop's.
-    machine.succeed("pgrep -u kid -f 'sxhkd.*-c /etc/sona/kids-keys'")
-    keys = machine.succeed("cat /etc/sona/kids-keys")
-    assert "terminator" not in keys, keys
-    assert "sona-menu" not in keys, keys
-    assert "sona-desktop run" not in keys, keys
+    # Nor MATE's panel, Desktop or file manager.
+    machine.fail("pgrep -u kid -f 'mate-panel|caja'")
+    # The keys are the kids' own short, safe set, in a locked settings
+    # profile (kids.nix): the parent's way out and the screen reader, and
+    # nothing that opens a terminal, the menu or the Run window.
+    pid = machine.succeed("pgrep -u kid -x .marco-wrapped || pgrep -u kid -x marco").split()[0]
+    machine.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -qx DCONF_PROFILE=sona-kids")
+    def read(key):
+        return machine.succeed(kid(f"DCONF_PROFILE=sona-kids dconf read {key}")).strip()
+    assert read("/org/mate/marco/keybinding-commands/command-1") == "'sona-kids leave'"
+    assert read("/org/mate/marco/global-keybindings/run-command-terminal") == "'disabled'"
+    assert read("/org/mate/marco/global-keybindings/panel-run-dialog") == "'disabled'"
+    assert read("/org/mate/settings-daemon/plugins/media-keys/home") == "''"
+    # Locked: a change by the child does not take.
+    machine.fail(kid("DCONF_PROFILE=sona-kids dconf write /org/mate/marco/global-keybindings/run-command-terminal \"'<Primary><Alt>t'\""))
+    assert read("/org/mate/marco/global-keybindings/run-command-terminal") == "'disabled'"
 
 with subtest("The tiles the parent chose are shown"):
     machine.succeed("test -e /etc/sona/kids.json")
@@ -104,10 +113,12 @@ with subtest("Opening a tile runs that program and closing it comes back"):
 
 with subtest("There is no way out to a terminal, browser or the menu"):
     # The keys that open these in the normal desktop must do nothing here.
-    for keys in ("ctrl+alt+t", "super+space", "alt+F1", "alt+F2"):
+    for keys in ("ctrl+alt+t", "super+space", "alt+F1", "alt+F2", "XF86Explorer",
+                 "XF86Mail", "XF86WWW", "XF86Search", "Print", "super+e"):
         machine.succeed(kid(f"xdotool key {keys}"))
     machine.sleep(3)
-    machine.fail(kid("xdotool search --class terminator"))
+    machine.fail(kid("xdotool search --class 'terminator|mate-terminal|caja|pluma|mate-screenshot|firefox'"))
+    machine.fail("pgrep -u kid -f 'mate-terminal|caja|mate-screenshot|mate-panel'")
     machine.fail("pgrep -u kid -f 'sona-menu'")
     machine.fail("pgrep -u kid -f 'bin/[.]?sona-desktop'")
     # The leave window of the normal desktop never opens here either.
@@ -154,7 +165,7 @@ with subtest("A parent can turn the screen reader on, and it speaks"):
     # Control+Alt+N in a kids session runs "sona-reader restart" (kids.nix);
     # the grown-up window has a button for it too. Here we run it the way
     # that key does, then open a tile and listen: the reader must speak.
-    # Run it the way Control+Alt+N does (sxhkd runs it in the background;
+    # Run it the way Control+Alt+N does (Marco runs it in the background;
     # the grown-up window's button uses Popen): it execs Linda, which
     # stays in the foreground, so it must not be waited on.
     machine.execute(kid("sona-reader restart") + " >/dev/null 2>&1 &")
@@ -183,16 +194,21 @@ with subtest("Leaving needs the parent's password"):
     kids_users = machine.succeed("cat /etc/sona/kids-users").split()
     assert "kid" in kids_users, kids_users
     # The kids launcher checks the password through su, in its own
-    # terminal (sona-tools/sona-kids). The same check here, as the child:
-    # the parent's real password gets in, a wrong one does not.
+    # terminal (sona-tools/sona-kids), typing the password only after su
+    # has asked for it (checks/kids-password-test.py tests a slow su). The
+    # same check here, as the child, against the real su: the parent's
+    # real password gets in, a wrong one does not.
     check = r'''
-import os, sys, time
+import os, sys
 def ok(pw):
     pid, fd = os.forkpty()
     if pid == 0:
         os.execv("/run/wrappers/bin/su", ["su", "parent", "-c", "true"])
         os._exit(127)
-    time.sleep(0.4); os.write(fd, (pw + "\n").encode())
+    seen = b""
+    while b"assword:" not in seen:
+        seen += os.read(fd, 4096)
+    os.write(fd, (pw + "\n").encode())
     try:
         while os.read(fd, 4096): pass
     except OSError:

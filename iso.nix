@@ -20,7 +20,7 @@
     ./broadcom-wifi.nix
     # The drivers only some computers may load (NVIDIA's), and how the
     # disc picks the right one at startup.
-    ./mega-hardware.nix
+    ./live-graphics.nix
     # Starting this disc from Windows, with no USB stick: the Sona Linux
     # Installer (github:chasecichorz/sona-linux-installer) puts the disc on
     # a partition of its own and restarts into it, and the disc then
@@ -78,9 +78,63 @@
   # Faster to build and still small enough.
   isoImage.squashfsCompression = "zstd -Xcompression-level 6";
 
+  # ===== Sound =====
+  # Raise the default speaker/headphone volume on the live install disc from
+  # WirePlumber's quiet 40% (0.064 cubic) to 70% (0.343 cubic), so Linda and
+  # the installer are easy to hear from the first word.
+  services.pipewire.wireplumber.extraConfig."50-sona-iso-volume" = {
+    "wireplumber.settings" = {
+      "device.routes.default-sink-volume" = 0.343;
+    };
+  };
+
+  # Belt-and-suspenders for audio cards whose initial route starts muted or
+  # quiet: once PipeWire is ready on the live disc, unmute the default output
+  # and raise it to 70% if it is below 65%.
+  systemd.user.services.sona-iso-volume = {
+    description = "Set a clear default speaker volume on the Sona live disc";
+    wantedBy = [ "default.target" ];
+    after = [ "wireplumber.service" "pipewire-pulse.service" ];
+    path = [ pkgs.pulseaudio pkgs.coreutils pkgs.gnugrep pkgs.gawk ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    script = ''
+      for _ in $(seq 1 20); do
+        if pactl info >/dev/null 2>&1; then
+          break
+        fi
+        sleep 0.5
+      done
+      pactl set-sink-mute @DEFAULT_SINK@ 0 2>/dev/null || true
+      vol=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i ~ /%$/) {gsub(/%/,"",$i); print $i; exit}}' || true)
+      if [ -z "$vol" ] || [ "$vol" -lt 65 ] 2>/dev/null; then
+        pactl set-sink-volume @DEFAULT_SINK@ 70% 2>/dev/null || true
+      fi
+    '';
+  };
+
   # ===== Graphics =====
-  # NVIDIA's current driver and its 580 driver are both on the disc, and
-  # the right one (or nouveau) is chosen at startup: mega-hardware.nix.
+  # No NVIDIA driver on the disc; whether nouveau runs is chosen at
+  # startup: live-graphics.nix. NVIDIA's driver is offered after installing.
 
   system.stateVersion = "26.11";
+
+  # The live disc carries only what makes Sona, Sona: Linda and Orca, the
+  # desktop, Sona Manager, Brave, and the few programs the desktop's own
+  # keys open. Everything else comes from the internet while installing
+  # Full Sona, or later from Sona Manager (Chase, December 19, 2026: the
+  # disc had grown to 11 GB).
+  sona.programChoice = {
+    base = "minimal";
+    removed = [ "audiovault-desktop" ];
+    added = [ "orca" "terminal" "calculator" "talking-clock" "clock-sounds"
+              "bluetooth-pairing" ];
+  };
+  # NixOS's graphical disc adds Firefox to its package list "for reading
+  # the manual"; Brave is Sona's browser.
+  nixpkgs.overlays = [
+    (final: prev: { firefox = prev.runCommand "no-firefox" { } "mkdir -p $out"; })
+  ];
 }

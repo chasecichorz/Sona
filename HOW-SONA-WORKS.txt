@@ -1,6 +1,6 @@
 How Sona works underneath
 Written December 7, 2026. Also on the web at
-https://sona-linux.sourceforge.io/how-sona-works.html
+https://sonalinux.com/how-sona-works.html
 
 Short answer
 
@@ -105,29 +105,67 @@ Settings that change while you work (the theme, the keyboard repeat, mouse
 speed, the screen lock time) are not rebuilds. Sona keeps them in its own
 dconf schema, org.sona.desktop (the same names and values MATE had). The
 program sona-settings applies them live: xsettingsd for the look, xset and
-the X keyboard for repeat and screen blanking, Metacity's settings for
-window themes. You can read them yourself with:
+the X keyboard for repeat and screen blanking, sona-keyboard for Num Lock
+and the typing help, Marco's settings for window themes. How long
+nobody has typed (for the screen lock and sleep) it asks the X server
+itself. You can read them yourself with:
   gsettings list-recursively org.sona.desktop
 
 
 Part 4: the desktop and the Main Menu, Sona's own
 
-Since December 5 there is no MATE. The desktop is made of small standard
-parts, plus Sona's own programs to join them:
+Since December 5 Sona has had a desktop of its own (from December 18 to
+19 it was MATE again, then this desktop came back). Which desktops a
+computer has is chosen in Sona Manager's Desktops category and kept in
+/etc/nixos/sona-desktops.json (desktops.nix): the Sona desktop, MATE, i3
+with I38 and KDE Plasma are each built in only when chosen, and removing one rebuilds
+without it. No file means the Sona desktop and MATE. Between the Sona
+desktop and MATE each person chooses: "sona desktop mate" writes "mate"
+into ~/.config/sona/desktop, and the session's start (sona-desktop.nix)
+starts MATE instead, with Sona's keys as MATE keyboard shortcuts; "i3"
+starts sona-i3-session (i38.nix), which runs I38's setup with its
+defaults at the person's first log in to i3 and only copies I38's
+scripts over after that, then starts i3. KDE
+runs on Wayland (Plasma 6.8 has no X11 session), so it is chosen for the
+whole computer ("start": "kde" makes "plasma" the login's session), and
+Linda takes its keys there through linda-keyd. Without MATE, the Sona
+desktop still gets the MATE programs it uses (Marco, Caja, Pluma and the
+rest: mateParts in sona-desktop.nix), but not MATE's session or panel. The Sona desktop is made of small standard parts, plus Sona's
+own programs to join them:
 
-  Metacity        the window manager (moves and draws windows)
-  sxhkd           the global keys, read from /etc/sona/keys
+  Marco           the window manager (moves and draws windows); MATE's,
+                  with Sona's two small changes (marco-sona.patch). In
+                  the Sona desktop it reads a settings profile of its
+                  own, sona-desktop-wm, where its copies of Sona's keys
+                  are off. Metacity did this job until December 20, 2026.
+  sxhkd           the global keys: /etc/sona/keys, with the person's own
+                  and their changes from ~/.config/sona/keys (Sona
+                  Manager's Keyboard Shortcuts writes that file; the
+                  session hands sxhkd the two merged, sona_keys.py)
   xsettingsd      hands the look to every program
-  Thunar, Xed, Xreader, Xviewer, Xarchiver   files, text, PDFs, pictures,
-                  archives
+  Caja, Pluma, Atril, Eye of MATE, Engrampa, MATE Terminal   files,
+                  text, PDFs, pictures, archives, the terminal (MATE's
+                  programs; Caja draws no Desktop outside MATE)
   sona-session    starts and looks after all of the above; also the shut
                   down, restart, log out and sleep window
   sona-settings   applies your settings (Part 3)
   sona-desktop    the Desktop as a list, the Run window, USB drives
   sona-notify     notifications, said aloud and kept
   sona-switch     Alt+Tab: the list of open windows, which the screen
-                  reader reads (Metacity's own switcher can't be read)
+                  reader reads, with every window on its own line
+  sona-task-manager  Control+Shift+Escape: the open programs, "not
+                  responding" from the window manager's own question
+                  (_NET_WM_PING), End task and Force close; never the
+                  screen reader, its voices, the sound or the desktop
   sona-super-tap  a tap of the Super key alone opens the Main Menu
+  sona-password   the "Administrator password needed" window: polkit's
+                  authentication agent, built on polkit's own agent
+                  library (it was polkit-gnome's window, last released
+                  in 2011)
+  sona-keyboard   Num Lock, sticky keys, slow keys, bounce keys and mouse
+                  keys, set straight in the X keyboard (XKB); a small C
+                  program, like sona-super-tap (it was xkbset and
+                  numlockx)
 
 The Main Menu (sona-menu) is Sona's own too, but what it lists isn't made
 up by Sona. It reads the standard .desktop files every Linux program

@@ -55,6 +55,23 @@ def check(name, got, want):
         failures.append(f"{name}: got {got!r}, wanted {want!r}")
 
 
+# Games go in Games, even when they are also marked Accessibility; Linda
+# and other tools stay in Universal Access.
+check("audio game marked Accessibility", m.default_group(["Game", "Simulation", "Accessibility", "GTK"]), "Games")
+check("Accessibility listed first", m.default_group(["Accessibility", "Game"]), "Games")
+check("educational game", m.default_group(["Education", "Game", "Accessibility"]), "Games")
+check("Linda", m.default_group(["Utility", "Accessibility"]), "Universal Access")
+check("Onboard", m.default_group(["Utility", "Accessibility"]), "Universal Access")
+check("accessible tool, not a game", m.default_group(["Education", "Utility", "Accessibility"]), "Universal Access")
+check("settings stay in Settings", m.default_group(["Settings", "Accessibility"]), m.SETTINGS_KEY)
+# Sona Manager is among the programs (System Tools), not in Settings.
+_mgr = m.Item("Sona Manager", categories=["Settings", "System", "PackageManager"], id="sona-manager.desktop")
+_progs, _sets = m.classic_tree([_mgr], {})
+check("Sona Manager not in Settings", [i.id for i in _sets], [])
+check("Sona Manager in the programs", [(k, [i.id for i in ms]) for k, n, ms in _progs],
+      [("System Tools", ["sona-manager.desktop"])])
+
+
 def raises(name, fn, *args):
     global count
     count += 1

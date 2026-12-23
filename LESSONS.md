@@ -1,0 +1,806 @@
+# Lessons learned while building Sona
+
+This file is for every AI helper (and every person) working on Sona. It
+holds what was learned the hard way: what went wrong, why, and what to
+do instead. Read AGENTS.md and ai-rules/on-a-sona-computer.md first; this
+file does not repeat them.
+
+When you learn something new the hard way, add it here, in the section it
+belongs to, by pull request. Keep to the style: short sentences, no
+tables, no emoji. Say what goes wrong, why, and what to do instead. Leave
+out anything personal: no server names, addresses, ports, keys, account
+names or home folders. Write "the download server" or "a private folder
+such as /tmp/NAME" instead.
+
+Throughout, /tmp/NAME means a short private folder of your own, and :NN
+means a free hidden display number such as :91 or :93, never :0.
+
+
+## 1. Before you start
+
+- Look at the real state first. Run "git fetch" and look at origin/main
+  before you judge anything. A helper once reported "Sona's build is
+  broken" from a checkout that was days old. Main moves many times a day.
+- Several helpers often work at once, each in its own worktree. Before
+  you change a file, check whether an open pull request or a known branch
+  changes it too (gh pr list; git log origin/main..BRANCH). Two branches
+  that both touch sona-tools/sona, sona-tools.nix, sona.nix, home.nix,
+  sona-desktop.nix, README.txt or WHATS-NEW.txt will clash. The second
+  one merged needs main merged into it first, keeping both sides.
+- A clash in a file you did not write: keep both sides, then run the
+  checks again on the joined version, not only on each branch.
+- Many notes about Sona in old handoff files are history. Linda's Wine
+  Access add-on, "Get help from the developer" and the testing branch
+  were taken out. MATE was taken out on December 5, 2026, was Sona's
+  desktop again from December 18 to 19, and since December 19 is
+  installed next to the Sona desktop as a second choice; Orca came back
+  as a choice. HOW-SONA-WORKS.txt describes what is there today.
+- With MATE installed next to the Sona desktop, everything MATE puts in
+  /etc/xdg/autostart (its settings daemon, power manager, screen lock,
+  password window) says "only in MATE". sona-session used to count MATE
+  as its own name and would have started all of them; it now answers to
+  "Sona" only. A Sona part meant for MATE only says OnlyShowIn=MATE, and
+  one for the Sona desktop only says OnlyShowIn=Sona (the menu, the Super
+  key). Check both sessions when you add a startup entry.
+
+
+## 2. Speech and the screen reader
+
+- An exit code of 0 does not mean anything was spoken. The network
+  installer "passed" two test runs while, in truth, two voices talked over
+  each other and ten minutes of hash codes were read aloud. Nobody had
+  listened. For any change whose point is speech, record it and turn the
+  recording into text (section 5). Then read the text as a blind person
+  would hear it.
+- One voice at a time. On the text consoles Fenrir reads the screen. A
+  console program must only print plain sentences and let Fenrir read
+  them. If it also calls spd-say, the two voices talk at once (Fenrir
+  runs as root with its own speech-dispatcher, spd-say goes through the
+  user's). Send tool output (parted, mkfs, nix) to a log file, never to
+  the screen, or Fenrir reads every line and falls minutes behind. One
+  progress line a minute is enough.
+- Graphical Sona programs speak through the accessibility layer (an
+  announcement that Linda reads), not through spd-say. So a test that
+  listens for spd-say hears nothing from them. Read what they said from
+  their own log page, or listen on the accessibility bus (section 4).
+- A window that a background program opens (an update notice, the Wi-Fi
+  watcher, an alarm, a help request) does not get the keyboard from the
+  window manager unless it carries the X server's current time. Without
+  it the window opens behind the others, and the screen reader never
+  reads it. Do what sona-tools/sona-wifi does:
+  window.present_with_time(GdkX11.x11_get_server_time(window.get_window()))
+- Anything that runs at every start must be listened to at every start.
+  udiskie was tried for USB drives and taken out again: it spoke a floppy
+  drive error at every login. The Desktop (sona-desktop) now handles USB
+  drives itself.
+- Before you tell anyone a Linda key, look it up in Linda's own source
+  (globalCommands.py and the add-ons' gestures). Do not guess from NVDA.
+  Example: switching control in a Linda Remote session is Linda+Alt+Tab,
+  not F11 (F11 was the old NVDA Remote add-on). Linda+Alt+R disconnects.
+- Linda accepts only one Linda Remote session at a time. A helper session
+  started while the person is already in one fails silently. Check for an
+  existing connection first and say so in words.
+- "linda --setup-wine" is safe beside a running Linda (it hands off before
+  Linda's single-instance lock). Plain "linda" with any other argument is
+  not (see ai-rules/on-a-sona-computer.md).
+- Speech Dispatcher is set up in sona.nix (services.speechd.config) with
+  explicit AddModule lines: OpenEVV (the default, the same voice as
+  Linda), RHVoice and eSpeak NG. That also turns off its search for other
+  voices, so a new engine needs its own AddModule line. Pico is left out
+  on purpose: it is hard to understand, and its module crashed and held
+  spd-say for ten seconds at a time. To restart it:
+  systemctl --user restart speech-dispatcher.service
+- Speech Dispatcher's speed was measured on December 22, 2026, in a
+  private sound system with a null output (section 3), ten times each,
+  from the SPEAK command to the first sound. OpenEVV, as Sona sets it up:
+  a short word 12 ms, a long paragraph 15 ms, a cold start of the whole
+  server 184 ms (213 ms with the ten retro voices), CANCEL then new
+  speech (what arrowing feels like) 73 ms, CANCEL to silence 39 ms.
+  eSpeak NG: 8, 22, and 51 ms to new speech after CANCEL. What did not
+  help, and why:
+  1. Timeout: the person's Speech Dispatcher is started by systemd's
+     socket with "-s -t 0", so it never quits after 5 seconds. Cold start
+     happens once a login, and after a voice change in Sona Manager.
+  2. AudioOutputMethod "pipewire": stop 39 to 16 ms and new speech after
+     CANCEL 73 to 58 ms, a short word 13 to 18 ms. But its PipeWire
+     output never checks that it reached PipeWire. With no PipeWire of
+     its own (Fenrir runs as root, the login voice has its own runtime
+     folder) it says it is fine and is silent; "pipewire,libao" does not
+     fall back for the same reason. After PipeWire restarts it stays
+     silent until Speech Dispatcher restarts (libao comes back by itself).
+     RHVoice has no PipeWire output and needs libao anyway. Never use it.
+     The "pulse" output is not built into the NixOS package.
+  3. Smaller libao buffers (buffer_time 10 or 5 ms in libao.conf, 20 is
+     the default): no steady gain (110 and 68 ms after CANCEL).
+  4. LogLevel 1 instead of 3, and no symbol dictionaries: no difference
+     (within 3 ms). The symbol lookup costs nothing you can measure.
+  5. Smaller OpenEVV audio pieces (512 instead of 2048 samples): no
+     difference. OpenEVV already streams: it hands over each piece as it
+     is made, it does not make the whole message first.
+  6. The retro voices' engines add about 30 ms to a cold start only, and
+     are only there when the retro voices are installed.
+  Still open: after a CANCEL in the middle of OpenEVV speech, OpenEVV's
+  next messages start about 30 ms later than usual (40 to 45 ms instead
+  of 10 to 12, eSpeak NG 20 instead of 8) for as long as was measured.
+  That is in OpenEVV or sd_openevv (Linda's OpenEVV), not in Sona's
+  settings.
+
+
+## 3. Sound
+
+- "No speech at all" very often means the sound went to the wrong output,
+  not that the screen reader broke. It happened when a computer started
+  while its USB headset was switched off: the sound card chooser
+  (sona-sound pick --once) got no answer and left the HDMI monitor as the
+  default, so the headset stayed silent when it came back. Check
+  "pactl get-default-sink" first. sona-sound now moves the sound back to
+  the chosen card when it reappears.
+- Test anything with sound in a private sound system of its own, never in
+  the person's. The method that works:
+  1. Make /tmp/NAME/run (mode 700), /tmp/NAME/home, /tmp/NAME/state and
+     /tmp/NAME/config.
+  2. Start a private message bus with those folders:
+     env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=/tmp/NAME/run
+     HOME=/tmp/NAME/home GIO_USE_VFS=local dbus-run-session -- ./rig.sh
+  3. In rig.sh: set PIPEWIRE_RUNTIME_DIR=/tmp/NAME/run and
+     PULSE_SERVER=unix:/tmp/NAME/run/pulse/native, then start pipewire,
+     "wireplumber -p policy" and pipewire-pulse, each in the background,
+     and remember their process numbers.
+  4. Before anything else, prove it: "pactl info" must name your private
+     server string, and "command -v spd-say" must find your stand-in. If
+     not, stop at once.
+  5. Make outputs that go nowhere: pactl load-module module-null-sink
+     sink_name=headset sink_properties=device.description=headset.
+     Unloading the module is a headset being switched off.
+  6. Record what was played with parecord from an output's monitor, and
+     measure it (sox FILE -n stat gives the RMS amplitude; 0 is silence),
+     or test tones with a Goertzel filter.
+  7. Stop only the process numbers you started.
+  This is how a MIDI rescan that stopped Sona Studio songs after about
+  three seconds was found, and how Virtual Cables' on-air modes were
+  checked tone by tone.
+- A sound filter of Sona's own (microphone effects, sona-mic-effects)
+  runs as a second, small PipeWire: "pipewire -c FILE" with only the
+  filter modules in FILE. A file in ~/.config/pipewire/pipewire.conf.d
+  would only work after restarting the person's PipeWire, and that
+  silences the screen reader for a moment and can leave it silent.
+  checks/mic-effects-test.py shows how to test such a filter:
+  - "wireplumber -p policy": the policy without the sound card monitors,
+    so the private session never opens a real sound card. Where the
+    computer has sound cards, the test also hides /dev/snd with bwrap.
+    PIPEWIRE_CONFIG_DIR and WIREPLUMBER_CONFIG_DIR point at the programs'
+    own settings, so /etc/pipewire of the computer is not used either.
+  - A made-up microphone that hears what is played into it: a null sink
+    NAME_in, and module-remap-source master=NAME_in.monitor
+    source_name=NAME. Playing into an Audio/Source/Virtual null sink
+    (pw-play --target) links nothing and records silence.
+  - Unloading those two modules is a microphone being unplugged.
+  - node.dont-fallback = true on a filter's capture stream makes
+    WirePlumber end the stream when its microphone goes away, and
+    filter-chain then takes itself away completely. Leave it out:
+    WirePlumber never links a filter to itself or to anything that
+    leads back to it (node.link-group, checked along the chain), so no
+    loop can happen.
+  - In a build box there is no /etc/dbus-1: give dbus-run-session
+    --config-file with the session.conf of its own package.
+- To test the real sound cards being absent, the hardware can be hidden
+  from a test with an empty /dev/snd in a bubblewrap box.
+- mpv and VLC can be told to play to nothing: mpv --ao=null (or ao=null
+  in a scratch ~/.config/mpv/mpv.conf), VLC --aout=dummy. Sona Media
+  Center passes SONA_MEDIA_MPV_ARGS and SONA_MEDIA_VLC_ARGS on to them.
+- A virtual microphone that is made again on every change sends the
+  programs recording from it to the real microphone: people in a voice
+  chat heard the person's plain voice after each change of effects.
+  sona-mic-effects keeps "Sona microphone (with effects)" in a part that
+  stays (a loopback whose input waits for the effects, with
+  node.dont-fallback and node.linger) and makes only the effects again.
+  Without node.linger, WirePlumber destroys a stream whose target is not
+  there, instead of letting it wait.
+- A background program told to stop while it is still starting must look
+  at the stop in every wait. sona-mic-effects once noticed a stop only at
+  the next sound event, and meanwhile a new one started next to it: two
+  effects microphones, and programs and the default taking either. Hand
+  it changes (a signal), one at a time, and never restart it for them:
+  systemd refuses a sixth start within ten seconds.
+- Two writers of one temporary file lose: one replace fails, and that
+  change is lost. Give each writer its own (tempfile.mkstemp), as
+  sona-mic-effects' save_state does.
+
+
+## 4. Testing windows on a private display
+
+The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
+
+- A rig that has worked many times:
+  1. Private folders: HOME, XDG_RUNTIME_DIR (mode 700, short path),
+     XDG_CONFIG_HOME, XDG_STATE_HOME, XDG_DATA_HOME, XDG_CONFIG_DIRS.
+  2. A folder of stand-ins first on PATH, one for every program that
+     would speak, play sound or change the computer: spd-say, paplay,
+     pactl, systemctl, loginctl, sudo, pkexec, nix, sona, sona-reader,
+     linda, xsecurelock and so on. Each one only writes the time, its
+     name and its arguments to a log file.
+  3. Check before starting anything that each stand-in is found first
+     (command -v NAME must print your stand-in), and stop if not.
+  4. Xvfb :NN -screen 0 1280x800x24 -nolisten tcp, started in the
+     background; remember its process number; wait until "xprop -root"
+     answers.
+  5. DBUS_SYSTEM_BUS_ADDRESS=unix:path=/tmp/NAME/run/no-system-bus and
+     PULSE_SERVER=unix:/nonexistent, so nothing reaches the real system.
+  6. dbus-run-session -- ./inner.sh, which starts a window manager (Marco), the program,
+     and then the key presses (xdotool) and checks.
+  7. Stop Xvfb by its process number.
+- When the test needs what the screen reader would read, start the
+  accessibility bus inside the private session (at-spi-bus-launcher, only
+  with the private XDG_RUNTIME_DIR), and read the window with pyatspi:
+  names, roles, focus, and announcements. A small listener that writes
+  every focus change and announcement to a file, plus a driver that
+  presses keys and checks the file after each step, has tested most of
+  Sona's windows. To read what is on the screen, save a picture:
+  nix shell nixpkgs#imagemagick -c import -window root FILE.png
+- Without a window manager, xdotool cannot give a window the keyboard.
+  Start a window manager (Marco) in the rig, or use "xdotool windowfocus" first.
+- A stand-in on PATH does not help when a packaged program starts through
+  a compiled wrapper that puts the real program first on its own PATH.
+  Sona Media Center does this with mpv. Use the real program made silent
+  (section 3) instead.
+- A test window that opens a web link once started a real web browser.
+  Put a stand-in browser in the test's ~/.config/mimeapps.list (and set
+  BROWSER) before any test that can open a link.
+- GLib in nixpkgs always reads the system's list of programs from
+  /nix/var/nix/profiles/system, whatever XDG_DATA_DIRS says. For a test
+  that needs only made-up programs (the Main Menu), run the session in
+  bubblewrap with that folder hidden. Nothing on the computer changes.
+- Changing XDG_CONFIG_HOME for a test that uses the real gh makes gh look
+  signed out. Set GH_CONFIG_DIR to the real gh folder in that case.
+- Tests that use a real AI agent (claude, codex, agy) must use a scratch
+  HOME, must not sign in to anything, and should be few: each real
+  message uses the owner's paid allowance, and leaves a conversation
+  behind to archive.
+- Never let two jobs share a log folder. A test script that empties its
+  own log folder at the start deleted the log of another job that was
+  still running.
+- For GTK programs a test does not need to read, NO_AT_BRIDGE=1,
+  GTK_A11Y=none and GSETTINGS_BACKEND=memory keep them off every bus.
+- Sona Manager logs where the keyboard focus goes when started with
+  SONA_DEBUG_FOCUS=1. Useful for key tests.
+- Menus can be tested without keys at all: pyatspi doAction on the menu
+  (ShowMenu). An early real-keys test of TeamTalk knocked the screen
+  reader out and needed a restart of the computer.
+- Clicking an X11 tray icon for someone (sona-tray): GTK 3 programs,
+  wxPython and Linda among them, do not ask for the core button events
+  XSendEvent can send; GTK 3 listens for XInput 2 events instead (KDE's
+  xembedsniproxy says the same). Only a real click reaches them. Move the icon's window under the pointer, on
+  top, and click with XTEST where the pointer already is; never move the
+  pointer, or the screen reader reads whatever is under it. Wine and
+  GTK 2 do take sent events. checks/tray-x11-test.py tries both a
+  GtkStatusIcon and a wxPython icon, with and without Marco.
+- To read what a program that uses libspeechd itself says (not spd-say),
+  give the test its own speech-dispatcher with a generic module that
+  only writes the text: speech-dispatcher -s -t 0 -c unix_socket -S
+  /tmp/NAME/run/sd.sock -C /tmp/NAME/conf, and SPEECHD_ADDRESS=
+  unix_socket:/tmp/NAME/run/sd.sock for the program. In the module's
+  conf: GenericExecuteSynth "echo \'$RATE|$DATA\' >> FILE". The generic
+  module still opens a sound output and stops answering when that fails
+  (no spd_alsa in nixpkgs, no pulse in a private runtime folder): set
+  AudioOutputMethod "libao" in speechd.conf and put default_driver=null
+  in the private HOME's .libao. It splits text at full stops, so join the
+  lines before comparing. LogLevel 5 also logs every message received
+  and its priority. Tux Typing's speech was tested this way (2026-12-22).
+- Xvfb -displayfd FD picks a free display number itself and writes it
+  to FD. No number to guess, and no clash with :0 or another helper's.
+  Inside a Nix build's sandbox it often picks :0, which there is the
+  sandbox's own; do not make a test fail on that.
+- GTK takes a window's class (WM_CLASS, which a menu entry's
+  StartupWMClass names) from the program's name when GTK starts, that
+  is, at "from gi.repository import Gtk". GLib.set_prgname after that
+  changes nothing; set it before. Without it a program started from the
+  Nix store gets a class like "0rcn...-sona-task-manager".
+- Whether a program still answers can be asked the window manager's
+  way: a _NET_WM_PING message to its window. The answer goes to the root
+  window, and any client that selects SubstructureNotify on the root
+  sees it, so a second program (sona-task-manager) can ask too, without
+  disturbing the window manager. checks/task-manager-test.py makes a
+  stand-in stop answering by sleeping in its main loop.
+
+
+## 5. Hidden virtual machines
+
+### The NixOS tests in the flake
+
+- The tests: sona-vm-test (Sona starts, reaches the desktop and talks;
+  checks/vm-test.py), sona-desktop-keys-test (every key of the desktop),
+  sona-login-test (the talking login screen), sona-touch-test (a made-up
+  touchscreen), sona-braille-test, sona-kids-vm-test. Run each with:
+  env -u DISPLAY -u WAYLAND_DISPLAY nix build -L --no-link .#NAME
+- Stand-ins for nixos-rebuild prove the files, not the rebuild. The first
+  real Reset this computer (tools/test-reset-e2e.py: a Sona installed from
+  the disc in a hidden machine, real builds, real restarts, keys typed on
+  the machine's keyboard with QEMU's sendkey, its sound written to a wav
+  file) found a bug every stand-in test had passed: a failed build in the
+  first-start setup could not be tried again. Run it for changes to reset
+  or the first-start setup.
+- "linda -k" asks the desktop's X server, so from a text console or SSH
+  (no DISPLAY) it says Linda isn't running even when it is. A change made
+  to Linda's settings from there is written over when Linda quits. Give
+  such commands DISPLAY=:0 (tools/test-reset-e2e.py does).
+- A NixOS test machine has no switch-to-configuration (the test framework
+  turns system.switch.enable off). A test of something that runs it, even
+  as a stand-in put over it with mount --bind, must set
+  system.switch.enable = true (checks/reset-keep-test.py).
+- Only one test driver at a time on a computer. A second one hangs at
+  "start all VLans".
+- To try a changed test script without rebuilding the machine:
+  d=$(nix build --no-link --print-out-paths .#sona-desktop-keys-test.driver)
+  mkdir -p /tmp/NAME/vm /tmp/NAME/out; cd /tmp/NAME/vm
+  env -u DISPLAY -u WAYLAND_DISPLAY TMPDIR=/tmp/NAME/vm \
+    $d/bin/nixos-test-driver --test-script SCRIPT -o /tmp/NAME/out
+  The output folder gets Linda's log, the recordings and a picture of the
+  screen for each failed check.
+- A shortened copy of checks/desktop-keys-test.py (to try one new
+  check) must keep the part that starts "linda --debug-logging": without
+  it Linda writes nothing of what it says, and every "Linda said" check
+  fails, old ones too.
+- In the machine, "sona-test-as 'COMMAND'" runs a command as the logged-in
+  person inside their desktop, and "sona-test-loudness FILE.wav" says how
+  loud a recording is (0 is silence). Both are defined in flake.nix.
+- The test machine has a sound card that leads nowhere
+  (-audiodev none). What it plays can be recorded inside the machine with
+  parecord from @DEFAULT_MONITOR@ (vm-test.py), or from outside with the
+  QEMU monitor command "wavcapture FILE nowhere 44100 16 2"
+  (login-test.py).
+- After a log out and back in inside the test, machine.wait_for_window
+  fails: the test's own key to the screen (xauth) belongs to the old
+  session. Look for windows as the person instead:
+  person("xdotool search --name NAME"). And to hear the screen reader
+  read something just after a login, open a window with keys (Alt+F2).
+  A calculator started from outside, just after a login, was twice met
+  with silence while Orca read the Run window at once (December 19, 2026;
+  the likely cause is that the window did not get the keyboard).
+- xdotool "key Super_L" inside the machine may press a second, made-up
+  Super key that the desktop does not treat as the real one. For Super and
+  Caps Lock use the machine's own keyboard: machine.send_key("meta_l").
+- A command started with "su - sona" has no password window (polkit
+  agent) behind it, so pkexec fails. Start such commands from inside the
+  desktop, for example through the Run window.
+- NixOS restarts polkit whenever the installed programs change
+  (restartTriggers = system.path), and a restarted polkit forgets every
+  password window. sona-password registered only at login, so after the
+  first install every pkexec failed at once with "No authentication agent
+  found" (exit 127), which Sona Manager called a wrong password. Anything
+  that registers with a system service must watch its bus name and
+  register again when it comes back. A test that does one change and
+  stops will not see this; restart the service in the test.
+- Rare faults need many runs. The keyring program crashed once in about
+  sixteen runs of the big test. A loop of sixty first logins, before and
+  after a change, was the only way to say anything about it. When a fault
+  cannot be reproduced, say in the pull request that the fix is a
+  safeguard that could not be proven.
+- In a NixOS test, a command that reads its input (ssh without -n, for
+  one) can swallow what the test driver sends the machine next, and the
+  test hangs with nothing in the log. It passed once and hung the next
+  time. Give every such command -n or "</dev/null".
+- sshd's UnusedConnectionTimeout ends a connection that holds tunnel
+  ports and has no open channel, but not one that keeps starting its
+  forced command again. Test a limit like that with a client that tries
+  to get around it (paramiko can), not only with "ssh -N".
+  checks/assist-desk-test.py does this for the help desk.
+- On NixOS, /etc/systemd/system is read only. A script written for Debian
+  that puts units there (assist/server-setup) writes them to
+  /run/systemd/system when it runs in a test machine.
+- checks/agent-windows-test.py "Copy conversation" failed now and then
+  with JSON cut short: several stand-ins (a second app server, a
+  suggestion run) append to the same log, and the test read a line that
+  was still being written. Fixed 2026-12-22: each stand-in writes a log
+  line in one os.write in append mode, and the test leaves an unfinished
+  last line for the next read. Do the same in any new stand-in.
+- Claude Code takes a reasoning effort per run with --effort LEVEL, and
+  in a stream-json conversation with the control request
+  apply_flag_settings, settings {"effortLevel": LEVEL} (null for its own
+  default). Neither writes settings.json; "update_settings" would, so
+  the window never uses it. The levels each model has are in the
+  "initialize" answer (supportedEffortLevels).
+
+### Hand-made QEMU, for the install discs
+
+- Start it hidden and silent, with a serial console and a monitor on
+  short sockets:
+  qemu-system-x86_64 -enable-kvm -cpu host -machine q35 -smp 8 -m 8G
+    -display none -vga std
+    -audiodev none,id=a -device intel-hda -device hda-output,audiodev=a
+    -drive file=disk.qcow2,if=virtio -cdrom IMAGE.iso
+    -netdev user,id=n -device virtio-net-pci,netdev=n
+    -chardev socket,id=s,path=/tmp/NAME/serial.sock,server=on,wait=off,logfile=/tmp/NAME/serial.log
+    -serial chardev:s -monitor unix:/tmp/NAME/mon.sock,server=on,wait=off
+    -pidfile /tmp/NAME/qemu.pid -daemonize
+  For UEFI add the OVMF firmware as two pflash drives (OVMF_CODE.fd read
+  only, and a writable copy of OVMF_VARS.fd).
+- Record the sound: in the monitor, "wavcapture /tmp/NAME/x.wav a". With
+  two sound cards (two intel-hda devices with ids, and bus=hda1.0 and
+  bus=hda2.0 on their outputs), capture each one to learn which card
+  played what.
+- Turn the recording into text with whisper.cpp (nixpkgs#whisper-cpp):
+  convert to 16 kHz mono with sox, then
+  whisper-cli -m ggml-small.en-q5_1.bin -f x.wav -mc 0
+  Sona's dictation keeps that model in ~/.local/share/sona-dictate.
+  Without "-mc 0", or across a long silence, whisper prints
+  [BLANK_AUDIO] for everything after. Cut long recordings at the silences,
+  for example a minute at a time.
+- Only let the sound be heard if the person asks: -audiodev pa,id=a plays
+  on their default output while wavcapture still records. Say so aloud
+  before it starts and when it is over.
+- The serial console: send a command, then close the socket at once. An
+  open socket that nobody reads stalls the guest's console. Never type
+  into it before the system is up: under UEFI the boot menu listens on the
+  serial console too, and gets edited.
+- What is on the machine's first text console:
+  sudo fold -w COLUMNS /dev/vcs1 (from the serial shell).
+- Keys on the machine's own screen: the monitor command "sendkey", for
+  example "sendkey ctrl-alt-t". A picture: "screendump FILE.ppm". The
+  big install disc has no serial shell, so this is the only way in.
+- A whole install needs a big disk image: it peaked at 35 GB in the test
+  and settles at about 22 GB after its own garbage collection. Use a
+  sparse qcow2 of 60 GB.
+- Every network install uses about twenty of GitHub's unsigned requests
+  (section 8). Do not run several in a row.
+
+
+## 6. Made-up hardware
+
+None of these may ever be made on the person's real computer. Only inside
+a virtual machine.
+
+- Wi-Fi, with no Wi-Fi card: in the machine,
+  sudo modprobe mac80211_hwsim radios=2
+  gives two made-up cards, wlan0 and wlan1, that hear each other. Make
+  wlan1 the test network, apart from NetworkManager, so the program under
+  test has only wlan0 as on a real computer:
+  nmcli device set wlan1 managed no; a wpa_supplicant of its own on wlan1
+  with mode=2 (access point), key_mgmt=WPA-PSK and a psk; an address on
+  wlan1 (ip addr add 10.99.0.1/24 dev wlan1); dnsmasq on wlan1; and the
+  firewall stopped, or no addresses are handed out. Do not use
+  "nmcli device wifi hotspot" for the test network: "nmcli device wifi
+  connect" may then pick wlan1 itself. Expect: the network is listed, a
+  wrong password is "not accepted", the right one gives an address and
+  "connected, but no internet".
+- A touchscreen: checks/touch.py makes one with the kernel's uinput, which
+  X takes for a real one. It asks the accessibility layer where a line or
+  button is, so it touches exactly what the screen reader reads. X's test
+  extension (xdotool) cannot make touch events at all.
+- Sound cards: null sinks in a private PipeWire (section 3).
+- Braille displays: checks/braille-standin.py and braille-client.py
+  (sona-braille-test).
+- Computers in general: checks/hardware-test.py feeds the installer's
+  hardware detection made-up laptops, desktops, NVIDIA cards old and new,
+  and virtual machines.
+- Windows: a Windows 11 evaluation image installs unattended in QEMU with
+  OVMF in about 25 minutes, with an autounattend.xml on a second CD. Keep
+  the installed image as a base and start each test on a thin copy
+  (qemu-img create -b base.qcow2 -F qcow2 -f qcow2 test.qcow2). At "Press
+  any key to boot from CD" send only one or two Enters through the
+  monitor; more reach Setup's Cancel button. A script on the test CD,
+  run at every logon, can write results to the serial port. The window of
+  a Windows program is checked through UI Automation (names, access
+  keys, focus).
+- A made-up Windows disk for Linux-side tests: a sparse image with an EFI
+  partition (with a stand-in bootmgfw.efi), MSR, a "C:" and a Recovery
+  partition filled with byte patterns. Afterwards the patterns must be
+  unchanged, which proves nothing of Windows was touched.
+
+
+## 7. Nix, Home Manager and startup
+
+- Before anyone logs in there is no sound server: the person's runs only
+  in their session, or with "linger". The first-start setup (reset.nix)
+  starts the user manager of a system account of its own, sona-setup (in
+  the audio group), with systemctl start user@UID, and runs Speech
+  Dispatcher there. Root then talks to that through its socket.
+- Keep the login away while something runs on the first text screen: the
+  first-start setup sets ConditionPathExists=! on display-manager and on
+  Fenrir, rather than ordering them after itself. It runs Type=simple, so
+  the start of the computer is not held up waiting for a person to type.
+- A person's settings can't be put back while they are logged in: Linda,
+  the desktop and Sona's programs write theirs back when they close, so
+  the old ones return at the log out. Reset this computer (reset.nix,
+  sona-tools/sona-reset) does it at the next start instead, in a service
+  ordered before systemd-user-sessions.service (no login, and no
+  "linger" sound server, yet) and before each home-manager-NAME.service,
+  so that Home Manager then puts Sona's own settings in. It runs as the
+  person (runuser), so a link in their home folder can't make root
+  write somewhere else.
+- Anything that runs while a person logs in must have a time limit and
+  must never wait on something that might not answer. Home Manager's step
+  once read a setting through "dbus-run-session dconf read". It hung, the
+  Home Manager service timed out after five minutes, and the login sat
+  silent for those five minutes. The cause: GIO started its file helpers
+  (gvfsd-fuse) on that short-lived bus, and they crashed when it went
+  away. Now home.nix uses sona-dconf: GIO_USE_VFS=local, no pipes, and
+  "timeout" on every call. Do the same for every new activation step.
+- Home Manager refuses to replace a file it does not own, and then stops:
+  none of the person's Sona settings were put in place, at that start or
+  any later one. flake.nix sets home-manager.backupFileExtension =
+  "kept-by-sona" and overwriteBackup, so the old file is kept aside. Keep
+  that. Also, a restore of someone's files must never overwrite a link
+  into /nix/store, and a backup must not follow such links.
+- "dconf read" gives the system's defaults too, not only what the person
+  chose. Since Sona's defaults for MATE are in a system database
+  (programs.dconf.profiles in sona-desktop.nix), carrying a person's MATE
+  settings over to the Sona desktop "carried over" those defaults for
+  every new account, and the vm-test caught it. sona-settings carry-over
+  now reads with a profile that has the person's own database only
+  (DCONF_PROFILE pointing at a file that says "user-db:user"). Do the
+  same wherever "set by the person" matters.
+- Changes to how a computer logs in (automatic login, the login screen,
+  the text console) are applied with "nixos-rebuild boot", never live. A
+  live switch killed the desktop in a test machine.
+- Never switch off networking.wireless.enable on a system that has
+  NetworkManager. In this NixOS that is the wpa_supplicant NetworkManager
+  needs. With it off, the card is "unavailable" and no networks are ever
+  found. The network installer shipped like that and found no Wi-Fi on
+  the first two real laptops it met (see the comment in netinst.nix).
+- The installer's changes (installer.nix, installer/patch-calamares.py)
+  are fitted to exact lines of the NixOS installer. When nixpkgs moves a
+  line, the installer check fails. That is on purpose: fix the patch, do
+  not weaken the check.
+- TeamTalk crashed in Qt 6.12's accessibility code when the screen reader
+  read it. teamtalk.nix carries Ubuntu's Qt 6.11, pinned by hash. Turning
+  accessibility off was not an option: the screen reader must read it.
+  Check this again before moving TeamTalk to a newer Qt.
+- A Unix socket path that is too long does not always give a clear error.
+  mpv's control socket under a long XDG_RUNTIME_DIR broke silently, and
+  Sona Media Center then said YouTube would not play.
+- "nix eval" of the system and the ISO catches most mistakes in .nix
+  files in a minute. It does not catch a program that starts and then
+  says nothing. That is what the virtual machine tests are for.
+
+
+## 8. Updates, GitHub and the store of ready-built parts
+
+- GitHub answers 60 unsigned API requests an hour per internet address.
+  Every "github:" flake input costs one request at each update, and a
+  network install uses about twenty. Many homes share one address with
+  strangers, so the count can be used up without the person doing
+  anything. The error is "HTTP error 403". Check with:
+  curl -s https://api.github.com/rate_limit
+  The network installer checks this before it starts, and Sona Manager
+  says in plain words when the limit is the reason. Do not run several
+  installs or "nix flake lock" in a row.
+- The daily refresh (.github/workflows/refresh-versions.yml) merges new
+  versions by itself. The programs part merges once they build. The
+  system part (nixpkgs, Linda, Home Manager) merges only if a whole system
+  builds and then starts and speaks in a virtual machine, because a system
+  that builds can still be silent. Do not weaken that gate. It can be run
+  by hand with: gh workflow run refresh-versions.yml
+- Sona keeps a store of ready-built parts (ready-built.nix,
+  ready-built.py, .github/workflows/ready-built.yml). Lessons from it:
+  - Only free software may go in. ready-built.py has a list of words
+    (NEVER) as a second lock. A part with one of these words in its name
+    is left out, and so is everything that needs it. So a package with
+    "claude" in its name inside Sona Manager's closure would push Sona
+    Manager out of the store. That is why the Claude Code Window talks to
+    the "claude" program instead of using a Python package with that name.
+  - The secret signing key is only in GitHub's secrets. Never in the
+    repository, never in a log.
+  - "nix copy" refuses a part whose needs are not in the same store.
+    ready-built.py first fetches the narinfo files of those needs, then
+    copies with --no-recursive, and uploads nar files before narinfos.
+  - When the store's server is down, each Nix run waits about half a
+    minute and then builds locally. Slower, never broken.
+  - An install disc only uses the store if it was built after the store
+    was added. Old discs build everything.
+- Claude Code, Codex and the other agents are updated by the daily
+  refresh. The agent windows (sona-claude, sona-codex, sona-antigravity)
+  depend on their headless modes (flags and message shapes). A change
+  there breaks a window and no check notices yet. When an agent window
+  stops working after an update, look there first.
+- GitHub's own checks take ten minutes or more and repeat what can be
+  run locally. Run them locally on every pull request, also other
+  people's, checked out in a worktree of your own.
+
+
+## 9. Install discs and releases
+
+- Two discs: the big one (nix build .#sona-iso, about 7.5 GB, with the
+  graphical installer) and the network installer (nix build
+  .#sona-netinst-iso, text only, Fenrir talking, kept under 2 GB). A CD is
+  impossible: the Linux firmware alone is about 880 MB.
+- The network installer builds a lot on the computer: about ten minutes on
+  a 12-core desktop, perhaps an hour on an old laptop. The ready-built
+  store cut a test install from 8.5 to 5.5 minutes.
+- The voice chosen in the network installer is not carried into the
+  installed system.
+- Secure Boot is not supported (no signing, no shim). The Windows
+  installer only detects it and explains how to turn it off. That was a
+  decision, not an oversight.
+- The Windows side (github.com/chasecichorz/sona-linux-installer) needs
+  a network installer built from a branch that has its support in it.
+  A published disc older than that cannot be used by it.
+- Uploading discs is only done when the owner asks. When it is: one
+  upload at a time, the network installer first and the big disc last,
+  so that the download site's "latest" stays the big disc. GitHub cannot
+  hold the discs (2 GB limit on release files). The website's two
+  download buttons name the release's files and must be changed at each
+  release (website/index.html).
+- Before anyone uploads, start the disc hidden (section 5) and listen to
+  it: both discs must talk.
+- An installation works a whole system out before it builds anything.
+  Whatever that working out downloads, every installation needs, and
+  Nix does not take it from the disc. Linda's own eSpeak NG got its
+  sources with builtins.fetchTree, which downloads from GitHub while
+  the system is worked out. So every installation stopped with "unable
+  to download https://github.com/nvaccess/espeak-ng/archive/..." when
+  GitHub could not be reached, Minimal Sona and Full Sona alike, though
+  the disc carried the eSpeak NG built from that source. Nobody saw it
+  in a test, because every test had GitHub. linda-package.nix reads
+  Linda's recipe with that fetch replaced by one Nix makes only when
+  eSpeak NG is built, and the check linda-sources fails if it stops
+  fitting Linda. Flake inputs are not the problem: the disc carries them,
+  and Nix does take those from the disc.
+- To find such a download: work the system out as the administrator with
+  an empty download cache, and look for "unpacking ... into the Git
+  cache". Nothing should be unpacked:
+  sudo env XDG_CACHE_HOME=/tmp/empty nix eval --raw
+  /etc/nixos#nixosConfigurations.sona.config.system.build.toplevel.drvPath
+- A real installation from a disc, hidden, in three minutes:
+  tools/test-install-disc.py DISC.iso minimal nogithub
+  (its first lines say how to run it). It installs Minimal Sona or Full
+  Sona as the installer does, with the internet working, with GitHub cut
+  off, or with no network card. Run it with "nogithub" before a disc is
+  uploaded, and when the installer or what an installation needs changes.
+  The big disc's Minimal Sona choice was merged without one installation
+  of it; this is the test that was missing.
+
+
+## 10. Wine and Windows games
+
+- Linda has its own Wine bridge. Sona's "sona game add" sets a game up
+  with "linda --setup-wine" in a prefix of its own.
+- NixOS's Wine has no Mono and no Gecko. Without them, wineboot hangs on
+  Mono's installer window, which a screen reader user cannot see. sona.nix
+  links them into /usr/share/wine.
+- Games that speak through accessible_output2 crash on Wine's own
+  incomplete SAPI. Sona removes HKEY_CLASSES_ROOT\SAPI.SpVoice in that
+  game's prefix (sona-tools/sona, SAPI_KEYS).
+- Removing SAPI.SpVoice is not enough when a game asks for the voice by
+  its CLSID. Raw Life (FILTALK) does, then calls
+  ISpVoice::GetOutputStream, which Wine has never written (a stub up to
+  12.0-rc3). It gets no stream, uses it anyway and quits with "system
+  exception". Switching off Wine's sapi.dll for the game
+  ("overrides": {"sapi": "d"} in sona-game.json) fixes it. Find such a
+  crash with WINEDEBUG=+seh,+sapi: the last sapi line before the access
+  violation names the call.
+- winetricks hangs on "wineserver -w", because Linda's bridge keeps the
+  prefix alive. "winetricks speechsdk" refuses 64-bit prefixes.
+- To stop a game, use "wineserver -k" with WINEPREFIX set. Never pkill
+  the game's name: the pattern matches your own shell too.
+
+
+## 11. Notes on single programs
+
+- Sona Media Center is one Python file
+  (sona-media-center in its own repository). It imports GTK only inside its
+  window code, so a check file can import it as a module with plain
+  python3. Keep it so. Each online source has a check file in checks/
+  that runs against a stand-in website on 127.0.0.1 inside the test
+  (checks/audiovault-test.py shows the pattern). Every message goes
+  through self.say, so it is logged and spoken.
+- Many helpers changing one big file at once: give each helper one place
+  for its new code and let it touch shared lines one line each. Keep
+  README.txt and WHATS-NEW.txt out of their hands; the one who merges
+  writes those. The merges then stay easy.
+- The desktop's keys are run by sxhkd, which keeps each key where its
+  letter was on the layout it started with. sona-session starts it again
+  when the layout changes (ReloadKeys). Keep that if you touch keys.
+- sxhkd is not handed /etc/sona/keys and ~/.config/sona/keys side by side
+  any more: with the same key in both, which one wins is sxhkd's affair.
+  sona-session writes what they come to together (sona_keys.merged, the
+  person's key winning) into XDG_RUNTIME_DIR/sona-keys and starts sxhkd
+  on that. Sona Manager's Keyboard Shortcuts page writes only the
+  person's file, and asks for ReloadKeys after a change. checks/keys-test.py
+  tests the files.
+- A key that sxhkd holds never reaches a window, so a window that asks
+  "press the new key" cannot see Control+Alt+T while sxhkd runs. The page
+  asks the session to let go of the keys (PauseKeys true) while it asks,
+  and to take them back after (PauseKeys false); the session takes them
+  back by itself after two minutes in case the window never says so.
+- sona-super-tap (a tap of Super opens the Main Menu) replaced xcape,
+  which lost taps. With --mate-menu (in MATE) it sends MATE's panel the
+  same message Marco sends for Alt+F1. Check a change to it with
+  sona-desktop-keys-test.
+- Caja draws its own Desktop (a window of class desktop_window) only when
+  the desktop is MATE (it looks at XDG_CURRENT_DESKTOP), so on the Sona
+  desktop it opens folders without covering sona-desktop's list. The
+  menu's Places and the folder handler pass --no-desktop as well. The
+  vm-test and the desktop keys test check that no desktop_window appears.
+- MATE, when it is chosen: its media-keys "power" key is Control+Alt+Delete
+  and opens a shut down question that powers off by itself after 60
+  seconds (Sona sets it to nothing); MATE ignores Logout while it is
+  still starting; a MATE log out restarts the person's PipeWire and
+  D-Bus; Marco's process is plainly "marco"; and gsettings in an "su"
+  shell says "No schemas installed", so tests read with dconf.
+- sona-keyring sends the keyring program a harmless Ping first and tries
+  again if it goes away, because gnome-keyring-daemon once aborted at
+  login when the first real call came too early.
+- Never open a window from an early-phase startup entry
+  (X-Sona-Autostart-Phase=Initialization). Those run before the window
+  manager and the screen reader, and the session waits for them, so the
+  window is never heard and never answered. Until December 22, 2026
+  sona-keyring asked its keyring question there, and every automatic
+  login began with a silent wait. Ask from a normal startup entry
+  instead, a little later, with bring_forward.
+- Sona Assist is the part where a mistake is a security problem. Read
+  every change to assist/ line by line. The relay's part only takes effect
+  when its owner runs server-setup on the relay; never run it yourself.
+- Sona Studio's engine test (nix build .#checks.x86_64-linux.studio)
+  builds the sound engine, so it is not one of the quick checks. Run it
+  for any change to sona-studio.
+
+- nmcli trims spaces and tabs from both ends of every line its editor
+  ("nmcli connection edit") is given, so a Wi-Fi password that starts or
+  ends with a space was saved wrong by the installer. A passwd-file
+  ("nmcli connection up ... passwd-file FILE") trims too, but keeps
+  escaped letters: write each space, tab and backslash as a backslash and
+  three octal digits (\040, \011, \134). installer/sona-start-installer.py
+  does this in a 0600 file it removes afterwards (passwd_file_text), and
+  checks/installer-wifi-test.py's stand-in nmcli trims as the real one
+  does. Never put a password on a command line: every program can read it.
+- Gemini CLI 0.47, asked over the Agent Client Protocol to load a
+  conversation (session/load), first starts that conversation's record
+  afresh and then looks for it. The conversation is lost, and it answers
+  "No previous sessions found for this project." The Gemini Window
+  (sona-gemini) never asks it to: a conversation still open in the
+  running gemini goes on as it is, and any other is carried on in a new
+  one, with what was said in it (read from Gemini CLI's own record under
+  ~/.gemini/tmp) given with the first message. checks/acp-windows-test.py
+  checks that session/load is never sent. Try it again when Gemini CLI is
+  updated, and keep the check until it is fixed.
+- codex-acp does not use OPENAI_BASE_URL. A test that set it to a
+  stand-in server sent a request to OpenAI's real server instead, with a
+  made-up key. Point Codex at a stand-in with a model_provider in a
+  private CODEX_HOME's config.toml, and run any test with a real agent
+  program with no network at all: unshare --user --map-root-user --net,
+  then "ip link set lo up" inside.
+- An error from a program that speaks JSON-RPC may say only "Internal
+  error", with what went wrong in its data (data.details). Gemini CLI's
+  "Cannot enable privileged approval modes in an untrusted folder." came
+  that way. Say both (error_words in sonaagent/acp.py).
+- OpenCode with no xAI key answers a new conversation with "No models are
+  available". The Grok Window takes that as "not signed in", so the
+  person hears how to sign in, not an error.
+
+- Sona Manager's Alt and a letter goes to the category with that
+  underlined letter before GTK looks at anything else, the menu bar
+  included (Alt+A Actions, Alt+B Backup, Alt+H Help). A new category, or a
+  new mnemonic on a page, must use a letter that no category and no menu
+  uses, or none at all. Feedback has none for that reason.
+- Text people send in from Sona (the Feedback category) is posted on
+  GitHub by a GitHub job, never by Sona's server, so the server holds no
+  GitHub key. Anything that may be a password or personal detail stays
+  private, and the phone message about it never holds its words: a
+  notification can show on a locked phone.
+- On Sona's own web server, the file in nginx's sites-enabled is a file
+  of its own, not a link to sites-available, and the two differ. A setup
+  script that edited sites-available changed nothing, and "nginx -t"
+  passed anyway. Edit what nginx really reads (readlink -f on the
+  sites-enabled file), and check the new address answers from outside.
+
+## 12. Working with other AI helpers
+
+- Codex in its sandbox can write only inside its worktree, and the
+  worktree's .git is shared and outside it. It could not commit. A way
+  that worked: it committed into a git bundle inside the worktree, and
+  the lead fetched from it:
+  git fetch WORKTREE/NAME.bundle refs/heads/BRANCH:refs/heads/BRANCH
+  It also cannot run Nix or a display there, so its check files must be
+  plain Python, and the lead runs the window tests afterwards.
+- A helper's report is only as good as its tests. Read the commits
+  yourself before pushing, above all for security (Assist) and for
+  anything that runs at login. Run the tests again on the joined branch.
+- A local model on a small graphics card does small, clear pieces well
+  and big jobs badly. Give big jobs to a bigger model.
+- Give each helper its own scratch folders, display number and log
+  folder, written down in its brief, so two helpers never meet.
+- Sona Manager (sona-tools/sona) puts /run/wrappers/bin and
+  /run/current-system/sw/bin first on PATH when it starts. A stand-in
+  nix or gh put first on PATH by a test is then bypassed, and the real
+  one runs. Sona Community's tests hand stand-ins over by name instead
+  (SONA_COMMUNITY_NIX, SONA_COMMUNITY_GH), and check that they are used.

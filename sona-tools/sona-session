@@ -54,13 +54,18 @@ import time
 import gi
 from gi.repository import Gio, GLib
 
-# The names this desktop answers to in startup entries. A startup entry can
-# say "only in MATE"; Sona was MATE, so those still count.
-DESKTOPS = ("Sona", "MATE")
+# The names this desktop answers to in startup entries. Until December 18,
+# 2026 "only in MATE" counted too, as Sona had been MATE. Since MATE is
+# installed next to the Sona desktop (as a second choice, December 19,
+# 2026), MATE's own parts say "only in MATE" (its settings daemon, power
+# manager, screen lock, password window), and must not start here.
+DESKTOPS = ("Sona",)
 # Startup entries that say when they want to start use one of these lines.
 PHASE_KEYS = ("X-Sona-Autostart-Phase", "X-MATE-Autostart-Phase", "X-GNOME-Autostart-Phase")
 # The early ones, in the order they are started in.
 EARLY_PHASES = ("earlyinitialization", "predisplayserver", "displayserver", "initialization")
+# The startup entries that start a screen reader (sona.nix, reader.nix).
+READER_ENTRIES = ("linda.desktop", "sona-orca.desktop", "sona-cthulhu.desktop")
 RESTART_KEYS = ("X-Sona-AutoRestart", "X-MATE-AutoRestart", "X-GNOME-AutoRestart")
 # Switched off in Sona Manager's Startup Programs (it writes the first two).
 ENABLED_KEYS = ("X-MATE-Autostart-enabled", "X-Sona-Autostart-enabled",
@@ -71,6 +76,51 @@ ENABLED_KEYS = ("X-MATE-Autostart-enabled", "X-Sona-Autostart-enabled",
 # session (ReloadKeys) to start it again. Without that, with a French
 # layout chosen, Control+Alt+W was the key marked Z.
 KEYS = ["sxhkd", "-c"]
+
+
+def keys_module():
+    """sona_keys.py (beside this program, or in ../share/sona)."""
+    import importlib.machinery
+    import importlib.util
+    here = os.path.dirname(os.path.realpath(__file__))
+    for path in (os.path.join(here, "..", "share", "sona", "sona_keys.py"),
+                 os.path.join(here, "sona_keys.py")):
+        if os.path.exists(path):
+            loader = importlib.machinery.SourceFileLoader("sona_keys", path)
+            spec = importlib.util.spec_from_loader("sona_keys", loader)
+            module = importlib.util.module_from_spec(spec)
+            loader.exec_module(module)
+            return module
+    return None
+
+
+def keys_argv():
+    """The keys program, and the file it reads. Sona's keys
+    (/etc/sona/keys) alone; or, when the person has keys of their own
+    (~/.config/sona/keys, which Sona Manager's Keyboard Shortcuts page
+    writes), what the two come to together (sona_keys.merged), written to
+    a file in XDG_RUNTIME_DIR: there the person's key wins over Sona's on
+    the same key, and Sona's keys the person moved or switched off are
+    left out."""
+    sona_keys = os.environ.get("SONA_KEYS", "/etc/sona/keys")
+    own = os.path.join(os.environ.get("XDG_CONFIG_HOME")
+                       or os.path.expanduser("~/.config"), "sona", "keys")
+    if not os.path.isfile(own):
+        return KEYS + [sona_keys]
+    k = keys_module()
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if k is None or not runtime or not os.path.isdir(runtime):
+        return KEYS + [sona_keys, own]
+    try:
+        text = k.merged(k.read(sona_keys), k.read(own))
+        path = os.path.join(runtime, "sona-keys")
+        with open(path + ".new", "w") as f:
+            f.write(text)
+        os.replace(path + ".new", path)
+        return KEYS + [path]
+    except OSError as e:
+        log(f"the keys: {e}")
+        return KEYS + [sona_keys, own]
 
 BUS_NAME = "org.gnome.SessionManager"
 BUS_PATH = "/org/gnome/SessionManager"
@@ -133,6 +183,7 @@ INTERFACE = """
       <arg type="u" direction="in"/><arg type="a(ss)" direction="out"/>
     </method>
     <method name="ReloadKeys"/>
+    <method name="PauseKeys"><arg type="b" direction="in"/></method>
   </interface>
 </node>
 """
@@ -335,6 +386,7 @@ class Part:
         self.starts = []          # when it was started, to notice a loop
         self.gave_up = False
         self.reloading = False    # stopped on purpose, to start again
+        self.paused = False       # stopped on purpose, until asked again
 
 
 class Session:
@@ -353,8 +405,16 @@ class Session:
         self.next_cookie = 1
         self.running = False
         self.node = Gio.DBusNodeInfo.new_for_xml(INTERFACE)
+        self.unpause_timer = 0
 
     # ----- starting programs -----
+
+    def window_manager(self):
+        """Marco with Sona's two changes (marco-sona.patch). On NixOS that is
+        "marco" itself; on Arch it is installed beside Arch's own Marco as
+        "marco-sona", so that MATE from Arch's own repositories installs as
+        usual. Plain Marco when there is no marco-sona."""
+        return "marco-sona" if self.find("marco-sona") else "marco"
 
     def find(self, program):
         """Where a program is: in the desktop's own folders first, then
@@ -389,6 +449,8 @@ class Session:
         except (subprocess.TimeoutExpired, OSError):
             pass
         if self.ending or not part.restart or part.process is None or part.process.pid != pid:
+            return
+        if part.paused:
             return
         if part.reloading:
             # Stopped on purpose (ReloadKeys): straight back, and not
@@ -465,6 +527,16 @@ class Session:
             return False
         return self.who() in kids
 
+    def reader_off(self):
+        """Whether accessibility is off for this (normal) account in Sona
+        Manager's Accounts tab, so the screen reader doesn't start at
+        login. On for everyone else; Control+Alt+N still starts it."""
+        try:
+            with open("/etc/sona/no-reader-users") as f:
+                return self.who() in set(f.read().split())
+        except OSError:
+            return False
+
     def kid_wants_reader(self):
         """Whether this kids account starts the screen reader (so a blind
         parent can use Sona Kids too). Off unless a parent turned it on."""
@@ -475,18 +547,20 @@ class Session:
             return False
 
     def bring_up_kids(self):
-        """A locked, child-safe session: the window manager, a short safe
-        set of keys, Sona Kids itself, and the screen reader only if a
-        parent turned it on. None of the normal desktop (no menu, no Run
-        window, no file manager, no autostart programs) is started."""
-        self.add("the window manager", ["metacity"], restart=True)
+        """A locked, child-safe session: MATE's window manager (Marco),
+        settings daemon and power manager, with the kids' own locked
+        settings (DCONF_PROFILE sona-kids, kids.nix: a short safe set of
+        keys), Sona Kids itself, and the screen reader only if a parent
+        turned it on. None of the normal desktop (no panel, menu, Run
+        window, file manager or autostart programs) is started."""
+        self.add("the window manager", [self.window_manager()], restart=True)
         self.window_manager_ready()
-        # The look, keyboard, mouse, touchpad and power still apply.
-        self.add("settings", ["sona-settings", "daemon"], restart=True)
-        kids_keys = "/etc/sona/kids-keys"
-        if os.path.isfile(kids_keys):
-            self.add("the keys", KEYS + [kids_keys], restart=True)
-        self.add("the window switcher", ["sona-switch", "daemon"], restart=True)
+        # The look, keyboard, mouse, touchpad, volume and music keys.
+        daemon = os.environ.get("SONA_MATE_SETTINGS_DAEMON")
+        if daemon:
+            self.add("settings", [daemon], restart=True)
+        # The lid, the power button and the battery.
+        self.add("power", ["mate-power-manager"], restart=True)
         if self.kid_wants_reader():
             self.add("the screen reader", ["sona-reader", "start"])
             self.add("the accessibility guard", ["sona-reader", "guard"], restart=True)
@@ -511,25 +585,32 @@ class Session:
             if argv:
                 self.run_and_wait(name, argv, 15)
 
-        # 2. The window manager.
-        self.add("the window manager", ["metacity"], restart=True)
+        # 2. The window manager: Marco (Metacity until December 20, 2026),
+        # with a settings profile of its own when there is one: in it,
+        # Marco's copies of Sona's keys are off, so that they reach Sona's
+        # (sona-desktop.nix, wmSettings). Without the profile, Marco would
+        # read no settings at all, so it is only named when it is there.
+        wm_env = {"DCONF_PROFILE": "sona-desktop-wm"} if any(
+            os.path.isfile(os.path.join(d, "dconf/profile/sona-desktop-wm"))
+            for d in ("/etc", "/usr/share", "/usr/local/share")) else None
+        self.add("the window manager", [self.window_manager()], restart=True, extra_env=wm_env)
         self.window_manager_ready()
 
         # 3. Sona's own parts.
         self.add("settings", ["sona-settings", "daemon"], restart=True)
-        # Sona's keys (sona-desktop.nix), and after them the person's own.
-        sona_keys = os.environ.get("SONA_KEYS", "/etc/sona/keys")
-        keys = KEYS + [sona_keys]
-        own_keys = os.path.join(os.environ.get("XDG_CONFIG_HOME")
-                                or os.path.expanduser("~/.config"), "sona", "keys")
-        if os.path.isfile(own_keys):
-            keys.append(own_keys)
-        if os.path.isfile(sona_keys):
-            self.add("the keys", keys, restart=True)
+        # Sona's keys (sona-desktop.nix), with the person's own and their
+        # changes to Sona's (keys_argv).
+        if os.path.isfile(os.environ.get("SONA_KEYS", "/etc/sona/keys")):
+            self.add("the keys", keys_argv(), restart=True)
         agent = os.environ.get("SONA_POLKIT_AGENT")
         if agent:
             self.add("the password window", [agent], restart=True)
         self.add("notifications", ["sona-notify", "daemon", "--replace"], restart=True)
+        # The system tray (Super+B lists it), when it is installed (Sona
+        # Manager). Before the autostart programs below, since a program
+        # only puts its icon in a tray that is already there when it starts.
+        if self.find("sona-tray"):
+            self.add("the system tray", ["sona-tray", "daemon"], restart=True)
         self.add("the Desktop", ["sona-desktop"], restart=True)
         # Every few seconds it checks that the accessibility bus, through
         # which every screen reader hears the programs, is there and
@@ -539,8 +620,16 @@ class Session:
         # Alt+Tab: waits, so that it opens at once when the keys ask.
         self.add("the window switcher", ["sona-switch", "daemon"], restart=True)
 
-        # 4. Everything else, the screen reader first.
-        normal.sort(key=lambda item: 0 if item[0] == "linda.desktop" else 1)
+        # 4. Everything else, the screen reader first: Linda (Sona's own
+        # entry, linda.desktop), or Orca for someone who chose it (their
+        # own sona-orca.desktop, which sona-reader writes next to a
+        # linda.desktop of theirs with Hidden=true; startup_entries lets
+        # their files win over the system's).
+        normal.sort(key=lambda item: 0 if item[0] in READER_ENTRIES else 1)
+        if self.reader_off():
+            normal = [(n, e) for n, e in normal if n not in READER_ENTRIES]
+            log(f"Accessibility is off for {self.who()}: no screen reader at login "
+                "(Control+Alt+N starts it).")
         number = 0
         for name, entry in normal:
             argv = command_of(entry)
@@ -674,15 +763,51 @@ class Session:
             invocation.return_value(None)
         elif method == "ReloadKeys":
             # Stopped, and started again a moment later by stopped(), which
-            # learns the keyboard's new layout as it starts.
+            # learns the keyboard's new layout as it starts, and reads the
+            # keys files again (Sona Manager's Keyboard Shortcuts page asks
+            # for this after a change).
             for part in self.parts:
-                if part.name == "the keys" and part.process and part.process.poll() is None:
-                    part.reloading = True
-                    part.process.terminate()
+                if part.name == "the keys":
+                    part.argv = keys_argv()
+                    if part.process and part.process.poll() is None:
+                        part.reloading = True
+                        part.process.terminate()
+                    elif not part.gave_up:
+                        self.start(part)
+            invocation.return_value(None)
+        elif method == "PauseKeys":
+            # While Sona Manager asks for a new key, the keys program lets
+            # go of the keyboard, so the key that is pressed reaches the
+            # window (a key it holds never would). Back by itself after two
+            # minutes, in case Sona Manager never says so.
+            self.pause_keys(args[0])
             invocation.return_value(None)
         elif method == "Holding":
             invocation.return_value(GLib.Variant(
                 "(a(ss))", ([(i["app"], i["reason"]) for i in self.held(args[0])],)))
+
+    def pause_keys(self, pause):
+        for part in self.parts:
+            if part.name != "the keys":
+                continue
+            if pause:
+                part.paused = True
+                if part.process and part.process.poll() is None:
+                    part.process.terminate()
+                if self.unpause_timer:
+                    GLib.source_remove(self.unpause_timer)
+                self.unpause_timer = GLib.timeout_add_seconds(
+                    120, lambda: self.pause_keys(False) and False)
+            else:
+                if self.unpause_timer:
+                    GLib.source_remove(self.unpause_timer)
+                    self.unpause_timer = 0
+                if part.paused:
+                    part.paused = False
+                    part.argv = keys_argv()
+                    if not (part.process and part.process.poll() is None):
+                        self.start(part)
+        return False
 
     def client_call(self, _bus, sender, path, _iface, method, _params, invocation):
         if method == "EndSessionResponse":
@@ -867,9 +992,9 @@ def has_windows():
 
 
 def leave(what):
-    """Do it: through the session if it is Sona's, and if it is not (the
-    first log out after the update that brought the Sona desktop is still
-    MATE's session), in the way that works anywhere."""
+    """Do it: through the session if it is Sona's, and if it is not (MATE,
+    when the person chose it in Sona Manager's Desktops), in the way that
+    works anywhere."""
     if what == "sleep":
         subprocess.Popen(["systemctl", "suspend"], stdin=subprocess.DEVNULL)
         return
@@ -885,6 +1010,10 @@ def leave(what):
     elif what == "shutdown":
         subprocess.Popen(["systemctl", "poweroff"], stdin=subprocess.DEVNULL)
     else:
+        # In MATE, MATE's session logs out. "relogin" asks for the login to
+        # happen again first, as this session does at its end.
+        if what == "relogin":
+            relogin_after_mate()
         try:
             session_call("Logout", GLib.Variant("(u)", (1,)), interface=BUS_NAME, path=BUS_PATH)
         except GLib.Error:
@@ -892,6 +1021,20 @@ def leave(what):
             if session:
                 subprocess.Popen(["loginctl", "terminate-session", session],
                                  stdin=subprocess.DEVNULL)
+
+
+def relogin_after_mate():
+    """Log back in after MATE's session has ended. The start of the
+    desktop (sona-session-start, sona-desktop.nix) does it when it finds
+    this mark, once MATE's session is over; doing it now would end the
+    desktop while MATE still logs out."""
+    try:
+        mark = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp",
+                            "sona-relogin")
+        with open(mark, "w"):
+            pass
+    except OSError as e:
+        log(f"Couldn't ask to log back in: {e}")
 
 
 def unsaved():

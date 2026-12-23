@@ -1,98 +1,139 @@
-# sona-programs.nix: programs that come with Sona and can be removed.
+# sona-programs.nix: programs that come with Sona and can be uninstalled.
 #
-# These programs are installed on every Sona computer, new or old, as they
-# always were. What this file adds is that each person can uninstall them
-# (Sona Manager, Popular Software or Installed Programs, or
-# "sona remove NAME") and put them back the same way ("sona add NAME").
-# Today the list is the programs made by the Sona team's own members, Josh
-# and Carol Weeks. The catalog can grow (the "minimal Sona" work plans the
-# same file for more of Sona's programs).
+# Everything in Sona can be uninstalled in Sona Manager (Installed
+# Programs, or "sona remove NAME") and put back the same way ("sona add
+# NAME"). Programs in the catalog below know their descriptions, sizes and
+# any background services or shortcuts that turn off with them; any other
+# package in Installed Programs can also be uninstalled by name and put
+# back.
 #
 # The choice is kept in /etc/nixos/sona-programs.json, which flake.nix
 # reads into sona.programChoice, like sona-services.json:
 #
-#     { "removed": [ "road-ready", "storyshelf" ] }
+#     { "base": "full", "removed": [ "sona-studio", "wine" ], "added": [ ] }
 #
-# No file, or a program not in "removed", means installed. So every Sona
-# computer stays exactly as it was until its person removes something.
-# Updates never write the file; only Sona Manager does. So a program that
-# was removed stays removed through every update, and one that is put back
-# stays.
+#   base     "full" (the normal selection) or "minimal" (the entries
+#            marked minimal). Optional entries must be added on either base.
+#   removed  programs or package names taken out on top of the base
+#   added    optional programs, or programs put back on a minimal base
 #
-# Each program has a switch, sona.programs.ID.enable, which the files that
-# install it (sona.nix, home.nix, sona-tools.nix) look at. Something else
-# of Sona's can keep a program that its person removed, when it cannot work
-# without it: sona.programs.ID.neededBy (Sona Kids keeps Purple Desserts
-# while a kids account's Memory Match tile needs it). /etc/sona/programs.json
-# lists the catalog with each program's state, for Sona Manager.
+# No file means base full and nothing removed: every Sona computer that
+# was set up before this file existed stays exactly as it was. Updates
+# never write the file; only Sona Manager and the installer do. So a
+# program that was removed stays removed through every update, and a
+# program Sona gains later comes to a full computer by itself and is only
+# offered to a minimal one.
+#
+# Each catalog program has a switch, sona.programs.ID.enable, which the
+# files that install it (sona.nix, sona-desktop.nix, sona-tools.nix,
+# home.nix) look at. Something else of Sona's can keep a program that its
+# person removed, when it cannot work without it: sona.programs.ID.neededBy
+# (Sona Kids keeps Purple Desserts while a kids account's Memory Match
+# tile needs it). /etc/sona/programs.json lists the catalog (and any other
+# removed package names) with each program's state, for Sona Manager.
 
 { config, lib, pkgs, ... }:
 
 let
-  # One entry per program that can be removed, in the order Sona Manager
-  # lists them.
+  # One entry per program in the catalog, in the order Sona Manager lists
+  # them under Installed Programs (and under Made by the Sona team in
+  # Popular Software when "by" is non-empty).
   #   name      what Sona Manager calls it
-  #   by        who made it
+  #   by        team member who made it ("" if not a team program)
   #   about     one line on what it is
-  #   commands  the commands (and package names) it brings: "sona remove"
-  #             and "sona add" take these names too, and a Desktop shortcut
-  #             to a removed one says how to put it back
+  #   commands  the commands and package names it brings
+  #   minimal   whether Minimal Sona has it
+  #   mb        roughly how many megabytes uninstalling it frees once old
+  #             versions are cleaned away
   #   with      what else changes when it is removed (said before removing)
-  catalog = [
-    { id = "media-center"; name = "Sona Media Center"; by = "Josh";
-      about = "radio, podcasts, music, audiobooks, films, Audio Vault and the TeamTalk bot in one window";
-      commands = [ "sona-media-center" "sona-radio" ];
-      "with" = "Its TeamTalk bot goes with it. Music and video files still open in VLC. Your music, recordings and bookmarks stay in your home folder."; }
-    { id = "talking-maps"; name = "Talking Maps"; by = "Josh";
-      about = "weather, maps, places nearby, directions, and alerts for rain and severe weather";
-      commands = [ "talking-maps" ];
-      "with" = "Its weather and traffic alerts stop until it is put back."; }
-    { id = "jukebox"; name = "Sona Jukebox"; by = "Josh";
-      about = "every computer at home plays the same queue of music together";
-      commands = [ "sona-jukebox" ];
-      "with" = "The network ports it uses for a room at home are closed too."; }
-    { id = "open-world"; name = "Open World"; by = "Josh";
-      about = "an accessible open-world driving and life audio game";
-      commands = [ "open-world" ]; }
-    { id = "road-ready"; name = "Road Ready"; by = "Josh";
-      about = "a driving test practice and life game that opens in Firefox";
-      commands = [ "road-ready" ]; }
-    { id = "clock-sounds"; name = "Talking Clock sound packs"; by = "Josh";
-      about = "six more sets of chimes and alarm sounds for the Talking Clock: grandfather clock, church bells, cuckoo clock, farmyard, digital and calm";
-      commands = [ "sona-clock-sounds" ];
-      "with" = "The Talking Clock stays, with its Standard sounds: the Westminster chime and your desktop sound pack's alarm. A clock set to one of these packs uses the Standard sounds instead."; }
-    { id = "bluetooth-pairing"; name = "Sona Bluetooth Pairing"; by = "Carol Weeks";
-      about = "says a Bluetooth device's pairing code aloud and asks in a window the screen reader reads; and Your Phone on This Computer";
-      commands = [ "sona-bt-pair" "sona-bt-pair-now" ];
-      "with" = "Bluetooth still pairs, through Blueman's own pairing questions, which a screen reader may not always reach. Your Phone on This Computer goes with it."; }
-    { id = "lifepulse-atlas"; name = "LifePulse Atlas"; by = "Carol Weeks";
-      about = "a life simulation game";
-      commands = [ "lifepulse-atlas" ]; }
-    { id = "storyshelf"; name = "Story Shelf"; by = "Carol Weeks";
-      about = "write, read aloud and publish stories";
-      commands = [ "storyshelf" ];
-      "with" = "Your stories stay in your home folder."; }
-    { id = "purple-desserts"; name = "Purple Desserts"; by = "Carol Weeks";
-      about = "three games in one window, Memory Match among them";
-      commands = [ "purple-desserts" ];
-      "with" = "While a Sona Kids account shows Memory Match, it stays installed for that."; }
-  ];
-  ids = map (e: e.id) catalog;
+  catalog = builtins.fromJSON (builtins.readFile ./sona-tools/catalog.json);
+  teamSoftware = builtins.fromJSON (builtins.readFile ./team-software/catalog.json);
+  teamPackages = import ./team-software/packages.nix { inherit pkgs; };
+  entries = catalog ++ lib.mapAttrsToList (id: app: {
+    inherit id;
+    inherit (app) name by about;
+    optional = true;
+    commands = app.commands or [ ];
+    "with" = app."with" or "";
+    # A program that came from Sona Community (its name there): Sona
+    # Manager then prefers this one, and offers to switch to it.
+    fromCommunity = app.fromCommunity or "";
+    minimal = false;
+    mb = 0;
+  }) teamSoftware;
+  ids = map (e: e.id) entries;
 
   choice = config.sona.programChoice;
-  removed = lib.filter (id: builtins.elem id ids) (choice.removed or [ ]);
+  base = choice.base or "full";
+  rawRemoved = choice.removed or [ ];
+  rawAdded = choice.added or [ ];
+
+  entryRemoved = e:
+    builtins.elem e.id rawRemoved || lib.any (c: builtins.elem c rawRemoved) e.commands;
+  entryAdded = e:
+    builtins.elem e.id rawAdded || lib.any (c: builtins.elem c rawAdded) e.commands;
+  isOn = e:
+    if entryRemoved e then false
+    else if entryAdded e then true
+    else if e ? follows then on.${e.follows}.enable
+    else !(e.optional or false) && (base != "minimal" || (e.minimal or false));
 
   on = config.sona.programs;
+  gone = lib.filter (id: !on.${id}.enable) ids;
+
+  keptCommands = lib.concatMap (e:
+    if on.${e.id}.neededBy != [ ] then [ e.id ] ++ e.commands else [ ]
+  ) entries;
+
+  filterRemoved = xs:
+    if rawRemoved == [ ] then xs
+    else lib.filter (p:
+      let n = p.pname or (lib.getName p); in
+      !(builtins.elem n rawRemoved) || builtins.elem n keptCommands
+    ) xs;
+
+  extraRemoved = lib.filter (r:
+    !lib.any (e: e.id == r || builtins.elem r e.commands) entries
+  ) rawRemoved;
+
+  # Said by a key or a menu entry whose program was uninstalled:
+  #     sona-not-installed ID
+  # Only on computers where something was uninstalled, so a full computer
+  # has exactly the programs it had.
+  notInstalled = pkgs.writeShellApplication {
+    name = "sona-not-installed";
+    runtimeInputs = [ pkgs.coreutils pkgs.speechd pkgs.libnotify pkgs.python3 ];
+    text = ''
+      name=$(python3 -I -c '
+      import json, sys
+      try:
+          items = json.load(open("/etc/sona/programs.json"))["programs"]
+          print(next(p["name"] for p in items if p["id"] == sys.argv[1]))
+      except Exception:
+          print(sys.argv[1])
+      ' "''${1:-}")
+      text="$name is not installed. You can put it back in Sona Manager, Installed Programs."
+      echo "$text"
+      notify-send -a Sona "$name is not installed" "You can put it back in Sona Manager, Installed Programs." 2>/dev/null || true
+      # Said aloud too: a notification can go unheard.
+      spd-say -- "$text" 2>/dev/null || true
+    '';
+  };
 in
 {
+  options.environment.systemPackages = lib.mkOption {
+    apply = filterRemoved;
+  };
+
   options.sona = {
     programChoice = lib.mkOption {
       type = lib.types.attrs;
       default = { };
       description = ''
-        Which of Sona's removable programs were removed (from
-        /etc/nixos/sona-programs.json): { removed = [ ids ]; }. Empty
-        means everything is installed.
+        Which of Sona's programs are installed (from
+        /etc/nixos/sona-programs.json): { base = "full" or "minimal";
+        removed = [ ids ]; added = [ ids ]; }. Empty means full, with
+        nothing removed.
       '';
     };
     programs = lib.listToAttrs (map (e: lib.nameValuePair e.id {
@@ -106,26 +147,66 @@ in
       };
       enable = lib.mkOption {
         type = lib.types.bool;
-        default = !(builtins.elem e.id removed) || on.${e.id}.neededBy != [ ];
+        default = isOn e || on.${e.id}.neededBy != [ ];
         description = "Whether ${e.name} (${e.about}) is installed. Set by sona-programs.json.";
       };
-    }) catalog);
+    }) entries);
+    programsCatalog = lib.mkOption {
+      type = lib.types.listOf lib.types.attrs;
+      default = entries;
+      readOnly = true;
+      internal = true;
+      description = "Sona's catalog programs that can be uninstalled (sona-programs.nix).";
+    };
+    programsKeptCommands = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = keptCommands;
+      readOnly = true;
+      internal = true;
+      description = "Package and command names kept by neededBy even if removed.";
+    };
   };
 
   config = lib.mkMerge [
     {
-      # For Sona Manager: every removable program, whether it is installed
-      # now, whether its person removed it, and what keeps it.
+      sona.programs.orca.neededBy = lib.optional on.orca-bridge.enable "Orca Bridge";
+      environment.systemPackages = lib.concatLists (lib.mapAttrsToList
+        (id: package: lib.optional on.${id}.enable package) teamPackages);
+
+      # For Sona Manager's Installed Programs and Popular Software: every
+      # catalog program (plus any other package name removed by hand),
+      # whether it is installed now, whether its person removed it, and
+      # what keeps it.
       environment.etc."sona/programs.json".text = builtins.toJSON {
-        inherit removed;
+        inherit base;
+        removed = rawRemoved;
+        added = rawAdded;
         programs = map (e: {
-          inherit (e) id name by about commands;
+          inherit (e) id name by about commands minimal mb;
           "with" = e."with" or "";
+          optional = e.optional or false;
+          follows = e.follows or "";
+          fromCommunity = e.fromCommunity or "";
           installed = on.${e.id}.enable;
-          removed = builtins.elem e.id removed;
+          removed = entryRemoved e;
           neededBy = on.${e.id}.neededBy;
-        }) catalog;
+        }) entries ++ map (r: {
+          id = r;
+          name = r;
+          by = "";
+          about = "part of Sona";
+          commands = [ r ];
+          "with" = "";
+          minimal = true;
+          mb = 0;
+          installed = false;
+          removed = true;
+          neededBy = [ ];
+        }) extraRemoved;
       };
     }
+    (lib.mkIf (gone != [ ]) {
+      environment.systemPackages = [ notInstalled ];
+    })
   ];
 }

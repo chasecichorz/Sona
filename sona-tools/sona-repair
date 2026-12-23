@@ -1,0 +1,541 @@
+#!/usr/bin/env python3
+"""sona-repair: talking repair menu for the Sona text console (Control+Alt+F2
+with Fenrir) or any terminal.
+
+    sona-repair           open the numbered repair menu
+    sona-repair status    print a plain health summary and exit
+    sona-repair --help    show usage
+
+Designed for screen readers (Fenrir on text consoles, Linda or Orca in a
+terminal): short plain sentences, numbered choices, no box drawing or screen
+clearing that confuses console screen readers.
+"""
+
+import getpass
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+
+def run_cmd(args, timeout=15, capture=True, env=None):
+    try:
+        if capture:
+            return subprocess.run(
+                args, capture_output=True, text=True, timeout=timeout, env=env
+            )
+        return subprocess.run(args, timeout=timeout, env=env)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(args, 127, "", str(e))
+
+
+def speak_confirm(text):
+    """Speak a short confirmation through spd-say (useful right after switching
+    sound output or restarting speech, so the user hears the active card)."""
+    if os.environ.get("SONA_REPAIR_NO_SPEECH"):
+        return
+    if shutil.which("spd-say"):
+        run_cmd(["spd-say", "-w", text], timeout=10, capture=True)
+
+
+def ask(prompt):
+    try:
+        return input(prompt).strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return ""
+
+
+def confirm(prompt):
+    ans = ask(f"{prompt} (yes or no): ").lower()
+    return ans in ("y", "yes")
+
+
+# ---------- sound outputs ----------
+
+def list_sinks():
+    """Return list of dicts: {name, description, volume_pct, muted, default}."""
+    default_name = run_cmd(["pactl", "get-default-sink"], timeout=5).stdout.strip()
+    raw = run_cmd(["pactl", "list", "sinks"], timeout=8).stdout
+    sinks = []
+    cur = None
+    for line in raw.splitlines():
+        if line.startswith("Sink #"):
+            if cur and cur.get("name"):
+                sinks.append(cur)
+            cur = {"name": "", "description": "", "volume_pct": None, "muted": False, "default": False}
+            continue
+        if cur is None:
+            continue
+        s = line.strip()
+        if s.startswith("Name:"):
+            cur["name"] = s.split(":", 1)[1].strip()
+            cur["default"] = cur["name"] == default_name
+        elif s.startswith("Description:"):
+            cur["description"] = s.split(":", 1)[1].strip()
+        elif s.startswith("Mute:"):
+            cur["muted"] = s.split(":", 1)[1].strip().lower() == "yes"
+        elif s.startswith("Volume:") and cur["volume_pct"] is None:
+            m = re.search(r"(\d+)%", s)
+            if m:
+                cur["volume_pct"] = int(m.group(1))
+    if cur and cur.get("name"):
+        sinks.append(cur)
+    if not sinks:
+        short = run_cmd(["pactl", "list", "short", "sinks"], timeout=5).stdout
+        for line in short.splitlines():
+            parts = line.split("\t")
+            if len(parts) >= 2:
+                name = parts[1].strip()
+                sinks.append({
+                    "name": name,
+                    "description": name,
+                    "volume_pct": None,
+                    "muted": False,
+                    "default": name == default_name,
+                })
+    return sinks
+
+
+def select_sink(sink):
+    name = sink["name"]
+    desc = sink.get("description") or name
+    r = run_cmd(["pactl", "set-default-sink", name], timeout=5)
+    if r.returncode != 0:
+        print(f"Could not switch sound output: {r.stderr.strip() or 'pactl failed'}.")
+        return False
+    run_cmd(["pactl", "set-sink-mute", name, "0"], timeout=5)
+    vol = sink.get("volume_pct")
+    if vol is None or vol < 50:
+        run_cmd(["pactl", "set-sink-volume", name, "70%"], timeout=5)
+    inputs = run_cmd(["pactl", "list", "short", "sink-inputs"], timeout=5).stdout
+    for line in inputs.splitlines():
+        parts = line.split("\t")
+        if parts and parts[0].strip().isdigit():
+            run_cmd(["pactl", "move-sink-input", parts[0].strip(), name], timeout=5)
+    print(f"Sound output is now {desc}, unmuted.")
+    speak_confirm(f"Sound is now on {desc}.")
+    return True
+
+
+def action_pick_sound():
+    print()
+    print("Sound outputs:")
+    sinks = list_sinks()
+    if not sinks:
+        print("No sound outputs were found. Try restarting audio or rebooting.")
+        return
+    for i, s in enumerate(sinks, 1):
+        desc = s["description"] or s["name"]
+        bits = []
+        if s["default"]:
+            bits.append("current")
+        if s["muted"]:
+            bits.append("muted")
+        if s["volume_pct"] is not None:
+            bits.append(f"{s['volume_pct']} percent")
+        extra = f" ({', '.join(bits)})" if bits else ""
+        print(f"{i}. {desc}{extra}")
+    print("L. Listen to each sound card one by one (sona-sound pick)")
+    print("0. Back to repair menu")
+    choice = ask("Choose a number, L, or 0: ")
+    if not choice or choice == "0":
+        return
+    if choice.lower() == "l":
+        if shutil.which("sona-sound"):
+            run_cmd(["sona-sound", "pick"], timeout=180, capture=False)
+        else:
+            print("sona-sound is not installed.")
+        return
+    if choice.isdigit():
+        idx = int(choice) - 1
+        if 0 <= idx < len(sinks):
+            select_sink(sinks[idx])
+            return
+    print("That is not one of the choices.")
+
+
+# ---------- restart speech ----------
+
+def detect_desktop_display():
+    if os.environ.get("DISPLAY"):
+        return os.environ["DISPLAY"]
+    if os.path.exists("/tmp/.X11-unix/X0"):
+        return ":0"
+    return None
+
+
+def action_restart_speech():
+    print()
+    print("Restarting desktop speech and accessibility bus.")
+    # Ensure default sound output is audible.
+    default_sink = run_cmd(["pactl", "get-default-sink"], timeout=5).stdout.strip()
+    if default_sink:
+        run_cmd(["pactl", "set-sink-mute", default_sink, "0"], timeout=5)
+        sinks = list_sinks()
+        for s in sinks:
+            if s["name"] == default_sink and (s["volume_pct"] is not None and s["volume_pct"] < 30):
+                run_cmd(["pactl", "set-sink-volume", default_sink, "60%"], timeout=5)
+
+    r_bus = run_cmd(["systemctl", "--user", "restart", "at-spi-dbus-bus.service"], timeout=15)
+    if r_bus.returncode == 0:
+        print("Accessibility bus restarted.")
+    else:
+        print("Could not restart the accessibility bus: " + (r_bus.stderr.strip() or "no user session bus"))
+
+    r_sd = run_cmd(["systemctl", "--user", "restart", "speech-dispatcher.service"], timeout=15)
+    if r_sd.returncode == 0:
+        print("Speech Dispatcher restarted.")
+
+    display = detect_desktop_display()
+    if display and shutil.which("sona-reader"):
+        env = dict(os.environ, DISPLAY=display)
+        r_sr = run_cmd(["sona-reader", "restart"], timeout=20, env=env)
+        if r_sr.returncode == 0:
+            print(f"Desktop screen reader restarted on display {display}.")
+            if r_sr.stdout.strip():
+                print(r_sr.stdout.strip())
+        else:
+            print("Could not restart desktop screen reader: " + (r_sr.stderr.strip() or r_sr.stdout.strip() or "unknown error"))
+    elif not display:
+        print("No graphical desktop display was found. Use Start the Sona desktop, or switch back with Control+Alt+F1 and press Control+Alt+N.")
+    else:
+        print("sona-reader was not found.")
+
+    speak_confirm("Speech repair finished.")
+
+
+# ---------- Wi-Fi ----------
+
+def nm_fields(line):
+    """Split one line of nmcli -t output. nmcli puts ':' between fields and
+    escapes a ':' or a '\\' inside a field with a backslash (the same as
+    nm_fields in sona-wifi). A plain split would show "a\\b" wrongly and
+    lose a name that ends in a backslash."""
+    fields, cur, i = [], "", 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\" and i + 1 < len(line):
+            cur += line[i + 1]
+            i += 2
+            continue
+        if c == ":":
+            fields.append(cur)
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    fields.append(cur)
+    return fields
+
+
+def parse_wifi_list(raw):
+    best = {}
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        parts = nm_fields(line)
+        if len(parts) < 3:
+            continue
+        ssid = parts[0]
+        if not ssid.strip():
+            continue
+        try:
+            sig = int(parts[1].strip())
+        except ValueError:
+            sig = 0
+        sec = parts[2].strip()
+        if ssid not in best or sig > best[ssid]["signal"]:
+            best[ssid] = {"ssid": ssid, "signal": sig, "security": sec}
+    return sorted(best.values(), key=lambda x: (-x["signal"], x["ssid"].lower()))
+
+
+def action_join_wifi():
+    print()
+    if not shutil.which("nmcli"):
+        print("NetworkManager (nmcli) is not available.")
+        return
+    status = run_cmd(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "dev", "status"], timeout=10).stdout.strip()
+    if status:
+        print("Current network devices:")
+        for line in status.splitlines():
+            parts = nm_fields(line)
+            if len(parts) >= 4:
+                conn = parts[3] or "none"
+                print(f"  {parts[0]} ({parts[1]}): {parts[2]}, network {conn}")
+    print("Scanning for Wi-Fi networks...")
+    res = run_cmd(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"], timeout=20)
+    nets = parse_wifi_list(res.stdout)
+    for i, n in enumerate(nets[:15], 1):
+        sec_word = "open" if not n["security"] or n["security"] == "--" else "secured"
+        print(f"{i}. {n['ssid']} (signal {n['signal']} percent, {sec_word})")
+    print("H. Type a network name by hand")
+    print("0. Back to repair menu")
+    choice = ask("Choose a number, H, or 0: ")
+    if not choice or choice == "0":
+        return
+    ssid = ""
+    secured = True
+    typed = False
+    if choice.lower() == "h":
+        typed = True
+        ssid = ask("Wi-Fi network name: ")
+        if not ssid:
+            return
+        secured = confirm("Does this network have a password?")
+    elif choice.isdigit():
+        idx = int(choice) - 1
+        shown = nets[:15]
+        if 0 <= idx < len(shown):
+            ssid = shown[idx]["ssid"]
+            secured = bool(shown[idx]["security"] and shown[idx]["security"] != "--")
+        else:
+            print("That is not one of the choices.")
+            return
+    else:
+        print("That is not one of the choices.")
+        return
+
+    # A name typed by hand is often a hidden network, which the scan does
+    # not list: "hidden yes" makes nmcli look for it by name.
+    extra = ["hidden", "yes"] if typed else []
+    cmd = ["nmcli", "dev", "wifi", "connect", ssid] + extra
+    pw = ""
+    if secured:
+        pw = getpass.getpass(f"Password for {ssid} (not echoed): ") if sys.stdin.isatty() else ask(f"Password for {ssid}: ")
+    print(f"Connecting to {ssid}...")
+    if pw:
+        # The password goes to nmcli on its input (--ask), as Sona Manager
+        # does: on its command line, any account on this computer could
+        # read it in the list of running programs while it connects.
+        try:
+            r = subprocess.run(["nmcli", "--ask", "dev", "wifi", "connect", ssid] + extra,
+                               input=pw + "\n", capture_output=True, text=True, timeout=45)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            r = subprocess.CompletedProcess(cmd, 127, "", str(e))
+    else:
+        r = run_cmd(cmd, timeout=45)
+    if r.returncode == 0:
+        print(f"Connected to {ssid}.")
+    else:
+        err = (r.stderr or r.stdout).strip() or "connection failed"
+        print(f"Could not connect to {ssid}: {err}")
+
+
+# ---------- roll back ----------
+
+def list_changes():
+    """Sona Manager's Recent Changes, newest first: [(number, line)].
+    sona revert takes these numbers, not NixOS's generation numbers."""
+    r = run_cmd(["sona", "changes"], timeout=15)
+    if r.returncode != 0:
+        return []
+    found = []
+    for ln in r.stdout.splitlines():
+        m = re.match(r"^Change ([0-9]+), ", ln.strip())
+        if m:
+            found.append((m.group(1), ln.strip()))
+    return found
+
+
+def action_rollback():
+    print()
+    print("Recent changes made with Sona Manager, newest first:")
+    changes = list_changes()
+    if changes:
+        for _num, line in changes[:10]:
+            print(f"  {line}")
+    else:
+        print("No changes to list. You can still undo the last change.")
+    print("1. Undo the last change (sudo sona undo)")
+    print("2. Go back to before a change, by its number (sudo sona revert NUMBER)")
+    print("0. Back to repair menu")
+    choice = ask("Choose 1, 2, or 0: ")
+    if choice == "1":
+        if not confirm("Undo the last system change now?"):
+            print("Cancelled.")
+            return
+        r = run_cmd(["sudo", "sona", "undo"], timeout=300, capture=False)
+        if r.returncode == 0:
+            print("Undo finished.")
+        else:
+            print("Undo did not finish cleanly.")
+    elif choice == "2":
+        num = ask("Number of the change to go back before: ")
+        if num not in {n for n, _line in changes}:
+            print("That is not one of the changes listed.")
+            return
+        if not confirm(f"Go back to before change {num} now? Later changes are undone too."):
+            print("Cancelled.")
+            return
+        r = run_cmd(["sudo", "sona", "revert", num], timeout=300, capture=False)
+        if r.returncode == 0:
+            print(f"Went back to before change {num}.")
+        else:
+            print("Revert did not finish cleanly.")
+
+
+# ---------- Sona Assist ----------
+
+def assist_running():
+    pid_file = "/run/sona-assist/pid"
+    if not os.path.isfile(pid_file):
+        return False
+    try:
+        first = open(pid_file).read().split()[0]
+        if first.isdigit():
+            os.kill(int(first), 0)
+            return True
+    except (OSError, IndexError, ValueError):
+        pass
+    return False
+
+
+def action_assist():
+    print()
+    running = assist_running()
+    if running:
+        print("A Sona Assist help session is currently running.")
+        if confirm("Stop the Sona Assist help session?"):
+            r = run_cmd(["sona", "stophelp"], timeout=30, capture=False)
+            if r.returncode == 0:
+                print("Sona Assist stopped.")
+    else:
+        print("No Sona Assist help session is running.")
+        if confirm("Start a Sona Assist help session now?"):
+            run_cmd(["sona", "gethelp"], timeout=60, capture=False)
+
+
+# ---------- health status ----------
+
+def print_status():
+    print("Sona repair status:")
+    # Screen reader
+    if shutil.which("sona-reader"):
+        sr = run_cmd(["sona-reader"], timeout=5).stdout.strip()
+        print(f"  Screen reader: {sr or 'unknown'}")
+    else:
+        print("  Screen reader: sona-reader not found")
+
+    # User services
+    for label, unit in (
+        ("Accessibility bus", "at-spi-dbus-bus.service"),
+        ("Speech Dispatcher", "speech-dispatcher.service"),
+    ):
+        st = run_cmd(["systemctl", "--user", "is-active", unit], timeout=5).stdout.strip() or "unknown"
+        print(f"  {label}: {st}")
+
+    # Sound output
+    sinks = list_sinks()
+    default_sink = next((s for s in sinks if s["default"]), None)
+    if default_sink:
+        desc = default_sink["description"] or default_sink["name"]
+        vol = f"{default_sink['volume_pct']} percent" if default_sink["volume_pct"] is not None else "unknown volume"
+        mute = "muted" if default_sink["muted"] else "unmuted"
+        print(f"  Sound output: {desc} ({vol}, {mute}; {len(sinks)} outputs total)")
+    else:
+        print("  Sound output: none found")
+
+    # Network
+    if shutil.which("nmcli"):
+        net = run_cmd(["nmcli", "-t", "-f", "STATE", "general"], timeout=5).stdout.strip() or "unknown"
+        print(f"  Network: {net}")
+    else:
+        print("  Network: nmcli not found")
+
+    # Disk space on /
+    try:
+        du = shutil.disk_usage("/")
+        free_gb = du.free / (1024 ** 3)
+        used_pct = int(round((du.used / du.total) * 100)) if du.total else 0
+        print(f"  Disk space: {free_gb:.1f} GB free ({used_pct} percent used)")
+    except OSError:
+        print("  Disk space: unknown")
+
+
+# ---------- desktop / power ----------
+
+def action_start_desktop():
+    print()
+    if os.environ.get("DISPLAY"):
+        print("A graphical desktop is already running in this session.")
+        return
+    if not shutil.which("start-sona"):
+        print("start-sona was not found.")
+        return
+    print("Starting the Sona desktop...")
+    run_cmd(["start-sona"], timeout=None, capture=False)
+
+
+def action_power():
+    print()
+    print("1. Restart the computer")
+    print("2. Shut down the computer")
+    print("0. Back to repair menu")
+    choice = ask("Choose 1, 2, or 0: ")
+    if choice == "1" and confirm("Restart the computer now?"):
+        run_cmd(["systemctl", "reboot"], timeout=15, capture=False)
+    elif choice == "2" and confirm("Shut down the computer now?"):
+        run_cmd(["systemctl", "poweroff"], timeout=15, capture=False)
+
+
+# ---------- main menu ----------
+
+def menu_loop():
+    print("Sona Repair Menu.")
+    while True:
+        print()
+        print("1. Restart desktop speech and accessibility bus")
+        print("2. Pick sound card and unmute volume")
+        print("3. Join a Wi-Fi network")
+        print("4. Undo changes made with Sona Manager")
+        print("5. Start or stop Sona Assist remote help")
+        print("6. Check speech, sound, network, and disk status")
+        print("7. Start the Sona desktop")
+        print("8. Restart or shut down the computer")
+        print("0. Exit to the command prompt")
+        choice = ask("Choose a number (0 to 8): ")
+        if choice in ("0", "q", "quit", "exit", ""):
+            if choice == "":
+                # EOF exits cleanly; empty line repeats prompt when interactive.
+                if not sys.stdin.isatty():
+                    break
+                continue
+            print("Leaving Sona Repair Menu.")
+            break
+        elif choice == "1":
+            action_restart_speech()
+        elif choice == "2":
+            action_pick_sound()
+        elif choice == "3":
+            action_join_wifi()
+        elif choice == "4":
+            action_rollback()
+        elif choice == "5":
+            action_assist()
+        elif choice == "6":
+            print()
+            print_status()
+        elif choice == "7":
+            action_start_desktop()
+        elif choice == "8":
+            action_power()
+        else:
+            print("Please type a number from 0 to 8 and press Enter.")
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    if argv and argv[0] == "status":
+        print_status()
+        return 0
+    menu_loop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -8,6 +8,7 @@
     sona-menu --tree        print the classic menu as you have arranged it
                             (for testing)
     sona-menu --hidden      print the entries you have hidden (for testing)
+    sona-menu --places      print Places, and what each one opens (for testing)
 
 Tapping the Super key (the Windows key) opens it; so does Super+Space.
 
@@ -24,7 +25,8 @@ submenus:
     Programs      the programs, in groups (Internet, Office, Games...)
                   or as one list from A to Z
     Settings      everything that changes how the computer works
-    Files         your home folder
+    Places        folders, drives and the network, as in MATE's Places
+                  menu (below); each opens in Caja, the file manager
     Search        the search window (below)
     Help, Run, Log Out, Shut Down or Restart
   Arrow keys move, Right Arrow or Enter opens a submenu, Left Arrow goes
@@ -41,6 +43,14 @@ Search is one list of everything with a search box:
   - Escape closes it. Opening another window closes it too.
 
 The programs are the ones that have a menu entry (the .desktop files).
+
+Places has what MATE's Places menu has, read again each time the menu
+opens: Home Folder, Desktop, Documents, Downloads, Music, Pictures and
+Videos (the ones that exist), your bookmarks (the ones you made in Caja
+or in any file window, ~/.config/gtk-3.0/bookmarks), then Computer, the
+drives that are plugged in, Network, and Connect to Server (Caja's own
+window for a shared folder on another computer or a server: SSH,
+Windows shares, FTP, WebDAV). sona-menu --places prints it.
 
 Changing the menu. On any entry, the Menu key, Shift+F10, a right click
 or a finger held on it opens its own menu of things to do:
@@ -120,6 +130,10 @@ GROUP_CATEGORIES = set().union(*(c for g, c in GROUPS)) | {"Settings"}
 # Where an entry is, in menu-layout.json: a group's name (above), one of
 # these, or "custom:" and the name of a group the person made.
 SETTINGS_KEY = "@settings"
+# Programs marked Settings that the menu lists among the programs instead:
+# Sona Manager (Chase, December 21, 2026: in Programs, and Settings has its
+# categories, one entry each).
+NOT_SETTINGS = {"sona-manager.desktop"}
 LIST_KEY = "@list"          # Programs as one list, A to Z
 CUSTOM = "custom:"
 MARK = "X-Sona-Menu"        # "changed": a copy made by the menu; "own": made by the person
@@ -127,7 +141,8 @@ TRANSLATED = {"Name", "Comment", "Keywords", "GenericName"}
 
 # The classic menu's entries that are not programs.
 # (name, command)
-FILES = ("Files", ["xdg-open", os.path.expanduser("~")])
+# (Places, below, took the place of "Files", the home folder, on
+# December 19, 2026.)
 HELP = ("Help", ["sona", "gui", "--tab", "update"])
 RUN = ("Run", ["sona-desktop", "run"])
 
@@ -179,6 +194,118 @@ SESSION = [
      ["sona-session", "quit", "shutdown"],
      "power off turn off reboot restart sleep suspend shutdown"),
 ]
+
+
+
+# ===== Places =====
+#
+# As MATE's Places menu has it. Each opens in Caja ("--no-desktop": Caja
+# never draws its own desktop over the Sona desktop's).
+FOLDERS = [
+    # (the name in the menu, its xdg-user-dirs name, the folder if none is set)
+    ("Desktop", "DESKTOP", "Desktop"),
+    ("Documents", "DOCUMENTS", "Documents"),
+    ("Downloads", "DOWNLOAD", "Downloads"),
+    ("Music", "MUSIC", "Music"),
+    ("Pictures", "PICTURES", "Pictures"),
+    ("Videos", "VIDEOS", "Videos"),
+]
+
+
+def lines_of(path):
+    """A file's lines, or none if it isn't there."""
+    try:
+        return read_lines(path)
+    except OSError:
+        return []
+
+
+def caja(where):
+    return ["caja", "--no-desktop", where]
+
+
+def user_dirs(home=None):
+    """The folders xdg-user-dirs names (~/.config/user-dirs.dirs):
+    {"DESKTOP": "/home/me/Desktop", ...}."""
+    home = home or os.path.expanduser("~")
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    found = {}
+    for line in lines_of(os.path.join(config, "user-dirs.dirs")):
+        m = re.match(r'\s*XDG_([A-Z]+)_DIR\s*=\s*"(.*)"\s*$', line)
+        if m:
+            found[m.group(1)] = os.path.normpath(m.group(2).replace("$HOME", home))
+    return found
+
+
+def bookmarks(home=None):
+    """The person's GTK bookmarks (Caja's and every file window's), as
+    (name, address) pairs."""
+    from urllib.parse import unquote, urlparse
+    home = home or os.path.expanduser("~")
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    out = []
+    for line in lines_of(os.path.join(config, "gtk-3.0", "bookmarks")):
+        line = line.strip()
+        if not line or "://" not in line.split(" ", 1)[0]:
+            continue
+        uri, _, label = line.partition(" ")
+        if not label:
+            path = unquote(urlparse(uri).path).rstrip("/")
+            label = os.path.basename(path) or uri
+        out.append((label.strip(), uri))
+    return out
+
+
+def drives():
+    """The drives that are plugged in and ready (USB sticks, discs, other
+    disks), as (name, address) pairs, the way Caja shows them."""
+    try:
+        import gi
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio
+        mounts = Gio.VolumeMonitor.get().get_mounts()
+    except Exception:
+        return []
+    out = []
+    for mount in mounts:
+        if mount.is_shadowed():
+            continue
+        root = mount.get_root()
+        path = root.get_path() if root is not None else None
+        if path == "/":
+            continue
+        out.append((mount.get_name(), root.get_uri()))
+    return sorted(out, key=lambda d: d[0].lower())
+
+
+def places(home=None, with_drives=True):
+    """Places, top to bottom: (name, command) pairs, and None for a line
+    between parts."""
+    home = home or os.path.expanduser("~")
+    dirs = user_dirs(home)
+    out = [("Home Folder", caja(home))]
+    seen = {os.path.normpath(home)}
+    for name, key, default in FOLDERS:
+        path = dirs.get(key) or os.path.join(home, default)
+        # A folder set to the home folder itself (xdg-user-dirs does that
+        # for one the person removed) is not listed twice.
+        if os.path.normpath(path) in seen or not os.path.isdir(path):
+            continue
+        seen.add(os.path.normpath(path))
+        out.append((name, caja(path)))
+    from urllib.parse import unquote, urlparse
+    for label, uri in bookmarks(home):
+        if uri.startswith("file://") and os.path.normpath(unquote(urlparse(uri).path)) in seen:
+            continue
+        out.append((label, caja(uri)))
+    out.append(None)
+    out.append(("Computer", caja("computer:///")))
+    for name, uri in (drives() if with_drives else []):
+        out.append((name, caja(uri)))
+    out.append(None)
+    out.append(("Network", caja("network:///")))
+    out.append(("Connect to Server", ["caja-connect-server"]))
+    return out
 
 
 class Item:
@@ -345,6 +472,12 @@ def default_group(categories):
     """Where a program's kind puts it: SETTINGS_KEY or a group in GROUPS."""
     if "Settings" in categories:
         return SETTINGS_KEY
+    # A game always goes in Games, even when it is also marked
+    # Accessibility (many audio games are). Universal Access is kept for
+    # tools such as Linda and Onboard. Josh asked for this in December 2026,
+    # and checks/menu-edit-test.py keeps it so.
+    if "Game" in categories:
+        return "Games"
     for name, cats in GROUPS:
         if set(categories) & cats:
             return name
@@ -356,6 +489,8 @@ def group_of(item, layout):
     placed = place.get(item.id)
     if placed in custom_groups(layout):
         return placed
+    if item.id in NOT_SETTINGS:
+        return default_group(item.categories - {"Settings"})
     return default_group(item.categories)
 
 
@@ -983,6 +1118,12 @@ def run_gui(argv):
                     setattr(self, attr, changed)
                     self.menu = None
             self.layout = load_layout()
+            # Places change as drives come and go and bookmarks are made:
+            # read them each time, and build the menu again if they changed.
+            now = places()
+            if now != getattr(self, "places", None):
+                self.places = now
+                self.menu = None
 
         def front(self, window):
             """Bring one of our windows forward, asking for the keyboard the
@@ -1196,8 +1337,16 @@ def run_gui(argv):
                 inside + [Gtk.SeparatorMenuItem(), switch]), info=("top", "Programs")))
             menu.append(entry("Settings", submenu=submenu(
                 [program(i, SETTINGS_KEY) for i in settings]), info=("top", "Settings")))
-            menu.append(Gtk.SeparatorMenuItem())
-            menu.append(command(*FILES))
+            # Places (places() above), as MATE has them.
+            inside = []
+            for place in self.places:
+                if place is None:
+                    inside.append(Gtk.SeparatorMenuItem())
+                    continue
+                name, argv = place
+                inside.append(entry(name, lambda n=name, a=argv: self.start(Item(n, command=a)),
+                                    info=("place", name)))
+            menu.append(entry("Places", submenu=submenu(inside), info=("top", "Places")))
             menu.append(Gtk.SeparatorMenuItem())
             menu.append(entry("Search", self.search_from_classic, info=("top", "Search")))
             menu.append(command(*HELP))
@@ -2176,6 +2325,10 @@ def main():
         gi.require_version("Gtk", "3.0")
         print_tree(load_items(), load_layout(), programs_view())
         return 0
+    if args[:1] == ["--places"]:
+        for place in places():
+            print("-" if place is None else f"{place[0]}    {shlex.join(place[1])}")
+        return 0
     if args[:1] == ["--hidden"]:
         for item_id, name in hidden_entries(load_layout()):
             print(f"{name}    ({item_id})")
@@ -2202,7 +2355,10 @@ def print_tree(items, layout, view, out=None):
     print("Settings", file=out)
     for item in settings:
         print("    " + item.name, file=out)
-    for name in [FILES[0], "Search", HELP[0], RUN[0]] + [e[0] for e in SESSION]:
+    print("Places", file=out)
+    for place in places():
+        print("    " + (place[0] if place else "-"), file=out)
+    for name in ["Search", HELP[0], RUN[0]] + [e[0] for e in SESSION]:
         print(name, file=out)
 
 

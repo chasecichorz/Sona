@@ -13,6 +13,8 @@
     sona-settings button power    the power button was pressed
     sona-settings carry-over      carry a person's MATE settings over to
                                   Sona's own (done once, by home.nix)
+    sona-settings carry-back      the other way: the Sona desktop's
+                                  settings to MATE's (Sona's Arch packages)
 
 The settings themselves are kept in the desktop's settings store, under
 org.sona.desktop (sona-tools/org.sona.desktop.gschema.xml lists them all).
@@ -71,6 +73,59 @@ def ok(argv, limit=10):
                               stdin=subprocess.DEVNULL).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+class _ScreenSaverInfo(ctypes.Structure):
+    _fields_ = [("window", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int),
+                ("til_or_since", ctypes.c_ulong), ("idle", ctypes.c_ulong),
+                ("event_mask", ctypes.c_ulong)]
+
+
+_idle = {}
+
+
+def idle_ms():
+    """How long, in milliseconds, since a key or the mouse was last used,
+    as the X server's screen saver extension counts it (0 if it can't be
+    told). Asked over a connection of its own, kept open: xprintidle,
+    which Sona ran every ten seconds for this before December 2026,
+    opened one each time."""
+    if "lib" not in _idle:
+        _idle["lib"] = None
+        try:
+            # (sona-tools.nix writes the libraries' full paths in here.)
+            x11 = ctypes.CDLL(_library("@libX11@", "libX11.so.6"))
+            xss = ctypes.CDLL(_library("@libXss@", "libXss.so.1"))
+            x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XDefaultRootWindow.restype = ctypes.c_ulong
+            x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+            xss.XScreenSaverQueryInfo.restype = ctypes.c_int
+            xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                                                  ctypes.POINTER(_ScreenSaverInfo)]
+            xss.XScreenSaverQueryExtension.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
+            dpy = x11.XOpenDisplay(None)
+            event, error = ctypes.c_int(), ctypes.c_int()
+            if not dpy or not xss.XScreenSaverQueryExtension(dpy, ctypes.byref(event),
+                                                             ctypes.byref(error)):
+                log("the idle time can't be read: no display, or no screen saver extension")
+            else:
+                _idle["lib"] = (xss, dpy, x11.XDefaultRootWindow(dpy))
+        except (OSError, AttributeError) as e:
+            log(f"the idle time can't be read: {e}")
+    if not _idle["lib"]:
+        return 0
+    xss, dpy, root = _idle["lib"]
+    info = _ScreenSaverInfo()
+    if not xss.XScreenSaverQueryInfo(dpy, root, ctypes.byref(info)):
+        return 0
+    return int(info.idle)
+
+
+def _library(path, name):
+    """The full path sona-tools.nix wrote in, or else the plain name."""
+    return name if path.startswith("@") else path
 
 
 def start(argv):
@@ -162,6 +217,44 @@ def keys_learn_layout():
 
 def dconf_write(path, value):
     ok(["dconf", "write", path, value])
+
+
+# What the Sona desktop last wrote into another desktop's settings (GNOME's, Metacity's
+# and Marco's look), and the Sona setting it came from: { path: [written, from] }.
+SHARED_RECORD = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                             "sona", "shared-settings.json")
+
+
+def share_setting(path, value, source):
+    """Writes value into another desktop's setting at path, unless the person set that
+    setting themselves, in that desktop. On Arch (and anywhere Sona is one desktop among
+    others) a person's own GNOME theme, icons or font must not be overwritten at every Sona
+    login. It is written when nobody has set it, when it still holds what Sona wrote last time,
+    or when the person changed the Sona setting it comes from (source) since then, in Sona
+    Manager: then they asked for it."""
+    try:
+        with open(SHARED_RECORD) as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        record = {}
+    now = run(["dconf", "read", path]).strip()
+    written, was_source = (record.get(path) or [None, None])[:2]
+    if now in ("", value, written) or (was_source is not None and source != was_source):
+        if now != value:
+            dconf_write(path, value)
+        record[path] = [value, source]
+    else:
+        if path not in record or record[path][1] != source:
+            log(f"{path} is the person's own ({now}); left as it is.")
+        record[path] = [written, source]
+    try:
+        os.makedirs(os.path.dirname(SHARED_RECORD), exist_ok=True)
+        tmp = SHARED_RECORD + ".new"
+        with open(tmp, "w") as f:
+            json.dump(record, f, indent=1)
+        os.replace(tmp, SHARED_RECORD)
+    except OSError as e:
+        log(f"the record of shared settings could not be written: {e}")
 
 
 # ---------- brightness ----------
@@ -481,14 +574,23 @@ class Daemon:
         run(["xrdb", "-merge"], text_in=resources)
         # The window manager's borders and title bars, and the same look
         # for the programs that ask GNOME's settings and not the screen.
+        # (Never over a setting the person made themselves in another desktop:
+        # share_setting.)
         window_theme = g("interface", "window-theme") or ""
-        dconf_write("/org/gnome/metacity/theme/name", f"'{window_theme}'")
-        dconf_write("/org/gnome/metacity/theme/type",
-                    "'metacity'" if self.has_window_theme(window_theme) else "'gtk'")
+        share_setting("/org/gnome/metacity/theme/name", f"'{window_theme}'", window_theme)
+        share_setting("/org/gnome/metacity/theme/type",
+                      "'metacity'" if self.has_window_theme(window_theme) else "'gtk'", window_theme)
+        # The window manager itself (Marco, since December 20, 2026). Its
+        # setting is MATE's too: shared like the others, so a choice made in
+        # MATE stays. Marco can only draw a theme with window borders of
+        # its own (metacity-1).
+        if self.has_window_theme(window_theme):
+            share_setting("/org/mate/marco/general/theme", f"'{window_theme}'", window_theme)
         for key, value in (("gtk-theme", g("interface", "gtk-theme")),
                            ("icon-theme", g("interface", "icon-theme")),
                            ("font-name", g("interface", "font-name"))):
-            dconf_write(f"/org/gnome/desktop/interface/{key}", "'" + str(value).replace("'", "") + "'")
+            value = str(value).replace("'", "")
+            share_setting(f"/org/gnome/desktop/interface/{key}", f"'{value}'", value)
 
     def has_window_theme(self, name):
         if not name:
@@ -567,34 +669,33 @@ class Daemon:
     def numlock_at_login(self):
         state = self.get("keyboard", "numlock-state")
         if state in ("on", "off"):
-            ok(["numlockx", state])
+            ok(["sona-keyboard", "numlock", state])
 
     def typing_help(self):
         g = lambda key: self.get("typing-help", key)  # noqa: E731
-        # The keyboard's own shortcuts for these (Shift five times) stay
-        # off: a screen reader's keys set them off by accident.
-        ok(["xkbset", "-accessx"])
+        # (sona-keyboard, sona-tools/sona-keyboard.c: all of it in one change.)
+        cmd = ["sona-keyboard", "typing-help",
+               # The keyboard's own shortcuts for these (Shift five times)
+               # stay off: a screen reader's keys set them off by accident.
+               "shortcuts", "off",
+               "sticky", "on" if g("stickykeys-enable") else "off"]
         if g("stickykeys-enable"):
-            ok(["xkbset", "sticky", "-twokey", "latchlock" if g("stickykeys-latch-to-lock")
-                else "-latchlock"])
-        else:
-            ok(["xkbset", "-sticky"])
-        ok(["xkbset", "slowkeys", str(g("slowkeys-delay"))] if g("slowkeys-enable")
-           else ["xkbset", "-slowkeys"])
-        ok(["xkbset", "bouncekeys", str(g("bouncekeys-delay"))] if g("bouncekeys-enable")
-           else ["xkbset", "-bouncekeys"])
+            cmd += ["sticky-two-keys", "off",
+                    "sticky-lock", "on" if g("stickykeys-latch-to-lock") else "off"]
+        cmd += ["slow", str(g("slowkeys-delay")) if g("slowkeys-enable") else "off",
+                "bounce", str(g("bouncekeys-delay")) if g("bouncekeys-enable") else "off",
+                "mouse", "on" if g("mousekeys-enable") else "off"]
         if g("mousekeys-enable"):
-            ok(["xkbset", "mousekeys"])
             # (wait before moving, 100 ms between steps, steps until full
             # speed, dots a step, the curve MATE used)
-            ok(["xkbset", "mousekeysaccel", str(g("mousekeys-init-delay")), "100",
-                str(max(1, g("mousekeys-accel-time") // 100)),
-                str(max(1, g("mousekeys-max-speed") * 100 // 1000)), "50"])
-        else:
-            ok(["xkbset", "-mousekeys"])
+            cmd += ["mouse-speed", str(g("mousekeys-init-delay")), "100",
+                    str(max(1, g("mousekeys-accel-time") // 100)),
+                    str(max(1, g("mousekeys-max-speed") * 100 // 1000)), "50"]
         # Left alone, the keyboard switches all of these off again after a
         # while without typing.
-        ok(["xkbset", "exp", "=sticky", "=slowkeys", "=bouncekeys", "=mousekeys", "=accessx"])
+        cmd += ["keep"]
+        if not ok(cmd):
+            log("the typing help could not be set: " + " ".join(cmd[2:]))
 
     def lock_keys_changed(self, keymap):
         """Num Lock is remembered for the next log in, and Caps Lock and
@@ -813,8 +914,7 @@ class Daemon:
     # ----- "not in use": the screen, sleep and the lock -----
 
     def idle_seconds(self):
-        out = run(["xprintidle"], 5).strip()
-        return int(out) // 1000 if out.isdigit() else 0
+        return idle_ms() // 1000
 
     def kept_awake(self):
         """True while a program asks for the screen to stay on (a film, a
@@ -1101,6 +1201,156 @@ def carry_over_now():
     there is none, so a short-lived one is used (as sona-dconf does in
     home.nix)."""
     writes = {}
+    # Only what the person chose: their own settings, not Sona's defaults
+    # for MATE (sona-desktop.nix puts those in a system settings database,
+    # which "dconf read" reads too, since MATE is installed as a second
+    # choice). Without this, every new account had Sona's MATE defaults
+    # "carried over" as choices of its own. A profile with the person's own
+    # database alone does it.
+    import tempfile
+    profile = tempfile.NamedTemporaryFile("w", prefix="sona-carry-", suffix=".profile",
+                                          delete=False)
+    profile.write("user-db:user\n")
+    profile.close()
+    only_own = dict(os.environ, DCONF_PROFILE=profile.name)
+
+    def read(path):
+        if path in writes:
+            return writes[path]
+        try:
+            r = subprocess.run(["dconf", "read", path], capture_output=True, text=True,
+                               timeout=20, stdin=subprocess.DEVNULL, env=only_own)
+            return r.stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    def write(path, value):
+        writes[path] = value
+
+    try:
+        done = carry_over(read, write)
+    finally:
+        os.unlink(profile.name)
+    if writes:
+        folders = {}
+        for path, value in writes.items():
+            folder, key = path.strip("/").rsplit("/", 1)
+            folders.setdefault(folder, []).append(f"{key}={value}")
+        text = "".join(f"[{folder}]\n" + "\n".join(lines) + "\n\n"
+                       for folder, lines in folders.items())
+        load = ["dconf", "load", "/"]
+        if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+            load = ["dbus-run-session", "--"] + load
+        try:
+            r = subprocess.run(load, input=text, text=True, capture_output=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print(f"could not write the settings: {e}", file=sys.stderr)
+            return 1
+        if r.returncode != 0:
+            print("could not write the settings: " + r.stderr.strip(), file=sys.stderr)
+            return 1
+    for item in done:
+        print("carried over:", item)
+    return 0
+
+
+
+# ---------- carrying settings back to MATE ----------
+# (From the Sona desktop's settings to MATE's: kept for Sona's Arch
+# packages, where MATE is the desktop; carry_pairs above is the same list.)
+MATE_WORDS = {"ctrl": "<Primary>", "alt": "<Alt>", "shift": "<Shift>", "super": "<Mod4>"}
+
+
+def key_for_mate(line):
+    words = [w.strip() for w in line.split("+")]
+    if not words or not words[-1]:
+        return None
+    mods = []
+    for w in words[:-1]:
+        mod = MATE_WORDS.get(w.lower())
+        if not mod:
+            return None
+        mods.append(mod)
+    return "".join(mods) + words[-1]
+
+
+def own_keys(path):
+    """The keys in a keys file of a person's own (~/.config/sona/keys):
+    (name, key, command) for each."""
+    keys = []
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return keys
+    name = ""
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("#"):
+            name = line.lstrip("#").strip()
+        elif line.strip() and not line[0].isspace():
+            command = lines[i + 1].strip() if i + 1 < len(lines) and lines[i + 1][:1].isspace() else ""
+            key = key_for_mate(line.strip())
+            if key and command:
+                keys.append((name or command, key, command))
+            name = ""
+            i += 1
+        i += 1
+    return keys
+
+
+def carry_back(read, write, config=CONFIG):
+    """The other way: on December 18, 2026 Sona went back to MATE. Each
+    setting a person chose on the Sona desktop is copied to MATE's place
+    for it. Sona's is the newer choice, so it wins over what MATE had from
+    before December 5. Keys of their own become MATE keyboard shortcuts.
+    read(path) gives a value as the settings tool prints it, or "";
+    write(path, value) sets one."""
+    done = []
+    quote = "'"
+    for mate, sona in carry_pairs():
+        if sona.startswith("/org/gnome/"):
+            continue  # the window manager's own; Sona set these for everyone
+        if not sona.startswith("/"):
+            sona = "/org/sona/desktop/" + sona
+        value = read(sona)
+        if value:
+            write(mate, value)
+            done.append(mate)
+    enabled = read("/org/sona/desktop/lock/enabled")
+    if enabled:
+        write("/org/mate/screensaver/idle-activation-enabled", enabled)
+        write("/org/mate/screensaver/lock-enabled", enabled)
+        done.append("/org/mate/screensaver/lock-enabled")
+    minutes = read("/org/sona/desktop/lock/idle-minutes")
+    if minutes:
+        write("/org/mate/desktop/session/idle-delay", minutes)
+    on_sleep = read("/org/sona/desktop/lock/on-sleep")
+    if on_sleep:
+        write("/org/mate/power-manager/lock-suspend", on_sleep)
+    keys = own_keys(os.path.join(config, "sona", "keys"))
+    n = 0
+    for name, key, command in keys:
+        while read(f"/org/mate/desktop/keybindings/custom{n}/binding"):
+            n += 1
+        base = f"/org/mate/desktop/keybindings/custom{n}/"
+        esc = lambda t: quote + t.replace("\\", "\\\\").replace(quote, "\\" + quote) + quote
+        write(base + "name", esc(name))
+        write(base + "binding", esc(key))
+        write(base + "action", esc(command))
+        done.append(base)
+        n += 1
+    return done
+
+
+def carry_back_now():
+    """Reads with the settings tool, which needs nothing running. What is
+    to be written is collected and written in one go at the end; that
+    needs a message bus, and when this runs at startup or in an update
+    there is none, so a short-lived one is used (as sona-dconf does in
+    home.nix)."""
+    writes = {}
 
     def read(path):
         if path in writes:
@@ -1110,7 +1360,7 @@ def carry_over_now():
     def write(path, value):
         writes[path] = value
 
-    done = carry_over(read, write)
+    done = carry_back(read, write)
     if writes:
         folders = {}
         for path, value in writes.items():
@@ -1171,6 +1421,8 @@ def main():
         return 0
     if args[0] == "carry-over":
         return carry_over_now()
+    if args[0] == "carry-back":
+        return carry_back_now()
     print(__doc__)
     return 2
 

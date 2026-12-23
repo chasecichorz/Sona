@@ -82,10 +82,17 @@ jobs:
       - name: Look for newer programs
         id: update
         run: |
-          nix flake update postroom station github-notifier open-world road-ready space-battles sona-linux-installer 2>&1 | tee update.log
-          # CodeRabbit's command line is a download, not a flake input.
-          ./coderabbit/update.sh 2>&1 | tee -a update.log
-          if git diff --quiet flake.lock coderabbit/version.json; then
+          # The programs that are not a core part of Sona have repositories
+          # of their own since December 16, 2026 (flake.nix, sonaApps).
+          # CodeRabbit's repository keeps its newest version by itself.
+          nix flake update postroom station github-notifier space-battles sona-linux-installer \
+            sona-studio sona-mud sona-jukebox talking-maps audiovault-desktop virtual-cables \
+            sonobus-window teamtalk-bot codex-access coderabbit sound-packs \
+            sona-media-center purple-desserts storyshelf sona-magnifier 2>&1 | tee update.log
+          # Open World is not a flake input (open-world.nix says why): its
+          # commit and fingerprints are in open-world.json.
+          tools/update-open-world.sh 2>&1 | tee -a update.log
+          if git diff --quiet flake.lock open-world.json; then
             echo "changed=no" >> "$GITHUB_OUTPUT"
             echo "The programs are already the newest versions."
           else
@@ -94,7 +101,9 @@ jobs:
       - name: Build the programs, and check that Sona still evaluates
         if: steps.update.outputs.changed == 'yes'
         run: |
-          nix build --no-link --print-build-logs .#postroom .#station .#github-notifier .#coderabbit .#space-battles
+          nix build --no-link --print-build-logs .#postroom .#station .#github-notifier .#coderabbit .#space-battles \
+            .#sona-studio .#sona-mud .#sona-jukebox .#talking-maps .#audiovault-desktop .#virtual-cables \
+            .#sona-media-center .#open-world .#purple-desserts .#storyshelf .#sonobus .#sona-magnifier
           nix eval --raw .#sona-system.drvPath
           # The Sona Linux Installer's part is only on the install disc.
           nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath
@@ -107,14 +116,14 @@ jobs:
           git config user.name "Sona version refresh"
           git config user.email "noreply@github.com"
           git checkout -B refresh-programs
-          git add flake.lock coderabbit/version.json
+          git add flake.lock open-world.json
           git commit -m "Refresh programs: $(date -u +'%B %-d, %Y')"
           git push --force origin refresh-programs
           {
             echo "The daily look for newer versions of Sona's own programs found these:"
             echo
             echo '```'
-            { grep -E "Updated input|→|CodeRabbit command line" update.log || true; } | sed 's/?narHash=[^ ]*//'
+            { grep -E "Updated input|→|CodeRabbit command line|update-open-world: (Open World|the sounds)" update.log || true; } | sed 's/?narHash=[^ ]*//'
             echo '```'
             echo
             echo "They build, and Sona's system evaluates with them, so this is merged by itself."
@@ -176,8 +185,9 @@ jobs:
           df -h /
       - name: Let a build use a sandbox of its own
         if: steps.update.outputs.changed == 'yes' || inputs.build_anyway
-        # VMware Workstation unpacks itself inside a small sandbox of its
-        # own (bubblewrap) while it is built. GitHub's Ubuntu forbids
+        # VMware Workstation, while it was part of Sona (until 2026-12-20),
+        # unpacked itself inside a small sandbox of its own (bubblewrap)
+        # while it was built, and other programs may too. GitHub's Ubuntu forbids
         # ordinary programs to make one, and the build stopped there with
         # "bwrap: setting up uid map: Permission denied", so a whole Sona
         # system could never build here. Sona computers allow it, and so
@@ -191,7 +201,9 @@ jobs:
         if: steps.update.outputs.changed == 'yes' || inputs.build_anyway
         continue-on-error: true
         run: |
-          nix build --no-link --print-build-logs .#sona-system 2>&1 | tee build.log | tail -n 400
+          # (With it, the check that working a system out still needs no
+          # download of Linda's eSpeak NG sources: linda-package.nix.)
+          nix build --no-link --print-build-logs .#sona-system .#checks.x86_64-linux.linda-sources 2>&1 | tee build.log | tail -n 400
           df -h /
       - name: Start it in a virtual machine and check that it talks
         id: talks

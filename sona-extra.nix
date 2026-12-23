@@ -4,8 +4,8 @@
 #                             a list of names like [ "services.jellyfin" ]
 #   sona-settings.json        settings changed in the System and Settings
 #                             tabs: { "name": { "loc": [ ... ], "value": ... } }
-#   sona-users.json           people added in the Accounts tab, and who is
-#                             an administrator
+#   sona-users.json           people added in the Accounts tab, who is an
+#                             administrator, and who has accessibility off
 #   sona-hardware.json        fixes from the Hardware category, like
 #                             { "nvidia": { "package": "stable", "open": true,
 #                               "prime": { "nvidia": "PCI:1:0:0", "intel": ... } } }
@@ -48,6 +48,15 @@ in
       sona.kids.users = lib.attrNames (lib.filterAttrs (_: p: p.kids or false) people);
       sona.kids.readerUsers = lib.attrNames
         (lib.filterAttrs (_: p: (p.kids or false) && (p.accessibility or false)) people);
+      # Normal accounts with accessibility turned off in the Accounts tab
+      # ("readerAtLogin": false): the screen reader doesn't start
+      # when they log in (sona-reader at-login, in every desktop).
+      # Everyone else gets it, as always.
+      # (Not "accessibility": older Sona Managers wrote false there when a
+      # kids account became a normal one.)
+      environment.etc."sona/no-reader-users".text = lib.concatMapStrings (n: n + "\n")
+        (lib.attrNames (lib.filterAttrs
+          (_: p: !(p.kids or false) && (p.readerAtLogin or true) == false) people));
     }]
     # Hardware fixes (the Hardware category, installer/sona-hardware.py).
     ++ lib.optional (hardware ? nvidia) (let n = hardware.nvidia; in {
@@ -85,6 +94,26 @@ in
     ++ lib.optional (hardware.qemu-guest or false) {
       services.qemuGuest.enable = true;
       services.spice-vdagentd.enable = true;
+    }
+    ++ lib.optional (hardware.virtualbox-guest or false) {
+      virtualisation.virtualbox.guest.enable = true;
+    }
+    # Secure Boot (experimental): Ubuntu's signed shim, GRUB and kernel
+    # (secure-boot/installed.nix). The installer writes it when the
+    # computer starts with Secure Boot on.
+    ++ lib.optional (hardware.secure-boot or false) {
+      sona.secureBoot.enable = true;
+    }
+    # A new NVIDIA card (GTX 16, RTX and later) with no NVIDIA driver set
+    # up yet: the free nouveau driver faults on these soon after the desktop
+    # starts, and Linda with it, so it stays off and the screen runs on the
+    # basic display. The installer writes this (sona-hardware.py); NVIDIA's
+    # driver, once set up, keeps nouveau off by itself.
+    ++ lib.optional (hardware.nvidia-basic or false) {
+      boot.blacklistedKernelModules = [ "nouveau" ];
+    }
+    ++ lib.optional (hardware.hyperv-guest or false) {
+      virtualisation.hypervGuest.enable = true;
     }
     # Face recognition (Howdy) with an IR camera, from Sign-in and Security.
     ++ lib.optional (hardware ? face) {

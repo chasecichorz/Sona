@@ -7,9 +7,1492 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 22, 2026
+-----------------
+
+- Brandon's programs are listed under Made by the Sona team in Sona
+  Manager's Popular Software: DECtalk PC, and the Gemini, GPT and Grok
+  windows, each marked "by Brandon".
+
+- Microphone effects are steadier. Changing an effect, or its strength,
+  while a voice chat or a recorder uses your microphone no longer sends
+  it back to your plain microphone: it keeps Sona microphone (with
+  effects), with only a moment of silence while the new effects start.
+  Turning effects on and off quickly, one after another, no longer ends
+  in "The microphone effects could not be started", and no longer leaves
+  them half on. Nothing to do: your effects stay as you chose them.
+
+- Three more AI helpers for code, each in a window made like the Claude
+  Code Window, with the same keys and the same speech: the Gemini Window
+  (Google's Gemini CLI), the GPT Window (OpenAI's GPT, through Codex)
+  and the Grok Window (xAI's Grok, through OpenCode). They are offered,
+  not installed: each needs a paid key or account of its own. Add them
+  in Sona Manager (Gemini CLI, GPT Window, Grok Window), or with "sona
+  add gemini-cli", "sona add gpt-window" or "sona add grok-window", and
+  remove them the same way. Gemini CLI no longer works with personal
+  Google accounts (Google's change in June 2026); for those, the
+  Antigravity Window is the way. README.txt says more about each.
+
+- DECtalk PC: the DECtalk PC card of 1991, emulated, with sixteen
+  releases of its software (4.0 to 4.6; US and British English, Spanish,
+  Latin American Spanish and German), from Brandon Hennis's DECtalk PC1.
+  Each release is a voice of its own for Linda's Speech Dispatcher
+  choice, Orca and Fenrir, and the card is also a voice for Linda itself,
+  which starts speaking sooner. It is offered, not installed: add it in
+  Sona Manager (DECtalk PC) or with "sona add dectalk-pc", and remove it
+  the same way. If you installed the DECtalk PC1 add-on in Linda yourself,
+  yours is kept as it is.
+
+- New: Tux Typing (talking), under Games. It is the typing game for
+  children by the Tux4Kids team, and Sona made it speak: the menus, the
+  lessons, Phrase Typing, Fish Cascade and Comet Zap. It says each
+  letter to type, the key you pressed when it is wrong, and your words
+  per minute at the end. In the games it says each falling word, with a
+  tick from the side where it falls, "hurry" before it lands, and your
+  score. F1 says the keys. F5 turns speech off for children who can see
+  the screen, F6 and F7 change its speed, F8 and F9 the game speed.
+  Don't want it? Sona Manager, Installed Programs, or: sona remove
+  tux-typing.
+
+- Anyone can now offer Sona a program they made. It stays in its own
+  repository on GitHub; a pull request adds it to the list of team
+  programs. An automatic check on GitHub tries it, and once a trusted
+  Sona reviewer approves it, it is added by itself. CONTRIBUTING.txt
+  says how. Nothing changes on your computer: new programs only show up
+  in Sona Manager, under Popular Software, Made by the Sona team, for
+  you to install if you want.
+
+- New: Feedback, in Sona Manager (Control+J, then type
+  feedback, bug or feature request). Report a problem or ask for a
+  feature, with a title and a description. No account is needed. A box
+  shows exactly which details about the computer go with it, and a check
+  box turns them off. Unless you choose private, it is posted on GitHub
+  for everyone to read. Anything that looks like a password or personal
+  details is kept private by Sona's server, and you are told why. In a
+  terminal: sona feedback.
+
+- New, and optional: Fun with Language, a talking word tool with word
+  games. It has a Dictionary, a Thesaurus, Spelling Help that finds
+  words you can only spell by ear (fonetik finds phonetic), Word Info
+  with syllables and rhymes, a short Grammar Guide, and seven games:
+  Hangman, Anagrams, Word Builder, Jumble, Spelling Bee, Word Quiz and
+  Letter Race. Your screen reader reads it; its own voice speaks the
+  games, in Keynote Gold when Retro voices are installed. Add it in
+  Sona Manager, Popular Software, Made by the Sona team, or with "sona
+  add fun-with-language"; remove it the same way.
+
+- New: Community Programs, in Sona Manager under Software. These are
+  programs made by people in Sona's community, a little like Arch's
+  AUR, each one plainly labelled as not checked by the Sona team. They
+  are installed for your account only. Submit a program, on the same
+  page, adds your own from its GitHub repository: Sona Manager checks it
+  builds and opens the pull request for you. In a terminal: sona
+  community list, search, install, remove, update and submit.
+
+- Sona Manager's Get Support page shows Sona's support phone number
+  and email address each in its own box. Tab to it, and read it
+  a character at a time with Left and Right. Beside them, Copy phone
+  number puts the number on the clipboard, and Email Sona support opens
+  a new email to support@sonalinux.com.
+
+- GitHub Notifier is no longer part of Sona. It ran in the background
+  for people signed in to GitHub, and it is taken out of every Sona
+  computer with this update. Nothing else changes; its settings file in
+  your home folder is simply no longer used.
+
+- The first-start setup after Remove everything: when making the system
+  for the new account fails (no internet, say), it now says what went
+  wrong and tries again with Enter, keeping the account and its password.
+  Before, trying again stopped with "there is already an account". Escape
+  starts the questions again.
+
+- New: Reset this computer, Remove everything, next to Keep my files in
+  Sona Manager (or "sona reset everything" in a terminal). Every account
+  and all its files are removed, and Sona goes back to how it was
+  installed. The Wi-Fi networks are kept unless you untick "Keep Wi-Fi
+  networks", so the computer can still get online for help. It explains
+  what will go, asks, and asks you to type the word everything, then
+  your password. After the restart, before any login, a talking
+  first-start setup on the screen asks for the speech speed, your name,
+  the account name, a password twice, whether to log in by itself, Wi-Fi
+  if the computer is not online, and the computer's name. Then it makes
+  your account, an administrator with the screen reader on, as the
+  installer does, and restarts. If the power goes halfway, it starts
+  again at the next start.
+
+- New: Reset this computer, as on Windows, in Sona Manager under
+  Updates and Help, Reset This Computer (Control+J and "reset", "factory
+  reset" or "refresh" find it), or "sona reset keep-files" in a
+  terminal. Keep my files puts Sona back to how it was right after it
+  was installed: programs you added are removed, programs you removed
+  come back, and the services, desktops and settings you changed go back
+  to Sona's own. Each account's desktop, Sona and Linda settings go back
+  to Sona's starting ones, but Linda keeps its voice and speed. Your
+  files, accounts, passwords and Wi-Fi networks stay. It says exactly
+  what it will do and asks first, then asks for your password, makes the
+  new system and restarts. Recent Changes can undo the system part. It
+  is only for a Sona installed from the install disc: a computer whose
+  setup was changed by hand is told so, and nothing is changed.
+
+- New: more of Storm Dragon's programs from his I38 project for
+  Stormux, in the menu, for everyone: Notes, for short notes; Password
+  Manager, for passwords kept in pass with your own GnuPG key; Reminders,
+  for reminders on a day or every day, week or month, said as
+  notifications when they are due; AI Assistant, to ask Claude Code,
+  Codex or Ollama about the screen, a picture or a file, with your own
+  sign-in; Create Desktop Shortcut, for a web page, file, folder or
+  program on the Desktop; and Record Sound as Video, which records what
+  the computer plays and your microphone and makes a video of it. The
+  README's "Storm Dragon's programs from I38" says more. What says your
+  reminders can be switched off in Sona Manager, Startup, "Reminders".
+
+- New: Clipboard History on Super+V, as on Windows: the last things you
+  copied, to put one back on the clipboard and paste it again. It is off
+  until you press Super+V, because it keeps what you copy on the disk;
+  to have it at every log in, switch on "Clipboard History" in Sona
+  Manager, Startup. Super+V can be changed in Sona Manager, Keyboard
+  Shortcuts. And Game Controller Battery, in the menu, says the battery
+  of a PlayStation controller; switched on in Sona Manager, Startup, it
+  says it by itself when it changes. Both are Storm Dragon's, from his
+  I38 project for Stormux.
+
+- New: Read Screen Text, on Super+O. It finds the words in a picture of
+  the window you are in and says them, for what the screen reader can't
+  read, such as a picture or a game; Super+Shift+O reads the whole
+  screen. The words go on the clipboard too. It is Storm Dragon's OCR,
+  from his I38 project for Stormux, and reads English. The keys can be
+  changed in Sona Manager, Keyboard Shortcuts.
+
+- New: Magic Wormhole, in the menu. It sends a file to someone, or
+  receives one, with a short code like 7-crossover-clockwork: Send picks
+  the file and shows the code to give them; Receive asks for their code
+  and saves the file in Downloads. It is Storm Dragon's window, from his
+  I38 project for Stormux, and works with anyone who has magic-wormhole,
+  on any computer.
+
+- New: the Task Manager, on Control+Shift+Escape, as on Windows. It
+  lists your open programs, says "not responding" for one that is stuck,
+  and ends it: Delete asks the program to close, and Shift+Delete makes
+  it stop when it won't. The Background programs tab (Alt+B) lists your
+  programs without a window. It never ends the screen reader, its
+  voices, the sound or the desktop, and says why. It is also in the Main
+  Menu, under System Tools. You can give it another key, or none, in
+  Sona Manager, Keyboard Shortcuts.
+
+- The Claude Code Window and Claude Chat have Reasoning effort, as the
+  Codex and Antigravity Windows do: the button next to Model, or
+  Control+Shift+E. It chooses how long Claude thinks before it answers:
+  Default (what Claude Code is set to use), Low, Medium, High, Extra high
+  or Maximum, as the model has them. F2 says it, for example "Reasoning
+  effort: High". It counts from your next message and is kept for next
+  time, in the window's own settings. Your Claude Code settings are not
+  changed.
+
+- New: microphone effects, for every program that records (TeamTalk,
+  Mumble and Sona Chat, Zoom, recorders). In Sona Manager, Microphone
+  Effects (after Sound): noise removal, echo removal for speakers, even
+  volume, and one voice effect at a time: robot, deep voice, high voice,
+  chipmunk, big hall, and radio or telephone. "Hear yourself in your
+  headphones" lets you try them. While one is on, programs use "Sona
+  microphone (with effects)"; when all are off, your own microphone is
+  used again. Your speakers and headphones are not changed. Everything is
+  off until you turn it on. In a terminal: sona mic-effects.
+
+- Sona Manager is now on the desktop, for every account. If you delete
+  it, it stays deleted: no update puts it back.
+
+- Fixed: in MATE, the Talking Clock, the desktop sounds (USB devices and
+  the log out sound) and the Wi-Fi drop watcher are started again if they
+  stop, as they already were in Sona's own desktop. Before, in MATE they
+  stayed stopped until the next login.
+
+- The System Tray (Super+B) now lists the programs with an older kind of
+  tray icon too: Linda's own icon, GTK and wxWidgets programs, and Wine
+  programs. Enter opens the program's own menu, and the screen reader
+  reads it. On Linda that is the Linda menu, the same one NVDA+N opens.
+  "Quit completely" is not offered for Linda: use Exit in its menu.
+  Some of these programs now hide in the tray when their window is
+  closed, as they do on Windows; Super+B finds them. Where a panel
+  already has the tray (MATE's), it is left to the panel. "sona-tray
+  off" turns this off as well.
+
+- Speaker balance in Sona Manager: Center works again, and says what it
+  did. Before, choosing Center did nothing and said nothing. The list
+  now says how the balance is. On 5.1 and 7.1 outputs the balance can
+  be changed too, and a change that fails is said, not reported done.
+
+- Linda's volume and speed can no longer be set below 10 in Sona
+  Manager's Speech page. At 0 Linda came back silent, and there was no
+  way to hear how to undo it. Speech Dispatcher's volume now runs from
+  -100 to 100, as Speech Dispatcher itself counts it, so what you hear
+  with Preview is what you get after OK. Its lowest is -80.
+
+- "sona user-admin NAME" now takes only on or off. Before, any other
+  word, such as yes, took the account's admin rights away. Now it says
+  how to say it and changes nothing. Tab completion knows user-admin
+  and user-accessibility too.
+
+- Braille: when you change how BRLTTY finds your braille display, and a
+  step along the way fails or takes too long, BRLTTY is now started
+  again anyway. Before, the display could be left without BRLTTY until
+  the computer was restarted.
+
+- Syncthing's web page can now be opened only by the person Syncthing
+  runs for. Before, any other account on the computer could open it,
+  with no password, and share that person's home folder. Syncthing Web
+  UI in the menu works as before.
+
+- Fixed: leaving Sona Kids with the parent's password could say the
+  password was wrong when it was right, and the window froze for up to
+  15 seconds while it checked. Sona Kids now waits until the computer
+  asks for the password before giving it, keeps the window working while
+  it checks, and says "Checking the password" meanwhile.
+
+- Fixed: in Sona Manager's Family page, a child's name with a colon in
+  it was only refused after a long wait. Now Sona Manager says at once
+  that the name can't have a colon.
+
+- Fixed: pressing Enter while the speech speed chooser was still
+  explaining itself picked the slowest speed, 10 percent, and the
+  installed system kept it. This was in the install disc and in Sona
+  Manager's "Choose speech speed by listening". Now Enter at that point
+  only skips to the first sample, and the speed stays as it was until
+  you pick one.
+
+- Fixed: on the install disc, a Wi-Fi password that starts or ends with
+  a space was saved without that space, so the network turned it down.
+  Such passwords are now kept exactly as typed.
+
+- Sona Repair Menu (on the text console) now shows and joins Wi-Fi
+  networks whose name has a backslash in it. Before, such a name was shown
+  wrong and could not be joined, and one ending in a backslash was not
+  listed at all. A network name you type by hand is now looked for as a
+  hidden network, so hidden networks can be joined that way too.
+
+- Recent Changes in Sona Manager now shows each change's number, and
+  the new command "sona changes" lists them. "sona revert NUMBER" takes
+  that number, and says so before the password if there is no such
+  change. Sona Repair's menu item 4 now lists these changes too. Before,
+  it showed NixOS's version numbers, which sona revert does not take.
+
+- Sona Manager, a few small fixes. In the Google key window, Alt+G now
+  opens Google's Cloud console (before, two buttons shared Alt+O, so it
+  pressed neither). In Network, the "Offer a fix when Wi-Fi keeps
+  dropping" box no longer says Alt+F, which goes to Family; the keyboard
+  help (F1) now lists Alt+F Family. Changing your own password says
+  plainly when the new password was refused, and why, instead of saying
+  the old one was wrong. Cloud Storage says so plainly when rclone's
+  settings file is encrypted or was changed by hand, instead of stopping
+  halfway, and adding an SFTP account with a key file now checks its
+  start folder too. Startup Programs no longer stops silently when a
+  program went away while the list was open.
+
+- Audio Games in Sona Manager, small fixes. A game that talks to screen
+  readers through nvdaControllerClient.dll is now found when it was
+  installed under Program Files too, so it talks through Linda instead of
+  Windows' own voices. A game name with a line break in it no longer
+  breaks its menu entry. Playing many games in a row no longer leaves a
+  log file open for each. Fixes for a game removed meanwhile says so
+  instead of doing nothing.
+
+- Sona Assist: a helper can now copy files to and from the computer
+  with scp or sftp during a help session. When the help desk is busy,
+  your computer now waits up to a minute and a half for it, instead of
+  giving up after 45 seconds and saying the internet may be down.
+
+- Fixed: turning accessibility off for an account in Sona Manager's
+  Accounts tab now works in every desktop. Before, only Sona's own
+  desktop listened to it, and MATE, i3 and KDE started the screen reader
+  anyway. Everyone else's screen reader starts just as before. To have
+  it start again for that account, turn accessibility back on there.
+  Control+Alt+N still starts Linda at any time.
+
+- Fixed: with automatic login, a keyring that has a password could make
+  every login start with a long silent wait. Sona asked about the
+  keyring password before the screen reader was running, so nobody heard
+  the question, and it came back at every login. Now the question comes
+  after the screen reader starts, about 15 seconds after login, and gets
+  the keyboard, so it is read aloud. Answer it once, or check "Don't ask
+  again". Sona Manager, Accounts, can still take the password away later.
+
+- Fixed: the "What changed in Sona" window, which opens by itself about
+  a minute after login when Sona has updated, now comes to the front and
+  gets the keyboard, so the screen reader reads it. Before, it could open
+  behind other windows, unread. Escape in its first second or two no
+  longer closes it, so a key pressed for something else doesn't mark
+  every note as read unseen. Escape closes it as before after that.
+
+- Sona Media Center plays everything as one sound stream, called "Sona
+  Media Center": radio, songs, podcasts, CDs, Pandora and Spotify. Before,
+  each song or station was a new stream, so a Virtual Cable had to be
+  moved to it again and again. Now move "Sona Media Center" to a cable
+  once (in Virtual Cables), and it stays there, for every song and the
+  next time too. Sound Output in the Now Playing menu chooses where it
+  goes.
+
+- Fixed: some Windows audio games quit a second after they start, with
+  "system exception", even though they talk to Linda. Raw Life, by
+  FILTALK, is one. Wine's own Windows voices are only half made, and the
+  game trips over them while it looks for a backup voice. Sona now
+  switches Wine's voices off fully for games that talk to a screen
+  reader, so they start and Linda reads them. This is for games set up
+  from now on, and games you turn Windows' own voices off for. If a
+  game you set up before crashes this way, open it in Sona Manager's
+  Audio Games, turn Windows' own voices on, then off again. To turn
+  this off for one game, turn Windows' own voices on for it
+  (sona game voices NAME on).
+
+
+December 21, 2026
+-----------------
+
+- New: DECtalk, the classic speech synthesizer, as a voice for Speech
+  Dispatcher: Perfect Paul, Beautiful Betty, Huge Harry, Frank, Dennis,
+  Kit the Kid, Ursula, Rita and Wendy. Linda (with its voice set to
+  Speech Dispatcher), Orca and Fenrir can use it, and Sona Manager's
+  Speech category can make it Speech Dispatcher's voice. It is not
+  installed unless you add it: Sona Manager, Popular Software, Speech
+  and voices, DECtalk (or: sona add dectalk). Your computer builds it
+  from DECtalk's source, which takes a minute or two. Try a voice in a
+  terminal: dectalk-say betty hello.
+
+- Fixed: the retro voices in Sona Manager's Speech category. Choosing a
+  Speech Dispatcher voice for a retro engine changed nothing: every
+  choice spoke the engine's one default voice. Now each choice is a real
+  voice, and the list says its name (Sam, Mike, Mary; Fred, Vicki,
+  Junior), not "Male 2".
+  Centigram TruVoice was silent everywhere, in Linda too; it speaks now.
+  Programs that choose a voice by name, like Linda, still find every
+  voice. Change the voice in Sona Manager, Speech, "Speech Dispatcher
+  voice".
+
+- Removed: Pet Pals. It is now part of Paw Haven, Josh and Carol's pet
+  game, with its pets, tricks and games. Pet Pals leaves Sona Manager and
+  can't be installed again; if you had it, it is taken off with this
+  update.
+
+- Fixed: after today's update, Sona's desktop settings were lost. The
+  sound pack fell back to the plain one (a water drop instead of the
+  usual ding at the end of a list), Sona Manager's Sound page showed no
+  sound pack, and the theme, fonts and key repeat could be lost too.
+  Your choices were kept and come back after this update; log out and
+  in once.
+
+- Fixed: Accessible Waydroid (Android with BackTalk) could not be
+  installed: BackTalk's download link moved to its new version 0.3.0.
+  Sona now keeps the BackTalk it uses on sonalinux.com, so a new BackTalk
+  release can't break it again, and installs BackTalk 0.3.0.
+
+- New in Sona Manager: All Software (Alt+L). Browse every package in
+  nixpkgs, Sona's own programs, what is installed and Flathub, search
+  all of it at once, and hear what a package needs and downloads before
+  it is installed. Searching also finds Sona's own programs now, such as
+  The Killer and Mega City, and works without the internet.
+
+- The Killer, build 9: items beep only when they are within 20 tiles (the
+  sounds no longer pile up), Shift+Up and Shift+Down step through your
+  inventory, and game controllers are supported (not much tested yet).
+
+- The Sona Main Menu's Settings lists every category of Sona Manager
+  again (Sound, Speech, Network and Wi-Fi, Accounts, Desktops, Updates,
+  Keyboard Shortcuts and the rest), each opening Sona Manager there, and
+  Sona Manager itself moved to Programs (System Tools). Only in Sona's own
+  desktop: MATE's menus stay as they are.
+
+- Sona on Arch: Sona Manager has a new category, All Software (Alt+L).
+  Browse every repository and everything installed, search all of it
+  and the AUR at once, and see what a package needs and what comes or
+  goes with it before anything changes. AUR packages are built and
+  installed for you, after you read their recipe if you want.
+
+- The installer no longer asks Full Sona or Minimal Sona: every new
+  Sona gets all of Sona's programs, and anything you don't want is
+  removed in Sona Manager, Installed Programs. A computer already
+  installed as Minimal Sona stays as it is.
+
+- New: a screen magnifier for low vision, on Sona's desktop and on MATE.
+  Super+Alt+M turns it on and off in any program; Super+Alt+Equals and
+  Minus zoom (up to 32 times), Super+Alt+V switches between full screen
+  and a lens, Super+Alt+I inverts colors, Super+Alt+C changes the color
+  scheme, Super+Alt+S reads highlighted text aloud, Super+Alt+O opens its
+  settings. Super+Alt+P changes the style of the mouse pointer: with an
+  outline, one color, the opposite color of what is under it, or
+  inverting it. Super+Alt+Period and Comma make the pointer bigger and
+  smaller. A chosen pointer stays, also with the magnification off. It
+  follows the mouse, the keyboard focus and the text cursor, and Linda
+  says each change. Nothing runs until the first Super+Alt+M. To turn it
+  on at every log in, tick "Turn the magnifier on when I log in" in its
+  settings (Sona Manager, Display, Magnifier settings). On MATE the other
+  Super+Alt keys work once Super+Alt+M has started it. It does not work
+  on KDE, which runs on Wayland. To remove it with its keys: Sona
+  Manager, Installed Programs, Magnifier.
+
+- New: Windows drives (NTFS) and exFAT USB sticks and memory cards can
+  also be opened, checked and formatted in a terminal, on every Sona
+  computer; Files already opened them. If Windows' drive opens read only,
+  Windows didn't fully shut down: the Sona Manual's "Sona next to Windows"
+  says how to turn off Windows' Fast Startup.
+
+- New: Retro voices can be added to Sona: old speech synthesizers from
+  Devin Prater's Retro TTS Pack. SAM, Atari ST Speech, BeSTspeech,
+  Centigram TruVoice, Microsoft Sam, Mike and Mary (SAPI 4 and SAPI 5),
+  Microsoft David, Zira and Mark, and Apple's Tiger, Leopard and Lion
+  voices, for every account on the computer. Choose one in Sona Manager's
+  Speech category, in Linda (Speech Dispatcher), Orca or Fenrir. They are
+  not installed unless you add them: Sona Manager, Popular Software,
+  Speech and voices, Retro voices, or in a terminal: sona add
+  retro-voices. They take about 1.3 GB, and your computer downloads them
+  itself.
+
+- Fixed: speech engines you install yourself, such as the Retro TTS Pack's
+  voices, now work with Speech Dispatcher, so Linda, Orca and Fenrir can
+  use them. Sona's speech settings used to stop Speech Dispatcher from
+  finding them. Sona now names every engine in your own modules folder
+  (~/.config/speech-dispatcher/modules) the next time the computer starts
+  or updates. If you made your own speech settings file, nothing in it
+  changes: Sona only adds the engines between two lines of its own.
+
+- Fixed: RetroArch's menu reading (accessibility on) talks now. RetroArch
+  speaks with the espeak command, which Sona now has.
+
+- New: Google Voice can be added to Sona. It opens Google Voice's page in
+  a window of its own, in your web browser (Brave, or Chrome or
+  Chromium), so you can make and take calls, text and hear voicemail with
+  your Google Voice number. Calls ring while the window is open. It is not
+  installed unless you add it: Sona Manager, Popular Software, Chat and
+  calls, Google Voice, or in a terminal: sona add google-voice. If
+  Firefox is your web browser, Google Voice opens in a Firefox window of
+  its own.
+
+- New: Sona support has a phone number, (832) 205-8101. A talking menu
+  answers: press 1 for help with your Sona computer, 2 to leave a message,
+  3 to hear how to get Sona, 9 to hear the choices again. It is on Sona
+  Manager's Get Support page (Control+Alt+H), next to the email address
+  support@sonalinux.com, and on the website.
+
+- Fixed: Postroom sometimes kept running after you closed it. The window
+  went away, but Postroom stayed open out of sight. Closing its main
+  window now always ends it, unless a message is still being sent or a
+  draft can't be saved, and then it says so.
+
+- New in Sona Media Center's Spotify tab: Sound quality. Choose
+  Automatic, Low, Normal, High, Very high (as before) or Lossless, CD
+  quality or better for Premium accounts where Spotify offers it. Lossless
+  plays through Spotify's own app, which Sona Media Center runs out of
+  sight when Spotify won't let its own player play. A change starts with
+  the next song you play.
+
+December 20, 2026
+-----------------
+
+- New in Sona Media Center's Spotify tab: your playlists can be sorted A
+  to Z. Below the buttons Your playlists, Liked songs, Your albums and
+  Artists you follow, choose "Sort your playlists, albums and artists":
+  Spotify's order (as before) or A to Z. Your choice is remembered. Songs
+  inside a playlist keep their own order.
+
+- Better: laptops whose speakers seemed missing. Some laptops keep the
+  speakers and the headphones in two separate settings of the sound card,
+  so Control+Alt+S and the sound card chooser at login never reached the
+  speakers. Now the speakers and the headphones are each a choice of their
+  own. Choosing the speakers also works when the headphone socket is stuck
+  on "plugged in". And when you pull your headphones out and nothing else
+  could be heard, the sound goes to the speakers by itself, and Sona says
+  so. To turn that off, type in a terminal: sona-sound follow off.
+
+- Fixed: voice help no longer throws you off Sona's Mumble server in a
+  loop. When Sona Chat was open and Sona Assist's voice help started, the
+  two took turns throwing each other off until the server shut your
+  address out for a while. Voice help now joins as a guest of its own, and
+  Sona Chat waits a few seconds before it reconnects after a drop.
+
+- New in Audio Games, Fixes for the selected game: Run another installer
+  or program in this game's Windows folder. Pick an .exe or .msi file the
+  game needs, such as SAPI 5 voices, and it is installed for that game
+  only; every game keeps its own Windows folder, so other games don't
+  change. If Windows' own voices are off for the game, Sona offers to
+  turn them on afterwards. In a terminal: sona game install NAME FILE.
+
+- New: BrailleBlaster, APH's free braille transcription program, can be
+  added to Sona. It turns Word, EPUB, NIMAS and text files into braille,
+  to read on a braille display, emboss or save as BRF. It is not
+  installed unless you add it: Sona Manager, Popular Software, Office and
+  study, BrailleBlaster, or in a terminal: sona add brailleblaster. It
+  takes about 380 MB. It is then in the menu under Office. To take it
+  away again: sona remove brailleblaster.
+
+- New: a mega install disc, sonalinux.com/sona-full.iso, next to the
+  regular one. It carries all of Full Sona's programs and NVIDIA's drivers,
+  so installing Full Sona needs no internet, and NVIDIA graphics work from
+  the first start. It is much bigger (about 11 GB). The regular disc stays
+  small, and fetches Full Sona's programs while installing.
+
+- Safer help desk for Sona Assist. Nobody can take every help line for
+  hours any more: one connection may hold one line, and one that holds a
+  line without asking for help is closed after a minute and a half. A
+  request with nothing real behind it is turned away, and a new request
+  waits 20 seconds before helpers hear it, so one made and dropped again
+  is never read out. Each address may have two requests waiting (two
+  people in one house can both ask), and may only ask so often. Nothing
+  changes for the person asking. This takes effect once the help server
+  has been set up again.
+
+- New: Claude Chat, a plain conversation with Claude, as in the Claude app,
+  in a window made for screen readers. It is in the menu as Claude Chat.
+  Claude can search the web there, but can't see or change anything on
+  your computer. It uses your Claude plan, through Claude Code's sign-in,
+  so it costs nothing more.
+
+- Fixed: on laptops with Intel's VMD switched on (an Acer Nitro ANV15, for
+  one), Sona started from the Sona Linux Installer for Windows ended in
+  emergency mode, because Sona couldn't see the laptop's own drive while
+  starting. Sona now carries the driver for it from the very start. This
+  needs a new install disc on sonalinux.com before the Windows installer
+  gets it.
+
+- The Copilot key, on laptops that have one, can now be given a job: Sona
+  Manager, Keyboard Shortcuts, choose a shortcut (or Add a shortcut), and
+  press the Copilot key when it asks for the new key. It is read as "the
+  Copilot key".
+
+- Fixed: on the talking login screen, a password typed and sent very
+  quickly (or while a fingerprint reader was still waiting) was lost after
+  "Checking", and nothing more was said. It now waits until the computer
+  asks for it, and then goes in.
+
+- Safer: Sona Repair's Wi-Fi password, and the one-time key a Sona helper
+  uses for Linda Remote, are no longer on a command line, where other
+  accounts on the same computer could read them while they were in use.
+
+- Fixed: with SSH switched off (Sona Manager, Services), a Sona helper
+  could not connect through Sona Assist on a computer whose administrator
+  account (root) has no password of its own. They can now.
+
+- Fixed: on a Sona Kids computer, Control+Alt+Backspace ended the kids
+  session and left the child at the login screen. It does nothing there
+  now, like the text-console keys.
+
+- Fixed: installing Minimal Sona with the installer stopped with "install
+  failed". A sound setting the installer writes disagreed with Sona's own.
+  The same disagreement stopped updates on a Full Sona with both Wine and
+  Steam removed. The install test now writes the installer's own lines,
+  so it would catch this.
+
+- The install disc no longer carries NVIDIA's own graphics driver, so it
+  is smaller. On a computer with an NVIDIA card, Sona asks once after
+  installing whether to set NVIDIA's driver up (it downloads it), and
+  Sona Manager's Hardware category always offers it. Until then the screen
+  runs on the free nouveau driver for older cards, and on the basic
+  display for GTX 16, RTX and newer cards, where nouveau can freeze the
+  screen; speech works either way.
+
+- The Sona desktop's window manager is now Marco, MATE's, instead of
+  Metacity. You shouldn't notice a difference: the same keys (Alt+F4,
+  Alt+Space for the window menu, Alt+Tab, Super+D), the same look, and
+  Alt+F4 on the Desktop still asks about shutting down. Marco is looked
+  after more, and Sona Kids and MATE already used it. Fixed along the way:
+  in MATE, Super+Shift+Page Up and Page Down move a window to another
+  workspace, as Sona's keys list says.
+
+- Talk to a Sona helper by voice: Sona Manager's Get Support
+  (Control+Alt+H) has a new button for it. Sona Chat opens on Sona's
+  server, in its Support channel, with your name. A Sona helper is told
+  on their phone that you are waiting, and comes to talk with you there,
+  or takes you to a private room with a password. Press Control+T in
+  Sona Chat to talk, and again to stop. If Sona Chat was removed, the
+  button offers to put it back.
+
+- Fixed: Sona in a QEMU or KVM virtual machine (virt-manager, GNOME
+  Boxes, vmctl) no longer asks at login to add the guest tools when it
+  already has them. Sona Manager's Hardware category no longer lists them
+  as missing either.
+
+- Cthulhu, Storm Dragon's screen reader, is a third choice next to Linda
+  and Orca. It is not installed unless you add it: Sona Manager,
+  Installed Programs, Cthulhu. Then choose it in Sona Manager, Speech,
+  Screen reader, to have it start when you log in, or press Control+Alt+C
+  to start it at once. Control+Alt+N goes back to Linda. Only one screen
+  reader talks at a time, and if Cthulhu doesn't come up, Linda starts
+  and says so. Its add-ons (tentacles) are kept as Cthulhu keeps them.
+
+- Barnard is now Sona Chat, the same program as Sona Chat for Windows.
+  It is in the Main Menu under Internet as Sona Chat (or sona-chat). The
+  window is the same one, with the same keys and settings, and your
+  servers are kept. Sona's own server, Sona Community, is put first in
+  its list once; remove it and it stays removed. The separate Sona Voice
+  Chat menu entry is gone; sona-voice-chat still starts the terminal
+  version.
+  New: channel passwords. On a channel you run, the actions menu (Menu
+  key) has Set channel password and Remove channel password. Anyone
+  going to that channel is asked for the password, typed hidden; the
+  right one is remembered for that server, a wrong one is not. The menu
+  also has Channel information, Set channel position, and Link or Unlink
+  with your channel.
+  Also new: roles and permissions. The Menu key on a person has Roles
+  and permissions: make them a server administrator or an administrator
+  of their channel, and allow or deny them things in a channel (go in,
+  speak, write messages, make channels, move people, mute, kick, ban).
+  Sona's Mumble server now allows Mumble's best sound quality, and Sona
+  Chat uses it by itself.
+
+- VMware Workstation is no longer part of Sona. Its program, its
+  background services (the VMware switch in Services) and the VMware
+  Guest Tools category in Sona Manager are gone, and the tools discs it
+  downloaded are cleaned away. Your virtual machines stay in your home
+  folder. To run virtual machines, use vmctl, or another program from
+  Find programs.
+  Sona itself still runs well inside VMware: it keeps VMware's guest
+  tools for Linux.
+
+- Sona in a virtual machine gets that machine's guest tools by itself
+  when it is installed: VMware's guest tools, QEMU's guest agent with
+  SPICE's agent for virt-viewer, VirtualBox's Guest Additions, or
+  Hyper-V's guest services. They give a shared clipboard, a screen that
+  follows the window's size, and a clean shut down. If they are missing,
+  Sona asks once at login whether to add them; Sona Manager's Hardware
+  category offers them too.
+
+
+December 19, 2026
+-----------------
+
+- New screen reader keys. Control+Alt+N starts Linda, and Control+Alt+O
+  starts Orca. Each one quits the other first, so only one talks. If the
+  one you want is already running, it starts again. If Orca doesn't come
+  up, Linda starts and says so. Control+Alt+Shift+S is gone: use
+  Control+Alt+O and Control+Alt+N instead.
+  Which screen reader starts when you log in is now chosen only in Sona
+  Manager: Speech, Screen reader. The keys don't change it. If you chose
+  Orca before, Orca still starts when you log in.
+  In other desktops, such as GNOME or Cinnamon, Sona no longer starts
+  Linda at login: those desktops start the screen reader their own
+  settings say. This stops Linda and Orca both starting at once there.
+  In the Sona desktop, MATE, i3 and KDE, Linda still starts as before. To
+  stop it, switch it off in Sona Manager, Startup Programs.
+
+- With vmctl installed, administrator accounts are now in the libvirtd
+  group, so they can see and use the system's virtual machines (vmctl's)
+  without a password question, also from other programs. Ordinary and
+  Sona Kids accounts are not. Log out and back in once for it to work.
+
+- Barnard, for Mumble voice chat, now has a window: Barnard in the
+  menu (or sona-barnard). You don't need the terminal any more. Pick a
+  saved server and press Enter; it is the same list as barnard-ui's.
+  The window shows the channels and the people in them, and Barnard's
+  log, and your screen reader speaks what Barnard says: connecting, who
+  joins and leaves, messages, mutes and recordings. Barnard's sounds play
+  as in the terminal (Settings, Event sounds turns them off). Barnard's
+  keys work as in the terminal (Control+T to talk, Alt+M, Alt+D, F9, F12,
+  Control+R). The Menu key on a person or a channel opens Barnard's
+  actions menu (its F10). Settings, certificates and logs are in the
+  menus, and "Remember transmission state" keeps your transmission on or
+  off from one connection to the next. It comes with Barnard, so anyone
+  who has Barnard has it. The terminal Barnard is unchanged.
+
+- Sona Voice Chat is in the Main Menu, under Internet. It opens Barnard,
+  the talking Mumble client, and puts you straight into Sona's voice chat
+  server (sonalinux.com) with nothing to set up. The first time, Barnard
+  gets Sona's starting settings, with your own name: Control+T to talk,
+  M to mute, Left and Right Arrow for someone's volume, Control+R to
+  record, Control+Q to quit, F1 for help. If you already use Barnard,
+  your own settings are left exactly as they are; only the server is
+  chosen for that start. Barnard started from a terminal still goes
+  wherever you tell it.
+
+- KDE Plasma, and i3 with I38, can now be installed as desktops, and you
+  choose which desktops your computer has. Sona Manager's Desktops
+  category (System group) lists the Sona desktop, MATE, i3 with I38 and
+  KDE Plasma, each installed or not. Install the selected desktop and Remove the selected desktop
+  rebuild Sona with only the desktops you keep, so a desktop you remove
+  takes its programs and login session with it instead of sitting on top
+  of the others. Any one of them can be removed, even the Sona desktop,
+  as long as one stays. Nothing changes on your computer until you
+  choose: it keeps the Sona desktop and MATE, as it has now.
+  - KDE runs on Wayland, since KDE no longer makes an X11 version. Linda
+    reads it through its own key service, which is switched on with KDE.
+    Sona's own keys (the Super key menu, Sona's Alt+Tab, Control+Alt+K and
+    the rest) are not in KDE; KDE's own keys and menu are. Linda's
+    makers have tested KDE only in virtual machines so far, so tell us
+    how it goes on your computer.
+  - i3 with I38 is the i3 window manager with Stormux's accessible setup
+    for it: programs fill the screen and everything is done with keys.
+    Alt+F1 opens its menu, Alt+Escape its launcher keys, and its guide
+    opens at your first log in (again with Alt+Shift+F1). Linda starts
+    there as everywhere else. Its settings are made for you the first
+    time you log in to it, and are yours from then on.
+  - KDE is chosen for the whole computer, because the login screen starts
+    it in a different way. The Sona desktop, MATE or i3 stays each
+    person's own choice. Sona Kids accounts always keep their own session.
+  - In a terminal: sona desktop (what is installed and what starts),
+    sona desktop add kde, sona desktop add i3, sona desktop remove mate,
+    sona desktop i3, sona desktop kde.
+  - To go back, choose the Sona desktop or MATE again on the same page,
+    or remove KDE or i3 there.
+
+- Zoom meetings, while someone shares their screen: Zoom's annotate
+  toolbar no longer takes the keyboard. Each time you came back to the
+  meeting window from another program, Zoom put you on its "Annotate
+  icon" button, in a small window of its own, and Zoom's keys and Tab did
+  nothing in the meeting. Linda now gives the keyboard straight back to
+  the meeting window, without reading the toolbar. Tab and Shift+Tab on
+  the shared screen itself, where Zoom kept them, now go on to the video
+  tiles and the meeting's buttons. To turn the first part off, open the
+  Zoom Enhancements settings
+  (Linda+Control+Shift+Z) and uncheck "Keep Zoom's annotate toolbar from
+  taking the keyboard while someone shares their screen".
+  - Screen sharing is now said as the Zoom add-on for NVDA on Windows
+    says it: "NAME has started screen sharing" and "NAME has stopped
+    screen sharing", once each, with no "viewing meeting" after it. The
+    start is said even when Zoom's own notice is missed.
+
+- The Sona desktop is back. Yesterday Sona switched to MATE; today it
+  goes back to its own desktop, as it was before: the Sona Main Menu on a
+  tap of the Super key, Alt+Tab read aloud as you go, the Desktop as one
+  plain list (Super+D), notifications said and kept (Super+N), the System
+  Tray (Super+B) and Control+Alt+Delete for shutting down. Please log out
+  and back in after this update, or restart.
+  - The file manager is now Caja, MATE's, instead of Thunar. Its File
+    menu has Connect to Server, for shared folders on other computers and
+    servers. Caja's own Desktop of icons is not drawn over the Sona
+    desktop.
+  - Text files open in Pluma, PDFs in Atril, pictures in Eye of MATE and
+    archives in Engrampa, as in MATE. Control+Alt+T opens MATE Terminal.
+  - The Main Menu has Places, as MATE's Places menu: Home Folder, Desktop,
+    Documents, Downloads, Music, Pictures, Videos, your bookmarks,
+    Computer, the USB sticks and drives plugged in, Network, and Connect
+    to Server. Each opens in Caja. Places takes the place of Files.
+  - MATE stays installed. If you prefer it, choose it in Sona Manager's
+    new Desktops category (System group), or type sona desktop mate in a
+    terminal; it starts the next time you log in. sona desktop sona
+    comes back. Your settings in each desktop are kept apart.
+  - Sona Manager has a new Keyboard Shortcuts category (Devices group).
+    It lists every key of the Sona desktop, such as "Terminal,
+    Control+Alt+T". Press Enter on one and press the new key; Backspace
+    turns it off, Escape changes nothing. Add a shortcut makes your own,
+    for any program in the menu or a command. A key that is already used
+    is refused, and you hear what uses it. Changes work at once, and
+    Back to Sona's key undoes one. Your changes are kept in
+    .config/sona/keys in your home folder.
+  - Sona Kids accounts are not changed: they keep yesterday's locked
+    session.
+
+- Turning Bluetooth on works again where it said "it took too long".
+  Sona Manager's Bluetooth page now lifts airplane mode by itself, waits for
+  the adapter to wake up, and goes by what the adapter reports. If a key or
+  switch on the computer blocks Bluetooth, or it still won't turn on, it
+  says so in plain words instead.
+
+- Sona Sound Editor is new: a calm sound editor for one file at a time,
+  made for the keyboard and the screen reader. It comes with Sona Studio
+  and is in the Main Menu under Sound and Video. Open a recording, move
+  through it by ear, mark a part with [ and ], and cut, copy, paste or
+  delete it; the gap closes by itself. Alt+Right finds the next sound
+  after a silence. The Effects menu has volume, normalize, fades, pitch,
+  speed, background noise reduction and strip silence. Control+R records
+  from the microphone. Control+S saves back to the same file, asking
+  once. F1 opens its guide, Shift+F1 lists its keys. It is removed
+  together with Sona Studio in Sona Manager.
+
+- On the Sona desktop on Arch, Control+Alt+H opens Get Support in
+  Sona Manager again. Press Alt+F4 to close it.
+
+- In Sona Manager, Family is now listed under Network and Accounts.
+  Search for Kids to find it. You can hide it in Categories.
+
+- Sona Manager on Arch adds Automatic login in Accounts for LightDM
+  and the Family page for Sona Kids. Change either setting there for
+  the next login. Sona Kids applies only to the Sona desktop. On the
+  Bluetooth page, choose Your phone on this computer to connect a phone.
+  Close the phone window to stop mirroring. In Sign-in and Security,
+  you can add a face or turn off an existing Howdy setup.
+
+- RHVoice speaks with the voice you choose. Before, it always spoke with
+  Alan, whatever was chosen in Sona Manager's Speech category, because
+  Speech Dispatcher names English "en-us" and RHVoice only knew "en". All
+  eight of its English voices can now be chosen there, by name: Alan, Bdl,
+  Evgeniy, Ksp, Clb, Dasha, Lyubov and Slt.
+
+- Sona's install disc is about 6 GB again, down from 11 GB. The disc you
+  start from now carries what you need to try Sona and install it: Linda
+  and Orca, the desktop, Sona Manager, Brave, the terminal, the calculator
+  and the Talking Clock. Installing Full Sona downloads the rest, so it
+  needs the internet while it installs, as before. Everything can also be
+  added later in Sona Manager. Computers that already run Sona are not
+  changed by this.
+
+
+December 18, 2026
+-----------------
+
+- Sona Manager on Arch now uses the same window and keyboard controls
+  as on NixOS. Press F1 for help. In Popular Software, pick individual
+  programs or a Minimal or Full set. You can also manage services,
+  accounts, devices and backups. Choose Categories to hide pages.
+  Installing programs also updates Arch. Updates lets you hold a package
+  that breaks speech and release it again. A hold stops the whole update
+  if that package would change. Restore points need a Snapper root.
+  Scheduled cleaning in Disk Space is off until you choose it.
+  VMware Guest Tools lets you download and remove guest discs. For
+  sighted help, set up TeamViewer first and use Get Support.
+
+- Alt+F4 Closer is no longer part of Sona. It let Alt+F4 close the
+  window in front on desktops that could not do it themselves. MATE
+  does that on its own, so it is not needed any more. Alt+F4 closes
+  windows as before.
+
+- The "Edit the menu" button on Sona Manager's Main Menu page works. It
+  opens MATE's menu editor, where you can hide, show, rename and add
+  entries in the menu. Before, the editor stopped as soon as it started,
+  so the button seemed to do nothing.
+
+- The System menu's Preferences is much shorter. MATE's Control Center
+  and the settings Sona Manager already has are gone from it: Sound,
+  Volume Control, Displays, Appearance, Keyboard, Mouse, Power
+  Management, Screensaver, Startup Applications, Time and Date, Preferred
+  Applications, Main Menu and Bluetooth. Assistive Technologies is gone
+  too, because it could switch off what the screen reader needs. Use Sona
+  Manager for those. What stays is what only MATE has, such as Keyboard
+  Shortcuts, Windows and Popup Notifications.
+
+- A sound plays again when you plug in or pull out a laptop's power
+  cable, and on April 1st every desktop sound is still a cow's moo for the
+  day; your own sound pack comes back the next day.
+
+- The menu no longer lists each page of Sona Manager on its own (Accounts,
+  Bluetooth, Display, Power and the rest): those were all Sona Manager.
+  In the System menu, Administration now holds only Sona Manager, and
+  Preferences holds MATE's own settings. Sona Manager is in the menu as
+  before.
+
+- Virtual Cables is back with the programs in the menu. It was listed
+  under Settings (and in MATE's menu under System, Preferences).
+
+- Sona's desktop is MATE again. From December 5 Sona had a desktop of its
+  own; now MATE does that job once more, with its panel, its Desktop
+  icons, its Applications menu, its file manager Caja, its notifications
+  and its power and screen lock settings. MATE never had a problem with
+  the screen reader, and its parts are used by many more people. After
+  this update, restart the computer once.
+  What stays the same: Sona's keys (Control+Alt+N, Control+Alt+T,
+  Control+Alt+K, Control+Alt+H, Control+Alt+S, Alt+Shift+D, Control+Alt+E,
+  Control+Alt+W, Control+Alt+Delete and the rest), the look, the sound
+  pack, Sona Manager, and all of Sona's programs.
+  What is new or different:
+  - A tap of the Super (Windows) key opens MATE's Applications menu,
+    which now lists every program from A to Z, with no groups. Settings
+    are under System, Preferences. Alt+F1 opens it too.
+  - Alt+Tab is MATE's own, and the screen reader reads it.
+  - Alt+F2 is MATE's Run window.
+  - Text files open in Pluma, PDFs in Atril, pictures in Eye of MATE,
+    archives in Engrampa, and folders in Caja. The Calculator stays GNOME's. To pick others, use
+    Default Programs in Sona Manager.
+  - Plugging in or removing a USB stick is said aloud, as before. To
+    remove one safely, choose Eject on it in Caja.
+  - Super+N (the list of notifications) and Super+B (the System Tray
+    window) are gone. The panel at the top has the tray.
+  - Settings you changed on the Sona desktop (the look, sounds, keyboard,
+    mouse, touchpad, power, the screen lock, and keys of your own) are
+    copied to MATE once, so they stay as you had them. Change keys in
+    System, Preferences, Keyboard Shortcuts.
+  Sona Kids accounts keep their own locked screen, as before.
+- Audio Defence, the zombie shooter in Popular Software, starts again
+  every time. Before, it started only once and then quit at once on each
+  later start, because a language file it copies for itself was left
+  read-only. Your saves and settings stay as they are.
+
+- If you also use another desktop, such as GNOME, Sona no longer writes
+  its own theme, icons and font over the ones you chose there each time
+  you log in to Sona. Sona still fills them in where nobody chose any, and
+  still changes them when you change the look in Sona Manager. Nothing
+  changes for a computer where Sona is the only desktop.
+
+- Freight Fate, the audio-first trucking game, is updated to its newest
+  stable version, 1.9.8. Your saves and settings stay as they are.
+
+- Linux games and programs you download yourself, such as the Linux
+  alpha and beta snapshots of Freight Fate, now find the libraries they
+  need for sound, speech, and their window, and start without help from
+  steam-run. Nothing changes for programs that already worked.
+
+
+December 17, 2026
+-----------------
+
+- Installing Sona no longer stops when GitHub cannot be reached. Until
+  now every installation, of Minimal Sona and of Full Sona alike, fetched
+  the source of the Linda screen reader's eSpeak voice from GitHub before
+  it began, although the install disc already carries that voice ready
+  to use. When that one download failed, the installer said "nixos-install
+  failed" and nothing was installed. Install discs made from now on do
+  not make that download. The disc from December 13 still does: with it,
+  make sure the internet works, and try again if it stops. On a computer
+  that is already installed, updates and adding programs no longer make
+  that download either.
+
+- LifePulse Atlas, the life simulation game, is no longer part of Sona,
+  at Josh's request. It leaves the Games menu and Sona Manager with
+  this update. Nothing else changes.
+
+
+December 16, 2026
+-----------------
+
+- Open World 2.27.0 and 2.27.1: a new Vape Shop tab (Ctrl+V). Buy a
+  disposable vape, a pod vape or a box mod, and flavor pods or e-juice
+  in 8 flavors. Once you buy a vape, it replaces smoking: K and "Have a
+  Vape" on the Home tab take a vape hit instead of lighting a cigarette.
+  To smoke cigarettes again, press "Switch between vape and cigarettes"
+  on the Vape Shop tab. Open World can now also play studio-quality
+  24-bit sounds, and the new vape sounds use it.
+
+- With Orca as your screen reader, notifications are now said by Orca
+  itself, not by a second voice beside it, so Orca's stop key stops
+  them. They wait until Orca has finished what it is saying, as Orca's
+  own notifications do, and they are also kept in Orca's own list of
+  notifications. Sona's list (Super+N) and Do not disturb
+  (Super+Control+N) work as before. To turn it off, disable "Sona: AI
+  helpers and notifications" in Orca's Preferences, under Extensions;
+  notifications are then said by the second voice again.
+
+- With Orca as your screen reader, Orca itself now speaks what Linda's
+  AI helper add-on speaks: the replies and alerts of the Claude Code,
+  Codex and Antigravity windows, of Claude Code and Codex in a terminal,
+  and of Codex Access. Before, these went to a second voice beside Orca,
+  which Orca's stop key could not stop. As with Linda, a reply you have
+  already heard in the terminal you are in is not read twice, and the
+  spinning circles Claude Code shows while it thinks are not read.
+  Orca+Alt+A says the last reply again; pressed twice, it opens it in a
+  window to read with the arrow keys. It is a Sona extension for Orca,
+  put in place by itself: to turn it off, open Orca's Preferences
+  (Orca+Space), go to Extensions and disable "Sona: AI helpers and
+  notifications". Its settings are there too.
+
+- Zoom meetings: when someone stops sharing their screen, Linda now says
+  "NAME has stopped screen sharing, viewing meeting". Zoom for Linux says
+  when sharing starts but says nothing when it ends. When Zoom does say
+  it, Linda only adds "Viewing meeting". To turn it off, open the Zoom
+  Enhancements settings (Linda+Control+Shift+Z), choose "Speak only the
+  Zoom alerts you chose" and uncheck "Screen sharing started or stopped".
+
+- Sona Manager, Cloud Storage, has "Change the selected account". It
+  changes an account's address, port, user name, password or key file
+  without removing it and adding it again, and which folder it starts
+  in. Over SFTP an account started in the user's home folder (/root for
+  root) and couldn't go above it: type / in "Start in which folder" to
+  see the whole other computer. "Add a cloud account" asks it too, for
+  SFTP and WebDAV. Leave it empty and nothing changes. New settings are
+  tried first; if they don't work, the account stays as it was.
+
+- Open World 2.26.0. Everything in it, at Josh's request:
+  - Every drive now drives itself, from where you are to where you are
+    going. The car keeps to the right lane and the speed limit, stops
+    at red lights, slows for traffic, stops for fuel and parks when you
+    arrive. Drive there plays the whole drive; Quick drive takes a few
+    seconds. There is no manual driving any more.
+  - Everyone has a Driver's License, so the Driving School tab is gone.
+  - New Food Delivery, Uber and Lyft tab (Alt+L): order food, book a
+    ride, or drive for Uber, Lyft or Uber Eats as an optional job.
+  - New Electric Vehicles and Marketplace tab (Ctrl+E): buy, drive and
+    sell 8 electric cars, and sell what you own for extra cash.
+  - Free cars for everyone: a Chevy Camaro, Cadillac DeVille, Dodge
+    Viper, 1967 Chevy Impala and Chevy Nova, each with its own real
+    engine sound. Buy a home and a navy blue 1968 Corvette comes with
+    it, which you can convert to electric in the Garage.
+  - The Fighting and Combat sounds are real recordings now, clear
+    instead of muffled, and there are new Brass Knuckles.
+  - New Gas Station tab (Ctrl+G): fill up or charge, buy beer, chips,
+    candy, cigarettes and a lighter, and play scratch-off lotto tickets.
+  - Take a cab to work from the Home Office tab.
+  - Fixed: applying for jobs on the Home Office computer did not work,
+    because "Press O" never reached the game. Every step-by-step task
+    (the mechanic, the kitchen and more) works with the keyboard now.
+
+- Sona Manager has a Date and Time category, right after System: the
+  date and time now, the time zone (moved here from System), setting the
+  time from the internet or by hand, 12- or 24-hour time for the talking
+  clock, and a setting for computers that also start Windows, so the
+  clock no longer jumps by hours after using Windows.
+
+- Dictation no longer adds "Thank you." at the end of your sentences.
+  Whisper, the speech recognizer, writes it when it hears a pause, and it
+  had to be deleted by hand each time. Now a "Thank you." (or "Thanks for
+  watching.") as a sentence of its own, just before a pause, is left out.
+  "I wanted to thank you." is kept as you said it.
+
+- Carol's programs are her newest versions: Story Shelf 1.5, which comes
+  with Spell Buddy; Purple Desserts 2.0, with recorded sounds; and the
+  newest LifePulse Atlas. Sona now builds them from Carol's
+  own repositories, so her changes reach Sona with its daily updates.
+  The programs that aren't a core part of Sona (Sona Studio, Sona Media
+  Center and the others) moved to repositories of their own too; they
+  work as before.
+- Sona's website is https://sonalinux.com. The Sona Manual and the
+  download links now point there instead of SourceForge, which stopped
+  taking updates on December 14 and is being retired.
+- Accessibility for each account. In Sona Manager, Accounts, "Add a
+  person" now asks whether accessibility is on for the new person: the
+  screen reader starts when they log in. It is checked unless you
+  uncheck it. The new "Accessibility on or off" button (Alt+E) changes
+  it for the selected person, and the list says which is which. Turn
+  it off for a sighted family member who doesn't want the computer to
+  talk. Nothing changes for anyone until you do; Control+Alt+N still
+  starts the screen reader at any time.
+
+- The password window for system changes comes up every time again.
+  Before, after the first change since you logged in (installing or
+  removing a program, say), Sona Manager said "The password was not
+  accepted" and never asked for the password. Logging out and back in
+  fixed it until the next change. If the password window ever cannot
+  come up, Sona Manager now says so, instead of blaming the password.
+- A new account's first terminal opens at the prompt. Before, it opened
+  in the Z shell's setup questions for new users ("Type one of the keys
+  in parentheses"), which Sona meant to skip.
+
+
+December 15, 2026
+-----------------
+
+- Open World 2.21.2: the built-in player Carol is now called Amy, at
+  Josh's request. If Carol was your friend or spouse in the game, Amy is
+  now.
+- Open World 2.21.0: a short, funny greeting when you walk into each
+  tab, like the Store, your Home or the Bank. Each tab has three that
+  take turns. It waits a moment so Linda says the tab first, stays quiet
+  when you move through tabs quickly, and does not repeat in the same
+  tab for two minutes. To turn it off, uncheck "Greetings when you walk
+  into a tab" in Open World's Settings tab.
+- Talking Clock: you can use your own chimes and alarm sounds. Put a
+  chime_NAME.wav (or .ogg) and an alarm_NAME.ogg (or .wav) in the folder
+  .local/share/sona-clock/sounds in your home folder. They appear in
+  the clock's Chime sound, Alarm sound and Clock sounds lists, after
+  Sona's own. A NAME.json file beside them can give the name the clock
+  says. Your own sounds stay on your computer; nothing is shared.
+- Open World, Josh's game, is updated to version 2.20.0. It adds stores,
+  a car dealership, a park, day care, a nursery, a playroom, a School for
+  the Blind with guide dogs, a closet, music, Work Day and Children, and a
+  daily login reward of $40,000.
+- Games are now always in Games in the Main Menu. Before, a game that
+  was also marked as accessible, such as Open World, Dice Dash Party or
+  Sona Quiz, went in Universal Access instead. Universal Access now has
+  only tools such as Linda and Onboard. If you moved a program to a group
+  yourself, it stays where you put it.
+- Road Ready, Josh's driving game, has been taken out of Sona for good,
+  at Josh's request. The next update removes it from the Games menu and
+  from "Programs made by the Sona team" in Sona Manager, and frees about
+  660 MB. Open World, Josh's other game, stays.
+- Open Road Trucker has been taken out of Sona for good, at Josh's
+  request. Sona Manager no longer offers it. If you had added it, the
+  next update removes it. Open World stays.
+
+December 14, 2026
+-----------------
+
+- From the Sona MUD audit: Linda no longer says "blank" before each
+  channel history message when you press Alt+Up or Alt+Down in Sona
+  MUD. A small Linda add-on that comes with Sona (Sona MUD keys) leaves
+  those two keys to Sona MUD in its own windows. Everywhere else they
+  still read by sentence. Linda picks it up the next time it starts. To
+  turn it off, disable "Sona MUD keys" in Linda's Add-on store.
+- Sona MUD was given a full audit of its code, for accessibility and
+  for bugs. The entries below that start with "Sona MUD" are the
+  changes the audit found and fixed.
+- Sona MUD: Control+Left and Control+Right move by word in the command
+  box again, and the screen reader reads each word. The channel
+  history moved to Alt+Left and Alt+Right (which buffer: All, Chat,
+  Tells...) and Alt+Up and Alt+Down (older and newer messages), the
+  keys MUSHclient soundpacks use. The first Alt+Up reads the newest
+  message, Alt+Home and Alt+End go to the oldest and newest, and at
+  either end Sona MUD says Top or Bottom. Control+Up and Control+Down
+  no longer take you out of the command box.
+- Sona MUD: keys a soundpack sets for itself now work, such as walking
+  with the number pad (with Num Lock on) and Starfall Frontier's
+  volume keys F9 and F10. Sona MUD's own keys always come first.
+- Sona MUD: editing a world in the World Manager keeps its volume,
+  speech and other settings; Enter in a field saves; a missing name or
+  host or a wrong port is explained instead of the dialog closing
+  without saving; adding a world with a name already in the list no
+  longer replaces that world; and Delete asks first.
+- Sona MUD: Reconnect (Control+R) or choosing another world while
+  connected no longer lets the old connection cut off the new one.
+  Importing a soundpack replaces the old pack's scripts instead of
+  running both, and says when it starts and finishes.
+- From the Sona MUD audit: Sona MUD runs soundpack scripts more like
+  MUSHclient does, so more of each soundpack works. Prometheus now
+  starts without errors: its settings load and are saved in its own folder (not in your home
+  folder), its sphelp command works, and channel messages are no longer
+  spoken twice. Sona MUD removes the empty settings file an earlier
+  version left in the Prometheus soundpack, so Prometheus starts from
+  its normal settings again. Lines with quotes in them no longer break
+  soundpack scripts, text meant for MUSHclient's notepad is no longer
+  sent to the game, and switching to another world no longer leaves
+  the last world's soundpack scripts running.
+
+- Telegram now detects your screen reader when it opens, so it can tell
+  the reader which chat is selected. To turn this off, choose "Disable
+  screen reader mode" in Telegram's Advanced settings.
+- Sona MUD has Starfall Frontier in its list of games: a space
+  roleplaying game where you fly your own starship across twenty-two
+  worlds, work, build, raise a family and run for office
+  (adultlife.chrisduffley.com, port 4000). The first time you connect,
+  Sona MUD offers to download the game's soundpack from GitHub
+  (jlvp1998/frontier-soundpack, about 330 MB, only the game's own
+  sounds and scripts) before it connects. Each time you connect after
+  that, it checks for a newer version of the pack; if there is one, it
+  says what changed and asks whether to update now, and only the new
+  and changed files are downloaded. Typing spupdate or spcheck in the
+  game does the same. If you would rather not update, choose Connect
+  Without Updating.
+- Sona MUD now says plainly when a soundpack can't be downloaded,
+  imported or updated (for example no internet, not found, not enough
+  disk space, or a damaged file), and offers Try Again, or to connect
+  without sounds. A failed update keeps the sounds you already had.
+- Soundpacks written for MUSHclient on Windows work better in Sona MUD:
+  scripts that open their files with Windows-style paths now find them,
+  in any letter case.
+- vmctl can now import an existing system: sudo vmctl import IMAGE
+  turns a disk image with Windows or Linux on it into a virtual machine.
+  It adds VirtIO drivers and the guest agent when they are missing,
+  turns on Remote Desktop, and installs NVDA only if it is not there.
+  The image you give is never changed. This only matters if you turned
+  vmctl on in Sona Manager.
+  Windows 10 and 11 often keep their system files compressed (Compact
+  OS). Looking inside those images needs the ntfs-3g system-compression
+  plugin by Eric Biggers. On a Debian or Ubuntu server vmctl builds that
+  plugin by itself the first time. Sona's image tools do not have it
+  yet, so on Sona such a Windows image starts in compatibility mode: it
+  runs, but drivers, Remote Desktop and NVDA are not set up for you.
+  Linux images, and Windows images without compressed system files,
+  are set up fully.
+- On Sona, sudo vmctl check (and create, and import) now offers to
+  install Virtual Machine Manager with sona add virt-manager. It is the
+  ordinary desktop way to open, start and stop vmctl's virtual machines,
+  if you would rather not use remote-viewer. Open it from the Main Menu
+  and choose the QEMU/KVM connection; it asks for your administrator
+  password, and a virtual machine's screen asks for the remote-viewer
+  password that sudo vmctl info NAME shows. Nothing is installed unless
+  you say yes.
+
+
+December 13, 2026
+-----------------
+
+- Sona Studio: a Mixer, meters, and better effects of its own. F7 opens
+  the Mixer: a line for each track and bus, then the whole song, each
+  saying its volume, pan, effects, sends and whether it is muted. The keys
+  of Song work there (Control+Up and Down, Alt and the arrows, M, S), and
+  Enter opens a line's channel strip with three new settings: phase
+  invert, stereo width and input trim. F8 says how loud the track you are
+  on and the song are right now, Shift+F8 every track; Control+F8 says the
+  whole song since playing began: its loudness as streaming services
+  measure it, its true peak, where its loudest moment was, and whether it
+  holds up in mono. Nothing is said while the song plays unless you ask,
+  but when it stops a track that went over is named. The Effects window
+  now offers Sona Studio's own equalizer, compressor, limiter, gate,
+  de-esser, saturation, stereo width, high-pass and low-pass filters,
+  tremolo, vibrato and flanger, with their settings in plain words, and
+  channel strips for vocals, drums, bass and the whole song. Mix, Pan
+  law chooses how the sides change as a track moves; songs you have keep
+  the rule they always had. Tracktion's simple compressor and low-pass
+  filter are still there, now called "Simple compressor" and "Simple
+  low-pass filter".
+
+
+December 12, 2026
+-----------------
+
+- Sona MUD now comes pre-loaded with twenty active, blind-accessible
+  MUDs and MOOs (Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star
+  Conquest, ChatMUD, Procedural Realms, Dungeon on SmartMonsters,
+  Erion, Materia Magica, Aardwolf, EmpireMUD, Discworld, Sindome,
+  Achaea, Cleft of Dimensions, Legends of the Jedi, BatMUD, 3Kingdoms,
+  and CoffeeMUD), each with a plain description of its genre and
+  screen-reader tips in the Worlds list. Worlds you delete stay deleted
+  across updates, and any edits you made are kept.
+- Sona MUD now automatically detects newly added MUDs and MOOs and
+  searches online for their soundpacks. When you add a new world (or
+  press Control+F for World -> Search Online for Soundpack), Sona MUD
+  matches known games by name or hostname (including Prometheus, Cosmic
+  Rage, Alter Aeon, Miriani, Star Conquest, and Aardwolf) and searches
+  GitHub for MUSHclient and MUD soundpacks for any other game, ranking
+  MUSHclient packs first so you can install one with a single press of
+  Enter (or search from a terminal with "sona-mud --search-soundpacks
+  NAME").
+- Sona MUD now automatically downloads and sets up the official
+  soundpacks, triggers, and scripts for all three built-in games
+  (Prometheus: The Eternal Wars, Cosmic Rage, and Alter Aeon MUSH-Z) on
+  first connect, through World -> Download Official Soundpack (Ctrl+G),
+  or with "sona-mud --install-soundpack NAME". It unpacks .zip archives
+  and Windows Inno Setup .exe installers natively on Linux, resolves
+  MUSHclient <include> files and case-insensitive Lua modules, and
+  supports Cosmic Rage's $sphook protocol with automatic on-demand sound
+  caching and Steam Audio 3D HRTF panning and pitch.
+- Added Sona MUD under Games, a native Linux accessible MUD and MOO
+  client built for screen readers and MUSHclient or MUSH-Z soundpacks.
+  It comes with built-in world presets for Prometheus: The Eternal Wars,
+  Cosmic Rage, and Alter Aeon, runs MUSHclient XML plugins and Lua 5.1
+  scripts natively (with built-in replacements for MushReader and
+  LuaAudio, case-insensitive Windows path matching, MSP !!SOUND/!!MUSIC,
+  and #$#soundpack lines), and renders spatial game audio through Valve's open-source
+  Steam Audio 3D HRTF engine for headphones (press F3 to switch between
+  3D HRTF and stereo speaker panning, Ctrl+H to load a custom SOFA HRTF
+  file, Ctrl+I to import a soundpack zip or folder, Alt+1 through Alt+0
+  to review or double-press to copy recent lines, Ctrl+Arrows to browse
+  channel history buffers, and F1 for all keyboard shortcuts).
+- Sona now shows a "What changed in Sona" window at login after an
+  update, reading only the new What's new entries you have not seen yet
+  (without flooding you with old history on first run). You can also
+  open it anytime from Sona Manager's Help menu, Updates category, or
+  "sona whats-new" in a terminal.
+- Sona Manager now has plain-language search: press Control+J (or
+  Actions, Jump to a Setting or Category) and type everyday or Windows
+  names like "task manager", "wifi", "default browser", "speech speed",
+  "disk cleanup", or "add or remove programs" to jump straight to the
+  right category.
+- Sona Manager's Sound category now includes five new sound helpers:
+  testing a microphone analyzes your recording and tells you if it was
+  silent, too quiet, clear, or distorting; a new Apps playing sound list
+  lets you raise, lower, or mute individual programs; a Speaker
+  left-right balance button shifts or centers stereo balance; a
+  Bluetooth headset mode button switches connected Bluetooth headsets
+  between music mode (high quality stereo) and call mode (microphone
+  on); and a Mono audio switch in the Sounds list combines left and
+  right channels into both ears.
+- Added the talking Sona Repair Menu (sona-repair, or "sona repair") for
+  the text consoles (Control+Alt+F2 with Fenrir) and terminals. Logging
+  in on a text console now announces it right after start-sona. From one
+  plain numbered menu you can restart desktop speech and the
+  accessibility bus, pick a sound card and unmute volume, scan and join
+  a Wi-Fi network, roll back to an earlier Sona version, start or stop
+  Sona Assist remote help, check speech, sound, network and disk status,
+  start the desktop, or reboot.
+- Zsh is now the default terminal shell on Sona, set up for screen
+  readers with full tab completion (including the sona command, Nix
+  commands, and standard tools), case-insensitive matching, all matches
+  shown on the very first Tab press, shared history, and Up/Down prefix
+  history search (with no noisy ghost text and no first-run wizard).
+  Bash stays installed and now has the same single-Tab listing,
+  case-insensitive completion, and sona command completion so Tab
+  completion works cleanly in both shells. Anyone who already set a
+  specific shell in /etc/nixos/configuration.nix keeps their choice, and
+  you can switch shells anytime with chsh.
+- The window that asks for the administrator's password is Sona's own
+  now, made for screen readers. It comes up when a program needs
+  permission to change the system (installing, changing the time,
+  pkexec), and it has the keyboard at once. Its title is "Administrator
+  password needed"; it says what is asked, in the system's words, and
+  the cursor is in the password field. Enter allows, Escape says no.
+  A wrong password is said: "That password was not right. Try again."
+  After three wrong ones it says so, closes, and nothing is done. With a
+  fingerprint reader set up, it says "Place your finger on the reader",
+  and your finger is enough. If two programs ask at once, the second
+  window comes after the first is done, never one on top of the other.
+  If the program that asked stops asking, the window says so and
+  closes. Alt+S shows the password as you type it; when more than one
+  account may answer, Alt+A goes to the list of them. The old window
+  (from GNOME, last changed in 2011) is gone.
+- Num Lock, sticky keys, slow keys, bounce keys and mouse keys are set
+  by a small program of Sona's own, instead of two old ones (xkbset and
+  numlockx) that nobody looks after any more. Your settings stay as they
+  were and work the same way; nothing to do. How long nobody has typed,
+  for the screen lock and sleep, is now asked of the computer by Sona
+  itself too.
+- Barnard's Manage Certificate menu (barnard-ui) now finds openssl so you
+  can generate, view, and import Mumble client certificates without an
+  error.
+- Sona Studio now supports grouped (additive) time signatures, wider
+  standard time signatures, and irrational (tuplet) time signatures.
+  The top number can be 1 to 32, and the bottom number can be any power
+  of two from 1 to 64 (such as 1/1, 11/32 or 32/64) or any tuplet
+  bottom that divides a whole note into exact ticks (3, 5, 6, 10, 12,
+  15, 20, 24, 30, 40, 48 and 60, such as 4/3, 5/6 or 7/12). You can
+  also pick a grouped time like 2+2+3/8, 3+3+2/8 or 3+2/4 from
+  "Grouped..." in the Time signature box or Song, "Grouped time
+  signature from this bar...", or type one with Control+Shift+T. The
+  click accents the first note of each group, and Control+Left and
+  Right step by group.
+- Removing the Terminal, Dictation, the Talking Clock or the Calculator
+  in Sona Manager now also lets go of its key (Control+Alt+T,
+  Alt+Shift+D, Control+Alt+K, the calculator key). Before, the key stayed
+  taken and did nothing. Put back, the program gets its key back.
+- New in Sona Manager, under Made by the Sona team: the System Tray, by
+  Kevin. It is not installed by itself: install it there (Popular
+  Software), or type "sona add system-tray" in a terminal, and log out
+  and back in. Then Super+B opens the System Tray: a list of the programs that keep running
+  in the background after their window is closed, such as Zoom Workplace,
+  Discord, Slack or Teams. Alt+F4 only hides those, and the Sona desktop
+  has no panel to show their icons, so before this they could not be quit
+  without a terminal. Enter on a program, the Applications key,
+  Shift+F10 or a right click opens its own menu, the one its tray icon
+  has on Windows (Open, Settings, Quit or Exit and the rest), read like
+  any menu. The Exit button finds the program's own Quit or Exit and
+  chooses it for you. Its last line, "Quit
+  completely", asks the program to stop even if it has no Quit of its
+  own; chosen again, it makes it stop. The Open button brings the
+  program's window back. A program only shows up here when it is started
+  after this update, so a program that is already open needs to be
+  started again once. Some programs that used to quit on Alt+F4 now hide
+  in the tray instead, because they can see that there is one. To turn
+  the tray off, type "sona-tray off" in a terminal ("sona-tray on" turns
+  it back on), and start those programs again; or remove the System Tray
+  in Sona Manager ("sona remove system-tray").
+- On the Sona live install disc, the default speaker volume is raised to
+  70 percent so speech is easy to hear from the start, and Install Sona
+  now begins with a "Choose speech speed" prompt (just before Wi-Fi). It
+  cycles from 10 percent to 100 percent in steps of 10, speaking a sample
+  at each speed so you can press Enter to pick it, Right arrow or F if it
+  is too slow, Left arrow or S if it is too fast, or Escape to keep the
+  default. Your choice applies to both Linda and Speech Dispatcher right
+  away and is carried over to your newly installed Sona computer. The same
+  "Choose speech speed by listening" option is also available on installed
+  systems in Sona Manager's Speech category (or "sona speech-rate pick" in
+  a terminal). Existing Sona computers keep their current speed.
+- In Sona Manager's Popular Software and Installed Programs, core system
+  packages (speech, sound, networking, updates and the desktop) are now
+  hidden by default behind a "Show core system packages (advanced)" check
+  box so they are not removed by mistake. When shown, each is labelled as
+  a core part of Sona that is recommended to keep, and trying to remove
+  one explains specifically what that package handles before asking.
+  Any core package that was already removed still appears so it can be
+  put back easily.
+- The Sona Manual replaces the long "Sona README.txt" file on your
+  desktop and is also online at https://sonalinux.com/manual/ (linked
+  from the home page). Every topic now has its own accessible HTML page,
+  grouped by subject with a topic filter, next and previous topic links,
+  and a local offline copy stored on your computer (/etc/sona/manual)
+  that opens in your web browser from Sona Manual on the desktop, Sona
+  Manager's Help menu, or "sona manual" in a terminal. The online and
+  offline manuals stay up to date automatically whenever the guide
+  changes.
+- Open World is now in the Games group of the Main Menu, next to the
+  other games, instead of in Universal Access.
+- Accessible Waydroid and Kevin's vmctl are in Popular Software under
+  Made by the Sona team. Choose Android Setup in the Main Menu after
+  installing Waydroid to set up Android 17 and its BackTalk screen reader.
+  Run sudo vmctl check and sudo vmctl create to set up a Windows or Linux
+  virtual machine. Delete removes either program and keeps its data.
+- Sona Studio now supports MIDI output and MIDI clock to hardware
+  synthesizers and drum machines, and native CLAP plugins. Press Shift+O
+  on a track in Song (or choose Track, MIDI output to hardware) to send
+  its notes and live playing to a hardware MIDI port on any channel with
+  optional program and bank, and choose whether the track's own software
+  sound also plays. Choose Tools, MIDI clock to hardware to send 24 PPQN
+  MIDI clock (following tempo changes) and Start/Stop/Continue to
+  external gear, or Tools, All notes off for MIDI panic. CLAP plugins
+  (.clap files in ~/.clap, CLAP_PATH or installed with Sona Manager) now
+  load natively with their settings, saved state and crash guard; nothing
+  changes for existing songs.
+- Sona Studio: song packages, DAWproject and sound from videos.
+  Control+Shift+K (File, Send a song) packs a song and all its sound
+  files into one .sona-song-package file to send to someone else, and
+  Control+O unpacks and opens one, saying plainly if any plugins or
+  free packs are missing. File, Export as a DAWproject exports a song
+  for Bitwig, Studio One, Cubase, REAPER and other studios, and
+  Control+O opens .dawproject files. File, Bring in the sound of a
+  video extracts a video's audio at the playhead; Alt+Shift+T (and
+  T) says the video time code in hours, minutes, seconds and frames,
+  and Song, Markers from the video's chapters turns video chapters into
+  markers.
+- Computers with Intel or AMD graphics and no monitor plugged in now get
+  a virtual display automatically when Sona starts, so games and programs
+  that require a screen (such as Freight Fate, TeamTalk, and Wine apps)
+  launch normally instead of failing with "No displays available". When a
+  real monitor is plugged in, nothing changes.
+- Sona Studio now has a sampler, a drum sampler, a beat slicer, and sound
+  to notes (in the Tools and Clip menus, in Find a command with F3, and in
+  Shift+Enter on any audio clip). You can turn any recording or sound file
+  into an instrument played across the keys (root note found for you, loop,
+  start and end, attack and release; press P on the track to adjust), build
+  a 16-pad drum kit from your own sounds, slice a loop at its hits or into
+  equal parts onto pads with a part to rearrange in F2, and turn a hummed
+  melody or tapped rhythm into notes. Saved instruments go in Music, Sona
+  Studio, My instruments and appear in Sounds (O) and Library, Instruments.
+- Sona Studio: the chord track. Control+Shift+C (or Song, Chord track)
+  opens the song's chords bar by bar as a list. Add chords with A or
+  Insert: type them (C, Am, F7, Bb maj7, G/B, Roman numerals like V7,
+  N.C., or several at once like C Am F G or bars split by commas), or
+  press Down to pick from the chords of the song's key. G guesses chords
+  from the parts already in the song (or the marked bars) and says how
+  sure it is. Shift+C anywhere says the chord at the playhead and the
+  next one. Shift+F on a track of notes in Song makes its loops and parts
+  follow the chord track without changing them; Shift+F again plays them
+  as written. H in the chord track (or Song, Hear the chords while
+  playing) hears them on a Warm pad, Electric piano or Organ while the
+  song plays (off by default, and never in an export); Make a track from
+  the chords writes them onto a track of their own. Note generators (G in
+  Song) follow the chord track when one is there. Chords move with
+  inserted, deleted, copied and pasted bars, follow the chosen word set,
+  and everything is undone with Control+Z.
+- Sona Studio: while Play notes is on, V and C move where the computer's
+  keys start, by note name. The A key plays C; press V and it plays D,
+  then E, F, G, A, B and C an octave up. C goes back down, and with
+  Shift it is a half step (C sharp). The other keys move with it, so
+  every note can be reached by typing. Sona Studio says "The A key is
+  D 4". Z and X still move an octave.
+- Sona Studio can also put a whole track in another key, not only
+  another octave. Shift+Page Up and Shift+Page Down go to the next key,
+  along the song's scale: in a song in C, C to D to E to F.
+  Control+Shift+Page Up and Down go a half step. The track's menu has
+  Key, to pick a key by name or put the track back as it comes. Sona
+  Studio says where it is, for example "Bass: in E, 4 half steps
+  higher". It moves the track's loops, its parts and what you play on
+  it, is saved with the song, and Control+Z undoes it.
+- Sona Studio for power users. Any command can have another key: Tools,
+  Keys lists them all, Enter and a new key changes one, and keys the
+  screen reader or the Sona desktop use are refused with the reason.
+  If another command uses the shortcut, the question tells you which
+  one. Escape keeps both commands as they are. Taking one numbered
+  marker shortcut leaves the other eight working.
+  Macros: Alt+Shift+M records the commands you do, Alt+Shift+M again
+  names it; Find a command runs it, and one Control+Z takes it all back.
+  Scripts: small Python files in your scripts folder (Tools, Open the
+  scripts folder) change the song; a script that fails changes nothing.
+  Control+Alt+Z lists every step you can undo, and Enter goes back to
+  any of them. Alt+Shift+V says less on each move, then the least, then
+  everything again (View, How much is said). A Mackie Control mixing
+  desk (Tools, Control surface) mixes and plays the song, and says what
+  it changed. Endless knobs on MIDI controllers now turn settings from
+  where they are. MPE controllers play each note with its own bend on
+  Surge XT and Vitalium (Track, MPE). Nothing changes until you use
+  them: your keys stay as they were, and everything is said in full as
+  before.
+- Popular Software now lists the packages that come with Sona, including
+  ones you removed. Search for a package, press Delete to remove it, or
+  press Enter and then Control+Enter to put it back. TeamTalk 5 is under
+  Chat and calls. Its launcher also works when the desktop asks Qt to
+  use Wayland and an X11 display is available.
+- Made by the Sona team offers more apps, games and learning tools,
+  including Arrow Shooter, Sona Arcade, Spell Buddy, USB Utility,
+  Freight Fate and more. Install the ones you want. The Sona TeamTalk Bot
+  and Audio Vault desktop app each have their own entry.
+
+
 December 11, 2026
 -----------------
 
+- Any program on the computer can now be removed in Sona Manager
+  (Installed Programs, Uninstall or Delete, or with "sona remove
+  NAME"), including programs that come with Sona itself. Core parts of
+  Sona (such as Linda, speech, the desktop or Sona Manager) show a clear
+  warning first, because removing one can stop speech or the desktop
+  from starting, and still let you go ahead if you choose to. Removed
+  programs appear in Installed Programs and can be put back with Enter
+  or "sona add NAME". After uninstalling, Sona Manager also asks whether
+  to remove older system versions right away to free disk space.
+- Minimal Sona in the installer: when installing Sona from the USB
+  stick, a new "Programs" step lets you choose Full Sona (everything
+  except Evolution, which can still be added later) or Minimal Sona
+  (just the desktop, Linda, Sona Manager, the file manager, text editor,
+  document and picture viewers, archive manager, Dictation, and the Brave
+  web browser). Existing Sona computers keep all of their installed
+  programs unchanged across updates.
+- Alt+F4 Closer, by Carol Weeks, is now included (under Accessories in
+  the Main Menu, or alt-f4-closer). It opens a small window that lets
+  Alt+F4 close the window in front on desktops that do not already do
+  that; on Sona's own desktop it says that Alt+F4 is already handled.
+  Like the other programs made by the Sona team, it can be removed and
+  put back in Sona Manager (Popular Software, Show "Made by the Sona
+  team", or Installed Programs) or with "sona remove alt-f4-closer" and
+  "sona add alt-f4-closer".
 - Sona Studio: audio editing. Recordings, recorded loops and sound files
   can now be edited as in other studio programs, from a new Clip menu
   (Alt+C) and the clip's menu (Shift+Enter): trim a clip's start or end

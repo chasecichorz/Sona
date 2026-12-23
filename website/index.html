@@ -82,19 +82,15 @@
 <section aria-labelledby="download">
   <h2 id="download">Download</h2>
   <p>
-    <a class="button" href="https://sonalinux.com/sona.iso">Download Sona (about 9 GB)</a>
+    <a class="button" href="https://sonalinux.com/sona.iso">Download Sona (about 5 GB)</a>
   </p>
+  <p>Or the full disc: <a href="https://sonalinux.com/sona-full.iso">Download Sona, full disc (about 11 GB)</a>. It carries every program of Full Sona and NVIDIA's graphics drivers, so installing Full Sona needs no internet, and NVIDIA graphics work from the first start. The regular disc fetches Full Sona's programs while installing, and offers NVIDIA's driver after installing.</p>
   <p id="disc-made" hidden></p>
-  <p>See <a href="whats-new.html">what's new in Sona</a>, newest first.</p>
+  <p>Read the <a href="manual/">Sona Manual</a>, one topic per page, or see <a href="whats-new.html">what's new in Sona</a>, newest first.</p>
   <p>This is a disk image (an ISO file) for a 64-bit PC or an Intel Mac. You can try Sona from it before you install. Installing needs an internet connection, by network cable or Wi-Fi; the installer helps you join a Wi-Fi network first. After it downloads, write it to a USB stick that is 16 GB or larger (see the next section).</p>
-  <h3>Other places to download from</h3>
-  <ul>
-    <li>SourceForge, a second copy: <a href="https://sourceforge.net/projects/sona-linux/files/sona.iso/download">sona.iso on SourceForge</a></li>
-    <li>Every file: the <a href="https://sourceforge.net/projects/sona-linux/files/">download page on SourceForge</a></li>
-  </ul>
   <div class="panel">
     <h3>Check the download (optional)</h3>
-    <p>If you want to be sure the file arrived whole, compare it with the checksum file, <a href="https://sonalinux.com/sona.iso.sha256">sona.iso.sha256</a>.</p>
+    <p>If you want to be sure the file arrived whole, compare it with the checksum file, <a href="https://sonalinux.com/sona.iso.sha256">sona.iso.sha256</a> (for the full disc, <a href="https://sonalinux.com/sona-full.iso.sha256">sona-full.iso.sha256</a>).</p>
     <p>On Linux or Mac, run <code>sha256sum</code> (or <code>shasum -a 256</code>) on the file and compare.</p>
   </div>
 </section>
@@ -109,7 +105,7 @@
     <li>Open SonaLinuxInstaller.exe and say yes when Windows asks to let it make changes. Windows may first warn that the program is not recognised; choose More info, then Run anyway.</li>
     <li>It checks the computer and says plainly what is in the way. It needs a UEFI computer with Secure Boot off (a sighted helper switches it off in the firmware settings), the charger plugged in, the internet, and about 11 GB free on drive C.</li>
     <li>Choose Next to Windows (and how much space Sona gets, at least 40 GB) or Replace Windows. Then your name, user name, password and computer name. If Windows is on Wi-Fi, it can carry that network over to Sona.</li>
-    <li>It downloads Sona (about 9 GB), checks it, and reads you a summary. Nothing changes until you press Install and say yes.</li>
+    <li>It downloads Sona (about 6 GB), checks it, and reads you a summary. Nothing changes until you press Install and say yes.</li>
     <li>The computer restarts into Sona, with Linda talking. You get 30 seconds to press Escape and stop. Then Sona installs by itself, says how far it is, and restarts into your new Sona.</li>
   </ol>
   <p>Before replacing Windows, it offers to copy your documents, music and pictures to a USB drive. If anything goes wrong before the restart, it puts everything back as it was. This installer is new: if it gives you trouble, the USB stick way below always works.</p>
@@ -213,18 +209,21 @@
         <figcaption>Speakers, microphones and the sound pack, each in a plain list with its own buttons.</figcaption>
       </figure>
     </li>
-    <li><strong>Hardware set up for you:</strong> the installer sets up NVIDIA's driver by itself for GTX 16, RTX and newer cards (with PRIME on laptops that also have built-in graphics), Sona Manager sets it up afterwards for GTX 900 and 1000 cards, and the installer adds the guest tools for VMware, VirtualBox and QEMU virtual machines. On Intel Macs that need it, Broadcom's Wi-Fi driver is set up for you. An iPhone's Personal Hotspot works over a USB cable, even from the USB stick.</li>
+    <li><strong>Hardware set up for you:</strong> the installer sets up NVIDIA's driver by itself for GTX 16, RTX and newer cards (with PRIME on laptops that also have built-in graphics), Sona Manager sets it up afterwards for GTX 900 and 1000 cards, and the installer adds the guest tools for VMware, VirtualBox, QEMU/KVM and Hyper-V virtual machines. On Intel Macs that need it, Broadcom's Wi-Fi driver is set up for you. An iPhone's Personal Hotspot works over a USB cable, even from the USB stick.</li>
     <li><strong>Updates:</strong> Sona keeps itself up to date, and new features reach your computer through Check for updates in Sona Manager, which also runs each time you log in. A "What's new in Sona" file on your desktop lists each change and how to turn it off; the same list is on the <a href="whats-new.html">What's new page</a>.</li>
   </ul>
 </section>
 
 <section aria-labelledby="help">
   <h2 id="help">Getting help and keeping in touch</h2>
-  <p>Sona is made by a small group of blind users. If you have a question, want to help, or hit a problem, get in touch:</p>
+  <p>Sona was created by Chase Cichorz and is made by a small group of blind users (<a href="about.html">about the Sona team</a>). If you have a question, want to help, or hit a problem, get in touch:</p>
   <ul>
     <li>Email: <a href="mailto:support@sonalinux.com">support@sonalinux.com</a></li>
-    <li>Project page: <a href="https://sourceforge.net/projects/sona-linux/">sourceforge.net/projects/sona-linux</a></li>
-    <li>Source code and the full guide: <a href="https://github.com/chasecichorz/Sona">github.com/chasecichorz/Sona</a></li>
+    <li>Phone: <a href="tel:+18322058101">(832) 205-8101</a></li>
+    <li><a href="manual/">Sona Manual</a>: the complete guide from your Sona desktop, split into one page per topic</li>
+    <li>Source code: <a href="https://github.com/chasecichorz/Sona">github.com/chasecichorz/Sona</a></li>
+    <li><a href="about.html">About the Sona team</a>: who makes Sona, and why</li>
+    <li><a href="about.html#contribute">Add your program to Sona</a>: how anyone can offer an accessible program</li>
     <li>For the technically curious: <a href="how-sona-works.html">How Sona works underneath</a>, what wraps NixOS and what is Sona's own</li>
   </ul>
 </section>

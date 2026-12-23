@@ -1,0 +1,79 @@
+#!/usr/bin/python3
+"""Listen on Sona's Mumble server the way a person would, to test the
+updates bot: join a channel, write down every text message and keep what
+the bot says, then stop.
+
+    listen-test CHANNEL_NAME SECONDS OUT.wav
+
+It logs in as "sona-health listener ..." (names that start with
+sona-health are not told on ntfy). At the end it prints, as JSON, the text
+messages it got (with the channels each was sent to) and how much voice it
+heard and how loud. Only the bot's voice is kept (as a 48 kHz WAV file);
+anyone else who talks is only counted, never kept.
+Needs python3-opuslib. Run it on the server.
+"""
+
+import array
+import json
+import math
+import os
+import sys
+import threading
+import time
+import wave
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mumble  # noqa: E402
+
+
+def main():
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    channel_name, seconds, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+    import opuslib
+    decoder = opuslib.Decoder(48000, 1)
+    texts, voice = [], array.array("h")
+    talkers = set()
+    bot_name = os.environ.get("BOT_NAME", "Sona updates bot")
+    lock = threading.Lock()
+
+    def on_text(actor, channel_ids, message):
+        with lock:
+            texts.append({"from": client.users.get(actor, {}).get("name", actor),
+                          "channels": channel_ids, "message": message})
+
+    def on_voice(session, sequence, frame, last):
+        if not frame:
+            return
+        who = client.users.get(session, {}).get("name", session)
+        with lock:
+            talkers.add(who)
+            if who == bot_name:
+                voice.frombytes(decoder.decode(frame, 5760))
+
+    name = f"sona-health listener {channel_name}"[:60]
+    client = mumble.Client("127.0.0.1", 64738, name, server_name="sonalinux.com",
+                           on_text=on_text, on_voice=on_voice, log=lambda t: print(t, file=sys.stderr))
+    client.connect()
+    wanted = [cid for cid, c in client.channels.items() if c["name"] == channel_name]
+    if not wanted:
+        sys.exit(f"no channel called {channel_name}")
+    if wanted[0] != 0:
+        client.set_own_state(channel_id=wanted[0])
+    print(f"listening in {channel_name} for {seconds:.0f} seconds", file=sys.stderr, flush=True)
+    client.closed.wait(seconds)
+    client.close()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        w.writeframes(voice.tobytes())
+    rms = math.sqrt(sum(s * s for s in voice) / len(voice)) if voice else 0
+    print(json.dumps({"channel": channel_name, "channels": {c["name"]: cid for cid, c in client.channels.items()},
+                      "texts": texts, "voice_seconds": round(len(voice) / 48000, 1),
+                      "voice_rms": round(rms), "talkers": sorted(map(str, talkers)),
+                      "at": time.strftime("%H:%M:%S")}, indent=1))
+
+
+if __name__ == "__main__":
+    main()

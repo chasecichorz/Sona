@@ -1,0 +1,39 @@
+# Sona's starting settings for Barnard, the talking Mumble client. Sona
+# Voice Chat (the Main Menu, Internet) puts a copy in your home folder as
+# .barnard.toml the first time you open it, with your own name added, and
+# never writes it again: change anything you like. Barnard makes your own
+# certificate (your identity on Mumble servers) when you ask it to.
+AudioDriver = ''
+MicVolume = 1.0
+InputDevice = ''
+OutputDevice = ''
+DefaultServer = 'sonalinux.com:64738'
+NotifyCommand = '/usr/share/barnard/barnard-sound.sh "%event" "%who" "%what"'
+NoiseSuppressionEnabled = false
+AGCEnabled = false
+RememberTransmissionState = true
+TransmissionActive = true
+RecordingFormat = 'flac'
+RecordingDirectory = '~/Audio'
+
+[Hotkeys]
+Talk = 'ctrl_t'
+VolumeDown = 'arrow_left'
+VolumeUp = 'arrow_right'
+VolumeReset = 'backspace'
+MuteToggle = 'm'
+RecordToggle = 'ctrl_r'
+Exit = 'ctrl_q'
+ToggleTimestamps = 'f3'
+SwitchViews = 'tab'
+ClearOutput = 'ctrl_l'
+ScrollUp = 'pgup'
+ScrollDown = 'pgdn'
+ScrollToTop = 'home'
+ScrollToBottom = 'end'
+AdminMenu = 'f10'
+HelpMenu = 'f1'
+NoiseSuppressionToggle = 'f9'
+AGCToggle = 'f12'
+SelfMuteToggle = 'alt_m'
+SelfDeafenToggle = 'alt_d'

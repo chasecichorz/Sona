@@ -2,11 +2,14 @@
 
 Sona has a window made for screen readers for each coding agent: the
 Claude Code Window (sona-claude), the Codex Window (sona-codex), the
-Antigravity Window (sona-antigravity), and more to come. They look, sound
-and are driven the same way, and this package is what they share:
+Antigravity Window (sona-antigravity), the Gemini Window (sona-gemini),
+the GPT Window (sona-gpt), the Grok Window (sona-grok), and more to come.
+They look, sound and are driven the same way, and this package is what
+they share:
 
     common.py   settings files, Markdown made plain, speech (Linda's
-                agentSpeech add-on, else an accessibility announcement,
+                agentSpeech add-on or Orca's sona_agent_speech
+                extension, else an accessibility announcement,
                 else Speech Dispatcher), a command in words, links, the
                 programs a window started, suggested follow-ups' text
     window.py   the window: the conversation (read with the arrow keys;
@@ -21,6 +24,11 @@ and are driven the same way, and this package is what they share:
     permissions.py  the Permissions dialog's rules and extra folders, in
                 each agent's own files (Claude Code's settings.json,
                 Codex's rules, Antigravity's settings.json)
+    acp.py      the Agent Client Protocol (ACP) part of the windows whose
+                agents speak it the usual way (sona-gemini, sona-gpt,
+                sona-grok): the running program, conversations, what the
+                agent does and asks, models, efforts and modes, and the
+                buttons they all have, made from a list of actions
 
 A new agent window is a program of its own (sona-tools/sona-AGENT) that
 makes an Agent (words, files, modes, models, its own buttons and keys)
@@ -28,7 +36,9 @@ and a Backend (its program, and the language it speaks), and calls
 sonaagent.window.run(agent, folder). Look at sona-claude (Claude Code's
 stream-json over standard input and output), sona-codex (Codex's app
 server, JSON-RPC) and sona-antigravity (the Agent Client Protocol, ACP, as
-agy acp speaks it) as the three examples.
+agy acp speaks it) as the three examples. For an agent that speaks ACP,
+acp.py does most of it: sona-gemini, sona-gpt and sona-grok are each an
+AcpBackend and an AcpAgent with only their agent's own parts.
 
 The rules every agent window keeps (Chase's, for the Claude Code Window):
 - Same keys, same layout, same words where the thing is the same; an
@@ -38,6 +48,9 @@ The rules every agent window keeps (Chase's, for the Claude Code Window):
 - A dialog that came by itself takes no key for its first second, and
   the first button is always the one with focus.
 - Only the window's own programs are ever stopped, by their numbers.
+- Reasoning effort (Agent.effort) is held here once for all: its button
+  after Model, Control+Shift+E, "Reasoning effort: High" in F2, and
+  "effort" in the settings file; "default" passes nothing.
 - Settings in ~/.config/sona/AGENT.json, the messages sent in
   AGENT-history.json, the conversations started here in
   AGENT-sessions.json (the last two readable only by their owner).
@@ -53,6 +66,7 @@ The Backend interface, in short (agent.py has every method's details):
     handle_request(request);  request_id(request)
     list_conversations(done);  conversation_text(conversation, done)
     command_rows() -> [(key, line)];  command_chosen(key)
+    effort_rows() -> [(level, line)]  Reasoning effort, when Agent.effort
 
 and it tells the window: session_started, reply_piece, finish_reply,
 tool_line, tool_finished, turn_done, request, withdraw, mode_changed,

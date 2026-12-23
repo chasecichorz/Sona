@@ -1,0 +1,18 @@
+{
+  "grub": {
+    "path": "pool/main/g/grub2-signed/grub-efi-amd64-signed_1.215+2.14-2ubuntu1_amd64.deb",
+    "sha256": "603fe7db065634780d9576bab48fce8143a0451697c5be75a6cdb1f6a5e39188"
+  },
+  "shim": {
+    "path": "pool/main/s/shim-signed/shim-signed_1.59+15.8-0ubuntu2_amd64.deb",
+    "sha256": "f8ed71ce2d91a304b6d5eb84997f846f331b554578bc02dbfe78e13ad8ac81a9"
+  },
+  "image": {
+    "path": "pool/main/l/linux-signed/linux-image-7.0.0-48-generic_7.0.0-48.48_amd64.deb",
+    "sha256": "2dbea377706d1344c0bd9e98d094356e9698311bdc4d7b0aa457b42417e7d109"
+  },
+  "modules": {
+    "path": "pool/main/l/linux/linux-modules-7.0.0-48-generic_7.0.0-48.48_amd64.deb",
+    "sha256": "0f87d62c2a7204e4e27e7b7f7a3915d39b920fc1fac145fc315564b2d3a0f39b"
+  }
+}

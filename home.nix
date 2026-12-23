@@ -14,9 +14,10 @@
 # the screen lock, Num Lock, the sounds, the keyboard and mouse. Those are
 # Sona's own settings (sona-tools/org.sona.desktop.gschema.xml says where
 # a new account starts), changed in Sona Manager, and no update touches
-# what someone chose.
+# what someone chose. In MATE, the second choice of desktop, they are
+# MATE's own (sona-desktop.nix says where a new account starts there).
 
-{ pkgs, lib, osConfig ? { }, ... }:
+{ pkgs, lib, osConfig ? { }, sonaApps, ... }:
 
 let
   xp = pkgs.callPackage ./xp-theme.nix { };
@@ -94,7 +95,7 @@ let
   # sound-packs/README.txt says how they were made.
   sonaSoundPacks = pkgs.runCommand "sona-sound-packs" { } ''
     mkdir -p $out/share/sounds
-    cp -r ${./sound-packs}/sona-* $out/share/sounds/
+    cp -r ${sonaApps.sound-packs}/sona-* $out/share/sounds/
   '';
   # April 1st: on that day only, every desktop sound effect is a cow's moo
   # (sound-packs/april/SOURCES.txt). This is a hidden sound theme,
@@ -105,8 +106,8 @@ let
   aprilSounds = pkgs.runCommand "sona-april-sounds" { } ''
     theme=$out/share/sounds/sona-april
     mkdir -p $theme/moos $theme/stereo
-    cp ${./sound-packs/april}/moo-*.oga $theme/moos/
-    cp ${./sound-packs/april}/index.theme ${./sound-packs/april}/SOURCES.txt $theme/
+    cp ${sonaApps.sound-packs}/april/moo-*.oga $theme/moos/
+    cp ${sonaApps.sound-packs}/april/index.theme ${sonaApps.sound-packs}/april/SOURCES.txt $theme/
     moos=($theme/moos/moo-*.oga)
     i=0
     for f in ${lib.concatMapStringsSep " " (p: "${p}/share/sounds/*/stereo/*") soundPacks}; do
@@ -124,8 +125,19 @@ let
     pkgs.yaru-theme                      # Yaru, from Ubuntu
     pkgs.sound-theme-freedesktop         # freedesktop, the plain standard set
   ];
+  rawRemoved = osConfig.sona.programChoice.removed or [ ];
+  keptCommands = osConfig.sona.programsKeptCommands or [ ];
 in
 {
+  options.home.packages = lib.mkOption {
+    apply = xs:
+      if rawRemoved == [ ] then
+        xs
+      else
+        lib.filter (p: let n = p.pname or (lib.getName p); in !(builtins.elem n rawRemoved) || builtins.elem n keptCommands) xs;
+  };
+
+  config = {
   # Install the XP theme and icons, the sound packs and sona-sounds into
   # your account.
   home.packages = [ sona-sounds aprilSounds ] ++ soundPacks;
@@ -146,88 +158,13 @@ in
     # ===== Keys =====
 
     # Sona's keys (Control+Alt+T, Control+Alt+N and the rest) are listed
-    # in sona-desktop.nix. These are the window manager's own.
-    "org/gnome/desktop/wm/keybindings" = {
-      # Alt+F1 and Alt+F2 are let go of here, so that they reach Sona's
-      # keys: the Sona Main Menu and the Run window.
-      panel-main-menu = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      panel-run-dialog = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      # Super+D (Windows+D): show the desktop, as on Windows.
-      # Control+Alt+D does the same.
-      show-desktop = [ "<Super>d" "<Primary><Alt>d" ];
-      # Alt+Tab and Super+Tab are let go of here, so that they reach Sona's
-      # window switcher (sona-switch), which the screen reader reads.
-      # Metacity's own switchers are not read by any screen reader, and
-      # "switch-applications" put the windows of one program together, so
-      # a second window of the same program could not be reached.
-      # Alt+Escape (cycle-windows) and Alt+` (switch-group) stay Metacity's.
-      switch-applications = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      switch-applications-backward = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      # Control+Alt with the arrow keys belongs to Linda: it moves through
-      # the rows and columns of a table (in a web page, a document). The
-      # window manager took those keys for moving to another workspace,
-      # which left a person on an empty screen with no word said. Moving
-      # between workspaces stays on Super+Page Up and Super+Page Down.
-      switch-to-workspace-left = [ "<Super>Page_Up" "<Super><Alt>Left" ];
-      switch-to-workspace-right = [ "<Super>Page_Down" "<Super><Alt>Right" ];
-      switch-to-workspace-up = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      switch-to-workspace-down = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      move-to-workspace-left = [ "<Super><Shift>Page_Up" "<Super><Shift><Alt>Left" ];
-      move-to-workspace-right = [ "<Super><Shift>Page_Down" "<Super><Shift><Alt>Right" ];
-      move-to-workspace-up = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-      move-to-workspace-down = lib.hm.gvariant.mkEmptyArray lib.hm.gvariant.type.string;
-    };
+    # in sona-desktop.nix, with the window manager's (Marco's) in
+    # sona-desktop.nix too (wmSettings). Until December 20, 2026 the window
+    # manager was Metacity, whose keys were set here, in GNOME's settings.
 
-    # ===== For the desktop that is still running during the update =====
-
-    # The update that brings the Sona desktop is installed while the
-    # person is still in MATE, and MATE stays on the screen until they
-    # restart. These are MATE's settings as Sona always wrote them. They
-    # are kept here for now for one reason: taking them out would make
-    # Home Manager clear them at once, and then, in that still-running
-    # MATE, the Super key would no longer open the menu and Control+Alt+N
-    # would no longer start the screen reader. The Sona desktop does not
-    # read them. They can go in a later version, when every computer has
-    # restarted into the Sona desktop.
-    "org/mate/desktop/interface" = {
-      accessibility = true;
-    };
-    "org/mate/desktop/applications/terminal" = {
-      exec = "terminator";
-      exec-arg = "-x";
-    };
-    "org/mate/marco/global-keybindings" = {
-      run-command-terminal = "<Primary><Alt>t";
-      run-command-1 = "<Primary><Alt>n";
-      run-command-2 = "<Alt><Shift>d";
-      run-command-3 = "<Primary><Alt>k";
-      run-command-4 = "<Mod4>space";
-      run-command-6 = "<Primary><Alt>s";
-      run-command-7 = "<Primary><Alt>h";
-      show-desktop = "<Mod4>d";
-    };
-    "org/mate/marco/keybinding-commands" = {
-      command-1 = "sona-reader restart";
-      command-2 = "sona-dictate";
-      command-3 = "sona-clock now";
-      command-4 = "sona-menu";
-      command-6 = "sona-sound next";
-      command-7 = "sona support-key";
-    };
-    "org/mate/settings-daemon/plugins/media-keys" = {
-      email = "<Primary><Alt>e";
-      www = "<Primary><Alt>w";
-      home = "<Primary><Shift><Alt>h";
-    };
-    "org/mate/lockdown" = {
-      disable-log-out = false;
-      disable-user-switching = false;
-      disable-lock-screen = false;
-      disable-command-line = false;
-    };
-    "org/mate/session" = {
-      logout-prompt = true;
-    };
+    # (MATE's own settings, Sona's keys in MATE among them, are defaults
+    # for every account in sona-desktop.nix, so that a person's own
+    # choices win. Until December 18, 2026 some were written here.)
 
     # ===== Log out, restart and shut down =====
     # Make sure nothing has hidden Log Out, Switch User or the command
@@ -246,7 +183,7 @@ in
   # Each cloud account added in Sona Manager's Cloud Storage category shows
   # up as a folder in ~/Cloud, from login on. sona-cloud@NAME runs
   # "rclone mount" for the account called NAME.
-  systemd.user.services."sona-cloud@" = {
+  systemd.user.services."sona-cloud@" = lib.mkIf (osConfig.sona.programs.cloud-storage.enable or true) {
     Unit = {
       Description = "Cloud storage %i, in the Cloud folder";
       After = [ "network-online.target" ];
@@ -270,7 +207,12 @@ in
       # elsewhere still show up: rclone asks the service what changed once
       # a minute, for the services that can say (Google Drive, OneDrive,
       # Dropbox, Box, pCloud).
-      ExecStart = "${pkgs.rclone}/bin/rclone mount %i: %h/Cloud/%i --vfs-cache-mode full --dir-cache-time 24h --poll-interval 1m";
+      # The folder of the account to start in, if it isn't its top (over
+      # SFTP: the user's home folder). Sona Manager writes it, when one is
+      # chosen in Add a cloud account or Change the selected account; "/"
+      # is the whole other computer. "-": no file, start at the top.
+      EnvironmentFile = "-%h/.config/sona/cloud/%i.env";
+      ExecStart = "${pkgs.rclone}/bin/rclone mount %i:\${SONA_CLOUD_FOLDER} %h/Cloud/%i --vfs-cache-mode full --dir-cache-time 24h --poll-interval 1m";
       ExecStop = "/run/wrappers/bin/fusermount3 -u %h/Cloud/%i";
       ExecStopPost = "-/run/wrappers/bin/fusermount3 -uzq %h/Cloud/%i";
       Restart = "on-failure";
@@ -309,14 +251,21 @@ in
   # entries do the same jobs, so they are hidden from the menu to avoid
   # two of each. They still work if started another way.
   xdg.dataFile = lib.genAttrs
-    (map (id: "applications/${id}.desktop") [
-      "system-config-printer"     # Print Settings: Printers and Scanners
-      "cups"                      # Manage Printing (a web page): the same
-      "blueman-manager"           # Bluetooth Manager: Sona's Bluetooth tab
-      "blueman-adapters"          # Bluetooth Adapters: the same tab
-      "thunar-settings"           # File Manager Settings: in Thunar's Edit menu
-      "thunar-bulk-rename"        # Bulk Rename: in Thunar, on several files
-    ])
+    (map (id: "applications/${id}.desktop") (
+      [
+        "system-config-printer"     # Print Settings: Printers and Scanners
+        "cups"                      # Manage Printing (a web page): the same
+        "blueman-manager"           # Bluetooth Manager: Sona's Bluetooth tab
+        "blueman-adapters"          # Bluetooth Adapters: the same tab
+      ]
+      ++ lib.optional (!(osConfig.sona.programs.claude-code.enable or true)) "sona-claude"
+      ++ lib.optional (!(osConfig.sona.programs.codex.enable or true)) "sona-codex"
+      ++ lib.optional (!(osConfig.sona.programs.antigravity.enable or true)) "sona-antigravity"
+      ++ lib.optional (!(osConfig.sona.programs.gemini-cli.enable or false)) "sona-gemini"
+      ++ lib.optional (!(osConfig.sona.programs.gpt-window.enable or false)) "sona-gpt"
+      ++ lib.optional (!(osConfig.sona.programs.grok-window.enable or false)) "sona-grok"
+      ++ lib.optional (!(osConfig.sona.programs.talking-clock.enable or true)) "sona-clock"
+    ))
     (path: {
       text = ''
         [Desktop Entry]
@@ -324,7 +273,13 @@ in
         Name=Hidden
         NoDisplay=true
       '';
-    });
+    })
+    // lib.optionalAttrs (osConfig.sona.programs.orca-bridge.enable or false) {
+      # Orca discovers the extension here and asks the user to approve it.
+      "orca/extensions/remote".source =
+        let packages = import ./team-software/packages.nix { inherit pkgs; }; in
+        "${packages.orca-bridge}/share/orca-bridge/remote";
+    };
 
   # Older Sona Manager versions linked each cloud account straight to the
   # template's file in /nix/store. Once an update cleaned that file away,
@@ -365,6 +320,45 @@ in
   home.activation.speechdRefresh = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     if [ -x /run/current-system/sw/bin/sona ]; then
       /run/current-system/sw/bin/sona speech-refresh || true
+    fi
+  '';
+
+  # DECtalk PC (dectalk-pc-module.nix) is a voice for Linda itself too:
+  # its synthesizer add-on, dtpc1, starts speaking sooner than the same card
+  # through Speech Dispatcher. It is put in Linda's add-ons while DECtalk PC
+  # is installed, fresh each time so it follows Sona's updates, and taken
+  # out again when DECtalk PC is removed. Sona's copy has a mark in it
+  # (.sona-dectalk-pc): a dtpc1 the person installed themselves, which has
+  # none, is never touched. Linda picks it up the next time it starts.
+  home.activation.dectalkPcAddon = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+    let dest = "$HOME/.config/linda/addons/dtpc1"; in
+    if osConfig.sona.programs.dectalk-pc.enable or false then ''
+      if [ ! -e "${dest}" ] || [ -e "${dest}/.sona-dectalk-pc" ]; then
+        mkdir -p "$HOME/.config/linda/addons"
+        rm -rf "${dest}"
+        cp -r --no-preserve=mode,ownership ${pkgs.callPackage ./dectalk-pc.nix { }}/share/linda/addons/dtpc1 "${dest}"
+        touch "${dest}/.sona-dectalk-pc"
+      fi
+    '' else ''
+      if [ -e "${dest}/.sona-dectalk-pc" ]; then
+        rm -rf "${dest}"
+      fi
+    '');
+
+  # Since December 19, 2026 the desktops start the screen reader from
+  # ordinary startup entries (sona.nix, reader.nix). Someone who chose
+  # Orca before then has no entries of their own yet, so they are written
+  # once here, and Orca, not Linda, starts at their next login. Entries
+  # Sona wrote are put right again too (taken away if Orca was removed).
+  # Nothing is done for anyone who chose Linda, or nothing, and has no
+  # such entries.
+  home.activation.readerLoginEntries = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    reader=$(tr -d '[:space:]' < "$HOME/.config/sona/reader" 2>/dev/null || true)
+    if [ -x /run/current-system/sw/bin/sona-reader ] && { [ "$reader" = orca ] \
+        || grep -qsx 'X-Sona-Reader-Choice=true' "$HOME/.config/autostart/linda.desktop" \
+             "$HOME/.config/autostart/sona-orca.desktop" \
+             "$HOME/.config/autostart/sona-cthulhu.desktop"; }; then
+      run env -u XDG_CONFIG_HOME timeout 20 /run/current-system/sw/bin/sona-reader login-entries || true
     fi
   '';
 
@@ -473,6 +467,32 @@ in
     fi
   '';
 
+  # Sona Manager on the desktop, for every account. Given once: a marker
+  # says it was, so someone who deletes it never gets it back. An account
+  # that already has one, under either name, is left as it is.
+  home.activation.sonaManagerOnDesktop = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    marker="''${XDG_STATE_HOME:-$HOME/.local/state}/sona/desktop-sona-manager-given"
+    if [ ! -e "$marker" ]; then
+      desk="$HOME/Desktop"
+      if [ ! -e "$desk/Sona Manager.desktop" ] && [ ! -e "$desk/sona-manager.desktop" ]; then
+        ${pkgs.coreutils}/bin/mkdir -p "$desk"
+        ${pkgs.coreutils}/bin/cat > "$desk/Sona Manager.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Application
+    Name=Sona Manager
+    Comment=Find, install, try and remove programs, update Sona, and undo changes
+    Exec=sona gui
+    Icon=system-software-install
+    Terminal=false
+    Categories=Settings;System;PackageManager;
+    EOF
+        ${pkgs.coreutils}/bin/chmod 755 "$desk/Sona Manager.desktop"
+      fi
+      ${pkgs.coreutils}/bin/mkdir -p "''${marker%/*}"
+      : > "$marker"
+    fi
+  '';
+
   # Where a new account's windows start: the title bar's buttons where
   # MATE had them (menu on the left; minimize, maximize and close on the
   # right) and its font. Set once, then left alone.
@@ -500,23 +520,6 @@ in
       ${sona-dconf} undo /org/blueman/general/plugin-list "['!AuthAgent']"
     '');
 
-  # Thunar, the file manager, starts in its list view (one file on a line,
-  # which a screen reader reads best) for an account that has not set it
-  # up yet. After that the view is the person's own choice.
-  home.activation.fileManagerDefaults = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    thunar="''${XDG_CONFIG_HOME:-$HOME/.config}/xfce4/xfconf/xfce-perchannel-xml/thunar.xml"
-    if [ ! -e "$thunar" ]; then
-      ${pkgs.coreutils}/bin/mkdir -p "''${thunar%/*}"
-      {
-        echo '<?xml version="1.0" encoding="UTF-8"?>'
-        echo '<channel name="thunar" version="1.0">'
-        echo '  <property name="default-view" type="string" value="ThunarDetailsView"/>'
-        echo '  <property name="last-view" type="string" value="ThunarDetailsView"/>'
-        echo '</channel>'
-      } > "$thunar"
-    fi
-  '';
-
   # The log in sound. This makes a startup entry.
   xdg.configFile."autostart/sona-login-sound.desktop".text = ''
     [Desktop Entry]
@@ -538,9 +541,11 @@ in
     Exec=${sona-sounds}/bin/sona-sounds session
     NoDisplay=true
     X-Sona-AutoRestart=true
+    X-MATE-AutoRestart=true
   '';
 
   # The Home Manager release this file was first written for. Like
   # system.stateVersion, leave it alone.
   home.stateVersion = "26.11";
+  };
 }

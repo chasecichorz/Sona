@@ -1,4 +1,4 @@
-# mega-hardware.nix: the drivers on Sona's big install disc (iso.nix) that
+# mega-hardware.nix: the drivers on Sona's mega install disc (mega-iso.nix) that
 # not every computer may load, and how the disc picks the right one at
 # startup by itself. Nobody chooses anything, and the boot menu is the
 # same for every computer.

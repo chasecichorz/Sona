@@ -66,8 +66,11 @@ RUN = "/run/sona-assist"
 SESSION_PID = "/run/sona-assist-session.pid"
 LOGIN = "root"          # who a helper is, on the login service of a session
 MAX_SECONDS = 4 * 3600
+# How long to wait for the help desk's first answer ("queued ..." or an
+# error): longer than the desk can take before it answers.
+RELAY_ANSWER_WAIT = 90
 # How much of each answer the help desk keeps (assist/desk has the same).
-LIMITS = {"need": 500, "contact": 200, "name": 60, "sona": 80}
+LIMITS = {"need": 500, "contact": 200, "name": 60, "sona": 80, "voice": 3}
 QUIET = os.environ.get("SONA_ASSIST_QUIET") == "1"   # tests: no speech
 
 
@@ -540,9 +543,13 @@ def run_session(out):
                 "AuthorizedKeysFile": keys_file, "PidFile": "none",
                 "PermitRootLogin": "prohibit-password", "AllowUsers": LOGIN,
                 "PasswordAuthentication": "no", "KbdInteractiveAuthentication": "no",
+                # scp and sftp for the helper. They give nothing a helper's
+                # administrator command line doesn't already have, and
+                # internal-sftp is inside sshd itself: no path to find.
                 "UsePAM": "yes" if os.path.exists("/etc/pam.d/sshd") else "no",
                 "AllowTcpForwarding": "no", "X11Forwarding": "no",
                 "AllowAgentForwarding": "no", "PrintMotd": "no", "LogLevel": "VERBOSE",
+                "Subsystem": "sftp internal-sftp",
                 # Every connection arrives through the tunnel, so they all
                 # seem to come from this computer. sshd's habit of shutting
                 # out an address after a few odd connections would shut out
@@ -606,7 +613,12 @@ def run_session(out):
             except OSError:
                 pass
             relay = Lines(tunnel.stdout)
-            first = relay.first(45).strip()
+            # The desk may take up to 45 seconds to let a newcomer in when
+            # it is busy (admission() in assist/desk), and then up to 10 to
+            # look at this line's key, after ssh took up to 20 to connect.
+            # Waiting only 45 here gave up while the desk was still about
+            # to answer, and said the internet might be down.
+            first = relay.first(RELAY_ANSWER_WAIT).strip()
             if first.startswith("queued "):
                 ident = plain(first.split()[1])
                 break
@@ -763,7 +775,7 @@ def desktop_env(user):
         if env.get("DISPLAY") and env.get("DBUS_SESSION_BUS_ADDRESS"):
             # The session's own programs know best; any desktop program
             # will do. (On Sona their names look like ".sona-session-w".)
-            first = any(word in name for word in ("sona-session", "metacity", "sona-settin",
+            first = any(word in name for word in ("sona-session", "sona-settin",
                                                   "mate-session", "marco"))
             found.append((0 if first else 1, int(pid), env))
     return min(found, key=lambda f: f[:2])[2] if found else None
@@ -850,7 +862,10 @@ def desktop(on, key=None):
             print("Linda Remote was not switched on: Sona Assist couldn't make a note that "
                   "it is on, and without one it might be left on.")
             return 1
-        got = as_person(user, env, ["sona", "gethelp", key])
+        # The key goes in the environment, which only the person and root
+        # can read (/proc/PID/environ), not on the command line, which every
+        # account on the computer can see in the list of running programs.
+        got = as_person(user, dict(env, SONA_GETHELP_KEY=key), ["sona", "gethelp", "--key-from-env"])
         if got.returncode != 0:
             # The note stays: this may have got half way, and the note
             # makes sure of a switching off when the session ends.
@@ -909,6 +924,66 @@ WORDS = {
     "LOST": "The connection to the help server was lost.",
     "TIMEUP": "Four hours have passed, so the session was ended.",
 }
+
+
+# ----- voice help: Barnard on Sona's Mumble server -----
+# With "Talk with the helper by voice" checked, the person's Barnard joins
+# the main room of Sona's Mumble server once the request is with the
+# helpers, and transmits at once, so nothing needs to be pressed. The
+# helper's Barnard opens there too (sona-assist-helper). It ends with the
+# help session.
+MUMBLE = "sonalinux.com:64738"
+
+
+def voice_name(name):
+    """A Mumble user name from the person's name: letters, digits, spaces
+    and a few marks, and a tail that says why they are there."""
+    plain_name = re.sub(r"[^\w .-]+", "", name or "", flags=re.UNICODE)
+    plain_name = " ".join(plain_name.split())[:40] or os.environ.get("USER", "") or "Someone"
+    return plain_name + ", Sona Assist"
+
+
+def voice_start(name):
+    """Barnard in a terminal window of its own, joined and transmitting.
+    Returns (the process, None), or (None, what went wrong)."""
+    barnard = shutil.which("barnard")
+    if not barnard:
+        return None, ("Barnard is not on this computer, so voice help could not start. It is in "
+                      "Sona Manager, Popular Software. The helper can still reach you the way "
+                      "you wrote.")
+    # No certificate: with Sona Chat's (the one in ~/.barnard.toml) the
+    # server would take this Barnard and an open Sona Chat window for one
+    # person, throw one off for the other, and both would reconnect in a
+    # loop until the server bans the address (December 20, 2026).
+    command = [barnard, "-server", MUMBLE, "-username", voice_name(name), "-auto-transmit",
+               "-certificate", ""]
+    terminal = shutil.which("terminator")
+    if terminal:
+        # Its own terminal process (no D-Bus), so ending it ends Barnard.
+        command = [terminal, "--no-dbus", "--title", "Voice help, Sona Assist", "-x"] + command
+    elif shutil.which("xterm"):
+        command = ["xterm", "-T", "Voice help, Sona Assist", "-e"] + command
+    else:
+        return None, "No terminal was found for Barnard, so voice help could not start."
+    try:
+        return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True), None
+    except OSError as e:
+        return None, f"Voice help could not start: {e}"
+
+
+def voice_stop(process):
+    """Barnard and its terminal, gone."""
+    if process is None or process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 def last_words(began, remote_on):
@@ -1013,6 +1088,13 @@ def window(speak_itself):
             for entry in self.fields:
                 entry.connect("activate", lambda *_: self.ask())
 
+            self.talk_check = Gtk.CheckButton.new_with_mnemonic(
+                "_Talk with the helper by voice, on Sona's Mumble server: Barnard opens and "
+                "your microphone is on")
+            self.talk_check.set_active(False)
+            box.pack_start(self.talk_check, False, False, 0)
+            self.barnard = None      # voice help's Barnard, while it runs
+
             self.voice_check = Gtk.CheckButton.new_with_mnemonic(
                 "This window _speaks by itself, for when the screen reader is not talking (F1)")
             self.voice_check.set_active(self.voice)
@@ -1038,7 +1120,7 @@ def window(speak_itself):
             self.connect("set-focus", self.on_focus)
             self.connect("key-press-event", self.on_key)
             self.connect("delete-event", self.on_close)
-            self.connect("destroy", lambda *_: Gtk.main_quit())
+            self.connect("destroy", lambda *_: (voice_stop(self.barnard), Gtk.main_quit()))
 
         # ----- building blocks -----
 
@@ -1181,7 +1263,10 @@ def window(speak_itself):
             request = {"need": self.need.get_text().strip(),
                        "contact": self.contact.get_text().strip(),
                        "name": self.name.get_text().strip() or os.environ.get("USER", ""),
-                       "sona": system_name()}
+                       "sona": system_name(),
+                       "voice": "yes" if self.talk_check.get_active() else ""}
+            self.talk_wanted = self.talk_check.get_active()
+            self.talk_name = request["name"]
             self.busy = True
             self.set_form(False)
             self.say("Contacting help, please wait.")
@@ -1189,7 +1274,7 @@ def window(speak_itself):
                              daemon=True).start()
 
         def set_form(self, usable):
-            for w in self.fields + [self.ask_button]:
+            for w in self.fields + [self.ask_button, self.talk_check]:
                 w.set_sensitive(usable)
 
         def run_session(self, request, password):
@@ -1272,6 +1357,12 @@ def window(speak_itself):
                      "to connect. Stay here; you will be told when someone does. To end it at "
                      "any time, press End the help session.")
             self.end_button.grab_focus()
+            if getattr(self, "talk_wanted", False):
+                self.barnard, problem = voice_start(self.talk_name)
+                self.say(problem or "Voice help is on: Barnard has opened in its own window, on "
+                         "Sona's Mumble server, and your microphone is on. Everyone in the main "
+                         "room can hear you, and your helper joins you there. Alt+Tab comes "
+                         "back to this window. It closes when the help session ends.")
             return False
 
         def end(self):
@@ -1289,6 +1380,8 @@ def window(speak_itself):
             """Back to the form, with the last word on what happened."""
             self.busy = False
             self.waiting = False
+            voice_stop(self.barnard)
+            self.barnard = None
             self.end_button.hide()
             self.end_button.set_sensitive(True)
             self.set_form(True)

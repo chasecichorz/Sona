@@ -1,0 +1,45 @@
+# Feedback to issues: every 15 minutes, the problem reports and feature
+# requests that Sona's server (sonalinux.com/feedback/) approved become
+# GitHub issues here, labelled "feedback: problem" or "feedback: feature";
+# one that more people sent gets a "+1" comment on its issue instead. The
+# script then tells the server which issue each became, so nothing is
+# posted twice (feedback-server/feedback-to-issues; feedback-server/README.txt).
+#
+# The server holds no GitHub credential. This job reads its list with a
+# shared secret (the repository secret SONA_FEEDBACK_SECRET, the same as
+# /root/secrets/sona-feedback-feed-secret on the server) and writes issues
+# with the repository's own GITHUB_TOKEN, which may only touch issues.
+# Without the secret (a fork) it does nothing, and it does not fail when
+# the server is away for a while.
+name: Feedback to issues
+
+permissions:
+  contents: read
+  issues: write
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: feedback-to-issues
+  cancel-in-progress: false
+
+jobs:
+  post:
+    if: github.repository == 'chasecichorz/Sona'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Outside actions are named by their exact fingerprint, so a moved
+      # version label can't swap in different code. This one is v5.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: feedback-server
+      - name: Post approved feedback
+        env:
+          SONA_FEEDBACK_SECRET: ${{ secrets.SONA_FEEDBACK_SECRET }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I feedback-server/feedback-to-issues

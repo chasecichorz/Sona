@@ -96,9 +96,9 @@ with subtest("Desktop: a finger held on a line opens its menu, with the Main Men
 with subtest("Desktop: a double tap opens"):
     x, y, _w, _h = where("sona-desktop", "Home folder")
     finger(f"dtap {x} {y}")
-    machine.wait_until_succeeds(person("xdotool search --onlyvisible --class Thunar"), timeout=30)
+    machine.wait_until_succeeds(person("xdotool search --onlyvisible --class caja"), timeout=30)
     machine.screenshot("home-folder")
-    machine.succeed(person("xdotool search --onlyvisible --class Thunar windowclose"))
+    machine.succeed(person("xdotool search --onlyvisible --class caja windowclose"))
     machine.sleep(2)
 
 with subtest("Desktop: a finger drawn upward scrolls the list"):

@@ -65,6 +65,7 @@ m.APPS_FILE = os.path.join(ETC, "sona-apps.json")
 m.PREVIOUS_FILE = os.path.join(ETC, ".sona-apps-previous.json")
 m.PROGRAMS_FILE = os.path.join(ETC, "sona-programs.json")
 m.PROGRAMS_STATE = os.path.join(STATE, "programs.json")
+m.INSTALLED_STATE = os.path.join(STATE, "installed.json")
 m.FLAKE_FILE = os.path.join(STATE, "flake")
 # The functions' own defaults were fixed when the file was read: point
 # them at the scratch folder too, so nothing can reach the real /etc/nixos.
@@ -96,30 +97,48 @@ def load_removed_now():
 m.rebuild = stand_in_rebuild
 m.exists = lambda name: name in ("hello", "audacity")
 
-# The catalog as sona-programs.nix writes it, read straight from that file
-# so the test follows it.
-with open(os.path.join(TOP, "sona-programs.nix")) as f:
-    nix = f.read()
-ids = [line.split('"')[1] for line in nix.splitlines() if line.strip().startswith("{ id = ")]
-check("the catalog has the team's ten programs", len(ids) == 10 and "media-center" in ids
-      and "bluetooth-pairing" in ids and "clock-sounds" in ids)
+# The same catalog is read by NixOS and Arch.
+with open(os.path.join(TOP, "sona-tools", "catalog.json")) as f:
+    ids = [item["id"] for item in json.load(f)]
+with open(os.path.join(TOP, "team-software", "catalog.json")) as f:
+    optional = json.load(f)
+ids += list(optional)
+# Josh took these games down for good (December 2026; LifePulse Atlas
+# on December 17). They must never
+# come back into Sona's catalog or its optional team software.
+TAKEN_DOWN = {"open-road-trucker", "road-ready", "lifepulse-atlas", "pet-pals",
+              "github-notifier"}
+TEAM_IDS = {"clock-sounds", "media-center", "talking-maps", "jukebox",
+            "open-world", "bluetooth-pairing",
+            "purple-desserts", "storyshelf", "space-battles",
+            "sona-studio", "audiovault-desktop", "sona-teamtalk-bot",
+            "postroom"} | set(optional)
+MINIMAL_IDS = {"brave", "dictation", "audiovault-desktop"}
 
 
-def system_built(removed, needed=None):
+def system_built(removed, needed=None, base="full", added=None):
     """/etc/sona/programs.json as the system would be built from removed."""
     needed = needed or {}
+    added_set = set(added or [])
     progs = [{"id": i, "name": {"media-center": "Sona Media Center",
                                  "talking-maps": "Talking Maps",
                                  "purple-desserts": "Purple Desserts"}.get(i, i),
-              "by": "Josh", "about": "about " + i,
+              "by": "Josh" if i in TEAM_IDS else "", "about": "about " + i,
+              "minimal": i in MINIMAL_IDS, "optional": i in optional,
               "commands": {"media-center": ["sona-media-center", "sona-radio"],
+                           "teamtalk": ["teamtalk5", "tt5"],
                            "talking-maps": ["talking-maps"],
                            "purple-desserts": ["purple-desserts"]}.get(i, [i]),
               "with": "Something goes with it." if i == "media-center" else "",
-              "installed": i not in removed or bool(needed.get(i)),
-              "removed": i in removed, "neededBy": needed.get(i, [])} for i in ids]
+              "installed": (((base == "full" and i not in optional)
+                             or i in MINIMAL_IDS or i in added_set)
+                            and i not in removed) or bool(needed.get(i)),
+              "removed": (i in removed or (i == "teamtalk" and
+                                           bool({"teamtalk5", "tt5"}.intersection(removed)))),
+              "neededBy": needed.get(i, [])} for i in ids]
     with open(m.PROGRAMS_STATE, "w") as f:
-        json.dump({"removed": removed, "programs": progs}, f)
+        json.dump({"base": base, "removed": removed, "added": sorted(added_set),
+                   "programs": progs}, f)
 
 
 said = []
@@ -127,6 +146,8 @@ log = said.append
 system_built([])
 
 # Nothing removed yet: no file, every program installed.
+check("Open Road Trucker and Road Ready stay out of Sona for good",
+      not (TAKEN_DOWN & set(ids)) and not any("trucker" in i for i in ids))
 check("no file: nothing is removed", m.load_removed() == [])
 check("no file: Talking Maps is installed", m.is_installed("talking-maps"))
 check("an unknown id counts as installed (an older system)", m.is_installed("no-such"))
@@ -218,16 +239,119 @@ m.POPULAR_LIST = os.path.join(TOP, "sona-tools", "popular.json")
 m.POPULAR_STATE = os.path.join(STATE, "popular.json")
 m.installed_programs = lambda: []
 m.all_services = lambda words=(): []
-system_built(["road-ready"])
+system_built(["jukebox"])
 items = [i for i in m.popular() if i[0] == m.TEAM_CATEGORY]
-check("Popular Software lists every removable program under Made by the Sona team",
-      sorted(i[1] for i in items) == sorted(ids))
+check("Popular Software lists the team programs under Made by the Sona team",
+      {i[1] for i in items} == TEAM_IDS | {"sona-station", "sona-sonobus"})
 check("a removed one says Enter picks it to put it back",
-      next(i[4] for i in items if i[1] == "road-ready").startswith("removed;"))
+      next(i[4] for i in items if i[1] == "jukebox").startswith("removed;"))
 check("an installed one says it can be removed",
       next(i[4] for i in items if i[1] == "open-world") == m.REMOVABLE)
 
-# Restore My Setup: only ids this Sona knows.
+# TeamTalk must stay in Chat and calls after removal. The add action uses
+# the catalog ID, including when an earlier install used a command alias.
+m.save_choice(removed=["teamtalk5", "tt5", "teamtalk", "yaru"], added=[], base="full")
+system_built(["teamtalk5", "tt5", "teamtalk", "yaru"])
+m.installed_programs = lambda: [
+    ("linda", "1", False, "screen reader"),
+    ("pipewire", "1", False, "sound server"),
+    ("vlc", "1", False, "media player"),
+]
+items_default = {i[1]: i for i in m.popular()}
+items_all = {i[1]: i for i in m.popular(include_core=True)}
+check("a removed TeamTalk remains in Chat and calls with a restore action",
+      items_default["teamtalk"][0] == "Chat and calls"
+      and items_default["teamtalk"][4].startswith("removed;"))
+check("Popular Software hides installed core packages by default, keeps removed raw packages",
+      "linda" not in items_default and "pipewire" not in items_default
+      and items_default["yaru"][4].startswith("removed;"))
+check("Popular Software with include_core shows core packages with CORE_LABEL",
+      items_all["linda"][0] == m.SONA_CATEGORY and items_all["linda"][4] == m.CORE_LABEL
+      and items_all["pipewire"][4] == m.CORE_LABEL)
+rows_default = dict(m.installed_rows(include_core=False))
+rows_all = dict(m.installed_rows(include_core=True))
+check("Installed Programs hides installed core packages by default",
+      "linda" not in rows_default and "pipewire" not in rows_default
+      and "vlc" in rows_default and "yaru" in rows_default)
+check("Installed Programs with include_core shows core packages with CORE_LABEL",
+      m.CORE_LABEL in rows_all.get("linda", "")
+      and m.CORE_LABEL in rows_all.get("pipewire", ""))
+check("core_package_reason gives specific explanations by role",
+      "silent" in m.core_package_reason("linda")
+      and "sound" in m.core_package_reason("pipewire").lower()
+      and "Wi-Fi" in m.core_package_reason("networkmanager")
+      and "update" in m.core_package_reason("nix").lower()
+      and m.core_package_reason("talking-maps") == ""
+      and m.core_package_reason("yaru") == "")
+check("core_remove_warning explains why to keep the package and how to recover",
+      "recommended to keep" in m.core_remove_warning("pipewire", "PipeWire")
+      and "sound" in m.core_remove_warning("pipewire", "PipeWire").lower()
+      and "boot menu" in m.core_remove_warning("pipewire", "PipeWire"))
+check("adding TeamTalk clears all its old names and leaves other changes alone",
+      "Installed:" in m.do_add(["teamtalk"], log) and load_removed_now() == ["yaru"])
+m.installed_programs = lambda: []
+
+for base in ("full", "minimal"):
+    m.save_choice(removed=[], added=[], base=base)
+    system_built([], base=base)
+    m.do_add(["sona-arcade"], log)
+    check(f"{base}: team apps that do not come with Sona can be added",
+          m.load_added() == ["sona-arcade"])
+    system_built([], base=base, added=["sona-arcade"])
+    m.do_remove(["sona-arcade"], log)
+    check(f"{base}: removing an optional app clears the add choice",
+          m.load_added() == [] and load_removed_now() == [])
+
+# Removing any non-catalog or core package, and putting it back.
+os.remove(m.PROGRAMS_FILE)
+system_built([])
+with open(m.INSTALLED_STATE, "w") as f:
+    json.dump([
+        {"name": "linda", "added": False, "version": "1", "description": "screen reader"},
+        {"name": "yaru", "added": False, "version": "1", "description": "theme"},
+    ], f)
+orig_installed_programs = m.installed_programs
+m.installed_programs = lambda: [("linda", "1", False, "screen reader"),
+                                ("yaru", "1", False, "theme")]
+said.clear()
+out = m.do_remove(["linda", "yaru"], log)
+check("removing raw and core packages warns on core and writes both to removed",
+      load_removed_now() == ["linda", "yaru"]
+      and any("Warning:" in s and "silent" in s for s in said)
+      and "sona add linda yaru" in out)
+check("extra_removed lists non-catalog removed packages",
+      m.extra_removed() == ["linda", "yaru"])
+check("a removed core package still appears in Installed Programs even when core is hidden",
+      "linda" in dict(m.installed_rows(include_core=False)))
+check("putting back raw and core packages removes them from removed",
+      "linda" in m.do_add(["linda", "yaru"], log) and load_removed_now() == [])
+
+# Minimal Sona: add extra catalog program, remove it, remove a minimal-base program.
+m.save_choice(removed=[], added=[], base="minimal")
+system_built([], base="minimal")
+m.do_add(["vlc"], log)
+with open(m.PROGRAMS_FILE) as f:
+    data = json.load(f)
+check("Minimal Sona: adding vlc adds it to added",
+      data == {"base": "minimal", "removed": [], "added": ["vlc"]})
+system_built([], base="minimal", added=["vlc"])
+m.do_remove(["vlc"], log)
+with open(m.PROGRAMS_FILE) as f:
+    data = json.load(f)
+check("Minimal Sona: removing added vlc takes it out of added without adding to removed",
+      data == {"base": "minimal", "removed": [], "added": []})
+m.do_remove(["brave"], log)
+with open(m.PROGRAMS_FILE) as f:
+    data = json.load(f)
+check("Minimal Sona: removing Brave from minimal base puts it in removed",
+      data == {"base": "minimal", "removed": ["brave"], "added": []})
+m.installed_programs = orig_installed_programs
+if os.path.exists(m.INSTALLED_STATE):
+    os.remove(m.INSTALLED_STATE)
+os.remove(m.PROGRAMS_FILE)
+system_built([])
+
+# Restore My Setup: only ids this Sona knows, keeping base and added.
 saved = os.path.join(scratch, "saved", "sona-setup")
 os.makedirs(saved)
 with open(os.path.join(saved, "sona-programs.json"), "w") as f:
@@ -237,6 +361,13 @@ got = m.restore_checked(saved, log)
 check("Restore My Setup keeps known ids and skips the rest",
       json.loads(got[m.PROGRAMS_FILE]) == {"removed": ["storyshelf"]}
       and any("something-else" in s for s in said))
+with open(os.path.join(saved, "sona-programs.json"), "w") as f:
+    json.dump({"base": "minimal", "removed": ["brave"], "added": ["vlc", "nope"]}, f)
+said.clear()
+got = m.restore_checked(saved, log)
+check("Restore My Setup keeps minimal base and known added ids",
+      json.loads(got[m.PROGRAMS_FILE]) == {"added": ["vlc"], "base": "minimal", "removed": ["brave"]}
+      and any("nope" in s for s in said))
 with open(os.path.join(saved, "sona-programs.json"), "w") as f:
     json.dump({"removed": "storyshelf"}, f)
 try:
@@ -274,6 +405,38 @@ shutil.copy(os.path.join(TOP, "sona-tools", "clock-sounds", "chime_calm.wav"), s
 clock2 = load("sona_clock2", os.path.join(TOP, "sona-tools", "sona-clock"))
 check("the packs are found in share/sona-clock/sounds on XDG_DATA_DIRS",
       clock2.pack_sound("chime_calm.wav") == os.path.join(share, "chime_calm.wav"))
+
+# A person's own chime and alarm (sona-clock-chime puts them in
+# ~/.local/share/sona-clock/sounds) are offered, by the name they gave.
+own = os.path.join(scratch, "own-sounds")
+os.makedirs(own)
+shutil.copy(os.path.join(TOP, "sona-tools", "clock-sounds", "chime_calm.wav"),
+            os.path.join(own, "chime_my_song.wav"))
+shutil.copy(os.path.join(TOP, "sona-tools", "clock-sounds", "alarm_cuckoo.ogg"),
+            os.path.join(own, "alarm_my_song.ogg"))
+with open(os.path.join(own, "my_song.json"), "w") as f:
+    json.dump({"name": "My Song", "spacing": 0}, f)
+shutil.copy(os.path.join(TOP, "sona-tools", "clock-sounds", "alarm_cuckoo.ogg"),
+            os.path.join(own, "alarm_only_alarm.ogg"))
+clock2.USER_SOUND_DIR = own
+clock2.SOUND_DIRS = [own]
+check("an own chime is offered by its name",
+      ("my_song", "My Song") in clock2.installed_choices(clock2.all_chime_sounds()))
+check("an own alarm is offered",
+      [k for k, _ in clock2.installed_choices(clock2.all_alarm_choices())]
+      == ["desktop", "my_song", "only_alarm"])
+check("an own chime and alarm together make a pack",
+      ("my_song", "My Song") in clock2.installed_choices(clock2.all_packs()))
+check("an own alarm rings",
+      clock2.alarm_path(dict(clock2.DEFAULTS, alarm_sound="my_song"))
+      == os.path.join(own, "alarm_my_song.ogg"))
+check("an own chime plays once, not once for each hour",
+      clock2.struck_file("my_song", 0, 3) == os.path.join(own, "chime_my_song.wav"))
+clock2.CONFIG = os.path.join(scratch, "clock.json")
+with open(clock2.CONFIG, "w") as f:
+    json.dump({"chime_sound": "my_song", "alarm_sound": "my_song"}, f)
+check("chosen own sounds are kept when the settings are read",
+      (clock2.load()["chime_sound"], clock2.load()["alarm_sound"]) == ("my_song", "my_song"))
 
 if failures:
     print(f"{len(failures)} failed.")

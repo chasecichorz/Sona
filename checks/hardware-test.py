@@ -96,11 +96,12 @@ def written(sysfs, vm=""):
     return text
 
 
-def found(sysfs, vm="", commands=()):
+def found(sysfs, vm="", commands=(), units=()):
     """What Sona Manager's Hardware category would offer to fix."""
     hw.virtual_machine = lambda: vm
     hw.failed_firmware = lambda: []
-    return {f["id"]: f for f in hw.findings(sysfs, have_command=lambda c: c in commands)}
+    return {f["id"]: f for f in hw.findings(sysfs, have_command=lambda c: c in commands,
+                                            have_unit=lambda u: u in units)}
 
 
 NV, IN, AM = hw.NVIDIA, hw.INTEL, hw.AMD
@@ -168,7 +169,7 @@ check("NVIDIA-only laptop: NVIDIA's driver", "nvidiaPackages.stable;" in t, t)
 check("NVIDIA-only laptop: no PRIME", "prime" not in t, t)
 
 # ----- A GTX 1060 running on the disc's 580 driver: the installer keeps it -----
-# The install disc (mega-hardware.nix) loads NVIDIA's 580 driver for GTX 900
+# Install discs before December 20, 2026 (mega-hardware.nix) loaded NVIDIA's 580 driver for GTX 900
 # and 1000 cards; the new computer gets the same one, with closed modules.
 s = computer(cards=[(NV, GTX_1060, "0000:01:00.0")], modules=["nvidia"])
 t = written(s)
@@ -287,8 +288,27 @@ check("VMware: nothing to offer with the tools there",
 t = written(s, vm="kvm")
 check("KVM: guest agent", "services.qemuGuest.enable = true;" in t, t)
 check("KVM: clipboard and resizing", "services.spice-vdagentd.enable = true;" in t, t)
+check("KVM: Hardware offers the tools when missing", "qemu-guest" in found(s, vm="kvm"))
+# NixOS's guest agent has no program on the path, only its service.
+check("KVM: nothing to offer with the guest agent's service there",
+      "qemu-guest" not in found(s, vm="kvm", units=["qemu-guest-agent.service"]))
+check("QEMU without KVM: the same tools",
+      "services.spice-vdagentd.enable = true;" in written(s, vm="qemu"))
 t = written(s, vm="oracle")
-check("VirtualBox: left to NixOS's own scan", t == "", t)
+check("VirtualBox: Guest Additions", "virtualisation.virtualbox.guest.enable = true;" in t, t)
+check("VirtualBox: Hardware offers them when missing",
+      "virtualbox-guest" in found(s, vm="oracle"))
+check("VirtualBox: nothing to offer with them there",
+      "virtualbox-guest" not in found(s, vm="oracle", commands=["VBoxService"]))
+t = written(s, vm="microsoft")
+check("Hyper-V: guest services", "virtualisation.hypervGuest.enable = true;" in t, t)
+check("Hyper-V: Hardware offers them when missing",
+      "hyperv-guest" in found(s, vm="microsoft"))
+check("Every guest tools switch is one sona-extra.nix knows",
+      all(f"hardware.{g['id']} or false" in open(os.path.join(ROOT, "sona-extra.nix")).read()
+          for g in hw.GUESTS.values()))
+t = written(s, vm="xen")
+check("A virtual machine Sona has no tools for: nothing added", t == "", t)
 # An NVIDIA card handed to a virtual machine is not set up by the installer.
 s = computer(cards=[(NV, RTX_2060, "0000:01:00.0")], modules=["nvidia"])
 t = written(s, vm="kvm")
@@ -324,6 +344,71 @@ check("Broadcom 43602 (brcmfmac): not a wl card",
       hw.wl_cards(s) == [] and hw.hardware_json(s) == {} and found(s) == {})
 s = computer(network=[(IN, 0x2725, "0000:03:00.0")])
 check("Intel Wi-Fi: nothing to fix", found(s) == {}, str(found(s)))
+
+
+# ----- Secure Boot (secure-boot/installed.nix) -----
+def efivar(sysfs, name, value):
+    """A firmware variable as Linux shows it: 4 bytes of attributes, then
+    the value."""
+    folder = os.path.join(sysfs, "firmware/efi/efivars")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, f"{name}-{hw.EFI_GLOBAL}"), "wb") as f:
+        f.write(b"\x06\x00\x00\x00" + bytes([value]))
+
+
+s = computer()
+efivar(s, "SecureBoot", 1)
+efivar(s, "SetupMode", 0)
+check("Secure Boot on: found", hw.secure_boot(s))
+check("Secure Boot on: the installer turns it on", hw.hardware_json(s) == {"secure-boot": True},
+      str(hw.hardware_json(s)))
+s = computer()
+efivar(s, "SecureBoot", 0)
+efivar(s, "SetupMode", 0)
+check("Secure Boot off: not turned on", not hw.secure_boot(s) and hw.hardware_json(s) == {})
+s = computer()
+efivar(s, "SecureBoot", 1)
+efivar(s, "SetupMode", 1)
+check("firmware in setup mode: not counted as Secure Boot", not hw.secure_boot(s))
+check("no EFI at all: not Secure Boot", not hw.secure_boot(computer()))
+s = computer(cards=[(NV, 0x2782, "0000:01:00.0")], network=[(hw.BROADCOM, 0x4331, "0000:02:00.0")],
+             modules=["wl"])
+efivar(s, "SecureBoot", 1)
+efivar(s, "SetupMode", 0)
+t = written(s)
+check("Secure Boot with NVIDIA: the installer sets no NVIDIA driver", "videoDrivers" not in t, t)
+check("Secure Boot with NVIDIA: says why", "Secure Boot" in t, t)
+check("Secure Boot with a wl card and an RTX card: wl is left out, nouveau stays off",
+      hw.hardware_json(s) == {"secure-boot": True, "nvidia-basic": True}, str(hw.hardware_json(s)))
+f = found(s)
+check("Secure Boot: Hardware offers neither NVIDIA's driver nor wl",
+      "nvidia" not in f and "broadcom-wl" not in f, str(list(f)))
+s = computer()
+efivar(s, "SecureBoot", 1)
+efivar(s, "SetupMode", 0)
+check("Secure Boot in VirtualBox: no guest modules offered",
+      "virtualbox-guest" not in found(s, vm="oracle"))
+check("Secure Boot in QEMU: the guest agent is still offered",
+      "qemu-guest" in found(s, vm="kvm"))
+
+
+# ----- No NVIDIA driver on the disc: nouveau stays off on new cards -----
+s = computer(cards=[(NV, RTX_5070, "0000:01:00.0")])
+check("RTX 5070 without NVIDIA's driver: the new computer keeps nouveau off",
+      hw.hardware_json(s) == {"nvidia-basic": True}, str(hw.hardware_json(s)))
+check("RTX 5070 without NVIDIA's driver: the disc keeps nouveau off",
+      hw.live_graphics(s) == "stable")
+t = written(s)
+check("RTX 5070 without NVIDIA's driver: says Sona offers it", "Sona offers it" in t, t)
+check("RTX 5070 without NVIDIA's driver: Hardware offers it", "nvidia" in found(s))
+s = computer(cards=[(NV, RTX_5070, "0000:01:00.0")], modules=["nvidia"])
+check("RTX 5070 on NVIDIA's driver (an older disc): no nouveau rule",
+      "nvidia-basic" not in hw.hardware_json(s))
+s = computer(cards=[(NV, GTX_1060, "0000:01:00.0")])
+check("GTX 1060 without NVIDIA's driver: nouveau may run",
+      "nvidia-basic" not in hw.hardware_json(s) and hw.live_graphics(s) == "legacy_580")
+s = computer(cards=[(IN, INTEL_UHD, "0000:00:02.0")])
+check("no NVIDIA card: no nouveau rule", "nvidia-basic" not in hw.hardware_json(s))
 
 if failures:
     print(f"The installer's hardware detection FAILED {len(failures)} of {count} checks:")

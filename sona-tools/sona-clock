@@ -83,8 +83,9 @@ def load():
     # Only what can be worked with is kept. One odd line in the file (it
     # was mended by hand, say) must not stop every alarm from ringing, or
     # the window from opening.
-    for key, choices in (("chime", CHIMES), ("style", STYLES), ("chime_sound", CHIME_SOUNDS),
-                         ("alarm_sound", ALARM_CHOICES)):
+    for key, choices in (("chime", CHIMES), ("style", STYLES),
+                         ("chime_sound", all_chime_sounds()),
+                         ("alarm_sound", all_alarm_choices())):
         if data[key] not in [choice for choice, _ in choices]:
             data[key] = DEFAULTS[key]
     for key in ("quiet_from", "quiet_to"):
@@ -206,7 +207,10 @@ def find_sound(names):
     # (A new account's sound pack is Oxygen until another is chosen.)
     theme = "oxygen"
     try:
-        out = subprocess.run(["dconf", "read", "/org/sona/desktop/sound/theme-name"],
+        # The Sona desktop keeps its settings in org.sona.desktop, MATE in
+        # org.mate (both use the same key names).
+        place = "sona/desktop" if os.environ.get("XDG_CURRENT_DESKTOP") == "Sona" else "mate/desktop"
+        out = subprocess.run(["dconf", "read", f"/org/{place}/sound/theme-name"],
                              capture_output=True, text=True, timeout=5).stdout.strip()
         theme = out.strip("'") or theme
     except (OSError, subprocess.TimeoutExpired):
@@ -223,15 +227,105 @@ def find_sound(names):
     return None
 
 
-# The sound packs' sounds: installed in the system (share/sona-clock/
-# sounds, a package of their own that can be removed), or, run from a copy
-# of the Sona repository, in clock-sounds.
+# The sound packs' sounds: first the person's own sounds (their
+# ~/.local/share/sona-clock/sounds, which sona-clock-chime fills), then the
+# ones installed in the system (share/sona-clock/sounds, a package of their
+# own that can be removed), or, run from a copy of the Sona repository, in
+# clock-sounds.
 HERE = os.path.dirname(os.path.realpath(__file__))
-SOUND_DIRS = ([os.path.join(d, "sona-clock", "sounds") for d in os.environ.get(
+USER_SOUND_DIR = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+    "sona-clock", "sounds")
+SOUND_DIRS = ([USER_SOUND_DIR]
+              + [os.path.join(d, "sona-clock", "sounds") for d in os.environ.get(
                   "XDG_DATA_DIRS", "").split(":") if d]
               + ["/run/current-system/sw/share/sona-clock/sounds",
                  os.path.join(os.path.dirname(HERE), "share", "sona-clock", "sounds"),
                  os.path.join(HERE, "clock-sounds")])
+
+
+def pretty_sound_name(key):
+    """Format a custom sound key as a human-readable title."""
+    return key.replace("_", " ").replace("-", " ").strip().title()
+
+
+def custom_sound_meta(key):
+    """Read optional metadata JSON for a custom user sound."""
+    path = os.path.join(USER_SOUND_DIR, f"{key}.json")
+    try:
+        with open(path) as f:
+            meta = json.load(f)
+        return meta if isinstance(meta, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _scan_user_sounds():
+    """Return sorted (chime_keys, alarm_keys) found in USER_SOUND_DIR."""
+    chimes, alarms = [], []
+    try:
+        names = sorted(os.listdir(USER_SOUND_DIR))
+    except OSError:
+        return chimes, alarms
+    for name in names:
+        if name.startswith("chime_") and name.endswith((".wav", ".ogg", ".oga")):
+            key = os.path.splitext(name[len("chime_"):])[0]
+            if key and key not in chimes:
+                chimes.append(key)
+        elif name.startswith("alarm_") and name.endswith((".ogg", ".oga", ".wav")):
+            key = os.path.splitext(name[len("alarm_"):])[0]
+            if key and key not in alarms:
+                alarms.append(key)
+    return chimes, alarms
+
+
+def all_chime_sounds():
+    """Built-in chime sounds plus dynamically discovered custom chimes."""
+    built_in = {key for key, _ in CHIME_SOUNDS}
+    chimes, _ = _scan_user_sounds()
+    items = list(CHIME_SOUNDS)
+    for key in chimes:
+        if key not in built_in:
+            meta = custom_sound_meta(key)
+            label = meta.get("chime_name") or meta.get("name") or pretty_sound_name(key)
+            items.append((key, label))
+    return items
+
+
+def all_alarm_choices():
+    """Built-in alarm sounds plus dynamically discovered custom alarms."""
+    built_in = {key for key, _ in ALARM_CHOICES}
+    _, alarms = _scan_user_sounds()
+    items = list(ALARM_CHOICES)
+    for key in alarms:
+        if key not in built_in:
+            meta = custom_sound_meta(key)
+            label = meta.get("alarm_name") or meta.get("name") or pretty_sound_name(key)
+            items.append((key, label))
+    return items
+
+
+def all_packs():
+    """Built-in sound packs plus custom packs that have both chime and alarm."""
+    built_in = {key for key, _ in PACKS}
+    chimes, alarms = _scan_user_sounds()
+    alarm_set = set(alarms)
+    items = list(PACKS)
+    for key in chimes:
+        if key in alarm_set and key not in built_in:
+            meta = custom_sound_meta(key)
+            label = meta.get("name") or pretty_sound_name(key)
+            items.append((key, label))
+    return items
+
+
+def chime_spacing(sound):
+    """Strike spacing in seconds for a chime sound (0 means play once)."""
+    meta = custom_sound_meta(sound)
+    spacing = meta.get("spacing")
+    if isinstance(spacing, (int, float)) and not isinstance(spacing, bool):
+        return spacing
+    return SPACING.get(sound, 0)
 
 
 def pack_sound(name):
@@ -246,7 +340,8 @@ def have_sound(choice):
     """Whether a pack's chime or alarm sound is on this computer. The
     Standard ones (the Westminster chime, the desktop's alarm) always are."""
     return (choice in ("standard", "westminster", "desktop")
-            or bool(pack_sound(f"chime_{choice}.wav")))
+            or any(pack_sound(f"{kind}_{choice}.{ext}") for kind in ("chime", "alarm")
+                   for ext in ("wav", "ogg", "oga")))
 
 
 def installed_choices(choices):
@@ -265,7 +360,7 @@ def pack_alarm(pack):
 def pack_of(data):
     """The pack whose chime and alarm sound are both chosen, or None when
     they come from different packs."""
-    for pack, _ in PACKS:
+    for pack, _ in all_packs():
         if data["chime_sound"] == pack_chime(pack) and data["alarm_sound"] == pack_alarm(pack):
             return pack
     return None
@@ -275,8 +370,12 @@ def alarm_path(data):
     """The chosen alarm sound, or the desktop sound pack's when that is
     chosen or the clock's own can't be found."""
     choice = data["alarm_sound"]
-    return ((pack_sound(f"alarm_{choice}.ogg") if choice != "desktop" else None)
-            or find_sound(ALARM_SOUNDS))
+    custom = None
+    if choice != "desktop":
+        custom = (pack_sound(f"alarm_{choice}.ogg")
+                  or pack_sound(f"alarm_{choice}.oga")
+                  or pack_sound(f"alarm_{choice}.wav"))
+    return custom or find_sound(ALARM_SOUNDS)
 
 
 # How far apart each chime sound's strikes are, in seconds. 0: it rings
@@ -289,10 +388,12 @@ def struck_file(sound, minute, hour):
     """A WAV of a sound pack's chime: on the hour the hour's strikes (a
     cuckoo calls three times at three o'clock), otherwise one. None if
     the sound can't be found."""
+    gap = chime_spacing(sound)
     one = pack_sound(f"chime_{sound}.wav")
+    if not one and gap == 0:
+        one = pack_sound(f"chime_{sound}.ogg") or pack_sound(f"chime_{sound}.oga")
     if not one:
         return None
-    gap = SPACING.get(sound, 0)
     times = (hour % 12 or 12) if gap and minute == 0 else 1
     if times == 1:
         return one
@@ -484,7 +585,8 @@ def alarm_due(alarm, now):
 
 
 def ring(kind, ident, label):
-    subprocess.Popen([os.path.realpath(sys.argv[0]), "ring", kind, str(ident), label],
+    subprocess.Popen([sys.executable, os.path.realpath(sys.argv[0]),
+                      "ring", kind, str(ident), label],
                      start_new_session=True)
 
 
@@ -813,12 +915,12 @@ def window():
             self.fill(self.settings, [
                 ("chime", "Chimes: " + dict(CHIMES)[data["chime"]]),
                 ("style", "Chimes are: " + dict(STYLES)[data["style"]]),
-                ("pack", "Clock sounds: " + dict(PACKS).get(pack_of(data), "your own mix")
+                ("pack", "Clock sounds: " + dict(all_packs()).get(pack_of(data), "your own mix")
                  + ("" if have_sound(data["chime_sound"]) and have_sound(data["alarm_sound"])
                     else NOT_HERE)),
-                ("chime_sound", "Chime sound: " + dict(CHIME_SOUNDS)[data["chime_sound"]]
+                ("chime_sound", "Chime sound: " + dict(all_chime_sounds())[data["chime_sound"]]
                  + ("" if have_sound(data["chime_sound"]) else NOT_HERE)),
-                ("alarm_sound", "Alarm sound: " + dict(ALARM_CHOICES)[data["alarm_sound"]]
+                ("alarm_sound", "Alarm sound: " + dict(all_alarm_choices())[data["alarm_sound"]]
                  + ("" if have_sound(data["alarm_sound"]) else NOT_HERE)),
                 ("quiet", "Quiet hours: " + (
                     f"on, from {hhmm_words(data['quiet_from'], h24)} to "
@@ -975,7 +1077,7 @@ def window():
                 got = self.choose("Chimes are", STYLES, data["style"])
             elif key == "pack":
                 # Both sounds of a pack at once.
-                pack = self.choose("Clock sounds", installed_choices(PACKS), pack_of(data))
+                pack = self.choose("Clock sounds", installed_choices(all_packs()), pack_of(data))
                 if pack is None:
                     return True
                 with changing():
@@ -986,10 +1088,10 @@ def window():
                 self.tell(self.settings, key)
                 return True
             elif key == "chime_sound":
-                got = self.choose("Chime sound", installed_choices(CHIME_SOUNDS),
+                got = self.choose("Chime sound", installed_choices(all_chime_sounds()),
                                   data["chime_sound"])
             elif key == "alarm_sound":
-                got = self.choose("Alarm sound", installed_choices(ALARM_CHOICES),
+                got = self.choose("Alarm sound", installed_choices(all_alarm_choices()),
                                   data["alarm_sound"])
             elif key == "test_alarm":
                 threading.Thread(target=try_alarm, args=(data,), daemon=True).start()
@@ -1140,6 +1242,23 @@ def window():
     Gtk.main()
 
 
+def list_sounds():
+    """Print installed chime and alarm sounds."""
+    if "--json" in sys.argv[2:]:
+        print(json.dumps({
+            "chimes": all_chime_sounds(),
+            "alarms": all_alarm_choices(),
+            "packs": all_packs(),
+        }, indent=2))
+        return
+    print("Chimes:")
+    for key, label in all_chime_sounds():
+        print(f"  {key}: {label}")
+    print("Alarms:")
+    for key, label in all_alarm_choices():
+        print(f"  {key}: {label}")
+
+
 def main():
     args = sys.argv[1:]
     if not args:
@@ -1148,6 +1267,10 @@ def main():
         say_now()
     elif args[0] == "daemon":
         daemon()
+    elif args[0] == "test":
+        do_chime(load(), datetime.now(), minute=0)
+    elif args[0] == "list-sounds":
+        list_sounds()
     elif args[0] == "ring" and len(args) >= 4:
         ring_window(args[1], int(args[2]), " ".join(args[3:]))
     else:

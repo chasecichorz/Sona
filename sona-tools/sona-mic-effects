@@ -1,0 +1,1057 @@
+#!/usr/bin/env python3
+"""Sona microphone effects: clean up or change your voice in every program.
+
+    sona-mic-effects status              what is on, and which microphone is used
+    sona-mic-effects list                the effects there are
+    sona-mic-effects on EFFECT [LEVEL]   turn an effect on (LEVEL: light, medium
+                                         or strong)
+    sona-mic-effects off [EFFECT]        turn one effect off, or all of them
+    sona-mic-effects strength EFFECT LEVEL
+    sona-mic-effects hear on|off         hear yourself in your headphones
+    sona-mic-effects run                 the part that runs in the background
+                                         (the sona-mic-effects user service)
+
+The effects:
+    noise    noise removal (RNNoise): fans, keyboards, traffic
+    echo     echo removal (WebRTC), mainly for speakers instead of a headset
+    volume   even volume: a compressor and a limiter, so soft and loud
+             speech come out at the same level
+    and one voice effect at a time:
+    robot, deep, high, chipmunk, hall, radio, or none
+
+When an effect is on, a new microphone appears, "Sona microphone (with
+effects)", made from your real microphone, and it becomes the microphone
+every program uses. When all effects are off it goes away again, and the
+microphone you used before is given back. The speakers and headphones are
+never touched, so the screen reader sounds as before.
+
+It runs as two small PipeWire programs of its own (pipewire -c with
+settings files made here, in $XDG_RUNTIME_DIR/sona-mic-effects), so the
+person's own PipeWire is never restarted and its settings files are never
+written:
+    the microphone   "Sona microphone (with effects)" itself, a loopback
+                     that takes its sound from the effects. It stays as
+                     long as any effect is on, so programs that record from
+                     it (a voice chat, a recorder) stay with it through
+                     every change, and never fall back to the plain
+                     microphone.
+    the effects      the filters, from the real microphone to the
+                     microphone above. A change of effects or strength
+                     makes only this part again: a moment of silence, no
+                     more.
+A change is handed to the running background part (SIGHUP), which makes the
+effects again; it is never restarted for it. Changes wait their turn, and the
+last one wins. What is chosen is kept in ~/.config/sona/mic-effects.json.
+"""
+
+import fcntl
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+STATE = os.path.expanduser("~/.config/sona/mic-effects.json")
+UNIT = "sona-mic-effects.service"
+
+# The node names this makes. Every name starts with PREFIX, so none of
+# them is ever taken for the person's real microphone.
+PREFIX = "sona_mic_effects"
+SOURCE = PREFIX                       # the microphone programs record from
+BRIDGE = PREFIX + "_bridge"           # its input: what the effects make
+CHAIN = PREFIX + "_chain"             # the effects' end, which BRIDGE takes
+CAPTURE = PREFIX + "_capture"         # the filter's input from the real mic
+ECHO_SOURCE = PREFIX + "_echo"        # echo removal's output, when both run
+ECHO_CAPTURE = PREFIX + "_echo_capture"
+HEAR = PREFIX + "_hear"               # Hear yourself: to the headphones
+DESCRIPTION = "Sona microphone (with effects)"
+CHAIN_DESCRIPTION = "Sona microphone (effects step)"
+# How long a start may take: the first start of a heavy effect (Rubber
+# Band, RNNoise, echo removal) can take several seconds on a slow computer.
+START_SECONDS = 30
+
+CLEANUP = [
+    ("noise", "Noise removal"),
+    ("echo", "Echo removal"),
+    ("volume", "Even volume"),
+]
+VOICES = [
+    ("none", "None"),
+    ("robot", "Robot"),
+    ("deep", "Deep voice"),
+    ("high", "High voice"),
+    ("chipmunk", "Chipmunk"),
+    ("hall", "Big hall"),
+    ("radio", "Radio or telephone"),
+]
+LEVELS = [("light", "Light"), ("medium", "Medium"), ("strong", "Strong")]
+# The effects that have a strength.
+WITH_STRENGTH = ("noise", "volume", "voice")
+
+# Which LADSPA plugin file each effect needs.
+NEEDS = {
+    "noise": "librnnoise_ladspa.so",
+    "volume": "sc4m_1916.so",
+    "robot": "ringmod_1188.so",
+    "deep": "ladspa-rubberband.so",
+    "high": "ladspa-rubberband.so",
+    "chipmunk": "ladspa-rubberband.so",
+    "hall": "gverb_1216.so",
+}
+
+DEFAULT_STATE = {
+    "noise": False, "echo": False, "volume": False, "voice": "none",
+    "strength": {"noise": "medium", "volume": "medium", "voice": "medium"},
+    "hear": False,
+    # The real microphone the effects are made from: the one that was in
+    # use when the effects came on, or the one chosen since. It is also the
+    # one given back when they go off.
+    "mic": "",
+}
+
+
+# ---------- what is chosen ----------
+
+def load_state():
+    st = json.loads(json.dumps(DEFAULT_STATE))
+    try:
+        with open(STATE) as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        got = {}
+    if isinstance(got, dict):
+        for key in ("noise", "echo", "volume", "hear"):
+            if isinstance(got.get(key), bool):
+                st[key] = got[key]
+        if got.get("voice") in dict(VOICES):
+            st["voice"] = got["voice"]
+        if isinstance(got.get("mic"), str):
+            st["mic"] = got["mic"]
+        for key, level in (got.get("strength") or {}).items():
+            if key in WITH_STRENGTH and level in dict(LEVELS):
+                st["strength"][key] = level
+    return st
+
+
+def save_state(st):
+    # A file of its own for each writer: two changes saved at once (quick
+    # clicks) once shared one ".new" file, and one of them failed.
+    folder = os.path.dirname(STATE)
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".mic-effects.json.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(st, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, STATE)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def any_on(st):
+    return bool(st["noise"] or st["echo"] or st["volume"] or st["voice"] != "none")
+
+
+def runtime_dir():
+    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "sona-mic-effects")
+
+
+# ---------- plugins ----------
+
+def ladspa_dirs():
+    """Where LADSPA plugins can be: Sona's own (SONA_LADSPA_PATH, set by
+    the Nix package), LADSPA_PATH, the person's own, and the usual system
+    folders (Arch and others)."""
+    dirs = []
+    for var in ("SONA_LADSPA_PATH", "LADSPA_PATH"):
+        dirs += [d for d in os.environ.get(var, "").split(":") if d]
+    dirs += [os.path.expanduser("~/.ladspa"), "/usr/lib/ladspa", "/usr/lib64/ladspa",
+             "/usr/local/lib/ladspa", "/usr/lib/x86_64-linux-gnu/ladspa"]
+    return dirs
+
+
+def plugin(name):
+    for d in ladspa_dirs():
+        path = os.path.join(d, name)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def available(effect):
+    """Whether this computer has what the effect needs."""
+    if effect == "echo":
+        return bool(shutil.which("pipewire"))
+    need = NEEDS.get(effect)
+    return need is None or plugin(need) is not None
+
+
+# ---------- the sound system ----------
+
+def run(cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                              env=dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C"))
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def pactl(*args):
+    r = run(["pactl", *args])
+    return r.stdout if r and r.returncode == 0 else ""
+
+
+def pactl_json(*args):
+    try:
+        return json.loads(pactl("-f", "json", *args) or "[]")
+    except ValueError:
+        return []
+
+
+def is_ours(name):
+    return (name or "").startswith(PREFIX)
+
+
+def real_sources():
+    """[(name, description, priority)] of the microphones that are not a
+    speaker's monitor and not one of ours."""
+    out = []
+    for dev in pactl_json("list", "sources"):
+        name = dev.get("name") or ""
+        props = dev.get("properties") or {}
+        if not name or is_ours(name) or name.endswith(".monitor"):
+            continue
+        if dev.get("monitor_of_sink") not in (None, "", "n/a"):
+            continue
+        if props.get("device.class") == "monitor":
+            continue
+        try:
+            prio = int(props.get("priority.session") or 0)
+        except ValueError:
+            prio = 0
+        out.append((name, dev.get("description") or name, prio))
+    return out
+
+
+def source_names():
+    return {d.get("name") for d in pactl_json("list", "sources")}
+
+
+def default_source():
+    return pactl("get-default-source").strip()
+
+
+def best_real(st):
+    """The real microphone to use now: the chosen one if it is there, or
+    else the one the sound system thinks best (the highest priority)."""
+    mics = real_sources()
+    names = [m[0] for m in mics]
+    if st.get("mic") in names:
+        return st["mic"]
+    if not mics:
+        return ""
+    return max(mics, key=lambda m: m[2])[0]
+
+
+def description(name):
+    for dev in pactl_json("list", "sources"):
+        if dev.get("name") == name:
+            return dev.get("description") or name
+    return name
+
+
+# ---------- the settings file for the PipeWire of our own ----------
+
+def q(text):
+    """A string for a PipeWire settings file."""
+    return json.dumps(str(text))
+
+
+def voice_nodes(st):
+    """The filter nodes, in order, as (name, type, plugin, label, controls,
+    input port, output port)."""
+    lv = st["strength"]
+    nodes = []
+    if st["noise"]:
+        vad = {"light": 20.0, "medium": 50.0, "strong": 85.0}[lv["noise"]]
+        nodes.append(("noise", "ladspa", plugin(NEEDS["noise"]), "noise_suppressor_mono",
+                      {"VAD Threshold (%)": vad, "VAD Grace Period (ms)": 200,
+                       "Retroactive VAD Grace (ms)": 0}, "Input", "Output"))
+    voice, level = st["voice"], lv["voice"]
+    pick = {"light": 0, "medium": 1, "strong": 2}[level]
+    if voice == "robot":
+        # A ring modulator: the voice times a low hum, the robots of old
+        # films. Stronger is a higher, harsher hum.
+        nodes.append(("robot", "ladspa", plugin(NEEDS["robot"]), "ringmod_1i1o1l",
+                      {"Modulation depth (0=none, 1=AM, 2=RM)": [1.5, 2.0, 2.0][pick],
+                       "Frequency (Hz)": [30.0, 50.0, 90.0][pick],
+                       "Sine level": 1.0, "Triangle level": 0.0,
+                       "Sawtooth level": 0.0, "Square level": 0.0}, "Input", "Output"))
+    elif voice in ("deep", "high", "chipmunk"):
+        # Rubber Band's live pitch shifter: made for low delay. A high
+        # voice keeps the shape of the voice (formants), so it sounds like
+        # someone else talking; deep and chipmunk do not, on purpose.
+        semis = {"deep": [-3, -5, -7], "high": [3, 5, 7], "chipmunk": [8, 10, 12]}[voice][pick]
+        octaves = 0
+        if abs(semis) == 12:
+            octaves, semis = (1 if semis > 0 else -1), 0
+        nodes.append((voice, "ladspa", plugin(NEEDS[voice]), "rubberband-live-pitchshifter-mono",
+                      {"Semitones": float(semis), "Octaves": float(octaves), "Cents": 0.0,
+                       "Formant Preserving": 1.0 if voice == "high" else 0.0,
+                       "Wet-Dry Mix": 0.0}, "Input", "Output"))
+    elif voice == "hall":
+        # GVerb: a room of 30, 50 or 80 metres, the voice itself kept.
+        room, secs, early, tail = [(30.0, 1.5, -14.0, -16.0), (50.0, 2.5, -12.0, -12.0),
+                                   (80.0, 4.0, -10.0, -9.0)][pick]
+        nodes.append(("hall", "ladspa", plugin(NEEDS["hall"]), "gverb",
+                      {"Roomsize (m)": room, "Reverb time (s)": secs, "Damping": 0.5,
+                       "Input bandwidth": 0.75, "Dry signal level (dB)": 0.0,
+                       "Early reflection level (dB)": early, "Tail level (dB)": tail},
+                      "Input", "Left output"))
+    elif voice == "radio":
+        # Only the middle of the voice, as through a small loudspeaker or a
+        # telephone line: PipeWire's own filters, twice each for a steep
+        # edge.
+        low, high = [(300.0, 3400.0), (450.0, 3000.0), (700.0, 2400.0)][pick]
+        for i in (1, 2):
+            nodes.append((f"radio_hp{i}", "builtin", None, "bq_highpass",
+                          {"Freq": low, "Q": 0.707}, "In", "Out"))
+            nodes.append((f"radio_lp{i}", "builtin", None, "bq_lowpass",
+                          {"Freq": high, "Q": 0.707}, "In", "Out"))
+    if st["volume"]:
+        thr, ratio, gain = {"light": (-16.0, 3.0, 6.0), "medium": (-22.0, 4.0, 10.0),
+                            "strong": (-28.0, 6.0, 15.0)}[lv["volume"]]
+        nodes.append(("volume", "ladspa", plugin(NEEDS["volume"]), "sc4m",
+                      {"RMS/peak": 0.3, "Attack time (ms)": 10.0, "Release time (ms)": 250.0,
+                       "Threshold level (dB)": thr, "Ratio (1:n)": ratio,
+                       "Knee radius (dB)": 6.0, "Makeup gain (dB)": gain}, "Input", "Output"))
+        # And a limiter after it, so the gain never makes it distort.
+        nodes.append(("limit", "ladspa", plugin("fast_lookahead_limiter_1913.so"),
+                      "fastLookaheadLimiter",
+                      {"Input gain (dB)": 0.0, "Limit (dB)": -1.0, "Release time (s)": 0.1},
+                      "Input 1", "Output 1"))
+    # A plugin that isn't on this computer is left out, not a broken chain.
+    return [n for n in nodes if n[1] == "builtin" or n[2]]
+
+
+def config_text(st, mic):
+    """The settings file for our own PipeWire: echo removal first (it must
+    hear the microphone as it is), then the filters."""
+    nodes = voice_nodes(st)
+    echo = st["echo"]
+    mono = "audio.channels = 1 audio.position = [ MONO ]"
+    out = ["# Made by sona-mic-effects. Do not change: it is made again each time.",
+           "context.properties = { log.level = 2 }",
+           "context.spa-libs = {",
+           "    audio.convert.* = audioconvert/libspa-audioconvert",
+           "    support.* = support/libspa-support",
+           "}",
+           "context.modules = [",
+           "  { name = libpipewire-module-rt args = { } flags = [ ifexists nofail ] }",
+           "  { name = libpipewire-module-protocol-native }",
+           "  { name = libpipewire-module-client-node }",
+           "  { name = libpipewire-module-adapter }"]
+    # The stream that takes the real microphone must never be linked to our
+    # own microphone, though that is the default: that would be a loop.
+    # Our microphone is in the other PipeWire of ours (bridge_text), so
+    # WirePlumber's own guard (node.link-group) can't always see it: when
+    # its microphone is not there, this stream waits (node.dont-fallback,
+    # node.linger) instead of taking the default, and sona-mic-effects run
+    # gives it the next best microphone.
+    first_capture = (f"node.name = {q(ECHO_CAPTURE if echo else CAPTURE)} "
+                     f"target.object = {q(mic)} "
+                     "node.passive = true stream.dont-remix = true "
+                     "node.dont-fallback = true node.linger = true")
+    if echo:
+        last = not nodes
+        out += ["  { name = libpipewire-module-echo-cancel",
+                "    args = {",
+                "      library.name = aec/libspa-aec-webrtc",
+                "      monitor.mode = true",
+                f"      {mono}",
+                "      node.latency = 480/48000",
+                "      aec.args = { webrtc.high_pass_filter = true "
+                "webrtc.noise_suppression = false webrtc.gain_control = false }",
+                f"      capture.props = {{ {first_capture} }}",
+                "      source.props = { "
+                f"node.name = {q(CHAIN if last else ECHO_SOURCE)} "
+                f"node.description = {q(CHAIN_DESCRIPTION if last else 'Sona microphone (echo step)')} "
+                "media.class = Audio/Source priority.session = 0 }",
+                f"      playback.props = {{ node.name = {q(PREFIX + '_echo_reference')} "
+                "node.passive = true }",
+                "    }",
+                "  }"]
+    if nodes:
+        graph = []
+        for name, kind, path, label, controls, _i, _o in nodes:
+            ctl = " ".join(f"{q(k)} = {float(v)}" for k, v in controls.items())
+            plug = f" plugin = {q(path)}" if path else ""
+            graph.append(f"          {{ type = {kind} name = {name}{plug} label = {label} "
+                         f"control = {{ {ctl} }} }}")
+        links = []
+        for a, b in zip(nodes, nodes[1:]):
+            links.append(f"          {{ output = {q(a[0] + ':' + a[6])} "
+                         f"input = {q(b[0] + ':' + b[5])} }}")
+        capture = (f"node.name = {q(CAPTURE)} target.object = {q(ECHO_SOURCE)} "
+                   "node.passive = true" if echo else first_capture)
+        out += ["  { name = libpipewire-module-filter-chain",
+                "    args = {",
+                f"      node.description = {q(DESCRIPTION)}",
+                f"      media.name = {q(DESCRIPTION)}",
+                f"      {mono}",
+                "      node.latency = 480/48000",
+                "      filter.graph = {",
+                "        nodes = [", *graph, "        ]",
+                "        links = [", *links, "        ]",
+                f"        inputs = [ {q(nodes[0][0] + ':' + nodes[0][5])} ]",
+                f"        outputs = [ {q(nodes[-1][0] + ':' + nodes[-1][6])} ]",
+                "      }",
+                f"      capture.props = {{ {capture} }}",
+                f"      playback.props = {{ node.name = {q(CHAIN)} "
+                f"node.description = {q(CHAIN_DESCRIPTION)} media.class = Audio/Source "
+                "priority.session = 0 }",
+                "    }",
+                "  }"]
+    if st["hear"]:
+        # Hear yourself: our microphone into the headphones in use (the
+        # default output, whatever it is; nothing about it is changed).
+        out += ["  { name = libpipewire-module-loopback",
+                "    args = {",
+                "      node.description = \"Sona microphone, heard\"",
+                f"      {mono}",
+                "      target.delay.sec = 0.0",
+                f"      capture.props = {{ node.name = {q(HEAR + '_in')} target.object = {q(SOURCE)} "
+                "stream.dont-remix = true }",
+                f"      playback.props = {{ node.name = {q(HEAR)} "
+                "media.name = \"Hear yourself\" }",
+                "    }",
+                "  }"]
+    out.append("]")
+    return "\n".join(out) + "\n"
+
+
+def bridge_text():
+    """The settings file for our other PipeWire: "Sona microphone (with
+    effects)" itself, a loopback whose input takes the end of the effects
+    (CHAIN). It stays while effects change: when the effects are made again,
+    its input waits for the new end (node.dont-fallback, node.linger)
+    instead of taking any other microphone, so programs recording from it
+    get a moment of silence, never the plain microphone."""
+    mono = "audio.channels = 1 audio.position = [ MONO ]"
+    return "\n".join([
+        "# Made by sona-mic-effects. Do not change: it is made again each time.",
+        "context.properties = { log.level = 2 }",
+        "context.spa-libs = {",
+        "    audio.convert.* = audioconvert/libspa-audioconvert",
+        "    support.* = support/libspa-support",
+        "}",
+        "context.modules = [",
+        "  { name = libpipewire-module-rt args = { } flags = [ ifexists nofail ] }",
+        "  { name = libpipewire-module-protocol-native }",
+        "  { name = libpipewire-module-client-node }",
+        "  { name = libpipewire-module-adapter }",
+        "  { name = libpipewire-module-loopback",
+        "    args = {",
+        f"      node.description = {q(DESCRIPTION)}",
+        f"      {mono}",
+        "      target.delay.sec = 0.0",
+        f"      capture.props = {{ node.name = {q(BRIDGE)} target.object = {q(CHAIN)} "
+        "node.passive = true stream.dont-remix = true node.dont-fallback = true "
+        "node.linger = true node.latency = 480/48000 }",
+        f"      playback.props = {{ node.name = {q(SOURCE)} node.description = {q(DESCRIPTION)} "
+        "media.class = Audio/Source priority.session = 0 node.latency = 480/48000 }",
+        "    }",
+        "  }",
+        "]"]) + "\n"
+
+
+def chain_key(st):
+    """What the effects are made from: when this is the same, a change needs
+    nothing made again (the microphone they take is followed apart)."""
+    return json.dumps({k: st[k] for k in ("noise", "echo", "volume", "voice", "strength", "hear")},
+                      sort_keys=True)
+
+
+# ---------- the part that runs in the background ----------
+
+def stream_index(node_name):
+    """(index, source index) of a recording stream by its node name."""
+    for so in pactl_json("list", "source-outputs"):
+        if (so.get("properties") or {}).get("node.name") == node_name:
+            return str(so.get("index")), str(so.get("source"))
+    return None, None
+
+
+def source_index_names():
+    return {str(d.get("index")): d.get("name") for d in pactl_json("list", "sources")}
+
+
+def log(text):
+    print(text, flush=True)
+
+
+class Daemon:
+    """The background part: our two PipeWires, the microphone (bridge_text)
+    and the effects (config_text), kept as what is chosen says, and
+    following the person's microphone. SIGHUP: what is chosen changed, so
+    the effects are made again (the microphone stays); SIGTERM: stop."""
+
+    def __init__(self):
+        self.bridge = None          # the PipeWire of our microphone: stays
+        self.chain = None           # the PipeWire of the effects: made again
+        self.target = ""
+        self.stopping = False
+        self.reloading = False
+        self.broken = False         # our microphone went away: both again
+        self.wake = threading.Event()
+        self.lock = threading.Lock()
+        self.starts = []            # when a part ended by itself and was started again
+        self.subscriber = None
+        self.made = None            # chain_key() of what the effects were made from
+
+    # ----- signals: a stop and a change both take effect at once -----
+    def stop(self, *_a):
+        self.stopping = True
+        self.wake.set()
+
+    def reload(self, *_a):
+        self.reloading = True
+        self.wake.set()
+
+    def nap(self, seconds):
+        """A wait that a stop, a change or a sound event ends at once."""
+        self.wake.wait(seconds)
+        self.wake.clear()
+
+    @staticmethod
+    def alive(proc):
+        return proc is not None and proc.poll() is None
+
+    # ----- the two parts -----
+    def write(self, name, text):
+        os.makedirs(runtime_dir(), mode=0o700, exist_ok=True)
+        path = os.path.join(runtime_dir(), name)
+        with open(path + ".new", "w") as f:
+            f.write(text)
+        os.replace(path + ".new", path)
+        return path
+
+    def start_bridge(self):
+        conf = self.write("bridge.conf", bridge_text())
+        log("Starting the effects microphone.")
+        self.bridge = subprocess.Popen(["pipewire", "-c", conf], stdin=subprocess.DEVNULL)
+
+    def start_chain(self, st):
+        mic = self.target = best_real(st)
+        conf = self.write("pipewire.conf", config_text(st, mic))
+        log(f"Starting the effects on {mic or 'no microphone yet'}.")
+        self.made = chain_key(st)
+        self.chain = subprocess.Popen(["pipewire", "-c", conf], stdin=subprocess.DEVNULL)
+
+    def wait_for(self, name, proc, seconds=START_SECONDS):
+        """Until the node name is in the sound system. A stop ends the
+        wait at once."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not self.stopping:
+            if name in source_names():
+                return True
+            if not self.alive(proc):
+                return False
+            time.sleep(0.1)
+        return False
+
+    def end(self, proc):
+        if self.alive(proc):
+            proc.terminate()
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+    def end_chain(self):
+        self.end(self.chain)
+        self.chain = None
+
+    def end_all(self):
+        self.end_chain()
+        self.end(self.bridge)
+        self.bridge = None
+
+    def mark_applied(self):
+        """For apply(): what was chosen is what runs now."""
+        self.write("applied", self.made or "")
+
+    def make_default(self, st):
+        old = default_source()
+        if old != SOURCE:
+            pactl("set-default-source", SOURCE)
+        # Programs that were recording from the real microphone on purpose
+        # (not following the default) are moved too: the effects are for
+        # every program.
+        names = source_index_names()
+        for so in pactl_json("list", "source-outputs"):
+            node = (so.get("properties") or {}).get("node.name") or ""
+            if is_ours(node):
+                continue
+            if names.get(str(so.get("source"))) == self.target and self.target:
+                pactl("move-source-output", str(so.get("index")), SOURCE)
+
+    def first_stage(self, st):
+        return ECHO_CAPTURE if st["echo"] else CAPTURE
+
+    def retarget(self, st, mic):
+        """Make the effects come from another real microphone, without
+        stopping them."""
+        idx, _src = stream_index(self.first_stage(st))
+        if idx is None or not mic:
+            return
+        log(f"Now using the microphone {mic}.")
+        self.target = mic
+        pactl("move-source-output", idx, mic)
+
+    def reconcile(self):
+        """Something changed in the sound system: follow the person's
+        microphone, and keep ours the default."""
+        with self.lock:
+            st = load_state()
+            if not any_on(st):
+                return
+            if SOURCE not in source_names():
+                # Our microphone went away (our PipeWire lost a part):
+                # both are started again. Meanwhile the sound system has
+                # picked another default by itself, which is not the
+                # person's choice, so it is not remembered.
+                if self.alive(self.bridge):
+                    log("The effects microphone went away. Starting it again.")
+                    self.broken = True
+                    self.wake.set()
+                return
+            mics = [m[0] for m in real_sources()]
+            default = default_source()
+            if default and not is_ours(default) and default in mics:
+                # The person (or a program for them) chose a microphone:
+                # the effects now come from it, and stay the default.
+                if st["mic"] != default:
+                    st["mic"] = default
+                    save_state(st)
+                    log(f"The microphone {default} was chosen.")
+                pactl("set-default-source", SOURCE)
+            want = best_real(st)
+            idx, src = stream_index(self.first_stage(st))
+            now = source_index_names().get(src or "", "")
+            if want and idx is not None and (now != want or self.target != want):
+                self.retarget(st, want)
+
+    def watch(self):
+        """Follows the sound system (pactl subscribe) until something is
+        to be done. Says what: "stop", "change", "broken" (our microphone
+        went away), "part" (one of our PipeWires ended) or "sound" (the
+        sound system went away)."""
+        proc = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE,
+                                stdin=subprocess.DEVNULL, text=True,
+                                env=dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C"))
+        self.subscriber = proc
+        pending = threading.Event()
+
+        def read():
+            for line in proc.stdout:
+                if " on server" in line or " on source #" in line or " on card" in line:
+                    pending.set()
+                    self.wake.set()
+            self.wake.set()
+        threading.Thread(target=read, daemon=True).start()
+        try:
+            while True:
+                if self.stopping:
+                    return "stop"
+                if self.broken:
+                    return "broken"
+                if self.reloading:
+                    return "change"
+                if proc.poll() is not None:
+                    return "sound"
+                if not self.alive(self.bridge) or not self.alive(self.chain):
+                    return "part"
+                if pending.is_set():
+                    time.sleep(0.25)        # a burst of changes settles first
+                    pending.clear()
+                    try:
+                        self.reconcile()
+                    except Exception as e:  # noqa: BLE001
+                        log(f"Could not follow a change: {e}")
+                    continue
+                self.nap(0.5)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+
+    def run(self):
+        signal.signal(signal.SIGTERM, self.stop)
+        signal.signal(signal.SIGINT, self.stop)
+        signal.signal(signal.SIGHUP, self.reload)
+        os.makedirs(runtime_dir(), mode=0o700, exist_ok=True)
+        with open(os.path.join(runtime_dir(), "pid"), "w") as f:
+            f.write(str(os.getpid()))
+        # Nothing runs yet: a note left by one that was killed is wrong.
+        try:
+            os.remove(os.path.join(runtime_dir(), "applied"))
+        except OSError:
+            pass
+        # This one takes changes without being restarted (apply() asks).
+        self.write("reloads", "1\n")
+        code = 0
+        try:
+            while not self.stopping:
+                st = load_state()
+                if not any_on(st):
+                    break
+                if not st["mic"]:
+                    d = default_source()
+                    if d and not is_ours(d):
+                        st["mic"] = d
+                        save_state(st)
+                # Parts that keep ending by themselves: something is wrong,
+                # so stop and let the service manager decide. (Changes do
+                # not count: they are asked for.)
+                self.starts = [t for t in self.starts if time.monotonic() - t < 60]
+                if len(self.starts) >= 5:
+                    log("The effects stopped too often. Giving up for now.")
+                    code = 1
+                    break
+                if self.broken or not self.alive(self.bridge):
+                    self.broken = False
+                    self.end_all()
+                    self.start_bridge()
+                    if not self.wait_for(SOURCE, self.bridge):
+                        if not self.stopping:
+                            log("The effects microphone did not appear.")
+                        self.end_all()
+                        self.nap(2)
+                        continue
+                if self.reloading or not self.alive(self.chain):
+                    self.reloading = False
+                    st = load_state()
+                    if not any_on(st):
+                        break
+                    if not (self.alive(self.chain) and chain_key(st) == self.made):
+                        self.end_chain()
+                        self.start_chain(st)
+                        if not self.wait_for(CHAIN, self.chain):
+                            if not self.stopping:
+                                log("The effects did not start.")
+                            self.end_chain()
+                            self.nap(2)
+                            continue
+                self.make_default(st)
+                self.mark_applied()
+                self.reconcile()
+                why = self.watch()
+                if why == "stop":
+                    break
+                if why == "part":
+                    self.starts.append(time.monotonic())
+                elif why == "sound":
+                    # The sound system went away: wait for it, and start
+                    # both again.
+                    self.end_all()
+                    for _ in range(60):
+                        if self.stopping or (run(["pactl", "info"]) or
+                                             subprocess.CompletedProcess([], 1)).returncode == 0:
+                            break
+                        self.nap(0.5)
+        finally:
+            self.end_all()
+            if not any_on(load_state()):
+                give_back(load_state())
+            for name in ("applied", "reloads", "pid"):
+                try:
+                    os.remove(os.path.join(runtime_dir(), name))
+                except OSError:
+                    pass
+        return code
+
+
+def give_back(st):
+    """Make the person's own microphone the default again. While the
+    effects ran, every microphone they chose was kept in st["mic"], so it
+    is the one to give back; when ours went away, the sound system only
+    picked one by itself."""
+    mic = st.get("mic") or ""
+    if mic and mic in source_names() and default_source() != mic:
+        pactl("set-default-source", mic)
+
+
+# ---------- starting and stopping it ----------
+
+def have_unit():
+    if os.environ.get("SONA_MIC_EFFECTS_NO_SERVICE"):
+        return False
+    r = run(["systemctl", "--user", "cat", UNIT])
+    return bool(r and r.returncode == 0)
+
+
+def own_pid():
+    try:
+        with open(os.path.join(runtime_dir(), "pid")) as f:
+            pid = int(f.read().strip())
+        os.kill(pid, 0)
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            if b"sona-mic-effects" not in f.read():
+                return None
+        return pid
+    except (OSError, ValueError):
+        return None
+
+
+def stop_own(wait=10):
+    pid = own_pid()
+    if pid is None:
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    end = time.monotonic() + wait
+    while time.monotonic() < end and own_pid() is not None:
+        time.sleep(0.1)
+
+
+def applied_key():
+    """chain_key() of what the running background part has made, or None."""
+    try:
+        with open(os.path.join(runtime_dir(), "applied")) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def takes_changes():
+    """Whether the running background part takes a change without a
+    restart (an older one, from before an update, does not)."""
+    return os.path.exists(os.path.join(runtime_dir(), "reloads"))
+
+
+def start_background():
+    """Starts the background part (again, if an older one runs). False when
+    it could not be started."""
+    if have_unit():
+        # A start refused earlier (too many in a row) is forgotten: this
+        # one was asked for by the person.
+        run(["systemctl", "--user", "reset-failed", UNIT])
+        r = run(["systemctl", "--user", "restart", UNIT], timeout=40)
+        return bool(r and r.returncode == 0)
+    # Without the service (another Linux, or a test): a background process
+    # of our own, found by its pid file.
+    stop_own()
+    log_path = os.path.join(runtime_dir(), "log")
+    os.makedirs(runtime_dir(), mode=0o700, exist_ok=True)
+    with open(log_path, "a") as logf:
+        subprocess.Popen([sys.executable, os.path.realpath(__file__), "run"],
+                         stdin=subprocess.DEVNULL, stdout=logf, stderr=logf,
+                         start_new_session=True)
+    return True
+
+
+def apply(st=None):
+    """Start, change or stop the background part for what is chosen now.
+    Returns True when it worked.
+
+    One at a time: a call waits for the one before it (Sona Manager starts
+    one for each click), and reads what is chosen when its turn comes, so
+    the last change always wins. st is not needed: what is chosen is in the
+    file."""
+    os.makedirs(runtime_dir(), mode=0o700, exist_ok=True)
+    with open(os.path.join(runtime_dir(), "apply.lock"), "a") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        return apply_now(load_state())
+
+
+def apply_now(st):
+    if not any_on(st):
+        if have_unit():
+            r = run(["systemctl", "--user", "stop", UNIT], timeout=30)
+            ok = bool(r and r.returncode == 0)
+        else:
+            stop_own()
+            ok = True
+        give_back(st)
+        return ok
+    pid = own_pid()
+    if not (pid and takes_changes()) and not start_background():
+        return False
+    # Until what is chosen runs. What is chosen is read again each time: a
+    # change made meanwhile (another click) is the one to wait for, and the
+    # background part is told of it, so a newer choice never leaves this
+    # waiting for an older one.
+    told = None
+    end = time.monotonic() + START_SECONDS
+    while time.monotonic() < end:
+        now = load_state()
+        if not any_on(now):
+            return True         # all turned off since: that change is the one
+        want = chain_key(now)
+        if applied_key() == want and SOURCE in source_names() and default_source() == SOURCE:
+            return True
+        pid = own_pid()
+        if pid and takes_changes() and want != told:
+            # It runs: it makes the effects again itself, and the
+            # microphone programs record from stays where it is.
+            try:
+                os.kill(pid, signal.SIGHUP)
+                told = want
+            except OSError:
+                pass
+        time.sleep(0.2)
+    return False
+
+
+# ---------- plain words ----------
+
+def effect_name(effect):
+    return dict(CLEANUP).get(effect) or dict(VOICES).get(effect) or effect
+
+
+def status_lines(st=None):
+    st = st or load_state()
+    lines = []
+    if not any_on(st):
+        lines.append("Microphone effects are off.")
+    else:
+        def level(key):
+            return f" ({dict(LEVELS)[st['strength'][key]].lower()})"
+        on = [dict(CLEANUP)[k] + (level(k) if k in WITH_STRENGTH else "")
+              for k, _ in CLEANUP if st[k]]
+        if st["voice"] != "none":
+            on.append("voice effect " + dict(VOICES)[st["voice"]] + level("voice"))
+        lines.append("Microphone effects on: " + ", ".join(on) + ".")
+        if st["mic"]:
+            lines.append(f"Made from the microphone {description(st['mic'])}.")
+        if SOURCE in source_names():
+            lines.append(f"Programs use {DESCRIPTION}"
+                         + ("." if default_source() == SOURCE else
+                            ", but it is not the default microphone right now."))
+        else:
+            lines.append(f"{DESCRIPTION} is not running.")
+    lines.append("Hear yourself: " + ("off." if not st["hear"] else "on." if any_on(st)
+                                      else "on, when an effect is on."))
+    missing = [effect_name(e) for e in [k for k, _ in CLEANUP] + [k for k, _ in VOICES[1:]]
+               if not available(e)]
+    if missing:
+        lines.append("Not installed on this computer: " + ", ".join(missing) + ".")
+    return lines
+
+
+def turn_on(st, effect, level=None, was_on=False):
+    """Change st for "on EFFECT". Returns an error message or ""."""
+    if effect in dict(CLEANUP):
+        st[effect] = True
+        key = effect
+    elif effect in dict(VOICES):
+        st["voice"] = effect
+        key = "voice"
+    else:
+        return f"There is no effect called {effect}. Try: sona-mic-effects list"
+    if effect != "none" and not available(effect):
+        return f"{effect_name(effect)} is not installed on this computer."
+    if level:
+        if level not in dict(LEVELS):
+            return "The strength is light, medium or strong."
+        if key in WITH_STRENGTH:
+            st["strength"][key] = level
+    # The microphone in use when the effects come on is the one they are
+    # made from (and the one given back when they go off).
+    d = default_source()
+    if d and not is_ours(d) and d in [m[0] for m in real_sources()]:
+        if not was_on or not st["mic"]:
+            st["mic"] = d
+    return ""
+
+
+def main(argv):
+    cmd = argv[0] if argv else "status"
+    args = argv[1:]
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    if cmd == "run":
+        return Daemon().run()
+    if cmd == "wanted":
+        # For the service: start only when an effect is on.
+        return 0 if any_on(load_state()) else 1
+    if cmd == "list":
+        print("Cleanup effects (any of them):")
+        for k, n in CLEANUP:
+            print(f"  {k}: {n}" + ("" if available(k) else " (not installed)"))
+        print("Voice effects (one at a time):")
+        for k, n in VOICES:
+            print(f"  {k}: {n}" + ("" if available(k) else " (not installed)"))
+        print("Strength: light, medium or strong (noise, volume and the voice effect).")
+        return 0
+    if cmd == "status":
+        print("\n".join(status_lines()))
+        return 0
+    if cmd == "config":
+        # What our PipeWire would be given now (for checking).
+        st = load_state()
+        sys.stdout.write(config_text(st, best_real(st)))
+        return 0
+    st = load_state()
+    was_on = any_on(st)
+    if cmd == "on" and args:
+        err = turn_on(st, args[0], args[1] if len(args) > 1 else None, was_on)
+        if err:
+            print(err)
+            return 1
+    elif cmd == "off":
+        if not args or args[0] == "all":
+            for k, _ in CLEANUP:
+                st[k] = False
+            st["voice"] = "none"
+        elif args[0] in dict(CLEANUP):
+            st[args[0]] = False
+        elif args[0] in ("voice",) or args[0] in dict(VOICES):
+            st["voice"] = "none"
+        elif args[0] == "hear":
+            st["hear"] = False
+        else:
+            print(f"There is no effect called {args[0]}.")
+            return 1
+    elif cmd == "strength" and len(args) == 2:
+        key = "voice" if args[0] in dict(VOICES) else args[0]
+        if key not in WITH_STRENGTH or args[1] not in dict(LEVELS):
+            print("Use: sona-mic-effects strength noise|volume|voice light|medium|strong")
+            return 1
+        st["strength"][key] = args[1]
+    elif cmd == "hear" and args and args[0] in ("on", "off"):
+        st["hear"] = args[0] == "on"
+    else:
+        print(__doc__.strip())
+        return 2
+    save_state(st)
+    if not any_on(st) and not was_on:
+        print("\n".join(status_lines(st)))
+        return 0
+    ok = apply(st)
+    print("\n".join(status_lines(st)))
+    if not ok:
+        print("The effects could not be started. See: journalctl --user -u " + UNIT
+              if have_unit() else "The effects could not be started.")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

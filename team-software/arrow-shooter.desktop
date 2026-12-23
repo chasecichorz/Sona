@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Arrow Shooter
+GenericName=Bug Shooting Audio Game
+Comment=An accessible bug-shooting game you play by ear
+Exec=arrow-shooter
+Icon=applications-games
+Terminal=false
+Categories=Game;ActionGame;
+Keywords=audio game;accessible;arrows;bugs;

@@ -5,15 +5,14 @@
 #     python3 sona-hardware.py
 #
 # NixOS's own hardware scan (hardware-configuration.nix) already sets up
-# AMD and Intel processors, and VirtualBox, QEMU/KVM and Hyper-V virtual
-# machines. AMD and Intel graphics work with Sona's normal setup. This adds
-# what the scan leaves out:
+# AMD and Intel processors. AMD and Intel graphics work with Sona's normal
+# setup. This adds what the scan leaves out:
 #   - NVIDIA graphics: NVIDIA's own driver, and on a laptop that also has
 #     Intel or AMD graphics, PRIME offload, so the built-in graphics run
 #     the desktop and the NVIDIA card runs what is started with nvidia-offload
-#   - VMware virtual machines: VMware's guest tools
-#   - QEMU/KVM virtual machines: the guest agent, and shared clipboard and
-#     screen resizing (SPICE)
+#   - the guest tools of the virtual machine Sona is installed in (GUESTS
+#     below): shared clipboard, the screen size following the window, and
+#     a clean shut down from the virtual machine's program
 
 import os
 import subprocess
@@ -73,6 +72,53 @@ def is_laptop(sysfs="/sys"):
         return False
 
 
+# The guest tools for each kind of virtual machine, by the name
+# systemd-detect-virt gives it: what the installer writes into
+# configuration.nix, and what Sona Manager's Hardware category offers when
+# they are missing (findings). NixOS's own scan also turns on VirtualBox's
+# and Hyper-V's; saying it twice is allowed and changes nothing, and here
+# it is sure to happen.
+#   id       the switch in /etc/nixos/sona-hardware.json (sona-extra.nix)
+#   name     the virtual machine, as said to the person
+#   command  a program the tools bring: there, the tools are there
+#   unit     or their service, for tools whose program isn't on the path
+#            (NixOS's QEMU guest agent)
+#   what     what they give, for the comment and for Sona Manager
+#   lines    the lines for configuration.nix
+GUESTS = {
+    "vmware": {
+        "id": "vmware-guest", "name": "VMware", "command": "vmtoolsd",
+        "what": "VMware's guest tools (open-vm-tools): shared clipboard, screen "
+                "resizing and a clean shut down from VMware",
+        "lines": ["virtualisation.vmware.guest.enable = true;"],
+    },
+    # QEMU and KVM, also as made by virt-manager, GNOME Boxes, Proxmox and
+    # Sona's own vmctl. SPICE's agent is what virt-viewer and
+    # remote-viewer need for the shared clipboard and the screen size.
+    "kvm": {
+        "id": "qemu-guest", "name": "QEMU/KVM", "command": "qemu-ga",
+        "unit": "qemu-guest-agent.service",
+        "what": "the QEMU guest agent, and SPICE's agent for virt-viewer: shared "
+                "clipboard and screen resizing",
+        "lines": ["services.qemuGuest.enable = true;",
+                  "services.spice-vdagentd.enable = true;"],
+    },
+    "oracle": {
+        "id": "virtualbox-guest", "name": "VirtualBox", "command": "VBoxService",
+        "what": "VirtualBox's Guest Additions: shared clipboard, screen resizing, "
+                "shared folders and the right time",
+        "lines": ["virtualisation.virtualbox.guest.enable = true;"],
+    },
+    "microsoft": {
+        "id": "hyperv-guest", "name": "Hyper-V", "command": "hv_kvp_daemon",
+        "what": "Hyper-V's guest services: a clean shut down from Hyper-V, and "
+                "its network and memory drivers",
+        "lines": ["virtualisation.hypervGuest.enable = true;"],
+    },
+}
+GUESTS["qemu"] = GUESTS["kvm"]
+
+
 def virtual_machine():
     """The kind of virtual machine this is ("vmware", "kvm", ...), or "" on a
     real computer. systemd-detect-virt prints "none" there, which must not
@@ -83,6 +129,12 @@ def virtual_machine():
     except OSError:
         return ""
     return "" if kind == "none" else kind
+
+
+def wrap(text, width=70):
+    """Text cut into lines of at most width characters, for comments."""
+    import textwrap
+    return textwrap.wrap(text, width)
 
 
 def nvidia_driver(device):
@@ -112,7 +164,7 @@ def newest_nvidia(cards):
 
 def live_graphics(sysfs="/sys"):
     """Which graphics driver the install disc loads at startup
-    (mega-hardware.nix, sona-live-graphics): "stable" (NVIDIA's current
+    (live-graphics.nix, sona-live-graphics): "stable" (NVIDIA's current
     driver), "legacy_580" (NVIDIA's 580 driver), "nouveau" (an NVIDIA card
     too old for both), or "none" (no NVIDIA card: the usual drivers load
     by themselves). The newest NVIDIA card decides, as for the installed
@@ -125,6 +177,22 @@ def live_graphics(sysfs="/sys"):
     return driver[0] if driver else "nouveau"
 
 
+EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+
+
+def secure_boot(sysfs="/sys"):
+    """Whether this computer started with Secure Boot on (the firmware's
+    SecureBoot variable is 1 and it is not in setup mode)."""
+    def var(name):
+        try:
+            with open(os.path.join(sysfs, "firmware/efi/efivars", f"{name}-{EFI_GLOBAL}"), "rb") as f:
+                data = f.read()
+        except OSError:
+            return None
+        return data[4] if len(data) > 4 else None
+    return var("SecureBoot") == 1 and var("SetupMode") != 1
+
+
 def sona_hardware(sysfs="/sys"):
     cards = graphics(sysfs)
     nvidia = [c for c in cards if c[0] == NVIDIA]
@@ -135,21 +203,26 @@ def sona_hardware(sysfs="/sys"):
     if nvidia and not vm:
         card = newest_nvidia(nvidia)
         driver = nvidia_driver(card[1])
-        if driver is None:
+        if secure_boot(sysfs):
+            out.append(
+                "  # This computer has NVIDIA graphics and starts with Secure Boot on.\n"
+                "  # NVIDIA's own driver isn't signed, so Secure Boot would refuse it:\n"
+                "  # it uses the free nouveau driver.\n\n")
+        elif driver is None:
             out.append(
                 "  # The NVIDIA card here is too old for NVIDIA's current drivers, so it\n"
                 "  # uses the free nouveau driver.\n\n")
         elif not module_loaded("nvidia", sysfs):
-            # The install disc (mega-hardware.nix) runs NVIDIA's current
-            # driver or its 580 driver, whichever the card needs, and both
-            # are on the disc. When neither is running (it didn't load),
-            # setting it up would mean downloading and building it in the
-            # middle of the install, so that is left to Sona Manager
-            # afterwards.
+            # The install disc carries no NVIDIA driver since December 20,
+            # 2026 (live-graphics.nix), for a smaller disc: setting it up
+            # would mean downloading it in the middle of the install, so it
+            # is offered afterwards, at the first login and in Sona
+            # Manager's Hardware category. (A disc from before then that
+            # ran NVIDIA's driver gets the lines below.)
             out.append(
-                "  # This computer has NVIDIA graphics. The installer couldn't set\n"
-                "  # NVIDIA's driver up, so it starts on the free nouveau driver.\n"
-                "  # To set NVIDIA's driver up: Sona Manager, Hardware.\n\n")
+                "  # This computer has NVIDIA graphics. NVIDIA's own driver is not on\n"
+                "  # the install disc: Sona offers it at the first login, and in\n"
+                "  # Sona Manager, Hardware.\n\n")
         else:
             package, open_modules = driver
             prime = is_laptop(sysfs) and builtin
@@ -190,19 +263,13 @@ def sona_hardware(sysfs="/sys"):
             lines += ["  };", "", ""]
             out.append("\n".join(lines))
 
-    if vm == "vmware":
+    guest = GUESTS.get(vm)
+    if guest:
         out.append(
-            "  # ===== VMware virtual machine (found by the installer) =====\n"
-            "  # VMware's guest tools: shared clipboard, screen resizing and a\n"
-            "  # clean shut down from VMware.\n"
-            "  virtualisation.vmware.guest.enable = true;\n\n")
-    elif vm in ("qemu", "kvm"):
-        out.append(
-            "  # ===== QEMU/KVM virtual machine (found by the installer) =====\n"
-            "  # The guest agent, and shared clipboard and screen resizing.\n"
-            "  services.qemuGuest.enable = true;\n"
-            "  services.spice-vdagentd.enable = true;\n\n")
-    # VirtualBox and Hyper-V are set up by NixOS's own hardware scan.
+            f"  # ===== {guest['name']} virtual machine (found by the installer) =====\n"
+            + "".join(f"  # {line}\n" for line in wrap(guest["what"][0].upper()
+                                                        + guest["what"][1:] + "."))
+            + "".join(f"  {line}\n" for line in guest["lines"]) + "\n")
 
     return "".join(out)
 
@@ -256,6 +323,18 @@ def hardware_json(sysfs="/sys"):
     config = {}
     if wl_cards(sysfs) and module_loaded("wl", sysfs):
         config["broadcom-wl"] = True
+    # A new NVIDIA card (GTX 16, RTX and later) without NVIDIA's driver: the
+    # free nouveau driver faults on these soon after the desktop starts, so
+    # the new computer keeps it off, as the disc did (live-graphics.nix),
+    # until NVIDIA's driver is set up (sona-extra.nix).
+    if live_graphics(sysfs) == "stable" and not module_loaded("nvidia", sysfs):
+        config["nvidia-basic"] = True
+    # Started with Secure Boot on: the new computer starts the same way,
+    # with Ubuntu's signed shim, GRUB and kernel (secure-boot/installed.nix),
+    # and so without what Secure Boot refuses, such as Broadcom's wl.
+    if secure_boot(sysfs):
+        config["secure-boot"] = True
+        config.pop("broadcom-wl", None)
     return config
 
 
@@ -272,18 +351,26 @@ def failed_firmware():
     return sorted(set(names))
 
 
-def findings(sysfs="/sys", have_command=None):
+# Where systemd keeps service files: NixOS's, then other systems'.
+UNIT_DIRS = ("/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system")
+
+
+def findings(sysfs="/sys", have_command=None, have_unit=None):
     """What Sona Manager's Hardware category reports: a list of dicts with
     id, title (what's wrong, in plain words), fix (what the fix does), and
     config (what goes into /etc/nixos/sona-hardware.json)."""
     import shutil
     have_command = have_command or (lambda c: shutil.which(c) is not None)
+    have_unit = have_unit or (lambda u: any(os.path.exists(os.path.join(d, u)) for d in UNIT_DIRS))
     vm = virtual_machine()
     out = []
+    # With Secure Boot on, kernel modules built for Sona are refused: no
+    # NVIDIA driver, no wl, no VirtualBox or Hyper-V guest modules.
+    locked = secure_boot(sysfs)
     cards = graphics(sysfs)
     nvidia = [c for c in cards if c[0] == NVIDIA]
     builtin = [c for c in cards if c[0] in (INTEL, AMD)]
-    if nvidia and not vm and not module_loaded("nvidia", sysfs):
+    if nvidia and not vm and not locked and not module_loaded("nvidia", sysfs):
         card = newest_nvidia(nvidia)
         driver = nvidia_driver(card[1])
         if driver:
@@ -298,7 +385,7 @@ def findings(sysfs="/sys", have_command=None):
                         "driver isn't set up, so the card is barely used.",
                         "fix": fix + ".", "config": {"nvidia": config}})
     wl = wl_cards(sysfs)
-    if wl and not module_loaded("wl", sysfs):
+    if wl and not locked and not module_loaded("wl", sysfs):
         out.append({"id": "broadcom-wl", "title": "Broadcom Wi-Fi found that needs "
                     "Broadcom's own driver, so Wi-Fi may not work.",
                     "fix": "Set up Broadcom's wl driver. It is old and has known "
@@ -306,15 +393,14 @@ def findings(sysfs="/sys", have_command=None):
                     "Wi-Fi), but it's the only driver for this card. A USB Wi-Fi "
                     "adapter is the safer choice.",
                     "config": {"broadcom-wl": True}})
-    if vm == "vmware" and not have_command("vmtoolsd"):
-        out.append({"id": "vmware-guest", "title": "This is a VMware virtual machine "
-                    "without VMware's guest tools.", "fix": "Add the guest tools: shared "
-                    "clipboard, screen resizing and clean shutdown.",
-                    "config": {"vmware-guest": True}})
-    if vm in ("qemu", "kvm") and not have_command("qemu-ga"):
-        out.append({"id": "qemu-guest", "title": "This is a QEMU/KVM virtual machine "
-                    "without its guest agent.", "fix": "Add the guest agent, and shared "
-                    "clipboard and screen resizing.", "config": {"qemu-guest": True}})
+    guest = GUESTS.get(vm)
+    if guest and locked and guest["id"] in ("virtualbox-guest", "hyperv-guest"):
+        guest = None
+    if guest and not have_command(guest["command"]) and not (
+            guest.get("unit") and have_unit(guest["unit"])):
+        out.append({"id": guest["id"], "title": f"This is a {guest['name']} virtual "
+                    "machine without its guest tools.", "fix": f"Add {guest['what']}.",
+                    "config": {guest["id"]: True}})
     missing = failed_firmware()
     if missing:
         shown = ", ".join(missing[:4]) + (" and more" if len(missing) > 4 else "")

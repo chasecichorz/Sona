@@ -37,23 +37,73 @@ let
     install -Dm644 -t $out/share/sona-clock/sounds ${./sona-tools/clock-sounds}/*
   '';
 
+  # The System Tray (sona-tools/sona-tray): Super+B lists the programs that
+  # keep running in the background, with their menus. A package of its
+  # own, so that it can be installed and removed in Sona Manager (id
+  # system-tray in sona-programs.nix): sona-session starts its tray only
+  # when it is installed.
+  # python-xlib: the older X11 tray (XEmbed), for GtkStatusIcon, wxWidgets
+  # (Linda's own icon) and Wine programs.
+  trayPython = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.xlib ]);
+  sona-tray = pkgs.stdenv.mkDerivation {
+    pname = "sona-tray";
+    version = "2026.12.22";
+    dontUnpack = true;
+    nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 ];
+    buildInputs = [ pkgs.gtk3 trayPython ];
+    installPhase = ''
+      install -Dm755 ${./sona-tools/sona-tray} $out/bin/sona-tray
+      mkdir -p $out/share/applications
+      cat > $out/share/applications/sona-tray.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=System Tray
+      Comment=Programs running in the background, and quitting them (Super+B)
+      Exec=sona-tray
+      Icon=preferences-desktop
+      Terminal=false
+      Categories=Utility;
+      Keywords=tray;notification area;background;quit;exit;Zoom;
+      EOF
+    '';
+    postFixup = ''
+      sed -i '1s|.*|#!${trayPython}/bin/python3|' $out/bin/.sona-tray-wrapped
+    '';
+    meta.mainProgram = "sona-tray";
+  };
+
+  # The plugins of the microphone effects (sona-mic-effects): RNNoise's
+  # noise removal (only its LADSPA part), the SWH plugins (compressor,
+  # limiter, ring modulator, reverb) and Rubber Band's pitch shifter.
+  micEffectsLadspa = lib.concatMapStringsSep ":" (p: "${p}/lib/ladspa")
+    [ pkgs.rnnoise-plugin.ladspa pkgs.ladspaPlugins pkgs.rubberband ];
+
   sona-manager = pkgs.stdenv.mkDerivation {
     pname = "sona-manager";
     version = "2026.11.29";
     src = ./sona-tools;
     nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 pkgs.glib ];
     # libwnck: the list of windows, for the window switcher (sona-switch).
-    buildInputs = [ pkgs.gtk3 pkgs.libwnck python pkgs.libX11 pkgs.libXi ];
-    # The one part in C: the tap of the Super key (sona-super-tap.c).
+    # polkit: its agent library, for the password window (sona-password).
+    buildInputs = [ pkgs.gtk3 pkgs.libwnck pkgs.polkit python pkgs.libX11 pkgs.libXi ];
+    # The parts in C: the tap of the Super key (sona-super-tap.c), and Num
+    # Lock and the typing help (sona-keyboard.c).
     buildPhase = ''
       runHook preBuild
       $CC -O2 -Wall -Werror -o sona-super-tap sona-super-tap.c -lXi -lX11
+      $CC -O2 -Wall -Wextra -Werror -o sona-keyboard sona-keyboard.c -lX11
       runHook postBuild
     '';
     # The Sona desktop's own settings (org.sona.desktop.gschema.xml), so
-    # that Sona Manager and sona-settings find them.
+    # that Sona Manager and sona-settings find them. The folder is taken
+    # from what installPhase made, not from $name: since the December 21
+    # nixpkgs update $name is empty by the time preFixup runs, the path
+    # stopped at gsettings-schemas/, and the sound pack, theme and other
+    # desktop settings were lost.
     preFixup = ''
-      gappsWrapperArgs+=(--prefix XDG_DATA_DIRS : "$out/share/gsettings-schemas/$name")
+      for schemas in $out/share/gsettings-schemas/*/glib-2.0/schemas; do
+        gappsWrapperArgs+=(--prefix XDG_DATA_DIRS : "''${schemas%/glib-2.0/schemas}")
+      done
       # These programs are also run where almost nothing is set up (at
       # startup and in an update, by home.nix), so the tools they call
       # are found even there.
@@ -61,15 +111,27 @@ let
       # Maker Tuning (sona-tune) opens the maker's Windows driver to read
       # it; these only unpack files, nothing in the driver is run.
       gappsWrapperArgs+=(--suffix PATH : "${lib.makeBinPath [ pkgs.innoextract pkgs.cabextract pkgs._7zz ]}")
+      # Microphone effects (sona-mic-effects): the plugins, and PipeWire's
+      # own programs after the system's (which match the running PipeWire).
+      gappsWrapperArgs+=(--prefix SONA_LADSPA_PATH : "${micEffectsLadspa}")
+      gappsWrapperArgs+=(--suffix PATH : "${lib.makeBinPath [ pkgs.pipewire pkgs.pulseaudio ]}")
     '';
     installPhase = ''
       install -Dm755 sona $out/bin/sona
       # The Sona desktop (sona-desktop.nix says what each part is).
       install -Dm755 sona-session $out/bin/sona-session
       install -Dm755 sona-settings $out/bin/sona-settings
+      # (How long nobody typed is asked of the X server directly.)
+      substituteInPlace $out/bin/sona-settings \
+        --replace-fail "@libX11@" "${pkgs.libX11}/lib/libX11.so.6" \
+        --replace-fail "@libXss@" "${pkgs.libXScrnSaver}/lib/libXss.so.1"
+      install -Dm755 sona-password $out/bin/sona-password
       install -Dm755 sona-desktop $out/bin/sona-desktop
       install -Dm755 sona-notify $out/bin/sona-notify
       install -Dm755 sona-switch $out/bin/sona-switch
+      # Sona Task Manager (Control+Shift+Escape): the open programs, and
+      # ending one that is stuck. It runs with python-xlib (postFixup).
+      install -Dm755 sona-task-manager $out/bin/sona-task-manager
       install -Dm644 org.sona.desktop.gschema.xml \
         $out/share/gsettings-schemas/$name/glib-2.0/schemas/org.sona.desktop.gschema.xml
       glib-compile-schemas --strict $out/share/gsettings-schemas/$name/glib-2.0/schemas
@@ -77,21 +139,42 @@ let
       install -Dm755 sona-claude $out/bin/sona-claude
       install -Dm755 sona-codex $out/bin/sona-codex
       install -Dm755 sona-antigravity $out/bin/sona-antigravity
+      install -Dm755 sona-gemini $out/bin/sona-gemini
+      install -Dm755 sona-gpt $out/bin/sona-gpt
+      install -Dm755 sona-grok $out/bin/sona-grok
       # The common part of the agent windows (sona-claude, sona-codex,
-      # sona-antigravity):
+      # sona-antigravity, and sona-gemini, sona-gpt and sona-grok with its
+      # ACP part, sonaagent/acp.py):
       # each finds it in ../lib/sona-agent beside its own bin folder.
       install -Dm644 -t $out/lib/sona-agent/sonaagent sonaagent/*.py
       install -Dm755 sona-clock $out/bin/sona-clock
       install -Dm755 sona-menu $out/bin/sona-menu
       install -Dm755 sona-sound $out/bin/sona-sound
       install -Dm755 sona-wifi $out/bin/sona-wifi
+      install -Dm755 sona-repair $out/bin/sona-repair
       # Maker Tuning: what this computer's maker put in its Windows sound
       # driver for this model, for Linux (sona-tune; Sona Manager's Maker
       # Tuning page reads it from share/sona).
       install -Dm755 sona-tune $out/bin/sona-tune
       install -Dm644 sona-tune $out/share/sona/sona_tune.py
+      # Microphone effects: noise and echo removal, even volume and voice
+      # effects for every program (sona-mic-effects; Sona Manager's
+      # Microphone Effects page reads it from share/sona).
+      install -Dm755 sona-mic-effects $out/bin/sona-mic-effects
+      install -Dm644 sona-mic-effects $out/share/sona/sona_mic_effects.py
+      # The keyboard shortcuts' files, read by sona-session and Sona
+      # Manager's Keyboard Shortcuts page (checks/keys-test.py).
+      install -Dm644 sona_keys.py $out/share/sona/sona_keys.py
+      # Sona Community: programs from Sona's community, for one person
+      # (Sona Manager's Community Programs page, sona community;
+      # checks/community-test.py).
+      install -Dm644 sona_community.py $out/share/sona/sona_community.py
       install -Dm755 sona-keyring $out/bin/sona-keyring
       install -Dm755 sona-super-tap $out/bin/sona-super-tap
+      install -Dm755 sona-keyboard $out/bin/sona-keyboard
+      # Tab completion for the "sona" command in both Zsh and Bash.
+      install -Dm644 completions/_sona $out/share/zsh/site-functions/_sona
+      install -Dm644 completions/sona.bash $out/share/bash-completion/completions/sona
       # (The Talking Clock's sound packs are a package of their own,
       # sona-clock-sounds below, so that they can be removed.)
       # Talking Clock: its window in the menu, and its background part
@@ -124,6 +207,33 @@ let
       Keywords=AI;Claude;Anthropic;assistant;helper;chat;
       StartupWMClass=sona-claude
       EOF
+      cat > $out/share/applications/sona-task-manager.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Task Manager
+      Comment=The programs that are open, and ending one that is stuck (Control+Shift+Escape)
+      Exec=sona-task-manager
+      Icon=utilities-system-monitor
+      Terminal=false
+      Categories=System;Monitor;
+      Keywords=task manager;end task;force close;not responding;stuck;frozen;kill;process;
+      StartupWMClass=sona-task-manager
+      EOF
+      # Claude Chat: a plain conversation with Claude, as in the Claude app,
+      # through the same Claude Code and sign-in, with no files or commands
+      # (sona-claude --chat).
+      cat > $out/share/applications/sona-claude-chat.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Claude Chat
+      Comment=Talk with Claude, the AI assistant, in a window made for screen readers
+      Exec=sona-claude --chat
+      Icon=internet-chat
+      Terminal=false
+      Categories=Utility;
+      Keywords=AI;Claude;Anthropic;assistant;chat;
+      StartupWMClass=sona-claude-chat
+      EOF
       # The Codex Window: OpenAI's Codex (the codex program, sona.nix) in
       # a window made like the Claude Code Window. Codex is found by its
       # name when it runs, for the same reasons as Claude Code above.
@@ -154,6 +264,50 @@ let
       Keywords=AI;Antigravity;agy;Google;Gemini;assistant;helper;chat;
       StartupWMClass=sona-antigravity
       EOF
+      # The Gemini Window, the GPT Window and the Grok Window: Google's
+      # Gemini CLI (gemini --acp), OpenAI's GPT through Codex (codex-acp)
+      # and xAI's Grok through OpenCode (opencode acp, set to xAI's models
+      # only), each in a window made like the Claude Code Window. Their
+      # programs come with their catalog entries (gemini-cli, gpt-window
+      # and grok, sona.nix), which are offered, not installed by
+      # themselves, and are found by their names when the windows run.
+      # home.nix hides each window while its program is not installed.
+      cat > $out/share/applications/sona-gemini.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Gemini Window
+      Comment=Gemini CLI, Google's AI helper for code, in a window made for screen readers
+      Exec=sona-gemini
+      Icon=utilities-terminal
+      Terminal=false
+      Categories=Development;Utility;
+      Keywords=AI;Gemini;Google;assistant;helper;chat;code;
+      StartupWMClass=sona-gemini
+      EOF
+      cat > $out/share/applications/sona-gpt.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=GPT Window
+      Comment=OpenAI's GPT, through Codex, in a window made for screen readers
+      Exec=sona-gpt
+      Icon=utilities-terminal
+      Terminal=false
+      Categories=Development;Utility;
+      Keywords=AI;GPT;ChatGPT;OpenAI;Codex;assistant;helper;chat;code;
+      StartupWMClass=sona-gpt
+      EOF
+      cat > $out/share/applications/sona-grok.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Grok Window
+      Comment=Grok, xAI's AI, as a helper for code in a window made for screen readers
+      Exec=sona-grok
+      Icon=utilities-terminal
+      Terminal=false
+      Categories=Development;Utility;
+      Keywords=AI;Grok;xAI;assistant;helper;chat;code;
+      StartupWMClass=sona-grok
+      EOF
       # Notifications: the list of them, in the menu (Super+N opens it too).
       cat > $out/share/applications/sona-notify.desktop <<EOF
       [Desktop Entry]
@@ -166,6 +320,9 @@ let
       Categories=Utility;
       EOF
       mkdir -p $out/etc/xdg/autostart
+      # X-Sona-AutoRestart is read by the Sona desktop (sona-session),
+      # X-MATE-AutoRestart by MATE: entries that run in both carry both, so
+      # a program that stops is started again in either.
       cat > $out/etc/xdg/autostart/sona-clock.desktop <<EOF
       [Desktop Entry]
       Type=Application
@@ -173,6 +330,7 @@ let
       Exec=sona-clock daemon
       NoDisplay=true
       X-Sona-AutoRestart=true
+      X-MATE-AutoRestart=true
       EOF
       # Sona Main Menu: kept ready from login on, so it opens at once, and
       # sona-super-tap, which opens it when the Super (Windows) key is
@@ -184,6 +342,7 @@ let
       Name=Sona Main Menu, ready in the background
       Exec=sona-menu --background
       NoDisplay=true
+      OnlyShowIn=Sona;
       X-Sona-AutoRestart=true
       EOF
       # On a computer with more than one sound output, the first log in
@@ -198,6 +357,16 @@ let
       Exec=sona-sound pick --once
       NoDisplay=true
       EOF
+      # When the headphones are pulled out and nothing else of that sound
+      # card would be heard, the sound goes to its speakers, and it says so
+      # (sona-sound watch; "sona-sound follow off" turns it off).
+      cat > $out/etc/xdg/autostart/sona-sound-watch.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Move the sound to the speakers when headphones are unplugged
+      Exec=sona-sound watch
+      NoDisplay=true
+      EOF
       # Watches for Wi-Fi that keeps dropping while trying a 6 GHz band the
       # computer can't use, and offers to stay on another band (sona-wifi).
       cat > $out/etc/xdg/autostart/sona-wifi-watch.desktop <<EOF
@@ -207,12 +376,16 @@ let
       Exec=sona-wifi watch
       NoDisplay=true
       X-Sona-AutoRestart=true
+      X-MATE-AutoRestart=true
       EOF
       # With automatic login no password is typed, so a keyring with a
-      # password would ask for it at every login. This gives a new login
-      # keyring a blank password, and offers once to blank an old one's
-      # (sona-keyring). Early, before programs open the keyring. Only used
-      # when automatic login is on (below).
+      # password would ask for it at every login. The first entry gives a
+      # new login keyring a blank password (sona-keyring login), early,
+      # before programs open the keyring, and asks nothing: the session
+      # waits for it, and the screen reader isn't running yet. The second
+      # offers once to blank an old keyring's password (sona-keyring ask),
+      # with the other startup programs, after the screen reader, so the
+      # question is heard. Only used when automatic login is on (below).
       cat > $out/etc/xdg/autostart/sona-keyring.desktop <<EOF
       [Desktop Entry]
       Type=Application
@@ -220,6 +393,14 @@ let
       Exec=sona-keyring login
       NoDisplay=true
       X-Sona-Autostart-Phase=Initialization
+      X-MATE-Autostart-Phase=Initialization
+      EOF
+      cat > $out/etc/xdg/autostart/sona-keyring-ask.desktop <<EOF
+      [Desktop Entry]
+      Type=Application
+      Name=Offer to take away the keyring password at automatic login
+      Exec=sona-keyring ask
+      NoDisplay=true
       EOF
       cat > $out/etc/xdg/autostart/sona-menu-key.desktop <<EOF
       [Desktop Entry]
@@ -227,6 +408,7 @@ let
       Name=Super key opens the Sona Main Menu
       Exec=sona-super-tap
       NoDisplay=true
+      OnlyShowIn=Sona;
       X-Sona-AutoRestart=true
       EOF
       install -Dm644 popular.json $out/share/sona/popular.json
@@ -234,8 +416,11 @@ let
       # The installer's hardware detection, for the Hardware category.
       install -Dm644 ${./installer/sona-hardware.py} $out/share/sona/sona_hardware.py
       install -Dm644 sona-manager.desktop $out/share/applications/sona-manager.desktop
-      # Menu entries that open Sona Manager straight on one tab, in the
-      # menu's Preferences and Administration groups.
+      # Entries that open Sona Manager straight on one category ("sona gui
+      # --tab NAME"), in the Sona desktop's Settings menu (Chase, December
+      # 21, 2026: every Settings category there, as in Windows' Control
+      # Panel). Other desktops' menus leave them out (OnlyShowIn), where
+      # they only repeated Sona Manager (hidden everywhere December 18 to 21).
       tab() {
         cat > $out/share/applications/sona-$1.desktop <<EOF
       [Desktop Entry]
@@ -246,41 +431,23 @@ let
       Icon=$4
       Terminal=false
       Categories=$5
+      OnlyShowIn=Sona;
       EOF
       }
-      tab sound "Sound" "Speakers, headphones, microphones and volume" audio-volume-high "Settings;HardwareSettings;"
-      tab printers "Printers and Scanners" "Add and set up printers and scanners" printer "Settings;HardwareSettings;"
-      tab network "Network and Wi-Fi" "Wi-Fi, wired networks and the internet connection" network-wireless "Settings;"
-      tab speech "Speech" "Linda's voice, speed and other speech settings" preferences-desktop-accessibility "Settings;DesktopSettings;"
-      tab startup "Startup Programs" "Programs that start when you log in" system-run "Settings;DesktopSettings;"
-      tab accounts "Accounts" "Add and change the people who use this computer" system-users "Settings;System;"
-      tab family "Family" "Sona Kids: a safe, locked, touch-friendly mode for children" applications-education "Settings;System;"
-      tab recommended "Services" "Switch services such as Bluetooth, SSH and printing on and off" preferences-system "Settings;System;"
-      tab bluetooth "Bluetooth" "Pair and connect headphones, speakers, keyboards and other devices" bluetooth "Settings;HardwareSettings;"
-      tab braille "Braille Display" "Use a braille display over USB or Bluetooth" preferences-desktop-accessibility "Settings;HardwareSettings;"
-      tab hardware "Hardware" "Find and fix hardware problems, like graphics or Wi-Fi drivers" computer "Settings;HardwareSettings;"
-      tab tuning "Maker Tuning" "Tune this computer's sound from its maker's own drivers for this model" audio-speakers "Settings;HardwareSettings;"
-      tab keyboard "Keyboard and Mouse" "Key repeat, mouse speed, and touchpad settings like tap to click" input-keyboard "Settings;HardwareSettings;"
-      tab menu "Main Menu" "The Sona Main Menu's style, and how its programs are shown" start-here "Settings;DesktopSettings;"
-      tab display "Display" "Screen resolution and the main screen" video-display "Settings;HardwareSettings;"
-      tab defaults "Default Programs" "Which program opens web links, email, music, videos, pictures and documents" preferences-desktop "Settings;DesktopSettings;"
-      tab cloud "Cloud Storage" "Google Drive, OneDrive, Dropbox and others as folders" folder-remote "Settings;"
-      tab security "Sign-in and Security" "Password, fingerprint and face recognition" security-high "Settings;System;"
-      tab power "Power" "Power mode, battery, brightness, and what the lid and power button do" battery "Settings;HardwareSettings;"
-      tab system "System Information" "This computer's hardware and the Sona version" computer "Settings;System;"
-      tab disk "Disk Space" "See what is using space, and free some" drive-harddisk "Settings;System;"
-      tab health "Health Check" "Check the internet, sound, Linda and disk space" utilities-system-monitor "Settings;System;"
-      tab update "Updates" "Check for updates, install them, and undo an update" system-software-update "Settings;System;"
-      tab support "Get Support" "Ask a Sona helper, the developer or a sighted helper for help" help-browser "Settings;System;"
-      tab games "Set Up an Audio Game" "Windows audio games, each set up so Linda reads them" applications-games "Game;"
-      tab installed "Installed Programs" "Programs you have added, and removing them" system-software-install "Settings;System;"
+      while IFS='|' read -r id name about icon cats; do
+        case "$id" in ""|"#"*) continue ;; esac
+        tab "$id" "$name" "$about" "$icon" "$cats"
+      done < menu-categories.txt
       install -Dm644 sona-update-check.desktop $out/etc/xdg/autostart/sona-update-check.desktop
       install -Dm644 sona-welcome.desktop $out/etc/xdg/autostart/sona-welcome.desktop
     '';
     postFixup = ''
-      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-tune-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped; do
+      for f in .sona-wrapped .sona-claude-wrapped .sona-codex-wrapped .sona-antigravity-wrapped .sona-gemini-wrapped .sona-gpt-wrapped .sona-grok-wrapped .sona-clock-wrapped .sona-agent-speech-wrapped .sona-menu-wrapped .sona-sound-wrapped .sona-wifi-wrapped .sona-repair-wrapped .sona-tune-wrapped .sona-mic-effects-wrapped .sona-keyring-wrapped .sona-session-wrapped .sona-settings-wrapped .sona-desktop-wrapped .sona-notify-wrapped .sona-switch-wrapped .sona-password-wrapped; do
         [ -e $out/bin/$f ] && sed -i '1s|.*|#!${python}/bin/python3|' $out/bin/$f
       done
+      # The Task Manager reads the windows and asks them whether their
+      # programs answer with python-xlib, as the System Tray does.
+      sed -i '1s|.*|#!${trayPython}/bin/python3|' $out/bin/.sona-task-manager-wrapped
     '';
     meta.mainProgram = "sona";
   };
@@ -296,7 +463,6 @@ let
     fingerprint = true;  # fingerprint reader instead of typing the password
     braille = true;      # braille displays (BRLTTY)
     fenrir = true;       # Fenrir, the screen reader for the text consoles
-    vmware = true;       # VMware Workstation's background services
     flatpak = false;     # more programs from Flathub
     tailscale = false;   # reach your computers from anywhere
     docker = false;      # containers
@@ -430,16 +596,16 @@ let
     "security.sudo.wheelNeedsPassword" = config.security.sudo.wheelNeedsPassword;
   };
 
-  # Which programs in the Popular Software list are on this computer.
+  # Map Popular Software's Nix attributes to their installed package names.
+  # These may differ (for example, a program from a nested package set).
   popular = builtins.fromJSON (builtins.readFile ./sona-tools/popular.json);
   popularState = builtins.listToAttrs (lib.concatMap (entry:
     let
       attr = builtins.elemAt entry 1;
       p = lib.attrByPath (lib.splitString "." attr) null pkgs;
-      r = builtins.tryEval (p != null && builtins.elem p
-        (config.environment.systemPackages ++ homePackages));
+      r = builtins.tryEval (if p == null then null else p.pname or (lib.getName p));
     in lib.optional (!lib.hasPrefix "service:" attr)
-      (lib.nameValuePair attr (r.success && r.value))) popular);
+      (lib.nameValuePair attr (if r.success then r.value else null))) popular);
 
   installed = lib.concatMap (describe "system") config.environment.systemPackages
     ++ lib.concatMap (describe "home") homePackages;
@@ -483,12 +649,15 @@ in
     {
       # pciutils and usbutils name the hardware in the System tab's summary;
       # pactl and paplay (from pulseaudio, which works with PipeWire) run
-      # the Sound tab.
+      # the Sound tab; amixer (alsa-utils) turns a sound card's auto-mute off
+      # when its speakers are chosen though its headphone socket is stuck
+      # on "plugged in" (sona-sound).
       # Offered ready-built (ready-built.nix).
       sona.readyBuilt = [ sona-manager ];
       environment.systemPackages = [ sona-manager pkgs.pciutils pkgs.usbutils
-        pkgs.pulseaudio ]
+        pkgs.pulseaudio pkgs.alsa-utils ]
         ++ lib.optional config.sona.programs.clock-sounds.enable sona-clock-sounds
+        ++ lib.optional config.sona.programs.system-tray.enable sona-tray
         ++ lib.concatMap (name:
           let found = programFor name; in
           # A program that has left NixOS, been renamed there, or that
@@ -547,8 +716,14 @@ in
         config.services.displayManager.autoLogin.enable {
           source = "${sona-manager}/etc/xdg/autostart/sona-keyring.desktop";
         };
-      environment.etc."xdg/autostart/sona-clock.desktop".source =
-        "${sona-manager}/etc/xdg/autostart/sona-clock.desktop";
+      environment.etc."xdg/autostart/sona-keyring-ask.desktop" = lib.mkIf
+        config.services.displayManager.autoLogin.enable {
+          source = "${sona-manager}/etc/xdg/autostart/sona-keyring-ask.desktop";
+        };
+      environment.etc."xdg/autostart/sona-clock.desktop" =
+        lib.mkIf config.sona.programs.talking-clock.enable {
+          source = "${sona-manager}/etc/xdg/autostart/sona-clock.desktop";
+        };
       environment.etc."xdg/autostart/sona-welcome.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-welcome.desktop";
       environment.etc."xdg/autostart/sona-menu.desktop".source =
@@ -557,8 +732,32 @@ in
         "${sona-manager}/etc/xdg/autostart/sona-menu-key.desktop";
       environment.etc."xdg/autostart/sona-sound-pick.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-sound-pick.desktop";
+      environment.etc."xdg/autostart/sona-sound-watch.desktop".source =
+        "${sona-manager}/etc/xdg/autostart/sona-sound-watch.desktop";
       environment.etc."xdg/autostart/sona-wifi-watch.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-wifi-watch.desktop";
+
+      # Microphone effects (sona-mic-effects): two small PipeWires of its
+      # own that make "Sona microphone (with effects)" from the real one. It
+      # runs only while an effect is on (ExecCondition), starts and stops
+      # with the person's PipeWire, and never restarts that PipeWire. A
+      # change of effects is handed to it (SIGHUP); it is not restarted
+      # for one, so programs recording keep the effects microphone.
+      systemd.user.services.sona-mic-effects = {
+        description = "Sona microphone effects";
+        after = [ "pipewire.service" "pipewire-pulse.service" "wireplumber.service" ];
+        partOf = [ "pipewire.service" ];
+        wantedBy = [ "pipewire.service" ];
+        serviceConfig = {
+          ExecCondition = "${sona-manager}/bin/sona-mic-effects wanted";
+          ExecStart = "${sona-manager}/bin/sona-mic-effects run";
+          Restart = "on-failure";
+          RestartSec = 3;
+          # It stops at once when asked; this is only so that a stop that
+          # hangs can never hold up the next start for long.
+          TimeoutStopSec = 15;
+        };
+      };
 
       environment.etc."sona/flake" = lib.mkIf (config.sona.flake != "") {
         text = config.sona.flake;

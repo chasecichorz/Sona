@@ -18,6 +18,9 @@ What Zoom shows, as heard on Zoom 7.2 for Linux:
   are unmuted), "Ask to unmute" or "Unmute" (muted), "Stop video" (video on); labels in it say such
   things as "Audio only" or "Joining...".
 - when a muted person's audio button is renamed "Ask to unmute" for a moment, then to nothing.
+- while someone shares their screen, two tabs in the meeting window: "Meeting" and "NAME's screen". Zoom
+  says "NAME has started screen sharing", but nothing when it ends: then the tab goes, and that is told.
+  The tab coming is told as the start too, for when Zoom's own words are missed.
 
 With the panel open, the list is read every second, and what changed between two readings that agree is
 told. Who came and went is only told from the rows while the rows on show are as many as the count: in a
@@ -44,6 +47,8 @@ JOINED_RE = re.compile(r"^Joined \((\d+)\)")
 TILE_RE = re.compile(r"^video item (.+?)(?: Active Speaker)?(?:,.*)?$")
 ENTERED_RE = re.compile(r"^(.+?) entered the waiting room$")
 ROW_RE = re.compile(r"^(.+?)\(([^()]*)\)$")
+#: The tab of a shared screen: "Art's screen" (Zoom may write the ' as ’).
+SHARE_TAB_RE = re.compile(r"^(.+?)['\u2019]s? screen$")
 #: Zoom windows never looked in: the main window, file choosers and the invitation window are large.
 SKIPPED_FRAMES = re.compile(r"^(Zoom Workplace - |Save as|Open File|Choose a |Invite people)")
 #: The parts of a file chooser that tell one apart from other Zoom windows. The chat's File button opens
@@ -211,13 +216,15 @@ class Snapshot:
 		self.waitingRows = 0
 		self.joinedCount = None  # the N of the list's "Joined (N)" and "Waiting room (N)" rows, when it has them
 		self.waitingCount = None
+		self.shares = {}  # person -> the name of the window whose "PERSON's screen" tab is showing
+		self.framesShowing = set()  # the names of the meeting's windows that are showing
 
 	def sameAs(self, other):
 		if other is None or self.panelOpen != other.panelOpen or self.chatOpen != other.chatOpen:
 			return False
 		if set(self.joined) != set(other.joined) or set(self.waiting) != set(other.waiting):
 			return False
-		if self.rows != other.rows:
+		if self.rows != other.rows or self.shares != other.shares:
 			return False
 		for person, info in self.joined.items():
 			o = other.joined[person]
@@ -247,6 +254,8 @@ class Watcher:
 		# The last reading, with the panel open, whose rows were as many as the count: who came and went is
 		# told against it. None while the rows cannot be trusted, and then the count tells instead.
 		self.rowsBase = None
+		self.sharing = {}  # person -> window: screens being shared, as last seen
+		self.sharesRead = False  # whether the shares have been read once, in this meeting
 
 	def forget(self):
 		"""Drops what was known of a meeting that is over, so that none of it is told of the next one: its
@@ -261,6 +270,8 @@ class Watcher:
 		self.pendingCounts = []
 		self.members = set()
 		self.rowsBase = None
+		self.sharing = {}
+		self.sharesRead = False
 
 	def findApp(self):
 		desktop = Atspi.get_desktop(0)
@@ -282,6 +293,7 @@ class Watcher:
 			return None
 		seen = [0]
 		section = ["joined"]
+		frameName = [""]
 
 		def walk(node, depth):
 			if depth > 20 or seen[0] > NODE_LIMIT:
@@ -289,6 +301,11 @@ class Watcher:
 			seen[0] += 1
 			r = role(node)
 			n = name(node)
+			if r == "page tab":
+				m = SHARE_TAB_RE.match(n)
+				if m and showing(node):
+					snapshot.shares[m.group(1).strip()] = frameName[0]
+				return
 			if r == "list" and n == "chat history":
 				if showing(node):
 					snapshot.chatOpen = True
@@ -335,6 +352,9 @@ class Watcher:
 			if skipped(frame):
 				continue
 			section[0] = "joined"
+			frameName[0] = n
+			if showing(frame):
+				snapshot.framesShowing.add(n)
 			walk(frame, 0)
 		return snapshot
 
@@ -375,6 +395,7 @@ class Watcher:
 		if not agreed:
 			return
 		self.tellPanels(snapshot)
+		self.tellShares(snapshot)
 		old, self.confirmed = self.confirmed, snapshot
 		if not snapshot.panelOpen:
 			self.rowsBase = None
@@ -405,6 +426,26 @@ class Watcher:
 				self.count = snapshot.count
 		if not opened:
 			self.compareStates(old, snapshot)
+
+	def tellShares(self, snapshot):
+		"""Tells a shared screen starting and ending, in the words the Zoom Accessibility Enhancements
+		add-on for NVDA reads on Windows: "NAME has started screen sharing", "NAME has stopped screen
+		sharing". A share starts when its tab comes; Zoom for Linux says so itself too, mostly, and the
+		add-on says it once. It ends when the tab has gone while the window it was in is still showing.
+		With that window hidden (minimized), its tabs are hidden too, which is no end: then it waits. The
+		shares on show at the first reading were going before the watcher started, and are not told."""
+		for person, frame in list(self.sharing.items()):
+			if person in snapshot.shares:
+				continue
+			if frame in snapshot.framesShowing:
+				del self.sharing[person]
+				emit("screenShare", f"{person} has stopped screen sharing")
+		if self.sharesRead:
+			for person in snapshot.shares:
+				if person not in self.sharing:
+					emit("screenShare", f"{person} has started screen sharing")
+		self.sharesRead = True
+		self.sharing.update(snapshot.shares)
 
 	def addsUp(self, snapshot):
 		"""Whether everyone has a row on show: the rows are as many as the counts Zoom gives. When they are

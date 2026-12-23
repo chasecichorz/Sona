@@ -56,45 +56,63 @@ let
   # Sona Kids' launcher and music player (sona-kids.nix).
   sona-kids = pkgs.callPackage ./sona-kids.nix { };
 
-  # The keys a kids session has. On purpose this is a short, safe list: the
-  # volume keys, the screen reader (so a blind parent can turn it on), and
-  # the keyboard's own music keys. The normal desktop's keys (a terminal,
-  # the menu, the Run window, the file manager, screenshots) are NOT here,
-  # and sona-session does not read /etc/sona/keys for a kids account.
-  kidsKeys = ''
-    # Control+Alt+Shift+Q: the grown-up's way out, from anywhere, also
-    # from inside a full-screen game. Sona Kids comes to the front and asks
-    # for the parent's password (sona-kids leave).
-    ctrl + alt + shift + q
-        sona-kids leave
-
-    # Control+Alt+N starts the screen reader, so a blind parent can use
-    # Sona Kids too. Off by default (the child can see).
-    ctrl + alt + n
-        sona-reader restart
-
-    # Alt+Tab: from a game back to Sona Kids and on (sona-switch, the same
-    # window switcher as on the Sona desktop).
-    alt + Tab
-        sona-switch next
-    alt + shift + Tab
-        sona-switch previous
-
-    XF86AudioRaiseVolume
-        sona-settings volume up
-    XF86AudioLowerVolume
-        sona-settings volume down
-    XF86AudioMute
-        sona-settings volume mute
-    XF86AudioPlay
-        playerctl play-pause
-    XF86AudioPause
-        playerctl pause
-    XF86AudioNext
-        playerctl next
-    XF86AudioPrev
-        playerctl previous
-  '';
+  # The settings a kids session has, in a profile of its own (DCONF_PROFILE
+  # sona-kids, set by the session's start in sona-desktop.nix), all locked
+  # so nothing in the session can change them. The kids session runs MATE's
+  # window manager (Marco), settings daemon and power manager, without
+  # MATE's panel, menu or file manager.
+  #
+  # The keys: on purpose a short, safe list. Control+Alt+Shift+Q is the
+  # grown-up's way out, from anywhere, also from inside a full-screen game:
+  # Sona Kids comes to the front and asks for the parent's password
+  # (sona-kids leave). Control+Alt+N starts the screen reader, so a blind
+  # parent can use Sona Kids too (off by default: the child can see).
+  # Alt+Tab goes from a game back to Sona Kids (Marco's own switcher). The
+  # volume and music keys work. Everything the normal desktop's keys open (a
+  # terminal, the menu, the Run window, the file manager, a browser, email,
+  # screenshots, the shut down question, help) is switched off.
+  off = "disabled";
+  kidsSettings = {
+    "org/mate/marco/global-keybindings" = {
+      run-command-1 = "<Primary><Alt><Shift>q";
+      run-command-2 = "<Primary><Alt>n";
+      run-command-terminal = off;
+      run-command-screenshot = off;
+      run-command-window-screenshot = off;
+      panel-main-menu = off;
+      panel-run-dialog = off;
+      # Control+Alt with the arrows stays the screen reader's.
+      switch-to-workspace-left = off;
+      switch-to-workspace-right = off;
+      switch-to-workspace-up = off;
+      switch-to-workspace-down = off;
+      move-to-workspace-left = off;
+      move-to-workspace-right = off;
+      move-to-workspace-up = off;
+      move-to-workspace-down = off;
+    } // lib.genAttrs (map (n: "run-command-${toString n}") (lib.range 3 12)) (_: off);
+    "org/mate/marco/keybinding-commands" = {
+      command-1 = "sona-kids leave";
+      command-2 = "sona-reader restart";
+    };
+    "org/mate/settings-daemon/plugins/media-keys" = lib.genAttrs [
+      "power" "logout" "eject" "home" "search" "email" "control-center"
+      "screensaver" "help" "calculator" "messenger" "www" "media"
+      "magnifier" "screenreader" "on-screen-keyboard"
+    ] (_: "");
+    # Keys a person made in MATE's Keyboard Shortcuts: none in Sona Kids.
+    "org/mate/settings-daemon/plugins/keybindings" = { active = false; };
+    # Programs tell the screen reader what is on the screen; Sona's look
+    # and sound pack; no screen lock.
+    "org/mate/desktop/interface" = {
+      accessibility = true;
+      gtk-theme = "Windows XP Luna";
+      icon-theme = "Windows XP";
+    };
+    "org/mate/marco/general" = { theme = "Windows XP Luna"; };
+    "org/mate/desktop/sound" = { theme-name = "oxygen"; event-sounds = true; };
+    "org/mate/screensaver" = { idle-activation-enabled = false; lock-enabled = false; };
+  };
 
   defaultTiles = [
     { label = "Learn and Play"; command = "gcompris-qt --fullscreen";
@@ -160,7 +178,9 @@ in
         lib.concatStringsSep "\n" kidsUsers + "\n";
       environment.etc."sona/kids-reader-users".text =
         lib.concatStringsSep "\n" cfg.readerUsers + "\n";
-      environment.etc."sona/kids-keys".text = kidsKeys;
+      programs.dconf.profiles.sona-kids.databases = [
+        { settings = kidsSettings; lockAll = true; }
+      ];
       environment.etc."sona/kids.json".text = builtins.toJSON {
         inherit parent;
         tiles = cfg.tiles;
@@ -196,10 +216,12 @@ in
     # never for one kids account on a computer a grown-up also uses.
     (lib.mkIf cfg.enable {
       services.xserver.enableCtrlAltBackspace = false;
-      services.xserver.config = lib.mkAfter ''
-        Section "ServerFlags"
-          Option "DontVTSwitch" "on"
-        EndSection
+      # In NixOS's own ServerFlags section: Xorg reads only the last one, and
+      # a second section of Sona's own made it forget DontZap, so
+      # Control+Alt+Backspace still ended the kids session (until December
+      # 20, 2026; flake.nix checks it).
+      services.xserver.serverFlagsSection = ''
+        Option "DontVTSwitch" "on"
       '';
     })
   ];

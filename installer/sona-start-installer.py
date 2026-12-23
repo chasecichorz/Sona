@@ -39,6 +39,7 @@ import re
 import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -61,6 +62,68 @@ sleep = time.sleep
 
 # The line in the list for a network that doesn't show its name.
 HIDDEN = ("", 0, "hidden")
+
+# Initial speech speed cycle on the live install disc: 10% to 100% in steps
+# of 10% (never 0%), applied to both Speech Dispatcher and Linda and carried
+# over to the installed system.
+SPEECH_RATES = (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
+SPEECH_RATE_ROUNDS = 2
+SPEECH_RATE_PAUSE = 4.0       # seconds to wait after each sample finishes
+SPEECH_RATE_LATE = 0.5        # Enter just after an automatic step picks the one before
+SPEECH_RATE_INTRO_MAX = 14.0
+SPEECH_RATE_SAMPLE_MAX = 15.0
+SPEECH_RATE_INTRO = (
+    "Choose how fast Sona speaks. We will cycle from 10 percent to 100 percent "
+    "in steps of 10. Press Enter to pick the speed you hear, Right arrow or F "
+    "if it is too slow, Left arrow or S if it is too fast, or Escape to keep "
+    "the default."
+)
+
+
+def speech_rate_asked_path():
+    return os.path.expanduser("~/.config/sona/speech-rate-asked")
+
+
+def speech_rate_values(percent):
+    """Map a 10..100 percentage to (linda_rate, speechd_rate)."""
+    pct = int(percent)
+    if not (10 <= pct <= 100):
+        raise ValueError("Speech speed must be between 10 and 100 percent.")
+    return pct, pct * 2 - 100
+
+
+def step_speech_rate(index, delta):
+    """Move index by delta (+1 faster, -1 slower), clamped to SPEECH_RATES."""
+    return max(0, min(len(SPEECH_RATES) - 1, index + delta))
+
+
+def speech_rate_sample(percent):
+    return (
+        f"Speech rate {percent} percent. Is this too slow, too fast, or just right? "
+        f"Press Enter to choose {percent} percent."
+    )
+
+
+def should_ask_speech_rate():
+    if os.environ.get("SONA_SKIP_SPEECH_RATE") == "1":
+        return False
+    return not os.path.exists(speech_rate_asked_path())
+
+
+def mark_speech_rate_asked():
+    path = speech_rate_asked_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").close()
+    except OSError:
+        pass
+
+
+def apply_speech_rate(percent):
+    """Apply the chosen speed to both Speech Dispatcher and Linda via sona."""
+    linda_rate, _ = speech_rate_values(percent)
+    code, stdout, stderr = run(["sona", "speech-rate", str(linda_rate)], timeout=30)
+    return code == 0, (stdout or stderr).strip()
 
 
 def quiet(_text):
@@ -482,6 +545,37 @@ def profile_name(name):
     return candidate
 
 
+def needs_passwd_file(password):
+    """Whether a password would lose something in nmcli's editor, which
+    trims spaces and tabs from both ends of each line it is given."""
+    return password != password.strip()
+
+
+def passwd_file_text(password):
+    """What nmcli's passwd-file holds for a Wi-Fi password. nmcli trims
+    spaces there too, but not escaped ones: every space, tab and
+    backslash is written as a backslash and three octal digits, which
+    nmcli turns back into the same letter."""
+    escaped = "".join(f"\\{ord(c):03o}" if c in " \t\r\n\v\f\\" else c
+                      for c in password)
+    return f"802-11-wireless-security.psk:{escaped}\n"
+
+
+def write_passwd_file(password):
+    """A passwd-file for nmcli, readable by this user only (0600), in the
+    user's own runtime folder when there is one. The caller removes it."""
+    folder = os.environ.get("XDG_RUNTIME_DIR")
+    if not folder or not os.path.isdir(folder):
+        folder = None
+    fd, path = tempfile.mkstemp(prefix="sona-wifi-", dir=folder)
+    try:
+        os.fchmod(fd, 0o600)
+        os.write(fd, passwd_file_text(password).encode("utf-8"))
+    finally:
+        os.close(fd)
+    return path
+
+
 def connect(name, security, password=None, progress=quiet, job=None):
     """Join a Wi-Fi network, then wait for the internet through it.
     Returns a Result. progress is told each wait, in words to say.
@@ -493,7 +587,14 @@ def connect(name, security, password=None, progress=quiet, job=None):
     password: a wrong one fails at once, with "Secrets were required",
     instead of nmcli asking again until its time is up. On any failure the
     noted-down network is forgotten; when it works, it stays, password and
-    all, and the installer copies it to the new computer."""
+    all, and the installer copies it to the new computer.
+
+    nmcli's editor trims spaces from the ends of each line, so a password
+    that starts or ends with a space (or a tab) is not put in through it:
+    nmcli is given it when switching the network on instead, in a
+    passwd-file only this user can read (see passwd_file_text), which keeps
+    every space, and NetworkManager saves it with the network once it works.
+    The file is removed straight after."""
     job = job or Job()
     hidden = security == "hidden"
     if "802.1X" in security:
@@ -546,7 +647,8 @@ def connect(name, security, password=None, progress=quiet, job=None):
         return Result(False, "other", f"Couldn't join {name}: {why}.")
     with job.lock:
         job.profile = profile
-    if password:
+    by_file = bool(password) and needs_passwd_file(password)
+    if password and not by_file:
         code, said, err = run(["nmcli", "connection", "edit", "id", profile], timeout=20,
                               stdin=f"set 802-11-wireless-security.psk {password}\n"
                                     "save persistent\nquit\n")
@@ -560,7 +662,11 @@ def connect(name, security, password=None, progress=quiet, job=None):
         job.forget()
         return Result(False, "other", "Stopped.")
     up = ["nmcli", "--wait", str(CONNECT_WAIT), "connection", "up", "id", profile]
+    secrets = None
     try:
+        if by_file:
+            secrets = write_passwd_file(password)
+            up += ["passwd-file", secrets]
         job.proc = subprocess.Popen(up, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, text=True, errors="replace",
                                     env=dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C"))
@@ -572,6 +678,12 @@ def connect(name, security, password=None, progress=quiet, job=None):
         code = 124
     except OSError as e:
         said, err, code = "", str(e), 127
+    finally:
+        if secrets:
+            try:
+                os.remove(secrets)
+            except OSError:
+                pass
     if job.cancelled:
         job.forget()
         return Result(False, "other", "Stopped.")
@@ -1067,6 +1179,276 @@ def only_one():
     return True
 
 
+def speech_rate_pick(index, last, auto_stepped, since, now):
+    """Which speed Enter (or Space, or "Use this speed") picks: the index
+    of the sample being heard, or the one before it when an automatic step
+    came less than SPEECH_RATE_LATE seconds ago. None while nothing is
+    selected yet (the introduction is still playing): Enter must not pick
+    a speed then, or it would pick the first one, 10 percent."""
+    if index < 0:
+        return None
+    if auto_stepped and last >= 0 and now - since <= SPEECH_RATE_LATE:
+        return last
+    return index
+
+
+def speech_rate_window():
+    """Initial speech speed chooser on the live install disc.
+
+    Cycles from 10% to 100% in 10% steps, speaking a sample at each speed
+    through Speech Dispatcher. The user can press Enter to pick the current
+    speed, Right/F if it is too slow, Left/S if it is too fast, R to repeat,
+    or Escape to keep the default. Choosing a speed applies it to both Speech
+    Dispatcher and Linda and records it for the installed system.
+    """
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    state = {
+        "index": -1,
+        "last": -1,
+        "round": 0,
+        "since": 0.0,
+        "auto_stepped": False,
+        "timer": 0,
+        "proc": None,
+        "chosen": None,
+        "closed": False,
+    }
+
+    win = Gtk.Window(title="Choose speech speed")
+    win.set_default_size(560, 210)
+    win.set_position(Gtk.WindowPosition.CENTER)
+    win.set_keep_above(True)
+
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.set_margin_start(16)
+    box.set_margin_end(16)
+    box.set_margin_top(16)
+    box.set_margin_bottom(16)
+
+    label = Gtk.Label(
+        label="Choose how fast Sona speaks.\n\n"
+              "Press Enter to pick the speed you hear.\n"
+              "Right arrow or F: too slow (faster). "
+              "Left arrow or S: too fast (slower).\n"
+              "R: repeat. Escape: keep the default speed."
+    )
+    label.set_line_wrap(True)
+    box.pack_start(label, True, True, 0)
+
+    # Mouse/touch buttons never take keyboard focus (same pattern as sona-sound),
+    # so Linda does not speak over the speed sample.
+    row = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER)
+    slower_btn = Gtk.Button(label="Too fast (slower)", can_focus=False)
+    use_btn = Gtk.Button(label="Use this speed", can_focus=False)
+    faster_btn = Gtk.Button(label="Too slow (faster)", can_focus=False)
+    keep_btn = Gtk.Button(label="Keep default", can_focus=False)
+    for b in (slower_btn, use_btn, faster_btn, keep_btn):
+        row.pack_start(b, False, False, 0)
+    box.pack_start(row, False, False, 0)
+    win.add(box)
+
+    def clear_timer():
+        if state["timer"]:
+            GLib.source_remove(state["timer"])
+            state["timer"] = 0
+
+    def stop_speech():
+        proc = state["proc"]
+        state["proc"] = None
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+        try:
+            subprocess.run(["spd-say", "-C"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=3)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    def finish():
+        if state["closed"]:
+            return
+        state["closed"] = True
+        clear_timer()
+        stop_speech()
+        mark_speech_rate_asked()
+        Gtk.main_quit()
+
+    def speak_and_then(text, sd_rate, max_wait, after_fn, pause=SPEECH_RATE_PAUSE):
+        clear_timer()
+        stop_speech()
+        cmd = ["spd-say", "-w", "-P", "important"]
+        if sd_rate is not None:
+            cmd += ["-r", str(sd_rate)]
+        cmd += ["--", text]
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            state["proc"] = proc
+        except OSError:
+            state["timer"] = GLib.timeout_add(int(pause * 1000), after_fn)
+            return
+        deadline = time.monotonic() + max_wait
+
+        def poll():
+            if state["closed"]:
+                state["timer"] = 0
+                return False
+            if proc.poll() is None and time.monotonic() < deadline:
+                return True
+            state["timer"] = 0
+            if after_fn is not None:
+                state["timer"] = GLib.timeout_add(int(pause * 1000), after_fn)
+            return False
+
+        state["timer"] = GLib.timeout_add(150, poll)
+
+    def update_label(pct):
+        label.set_text(
+            f"Speech speed: {pct} percent\n\n"
+            "Press Enter to use this speed.\n"
+            "Right arrow or F: too slow (faster). "
+            "Left arrow or S: too fast (slower).\n"
+            "R: repeat. Escape: keep the default speed."
+        )
+
+    def play_index(idx, auto_stepped=False, prefix=""):
+        if state["closed"]:
+            return False
+        state["last"] = state["index"]
+        state["index"] = idx
+        state["since"] = time.monotonic()
+        state["auto_stepped"] = auto_stepped
+        pct = SPEECH_RATES[idx]
+        _, sd_rate = speech_rate_values(pct)
+        update_label(pct)
+        text = (prefix + " " if prefix else "") + speech_rate_sample(pct)
+        speak_and_then(text, sd_rate, SPEECH_RATE_SAMPLE_MAX, auto_next)
+        return False
+
+    def auto_next():
+        state["timer"] = 0
+        if state["closed"]:
+            return False
+        nxt = state["index"] + 1
+        if nxt >= len(SPEECH_RATES):
+            nxt = 0
+            state["round"] += 1
+            if state["round"] >= SPEECH_RATE_ROUNDS:
+                finish()
+                return False
+        return play_index(nxt, auto_stepped=True)
+
+    def move(delta):
+        if state["closed"]:
+            return
+        if state["index"] < 0:
+            play_index(0, auto_stepped=False)
+            return
+        nxt = step_speech_rate(state["index"], delta)
+        prefix = ""
+        if nxt == state["index"]:
+            pct = SPEECH_RATES[nxt]
+            prefix = (f"{pct} percent is the fastest." if delta > 0
+                      else f"{pct} percent is the slowest.")
+        play_index(nxt, auto_stepped=False, prefix=prefix)
+
+    def choose_current():
+        if state["closed"]:
+            return
+        idx = speech_rate_pick(state["index"], state["last"], state["auto_stepped"],
+                               state["since"], time.monotonic())
+        if idx is None:
+            # Still in the introduction: go on to the first sample now,
+            # and keep the speed as it is.
+            play_index(0, auto_stepped=False)
+            return
+        state["chosen"] = SPEECH_RATES[idx]
+        finish()
+
+    def keep_default():
+        if state["closed"]:
+            return
+        state["chosen"] = None
+        finish()
+
+    def repeat_current():
+        if state["closed"]:
+            return
+        play_index(max(0, state["index"]), auto_stepped=False)
+
+    def on_key(_w, event):
+        kv = event.keyval
+        if kv in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+            choose_current()
+            return True
+        if kv == Gdk.KEY_Escape:
+            keep_default()
+            return True
+        if kv in (Gdk.KEY_Right, Gdk.KEY_Up, Gdk.KEY_f, Gdk.KEY_F,
+                  Gdk.KEY_plus, Gdk.KEY_KP_Add):
+            move(1)
+            return True
+        if kv in (Gdk.KEY_Left, Gdk.KEY_Down, Gdk.KEY_s, Gdk.KEY_S,
+                  Gdk.KEY_minus, Gdk.KEY_KP_Subtract):
+            move(-1)
+            return True
+        if kv in (Gdk.KEY_r, Gdk.KEY_R):
+            repeat_current()
+            return True
+        return False
+
+    slower_btn.connect("clicked", lambda *_: move(-1))
+    use_btn.connect("clicked", lambda *_: choose_current())
+    faster_btn.connect("clicked", lambda *_: move(1))
+    keep_btn.connect("clicked", lambda *_: keep_default())
+    win.connect("key-press-event", on_key)
+    win.connect("delete-event", lambda *_: keep_default() or True)
+
+    def start_intro():
+        if state["closed"]:
+            return False
+        speak_and_then(
+            SPEECH_RATE_INTRO, None, SPEECH_RATE_INTRO_MAX,
+            lambda: play_index(0, auto_stepped=False),
+            pause=0.8,
+        )
+        return False
+
+    win.show_all()
+    win.present()
+    GLib.timeout_add(300, start_intro)
+    Gtk.main()
+    win.destroy()
+    while Gtk.events_pending():
+        Gtk.main_iteration()
+
+    chosen = state["chosen"]
+    if chosen is not None:
+        _, sd_rate = speech_rate_values(chosen)
+        apply_speech_rate(chosen)
+        try:
+            subprocess.call(
+                ["spd-say", "-w", "-P", "important", "-r", str(sd_rate), "--",
+                 f"Speech speed set to {chosen} percent."],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            subprocess.call(
+                ["spd-say", "-w", "-P", "important", "--",
+                 "Keeping the default speech speed."],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return chosen
+
+
 def main(argv):
     installer = argv or INSTALLER
     if not only_one():
@@ -1076,6 +1458,8 @@ def main(argv):
             pass
         print("Install Sona is already open.", file=sys.stderr)
         return 0
+    if should_ask_speech_rate():
+        speech_rate_window()
     if online():
         return start(installer)
     return window_main(installer)
