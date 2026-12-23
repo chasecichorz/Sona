@@ -11,7 +11,7 @@
 #
 # What it proves:
 #   - Only a plain installed Sona can be reset: the flake.nix the installer
-#     writes (also on the testing track, and with Linda straight from its
+#     writes (also on daily updates, the old testing track, and with Linda straight from its
 #     developers) can; one with modules or home settings of its own (like
 #     Chase's own desktop), one with more .nix files, another setup name
 #     and an Arch computer are turned down, and nothing is changed.
@@ -200,8 +200,11 @@ def setup_changed():
 # ---------- who can be reset ----------
 
 check("a plain installed Sona can be reset", m.reset_problem() is None)
-write("flake.nix", PLAIN.replace('"github:chasecichorz/Sona"', '"github:chasecichorz/Sona/testing"'))
-check("also on the testing track", m.reset_problem() is None)
+for url, what in (("github:chasecichorz/Sona/testing", "the old testing track"),
+                  ("github:chasecichorz/Sona/main", "daily updates"),
+                  ("github:chasecichorz/Sona", "an older install's bare address (main)")):
+    write("flake.nix", PLAIN.replace('"github:chasecichorz/Sona/stable"', f'"{url}"'))
+    check(f"also on {what}", m.reset_problem() is None)
 write("flake.nix", PLAIN.replace('  inputs.sona.url', m.LINDA_DIRECT_LINES + '  inputs.sona.url'))
 check("also with Linda straight from its developers", m.reset_problem() is None)
 write("flake.nix", PLAIN.replace("modules = [ ./configuration.nix ];",

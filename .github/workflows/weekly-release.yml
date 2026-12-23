@@ -1,0 +1,212 @@
+# Weekly release: puts main on the stable branch, which normal Sona
+# computers follow, so they get one update a week instead of one almost
+# every day. Developers send pull requests to main as before; nothing
+# changes for them. People who want every change at once choose Daily
+# updates in Sona Manager (or: sona track daily), which follows main.
+#
+# When it runs:
+#   1. Every Monday at 4 AM Chicago time. GitHub's timetable is in UTC
+#      only, so there are two lines, 09:00 and 10:00 UTC on Monday, and the
+#      job goes on only for the one that is 4 AM in Chicago: 10:00 UTC in
+#      winter, 09:00 UTC in summer.
+#   2. At once when a pull request labelled "urgent" is merged into main,
+#      or labelled "urgent" after it was merged. This takes ALL of main
+#      to stable, not only that pull request (see "Urgent fixes" below).
+#      Merges made by GitHub's own token (merge-approved-prs.yml) start no
+#      job here, so every hour it also looks for an urgent pull request
+#      that is merged and not on stable yet.
+#   3. By hand, from GitHub's Actions page ("Run workflow"), or with:
+#      gh workflow run weekly-release.yml
+#
+# Each time, main's newest commit must pass the same checks every pull
+# request must pass (AGENTS.md): the programs, hardware, installer and
+# linda-sources checks, and a whole Sona system and the install disc must
+# evaluate. Only then is stable moved forward to that exact commit
+# (tools/promote-stable.sh, which can also be run anywhere by hand). If
+# the checks fail, stable stays as it was, this job fails (GitHub sends
+# its email), and an issue labelled "weekly release" says why. The next
+# successful release closes that issue.
+#
+# Urgent fixes: the whole of main goes out, with everything merged since
+# the last weekly release. Taking only the one pull request (a cherry-pick
+# onto stable) was not chosen: almost every pull request also adds to the
+# top of WHATS-NEW.txt, so a cherry-pick would nearly always clash; the
+# fix may need earlier changes from main that stable lacks; and the
+# result would be a Sona nobody had run, as daily users run main. So
+# label a pull request "urgent" only when getting it out today matters
+# more than a week of other changes going with it.
+#
+# Stable must be made by hand once, before the first run:
+#   git push origin main:stable
+name: Weekly release
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"    # Monday 09:00 UTC: 4 AM in Chicago in summer
+    - cron: "0 10 * * 1"   # Monday 10:00 UTC: 4 AM in Chicago in winter
+    - cron: "23 * * * *"   # every hour: an urgent fix merged by a robot
+  pull_request_target:
+    # Only the event is used: nothing of the pull request is checked out
+    # or run, only main, after the merge.
+    types: [ closed, labeled ]
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: read
+
+# One at a time, each to its end: the second then finds stable moved.
+concurrency:
+  group: weekly-release
+  cancel-in-progress: false
+
+# Naming the shell makes a step fail when a command inside a pipe fails.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    name: Check main and put it on stable
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    if: >-
+      github.repository == 'chasecichorz/Sona' &&
+      (github.event_name != 'pull_request_target' ||
+       (github.event.pull_request.merged == true &&
+        contains(github.event.pull_request.labels.*.name, 'urgent') &&
+        (github.event.action == 'closed' || github.event.label.name == 'urgent')))
+    steps:
+      - name: Decide whether to release now
+        id: when
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          go=no
+          case "$EVENT" in
+            workflow_dispatch) go=yes; why="started by hand" ;;
+            pull_request_target) go=yes; why="an urgent pull request was merged" ;;
+            schedule)
+              if [ "$CRON" = "23 * * * *" ]; then
+                # An urgent pull request, merged, whose merge is not on
+                # stable yet. (Merges by GitHub's own token start nothing
+                # here by themselves.)
+                stable=$(gh api "repos/$GH_REPO/branches/stable" --jq .commit.sha 2>/dev/null || true)
+                if [ -n "$stable" ]; then
+                  for sha in $(gh pr list --state merged --base main --label urgent --limit 10 \
+                                 --json mergeCommit --jq '.[].mergeCommit.oid'); do
+                    status=$(gh api "repos/$GH_REPO/compare/$stable...$sha" --jq .status 2>/dev/null || true)
+                    if [ "$status" = ahead ]; then
+                      go=yes; why="an urgent pull request is not on stable yet"
+                    fi
+                  done
+                fi
+              else
+                # Which line is 4 AM depends on Chicago's clock: UTC-5 in
+                # summer (09:00 UTC), UTC-6 in winter (10:00 UTC). Going by
+                # the line, not the time now, still works when GitHub
+                # starts the job late, as it sometimes does.
+                offset=$(TZ=America/Chicago date +%z)
+                if { [ "$CRON" = "0 9 * * 1" ] && [ "$offset" = "-0500" ]; } ||
+                   { [ "$CRON" = "0 10 * * 1" ] && [ "$offset" = "-0600" ]; }; then
+                  go=yes; why="the weekly release, Monday 4 AM in Chicago"
+                else
+                  why="not 4 AM in Chicago (the other line of the timetable is)"
+                fi
+              fi ;;
+          esac
+          echo "Release now: $go ($why)"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "why=$why" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        if: steps.when.outputs.go == 'yes'
+        with:
+          # Always main, never the pull request's own code.
+          ref: main
+          fetch-depth: 0
+      - name: Skip a commit whose checks already failed
+        id: commit
+        if: steps.when.outputs.go == 'yes'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # The hourly look would otherwise run the checks again and again
+          # on the same failing commit. By hand, it is always tried.
+          if [ "$EVENT" = schedule ] && gh issue list --state open --label "weekly release" \
+               --search "$sha in:body" --json number --jq '.[].number' | grep -q .; then
+            echo "Main at $sha already failed its checks (see the open issue). Waiting for a new commit."
+            echo "skip=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=no" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Make room
+        if: steps.when.outputs.go == 'yes' && steps.commit.outputs.skip == 'no'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          df -h /
+      # Outside actions are named by their exact fingerprint, so a moved
+      # version label can't swap in different code. This is v31.
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        if: steps.when.outputs.go == 'yes' && steps.commit.outputs.skip == 'no'
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          # Sona's store of ready-built parts is asked first, so only what
+          # changed is built (the same address and key as in ready-built.nix
+          # and ready-built.yml).
+          extra_nix_config: |
+            extra-substituters = https://sonalinux.com/sona-cache
+            extra-trusted-public-keys = sona-cache-1:WsRLh2UQXZ6KZ7vphtecs3kJhcG93ymTOcyFo9JTdq0=
+            connect-timeout = 5
+      - name: Check main, and put it on stable if it passes
+        if: steps.when.outputs.go == 'yes' && steps.commit.outputs.skip == 'no'
+        env:
+          SONA_PROMOTE_REPORT: ${{ runner.temp }}/report
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          tools/promote-stable.sh "$SHA"
+      - name: Close the issue about an earlier failed release
+        if: success() && steps.when.outputs.go == 'yes' && steps.commit.outputs.skip == 'no'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for n in $(gh issue list --state open --label "weekly release" --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "$(cat "$RUNNER_TEMP/report")"
+          done
+      - name: Say why stable was not moved
+        if: failure() && steps.commit.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          WHY: ${{ steps.when.outputs.why }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create "weekly release" --color B60205 \
+            --description "The weekly release of Sona did not go out" 2>/dev/null || true
+          {
+            echo "Stable was not moved, so Sona computers on weekly updates stay where they were."
+            echo
+            echo "Why it ran: $WHY."
+            echo
+            cat "$RUNNER_TEMP/report" 2>/dev/null || echo "The job stopped before the checks; the log says where."
+            echo
+            echo "Main's commit: $SHA"
+            echo "The log: $RUN"
+            echo
+            echo "After a fix is merged, run it again with: gh workflow run weekly-release.yml"
+          } > body.md
+          existing=$(gh issue list --state open --label "weekly release" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "The weekly release of Sona did not go out" \
+              --label "weekly release" --body-file body.md
+          fi

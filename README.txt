@@ -3126,6 +3126,15 @@ shortcuts for those same buttons.
   "Linda updates" chooses whether Linda is updated with Sona, about
   once a week after Sona has tried it, or comes straight from Linda's
   developers, with their newest at every update.
+  "Weekly or daily updates" chooses how often Sona itself changes.
+  Weekly updates, which most computers have: Sona's changes come once a
+  week, on Monday at 4 AM Chicago time, and only if they pass Sona's
+  checks. Urgent fixes come at once. Daily updates: every change the day
+  it is made, for the Sona team and people who like to try things first.
+  In a terminal: sona track says which one this computer has, and sona
+  track weekly or sona track daily changes it (the old names stable and
+  testing work too). Going from daily to weekly keeps the Sona you have
+  until the weekly version is newer.
   When an update changes something that only takes effect after a
   restart, or after logging out and back in, the window at the end says
   what changed and offers to restart or log out now.
@@ -3805,9 +3814,24 @@ from github.com/chasecichorz/Sona. That is how updates bring new Sona
 features as well as fixes: every Sona computer gets the new Sona the next
 time it updates.
 
-Every Sona computer gets the same version of Sona. (There used to be a
-testing version too; it was taken out on December 7, 2026, and the next
-update moves a computer that was on it back to the stable one.)
+Sona comes out in two ways. Weekly updates follow Sona's stable branch:
+once a week, on Monday at 4 AM Chicago time, a job on GitHub checks
+Sona's main branch with the same checks every change must pass, and
+only then moves stable up to it. An urgent fix goes out the same way at
+once. Daily updates follow main: every change the day it is made. Which
+one a computer has is one line in /etc/nixos/flake.nix:
+github:chasecichorz/Sona/stable for weekly, github:chasecichorz/Sona/main
+for daily. Choose it in Sona Manager, Updates, Weekly or daily updates,
+or with sona track weekly or sona track daily.
+
+New installs get weekly updates. A computer installed before December
+23, 2026 has the address github:chasecichorz/Sona, which is main; if
+nobody chose, its next update moves it to weekly updates once, and says
+so. A computer whose flake.nix was set up by hand is never moved, and a
+choice someone made is never changed. Moving to weekly never takes Sona
+back to an older version: a computer that already has a newer Sona keeps
+it until the weekly version is newer. (The testing version, taken out on
+December 7, 2026, is now daily updates.)
 
 Your computer's own part is in /etc/nixos:
 
@@ -3879,7 +3903,8 @@ Updating
 --------
 
 Check for updates in Sona Manager, and saying yes when it asks, gets the
-newest Sona: new Sona Manager features, and the newest fixes for NixOS, Linda and your programs. After an update adds new entries to What's new in Sona, a "What changed in Sona" window opens at login reading only the new entries you have not seen yet (you can also open it anytime from Sona Manager's Help menu, Updates category, or "sona whats-new" in a terminal). Inside Sona Manager, press Control+J (Actions, Jump to a Setting or Category) and type everyday or Windows names like "task manager", "wifi", "default browser", "speech speed", or "uninstall" to jump straight to the right page. In a
+newest Sona (this week's, with weekly updates; today's, with daily
+updates): new Sona Manager features, and the newest fixes for NixOS, Linda and your programs. After an update adds new entries to What's new in Sona, a "What changed in Sona" window opens at login reading only the new entries you have not seen yet (you can also open it anytime from Sona Manager's Help menu, Updates category, or "sona whats-new" in a terminal). Inside Sona Manager, press Control+J (Actions, Jump to a Setting or Category) and type everyday or Windows names like "task manager", "wifi", "default browser", "speech speed", or "uninstall" to jump straight to the right page. In a
 terminal, updating is:
 
     sona update

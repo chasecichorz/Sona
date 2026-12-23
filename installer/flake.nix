@@ -2,7 +2,9 @@
 #
 # Sona itself comes from github:chasecichorz/Sona, so "Update
 # everything" in Sona Manager brings new Sona features, as well as NixOS
-# and Linda updates. This computer's own parts are here in /etc/nixos:
+# and Linda updates. "/stable" is Sona's weekly version; "/main" gets every
+# change the day it is made (Sona Manager, Updates, Weekly or daily
+# updates, or: sona track daily). This computer's own parts are here in /etc/nixos:
 #   configuration.nix and hardware-configuration.nix, which the installer
 #   wrote (your account, disks, language and so on), and
 #   the sona-*.json files Sona Manager keeps (programs, services, settings
@@ -14,7 +16,7 @@
 {
   description = "A Sona computer";
 
-  inputs.sona.url = "github:chasecichorz/Sona";
+  inputs.sona.url = "github:chasecichorz/Sona/stable";
 
   outputs = { sona, ... }: {
     nixosConfigurations.sona = sona.lib.sonaSystem {

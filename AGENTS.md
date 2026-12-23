@@ -41,6 +41,16 @@ that looks finished but is not read aloud is not finished.
   their own too, not a folder here.
 - Never push to main. Work on a branch, in a git worktree of your own
   (git worktree add), not in the person's main checkout.
+- Most Sona computers follow the stable branch (weekly updates), not
+  main. Every Monday at 4 AM Chicago time, .github/workflows/
+  weekly-release.yml runs the required checks on main and, only if they
+  pass, moves stable up to that commit (tools/promote-stable.sh). So a
+  merged change reaches most people up to a week later; Chase, the team
+  and testers choose Daily updates (sona track daily), which follow main.
+  Pull requests still go to main; never push to stable or open pull
+  requests against it. A fix that cannot wait a week gets the label
+  "urgent": once merged, it sends all of main to stable at once, after
+  the same checks.
 - Changes go up as pull requests to main. Never merge one unless the
   owner (Chase) has said "merge" for it. Never force push, never delete
   someone else's branch.
@@ -80,8 +90,9 @@ that looks finished but is not read aloud is not finished.
   removed the night everything moved to sonalinux.com. Computers that
   had not updated then had to build everything themselves, and the
   updates failed on the weaker ones until a redirect was added.
-- When you report a change, say how far it has got: merged, on the
-  install disc, or really on the person's computer. A fix that is
+- When you report a change, say how far it has got: merged, on stable
+  (weekly updates), on the install disc, or really on the person's
+  computer. A fix that is
   merged does nothing on a computer until it updates.
 
 ## Before you call something done
