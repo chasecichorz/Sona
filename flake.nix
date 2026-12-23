@@ -4,7 +4,7 @@
 # start, Sona Manager to look after the computer without the command line,
 # and the programs blind people use every day.
 #
-# Every Sona computer gets Sona from here (github:chasecichorz/Sona),
+# Every Sona computer gets Sona from here (github:sona-linux/Sona),
 # so when Sona changes, "Update everything" in Sona Manager brings the
 # changes to every computer. This flake also says which versions of NixOS,
 # Linda and Home Manager Sona uses (flake.lock), so every computer gets the
@@ -24,12 +24,12 @@
     linda.url = "github:getlinda/linda";
 
     # Postroom, the email program, from its own GitHub (postroom.nix).
-    postroom.url = "github:chasecichorz/postroom";
+    postroom.url = "github:sona-linux/postroom";
     postroom.flake = false;
 
     # Station, the optional radio broadcasting program, from its own
     # GitHub (station.nix).
-    station.url = "github:chasecichorz/station";
+    station.url = "github:sona-linux/station";
     station.flake = false;
 
     # Sona Bluetooth Pairing, by Carol Weeks, from her own GitHub
@@ -42,7 +42,7 @@
 
     # SonoBus, for playing music and talking together over the internet,
     # from Sona's copy with a control socket (sonobus.nix). Optional.
-    sonobus.url = "github:chasecichorz/sonobus";
+    sonobus.url = "github:sona-linux/sonobus";
     sonobus.flake = false;
 
     # GitHub Notifier: tells people who use GitHub what happens in their
@@ -52,55 +52,55 @@
     # Open World is not an input: its 2 GB of sounds made every update
     # download it to evaluate Sona. See open-world.nix.
     # Space Battles, Chase's audio space combat game (sona/package.nix in it).
-    space-battles.url = "github:chasecichorz/space-battles";
+    space-battles.url = "github:sona-linux/space-battles";
     space-battles.flake = false;
 
     # Programs that are not a core part of Sona, each in a repository of
     # its own since December 16, 2026 (before that they were folders here).
     # Sona builds each from its package.nix; checks still get them where
     # they used to be (sonaTestRoot below).
-    sona-studio.url = "github:chasecichorz/sona-studio";
+    sona-studio.url = "github:sona-linux/sona-studio";
     sona-studio.flake = false;
-    sona-mud.url = "github:chasecichorz/sona-mud";
+    sona-mud.url = "github:sona-linux/sona-mud";
     sona-mud.flake = false;
-    sona-jukebox.url = "github:chasecichorz/sona-jukebox";
+    sona-jukebox.url = "github:sona-linux/sona-jukebox";
     sona-jukebox.flake = false;
-    talking-maps.url = "github:chasecichorz/talking-maps";
+    talking-maps.url = "github:sona-linux/talking-maps";
     talking-maps.flake = false;
-    audiovault-desktop.url = "github:chasecichorz/audiovault-desktop";
+    audiovault-desktop.url = "github:sona-linux/audiovault-desktop";
     audiovault-desktop.flake = false;
-    virtual-cables.url = "github:chasecichorz/virtual-cables";
+    virtual-cables.url = "github:sona-linux/virtual-cables";
     virtual-cables.flake = false;
-    sonobus-window.url = "github:chasecichorz/sonobus-window";
+    sonobus-window.url = "github:sona-linux/sonobus-window";
     sonobus-window.flake = false;
     # Sona Chat: Chase's Barnard (Mumble voice chat for screen reader
     # users), the same code as Sona Chat for Windows: Sona Chat's engine
     # under the window (sona-chat-engine.nix) and terminal Barnard
     # (barnard.nix, an optional program).
-    sona-chat.url = "github:chasecichorz/sona-chat";
+    sona-chat.url = "github:sona-linux/sona-chat";
     sona-chat.flake = false;
     # Sona Chat's window (sona-barnard, sona-chat), by Kevin: Mumble voice
     # chat in a window made for screen readers (barnard-window.nix).
     # Chase's fork of it, with the options voice help needs (--server,
     # --username, --channel, --private) and Sona Chat's engine under it;
     # Kevin may take them into his.
-    barnard-window.url = "github:chasecichorz/barnard-window";
+    barnard-window.url = "github:sona-linux/barnard-window";
     barnard-window.flake = false;
-    teamtalk-bot.url = "github:chasecichorz/teamtalk-bot";
+    teamtalk-bot.url = "github:sona-linux/teamtalk-bot";
     teamtalk-bot.flake = false;
-    codex-access.url = "github:chasecichorz/codex-access";
+    codex-access.url = "github:sona-linux/codex-access";
     codex-access.flake = false;
-    coderabbit.url = "github:chasecichorz/coderabbit";
+    coderabbit.url = "github:sona-linux/coderabbit";
     coderabbit.flake = false;
-    sound-packs.url = "github:chasecichorz/sound-packs";
+    sound-packs.url = "github:sona-linux/sound-packs";
     sound-packs.flake = false;
-    sona-media-center.url = "github:chasecichorz/sona-media-center";
+    sona-media-center.url = "github:sona-linux/sona-media-center";
     sona-media-center.flake = false;
     # The Retro TTS Pack, by Devin Prater: old speech synthesizers for
     # Speech Dispatcher (Retro voices in Sona Manager; retro-voices.nix).
     # Sona Magnifier: the screen magnifier for low vision, part of Sona's
     # desktop (sona-desktop.nix has its Super+Alt keys).
-    sona-magnifier.url = "github:chasecichorz/sona-magnifier";
+    sona-magnifier.url = "github:sona-linux/sona-magnifier";
     sona-magnifier.flake = false;
     retro-tts-pack.url = "github:devinprater/retro-tts-pack";
     retro-tts-pack.inputs.nixpkgs.follows = "nixpkgs";
@@ -114,7 +114,7 @@
     # no USB stick. Its Sona side is a NixOS module that the live disc
     # imports (iso.nix), so the disc can be started from Windows and install
     # Sona by itself. Only the live disc uses it.
-    sona-linux-installer.url = "github:chasecichorz/sona-linux-installer";
+    sona-linux-installer.url = "github:sona-linux/sona-linux-installer";
     sona-linux-installer.inputs.nixpkgs.follows = "nixpkgs";
 
     # Home Manager looks after the settings in each person's home folder.

@@ -306,7 +306,7 @@ def live(sona, scratch):
         script = os.path.join(sona, "feedback-server", "feedback-to-issues")
         gstate = os.path.join(scratch, "github.json")
         genv = dict(os.environ, SONA_FEEDBACK_URL=base, SONA_FEEDBACK_SECRET=secret,
-                    GITHUB_REPOSITORY="chasecichorz/Sona")
+                    GITHUB_REPOSITORY="sona-linux/Sona")
 
         def post(*extra):
             p = subprocess.run([sys.executable, script, "--dry-run", "--state", gstate, *extra],
@@ -334,6 +334,11 @@ def live(sona, scratch):
         code, text, h = call("GET", first["status_url"])
         check(code == 302 and h.get("Location") == issue["html_url"],
               "its status address now leads to the issue")
+        check(issue["html_url"].startswith("https://github.com/sona-linux/Sona/issues/"),
+              f"the issue is on sona-linux/Sona, Sona's home since December 23, 2026 ({issue['html_url']})")
+        check(subprocess.run([sys.executable, script, "--help"], capture_output=True, text=True)
+              .stdout.count("GITHUB_REPOSITORY (sona-linux/Sona)") == 1,
+              "the script's own default is sona-linux/Sona")
         rc, out = post()
         check("0 waiting" in out and len(gh()["issues"]) == 1, "nothing is posted twice")
 
@@ -370,6 +375,14 @@ def live(sona, scratch):
                                                       "issue_url": "https://github.com/x/y/issues/5"},
                               headers=auth)
         check(code == 409, "a private one can not be marked as posted")
+        # An issue posted before Sona moved keeps its old address, which
+        # GitHub sends on to sona-linux/Sona.
+        old_url = "https://github.com/chasecichorz/Sona/issues/1001"
+        code, text, _h = call("POST", base + "/ack", {"id": 1, "issue_number": 1001, "count": 1,
+                                                      "issue_url": old_url}, headers=auth)
+        code2, _t, h = call("GET", first["status_url"])
+        check(code == 200 and code2 == 302 and h.get("Location") == old_url,
+              "an issue from before the move, at chasecichorz/Sona, still leads there")
         rc, out = subprocess.run([sys.executable, script], env=dict(genv, SONA_FEEDBACK_SECRET=""),
                                  capture_output=True, text=True).returncode, ""
         check(rc == 0, "without the secret (a fork) the script does nothing and does not fail")

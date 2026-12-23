@@ -669,6 +669,18 @@ a virtual machine.
   "commit.tree.sha", and checks the tree), then downloads
   github.com/OWNER/REPO/archive/REV.tar.gz, whose file times become
   lastModified (git archive gives the commit's time).
+- Sona and its programs moved from github.com/chasecichorz to the
+  sona-linux organization on December 23, 2026. GitHub sends the old
+  names on to the new ones (web pages, git, the API and Nix's
+  github:chasecichorz/NAME), and that is what keeps older computers
+  working. Never make a new repository with a moved repository's old
+  name (chasecichorz/Sona, chasecichorz/postroom and the others): the
+  new one takes the name, the redirect stops, and older computers fetch
+  from the wrong place or nothing. Sona Manager reads the old address
+  as the new one (sona_url in sona-tools/sona) and writes only the new
+  one, never for the owner alone. In flake.lock, moving an input to its
+  new owner means changing "owner" in "locked" and "original" only; the
+  rev and narHash stay, because the content is the same.
 
 
 ## 9. Install discs and releases
@@ -685,7 +697,7 @@ a virtual machine.
 - Secure Boot is not supported (no signing, no shim). The Windows
   installer only detects it and explains how to turn it off. That was a
   decision, not an oversight.
-- The Windows side (github.com/chasecichorz/sona-linux-installer) needs
+- The Windows side (github.com/sona-linux/sona-linux-installer) needs
   a network installer built from a branch that has its support in it.
   A published disc older than that cannot be used by it.
 - Uploading discs is only done when the owner asks. When it is: one

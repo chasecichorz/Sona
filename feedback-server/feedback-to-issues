@@ -24,7 +24,7 @@ issues made by GitHub's own job account are trusted to carry the mark.
 
 Settings, from the environment: SONA_FEEDBACK_URL (https://sonalinux.com/feedback),
 SONA_FEEDBACK_SECRET (the feed's shared secret), GITHUB_TOKEN,
-GITHUB_REPOSITORY (chasecichorz/Sona), GITHUB_API_URL (https://api.github.com).
+GITHUB_REPOSITORY (sona-linux/Sona), GITHUB_API_URL (https://api.github.com).
 """
 
 import json
@@ -314,7 +314,7 @@ def main(argv):
         return 0
     url = os.environ.get("SONA_FEEDBACK_URL", "https://sonalinux.com/feedback")
     secret = os.environ.get("SONA_FEEDBACK_SECRET", "")
-    repo = os.environ.get("GITHUB_REPOSITORY", "chasecichorz/Sona")
+    repo = os.environ.get("GITHUB_REPOSITORY", "sona-linux/Sona")
     if not secret:
         # Not an error: a fork, or the secret is not set yet. A failed job
         # every 15 minutes would only fill Chase's phone.

@@ -31,7 +31,7 @@ What you get
   one key away (see "The Sona desktop" below).
 - Sound packs to choose from: Oxygen (the default), Sona's own five
   (Coffee House, Arcade, Orchestra, Woodland and Country; see
-  https://github.com/chasecichorz/sound-packs), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
+  https://github.com/sona-linux/sound-packs), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
   pack. The log in, log out and USB plug-in sounds follow your choice. To
   add your own pack, put a sound theme folder in ~/.local/share/sounds.
 - Linda, the screen reader. Linda is NVDA made to run on Linux, with the
@@ -508,7 +508,7 @@ or a feature request to the Sona team. No account is needed.
    name, your name, your files or your network addresses.
 4. Check "This is private: send it only to the Sona team" if it is not
    for everyone. Otherwise it becomes public: it is posted on GitHub
-   (github.com/chasecichorz/Sona/issues), with a label, within about 15
+   (github.com/sona-linux/Sona/issues), with a label, within about 15
    minutes, for anyone to read.
 5. Press Send. The answer is said and shown in the Result box.
 
@@ -618,7 +618,7 @@ running Windows 10 or 11, with no USB stick: next to Windows, or in place
 of it. It works with NVDA and Narrator, and speaks each step itself when
 no screen reader is running. Download SonaLinuxInstaller.exe from
 https://sonalinux.com/ (the download page), or from
-https://github.com/chasecichorz/sona-linux-installer/releases.
+https://github.com/sona-linux/sona-linux-installer/releases.
 
 1. Run SonaLinuxInstaller.exe and say yes when Windows asks to let it make
    changes. It checks the computer and says plainly what is in the way:
@@ -2683,7 +2683,7 @@ name, with a password if the group has one. SonoBus's own window cannot
 be read by a screen reader, so Sona has a window of its own for it,
 called SonoBus in the menu. It runs SonoBus in the background, from
 Sona's copy of SonoBus with a control socket
-(github.com/chasecichorz/sonobus).
+(github.com/sona-linux/sonobus).
 
 It is not installed by default. To add it: Sona Manager, Popular
 Software, Made by the Sona team, SonoBus. Or in a terminal: sona add
@@ -3313,7 +3313,7 @@ Community programs
 
 Sona Community is a list of programs made by people in Sona's community,
 a little like Arch's AUR. It lives at
-https://github.com/chasecichorz/sona-community. In Sona Manager it is the
+https://github.com/sona-linux/sona-community. In Sona Manager it is the
 Community Programs category, under Software.
 
 Each program there is labelled "Community program, not checked by the
@@ -3435,7 +3435,7 @@ Fun with Language
 Optional, under Popular Software, Made by the Sona team; or in a
 terminal: sona add fun-with-language (and sona remove fun-with-language
 to take it away). It is Chase's talking word tool with word games
-(github.com/chasecichorz/fun-with-language). Open it from the menu
+(github.com/sona-linux/fun-with-language). Open it from the menu
 (Education or Games, Fun with Language) or with fun-with-language WORD.
 
 - The main menu: D Dictionary, T Thesaurus, S Spelling Help, I Word Info,
@@ -3461,7 +3461,7 @@ Sona Telegram
 Optional, under Popular Software, Made by the Sona team; or in a
 terminal: sona add sona-telegram (and sona remove sona-telegram to take
 it away). It is Chase's Telegram program for screen readers
-(github.com/chasecichorz/sona-telegram), in a plain window with a list
+(github.com/sona-linux/sona-telegram), in a plain window with a list
 of chats and a list of messages. Open it from the menu (Internet, Sona
 Telegram) or with sona-telegram. Telegram's own library, TDLib, does all
 of Telegram's work.
@@ -3834,7 +3834,7 @@ How Sona is put together
 ------------------------
 
 Sona itself (the desktop, Sona Manager, Linda and the programs) comes
-from github.com/chasecichorz/Sona. That is how updates bring new Sona
+from github.com/sona-linux/Sona. That is how updates bring new Sona
 features as well as fixes: every Sona computer gets the new Sona the next
 time it updates.
 
@@ -3844,18 +3844,26 @@ Sona's main branch with the same checks every change must pass, and
 only then moves stable up to it. An urgent fix goes out the same way at
 once. Daily updates follow main: every change the day it is made. Which
 one a computer has is one line in /etc/nixos/flake.nix:
-github:chasecichorz/Sona/stable for weekly, github:chasecichorz/Sona/main
+github:sona-linux/Sona/stable for weekly, github:sona-linux/Sona/main
 for daily. Choose it in Sona Manager, Updates, Weekly or daily updates,
 or with sona track weekly or sona track daily.
 
 New installs get weekly updates. A computer installed before December
-23, 2026 has the address github:chasecichorz/Sona, which is main; if
+23, 2026 has the bare address github:chasecichorz/Sona, which is main; if
 nobody chose, its next update moves it to weekly updates once, and says
 so. A computer whose flake.nix was set up by hand is never moved, and a
 choice someone made is never changed. Moving to weekly never takes Sona
 back to an older version: a computer that already has a newer Sona keeps
 it until the weekly version is newer. (The testing version, taken out on
 December 7, 2026, is now daily updates.)
+
+Sona's code moved from github.com/chasecichorz to github.com/sona-linux
+on December 23, 2026. GitHub sends the old address on to the new one, so
+a computer with github:chasecichorz/Sona in its flake.nix keeps working,
+and Sona treats it just like the new address: same weekly or daily
+updates, and nothing is changed for the new name alone. When Sona writes
+the line (a new choice of weekly or daily, or the move to weekly), it
+writes the new address.
 
 Your computer's own part is in /etc/nixos:
 
@@ -3979,7 +3987,7 @@ merged by itself, and every Sona computer offers it under Popular
 Software, Made by the Sona team. CONTRIBUTING.txt has every step, for
 the gh command or the GitHub website, and also says how to update a
 program or take it out:
-https://github.com/chasecichorz/Sona/blob/main/CONTRIBUTING.txt
+https://github.com/sona-linux/Sona/blob/main/CONTRIBUTING.txt
 
 How Sona works underneath
 -------------------------

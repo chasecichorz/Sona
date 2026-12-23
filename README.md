@@ -28,7 +28,7 @@ If your computer runs Windows 10 or 11, the Sona Linux Installer can put Sona on
 
 Download the installer: https://sonalinux.com/SonaLinuxInstaller.exe
 
-Source code: https://github.com/chasecichorz/sona-linux-installer
+Source code: https://github.com/sona-linux/sona-linux-installer
 
 Full steps are on the website: https://sonalinux.com
 
@@ -73,4 +73,4 @@ Sona is made by a small group of blind users. If you have a question, want to he
 - Email: support@sonalinux.com
 - Website: https://sonalinux.com
 - Project page: https://sourceforge.net/projects/sona-linux
-- Source code: https://github.com/chasecichorz/Sona
+- Source code: https://github.com/sona-linux/Sona

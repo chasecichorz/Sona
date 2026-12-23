@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     if: >-
-      github.repository == 'chasecichorz/Sona' &&
+      github.repository == 'sona-linux/Sona' &&
       (github.event_name != 'pull_request_target' ||
        (github.event.pull_request.merged == true &&
         contains(github.event.pull_request.labels.*.name, 'urgent') &&

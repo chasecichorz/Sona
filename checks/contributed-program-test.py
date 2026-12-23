@@ -348,12 +348,27 @@ def github(files=None, runs=None, reviews=None, **pr):
     return api
 
 
-def gate(**kw):
-    return m.gate(7, "chasecichorz/Sona", github(**kw))
+ASKED = []
+
+
+def gate(repo="sona-linux/Sona", **kw):
+    api = github(**kw)
+    ASKED.clear()
+
+    def asked(path, *a, **k):
+        ASKED.append(path)
+        return api(path, *a, **k)
+    return m.gate(7, repo, asked)
 
 
 sha, why = gate()
-check("gate: approved, checked, allowed paths: merged at that commit", sha == SHA and not why)
+check("gate: approved, checked, allowed paths: merged at that commit", sha == SHA and not why
+      and ASKED and all(p.startswith("repos/sona-linux/Sona/") for p in ASKED))
+# GH_REPO is the repository the job runs in: sona-linux/Sona since December
+# 23, 2026; its old name, which GitHub sends on, gets the same answer.
+sha, why = gate("chasecichorz/Sona")
+check("gate: the same under Sona's old name, chasecichorz/Sona", sha == SHA and not why
+      and ASKED and all(p.startswith("repos/chasecichorz/Sona/") for p in ASKED))
 sha, why = gate(draft=True)
 check("gate: a draft is not merged", sha is None and "it is a draft" in why)
 sha, why = gate(files=[{"filename": "team-software/catalog.json"}, {"filename": "flake.nix"}])

@@ -4,7 +4,7 @@ Sona feedback: problem reports and feature requests
 People send a problem report or a feature request from Sona Manager's
 Feedback category, or with "sona feedback" in a terminal. No account is
 needed. It goes to Sona's own server, https://sonalinux.com/feedback/.
-Public ones become GitHub issues on chasecichorz/Sona; private ones are
+Public ones become GitHub issues on sona-linux/Sona; private ones are
 read by the Sona team only, on the server.
 
 The parts
