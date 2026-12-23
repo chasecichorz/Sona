@@ -321,7 +321,7 @@ try:
           bool(got) and "sona-community/pull/7" in got, focus_lines()[n2:])
     pr = os.path.join(SD, "pr.json")
     check("the pull request was opened on sona-community (with the stand-in gh)",
-          os.path.exists(pr) and json.load(open(pr))["--repo"] == "chasecichorz/sona-community")
+          os.path.exists(pr) and json.load(open(pr))["--repo"] == "sona-linux/sona-community")
     pr_file = os.path.join(SD, "pr-file.json")
     check("with the program's one file",
           os.path.exists(pr_file) and json.load(open(pr_file))["name"] == "my-tool"

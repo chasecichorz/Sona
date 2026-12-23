@@ -2,7 +2,7 @@
 """Sona updates bot: tells everyone on Sona's Mumble server when a change
 goes into Sona.
 
-When a pull request is merged into main of github.com/chasecichorz/Sona,
+When a pull request is merged into main of github.com/sona-linux/Sona,
 the bot says so in every Mumble channel, as a text message and out loud:
 "Hey, Sona updates bot here. Just changed: (the pull request's title)."
 Merges close together (about two minutes) are told as one; more than five
@@ -45,7 +45,11 @@ MUMBLE_HOST = os.environ.get("MUMBLE_HOST", "127.0.0.1")
 MUMBLE_PORT = int(os.environ.get("MUMBLE_PORT", "64738"))
 MUMBLE_SERVER_NAME = os.environ.get("MUMBLE_SERVER_NAME", "sonalinux.com")
 LISTEN = ("127.0.0.1", int(os.environ.get("LISTEN_PORT", "2589")))
-REPO = os.environ.get("REPO", "chasecichorz/Sona").lower()
+# Sona's repository, as GitHub names it in a webhook; several may be given,
+# with commas. Sona moved from chasecichorz/Sona to sona-linux/Sona on
+# December 23, 2026, and webhooks may name either, so both are Sona's.
+REPOS = {r.strip().lower() for r in
+         os.environ.get("REPO", "sona-linux/Sona,chasecichorz/Sona").split(",") if r.strip()}
 BRANCH = os.environ.get("BRANCH", "main")
 GROUP_SECONDS = float(os.environ.get("GROUP_SECONDS", "120"))   # quiet time before telling
 GROUP_MAX_SECONDS = float(os.environ.get("GROUP_MAX_SECONDS", "360"))
@@ -95,7 +99,7 @@ def change_from(payload):
     base = pr.get("base") or {}
     repo = str(((base.get("repo") or {}).get("full_name")
                 or (payload.get("repository") or {}).get("full_name") or "")).lower()
-    if repo != REPO or base.get("ref") != BRANCH:
+    if repo not in REPOS or base.get("ref") != BRANCH:
         return None
     user = pr.get("user") or {}
     if user.get("type") == "Bot" or str(user.get("login", "")).endswith("[bot]"):

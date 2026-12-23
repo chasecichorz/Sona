@@ -1,6 +1,6 @@
 # flake.nix: the front page of this Sona computer's setup.
 #
-# Sona itself comes from github:chasecichorz/Sona, so "Update
+# Sona itself comes from github:sona-linux/Sona, so "Update
 # everything" in Sona Manager brings new Sona features, as well as NixOS
 # and Linda updates. "/stable" is Sona's weekly version; "/main" gets every
 # change the day it is made (Sona Manager, Updates, Weekly or daily
@@ -16,7 +16,7 @@
 {
   description = "A Sona computer";
 
-  inputs.sona.url = "github:chasecichorz/Sona/stable";
+  inputs.sona.url = "github:sona-linux/Sona/stable";
 
   outputs = { sona, ... }: {
     nixosConfigurations.sona = sona.lib.sonaSystem {

@@ -2,7 +2,7 @@ Sona updates bot
 ================
 
 A bot on Sona's Mumble server (sonalinux.com). When a pull request is
-merged into main of github.com/chasecichorz/Sona, it tells every channel,
+merged into main of github.com/sona-linux/Sona, it tells every channel,
 as a text message and out loud:
 
   Hey, Sona updates bot here. Just changed: Raw Life and similar games no

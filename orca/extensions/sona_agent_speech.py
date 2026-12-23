@@ -131,7 +131,7 @@ class SonaAgentSpeech(Extension):
     )
     VERSION = "1.0"
     AUTHOR = "Sona"
-    WEBSITE = "https://github.com/chasecichorz/Sona"
+    WEBSITE = "https://github.com/sona-linux/Sona"
 
     def __init__(self):
         self.last_reply = None

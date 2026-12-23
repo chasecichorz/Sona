@@ -1,4 +1,4 @@
-# Fun with Language (github.com/chasecichorz/fun-with-language), optional
+# Fun with Language (github.com/sona-linux/fun-with-language), optional
 # team program. A copy of the package.nix in its own repository; keep the
 # two the same. packages.nix gives it the pinned source from catalog.json.
 { lib, stdenvNoCC, fetchurl, makeWrapper, wrapGAppsHook3, gobject-introspection
@@ -66,7 +66,7 @@ stdenvNoCC.mkDerivation {
 
   meta = {
     description = "Talking dictionary, thesaurus, spelling help and word games";
-    homepage = "https://github.com/chasecichorz/fun-with-language";
+    homepage = "https://github.com/sona-linux/fun-with-language";
     license = with lib.licenses; [ gpl3Plus ];
     mainProgram = "fun-with-language";
     platforms = lib.platforms.linux;

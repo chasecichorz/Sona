@@ -3,7 +3,7 @@
 #
 # Two parts:
 #  - SonoBus itself (sonobus.net, GPL 3), from Sona's copy of it at
-#    github.com/chasecichorz/sonobus (the "sonobus" input in flake.nix). That
+#    github.com/sona-linux/sonobus (the "sonobus" input in flake.nix). That
 #    copy adds a control socket, so SonoBus can run without its own window,
 #    which screen readers cannot read, and be driven by another program
 #    (its doc/control-socket.md). It also builds sonobus-aooserver, a
@@ -70,7 +70,7 @@ stdenv.mkDerivation {
 
   meta = {
     description = "SonoBus, in a window made for screen readers";
-    homepage = "https://github.com/chasecichorz/sonobus";
+    homepage = "https://github.com/sona-linux/sonobus";
     license = lib.licenses.gpl3Plus;
     platforms = lib.platforms.linux;
     mainProgram = "sona-sonobus";

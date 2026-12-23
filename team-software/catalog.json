@@ -50,7 +50,7 @@
     "commands": [
       "fun-with-language"
     ],
-    "repo": "chasecichorz/fun-with-language",
+    "repo": "sona-linux/fun-with-language",
     "rev": "a6d6800ea3949c9a4f0c561869e10ba75d11ab72",
     "hash": "sha256-4FZ1OBSAvIz7ivCDrM8n7IZMIGSmnSsV5jiZ/JMZYOk="
   },
@@ -86,7 +86,7 @@
     "about": "an NVDA Remote extension for Orca. Approve it in Orca's User Extensions preferences",
     "by": "Chase",
     "version": "1.0.0",
-    "repo": "chasecichorz/orca-bridge",
+    "repo": "sona-linux/orca-bridge",
     "rev": "fc0879e4aea60ee24862c8dd1682e32430fd7bed",
     "hash": "sha256-MkshV25vty8xtrUMpy5cYYgrsCCjGoAbyouUNHkZMo8="
   },
@@ -179,7 +179,7 @@
     "commands": [
       "sona-telegram"
     ],
-    "repo": "chasecichorz/sona-telegram",
+    "repo": "sona-linux/sona-telegram",
     "rev": "ee4012d2e2d50d38f5da45d3ce02f919ef87ed34",
     "hash": "sha256-bMBZYu3L8vSG0clE9MWkhHJH+WV477CmUCMjCizVuJs=",
     "with": "Sona Telegram and its login entry go. Your Telegram login and chats stay in ~/.local/share/sona-telegram."

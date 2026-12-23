@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: >-
-      github.repository == 'chasecichorz/Sona' &&
+      github.repository == 'sona-linux/Sona' &&
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion != 'cancelled'
@@ -136,7 +136,7 @@ jobs:
       cancel-in-progress: false
     if: >-
       !cancelled() &&
-      github.repository == 'chasecichorz/Sona' &&
+      github.repository == 'sona-linux/Sona' &&
       (github.event_name == 'workflow_dispatch' ||
        github.event_name == 'schedule' ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
