@@ -248,8 +248,9 @@ his, as they are in I38, and get newer with it.
   Manager, Startup, "Reminders" switches it off.
 - AI Assistant: ask Claude Code, Codex or Ollama (a local AI on your own
   computer) a question, or about the screen, a picture or a file. It
-  uses your own sign-in to Claude Code or Codex (type claude or codex in
-  a terminal once to sign in); Sona has no account of its own for it.
+  uses your own sign-in to Claude Code or Codex (sign in once with the
+  Sign in button of the Claude Code Window or the Codex Window); Sona has
+  no account of its own for it.
   Choose which in its Settings tab.
 - Create Desktop Shortcut: a shortcut on the Desktop (Super+D) to a web
   page, a file, a folder, a program or a Windows program in Wine.
@@ -1107,15 +1108,19 @@ with the arrow keys, like a document. The message box is where you type.
   window as "From your phone or the web", and is read aloud; Claude's
   replies are shown and read in the window as always. When it is turned
   off on the phone, or the connection is lost or comes back, that is
-  said. The button and F2 say whether it is on. If your Claude Code
-  settings (~/.claude/settings.json) have "remoteControlAtStartup":
-  true, the window turns it on by itself each time Claude Code starts,
-  as the terminal does. It needs Claude Code signed in with a claude.ai
-  account.
+  said. The button and F2 say whether it is on. To have it on by itself
+  each time Claude Code starts, here and in the terminal, choose "Remote
+  Control every time" in Commands (Alt+D); Enter on it again
+  turns that off. It is Claude Code's own remoteControlAtStartup setting
+  in ~/.claude/settings.json, and the rest of that file is kept. It needs
+  Claude Code signed in with a claude.ai account.
 
 It uses your own Claude account. If Claude Code is not signed in yet, the
-window says so, and its Sign in button opens a terminal where Claude Code
-asks you to sign in.
+window says so, and its Sign in button (Alt+I) opens Claude's sign-in
+page in your web browser; no terminal is needed. Sona shows a box for the
+code the page may give: paste it and press Enter. If the page signs you
+in by itself, the box closes by itself. The box also has the page's
+address, to open again or copy.
 
 What you chose in the window (folder, model, reasoning effort,
 permission mode, what is read aloud) is kept in claude.json in the folder .config/sona in your
@@ -1137,8 +1142,8 @@ read aloud, Resume, Reasoning effort, Copy last reply, Save conversation
 and suggested follow-ups), but Claude can't see or change anything on the computer: it
 has no files and runs no commands. It can search the web and read web
 pages. It uses Claude Code's sign-in, so it comes with your Claude plan
-and costs nothing more; the first time, Sign in (Alt+I) opens a terminal
-to sign in. Its chats are kept apart from the Claude Code Window's
+and costs nothing more; the first time, Sign in (Alt+I) opens Claude's
+sign-in page in your web browser, as in the Claude Code Window. Its chats are kept apart from the Claude Code Window's
 conversations. F1 in the window reads its keys.
 
 The Codex Window
@@ -1229,7 +1234,8 @@ own:
   with their keys, and Antigravity's slash commands after them.
 - If Antigravity is not signed in, its Sign in button offers the ways it
   has: your Google account in your web browser (the usual one), Gemini
-  Enterprise, or a terminal with a code to paste.
+  Enterprise, or with a code: the web browser opens Google's page, and
+  you paste the code it gives in Sona's box. No terminal is needed.
 - Suggested follow-ups are off at first in this window, because
   Antigravity keeps each request for them as a conversation of its own.
   "Suggest follow-ups" switches them on; Resume leaves those
