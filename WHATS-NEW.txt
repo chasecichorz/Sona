@@ -21,6 +21,17 @@ December 22, 2026
   Google accounts (Google's change in June 2026); for those, the
   Antigravity Window is the way. README.txt says more about each.
 
+- New: Tux Typing (talking), under Games. It is the typing game for
+  children by the Tux4Kids team, and Sona made it speak: the menus, the
+  lessons, Phrase Typing, Fish Cascade and Comet Zap. It says each
+  letter to type, the key you pressed when it is wrong, and your words
+  per minute at the end. In the games it says each falling word, with a
+  tick from the side where it falls, "hurry" before it lands, and your
+  score. F1 says the keys. F5 turns speech off for children who can see
+  the screen, F6 and F7 change its speed, F8 and F9 the game speed.
+  Don't want it? Sona Manager, Installed Programs, or: sona remove
+  tux-typing.
+
 - Anyone can now offer Sona a program they made. It stays in its own
   repository on GitHub; a pull request adds it to the list of team
   programs. An automatic check on GitHub tries it, and once a trusted
