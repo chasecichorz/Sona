@@ -10,6 +10,13 @@ says.
 December 23, 2026
 -----------------
 
+- Sona on Arch: Arch's mirrors, on Sona Manager's Updates page, chooses
+  where Arch's programs are downloaded from, with no terminal: the fastest
+  mirrors in a country you pick, or anywhere, each tried from your computer.
+  pacman must read every list through them before they are kept, and Put the
+  mirrors back as they were undoes it. Show the mirrors used now lists them.
+  In a terminal: sona mirror-list and sona mirrors. Nothing changes on NixOS.
+
 - Sona on Arch: Package upkeep, on Sona Manager's Updates page, does with no
   terminal what Arch otherwise asks you to type: settings files an update
   brought a new version of (.pacnew), where you can read what is different,

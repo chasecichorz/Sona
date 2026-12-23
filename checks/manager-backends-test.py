@@ -1,6 +1,8 @@
 """Exercise Manager's distribution dispatch without running any package manager."""
 import contextlib
 import io
+import re
+import json
 import platform
 import tempfile
 import runpy
@@ -483,6 +485,64 @@ with tempfile.TemporaryDirectory() as tmp:
             transaction.assert_called_once_with("update", [], print)
             assert text.startswith("The package keys are made again. Arch update completed."), text
         assert "signatures" in arch.question("keyring-fix", [])
+
+# Arch's mirrors with no terminal: the fastest from Arch's mirror status (by country or anywhere),
+# tried here with rankmirrors, checked by pacman, and back to the list before.
+STATUS = {"urls": [
+    {"url": "https://fast.example/arch/", "protocol": "https", "active": True, "completion_pct": 1.0,
+     "score": 0.5, "country_code": "DE", "country": "Germany"},
+    {"url": "https://slow.example/arch/", "protocol": "https", "active": True, "completion_pct": 1.0,
+     "score": 3.0, "country_code": "DE", "country": "Germany"},
+    {"url": "https://old.example/arch/", "protocol": "https", "active": True, "completion_pct": 0.5,
+     "score": 0.1, "country_code": "DE", "country": "Germany"},
+    {"url": "http://plain.example/arch/", "protocol": "http", "active": True, "completion_pct": 1.0,
+     "score": 0.1, "country_code": "DE", "country": "Germany"},
+    {"url": "https://us.example/arch/", "protocol": "https", "active": True, "completion_pct": 1.0,
+     "score": 1.0, "country_code": "US", "country": "United States"},
+    {"url": "https://bad.example/a b/", "protocol": "https", "active": True, "completion_pct": 1.0,
+     "score": 0.2, "country_code": "US", "country": "United States"}]}
+reply = MagicMock()
+reply.__enter__.return_value = reply
+reply.read.return_value = json.dumps(STATUS).encode()
+with patch("urllib.request.urlopen", return_value=reply):
+    assert [u["url"] for u in arch.mirror_status()] == [
+        "https://fast.example/arch/", "https://slow.example/arch/", "https://us.example/arch/"]
+    assert arch.mirror_countries() == [("DE", "Germany"), ("US", "United States")]
+for args in (["fastest", "DE"], ["fastest", "all"], ["undo"]):
+    validate("mirrors", args)
+for args in ([], ["fastest"], ["fastest", "de"], ["fastest", "DEU"], ["fastest", "DE", "x"], ["undo", "x"]):
+    refuses(lambda: validate("mirrors", args), "Say it like this")
+assert "in DE" in arch.question("mirrors", ["fastest", "DE"])
+with tempfile.TemporaryDirectory() as tmp:
+    mirrorlist, conf = Path(tmp) / "mirrorlist", Path(tmp) / "pacman.conf"
+    mirrorlist.write_text("## Worldwide\nServer = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n#Server = https://x/\n")
+    conf.write_text(ARCH_CONF.replace("/etc/pacman.d/mirrorlist", str(mirrorlist)))
+    seen = []
+    ranked = subprocess.CompletedProcess([], 0, "# ranked\nServer = https://slow.example/arch/$repo/os/$arch\n"
+                                         "Server = https://fast.example/arch/$repo/os/$arch\n", "")
+    with patch.dict(arch_globals, {"MIRRORLIST": mirrorlist, "PACMAN_CONF": conf, "STATE": Path(tmp) / "state",
+                                   "SCRATCH": tmp, "PENDING": Path(tmp) / "rollback"}), \
+            patch("urllib.request.urlopen", return_value=reply), \
+            patch("shutil.which", return_value="/usr/bin/rankmirrors"), \
+            patch("subprocess.run", return_value=ranked) as run, \
+            patch.object(arch, "check_sources", side_effect=lambda text, log, sync: seen.append(
+                Path(re.search(r"^Include = (\S+)", text, re.M)[1]).read_text())):
+        assert arch.mirror_list() == ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
+        text = arch.change("mirrors", ["fastest", "DE"], print)
+        assert text.endswith("slow.example, fast.example."), text
+        assert run.call_args.args[0][:5] == ["rankmirrors", "-n", "6", "-m", "3"]
+        tried = Path(run.call_args.args[0][-1]).name
+        assert tried.startswith("sona-mirrors-"), tried
+        assert arch.mirror_list() == ["https://slow.example/arch/$repo/os/$arch",
+                                      "https://fast.example/arch/$repo/os/$arch"]
+        assert "Server = https://fast.example/arch/$repo/os/$arch" in seen[-1]  # pacman tried the new list
+        refuses(lambda: arch.change("mirrors", ["fastest", "FR"], print), "no up-to-date https mirror in FR")
+        arch.change("mirrors", ["undo"], print)
+        assert arch.mirror_list() == ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
+        # A list pacman can't read through is not kept.
+        arch.check_sources.side_effect = RuntimeError("could not all be read")
+        refuses(lambda: arch.change("mirrors", ["fastest", "US"], print), "could not all be read")
+        assert arch.mirror_list() == ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
 
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],

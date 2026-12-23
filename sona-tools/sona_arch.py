@@ -53,6 +53,9 @@ SCRATCH = "/run"  # root's own scratch space, for the trial pacman.conf and list
 # person's own copy is kept here when they take the new one.
 ETC_ROOT = Path("/etc")
 KEYRINGS = Path("/usr/share/pacman/keyrings")
+# Arch's mirrors: the fastest from here, chosen from Arch's own mirror status.
+MIRRORLIST = Path("/etc/pacman.d/mirrorlist")
+MIRROR_STATUS = "https://archlinux.org/mirrors/status/json/"
 REPO_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%$/+-]*)?")
 # Arch's news: what to read before updating. Some Arch updates need a step by hand, and Arch
 # says so there first (wiki.archlinux.org/title/System_maintenance).
@@ -342,7 +345,8 @@ class ArchBackend:
                 "hold", "unhold", "holds", "try", "download-trial", "edition",
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
                 "needs", "mic-effects", "app-updates", "repo", "repos",
-                "pacnew", "pacnews", "orphans", "unlock", "keyring-fix"}
+                "pacnew", "pacnews", "orphans", "unlock", "keyring-fix",
+                "mirrors", "mirror-list"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -406,7 +410,9 @@ class ArchBackend:
                # Software sources: pacman.conf's repositories (repo_change).
                "repo": "repo",
                # Package upkeep (upkeep_change).
-               "pacnew": "pacnew", "unlock": "unlock", "keyring-fix": "keyring-fix"}
+               "pacnew": "pacnew", "unlock": "unlock", "keyring-fix": "keyring-fix",
+               # Arch's mirrors (mirrors_change).
+               "mirrors": "mirrors"}
     help = """Sona Manager for Arch Linux
     sona gui            open Sona Manager
     sona try NAME       run a program without installing it
@@ -437,6 +443,9 @@ class ArchBackend:
     sona orphans        packages installed for others that nothing needs now
     sona keyring-fix    make pacman's keys again, then update (for signature errors)
     sona unlock         remove pacman's lock after a crash (db.lck)
+    sona mirror-list    the mirrors Arch's programs come from now
+    sona mirrors fastest COUNTRY   the fastest mirrors in a country (DE, US...), or all
+    sona mirrors undo   put the mirrors back as they were before the last change
     sona hold NAME      block transactions that would change this package
     sona unhold NAME    allow updates to this package again
     sona find WORDS     search configured repositories
@@ -509,6 +518,11 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                     or ArchBackend.pacnew_path(args[1]) is None):
                 raise RuntimeError("Say it like this: sona pacnew keep FILE.pacnew, or sona pacnew use "
                                    "FILE.pacnew, with a file sona pacnews lists.")
+        elif action == "mirrors":
+            if not (args == ["undo"] or (len(args) == 2 and args[0] == "fastest"
+                                         and (args[1] == "all" or re.fullmatch(r"[A-Z]{2}", args[1])))):
+                raise RuntimeError("Say it like this: sona mirrors fastest DE (a country's two letters, "
+                                   "or all), or sona mirrors undo.")
         elif action in ("unlock", "keyring-fix"):
             if args:
                 raise RuntimeError("Unexpected arguments. Run sona help.")
@@ -527,6 +541,12 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             original = args[1][:-len(".pacnew")]
             return (f"Keep your {original} and delete the new version beside it?" if args[0] == "keep" else
                     f"Use the new version of {original}? Yours is kept in /var/lib/sona-manager/pacnew-replaced.")
+        if action == "mirrors":
+            if args[0] == "undo":
+                return "Put Arch's mirrors back as they were before the last change?"
+            where = "anywhere" if args[1] == "all" else "in " + args[1]
+            return (f"Choose the fastest of Arch's mirrors {where}? Each is tried from here, which takes "
+                    "a minute or two. The list used now is kept, to go back to.")
         if action == "unlock":
             return ("Remove pacman's lock? Only do this when no program is installing or updating: "
                     "after a crash or a power cut.")
@@ -701,6 +721,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
         if action == "repo":
             return self.repo_change(args, log)
+        if action == "mirrors":
+            return self.mirrors_change(args, log)
         if action in ("pacnew", "unlock", "keyring-fix"):
             return self.upkeep_change(action, args, log)
         if action in ("hold", "unhold"):
@@ -1584,6 +1606,85 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         self.query(["pacman", "-Sy", "--needed", "--noconfirm", "--noprogressbar", "--color", "never",
                     "--", "archlinux-keyring"], timeout=1800)
         return "The package keys are made again. " + self.change("update", [], log)
+
+    @staticmethod
+    def mirror_list():
+        """The mirrors pacman uses now, in its order: [address]."""
+        try:
+            text = MIRRORLIST.read_text()
+        except OSError:
+            return []
+        return [line.split("=", 1)[1].strip() for line in text.splitlines()
+                if re.match(r"^\s*Server\s*=", line)]
+
+    @staticmethod
+    def mirror_status():
+        """Arch's mirror status: the mirrors that are up to date and reachable with https."""
+        import urllib.request
+        try:
+            request = urllib.request.Request(MIRROR_STATUS, headers={"User-Agent": "Sona Manager"})
+            with urllib.request.urlopen(request, timeout=30) as reply:
+                data = json.loads(reply.read(20_000_000))
+        except (OSError, ValueError) as e:
+            raise RuntimeError(f"Couldn't read Arch's list of mirrors ({e}). Is the internet connected?") from None
+        return [u for u in data.get("urls", [])
+                if u.get("protocol") == "https" and u.get("active", True)
+                and (u.get("completion_pct") or 0) >= 0.99 and u.get("score") is not None
+                and isinstance(u.get("url"), str) and REPO_SERVER.fullmatch(u["url"].rstrip("/"))]
+
+    def mirror_countries(self):
+        """[(two letters, country)] with up-to-date https mirrors, by country name."""
+        found = {u["country_code"]: u["country"] for u in self.mirror_status()
+                 if re.fullmatch(r"[A-Z]{2}", u.get("country_code") or "") and u.get("country")}
+        return sorted(found.items(), key=lambda item: item[1])
+
+    def mirrors_change(self, args, log):
+        before = STATE / "mirrorlist.before"
+        current = MIRRORLIST.read_text() if MIRRORLIST.exists() else ""
+        if args[0] == "undo":
+            if not before.exists():
+                raise RuntimeError("There is no change to Arch's mirrors to undo.")
+            new, done = before.read_text(), "Arch's mirrors are as they were before the last change."
+        else:
+            country = args[1]
+            log("Progress: Reading Arch's list of mirrors.")
+            mirrors = [u for u in self.mirror_status() if country == "all" or u.get("country_code") == country]
+            if not mirrors:
+                raise RuntimeError(f"Arch has no up-to-date https mirror in {country}. Nothing changed.")
+            # The 20 that Arch's status rates best (lower score: more often up to date, faster),
+            # then each tried from here (rankmirrors, pacman-contrib), the fastest six kept.
+            best = [u["url"].rstrip("/") + "/$repo/os/$arch" for u in sorted(mirrors, key=lambda u: u["score"])[:20]]
+            servers = best[:6]
+            if shutil.which("rankmirrors"):
+                log("Progress: Trying the mirrors from here. This takes a minute or two.")
+                with tempfile.NamedTemporaryFile("w", prefix="sona-mirrors-", dir=SCRATCH) as f:
+                    f.write("".join(f"Server = {u}\n" for u in best))
+                    f.flush()
+                    result = subprocess.run(["rankmirrors", "-n", "6", "-m", "3", f.name],
+                                            capture_output=True, text=True, timeout=900,
+                                            env=dict(os.environ, LC_ALL="C"))
+                ranked = [line.split("=", 1)[1].strip() for line in result.stdout.splitlines()
+                          if re.match(r"^\s*Server\s*=", line)]
+                servers = [u for u in ranked if u in best] or servers
+            where = "anywhere" if country == "all" else "in " + country
+            new = ("# Arch's mirrors, chosen by Sona Manager: the fastest from this computer " + where +
+                   ", from Arch's mirror status.\n# The list before is kept in " + str(before) + ".\n" +
+                   "".join(f"Server = {u}\n" for u in servers))
+            hosts = ", ".join(re.sub(r"^https://([^/]+).*", r"\1", u) for u in servers)
+            done = f"Arch's programs come from these mirrors now, the fastest first: {hosts}."
+        # pacman must read every list through the new mirrors before they are kept.
+        with tempfile.TemporaryDirectory(prefix="sona-mirrors-", dir=SCRATCH) as tmp:
+            os.chmod(tmp, 0o755)
+            trial = Path(tmp, "mirrorlist")
+            trial.write_text(new)
+            conf = PACMAN_CONF.read_text().replace("Include = " + str(MIRRORLIST), "Include = " + str(trial))
+            self.check_sources(conf, log, sync=True)
+        write_state(before, current)
+        with tempfile.NamedTemporaryFile("w", dir=MIRRORLIST.parent, prefix=".mirrorlist.", delete=False) as f:
+            f.write(new)
+        os.chmod(f.name, 0o644)
+        os.replace(f.name, MIRRORLIST)
+        return done
 
     def clean(self, all_old):
         self.query(["paccache", "-r", "-k", "1" if all_old else "3"], timeout=None)
