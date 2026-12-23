@@ -910,6 +910,10 @@ a virtual machine.
   so terminal Barnard and the window share it. In that file, keys are
   written as Barnard's key names (ctrl_t, alt_m, f9), not as "Ctrl+T": a
   key it does not know makes Barnard and the engine refuse to start.
+- Sona Chat's tests run in tests/private.sh, which gives them a /tmp of
+  their own. A test script or worktree under /tmp is not found inside
+  ("No such file or directory"). Keep the checkout for those tests
+  outside /tmp, for example under ~/.cache.
 - Two Mumble clients with the same certificate are one person to the
   server: it throws one off for the other, both come back at once, and
   the server bans the address. Anything that opens a second client next
