@@ -2287,6 +2287,23 @@
                 ${bot}/share/sona-teamtalk-bot ${sonaTestRoot}
               touch $out
             '';
+          # DECtalk PC (dectalk-pc.nix, dectalk-pc-module.nix), driven as
+          # speech-dispatcher drives it: each of its sixteen releases must
+          # load, list its voices in its own language and say a sentence,
+          # with real sound streamed to the server as it is made, and a stop
+          # must be heard at once (checks/dectalk-pc-test.py). Its ROMs and
+          # software aren't free: this fetches them from its repository, as
+          # a Sona computer that adds it does, and they go nowhere else.
+          dectalk-pc =
+            let
+              unfree = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
+              card = unfree.callPackage ./dectalk-pc.nix { };
+            in
+            unfree.runCommand "sona-dectalk-pc-check" { nativeBuildInputs = [ unfree.python3 ]; } ''
+              export HOME=$TMPDIR XDG_CACHE_HOME=$TMPDIR/cache
+              python3 ${./checks/dectalk-pc-test.py} ${card}
+              touch $out
+            '';
           # The installer's hardware detection, tried on made-up computers:
           # laptops and desktops with one or two graphics chips, old and
           # new NVIDIA cards, virtual machines. What it writes for each

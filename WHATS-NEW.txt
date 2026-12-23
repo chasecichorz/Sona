@@ -10,6 +10,16 @@ says.
 December 22, 2026
 -----------------
 
+- DECtalk PC: the DECtalk PC card of 1991, emulated, with sixteen
+  releases of its software (4.0 to 4.6; US and British English, Spanish,
+  Latin American Spanish and German), from Brandon Hennis's DECtalk PC1.
+  Each release is a voice of its own for Linda's Speech Dispatcher
+  choice, Orca and Fenrir, and the card is also a voice for Linda itself,
+  which starts speaking sooner. It is offered, not installed: add it in
+  Sona Manager (DECtalk PC) or with "sona add dectalk-pc", and remove it
+  the same way. If you installed the DECtalk PC1 add-on in Linda yourself,
+  yours is kept as it is.
+
 - Anyone can now offer Sona a program they made. It stays in its own
   repository on GitHub; a pull request adds it to the list of team
   programs. An automatic check on GitHub tries it, and once a trusted
