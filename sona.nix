@@ -48,6 +48,7 @@ let
   virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
   teamtalk = pkgs.callPackage ./teamtalk.nix { };
   rsgames = pkgs.callPackage ./rsgames.nix { };
+  elten = pkgs.callPackage ./elten.nix { };
   # Tux Typing, Tux4Kids' typing game, with Sona's speech patch.
   tuxtype-accessible = pkgs.callPackage ./tuxtype-accessible.nix { };
   brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
@@ -1102,6 +1103,8 @@ in
   # RS Games, accessible online games, from its official Linux build
   # (rsgames.nix).
   ++ lib.optional (have "rs-games") rsgames
+  # Elten, the EltenLink client: not installed unless added (elten.nix).
+  ++ lib.optional (have "elten") elten
   # Tux Typing (talking): Tux4Kids' typing game for children, made to
   # speak through Speech Dispatcher (tuxtype-accessible.nix).
   ++ lib.optional (have "tux-typing") tuxtype-accessible
