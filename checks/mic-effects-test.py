@@ -23,6 +23,12 @@ What is checked:
     tone into two others; radio takes away the low tones; big hall leaves
     a tail; even volume makes a soft tone louder; echo removal lets speech
     through. Hear yourself plays the microphone into the headset.
+  - A program recording from the effects microphone (a voice chat) while
+    the effects are changed, again and again: it stays with the effects
+    microphone all the time and never hears the plain one, the effects
+    microphone is never made again, each change takes, and the last one is
+    what runs. Changes started all at once (quick clicks) all take, and
+    leave one effects microphone. Stopped while it starts: nothing is left.
 """
 
 import json
@@ -35,6 +41,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 
@@ -461,6 +468,122 @@ def inner(sona, scratch):
           not any(n and n.startswith("sona_mic_effects") for n in source_names()),
           "all off: nothing is left")
     check(default_source() == "mic1", "and the microphone is given back")
+
+    # ----- changes while a program records (a voice chat, a recorder) -----
+    prog = os.path.join(sona, "sona-tools", "sona-mic-effects")
+    code, out = tool(sona, "on", "noise")
+    check(code == 0 and default_source() == "sona_mic_effects", "noise removal on again")
+    # (Named, so that it can be told from the others.)
+    chat = background(["pw-record", "-P", "{ node.name = test_voice_chat }", "--rate", str(RATE),
+                       "--channels", "1", "--format", "s16", os.path.join(scratch, "chat.wav")],
+                      log)
+
+    def chat_source():
+        """The microphone the recording program takes its sound from, or
+        None when that could not be asked."""
+        names = {str(x.get("index")): x.get("name") for x in sources()}
+        try:
+            outs = json.loads(sh("pactl", "-f", "json", "list", "source-outputs") or "")
+        except ValueError:
+            return None
+        for so in outs:
+            if (so.get("properties") or {}).get("node.name") == "test_voice_chat":
+                return names.get(str(so.get("source")), "(none)")
+        return "(gone)"
+
+    check(wait_for(lambda: chat_source() == "sona_mic_effects", 8),
+          "a program records from the effects microphone, as a voice chat does")
+    first_id = [x.get("index") for x in sources() if x.get("name") == "sona_mic_effects"]
+    seen = set()
+    watching = [True]
+
+    def follow():
+        while watching[0]:
+            got = chat_source()
+            if got is not None:
+                seen.add(got)
+            time.sleep(0.05)
+    follower = threading.Thread(target=follow, daemon=True)
+    follower.start()
+    changes = [["on", "deep"], ["strength", "voice", "strong"], ["on", "robot"],
+               ["off", "noise"], ["on", "volume"], ["hear", "on"], ["hear", "off"]]
+    results = [tool(sona, *args) for args in changes]
+    watching[0] = False
+    follower.join()
+    failed = [" ".join(args) + ": " + o.strip().replace("\n", " ")
+              for args, (c, o) in zip(changes, results) if c != 0]
+    check(not failed, "each change while it records takes" + (f" ({failed})" if failed else ""))
+    check(seen == {"sona_mic_effects"},
+          f"the program stays with the effects microphone all the time ({sorted(seen)})")
+    now_id = [x.get("index") for x in sources() if x.get("name") == "sona_mic_effects"]
+    check(now_id == first_id and len(now_id) == 1,
+          f"the effects microphone is never made again, and there is one ({first_id} {now_id})")
+    st = state(home)
+    check(st.get("voice") == "robot" and st.get("volume") and not st.get("noise"),
+          "what was chosen last is what is chosen")
+    heard, rate = through(scratch, "mic1_in", t440, "sona_mic_effects")
+    m = middle(heard, rate)
+    side = goertzel(m, 390, rate) + goertzel(m, 490, rate)
+    check(len(m) > rate * 0.3 and side > 2 * goertzel(m, 440, rate),
+          "and the last change is what is heard (robot)")
+    check(chat_source() == "sona_mic_effects", "the program still records from it")
+    stop(chat)
+
+    # ----- changes started all at once (quick clicks) -----
+    quick = [subprocess.Popen([sys.executable, prog, "on", v], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True)
+             for v in ("deep", "high", "chipmunk", "hall", "radio")]
+    codes, said = [], []
+    for q in quick:
+        try:
+            out, _ = q.communicate(timeout=150)
+            codes.append(q.returncode)
+            if q.returncode:
+                said.append(out.strip().replace("\n", " ")[-300:])
+        except subprocess.TimeoutExpired:
+            stop(q)
+            codes.append("timed out")
+    check(codes == [0] * 5, f"five changes at once all take ({codes}{said or ''})")
+    check(len([x for x in sources() if x.get("name") == "sona_mic_effects"]) == 1,
+          "and leave one effects microphone")
+    code, conf = tool(sona, "config")
+    try:
+        running = open(os.path.join(run_dir, "sona-mic-effects", "pipewire.conf")).read()
+    except OSError:
+        running = ""
+    check(code == 0 and conf == running, "and what runs is what was chosen last")
+    tool(sona, "off")
+    check(wait_for(lambda: daemon_pid(run_dir) is None, 10)
+          and not any(n and n.startswith("sona_mic_effects") for n in source_names()),
+          "all off after them: nothing is left")
+    sh("pactl", "set-default-source", "mic1")
+    wait_for(lambda: default_source() == "mic1")
+
+    # ----- stopped while it starts -----
+    st = state(home)
+    st.update(noise=True, echo=True)
+    with open(os.path.join(home, ".config", "sona", "mic-effects.json"), "w") as f:
+        json.dump(st, f)
+    with open(os.path.join(scratch, "early.log"), "a") as elog:
+        early = subprocess.Popen([sys.executable, prog, "run"], stdout=elog, stderr=elog,
+                                 stdin=subprocess.DEVNULL)
+    started.append(early)
+    wait_for(lambda: daemon_pid(run_dir), 5, 0.02)
+    early.send_signal(signal.SIGTERM)
+    try:
+        early.wait(10)
+        ended = True
+    except subprocess.TimeoutExpired:
+        ended = False
+    check(ended, "stopped while it starts: it stops at once")
+    check(wait_for(lambda: not any(n and n.startswith("sona_mic_effects")
+                                   for n in source_names()), 8),
+          "and nothing of it is left in the sound system")
+    st.update(noise=False, echo=False)
+    with open(os.path.join(home, ".config", "sona", "mic-effects.json"), "w") as f:
+        json.dump(st, f)
+    sh("pactl", "set-default-source", "mic1")
+    wait_for(lambda: default_source() == "mic1")
 
     # ----- Sona Manager's side (sona-tools/sona, loaded, not started) -----
     import importlib.machinery

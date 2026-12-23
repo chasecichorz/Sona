@@ -737,10 +737,12 @@ in
       environment.etc."xdg/autostart/sona-wifi-watch.desktop".source =
         "${sona-manager}/etc/xdg/autostart/sona-wifi-watch.desktop";
 
-      # Microphone effects (sona-mic-effects): a small PipeWire of its own
-      # that makes "Sona microphone (with effects)" from the real one. It
+      # Microphone effects (sona-mic-effects): two small PipeWires of its
+      # own that make "Sona microphone (with effects)" from the real one. It
       # runs only while an effect is on (ExecCondition), starts and stops
-      # with the person's PipeWire, and never restarts that PipeWire.
+      # with the person's PipeWire, and never restarts that PipeWire. A
+      # change of effects is handed to it (SIGHUP); it is not restarted
+      # for one, so programs recording keep the effects microphone.
       systemd.user.services.sona-mic-effects = {
         description = "Sona microphone effects";
         after = [ "pipewire.service" "pipewire-pulse.service" "wireplumber.service" ];
@@ -751,6 +753,9 @@ in
           ExecStart = "${sona-manager}/bin/sona-mic-effects run";
           Restart = "on-failure";
           RestartSec = 3;
+          # It stops at once when asked; this is only so that a stop that
+          # hangs can never hold up the next start for long.
+          TimeoutStopSec = 15;
         };
       };
 

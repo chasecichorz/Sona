@@ -188,6 +188,23 @@ means a free hidden display number such as :91 or :93, never :0.
 - mpv and VLC can be told to play to nothing: mpv --ao=null (or ao=null
   in a scratch ~/.config/mpv/mpv.conf), VLC --aout=dummy. Sona Media
   Center passes SONA_MEDIA_MPV_ARGS and SONA_MEDIA_VLC_ARGS on to them.
+- A virtual microphone that is made again on every change sends the
+  programs recording from it to the real microphone: people in a voice
+  chat heard the person's plain voice after each change of effects.
+  sona-mic-effects keeps "Sona microphone (with effects)" in a part that
+  stays (a loopback whose input waits for the effects, with
+  node.dont-fallback and node.linger) and makes only the effects again.
+  Without node.linger, WirePlumber destroys a stream whose target is not
+  there, instead of letting it wait.
+- A background program told to stop while it is still starting must look
+  at the stop in every wait. sona-mic-effects once noticed a stop only at
+  the next sound event, and meanwhile a new one started next to it: two
+  effects microphones, and programs and the default taking either. Hand
+  it changes (a signal), one at a time, and never restart it for them:
+  systemd refuses a sixth start within ten seconds.
+- Two writers of one temporary file lose: one replace fails, and that
+  change is lost. Give each writer its own (tempfile.mkstemp), as
+  sona-mic-effects' save_state does.
 
 
 ## 4. Testing windows on a private display
