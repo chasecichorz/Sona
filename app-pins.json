@@ -1,0 +1,302 @@
+{
+  "catalog": {
+    "by-faith-not-by-sight": {
+      "hash": "sha256-lxo4SU7hzc0LpjJ4HhhHbiGqWtjn7pyUjvsCCf5Ck8U=",
+      "repo": "sona-groop/by-faith-not-by-sight",
+      "rev": "bf1c5c0aa43c3b1e81578362e7ccadd621a2a57c",
+      "version": "1.4.1"
+    },
+    "dice-dash-party": {
+      "hash": "sha256-bnGTF9pdYGBUtZLzjturBeAcUzqRQNfWDuiRsHtm5Cw=",
+      "repo": "sona-groop/dice-dash-party",
+      "rev": "1df2e6a0b4ad8dd43c85941ca166335b4d181d55",
+      "version": "1.1.0"
+    },
+    "fun-with-language": {
+      "hash": "sha256-4FZ1OBSAvIz7ivCDrM8n7IZMIGSmnSsV5jiZ/JMZYOk=",
+      "repo": "sona-linux/fun-with-language",
+      "rev": "a6d6800ea3949c9a4f0c561869e10ba75d11ab72",
+      "version": "1.0.0"
+    },
+    "gypsy-princess-rescue": {
+      "hash": "sha256-wsbR5ecjb7zXnHRXJuz07W3cnqngWSECATaCOYTgTmo=",
+      "repo": "sona-groop/gypsy-princess-rescue",
+      "rev": "0c69b3de6a9bd31fc3c1c6c166a6e9272e9789e7",
+      "version": "2.3.0"
+    },
+    "health-access": {
+      "hash": "sha256-VTWzgsFqskc+Up7u6cfO1CTsYbrQkoFyV/JTvo4GCDo=",
+      "repo": "sona-groop/health-access",
+      "rev": "543363152a31521162bbfcbfe114f5dc3dc5f70d",
+      "version": "5433631"
+    },
+    "museum-mystery": {
+      "hash": "sha256-WQ8Xbd/YmoOysxMhSf2nbzG5JEi4fZBWqwO/iPP8vcQ=",
+      "repo": "sona-groop/museum-mystery",
+      "rev": "145a2d3dfcfcd0b1b69b13008b0340040b07dea4",
+      "version": "1.1.0"
+    },
+    "orca-bridge": {
+      "hash": "sha256-MkshV25vty8xtrUMpy5cYYgrsCCjGoAbyouUNHkZMo8=",
+      "repo": "sona-linux/orca-bridge",
+      "rev": "fc0879e4aea60ee24862c8dd1682e32430fd7bed",
+      "version": "1.0.0"
+    },
+    "pink-rainbows-fantasy": {
+      "hash": "sha256-o7IvqAkCYntqTpAFERgV6gjYq7JLFSMIMb1RbPYqRIo=",
+      "repo": "sona-groop/pink-rainbows-fantasy",
+      "rev": "1e3b7d2289bfee1a8347373e8007fb135e2e0e18",
+      "version": "1.1.0"
+    },
+    "sona-arcade": {
+      "hash": "sha256-nFHI2citSP8Kd5WtBszzeqi/cgl6iozSScTW8nOCCoA=",
+      "repo": "sona-groop/sona-arcade",
+      "rev": "46e183a20bd15c7308791bd1dcaa609c18dd7142",
+      "version": "1.5.0"
+    },
+    "sona-education": {
+      "hash": "sha256-dpKqiowNP9FoCO8GndNGUb8vVmC8B9udni2tsA9aI9w=",
+      "repo": "sona-groop/sona-education",
+      "rev": "4950dfa56b8f5379afd2133815c2067e5601a111",
+      "version": "1.1.1"
+    },
+    "sona-education-2": {
+      "hash": "sha256-C1VOKSx9kA5DkEacD+aYBs2dAHXigUSrDI0Odn290Ug=",
+      "repo": "sona-groop/sona-education-2",
+      "rev": "1c91dfc015199590d6772ecbdf416a29aaab5388",
+      "version": "1.3.0"
+    },
+    "sona-education-3": {
+      "hash": "sha256-QQPgaOtCiRtd/8vA70gQRdf+3qDeK0aHjFLZRgriG+A=",
+      "repo": "sona-groop/sona-education-3",
+      "rev": "91addfa412a67d8b9f1f63f1d3f87284418f38ca",
+      "version": "1.0.0"
+    },
+    "sona-kids-education": {
+      "hash": "sha256-X0HmtM/MLwsOG7sCak+V8NgJ2Yc96Y3ThTP8FXDIkW4=",
+      "repo": "sona-groop/sona-kids-education",
+      "rev": "e956aef410cfc2570e8646f04928df4ad91996d1",
+      "version": "1.9.0"
+    },
+    "sona-kids-storybook": {
+      "hash": "sha256-CTvWcB/1ejUaxmShFX5nBG6oTi7pxzgXkbXdRBRlaF0=",
+      "repo": "sona-groop/sona-kids-storybook",
+      "rev": "844f37256716b0ea32647a8603972cbe9472a873",
+      "version": "1.1.0"
+    },
+    "sona-kids-tv": {
+      "hash": "sha256-ZZm/M1hVjrNr4AvG06R0viBZgifaUvQeRjmU1DH6p60=",
+      "repo": "sona-groop/sona-kids-tv",
+      "rev": "d0270c787fbc45c0f4d14f627996dda300b3687b",
+      "version": "1.4.0"
+    },
+    "sona-quiz": {
+      "hash": "sha256-P7uteMA86au6Fxfq8HDlTKajDAasE91OQubvCdH5Gjs=",
+      "repo": "sona-groop/sona-quiz",
+      "rev": "24914af3557eabbf232ffa302e9c5249b23e7000",
+      "version": "1.0"
+    },
+    "sona-telegram": {
+      "hash": "sha256-bMBZYu3L8vSG0clE9MWkhHJH+WV477CmUCMjCizVuJs=",
+      "repo": "sona-linux/sona-telegram",
+      "rev": "ee4012d2e2d50d38f5da45d3ce02f919ef87ed34",
+      "version": "1.0.1"
+    },
+    "spell-buddy": {
+      "hash": "sha256-hcuGd2aqHH3Bkrpk1jQwI5BESxSqwf4DxObLLkIpk9g=",
+      "repo": "sona-groop/spell-buddy",
+      "rev": "07e1289d227bbb5a0cc4c3bd4abf2768a44b15a1",
+      "version": "07e1289"
+    },
+    "thunder-ridge-heroes": {
+      "hash": "sha256-kHhJ8izaNtz2SjYbj/kav2m+N31kPAKFs5jvpnVBI4M=",
+      "repo": "sona-groop/thunder-ridge-heroes",
+      "rev": "30c59a40842a03d9bb4a3848e3e9827f8cbd817d",
+      "version": "1.0.0"
+    },
+    "time-for-gold-bible": {
+      "hash": "sha256-1T097DhC4qDXJK8x8ToUsqrVu8U27thdt6OxnZ6vlgA=",
+      "repo": "sona-groop/time-for-gold-bible",
+      "rev": "2d5603e10e2f506649408bc2034c44a63b2bce27",
+      "version": "1.4.0"
+    },
+    "treetop-scramble": {
+      "hash": "sha256-OdeAATxzqKw94Z8jfBPqz9f+7LvjOWCZ3zuUGmXBuIY=",
+      "repo": "sona-groop/treetop-scramble",
+      "rev": "78314762a5ef77125b3f77886f557378d2f0dbfb",
+      "version": "1.1.0"
+    },
+    "uefi-settings": {
+      "hash": "sha256-gQ2Z9u6zJZ7xMcCi67gyYc4BSpF06hg1kQ6hS5T78WE=",
+      "repo": "sona-groop/uefi-settings",
+      "rev": "4712468b9113d03b562463eb62c2a56ada11c0c7",
+      "version": "1.0.0"
+    },
+    "usb-utility": {
+      "hash": "sha256-I8jXjwRXiuLbA8+AdNubKe+p57En64DwRVjpujzZDjU=",
+      "repo": "sona-groop/usb-utility",
+      "rev": "0f8d0f77a2a105141238b4f06d4f96bd894e2732",
+      "version": "1.1.0"
+    },
+    "vmctl": {
+      "hash": "sha256-6V6Jgsb5mWhKUOc+r+y01Z9iTAWlQD08UFmB/NrQ9GI=",
+      "repo": "sona-groop/vmctl-accessible-vms",
+      "rev": "744ce9fb5bc89cc3e457acb2b79d83c3f3900c7b",
+      "version": "1.3"
+    }
+  },
+  "from": {
+    "lastModified": 1798015260,
+    "rev": "b307c1713373d7abb34849f96e1cca9a49928b68"
+  },
+  "inputs": {
+    "audiovault-desktop": {
+      "lastModified": 1797446821,
+      "narHash": "sha256-ZFb3oayxxZEkkFj8WTywUw0KR592eimrLKgmVQd/lVw=",
+      "owner": "sona-linux",
+      "repo": "audiovault-desktop",
+      "rev": "17a050251a8ae5463c5817bbea57d0c8bdf70677"
+    },
+    "barnard-window": {
+      "lastModified": 1798013806,
+      "narHash": "sha256-/Po5LcqK8vknvDyJ5qDkF/7TBU5Rl2YrWK/pt+XTt/s=",
+      "owner": "sona-linux",
+      "repo": "barnard-window",
+      "rev": "e224b31bb6d21dcc473e8b238609c35f4cda509c"
+    },
+    "coderabbit": {
+      "lastModified": 1797884623,
+      "narHash": "sha256-iHBV3jjWroqeEvQzw+RXJfiQVfv58TQMDcX706UIV90=",
+      "owner": "sona-linux",
+      "repo": "coderabbit",
+      "rev": "98f4ad300db27e8e91b610d216c6291030f689fc"
+    },
+    "codex-access": {
+      "lastModified": 1797446822,
+      "narHash": "sha256-FTavbvx94b4ytBU2LS3BVUQ7PzDgVrmzLwitgN7fpCY=",
+      "owner": "sona-linux",
+      "repo": "codex-access",
+      "rev": "4d23bc9b2764616bff7e998ef5f7cdd986848f20"
+    },
+    "postroom": {
+      "lastModified": 1797844057,
+      "narHash": "sha256-eqQyHBEoN4X/gi4s9EcwZSUuSN1VL+GQhh0o26ZYy28=",
+      "owner": "sona-linux",
+      "repo": "postroom",
+      "rev": "325c4d82e8877aa304ef166171584cd8be417dfd"
+    },
+    "purple-desserts": {
+      "lastModified": 1797642292,
+      "narHash": "sha256-rubUY+hzVqPQDFirJDiJuccnQNKRx0c/g6sB5BKoKQo=",
+      "owner": "sona-groop",
+      "repo": "purple-desserts",
+      "rev": "e23b0e23cac9dd76ecf672d9e52e2b3ba97a1a18"
+    },
+    "sona-chat": {
+      "lastModified": 1798013803,
+      "narHash": "sha256-4q4l/+wpva0eBGCkQBDUFjiaeCIinlt2hKw18b0NEXM=",
+      "owner": "sona-linux",
+      "repo": "sona-chat",
+      "rev": "b93688c85b42103758518bd69edaee74f724e83a"
+    },
+    "sona-jukebox": {
+      "lastModified": 1796569698,
+      "narHash": "sha256-0LHCtwEyPfQ9y2M+8ODQHjDyYEI+aoUPbZEkOR5jhnE=",
+      "owner": "sona-linux",
+      "repo": "sona-jukebox",
+      "rev": "3846b1e895b2057fb40f9bc3c76f05721a10682d"
+    },
+    "sona-magnifier": {
+      "lastModified": 1797883557,
+      "narHash": "sha256-WLmV/EBSBRLxGC5sSQqaU87zmi/Uo6j15UWunOf9QNU=",
+      "owner": "sona-linux",
+      "repo": "sona-magnifier",
+      "rev": "af0151357f744aba03c45018281b201c962d94ed"
+    },
+    "sona-media-center": {
+      "lastModified": 1797934901,
+      "narHash": "sha256-wTuggIbO72ecbSQIkaCGRD3fj+zcLQNGdGaZAtx7MjI=",
+      "owner": "sona-linux",
+      "repo": "sona-media-center",
+      "rev": "3f9464256b71d87fdc43b8badf3711a4fec92ef5"
+    },
+    "sona-mud": {
+      "lastModified": 1797462796,
+      "narHash": "sha256-ZxPuVop43FidI01+SKDdAbiJnIkkhbtsuGtrodeWhNg=",
+      "owner": "sona-linux",
+      "repo": "sona-mud",
+      "rev": "6d430b8a8618dfbf4072a833ad0a4e7349896037"
+    },
+    "sona-studio": {
+      "lastModified": 1797726108,
+      "narHash": "sha256-7dguJpV7k7WncxJU/F1kZW6BvAIu4RVki9TVBYVZtO0=",
+      "owner": "sona-linux",
+      "repo": "sona-studio",
+      "rev": "13a72f2744dc1f8cab85a8410be74efe27dd8c35"
+    },
+    "sonobus": {
+      "lastModified": 1796697077,
+      "narHash": "sha256-6Vr04BiECkLlSmhmdrZTO3du4/E0plz3G8xkFvwaxkA=",
+      "owner": "sona-linux",
+      "repo": "sonobus",
+      "rev": "a0e1629ffecb6c2961b60c02c5a3814df89d399c"
+    },
+    "sonobus-window": {
+      "lastModified": 1797446821,
+      "narHash": "sha256-MFBqL3chAIOghqV33iEVtrZPJMbSvR8yQAKPkhfNQSU=",
+      "owner": "sona-linux",
+      "repo": "sonobus-window",
+      "rev": "4acf038cb0d8bd5513baa44d51460bcbbf97ba0a"
+    },
+    "sound-packs": {
+      "lastModified": 1797446822,
+      "narHash": "sha256-A3PfduF+uLtpDzbw/8D0bzP5bc2SA/oJ3EDruyn0b6E=",
+      "owner": "sona-linux",
+      "repo": "sound-packs",
+      "rev": "eb51210bc2ada7e7e486e51bf9aba25df6dd0f97"
+    },
+    "space-battles": {
+      "lastModified": 1796973494,
+      "narHash": "sha256-CLSYXPMtuRXifIdah3qsSz3FEuE9UizDlm5el1TUb3g=",
+      "owner": "sona-linux",
+      "repo": "space-battles",
+      "rev": "3af5809da8e18433055ba2139c0bbc469c69ec14"
+    },
+    "station": {
+      "lastModified": 1796798781,
+      "narHash": "sha256-VKlSGqEZwdFV4WmQ/lfvwHGh/VyHNhU56sBoFdNfw00=",
+      "owner": "sona-linux",
+      "repo": "station",
+      "rev": "71d55daaad3e93e022c2dbfd0a301b0ee277ee2e"
+    },
+    "storyshelf": {
+      "lastModified": 1797975805,
+      "narHash": "sha256-+fbiig7hLT9B2MBZKQ4H2B9CzC4+yaXNw6P+/U5BZ+M=",
+      "owner": "sona-groop",
+      "repo": "storyshelf",
+      "rev": "a88bba53e15e78dad739381e020f0e7311aac96f"
+    },
+    "talking-maps": {
+      "lastModified": 1796570999,
+      "narHash": "sha256-hUN4qSrGlZFFwuU2U6BQ2BG4zrzRCQP97cVQ0li69zQ=",
+      "owner": "sona-linux",
+      "repo": "talking-maps",
+      "rev": "43cd39e6ad1f27dcbaec16e6f34f045ea2ea12d8"
+    },
+    "teamtalk-bot": {
+      "lastModified": 1796619716,
+      "narHash": "sha256-iLhIP8kqx07Pej9uCR2TzS5Qj0+3ZgjwY/RlEVkq3xU=",
+      "owner": "sona-linux",
+      "repo": "teamtalk-bot",
+      "rev": "db9697d36d878cc414af27d2bade15ae8cee6d12"
+    },
+    "virtual-cables": {
+      "lastModified": 1797634109,
+      "narHash": "sha256-82WY4zyvyh/QSwCtv1TW7zpN0fDQYPAKcMFlmR4qP1U=",
+      "owner": "sona-linux",
+      "repo": "virtual-cables",
+      "rev": "afc5a40af2af7a15d0a2cc523975e9d8f8ec9423"
+    }
+  },
+  "version": 1
+}
