@@ -72,7 +72,7 @@ When {n} needs you:
 The buttons:
 {agent.help_buttons}
 
-Linda+Alt+A repeats the last reply (Orca+Alt+A with Orca). {p} in the terminal (type {agent.command}) is still there, and conversations can be carried on in either.
+Linda+Alt+A repeats the last reply (Orca+Alt+A with Orca). {p} in the terminal is still there, and conversations can be carried on in either.
 """
 
 

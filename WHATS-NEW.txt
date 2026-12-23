@@ -19,6 +19,24 @@ December 23, 2026
   own sources and Sona's stay. In a terminal: sona repos and sona repo.
   Nothing changes on NixOS.
 
+- The Sona Manual, and the messages of the AI windows, the Talking Clock
+  and the desktop, now say where to go instead of what to type: Sona
+  Manager's All Software to add a program, Installed Programs to put one
+  back, Speech to hear a voice, Updates to choose weekly or daily. Sona
+  Telegram's part no longer asks for an API ID of your own (it gets
+  Sona's by itself). "Changing your system" starts with what Sona Manager
+  does; editing configuration.nix by hand is the advanced way. The web
+  page says that on a Sona computer, USB Utility writes the install disc
+  to a USB stick.
+
+- i3 with I38: the Alt+F1 menu now finds your programs. It looked for
+  them only in a folder Sona does not have, so its tabs and its search
+  showed almost nothing. Now it reads the same folders as the rest of
+  Sona. Programs you add to your own applications folder come first, and
+  the search list names each program once, not twice. Your i3 settings are
+  not touched: only I38's scripts are copied again, at your next log in to
+  i3.
+
 - Sona on Arch: before a full update, Sona Manager tells you Arch Linux's news
   from since the computer was last updated, in the same question that asks
   whether to update. Some Arch updates need a step by hand, and Arch says so

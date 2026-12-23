@@ -17,7 +17,9 @@
 # Orca for someone who chose it (their own entries, reader.nix).
 #
 # To bring in a newer I38: change rev and hash below
-# (nix flake prefetch git+https://github.com/sona-linux/I38?rev=COMMIT).
+# (nix flake prefetch git+https://github.com/sona-linux/I38?rev=COMMIT),
+# and check that Sona's patches below still apply; drop one that I38 has
+# taken in.
 
 { lib, stdenvNoCC, fetchgit, writeShellScript, makeWrapper, python3, gtk3, pango
 , gdk-pixbuf, at-spi2-core, harfbuzz, glib, gobject-introspection, libnotify
@@ -25,6 +27,12 @@
 
 let
   rev = "cea346f920e35c5a0e7ff4caec15aa060b684cf9";
+  patches = [ ./i38-menu-all-programs.patch ];
+  # What sona-i3-session compares with the copy in each person's
+  # ~/.config/i3: I38's commit, plus a short hash of each of Sona's
+  # patches, so a new or changed patch reaches everyone's scripts too.
+  sonaRev = rev + lib.concatMapStrings
+    (p: "+" + builtins.substring 0 12 (builtins.hashFile "sha256" p)) patches;
   # The Python I38's scripts run with ("#!/usr/bin/env python3"): with
   # the modules they use. It comes first on PATH in an i3 session only.
   python = python3.withPackages (p: with p; [
@@ -46,13 +54,20 @@ stdenvNoCC.mkDerivation {
     hash = "sha256-eumIZ6fiUqGl1i19nmf3fbqMQ0w/lLzyCvDupMCOw0U=";
   };
 
+  # Sona's own fixes, small enough to offer to Stormux as they are:
+  # - i38-menu-all-programs: the Alt+F1 menu looked for programs only in
+  #   /usr/share/applications, which NixOS does not have, so it and its
+  #   search found almost nothing. It now reads the folders the system
+  #   names (XDG_DATA_DIRS), and its search list shows each program once.
+  inherit patches;
+
   nativeBuildInputs = [ makeWrapper ];
 
   installPhase = ''
     runHook preInstall
     mkdir -p $out/share/i38 $out/bin $out/libexec/i38
     cp -r . $out/share/i38/
-    echo ${rev} > $out/share/i38/sona-i38-rev
+    echo ${sonaRev} > $out/share/i38/sona-i38-rev
     # Only python3 here: this folder goes first on PATH in an i3 session.
     ln -s ${python}/bin/python3 $out/libexec/i38/python3
     ln -s ${python}/bin/python3 $out/libexec/i38/python

@@ -8,10 +8,31 @@
 #   - Linda really speaks when a window opens: recorded, measured, and
 #     kept in this build's result (i3-reader.wav).
 #   - Sona Manager knows i3 is installed and starts.
+#   - I38's Alt+F1 menu finds the programs (Sona's patch
+#     i38-menu-all-programs: NixOS has no /usr/share/applications), and
+#     its search list has each of them once.
 #
 # Run it with:   nix build -L .#sona-i3-test
 
 HEARD = 0.002
+
+# Makes the list of I38's menu (scripts/menu.py) as Alt+F1 does, but stops
+# before its window opens; then fills its search list into a stand-in.
+MENU_COUNT = """
+import os
+src = open(os.path.expanduser("~/.config/i3/scripts/menu.py")).read()
+ns = {"__name__": "count"}
+exec(compile(src.split("\\nwindow = I38_Tab_Menu()")[0], "menu.py", "exec"), ns)
+apps = ns["categoryApps"]["All Applications"]
+class Rows(list):
+    def clear(self):
+        del self[:]
+fake = type("Fake", (), {})()
+fake.completionStore = Rows()
+ns["I38_Tab_Menu"].populate_completion_store(fake)
+print(len(apps), len(fake.completionStore))
+print("\\n".join(sorted(apps)))
+"""
 
 
 def person(command):
@@ -64,6 +85,20 @@ with subtest("Sona Manager knows i3 is installed and starts"):
     out = machine.succeed(person("sona desktop"))
     print(out)
     assert "i3 with I38 starts" in out, out
+
+with subtest("The Alt+F1 menu finds the programs, each once"):
+    # With i3's own environment, which Alt+F1 passes on to the menu.
+    machine.succeed("cat > /tmp/menu-count.py <<'EOF'\n" + MENU_COUNT + "EOF\n")
+    i3 = machine.succeed("pgrep -u sona -x i3 | head -n 1").strip()
+    out = machine.succeed(person(
+        f"xargs -0 -a /proc/{i3}/environ sh -c "
+        "'exec env -i \"$@\" python3 /tmp/menu-count.py' sh"))
+    print(out)
+    counts, *names = out.strip().splitlines()
+    programs, rows = (int(n) for n in counts.split())
+    assert programs >= 20, f"The Alt+F1 menu found only {programs} programs."
+    assert "Sona Manager" in names, "The Alt+F1 menu has no Sona Manager."
+    assert rows == programs, f"The menu's search list has {rows} rows for {programs} programs."
 
 with subtest("The screen reader speaks when a window opens"):
     machine.sleep(10)
