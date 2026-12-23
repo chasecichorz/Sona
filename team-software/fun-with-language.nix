@@ -8,8 +8,9 @@
 let
   python = python3.withPackages (p: [ p.pygobject3 p.pycairo p.pyenchant ]);
   # The CMU Pronouncing Dictionary (BSD-style license), pinned.
+  # From Sona's copy of github.com/cmusphinx/cmudict (tools/mirrors.conf).
   cmudict = fetchurl {
-    url = "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict";
+    url = "https://raw.githubusercontent.com/sona-linux/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict";
     hash = "sha256-gZF4Q8f0TOKwlKxjhzwsekz4AgQHksRVujykBokcPSI=";
   };
   hunspell = hunspellDicts.en_US;

@@ -56,10 +56,13 @@ stdenv.mkDerivation {
   pname = "brailleblaster";
   inherit version;
 
-  # When there is a new version, change "version" above, set the hash to ""
-  # and rebuild, and Nix prints the new one.
+  # From Sona's copy (github.com/sona-linux/brailleblaster-releases, tools/mirrors.conf)
+  # of APH's release files (github.com/aphtech/brailleblaster). For a new version: change "version",
+  # put in the hash of upstream's file (nix store prefetch-file URL), then run
+  # tools/sync-mirrors.sh brailleblaster-releases, which copies the file there
+  # if its hash is the one here.
   src = fetchurl {
-    url = "https://github.com/aphtech/brailleblaster/releases/download/release/${version}/brailleblaster-${version}-linux-amd64.tar.gz";
+    url = "https://github.com/sona-linux/brailleblaster-releases/releases/download/release/${version}/brailleblaster-${version}-linux-amd64.tar.gz";
     hash = "sha256-0X9rp6bYHPOdSk9OrwMiEwkQLbHKBWGUYN/RWGR2VtQ=";
   };
 

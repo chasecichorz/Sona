@@ -43,8 +43,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "dectalk-pc";
   version = "0.8.2";
 
+  # From Sona's copy of github.com/kc0usm-collab/dtpc1 (tools/mirrors.conf).
   src = fetchFromGitHub {
-    owner = "kc0usm-collab";
+    owner = "sona-linux";
     repo = "dtpc1";
     rev = "f4c5eb3185030a314b445d42e34c968d9563feff";
     hash = "sha256-vTGl371LxjttlS1etBc2YQ478ld6QL3w7HJWvjvOkwE=";

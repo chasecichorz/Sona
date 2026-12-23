@@ -52,10 +52,13 @@ stdenv.mkDerivation {
   pname = "rsgames";
   inherit version;
 
-  # When there is a new version, change "version" above, set the hash to ""
-  # and rebuild, and Nix prints the new one.
+  # From Sona's copy (github.com/sona-linux/rsgames-client-releases, tools/mirrors.conf)
+  # of the release files of RS Games (github.com/rsgames-zgp/rsgames-client-releases). For a new version: change "version",
+  # put in the hash of upstream's file (nix store prefetch-file URL), then run
+  # tools/sync-mirrors.sh rsgames-client-releases, which copies the file there
+  # if its hash is the one here.
   src = fetchurl {
-    url = "https://github.com/rsgames-zgp/rsgames-client-releases/releases/download/v${version}/rsg-linux-x86_64.tar.gz";
+    url = "https://github.com/sona-linux/rsgames-client-releases/releases/download/v${version}/rsg-linux-x86_64.tar.gz";
     hash = "sha256-ZHxAnTkUzhgeZhmLJKpsAYF944/noskdKTfm1EmFfD4=";
   };
 

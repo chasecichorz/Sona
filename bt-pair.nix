@@ -1,5 +1,5 @@
 # bt-pair.nix: Sona Bluetooth Pairing, by Carol Weeks
-# (github.com/carol-weeks/sona-bt-pair). Its source is the "sona-bt-pair"
+# (github.com/sona-groop/sona-bt-pair, first github.com/carol-weeks). Its source is the "sona-bt-pair"
 # input in flake.nix; to bring a new version into Sona, run
 #     nix flake update sona-bt-pair
 # in this folder, check that this file still builds it, and commit
@@ -64,7 +64,7 @@ stdenv.mkDerivation {
   '';
   meta = {
     description = "Accessible Bluetooth pairing, and your phone's screen, sound and keyboard on this computer";
-    homepage = "https://github.com/carol-weeks/sona-bt-pair";
+    homepage = "https://github.com/sona-groop/sona-bt-pair";
     license = lib.licenses.agpl3Only;
     mainProgram = "sona-bt-pair";
   };

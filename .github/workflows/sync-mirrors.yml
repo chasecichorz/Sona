@@ -1,0 +1,68 @@
+# Sync mirrors: brings Sona's copies of other people's work in
+# github.com/sona-linux up to date from the originals (tools/mirrors.conf,
+# tools/sync-mirrors.sh: fast-forwards only, new tags, release files of the
+# versions Sona's recipes name; never a force-push, never a deletion).
+#
+# SWITCHED OFF for now: it only runs by hand (Actions page, "Run workflow",
+# or: gh workflow run sync-mirrors.yml). The token GitHub gives every job
+# can only write to the Sona repository itself, not to the mirrors, so this
+# job needs a token of its own. Until there is one, run
+# tools/sync-mirrors.sh on a computer logged in with gh.
+#
+# What Chase makes, once (no helper makes tokens):
+#   Either a fine-grained personal access token:
+#     github.com/settings/personal-access-tokens/new
+#     - Resource owner: sona-linux
+#     - Repository access: "Only select repositories": linda,
+#       retro-tts-pack, flake-utils, nix-systems, cthulhu, fenrir, I38,
+#       dectalk, dtpc1, windows-xp-theme, windows-xp-icons, cmudict,
+#       brailleblaster-releases, rsgames-client-releases,
+#       steam-audio-releases, freight-fate-releases (and each new mirror,
+#       added to the token later)
+#     - Repository permissions: Contents "Read and write" (Metadata
+#       "Read-only" comes with it). Nothing else.
+#     - An expiry date he is happy to renew (at most a year).
+#     The organization must allow fine-grained tokens (sona-linux,
+#     Settings, Personal access tokens) and, if it asks, approve this one.
+#   Or a GitHub App owned by sona-linux, installed on the same
+#   repositories, with Contents "Read and write" only; then this job gets
+#   its token with actions/create-github-app-token.
+#   Then, in github.com/sona-linux/Sona, Settings, Secrets and variables,
+#   Actions, a repository secret named SONA_MIRROR_TOKEN holding the token.
+#   Last, add the schedule below (remove the # before the two lines).
+name: Sync mirrors
+
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "0 10 * * *"   # every day, 10:00 UTC, before the version refresh (12:00)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-mirrors
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sync:
+    name: Sync mirrors
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # Outside actions are named by their exact fingerprint (v5 and v31).
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Sync
+        env:
+          GH_TOKEN: ${{ secrets.SONA_MIRROR_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "There is no SONA_MIRROR_TOKEN secret yet; see the top of .github/workflows/sync-mirrors.yml."
+            exit 1
+          fi
+          tools/sync-mirrors.sh

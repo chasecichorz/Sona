@@ -17,18 +17,20 @@
 }:
 
 let
+  # The theme and the icons come from Sona's copies of B00merang's
+  # repositories (tools/mirrors.conf).
   # The Luna theme. "rev" is the exact version; "hash" is its fingerprint.
   themes = fetchFromGitHub {
-    owner = "B00merang-Project";
-    repo = "Windows-XP";
+    owner = "sona-linux";
+    repo = "windows-xp-theme";
     rev = "7637830906823af40a3cd7e7079be753d8b7d679";
     hash = "sha256-6fWionYwQidx6VnXPcehQRNG4M71c2VxcVpZgCdBzQc=";
   };
 
   # The XP icons.
   icons = fetchFromGitHub {
-    owner = "B00merang-Artwork";
-    repo = "Windows-XP";
+    owner = "sona-linux";
+    repo = "windows-xp-icons";
     rev = "24e95ad2b12c55dd11883ee7066525527d944039";
     hash = "sha256-xHc7JRXwgiiHRl18CnMV+Zwic9BU4XoNoEvkDbmyo/8=";
   };

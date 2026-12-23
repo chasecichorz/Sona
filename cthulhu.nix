@@ -44,8 +44,9 @@ in
   pname = "cthulhu";
   version = "2026.12.09-unstable-2026-12-09";
 
+  # From Sona's copy of git.stormux.org/storm/cthulhu (tools/mirrors.conf).
   src = fetchgit {
-    url = "https://git.stormux.org/storm/cthulhu.git";
+    url = "https://github.com/sona-linux/cthulhu.git";
     rev = "ce3e4c7aca1831d52254a086acd6d724f3a81e69";
     hash = "sha256-kPgNylOivSntPiyZf//zKJG4CZGCeIL0dVcV3QRT6k8=";
   };

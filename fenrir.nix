@@ -27,8 +27,9 @@ buildGoModule (finalAttrs: {
   pname = "fenrir";
   version = "2026.10.31-unstable-2026-11-08";
 
+  # From Sona's copy of git.stormux.org/storm/fenrir (tools/mirrors.conf).
   src = fetchgit {
-    url = "https://git.stormux.org/storm/fenrir.git";
+    url = "https://github.com/sona-linux/fenrir.git";
     rev = "def1a202362f6117dee1555619af84bb1e44165a";
     hash = "sha256-qccjP9wOhuovSjYiTa6fVTIoBphNrxr/Nlz7LCGyfa8=";
   };

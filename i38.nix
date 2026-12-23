@@ -17,7 +17,7 @@
 # Orca for someone who chose it (their own entries, reader.nix).
 #
 # To bring in a newer I38: change rev and hash below
-# (nix flake prefetch git+https://git.stormux.org/storm/I38?rev=COMMIT).
+# (nix flake prefetch git+https://github.com/sona-linux/I38?rev=COMMIT).
 
 { lib, stdenvNoCC, fetchgit, writeShellScript, makeWrapper, python3, gtk3, pango
 , gdk-pixbuf, at-spi2-core, harfbuzz, glib, gobject-introspection, libnotify
@@ -39,8 +39,9 @@ stdenvNoCC.mkDerivation {
   pname = "i38";
   version = "1.4-unstable-2026-12-08";
 
+  # From Sona's copy of git.stormux.org/storm/I38 (tools/mirrors.conf).
   src = fetchgit {
-    url = "https://git.stormux.org/storm/I38";
+    url = "https://github.com/sona-linux/I38";
     inherit rev;
     hash = "sha256-eumIZ6fiUqGl1i19nmf3fbqMQ0w/lLzyCvDupMCOw0U=";
   };
