@@ -327,11 +327,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797464630,
+        "lastModified": 1797979651,
         "narHash": "sha256-2oe2ttsKp1hhMUc9cuWXbNoN59gp73+G9S+LbT36iMw=",
         "owner": "chasecichorz",
         "repo": "sona-linux-installer",
-        "rev": "2477df3f885703d458942828f6c1f0fbc15fbc7a",
+        "rev": "a3c081b8394f96f12a2d96353c917fec32b1f9ee",
         "type": "github"
       },
       "original": {
