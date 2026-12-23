@@ -28,6 +28,10 @@ December 22, 2026
   (DECtalk PC 4.6, US English, and so on), with Paul, Betty, Harry and
   the others. Nothing to turn on or off.
 
+- The website offers Sona on Arch Linux as an early alpha disc, in
+  active testing: https://sonalinux.com/arch/iso/sona-arch.iso. For
+  everyday use, the regular Sona disc is still the one to choose.
+
 - Brandon's programs are listed under Made by the Sona team in Sona
   Manager's Popular Software: DECtalk PC, and the Gemini, GPT and Grok
   windows, each marked "by Brandon".
