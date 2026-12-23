@@ -19,6 +19,15 @@ December 23, 2026
   own sources and Sona's stay. In a terminal: sona repos and sona repo.
   Nothing changes on NixOS.
 
+- Sona Telegram 1.2.0 has a button for everything its keys do, for the
+  mouse, a touch screen, or someone helping you. In a chat: Reply, Edit,
+  Delete, Play, Open attachment, Save attachment, Say again, Older
+  messages, Newest message, Find in this chat, Shared media and Chat
+  info, and a Stop button while you reply, edit or record. Shared media
+  has a button for each kind and Open, Play, Save, Copy link, Go to the
+  message, Say again and More. Each button says its key. All the keys
+  still work. Update everything brings it if you have Sona Telegram.
+
 - More of Sona needs no terminal:
   - The Notifications window (Super+N) has "Speak notifications" and
     "Play a sound for each one", to turn either off (they were only in a
