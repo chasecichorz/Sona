@@ -85,7 +85,7 @@ jobs:
           # The programs that are not a core part of Sona have repositories
           # of their own since December 16, 2026 (flake.nix, sonaApps).
           # CodeRabbit's repository keeps its newest version by itself.
-          nix flake update postroom station github-notifier space-battles sona-linux-installer \
+          nix flake update postroom station space-battles sona-linux-installer \
             sona-studio sona-mud sona-jukebox talking-maps audiovault-desktop virtual-cables \
             sonobus-window teamtalk-bot codex-access coderabbit sound-packs \
             sona-media-center purple-desserts storyshelf sona-magnifier 2>&1 | tee update.log
@@ -101,7 +101,7 @@ jobs:
       - name: Build the programs, and check that Sona still evaluates
         if: steps.update.outputs.changed == 'yes'
         run: |
-          nix build --no-link --print-build-logs .#postroom .#station .#github-notifier .#coderabbit .#space-battles \
+          nix build --no-link --print-build-logs .#postroom .#station .#coderabbit .#space-battles \
             .#sona-studio .#sona-mud .#sona-jukebox .#talking-maps .#audiovault-desktop .#virtual-cables \
             .#sona-media-center .#open-world .#purple-desserts .#storyshelf .#sonobus .#sona-magnifier
           nix eval --raw .#sona-system.drvPath
