@@ -10,6 +10,10 @@ says.
 December 22, 2026
 -----------------
 
+- Brandon's programs are listed under Made by the Sona team in Sona
+  Manager's Popular Software: DECtalk PC, and the Gemini, GPT and Grok
+  windows, each marked "by Brandon".
+
 - The Killer, build 10: brings in Massacre's creatures, maps and
   vehicles. A portal on the main map (at 240, 245) takes you to
   Massacre's safe zone, and from there to its cities, forests, towers
