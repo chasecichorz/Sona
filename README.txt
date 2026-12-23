@@ -751,8 +751,9 @@ before.
   effects start, never your plain microphone. Changes made quickly one
   after another all take, and the last one is what you get.
 - Each effect adds a little delay: about 20 milliseconds for echo
-  removal, 35 for noise removal and 60 for a deep or high voice, which
-  is fine for talking to people.
+  removal, 35 for noise removal and 60 for a deep or high voice, and the
+  effects microphone itself about 10 more, which is fine for talking to
+  people.
 - "Turn all effects off" switches every effect off and gives your
   microphone back.
 
