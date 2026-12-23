@@ -828,17 +828,28 @@ person the computer logged in automatically (or used to), the same way
 Fenrir does on the text consoles. Its sounds follow that person's sound
 pack, and Event sounds switched off in Sona Manager means no sounds.
 
+When nothing talks at all, press Control+Alt+H twice: Sona Assist opens
+speaking by itself, so a Sona helper can connect and fix the computer.
+
 The text consoles are still there: Control+Alt+F2 to F6, where Fenrir
-talks. After logging in at a text console, type sona-repair (or sona
-repair) and press Enter for the Sona Repair Menu: a plain numbered menu
-that lets you restart desktop speech and the accessibility bus, pick a
-sound card and unmute volume, join a Wi-Fi network, roll back to an
-earlier Sona version, start or stop Sona Assist remote help, check
-speech, sound, network and disk status, start the desktop, or reboot.
+talks. After logging in at a text console, the Sona console menu opens by
+itself. Nothing has to be typed: Up and Down arrows go through the
+choices and Fenrir says each one, Enter picks it, and Escape goes back (a
+choice's number picks it at once too). Its choices: start the Sona
+desktop (the first one), restart desktop speech and the accessibility
+bus, pick a sound card and unmute the volume, join a Wi-Fi network, undo
+changes made with Sona Manager (the changes are listed to pick from), start
+or stop Sona Assist remote help, check speech, sound, network and disk
+status, read why the desktop did not start, and restart or shut down.
+"Go to the command prompt" (or Escape) leaves it; type sona-repair to open
+it again. Its choice "Open this menu when I log in at a text console"
+turns the menu off and on; when it is off, logging in only says how to
+open it.
 If you would rather the computer started at a text console when
 automatic login is off, as Sona did before December 2026, turn on the
 setting sona.textConsoleLogin (Sona Manager, Settings) and restart. After
-logging in there, type start-sona to start the desktop.
+logging in there, Start the Sona desktop in the console menu starts the
+desktop (or type start-sona).
 
 
 The Sona Main Menu

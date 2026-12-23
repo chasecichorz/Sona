@@ -34,6 +34,31 @@ December 23, 2026
     Manager. Where Sona Manager can't make a change because a file was
     written by hand, it now says that Get Support can sort it out with you.
 
+- The text console needs no typed commands any more. After logging in at
+  a text console (Control+Alt+F2, where Fenrir talks), the Sona console
+  menu opens by itself: Up and Down arrows go through the choices and
+  Fenrir says each one, Enter picks it, Escape goes back. Start the Sona
+  desktop is the first choice; the others repair speech, sound and Wi-Fi,
+  undo changes (picked from a list, no numbers to type), start Sona
+  Assist, read why the desktop did not start, and restart. To keep the
+  plain command prompt, choose "Open this menu when I log in at a text
+  console" in the menu, or press Escape to leave it; sona-repair opens it
+  again.
+
+- Sona Telegram 1.1.0 shows what was shared in a chat. Control+M, in the
+  list of chats or in a chat, lists the kinds with how many there are:
+  photos, videos, files, links, music, voice messages, video messages,
+  GIFs, polls, mentions, pinned messages and chat photos. Enter opens or
+  plays an item, Control+S saves it in Downloads, Control+L copies a
+  link, and Control+G goes to the message in the chat. Typing searches,
+  and Alt+A searches all your chats. Control+I tells you about the chat:
+  what it is about, its link, and its members. F1 lists all the keys.
+  Update everything brings it if you have Sona Telegram.
+
+- Sona on Arch: Sona Manager also recognises Sona's own Arch edition by its
+  new system name (os-release ID=sona, based on Arch). Nothing changes on
+  NixOS.
+
 - Sona on Arch now calls itself Sona everywhere: in the boot menus of its
   disc and of the installed computer, and in System Information. It says
   "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
