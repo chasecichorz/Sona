@@ -951,8 +951,13 @@ check("and signs in through agy itself, in the web browser",
       w.pump(lambda: w.called("sign_in_known")[-1:] == [(True,)], 5) and
       acp("authenticate")[-1]["params"] == {"methodId": "oauth-personal"})
 w.choose = lambda *a, **k: "terminal-login"
-check("or in a terminal, and then looks every few seconds", ag.ANTIGRAVITY.sign_in(w) is True
-      and terminal_lines(2)[-1][-1].startswith("agy acp --login"))
+w.sign_in_out_of_sight = lambda argv, **k: w.calls.append(("sign_in_out_of_sight",
+                                                            (argv, k))) or True
+check("or with a code, out of sight with no terminal, and then looks every few seconds",
+      ag.ANTIGRAVITY.sign_in(w) is True and w.called("sign_in_out_of_sight")
+      and w.called("sign_in_out_of_sight")[-1][0][1:] == ["acp", "--login"]
+      and w.called("sign_in_out_of_sight")[-1][1].get("open_page") is True,
+      str(w.called("sign_in_out_of_sight")))
 w = fresh(ag.ANTIGRAVITY)
 w.backend.start(w.folder)
 w.pump(lambda: w.called("sign_in_known"), 5)
@@ -978,10 +983,10 @@ check("the files it keeps", [os.path.basename(p) for p in (ag.SETTINGS, ag.HISTO
 print("== Claude Code Window: unchanged by the move to sonaagent")
 # The help as it was before the move (its SHA-256), with Remote Control's
 # and Reasoning effort's lines added since, and without the command to type
-# for the terminal (December 23, 2026). When the help is changed on
-# purpose, put the new one's here.
+# for the terminal and with Remote Control every time (December 23,
+# 2026). When the help is changed on purpose, put the new one's here.
 check("its help is word for word as before", hashlib.sha256(cl.HELP.encode()).hexdigest() ==
-      "ad2f700ea249851422726ab89ee5c235bce26d32b85348bbd03ca17f15f466ed",
+      "4c77be3df12c258833ec4ab78b087761ce876d797eb31c914c268d62576e74b8",
       hashlib.sha256(cl.HELP.encode()).hexdigest())
 check("the files it keeps are where they were", [os.path.basename(p) for p in (
     cl.SETTINGS, cl.HISTORY, cl.SESSIONS)] == ["claude.json", "claude-history.json",
@@ -1022,7 +1027,7 @@ b.on_line(object(), {"type": "result"})
 check("lines from a claude program that was ended are left alone",
       len(w.called("turn_done")) == 2)
 check("Commands: its own, and not the ones for a terminal", [k for k, _ in b.command_rows()]
-      == ["compact", "remote-control"], str(b.command_rows()))
+      == ["compact", "remote-control", "rc-every-time"], str(b.command_rows()))
 
 
 # ---------- Claude Code: Remote Control ----------
@@ -1206,6 +1211,105 @@ check("an older Claude Code that doesn't say: the person's own setting counts",
       w.backend.rc == "on")
 w.backend.end()
 os.remove(os.path.join(HOME, ".claude", "settings.json"))
+
+print("== Claude Code Window: Remote Control every time, in Commands")
+settings_path = os.path.join(HOME, ".claude", "settings.json")
+with open(settings_path, "w") as f:
+    json.dump({"model": "opus", "permissions": {"allow": ["Bash(ls)"]}}, f)
+w = fresh(cl.CLAUDE)
+rows = dict(w.backend.command_rows())
+check("Commands has Remote Control every time, saying it is off",
+      rows.get("rc-every-time", "").startswith("Remote Control every time Claude Code "
+                                               "starts: off"), str(rows.get("rc-every-time")))
+w.backend.command_chosen("rc-every-time")
+with open(settings_path) as f:
+    now = json.load(f)
+check("Enter on it turns Claude Code's own remoteControlAtStartup on, keeping the rest",
+      now == {"model": "opus", "permissions": {"allow": ["Bash(ls)"]},
+              "remoteControlAtStartup": True} and cl.remote_control_at_startup(), str(now))
+check("and says so", "turns on every time Claude Code starts" in said(w), said(w))
+check("the line then says on", dict(w.backend.command_rows())["rc-every-time"].startswith(
+    "Remote Control every time Claude Code starts: on"))
+w.backend.command_chosen("rc-every-time")
+with open(settings_path) as f:
+    now = json.load(f)
+check("Enter again takes it out, and nothing else", now == {
+    "model": "opus", "permissions": {"allow": ["Bash(ls)"]}}, str(now))
+with open(settings_path, "w") as f:
+    f.write("{ not json")
+w.backend.command_chosen("rc-every-time")
+check("a settings file that isn't JSON is not written over, and that is said",
+      open(settings_path).read() == "{ not json" and "could not be changed" in said(w), said(w))
+os.remove(settings_path)
+chat_rows = dict(fresh(cl.ClaudeChatAgent(), cl.CHAT_FOLDER).backend.command_rows())
+check("Claude Chat has no such line", "rc-every-time" not in chat_rows)
+
+print("== Claude Code Window: signing in with no terminal (sonaagent/login.py)")
+login = load("sonaagent_login", os.path.join(ROOT, "sona-tools", "sonaagent", "login.py"))
+ADDR = "https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz"
+fake_login = os.path.join(BIN, "fake-login")
+with open(fake_login, "w") as f:
+    f.write(f"""#!{sys.executable}
+# Prints what claude auth login prints (Claude Code 2.1), in a terminal.
+import sys, time
+out = sys.stdout
+out.write("Opening browser to sign in\u2026\\r\\nIf the browser didn't open, visit:\\r\\n")
+out.write("\\x1b]8;;{ADDR}\\x07{ADDR}\\x1b]8;;\\x07\\r\\n")
+out.write("Paste code here if prompted > ")
+out.flush()
+if sys.argv[1:] == ["callback"]:
+    time.sleep(1)
+    out.write("\\r\\nLogin successful.\\r\\n")
+    sys.exit(0)
+if sys.argv[1:] == ["hang"]:
+    time.sleep(60)
+code = sys.stdin.readline().strip()
+if code == "good-code#xyz":
+    out.write("Login successful.\\r\\n")
+    sys.exit(0)
+out.write("OAuth error: Invalid code\\r\\n")
+sys.exit(1)
+""")
+os.chmod(fake_login, stat.S_IRWXU)
+
+
+def sign_in_run(mode, code=None, cancel=False):
+    got = {"address": [], "end": []}
+    run = login.LoginRun([fake_login] + ([mode] if mode else []),
+                         on_address=got["address"].append,
+                         on_end=lambda ok, last: got["end"].append((ok, last)))
+    run.start()
+    end = time.monotonic() + 10
+    while not got["address"] and time.monotonic() < end:
+        time.sleep(0.05)
+    if cancel:
+        run.cancel()
+    elif code is not None:
+        run.give_code(code)
+    run.ended.wait(10)
+    return got, run
+
+
+got, run = sign_in_run(None, " good-code#xyz \n")
+check("the sign-in address is picked out of the program's terminal output, once",
+      got["address"] == [ADDR], str(got["address"]))
+check("a pasted code is typed to it, without spaces, and it ends well",
+      got["end"] == [(True, "Login successful.")], str(got["end"]))
+got, run = sign_in_run(None, "wrong")
+check("a wrong code ends with the program's own reason", got["end"] == [
+    (False, "OAuth error: Invalid code")], str(got["end"]))
+got, run = sign_in_run("callback")
+check("signed in through the page, it ends well with no code typed",
+      got["end"] == [(True, "Login successful.")], str(got["end"]))
+got, run = sign_in_run("hang", cancel=True)
+check("Cancel stops the program, and it does not count as signed in",
+      run.cancelled and got["end"] and got["end"][0][0] is False
+      and run.process.poll() is not None, str(got["end"]))
+check("terminal escapes are taken out of what is shown",
+      login.plain_output("a\x1b[1mb\x1b[0m\x1b]8;;https://x\x07c\x1b]8;;\x07\r\n") == "abc\n")
+check("the window signs in with no terminal: no terminator in sona-claude's sign-in",
+      "terminator" not in open(os.path.join(ROOT, "sona-tools", "sona-claude")).read()
+      .split("def sign_in(self, ui):", 1)[1].split("def ", 1)[0])
 
 w = fresh(cl.CLAUDE)
 w.relabel = lambda: None

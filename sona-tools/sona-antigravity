@@ -2003,8 +2003,8 @@ class AntigravityAgent(Agent):
                                    "sign-in page",
                  "oauth-business": "With Gemini Enterprise: your work account, in your web "
                                    "browser",
-                 "terminal-login": "In a terminal, with a code: a terminal opens, with a web "
-                                   "address to open and a code to paste back",
+                 "terminal-login": "With a code: your web browser opens Google's sign-in "
+                                   "page, and you paste the code it gives in Sona's box",
                  "agent-platform": "With Gemini Enterprise Agent Platform (Vertex AI), as set "
                                    "up with gcloud",
                  "gemini-api-key": "With the Gemini API key in GEMINI_API_KEY"}
@@ -2018,7 +2018,16 @@ class AntigravityAgent(Agent):
         if chosen.get("type") == "terminal":
             args = chosen.get("args") if isinstance(chosen.get("args"), list) else ["--login"]
             backend.restart = True
-            return backend.terminal("Sign in to Antigravity", ["agy", "acp", *map(str, args)])
+            # Out of sight, with no terminal (sonaagent/login.py): agy only
+            # prints the address, so the window opens it.
+            program = agy_program()
+            if not program:
+                ui.note("Antigravity is not installed. Sona Manager, All Software, puts it "
+                        "back.")
+                return False
+            return ui.sign_in_out_of_sight([program, "acp", *map(str, args)], env=agy_env(),
+                                           title="Sign in to Antigravity", open_page=True,
+                                           cwd=ui.folder)
         backend.authenticate(got)
         if got in ("oauth-personal", "oauth-business"):
             ui.note("Your web browser opens Google's sign-in page. Sign in there, then come "

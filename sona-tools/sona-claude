@@ -568,6 +568,35 @@ def remote_control_at_startup():
     return isinstance(data, dict) and data.get("remoteControlAtStartup") is True
 
 
+def set_remote_control_at_startup(on):
+    """Turns "remoteControlAtStartup" on or off in the person's own Claude
+    Code settings (user scope), keeping everything else in the file. Raises
+    OSError or ValueError when the file can't be read as Claude Code's
+    settings, rather than write over it."""
+    folder = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    path = os.path.join(folder, "settings.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        text = ""
+    data = json.loads(text) if text.strip() else {}
+    if not isinstance(data, dict):
+        raise ValueError("it is not a list of settings")
+    if on:
+        data["remoteControlAtStartup"] = True
+    else:
+        data.pop("remoteControlAtStartup", None)
+    os.makedirs(folder, exist_ok=True)
+    tmp = path + ".sona-new"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    if os.path.exists(path):
+        os.chmod(tmp, os.stat(path).st_mode & 0o777)
+    os.replace(tmp, path)
+
+
 def rc_command(text):
     """A message that is the /remote-control (or /rc) command: (what to
     do, the name), what being "toggle", "on" or "off". None for any other
@@ -877,6 +906,11 @@ class ClaudeBackend(Backend):
                      "this conversation in the Claude app on your phone or at claude.ai/code "
                      f"(now {RC_WORDS[self.rc]}; Control+Shift+R)"))
         known["remote-control"] = known["rc"] = ""
+        if not self.ui.agent.chat:
+            # Claude Code's own setting, so it counts in the terminal too.
+            rows.append(("rc-every-time", "Remote Control every time Claude Code starts: "
+                         + ("on" if remote_control_at_startup() else "off")
+                         + " (Enter switches it)"))
         for name, text in sorted(commands):
             # Left out: ones that need a terminal, and Claude Code's
             # own inner ones.
@@ -886,6 +920,18 @@ class ClaudeBackend(Backend):
         return rows
 
     def command_chosen(self, name):
+        if name == "rc-every-time":
+            want = not remote_control_at_startup()
+            try:
+                set_remote_control_at_startup(want)
+            except (OSError, ValueError) as e:
+                self.ui.note("Claude Code's settings file could not be changed: "
+                             f"{getattr(e, 'strerror', None) or e}.")
+                return
+            self.ui.note("Remote Control now turns on every time Claude Code starts, here and "
+                         "in the terminal." if want else
+                         "Remote Control no longer turns on by itself when Claude Code starts.")
+            return
         self.ui.put_command(f"/{name} ", f"Slash {name} is in the message box. Add what it "
                             "needs, and press Enter.")
 
@@ -1194,7 +1240,7 @@ class ClaudeBackend(Backend):
                 why = {"ended_elsewhere": "it was turned off on your phone or at claude.ai, "
                        "or this conversation was opened somewhere else",
                        "auth": "Claude Code's sign-in is no longer good. Sign in again "
-                       "(claude auth login)"}.get(kind, detail or "the connection ended")
+                       "with the Sign in button"}.get(kind, detail or "the connection ended")
                 ui.note("Remote Control is off: " + why + (
                     f" ({detail})" if detail and kind in ("ended_elsewhere", "auth") else "")
                     + ".")
@@ -1375,9 +1421,9 @@ class ClaudeAgent(Agent):
                "F1 reads the keys.")
     not_signed_in_words = (
         "Claude Code is not signed in for your account on this computer, so it cannot "
-        "answer yet. Press Alt+I, the Sign in button: a terminal opens where Claude Code "
-        "asks you to sign in with your Claude account. When that is done, come back to "
-        "this window.")
+        "answer yet. Press Alt+I, the Sign in button: your web browser opens Claude's "
+        "sign-in page, where you sign in with your Claude account. If the page gives you "
+        "a code, paste it in the box Sona shows. Then come back to this window.")
     commands_title = "Claude Code's commands"
     commands_ok = "_Put in the message box"
     help_box = ("\n/rc or /remote-control, typed and sent, turns Remote Control on or off "
@@ -1432,9 +1478,10 @@ class ClaudeAgent(Agent):
         "the conversation. The button says whether it is on, and F2 says it too. What you "
         "type there is shown here, starting with \"From your phone or the web\", and "
         "read aloud, and Claude's replies are shown and read here as always. When it is "
-        "turned off on the phone, or the connection is lost, that is said. If your Claude "
-        "Code settings have remoteControlAtStartup on, it is turned on by itself whenever "
-        "Claude Code starts. It needs Claude Code signed in with a claude.ai account.\n"
+        "turned off on the phone, or the connection is lost, that is said. To have it "
+        "turned on by itself whenever Claude Code starts, choose \"Remote Control every "
+        "time\" in Commands (Claude Code's own remoteControlAtStartup setting). It needs "
+        "Claude Code signed in with a claude.ai account.\n"
         "Copy Remote Control link puts the conversation's link at claude.ai on the "
         "clipboard.\n"
         "Sign in is there when Claude Code is not signed in yet.")
@@ -1450,16 +1497,15 @@ class ClaudeAgent(Agent):
         return state
 
     def sign_in(self, ui):
-        term, program = shutil.which("terminator"), claude_program()
-        if not term or not program:
-            ui.note("Open a terminal and type: claude auth login")
+        # Out of sight, with no terminal: Claude Code opens its sign-in page
+        # in the web browser, and a code the page gives is pasted in Sona's
+        # own box (sonaagent/login.py, window.py sign_in_out_of_sight).
+        program = claude_program()
+        if not program:
+            ui.note("Claude Code is not installed. Sona Manager, All Software, puts it back.")
             return False
-        subprocess.Popen(
-            [term, "--title", "Sign in to Claude Code", "-x", "sh", "-c",
-             'claude auth login; echo; echo "Press Enter to close this window."; '
-             'read -r _'], start_new_session=True, env=claude_env())
-        ui.announce("A terminal opened where Claude Code asks you to sign in.")
-        return True
+        return ui.sign_in_out_of_sight([program, "auth", "login"], env=claude_env(),
+                                       title="Sign in to Claude Code")
 
     def suggest(self, prompt, reply, holder):
         return suggestions_for(prompt, reply, holder)
@@ -1533,9 +1579,10 @@ class ClaudeChatAgent(ClaudeAgent):
                "press Enter. F1 reads the keys.")
     not_signed_in_words = (
         "Claude is not signed in for your account on this computer, so it cannot answer "
-        "yet. Claude Chat uses Claude Code's sign-in. Press Alt+I, the Sign in button: a "
-        "terminal opens where you sign in with your Claude account. When that is done, "
-        "come back to this window.")
+        "yet. Claude Chat uses Claude Code's sign-in. Press Alt+I, the Sign in button: "
+        "your web browser opens Claude's sign-in page, where you sign in with your Claude "
+        "account. If the page gives you a code, paste it in the box Sona shows. Then come "
+        "back to this window.")
     help_box = help_keys = ""
     help_whole = (
         "A conversation with Claude, as in the Claude app. Type what you want in the "
