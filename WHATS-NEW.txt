@@ -10,6 +10,18 @@ says.
 December 22, 2026
 -----------------
 
+- DECtalk PC is easier to find, and its voices are there as soon as you
+  add it. In Sona Manager's Popular Software it is now also under Speech
+  and voices, next to DECtalk, where voices are looked for, and it is
+  listed once when you show everything. When a program with voices is
+  added or removed (DECtalk PC, DECtalk, Retro voices), Speech
+  Dispatcher now reads its settings again at once, so Orca, Linda's
+  Speech Dispatcher choice and spd-say have the new voices without
+  logging out; only what it is saying at that moment is cut off. Sona
+  Manager's Speech category calls DECtalk PC's sixteen voices by name
+  (DECtalk PC 4.6, US English, and so on), with Paul, Betty, Harry and
+  the others. Nothing to turn on or off.
+
 - Brandon's programs are listed under Made by the Sona team in Sona
   Manager's Popular Software: DECtalk PC, and the Gemini, GPT and Grok
   windows, each marked "by Brandon".

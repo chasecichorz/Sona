@@ -90,6 +90,17 @@ means a free hidden display number such as :91 or :93, never :0.
   on purpose: it is hard to understand, and its module crashed and held
   spd-say for ten seconds at a time. To restart it:
   systemctl --user restart speech-dispatcher.service
+- A running Speech Dispatcher reads its settings, and starts its engines,
+  only when it starts. DECtalk PC, added in Sona Manager on December 22,
+  2026, was in /etc and on the Speech page, but not in Orca, Linda's
+  Speech Dispatcher choice or "spd-say -O" until the next login. Speech
+  Dispatcher 0.12 reads its settings again on SIGHUP ("systemctl --user
+  reload speech-dispatcher.service", the unit's ExecReload): it ends its
+  engines, reads the file, starts the engines it names, and every
+  program stays connected. Only what is being said at that moment is
+  cut off. "sona speech-refresh" does that when the engines it has are
+  not the ones named (speechd_reload_changed). New engines need no
+  restart, and a restart drops every connection.
 - Speech Dispatcher's speed was measured on December 22, 2026, in a
   private sound system with a null output (section 3), ten times each,
   from the SPEAK command to the first sound. OpenEVV, as Sona sets it up:
@@ -529,6 +540,12 @@ a virtual machine.
   now reads with a profile that has the person's own database only
   (DCONF_PROFILE pointing at a file that says "user-db:user"). Do the
   same wherever "set by the person" matters.
+- On a switch, a person's Home Manager service runs again only if their
+  home settings changed. A step that has to follow a system setting must
+  carry it: home.nix's speechdRefresh has a hash of
+  services.speechd.config in a comment, so adding DECtalk or the Retro
+  voices (which change nothing else in home.nix) still refreshes the
+  person's speech settings and the running Speech Dispatcher.
 - Changes to how a computer logs in (automatic login, the login screen,
   the text console) are applied with "nixos-rebuild boot", never live. A
   live switch killed the desktop in a test machine.

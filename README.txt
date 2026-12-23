@@ -111,7 +111,9 @@ What you get
   Dispatcher choice, Orca and Fenrir, with Paul, Betty, Harry, Frank,
   Dennis, Kit, Ursula, Rita and Wendy; and a voice for Linda itself, in
   Linda's Voice settings, which starts speaking sooner; not installed
-  unless added: sona add dectalk-pc; try one in a terminal: spd-say -o
+  unless added: in Sona Manager's Popular Software, under Speech and
+  voices, or sona add dectalk-pc; its voices are in Speech Dispatcher at
+  once, without logging out; try one in a terminal: spd-say -o
   dtpc1-46-us hello), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
@@ -3018,7 +3020,9 @@ shortcuts for those same buttons.
   volume, M mutes it, and T tests it (a microphone test records four
   seconds and plays it back).
 - Speech (Alt+E): Linda's voice, speed, pitch, volume and punctuation,
-  and Speech Dispatcher's speed, pitch, volume and voice.
+  and Speech Dispatcher's speed, pitch, volume and voice. Voices added
+  from Popular Software, Speech and voices (DECtalk, DECtalk PC, Retro
+  voices), are in its list at once, without logging out.
 - Network (Alt+W): Wi-Fi networks in range; Connect to the selected
   network (or Enter) connects. Saved networks: Forget the selected
   saved network (or Delete) forgets one. Also turns Wi-Fi on or off.

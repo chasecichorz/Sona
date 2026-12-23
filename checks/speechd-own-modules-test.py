@@ -8,15 +8,23 @@ its own (AddModule), so Sona names them too:
 - in a settings file the person made (or an installer copied), only in a
   block between Sona's two lines, nothing else in it changed;
 - and Sona Manager's Speech page lists them.
-Runs in a scratch folder; never touches the real Speech Dispatcher.
+DECtalk PC's sixteen engines (dectalk-pc.nix) have names on the Speech
+page, and its speakers as their voices. And a running Speech Dispatcher
+reads its settings again when its engines changed since it started (a
+voice program added or taken away), never when it isn't running, and only
+once for the same engines.
+Runs in a scratch folder; never touches the real Speech Dispatcher
+(systemctl and spd-say are stand-ins inside this check).
 """
 
 import atexit
 import importlib.machinery
 import importlib.util
 import os
+import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -117,6 +125,106 @@ sm.speechd_refresh()
 lines = user_lines()
 check("an engine taken away is no longer named",
       not any('"sam-generic"' in ln for ln in lines) and lines[:len(mine_before)] == mine_before)
+
+# DECtalk PC: each engine dectalk-pc.nix makes has a name on the Speech
+# page, and its voices are the card's speakers.
+with open(os.path.join(TOP, "dectalk-pc.nix")) as f:
+    nix = f.read()
+block = nix[nix.index("passthru.modules = ["):]
+modules = re.findall(r'"([^"]+)"', block[:block.index("];")])
+check("dectalk-pc.nix makes sixteen engines", len(modules) == 16, str(modules))
+check("each DECtalk PC engine has a name on the Speech page",
+      all(sm.SPEECHD_ENGINES.get(n, "").startswith("DECtalk PC 4.") for n in modules),
+      str([n for n in modules if n not in sm.SPEECHD_ENGINES]))
+check("and the Speech page names no DECtalk PC engine that isn't made",
+      {n for n in sm.SPEECHD_ENGINES if n.startswith("dtpc1-")} == set(modules))
+voices = dict(sm.speechd_voices("dtpc1-46-us"))
+check("DECtalk PC's voices are its speakers",
+      len(voices) == 8 and voices.get("MALE1") == "Paul" and voices.get("FEMALE1") == "Betty",
+      str(voices))
+check("a voice type is called by its speaker",
+      sm.speechd_voice_label("dtpc1-46-gr", "CHILD_FEMALE") == "Kit")
+
+# A running Speech Dispatcher reads its settings again when its engines
+# changed. systemctl and spd-say are stand-ins here: no real command runs.
+unknown = []
+
+
+class Commands:
+    TimeoutExpired = subprocess.TimeoutExpired
+
+    def __init__(self, active=True, loaded=(), answers=True):
+        self.active, self.loaded, self.answers = active, list(loaded), answers
+        self.ran = []
+
+    def run(self, cmd, **_how):
+        self.ran.append(list(cmd))
+        done = subprocess.CompletedProcess
+        if cmd == ["systemctl", "--user", "--quiet", "is-active", "speech-dispatcher.service"]:
+            return done(cmd, 0 if self.active else 3, "", "")
+        if cmd == ["spd-say", "-O"]:
+            return done(cmd, 0, "OUTPUT MODULES\n" + "".join(n + "\n" for n in self.loaded)
+                        if self.answers else "", "")
+        if cmd == ["systemctl", "--user", "reload", "speech-dispatcher.service"]:
+            return done(cmd, 0, "", "")
+        unknown.append(list(cmd))
+        return done(cmd, 127, "", "")
+
+    def reloads(self):
+        return sum(c[2:3] == ["reload"] for c in self.ran)
+
+
+def reload_with(commands):
+    sm.subprocess = commands
+    try:
+        return sm.speechd_reload_changed()
+    finally:
+        sm.subprocess = subprocess
+
+
+os.remove(sm.SPEECHD_USER)       # no personal file: the system's settings count
+shutil.rmtree(sm.SPEECHD_OWN_MODULES)
+sm.SPEECHD_RELOADED = os.path.join(home, ".local", "state", "sona", "speechd-reloaded")
+sona_engines = ('AddModule "openevv" "/x/sd_openevv" "openevv.conf"\n'
+                'AddModule "espeak-ng" "sd_espeak-ng" "espeak-ng.conf"\n')
+with open(system, "w") as f:
+    f.write(sona_engines
+            + 'AddModule "dtpc1-46-us" "/x/sd_dtpc1" "dtpc1-46-us.conf"\n'
+            + 'AddModule "dtpc1-46-gr" "/x/sd_dtpc1" "dtpc1-46-gr.conf"\n')
+c = Commands(active=False)
+check("not running: left alone, and not started to ask it",
+      reload_with(c) is False and c.reloads() == 0 and ["spd-say", "-O"] not in c.ran)
+c = Commands(loaded=["openevv", "espeak-ng", "dtpc1-46-us", "dtpc1-46-gr"])
+check("running with the engines its settings name: nothing is done",
+      reload_with(c) is False and c.reloads() == 0)
+c = Commands(loaded=["openevv", "espeak-ng", "espeak-ng-fallback"])
+check("running without DECtalk PC, added since it started: it reads its settings again",
+      reload_with(c) is True and c.reloads() == 1)
+c = Commands(loaded=["openevv", "espeak-ng", "dtpc1-46-us"])
+check("told once for these engines, it is not told again (one that didn't load)",
+      reload_with(c) is False and c.reloads() == 0)
+with open(system, "w") as f:
+    f.write(sona_engines)
+c = Commands(loaded=["openevv", "espeak-ng", "dtpc1-46-us", "dtpc1-46-gr"])
+check("DECtalk PC taken away since it started: it reads its settings again",
+      reload_with(c) is True and c.reloads() == 1)
+with open(system, "a") as f:
+    f.write('AddModule "dectalk-generic" "sd_generic" "dectalk-generic.conf"\n')
+c = Commands(answers=False)
+check("no answer from it: nothing is done", reload_with(c) is False and c.reloads() == 0)
+with open(sm.SPEECHD_USER, "w") as f:
+    f.write('AddModule "espeak-ng" "sd_espeak-ng" "espeak-ng.conf"\n'
+            "# Set by Sona Manager's Speech category\n")
+c = Commands(loaded=["espeak-ng"])
+check("the personal settings file is the one compared, when there is one",
+      reload_with(c) is False and c.reloads() == 0)
+with open(sm.SPEECHD_USER, "w") as f:
+    f.write("DefaultRate 20\n")
+c = Commands(loaded=["espeak-ng"])
+check("settings that name no engine: nothing is asked or done",
+      reload_with(c) is False and c.ran == [])
+check("no other command was run", unknown == [], str(unknown))
+check("the real commands are back afterwards", sm.subprocess is subprocess)
 
 print()
 if failures:
