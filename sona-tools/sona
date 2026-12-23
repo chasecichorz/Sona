@@ -5291,7 +5291,9 @@ def hardware_summary():
             rows.append((k, v))
     os_name = dict(line.split("=", 1) for line in read("/etc/os-release").splitlines()
                    if "=" in line).get("PRETTY_NAME", "").strip('"')
-    add("Operating system", f"Sona, built on {os_name}" if os_name else "Sona")
+    # Sona on Arch names itself in os-release: "Sona (based on Arch Linux)".
+    add("Operating system", os_name if os_name.startswith("Sona") else
+        f"Sona, built on {os_name}" if os_name else "Sona")
     for label, when in installed_versions():
         add(label, when)
     add("Linux kernel", platform.release())

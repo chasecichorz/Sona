@@ -10,6 +10,11 @@ says.
 December 23, 2026
 -----------------
 
+- Sona on Arch now calls itself Sona everywhere: in the boot menus of its
+  disc and of the installed computer, and in System Information. It says
+  "based on Arch Linux", as Arch's rules ask. Help for it comes from Sona
+  (Control+Alt+H, or support@sonalinux.com), not from Arch's forums.
+
 - All Software in Sona Manager now shows every program in a category. A
   long list shows 500 at a time, and its last line, "Show more", adds the
   next 500 when you press Enter on it. The keyboard goes to the first new
