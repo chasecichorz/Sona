@@ -1312,6 +1312,10 @@ TRACK_WORDS = {
              "most people have it. You get fixes sooner, and sometimes a fault "
              "that nobody has found yet",
 }
+# Added where Sona Manager can't make a change because a file was written
+# by hand: the person is not left at a dead end, or sent to a terminal.
+HAND_HELP = (" A Sona helper can sort this out with you: Sona Manager, Get Support "
+             "(Control+Alt+H).")
 MOVED_TO_WEEKLY = (
     "Sona now comes out once a week instead of almost every day, so this computer "
     "now gets Weekly updates. To get every change as soon as it is made, choose "
@@ -1467,7 +1471,7 @@ def do_track(name, log):
     url = track_url(old)
     if track_of_url(url) is None:
         raise RuntimeError("This computer's flake.nix gets Sona from somewhere else, "
-                           "so weekly or daily updates can't be chosen here.")
+                           "so weekly or daily updates can't be chosen here." + HAND_HELP)
     if sona_url(url) == TRACKS[want]:
         return "Nothing to change. This computer gets " + TRACK_WORDS[want] + "."
     write_file(path, TRACK_LINE.sub(lambda m: m.group(1) + TRACKS[want] + m.group(3),
@@ -2071,7 +2075,7 @@ def do_linda_direct(on, log):
     now = linda_direct()
     if now is None:
         raise RuntimeError("This computer's flake.nix was changed by hand, so where "
-                           "Linda comes from can't be changed here.")
+                           "Linda comes from can't be changed here." + HAND_HELP)
     if now == on:
         return "Nothing to change: " + LINDA_WORDS[on] + "."
     path = flake_nix()
@@ -2081,7 +2085,7 @@ def do_linda_direct(on, log):
         m = re.search(r"[ \t]*inputs\.sona\.url\s*=\s*\"[^\"]*\";\n", old)
         if not m:
             raise RuntimeError("This computer's flake.nix was changed by hand, so "
-                               "where Linda comes from can't be changed here.")
+                               "where Linda comes from can't be changed here." + HAND_HELP)
         new = old[:m.end()] + LINDA_DIRECT_LINES + old[m.end():]
     else:
         new = LINDA_DIRECT_RE.sub("", old, count=1)
@@ -4082,9 +4086,10 @@ def face_add(user, log):
         reason = next((l for l in text.splitlines() if "rror" in l or "dark" in l.lower()),
                       text.splitlines()[-1] if text else "it didn't work")
         raise RuntimeError("Couldn't add your face: " + reason + ". If every picture "
-                           "was too dark, the camera's IR light isn't on yet; a "
-                           "sighted helper can switch it on with: sudo "
-                           "linux-enable-ir-emitter configure")
+                           "was too dark, the camera's IR light isn't on yet. Switching "
+                           "it on needs someone who can see the light: Get Support in "
+                           "Sona Manager (Get Help from a Sighted Helper) connects one. "
+                           "They run sudo linux-enable-ir-emitter configure.")
     if on_arch():
         return "Howdy saved your face. Sign-in depends on your existing authentication settings."
     return "Your face is added. Next time you're asked for your password, look at the "\
@@ -5055,7 +5060,7 @@ def do_user_admin(name, on, log):
         return f"{name} is already {'an administrator' if on else 'not an administrator'}."
     if not on and not mine.get("admin"):
         raise RuntimeError(f"{name} is an administrator in configuration.nix, so that "
-                           "can't be changed here.")
+                           "can't be changed here." + HAND_HELP)
     new = dict(users)
     new[name] = dict(mine, admin=on)
     return json_change(USERS_FILE, new, log,
@@ -6945,7 +6950,7 @@ def startup_set(file, on):
     target = os.path.join(USER_AUTOSTART, file)
     if os.path.realpath(target).startswith("/nix/store/"):
         raise RuntimeError("That one is part of Sona's own settings (home.nix), so it "
-                           "can't be switched here.")
+                           "can't be switched here." + HAND_HELP)
     source = next((os.path.join(d, file) for d in autostart_dirs()
                    if os.path.exists(os.path.join(d, file))), None)
     if source and on:
@@ -8734,7 +8739,7 @@ def without_accounts(text):
     if re.search(r"\busers\.users\b|\busers\s*=\s*\{|autoLogin", code):
         raise RuntimeError(NOT_PLAIN + "This computer's configuration.nix has accounts or "
                            "automatic login written by hand, so they can't be removed, and "
-                           "nothing was changed.")
+                           "nothing was changed." + HAND_HELP)
     return text
 
 
@@ -8771,12 +8776,12 @@ def reset_problem():
     if not PLAIN_FLAKE.fullmatch(plain_flake_text(text)):
         return (NOT_PLAIN + "This computer's /etc/nixos/flake.nix was changed by hand "
                 "(it has parts of its own), so Sona can't tell what to keep, and it "
-                "was not reset.")
+                "was not reset." + HAND_HELP)
     own = sorted(n for n in os.listdir(directory) if n.endswith(".nix")
                  and n not in ("flake.nix", "configuration.nix", "hardware-configuration.nix"))
     if own:
         return (NOT_PLAIN + "This computer's /etc/nixos has files of its own ("
-                + ", ".join(own) + "), so it was not reset.")
+                + ", ".join(own) + "), so it was not reset." + HAND_HELP)
     if not os.path.isfile(os.path.join(directory, "configuration.nix")):
         return NOT_PLAIN + "This computer has no /etc/nixos/configuration.nix, so it was not reset."
     if os.path.exists(RESET_PENDING):
@@ -15013,7 +15018,7 @@ def run_gui(update=False, tab=None, fix=None):
             now = linda_direct()
             if now is None:
                 self.tell("This computer's flake.nix was changed by hand, so where "
-                          "Linda comes from can't be changed here.", True)
+                          "Linda comes from can't be changed here." + HAND_HELP, True)
                 return
             d = Gtk.MessageDialog(transient_for=self, modal=True,
                                   message_type=Gtk.MessageType.QUESTION,

@@ -31,7 +31,8 @@ December 23, 2026
     page in your web browser, and shows its address to copy (it was sudo
     tailscale up in a terminal).
   - Messages that said to type a command now say where to go in Sona
-    Manager.
+    Manager. Where Sona Manager can't make a change because a file was
+    written by hand, it now says that Get Support can sort it out with you.
 
 - Sona on Arch now calls itself Sona everywhere: in the boot menus of its
   disc and of the installed computer, and in System Information. It says
