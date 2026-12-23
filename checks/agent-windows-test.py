@@ -977,10 +977,11 @@ check("the files it keeps", [os.path.basename(p) for p in (ag.SETTINGS, ag.HISTO
 # ---------- Claude ----------
 print("== Claude Code Window: unchanged by the move to sonaagent")
 # The help as it was before the move (its SHA-256), with Remote Control's
-# and Reasoning effort's lines added since. When the help is changed on
+# and Reasoning effort's lines added since, and without the command to type
+# for the terminal (December 23, 2026). When the help is changed on
 # purpose, put the new one's here.
 check("its help is word for word as before", hashlib.sha256(cl.HELP.encode()).hexdigest() ==
-      "dcef22f103964b19f5def5bc5a5ac944727cbee5fae6b87bc9a0e17e1f51581a",
+      "ad2f700ea249851422726ab89ee5c235bce26d32b85348bbd03ca17f15f466ed",
       hashlib.sha256(cl.HELP.encode()).hexdigest())
 check("the files it keeps are where they were", [os.path.basename(p) for p in (
     cl.SETTINGS, cl.HISTORY, cl.SESSIONS)] == ["claude.json", "claude-history.json",
