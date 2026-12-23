@@ -2,23 +2,25 @@
 # Mumble voice chat in a window made for screen readers, by Kevin.
 #
 # The window is Python and GTK, like Sona's other windows, from its own
-# repository (the "barnard-window" input in flake.nix). It runs Barnard
-# (barnard.nix) on a terminal it keeps hidden and talks to it through the
-# control link Sona Chat has (gui.go in chasecichorz/sona-chat), so Barnard still does the
-# connection, the sound, its settings and its actions menu. It shares the
-# saved servers with barnard-ui (~/.config/barnard/servers.conf).
+# repository (the "barnard-window" input in flake.nix). It drives Sona
+# Chat's engine (sona-chat-engine.nix), the same core as Sona Chat for
+# Windows, over a control link; until December 23, 2026 it ran terminal
+# Barnard on a hidden terminal instead. It keeps Barnard's settings
+# (~/.barnard.toml) and shares the saved servers with barnard-ui
+# (~/.config/barnard/servers.conf), so terminal Barnard, now an optional
+# program of its own, uses the same ones.
 #
-# It comes with Barnard: whoever has Barnard has the window too.
+# It is Sona Chat in Sona Manager (the catalog's "barnard").
 
 { lib, stdenv, python3, gtk3, gobject-introspection, wrapGAppsHook3,
-  openssl, xdg-utils, barnard, src }:
+  openssl, xdg-utils, sona-chat-engine, src }:
 
 let
   python = python3.withPackages (ps: [ ps.pygobject3 ]);
 in
 stdenv.mkDerivation {
   pname = "sona-barnard";
-  version = "1.0";
+  version = "3.0";
 
   inherit src;
 
@@ -31,6 +33,8 @@ stdenv.mkDerivation {
     install -Dm755 sona-barnard $out/bin/sona-barnard
     # Sona Chat is its name in the menu; both commands open it.
     ln -s sona-barnard $out/bin/sona-chat
+    # The engine too, for scripts and for Mumble without a window.
+    ln -s ${sona-chat-engine}/bin/sona-chat-engine $out/bin/sona-chat-engine
     install -Dm644 sona-barnard.desktop $out/share/applications/sona-barnard.desktop
     # Its name in the menu is Sona Chat (also for an older window that
     # still says Barnard).
@@ -38,11 +42,11 @@ stdenv.mkDerivation {
       --replace-quiet "Name=Barnard" "Name=Sona Chat"
   '';
 
-  # Sona's Barnard (with the control link), openssl for certificates and
-  # xdg-open for the logs folder.
+  # Sona Chat's engine, openssl for certificates and xdg-open for the logs
+  # folder.
   preFixup = ''
     gappsWrapperArgs+=(
-      --set-default SONA_BARNARD_BIN ${barnard}/bin/barnard
+      --set-default SONA_CHAT_ENGINE ${sona-chat-engine}/bin/sona-chat-engine
       --prefix PATH : ${lib.makeBinPath [ openssl xdg-utils ]}
     )
   '';

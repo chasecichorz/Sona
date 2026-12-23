@@ -56,8 +56,10 @@ let
   sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
   coderabbit = pkgs.callPackage "${sonaApps.coderabbit}/package.nix" { };
   barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
-  # Sona Chat's window, for Barnard without the terminal (barnard-window.nix).
-  sona-barnard = pkgs.callPackage ./barnard-window.nix { inherit barnard; src = sonaApps.barnard-window; };
+  # Sona Chat: its window (barnard-window.nix) and the engine under it, the
+  # same core as Sona Chat for Windows (sona-chat-engine.nix).
+  sona-chat-engine = pkgs.callPackage ./sona-chat-engine.nix { src = sonaApps.sona-chat; };
+  sona-barnard = pkgs.callPackage ./barnard-window.nix { inherit sona-chat-engine; src = sonaApps.barnard-window; };
   fenrir = pkgs.callPackage ./fenrir.nix { };
 
   # start-sona: start the desktop after logging in at a text console. It
@@ -1044,6 +1046,7 @@ in
     fenrir
     barnard
     sona-barnard
+    sona-chat-engine
     virtual-cables
     postroom-mail
     sona-media-center-app
@@ -1149,10 +1152,13 @@ in
   # Cloud storage (Google Drive, OneDrive, Dropbox...) for Sona Manager's
   # Cloud Storage category.
   ++ lib.optional (have "cloud-storage") pkgs.rclone
-  # Sona Chat: Barnard, a terminal client for Mumble voice chat
-  # (barnard.nix, from Chase's sona-chat), and the window that drives it,
-  # for using it without the terminal (barnard-window.nix).
-  ++ lib.optionals (have "barnard") [ barnard sona-barnard ]
+  # Sona Chat, Mumble voice chat in a window (barnard-window.nix, with
+  # its engine, sona-chat-engine.nix, from Chase's sona-chat).
+  ++ lib.optional (have "barnard") sona-barnard
+  # Barnard in the terminal (barnard.nix, the same code), with barnard-ui
+  # and sona-voice-chat: optional since December 23, 2026, for the console
+  # and SSH (Fenrir, Speakup) and for scripts. Sona Chat does not need it.
+  ++ lib.optional (have "barnard-terminal") barnard
   ++ [
     # Fenrir, the console screen reader (fenrir.nix); it runs as a service
     # set up further up.

@@ -343,17 +343,31 @@
     "name": "TeamTalk"
   },
   {
-    "about": "Mumble voice chat, in a window or in the terminal (Barnard), with the Sona community server",
+    "about": "Mumble voice chat in a window made for screen readers, with the Sona community server: the same as Sona Chat for Windows",
+    "by": "",
+    "commands": [
+      "sona-chat",
+      "sona-barnard",
+      "sona-chat-engine"
+    ],
+    "id": "barnard",
+    "mb": 40,
+    "minimal": false,
+    "name": "Sona Chat"
+  },
+  {
+    "about": "Barnard, Mumble voice chat in the terminal, for the text console and SSH (with Fenrir or Speakup) and for scripts. Sona Chat's window does not need it; both share your servers and settings",
     "by": "",
     "commands": [
       "barnard",
-      "sona-barnard",
-      "sona-chat"
+      "barnard-ui",
+      "sona-voice-chat"
     ],
-    "id": "barnard",
+    "id": "barnard-terminal",
     "mb": 16,
     "minimal": false,
-    "name": "Sona Chat"
+    "name": "Barnard (terminal Mumble client)",
+    "optional": true
   },
   {
     "about": "accessible games to play online",

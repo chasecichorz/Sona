@@ -2726,19 +2726,35 @@ Sona Chat: Mumble voice chat
 Mumble is voice chat on servers with channels: you go into a channel and
 talk with everyone in it, or write to them. Sona Chat is a Mumble program
 made for screen reader users, based on Barnard by Storm Dragon. It is
-the same program as Sona Chat for Windows. It runs in a terminal (type
-barnard), and barnard-ui keeps a list of servers for it.
+the same program as Sona Chat for Windows: since December 23, 2026 its
+window runs on the same engine (sona-chat-engine) as the Windows one, so
+both have the same features and sound.
 
 Sona Chat in the menu (Internet), or sona-chat, is its window, by Kevin.
-It runs Sona Chat for you on a terminal it keeps hidden, shows the list
-of channels and people and the log, and the screen reader speaks what is
-said: connecting, who joins and leaves, messages, who mutes or records.
-The event sounds play as in the terminal. The first time, Sona's own
+It shows the list of channels and people and the log, and the screen
+reader speaks what is said: connecting, who joins and leaves, messages,
+who mutes or records. The event sounds play on the speakers you chose in
+Settings, at the volume you chose there. The first time, Sona's own
 server, Sona Community (sonalinux.com), is put first in the server list;
 remove it and it stays removed. It comes with Full Sona; if it was
 removed, "sona add barnard" (or Sona Manager's Installed Programs) puts
-it back. sona-voice-chat still starts the terminal version straight onto
-Sona's server.
+it back.
+
+Barnard in the terminal: "Barnard (terminal Mumble client)" in Sona
+Manager, or "sona add barnard-terminal", is the same program for the
+text console and SSH (with Fenrir or Speakup) and for scripts: type
+barnard, or barnard-ui for its list of servers, or sona-voice-chat to go
+straight onto Sona's server. It is not installed by default any more;
+Sona Chat's window does not need it. Both use the same servers,
+settings and certificate.
+
+Scripts and shortcuts: "sona-chat --talk" turns talking on or off in the
+open window (give it a keyboard shortcut of your desktop to talk from
+any program); "sona-chat --command 'say Hello'" gives the window a
+command; a line written to the command pipe
+$XDG_RUNTIME_DIR/sona-chat/commands does the same. F1 in the window
+lists the commands. sona-chat-engine is Sona Chat without a window, for
+scripts and bots.
 
 Channel passwords: on a channel you run, the actions menu (Menu key)
 has Set channel password and Remove channel password. The password is
@@ -2761,14 +2777,19 @@ not registered can be registered there first; they need a certificate
 (Settings makes one). On the server, Server administrators lists them.
 
 Sound quality: Sona Chat sends at the best quality the server allows, by
-itself. Sona's server allows Mumble's best.
+itself. Sona's server allows Mumble's best. A stereo microphone is sent
+in stereo, other people are heard in stereo, and sound files are played
+into the channel in stereo. Noise suppression (F9) takes out fans and
+typing. Settings has the packet length and the incoming buffer for a
+slow connection.
 
 The window has views; Tab moves between them: Servers (the same list as
 barnard-ui), Channels and people, the Log, and the message box. F10
 opens the menus, F1 lists every key. Barnard's own keys work anywhere:
 
 - Control+T transmits (talks) or stops. With "Remember transmission
-  state" on (Settings), the next connection starts as you left it.
+  state" on (Settings), the next connection starts as you left it. With
+  "Push to talk" on (Settings), you talk only while you hold Control+T.
 - Alt+M mutes yourself, Alt+D deafens yourself, Control+R records, F9 is
   noise suppression, F12 automatic gain control, Control+Shift+Up and
   Down the microphone level, Control+I says where you are.
@@ -2781,7 +2802,10 @@ opens the menus, F1 lists every key. Barnard's own keys work anywhere:
   opens Barnard's actions menu for the line (F10 in Barnard): comments,
   statistics, and for administrators kick, ban, channels and the rest.
 - Settings (Control+Comma) has your name on servers, the sound devices,
-  event sounds, recording, and whether every log line is spoken. The Log
+  event sounds and their volume, push to talk, recording (WAV, FLAC or
+  Opus), and whether every log line is spoken. A server with a
+  certificate of its own making is offered to be trusted once, by its
+  fingerprint, as on Windows. The Log
   menu saves session logs (shared with barnard-ui) and shows past ones;
   the Settings menu makes, shows or imports your certificate.
 
@@ -3367,7 +3391,7 @@ Installed Programs, such as linda or yaru):
 - brave, dictation, orca, talking-clock, terminal, calculator,
   developer-tools, claude-code, codex, antigravity, postroom,
   thunderbird, evolution, vlc, spotify, sona-studio, virtual-cables,
-  teamtalk, barnard, rs-games, tux-typing, wine, steam, appimage,
+  teamtalk, barnard (Sona Chat), barnard-terminal, rs-games, tux-typing, wine, steam, appimage,
   cloud-storage, iphone, onboard, space-battles.
 
 - media-center: Sona Media Center, by Josh. Your music, recordings and

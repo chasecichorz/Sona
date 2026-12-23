@@ -7,6 +7,32 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 23, 2026
+-----------------
+
+- Sona Chat on Linux now runs on the same engine as Sona Chat for
+  Windows, so both have the same features and sound. Nothing runs in a
+  hidden terminal under the window any more. Your servers, settings,
+  volumes, channel passwords and certificate stay as they were. New in
+  the window: push to talk (Settings: hold Control+T to talk), a volume
+  for the event sounds, which now play on the speakers you chose, WAV
+  recordings, and trusting a server's own certificate once, as on
+  Windows. Scripts and keyboard shortcuts can drive it: "sona-chat
+  --talk" turns talking on or off, and "sona-chat --command 'say Hello'"
+  writes to your channel. F1 in Sona Chat says more.
+
+- Barnard, Mumble voice chat in the terminal, is now its own program in
+  Sona Manager: "Barnard (terminal Mumble client)". It is for the text
+  console and SSH (with Fenrir or Speakup) and for scripts. Sona Chat no
+  longer needs it, so it is not installed by default any more. To put it
+  back, find it in Sona Manager, or type: sona add barnard-terminal. It
+  uses the same servers and settings as Sona Chat.
+
+- Sona Assist's voice help now opens Sona Chat in a window of its own,
+  instead of Barnard in a terminal. As before, it talks at once, and it
+  never clashes with your usual Sona Chat.
+
+
 December 22, 2026
 -----------------
 
