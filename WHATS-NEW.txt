@@ -10,6 +10,14 @@ says.
 December 22, 2026
 -----------------
 
+- Microphone effects are steadier. Changing an effect, or its strength,
+  while a voice chat or a recorder uses your microphone no longer sends
+  it back to your plain microphone: it keeps Sona microphone (with
+  effects), with only a moment of silence while the new effects start.
+  Turning effects on and off quickly, one after another, no longer ends
+  in "The microphone effects could not be started", and no longer leaves
+  them half on. Nothing to do: your effects stay as you chose them.
+
 - New: Tux Typing (talking), under Games. It is the typing game for
   children by the Tux4Kids team, and Sona made it speak: the menus, the
   lessons, Phrase Typing, Fish Cascade and Comet Zap. It says each

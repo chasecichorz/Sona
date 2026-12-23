@@ -745,9 +745,15 @@ before.
   chose before, and they come from that one. Programs keep using Sona
   microphone (with effects). If your microphone is unplugged, the effects
   use the next one until it is back.
+- Changing the effects while a program records (a voice chat, a
+  recorder) is fine: the program keeps Sona microphone (with effects)
+  through every change, with only a moment of silence while the new
+  effects start, never your plain microphone. Changes made quickly one
+  after another all take, and the last one is what you get.
 - Each effect adds a little delay: about 20 milliseconds for echo
-  removal, 35 for noise removal and 60 for a deep or high voice, which
-  is fine for talking to people.
+  removal, 35 for noise removal and 60 for a deep or high voice, and the
+  effects microphone itself about 10 more, which is fine for talking to
+  people.
 - "Turn all effects off" switches every effect off and gives your
   microphone back.
 
@@ -757,10 +763,11 @@ one on, "sona mic-effects on deep strong" with a strength, "sona
 mic-effects off noise" turns one off and "sona mic-effects off" all of
 them; "sona mic-effects hear on" (or off) is Hear yourself, and "sona
 mic-effects list" lists them. What you chose is kept in
-~/.config/sona/mic-effects.json. The effects run as a small PipeWire of
-their own (the sona-mic-effects user service), only while an effect is
-on; your own PipeWire is not restarted and its settings are not
-written. On Arch, the category is there once the sona-manager package
+~/.config/sona/mic-effects.json. The effects run as two small PipeWires
+of their own (the sona-mic-effects user service), only while an effect is
+on: one holds Sona microphone (with effects), and stays; the other makes
+the effects, and is made again when they change. Your own PipeWire is not
+restarted and its settings are not written. On Arch, the category is there once the sona-manager package
 includes sona-mic-effects.
 
 
