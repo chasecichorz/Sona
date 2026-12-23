@@ -250,6 +250,16 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   nix shell nixpkgs#imagemagick -c import -window root FILE.png
 - Without a window manager, xdotool cannot give a window the keyboard.
   Start a window manager (Marco) in the rig, or use "xdotool windowfocus" first.
+- Without a window manager, "xdotool windowquit" does not close a
+  window the way Alt+F4 does: it asks the window manager, and there is
+  none. Send the window a WM_DELETE_WINDOW message yourself (a few lines
+  of ctypes and libX11: tests/x11_close.py in Sona Telegram), and the
+  program gets its delete-event as it would on a desktop.
+- In a GTK 3 list box, Tab went from row to row through the whole list
+  (Sona Telegram's chats, 2026-12-22), so a screen reader user had to
+  Tab past every chat to reach the next box. Handle Tab and Shift+Tab on
+  the rows yourself and move to the next part of the window, and check
+  the Tab order in the window test.
 - A stand-in on PATH does not help when a packaged program starts through
   a compiled wrapper that puts the real program first on its own PATH.
   Sona Media Center does this with mpv. Use the real program made silent

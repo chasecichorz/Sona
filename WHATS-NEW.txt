@@ -10,6 +10,16 @@ says.
 December 22, 2026
 -----------------
 
+- New: Sona Telegram, Chase's Telegram program for screen readers, under
+  Popular Software, Made by the Sona team (or "sona add sona-telegram").
+  Chats and messages are plain lists your screen reader reads, with
+  replies, edits, reactions and attachments said in words. It plays and
+  records voice messages, and says new messages, also with its window
+  closed. It needs a Telegram API ID first; its window says how to get
+  one. Press F1 in it for its keys. It starts when you log in, which you
+  can switch off in Sona Manager, Startup Programs; remove it with "sona
+  remove sona-telegram".
+
 - DECtalk PC can now be added. Adding it in Sona Manager ended in "The
   change didn't work. The log says why." on every computer: a file in its
   download still named a path of the computer it was made on, and Nix

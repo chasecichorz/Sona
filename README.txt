@@ -3422,6 +3422,55 @@ to take it away). It is Chase's talking word tool with word games
 - Word data: WordNet 3.0, the CMU Pronouncing Dictionary and Hunspell
   en_US, all free; the licenses are in its README.
 
+Sona Telegram
+-------------
+
+Optional, under Popular Software, Made by the Sona team; or in a
+terminal: sona add sona-telegram (and sona remove sona-telegram to take
+it away). It is Chase's Telegram program for screen readers
+(github.com/chasecichorz/sona-telegram), in a plain window with a list
+of chats and a list of messages. Open it from the menu (Internet, Sona
+Telegram) or with sona-telegram. Telegram's own library, TDLib, does all
+of Telegram's work.
+
+- It needs a Telegram API ID first, which Telegram gives each program.
+  Until it has one, the window says how to get yours: log in at
+  https://my.telegram.org, choose API development tools, fill in the
+  form, and put the api_id and api_hash it shows in
+  ~/.config/sona-telegram/api.json, like this:
+  {"api_id": 1234567, "api_hash": "0123456789abcdef0123456789abcdef"}
+  Then choose Check again. (A computer-wide one can go in
+  /etc/sona/telegram-api.json.)
+- Logging in: your phone number with its country code, then the code
+  Telegram sends, then your two-step password if you have one. Telegram,
+  Log out, in the menu (F10) logs this computer out.
+- The chats: Up and Down arrows; each says its name, unread messages,
+  pinned, muted and the last message. Enter opens one. Control+F
+  searches the chats by name.
+- In a chat, each message reads "who, when: what", then what it replies
+  to, where it was forwarded from, whether it was edited, its reactions
+  and attachments. The chat opens at the first unread message, and
+  messages are marked read as you read them.
+- Keys in a chat: Escape back to the chats; Control+N or Alt+M the
+  message box (Enter sends, Shift+Enter a new line); R reply; E edit your
+  own; Delete delete, after a question; Control+End the newest; F2 say
+  it again; Space or Enter plays a voice message, Escape stops it;
+  Control+R records a voice message, Control+R again sends it, Escape
+  throws it away; Control+O opens an attachment, Control+S saves it in
+  Downloads; Control+F searches the chat, F3 finds the next. F1 is help,
+  Control+Q quits.
+- New messages: the one in the chat you are reading is read out; one in
+  another chat gets your sound pack's message sound and a spoken notice.
+  Muted chats stay quiet. Settings (F10, Telegram, Settings): Speak new
+  messages for all chats, only private chats, or off, and the sound on
+  or off. Do not disturb (sona-notify quiet on) silences it too.
+- It starts when you log in, so notices come while its window is
+  closed; closing the window keeps it running. Switch that off in Sona
+  Manager, Startup Programs (Sona Telegram). Without a login, it does
+  not stay running.
+- Your login and chats are in ~/.local/share/sona-telegram, which only
+  you can read. Nothing is logged with message text.
+
 Android and virtual machines
 ----------------------------
 
