@@ -30,6 +30,129 @@ def make_stub(bindir, name, body):
     return path
 
 
+def arrows(repair, env, log, scratch):
+    import pty
+    import select
+    import time
+    env = dict(env)
+    env.pop("DISPLAY", None)
+    env["XDG_CONFIG_HOME"] = os.path.join(scratch, "home", ".config")
+    env["XDG_STATE_HOME"] = os.path.join(scratch, "home", ".local", "state")
+    os.makedirs(os.path.join(env["XDG_STATE_HOME"], "sona"), exist_ok=True)
+    with open(os.path.join(env["XDG_STATE_HOME"], "sona", "start-sona.log"), "w") as f:
+        f.write("(EE) no screens found\n")
+    seen = [""]
+
+    def run(keys_and_waits):
+        master, slave = pty.openpty()
+        p = subprocess.Popen([sys.executable, repair, "console"], env=env,
+                             stdin=slave, stdout=slave, stderr=slave)
+        os.close(slave)
+        out = b""
+
+        def until(text, seconds=10, start=0):
+            nonlocal out
+            end = time.monotonic() + seconds
+            while text.encode() not in out[start:] and time.monotonic() < end:
+                if select.select([master], [], [], 0.2)[0]:
+                    try:
+                        out += os.read(master, 4096)
+                    except OSError:
+                        break
+            return text.encode() in out[start:]
+        results = []
+        for key, wait_for in keys_and_waits:
+            if key:
+                os.write(master, key)
+            before = len(out)
+            ok = until(wait_for, start=before)
+            results.append(ok)
+            if not ok:
+                print("   (waited for " + repr(wait_for) + ", got "
+                      + repr(out[before:].decode(errors="replace")[-300:]) + ")")
+        try:
+            p.wait(10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+        until("\x00", 0.3)
+        os.close(master)
+        seen[0] = out.decode(errors="replace")
+        return results, p.returncode
+
+    down, up, home, end, enter, esc = b"\x1b[B", b"\x1b[A", b"\x1b[H", b"\x1b[F", b"\r", b"\x1b"
+    results, code = run([
+        (None, "Start the Sona desktop, 1 of 12"),
+        (down, "Restart desktop speech and accessibility bus, 2 of 12"),
+        (end, "Go to the command prompt, 12 of 12"),
+        (up, "Open this menu when I log in at a text console: on, 11 of 12"),
+        (down, "Go to the command prompt, 12 of 12"),
+        (down, "Start the Sona desktop, 1 of 12"),
+        (end, "12 of 12"),
+        (home, "Start the Sona desktop, 1 of 12"),
+        (enter, "Starting the Sona desktop..."),
+        (None, "Start the Sona desktop, 1 of 12"),
+        (b"9", "(EE) no screens found"),
+        (b"4", "Undo the last change, 1 of 3"),
+        (down, "Go back to before one of these changes, 2 of 3"),
+        (enter, "Change 7, Monday 21 December, 14:05: Installed Firefox, 1 of 3"),
+        (down, "Change 6, Sunday 20 December, 10:00: Turned on Bluetooth, 2 of 3"),
+        (enter, "Yes, 1 of 2"),
+        (enter, "Went back to before change 6."),
+        (b"d", "Restart the desktop now? Programs open on it are closed."),
+        (enter, "The desktop is starting again."),
+        (b"2", "HDMI Monitor Audio (current, muted, 20 percent), 1 of 4"),
+        (b"l", "Did you hear that? Keep HDMI Monitor Audio?"),
+        (down, "No, 2 of 2"),
+        (enter, "Did you hear that? Keep USB Headphones?"),
+        (enter, "Yes."),
+        (b"8", "Restart the computer, 1 of 3"),
+        (esc, "Back."),
+        (b"a", "This menu no longer opens by itself."),
+        (esc, "To open this menu again, type sona-repair and press Enter."),
+    ])
+    names = ["the console menu opens on Start the Sona desktop, and says where it is",
+             "Down says the next choice", "End goes to the last", "Up goes back one",
+             "Down again", "Down from the last goes round to the first", "End again",
+             "Home goes to the first", "Enter on Start the Sona desktop starts it",
+             "the menu comes back afterwards", "9 reads why the desktop did not start",
+             "a number picks its choice at once", "Down in the undo menu",
+             "Enter lists the changes to pick from, nothing to type",
+             "Down goes to the next change", "Enter asks Yes or No",
+             "Enter on Yes goes back to before that change",
+             "D, with the login screen running, asks before restarting the desktop",
+             "Enter on Yes restarts it", "2 opens the sound cards",
+             "Listen to each tries the first card and asks", "Down goes to No",
+             "No goes on to the next card", "Yes keeps it",
+             "8 opens restart or shut down", "Escape goes back without restarting",
+             "A turns off opening at login", "Escape leaves, and says how to come back"]
+    for ok, what in zip(results, names):
+        check(ok, "arrow keys: " + what)
+    calls = open(log).read()
+    check("start-sona" in calls, "arrow keys: start-sona was run")
+    check("sudo sona revert 6" in calls, "arrow keys: sudo sona revert 6 was run")
+    check("systemctl reboot" not in calls and "systemctl poweroff" not in calls,
+          "arrow keys: Escape restarted nothing")
+    check(code == 0, f"arrow keys: the menu ended cleanly (rc={code})")
+    check("systemctl --no-ask-password restart display-manager.service" in calls,
+          "arrow keys: Restart the desktop restarts the display manager")
+    check("pactl set-default-sink alsa_output.usb" in calls and "sona-sound" not in calls,
+          "arrow keys: Listen to each chooses cards itself, with no window")
+    check("of 12" not in calls, "with Fenrir running, the menu leaves the speaking to it")
+    open(log, "w").close()
+    os.remove(os.path.join(env["XDG_CONFIG_HOME"], "sona", "console-menu.json"))
+    env["FENRIR_OFF"] = "1"
+    results, code = run([(None, "Start the Sona desktop, 1 of 12"), (esc, "To open this menu")])
+    check(all(results) and "spd-say Start the Sona desktop, 1 of 12"
+          in open(log).read(), "with Fenrir not running, the menu speaks for itself")
+    del env["FENRIR_OFF"]
+    with open(os.path.join(env["XDG_CONFIG_HOME"], "sona", "console-menu.json"), "w") as f:
+        f.write('{"open": false}\n')
+    results, code = run([(None, "To start the Sona desktop, type start-sona")])
+    check(results[0] and code == 0 and "Up and Down" not in seen[0],
+          "with the menu turned off, login only says the two lines")
+
+
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
@@ -68,7 +191,7 @@ elif sys.argv[1:] == ["list", "short", "sink-inputs"]:
 """)
         make_stub(bindir, "systemctl", common + """
 if "is-active" in sys.argv:
-    print("active")
+    print("inactive" if "fenrir.service" in sys.argv and os.environ.get("FENRIR_OFF") else "active")
 """)
         make_stub(bindir, "sona-reader", common + """
 if len(sys.argv) == 1:
@@ -196,6 +319,11 @@ else:
               "a name typed by hand is joined with hidden yes")
         check("connect HomeNet hidden" not in calls and "connect Back\\slash:Net hidden" not in calls,
               "networks picked from the scan are not marked hidden")
+
+        # 5. The arrow keys, on a terminal (a pseudo terminal here), as after
+        # logging in at a text console: sona-repair console.
+        open(log, "w").close()
+        arrows(repair, env, log, scratch)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 

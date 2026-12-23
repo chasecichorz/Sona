@@ -2,18 +2,25 @@
 """sona-repair: talking repair menu for the Sona text console (Control+Alt+F2
 with Fenrir) or any terminal.
 
-    sona-repair           open the numbered repair menu
+    sona-repair           open the repair menu
+    sona-repair console   the same menu, as it opens by itself after logging
+                          in at a text console: Start the Sona desktop first
     sona-repair status    print a plain health summary and exit
     sona-repair --help    show usage
 
 Designed for screen readers (Fenrir on text consoles, Linda or Orca in a
-terminal): short plain sentences, numbered choices, no box drawing or screen
-clearing that confuses console screen readers.
+terminal): short plain sentences, no box drawing or screen clearing that
+confuses console screen readers. Nothing has to be typed: Up and Down
+arrows go through the choices (each one is printed, so the screen reader
+says it), Enter picks one and Escape goes back. A choice's number or letter
+picks it at once too. When the input is not a terminal (a script), it reads
+numbered choices one line at a time, as before.
 """
 
 import getpass
 import os
 import re
+import select
 import shutil
 import subprocess
 import sys
@@ -47,7 +54,120 @@ def ask(prompt):
         return ""
 
 
+def arrow_keys():
+    """True when the menus are worked with the arrow keys: a person at a
+    terminal. Scripts (and the tests) type numbered choices instead."""
+    return (sys.stdin.isatty() and sys.stdout.isatty()
+            and not os.environ.get("SONA_REPAIR_NUMBERS"))
+
+
+def read_key(fd):
+    """One key press from a terminal in cbreak mode: "up", "down", "home",
+    "end", "enter", "escape", or the character typed."""
+    b = os.read(fd, 1)
+    if b == b"\x1b":
+        if not select.select([fd], [], [], 0.1)[0]:
+            return "escape"
+        seq = b""
+        while select.select([fd], [], [], 0.02)[0] and len(seq) < 8:
+            seq += os.read(fd, 1)
+            if seq[-1:].isalpha() or seq[-1:] == b"~":
+                break
+        return {b"[A": "up", b"OA": "up", b"[B": "down", b"OB": "down",
+                b"[H": "home", b"OH": "home", b"[1~": "home", b"[7~": "home",
+                b"[F": "end", b"OF": "end", b"[4~": "end", b"[8~": "end",
+                b"[5~": "home", b"[6~": "end"}.get(seq, "")
+    if b in (b"\r", b"\n"):
+        return "enter"
+    if b == b"\x03":
+        raise KeyboardInterrupt
+    if b == b"\x04":
+        return "escape"
+    return b.decode(errors="ignore")
+
+
+_VOICE = []
+
+
+def voice(text):
+    """Say a menu line with speech-dispatcher when no console screen reader
+    (Fenrir) is running to read it, so the menu talks even then. With Fenrir
+    running, it reads what is printed, and this says nothing."""
+    if os.environ.get("SONA_REPAIR_NO_SPEECH") or not shutil.which("spd-say"):
+        return
+    if not _VOICE:
+        r = run_cmd(["systemctl", "is-active", "fenrir.service"], timeout=5)
+        _VOICE.append(r.stdout.strip() != "active")
+    if _VOICE[0]:
+        run_cmd(["spd-say", "-C"], timeout=5)
+        try:
+            subprocess.Popen(["spd-say", text], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+
+
+def pick(title, items, prompt="Choose a number: "):
+    """Offer the choices items, [(key, label)], and return the key of the one
+    picked, or the back key ("0") when Escape is pressed.
+
+    At a terminal: the title and the first choice are printed, Up and Down
+    (also Home and End) print the next choice, Enter picks it, a choice's
+    own number or letter picks it at once, and Escape goes back. Each line
+    printed is what the screen reader says. Otherwise the numbered list is
+    printed and a line is read, as before."""
+    if not arrow_keys():
+        if title:
+            print(title)
+        for key, label in items:
+            print(f"{key}. {label}")
+        return ask(prompt)
+    import termios
+    import tty
+    back = next((k for k, _ in items if k == "0"), "")
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
+    at = 0
+    print(f"{title} Up and Down arrows choose, Enter picks, Escape goes back."
+          if title else "Up and Down arrows choose, Enter picks, Escape goes back.")
+
+    def show(first=False):
+        line = f"{items[at][1]}, {at + 1} of {len(items)}"
+        print(line, flush=True)
+        voice((title + " " if first and title else "") + line)
+    try:
+        tty.setcbreak(fd, termios.TCSANOW)  # keeps keys pressed ahead
+        show(first=True)
+        while True:
+            key = read_key(fd)
+            if key in ("down", "up"):
+                at = (at + (1 if key == "down" else -1)) % len(items)
+                show()
+            elif key in ("home", "end"):
+                at = 0 if key == "home" else len(items) - 1
+                show()
+            elif key == "enter":
+                break
+            elif key == "escape":
+                print("Back.", flush=True)
+                return back
+            elif key:
+                found = [i for i, (k, _) in enumerate(items) if k.lower() == key.lower()]
+                if found:
+                    at = found[0]
+                    break
+    except KeyboardInterrupt:
+        print()
+        return back
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+    print(f"{items[at][1]}.", flush=True)
+    return items[at][0]
+
+
 def confirm(prompt):
+    if arrow_keys():
+        return pick(prompt, [("y", "Yes"), ("n", "No")]) == "y"
     ans = ask(f"{prompt} (yes or no): ").lower()
     return ans in ("y", "yes")
 
@@ -121,11 +241,11 @@ def select_sink(sink):
 
 def action_pick_sound():
     print()
-    print("Sound outputs:")
     sinks = list_sinks()
     if not sinks:
         print("No sound outputs were found. Try restarting audio or rebooting.")
         return
+    items = []
     for i, s in enumerate(sinks, 1):
         desc = s["description"] or s["name"]
         bits = []
@@ -136,17 +256,14 @@ def action_pick_sound():
         if s["volume_pct"] is not None:
             bits.append(f"{s['volume_pct']} percent")
         extra = f" ({', '.join(bits)})" if bits else ""
-        print(f"{i}. {desc}{extra}")
-    print("L. Listen to each sound card one by one (sona-sound pick)")
-    print("0. Back to repair menu")
-    choice = ask("Choose a number, L, or 0: ")
+        items.append((str(i), f"{desc}{extra}"))
+    items.append(("L", "Listen to each sound card one by one"))
+    items.append(("0", "Back to repair menu"))
+    choice = pick("Sound outputs:", items, "Choose a number, L, or 0: ")
     if not choice or choice == "0":
         return
     if choice.lower() == "l":
-        if shutil.which("sona-sound"):
-            run_cmd(["sona-sound", "pick"], timeout=180, capture=False)
-        else:
-            print("sona-sound is not installed.")
+        listen_to_each(sinks)
         return
     if choice.isdigit():
         idx = int(choice) - 1
@@ -154,6 +271,20 @@ def action_pick_sound():
             select_sink(sinks[idx])
             return
     print("That is not one of the choices.")
+
+
+def listen_to_each(sinks):
+    """Try each sound output in turn: it is chosen, says its name through
+    itself, and is kept when the person says yes. sona-sound pick does this
+    on the desktop, but it is a window, which a text console can't show."""
+    before = next((x for x in sinks if x["default"]), None)
+    for s in sinks:
+        select_sink(s)
+        if confirm(f"Did you hear that? Keep {s['description'] or s['name']}?"):
+            return
+    if before:
+        select_sink(before)
+    print("None was kept, so the sound is where it was.")
 
 
 # ---------- restart speech ----------
@@ -267,12 +398,13 @@ def action_join_wifi():
     print("Scanning for Wi-Fi networks...")
     res = run_cmd(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"], timeout=20)
     nets = parse_wifi_list(res.stdout)
+    items = []
     for i, n in enumerate(nets[:15], 1):
         sec_word = "open" if not n["security"] or n["security"] == "--" else "secured"
-        print(f"{i}. {n['ssid']} (signal {n['signal']} percent, {sec_word})")
-    print("H. Type a network name by hand")
-    print("0. Back to repair menu")
-    choice = ask("Choose a number, H, or 0: ")
+        items.append((str(i), f"{n['ssid']} (signal {n['signal']} percent, {sec_word})"))
+    items.append(("H", "Type a network name by hand"))
+    items.append(("0", "Back to repair menu"))
+    choice = pick("Wi-Fi networks:", items, "Choose a number, H, or 0: ")
     if not choice or choice == "0":
         return
     ssid = ""
@@ -348,10 +480,9 @@ def action_rollback():
             print(f"  {line}")
     else:
         print("No changes to list. You can still undo the last change.")
-    print("1. Undo the last change (sudo sona undo)")
-    print("2. Go back to before a change, by its number (sudo sona revert NUMBER)")
-    print("0. Back to repair menu")
-    choice = ask("Choose 1, 2, or 0: ")
+    choice = pick("", [("1", "Undo the last change"),
+                       ("2", "Go back to before one of these changes"),
+                       ("0", "Back to repair menu")], "Choose 1, 2, or 0: ")
     if choice == "1":
         if not confirm("Undo the last system change now?"):
             print("Cancelled.")
@@ -362,7 +493,13 @@ def action_rollback():
         else:
             print("Undo did not finish cleanly.")
     elif choice == "2":
-        num = ask("Number of the change to go back before: ")
+        if arrow_keys():
+            num = pick("Which change?", [(n, line) for n, line in changes[:10]] +
+                       [("0", "Back to repair menu")])
+            if num == "0":
+                return
+        else:
+            num = ask("Number of the change to go back before: ")
         if num not in {n for n, _line in changes}:
             print("That is not one of the changes listed.")
             return
@@ -468,12 +605,24 @@ def action_start_desktop():
     run_cmd(["start-sona"], timeout=None, capture=False)
 
 
+def action_restart_desktop():
+    print()
+    if not confirm("Restart the desktop now? Programs open on it are closed."):
+        print("Cancelled.")
+        return
+    r = run_cmd(["systemctl", "--no-ask-password", "restart", "display-manager.service"],
+                timeout=60)
+    if r.returncode == 0:
+        print("The desktop is starting again. Control+Alt+F1 goes to it.")
+    else:
+        print("The desktop could not be restarted from here. Restart the computer instead, "
+              "with Restart or shut down the computer.")
+
+
 def action_power():
     print()
-    print("1. Restart the computer")
-    print("2. Shut down the computer")
-    print("0. Back to repair menu")
-    choice = ask("Choose 1, 2, or 0: ")
+    choice = pick("", [("1", "Restart the computer"), ("2", "Shut down the computer"),
+                       ("0", "Back to repair menu")], "Choose 1, 2, or 0: ")
     if choice == "1" and confirm("Restart the computer now?"):
         run_cmd(["systemctl", "reboot"], timeout=15, capture=False)
     elif choice == "2" and confirm("Shut down the computer now?"):
@@ -482,20 +631,77 @@ def action_power():
 
 # ---------- main menu ----------
 
-def menu_loop():
-    print("Sona Repair Menu.")
+CONSOLE_SETTING = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "sona", "console-menu.json")
+DESKTOP_LOG = os.path.join(
+    os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "sona", "start-sona.log")
+
+
+def console_menu_wanted():
+    """Whether the menu opens by itself after logging in at a text console."""
+    try:
+        import json
+        with open(CONSOLE_SETTING, encoding="utf-8") as f:
+            return json.load(f).get("open") is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def set_console_menu_wanted(want):
+    import json
+    os.makedirs(os.path.dirname(CONSOLE_SETTING), exist_ok=True)
+    with open(CONSOLE_SETTING + ".new", "w", encoding="utf-8") as f:
+        json.dump({"open": bool(want)}, f)
+        f.write("\n")
+    os.replace(CONSOLE_SETTING + ".new", CONSOLE_SETTING)
+
+
+def action_desktop_log():
+    print()
+    try:
+        with open(DESKTOP_LOG, errors="replace") as f:
+            lines = [ln.rstrip() for ln in f if ln.strip()]
+    except OSError:
+        print("The desktop has not left a log here yet.")
+        return
+    print("The last lines the desktop wrote when it started:")
+    for ln in lines[-15:]:
+        print(ln)
+    print("End of the log. Sona Assist (in this menu) lets a helper read all of it.")
+
+
+def menu_loop(console=False):
+    title = "Sona console menu." if console else "Sona Repair Menu."
+    print(title)
     while True:
         print()
-        print("1. Restart desktop speech and accessibility bus")
-        print("2. Pick sound card and unmute volume")
-        print("3. Join a Wi-Fi network")
-        print("4. Undo changes made with Sona Manager")
-        print("5. Start or stop Sona Assist remote help")
-        print("6. Check speech, sound, network, and disk status")
-        print("7. Start the Sona desktop")
-        print("8. Restart or shut down the computer")
-        print("0. Exit to the command prompt")
-        choice = ask("Choose a number (0 to 8): ")
+        items = [
+            ("1", "Restart desktop speech and accessibility bus"),
+            ("2", "Pick sound card and unmute volume"),
+            ("3", "Join a Wi-Fi network"),
+            ("4", "Undo changes made with Sona Manager"),
+            ("5", "Start or stop Sona Assist remote help"),
+            ("6", "Check speech, sound, network, and disk status"),
+            ("7", "Start the Sona desktop"),
+            ("8", "Restart or shut down the computer"),
+        ]
+        if not os.environ.get("DISPLAY") and run_cmd(
+                ["systemctl", "is-active", "display-manager.service"], timeout=5
+        ).stdout.strip() == "active":
+            # The login screen or desktop is there, but perhaps not working.
+            items.insert(7, ("D", "Restart the desktop"))
+        if console:
+            # After logging in at a text console the desktop is what most
+            # people want, so it comes first.
+            items.insert(0, items.pop(6))
+            if os.path.isfile(DESKTOP_LOG):
+                items.append(("9", "Read why the desktop did not start"))
+            items.append(("A", "Open this menu when I log in at a text console: "
+                               + ("on" if console_menu_wanted() else "off")))
+            items.append(("0", "Go to the command prompt"))
+        else:
+            items.append(("0", "Exit to the command prompt"))
+        choice = pick("", items, "Choose a number (0 to 8): ")
         if choice in ("0", "q", "quit", "exit", ""):
             if choice == "":
                 # EOF exits cleanly; empty line repeats prompt when interactive.
@@ -503,6 +709,8 @@ def menu_loop():
                     break
                 continue
             print("Leaving Sona Repair Menu.")
+            if console:
+                print("To open this menu again, type sona-repair and press Enter.")
             break
         elif choice == "1":
             action_restart_speech()
@@ -521,6 +729,18 @@ def menu_loop():
             action_start_desktop()
         elif choice == "8":
             action_power()
+        elif choice.lower() == "d":
+            action_restart_desktop()
+        elif console and choice == "9" and os.path.isfile(DESKTOP_LOG):
+            action_desktop_log()
+        elif console and choice.lower() == "a":
+            want = not console_menu_wanted()
+            try:
+                set_console_menu_wanted(want)
+                print("This menu now opens when you log in at a text console." if want else
+                      "This menu no longer opens by itself. Type sona-repair to open it.")
+            except OSError as e:
+                print(f"The setting could not be saved: {e}")
         else:
             print("Please type a number from 0 to 8 and press Enter.")
 
@@ -532,6 +752,14 @@ def main(argv=None):
         return 0
     if argv and argv[0] == "status":
         print_status()
+        return 0
+    if argv and argv[0] == "console":
+        # Run by the login shell at a text console (sona.nix).
+        if not console_menu_wanted() or not arrow_keys():
+            print("To start the Sona desktop, type start-sona and press Enter.")
+            print("For the Sona repair menu, type sona-repair and press Enter.")
+            return 0
+        menu_loop(console=True)
         return 0
     menu_loop()
     return 0

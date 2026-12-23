@@ -188,8 +188,8 @@ let
       if systemctl --no-ask-password restart display-manager.service; then
         exit 0
       fi
-      echo "The desktop could not be started from here. Restart the computer with:"
-      echo "systemctl reboot"
+      echo "The desktop could not be started from here. Restart the computer: in the"
+      echo "Sona console menu, Restart or shut down the computer (or type systemctl reboot)."
       exit 1
     fi
     log="''${XDG_STATE_HOME:-$HOME/.local/state}/sona"
@@ -210,7 +210,7 @@ let
       echo "The desktop did not start. The reason is at the end of the file"
       echo "$log/start-sona.log"
     else
-      echo "The desktop has closed. Type start-sona to start it again, or exit to log out."
+      echo "The desktop has closed. Start the Sona desktop in the menu starts it again."
     fi
   '';
   # Sona Bluetooth Pairing, by Carol Weeks (bt-pair.nix); its source is the
@@ -455,13 +455,21 @@ in
     Welcome to Sona. Type your user name and press Enter, then type your
     password and press Enter. The password is not read out.
   '';
-  # Said after logging in at a text console.
+  # After logging in at a text console, the Sona console menu opens: Start
+  # the Sona desktop first, then the repair menu's choices, all with the
+  # arrow keys and Enter (sona-repair console). Escape, or "Go to the
+  # command prompt", leaves it; its own last choice stops it opening at
+  # login, and then only the two lines below are said.
   environment.loginShellInit = ''
     case "$(tty 2>/dev/null)" in
       /dev/tty[0-9]*)
         if [ -z "$DISPLAY" ]; then
-          echo "To start the Sona desktop, type start-sona and press Enter."
-          echo "For the Sona repair menu, type sona-repair and press Enter."
+          if [ -t 0 ] && [ -t 1 ] && command -v sona-repair >/dev/null 2>&1; then
+            sona-repair console
+          else
+            echo "To start the Sona desktop, type start-sona and press Enter."
+            echo "For the Sona repair menu, type sona-repair and press Enter."
+          fi
         fi ;;
     esac
   '';

@@ -10,6 +10,17 @@ says.
 December 23, 2026
 -----------------
 
+- The text console needs no typed commands any more. After logging in at
+  a text console (Control+Alt+F2, where Fenrir talks), the Sona console
+  menu opens by itself: Up and Down arrows go through the choices and
+  Fenrir says each one, Enter picks it, Escape goes back. Start the Sona
+  desktop is the first choice; the others repair speech, sound and Wi-Fi,
+  undo changes (picked from a list, no numbers to type), start Sona
+  Assist, read why the desktop did not start, and restart. To keep the
+  plain command prompt, choose "Open this menu when I log in at a text
+  console" in the menu, or press Escape to leave it; sona-repair opens it
+  again.
+
 - All Software in Sona Manager now shows every program in a category. A
   long list shows 500 at a time, and its last line, "Show more", adds the
   next 500 when you press Enter on it. The keyboard goes to the first new

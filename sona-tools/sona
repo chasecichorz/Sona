@@ -10176,8 +10176,11 @@ TOUR = [
      "Aira. If nothing is talking, press Control+Alt+H twice, and Sona Assist "
      "opens speaking by itself."),
     ("If the desktop doesn't start",
-     "Press Control+Alt+F2 for a text console, where the Fenrir screen reader "
-     "talks. Log in there, and type sona help to see what Sona can do. "
+     "Press Control+Alt+H twice: Sona Assist opens speaking by itself, so a "
+     "Sona helper can connect. Or press Control+Alt+F2 for a text console, "
+     "where the Fenrir screen reader talks. Log in there, and the Sona console "
+     "menu opens: Up and Down arrows choose, Enter picks. It starts the "
+     "desktop, fixes speech, sound and Wi-Fi, and undoes changes. "
      "Control+Alt+F1 goes back to the desktop."),
     ("That's the tour",
      "You're ready. The Sona Manual on your desktop explains everything in "
