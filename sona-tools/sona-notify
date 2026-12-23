@@ -201,14 +201,20 @@ def changing(path):
             os.close(lock)
 
 
-def set_quiet(want):
-    """Switches do not disturb: True, False, or None for the other way
-    round. Gives back what it is now; raises OSError if it can't be saved."""
+def set_setting(key, want):
+    """Switches one setting ("quiet", "speak" or "sound"): True, False, or
+    None for the other way round. Gives back what it is now; raises OSError
+    if it can't be saved."""
     with changing(CONFIG):
         settings = load_settings()
-        settings["quiet"] = (not settings["quiet"]) if want is None else want
+        settings[key] = (not settings[key]) if want is None else want
         write_json(CONFIG, settings)
-    return settings["quiet"]
+    return settings[key]
+
+
+def set_quiet(want):
+    """Switches do not disturb (see set_setting)."""
+    return set_setting("quiet", want)
 
 
 def load_list():
@@ -1086,9 +1092,19 @@ def window_app():
             clear.connect("clicked", lambda w: self.clear())
             self.quiet = Gtk.CheckButton.new_with_mnemonic("Do _not disturb")
             self.quiet_handler = self.quiet.connect("toggled", self.on_quiet)
+            # Speaking and the sound, each on its own (they were only in
+            # the settings file).
+            self.switches = {}
+            for key, label in (("speak", "_Speak notifications"),
+                               ("sound", "Play a so_und for each one")):
+                check = Gtk.CheckButton.new_with_mnemonic(label)
+                check.set_active(load_settings()[key])
+                handler = check.connect("toggled", self.on_switch, key)
+                self.switches[key] = (check, handler)
             self.close_button = Gtk.Button.new_with_mnemonic("_Close")
             self.close_button.connect("clicked", lambda w: self.close())
-            for b in (self.remove_button, clear, self.quiet, self.close_button):
+            for b in (self.remove_button, clear, self.quiet, self.switches["speak"][0],
+                      self.switches["sound"][0], self.close_button):
                 bar.pack_start(b, True, True, 0)
             box.pack_start(bar, False, False, 0)
 
@@ -1202,10 +1218,15 @@ def window_app():
                 # reached and says that it is empty.
                 self.fill(rows or [(None, "No notifications.", "")])
             self.show_buttons()
-            quiet = load_settings()["quiet"]
+            settings = load_settings()
+            quiet = settings["quiet"]
             if self.quiet.get_active() != quiet:
                 with self.quiet.handler_block(self.quiet_handler):
                     self.quiet.set_active(quiet)
+            for key, (check, handler) in self.switches.items():
+                if check.get_active() != settings[key]:
+                    with check.handler_block(handler):
+                        check.set_active(settings[key])
             return False
 
         def fill(self, rows):
@@ -1404,6 +1425,15 @@ def window_app():
                 return
             self.say(QUIET_WORDS[quiet])
 
+        def on_switch(self, check, key):
+            try:
+                now = set_setting(key, check.get_active())
+            except OSError:
+                self.say("That could not be changed.")
+                self.refresh()
+                return
+            self.say(SWITCH_WORDS[key][now])
+
     class App(Gtk.Application):
         def __init__(self):
             super().__init__(application_id=WINDOW_ID)
@@ -1426,6 +1456,12 @@ def window():
 # ---------- the commands for keys ----------
 
 QUIET_WORDS = {True: "Do not disturb on.", False: "Do not disturb off."}
+SWITCH_WORDS = {
+    "speak": {True: "Notifications are spoken.",
+              False: "Notifications are no longer spoken. They are still kept in this list."},
+    "sound": {True: "A sound plays for each notification.",
+              False: "No sound plays for notifications."},
+}
 
 
 def say_last():

@@ -10,6 +10,22 @@ says.
 December 23, 2026
 -----------------
 
+- More of Sona needs no terminal:
+  - The Notifications window (Super+N) has "Speak notifications" and
+    "Play a sound for each one", to turn either off (they were only in a
+    settings file).
+  - When a part of the desktop (the keys, the Desktop, notifications)
+    keeps stopping and Sona leaves it stopped, Sona now says so, and how
+    to get it back, instead of only writing it in a log.
+  - The login screen's help (F1) and its "The desktop could not be
+    started" message say that Control+Alt+F2 leads to the Sona console
+    menu, which repairs speech, sound and Wi-Fi.
+  - A community program with no window says so when it is installed;
+    one with a window no longer says its command is in the terminal.
+  - Station's menu entry says it opens in a text window. Microphone
+    effects that fail to start, and an i3 that can't be set up, point to
+    Get Support instead of a log file.
+
 - The Sona Manual, and the messages of the AI windows, the Talking Clock
   and the desktop, now say where to go instead of what to type: Sona
   Manager's All Software to add a program, Installed Programs to put one

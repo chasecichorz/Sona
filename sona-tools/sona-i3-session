@@ -48,7 +48,7 @@ if [ ! -s "$config/i3/config" ]; then
             spd-say -w "I 3 could not be set up, so MATE starts instead." 2>/dev/null
             exec mate-session
         fi
-        spd-say -w "I 3 could not be set up. Its log is in your home folder, in .local/state/sona." 2>/dev/null
+        spd-say -w "I 3 could not be set up, so it starts with its own plain settings. Sona Manager, Get Support, can find out why with you." 2>/dev/null
     fi
 elif [ "$(cat "$have" 2>/dev/null)" != "$want" ] && [ -d "$config/i3/scripts" ]; then
     # A newer I38 came with Sona: its scripts only.
