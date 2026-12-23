@@ -13,11 +13,15 @@ Terminal:
     sona track           say whether this computer gets weekly or daily
                          updates of Sona; sona track weekly (or daily)
                          changes it
+    sona update early    on weekly updates: get this week's changes now,
+                         once, and stay on weekly updates
     sona update apps     update only the apps (Sona's own programs and the
                          team's), not the ones that are open; sona update
                          core (or sona update) updates Sona itself
     sona app-updates     say whether apps update by themselves every day;
-                         sona app-updates off (or on) changes it
+                         sona app-updates off (or on) changes it; sona
+                         app-updates notices off (or on): a short notice
+                         when they did
     sona wifi            say the Wi-Fi network, band and signal; sona wifi
                          band 6 (or 5, 2.4 or auto) chooses the band, sona
                          wifi speed tests the internet speed, sona wifi check
@@ -1220,7 +1224,10 @@ def do_update(log):
     return (moved + " " + result) if moved else result
 
 
-def update_now(directory, log):
+def update_now(directory, log, stay=None):
+    """The update itself. stay: for sona update early, the flake.nix
+    (weekly) to put back once the newest versions are downloaded from
+    main, so the computer is built, and stays, on weekly updates."""
     old_lock = load_json(os.path.join(directory, "flake.lock"), {})
     old_nodes = old_lock.get("nodes", {})
     old_system = os.path.realpath("/run/current-system")
@@ -1237,6 +1244,8 @@ def update_now(directory, log):
             raise DownloadFailed("Couldn't download the updates just now. " + GITHUB_LIMIT
                                  + " Your system is unchanged.")
         raise DownloadFailed("Couldn't download the updates. Is the internet connected?")
+    if stay is not None:
+        stay_on_track(directory, stay)
     # Weekly updates never go back to an older Sona than this one.
     held = hold_back(directory, old_lock, log)
     if not rebuild(log):
@@ -1328,6 +1337,13 @@ MOVED_FROM_TESTING = (
 HELD_BACK = (
     "This computer already has a newer Sona than this week's version, so it keeps "
     "the one it has. Sona's next weekly version comes on Monday.")
+# Said after "sona update early" (Get this week's changes now).
+EARLY_DONE = (
+    "This week's changes were brought in early. The computer still gets Weekly "
+    "updates: it keeps this Sona until the next weekly version is newer.")
+EARLY_NOT_WEEKLY = (
+    "This computer gets Daily updates, so it gets every change as soon as it is "
+    "made. To update now: Update Sona in Sona Manager, or: sona update.")
 
 
 def flake_nix():
@@ -1455,6 +1471,166 @@ def hold_back(directory, old_lock, log):
                    timeout=900)
     log(HELD_BACK)
     return True
+
+
+def github_original(url):
+    """flake.lock's "original" for a github: address as flake.nix writes it
+    (github:OWNER/REPO or github:OWNER/REPO/BRANCH), or None."""
+    m = re.fullmatch(r"github:([^/]+)/([^/]+)(?:/([^/?]+))?", url or "")
+    if not m:
+        return None
+    original = {"owner": m.group(1), "repo": m.group(2), "type": "github"}
+    if m.group(3):
+        original["ref"] = m.group(3)
+    return original
+
+
+def stay_on_track(directory, text):
+    """For sona update early: flake.lock now has main's newest Sona. Put
+    flake.nix back as it was (weekly), and let the lock's Sona node name
+    that address again, so Nix takes the lock as it is (as held_lock does)
+    and the computer stays on weekly updates."""
+    write_file(os.path.join(directory, "flake.nix"), text)
+    path = os.path.join(directory, "flake.lock")
+    lock = load_json(path, {})
+    key = sona_key(lock.get("nodes", {}))
+    original = github_original(track_url(text))
+    if key and original:
+        lock["nodes"][key]["original"] = original
+        write_file(path, json.dumps(lock, indent=2) + "\n")
+
+
+def do_update_early(log):
+    """Weekly updates: get this week's changes now, once (sona update
+    early; Sona Manager, Updates, Get this week's changes now). The update
+    takes main's newest Sona, as Daily updates would, and the computer
+    stays on Weekly updates: the weekly versions that follow keep this
+    newer Sona (hold_back) until one is newer than it."""
+    if on_arch():
+        raise RuntimeError(TRACK_ARCH)
+    need_flake()
+    path = flake_nix()
+    old = flake_text(path)
+    # A plain install that never chose moves to weekly at its next update
+    # (due_track_move): this is that update, so it moves now.
+    move = due_track_move(old, plain_install(old))
+    weekly = move[0] if move else old
+    if track_of_url(track_url(weekly)) != "weekly":
+        if update_track() is None:
+            raise RuntimeError("This computer's flake.nix gets Sona from somewhere else, "
+                               "so this week's changes can't be brought in here.")
+        raise RuntimeError(EARLY_NOT_WEEKLY)
+    if move:
+        log(move[1])
+    log("Getting this week's changes now, from Daily updates.")
+    write_file(path, TRACK_LINE.sub(lambda m: m.group(1) + TRACKS["daily"] + m.group(3),
+                                    old, count=1))
+    try:
+        result = update_now(os.path.dirname(path), log, stay=weekly)
+    except RuntimeError:
+        # Stay on the updates that work, as before.
+        write_file(path, old)
+        raise
+    return ((move[1] + " ") if move else "") + EARLY_DONE + " " + result
+
+
+def next_track():
+    """"weekly" or "daily": what this computer's next update gets (a plain
+    install that never chose is moved to weekly then); None for a
+    flake.nix that gets Sona from somewhere else, or none at all."""
+    if on_arch() or not flake():
+        return None
+    text = flake_text(flake_nix())
+    move = due_track_move(text, plain_install(text))
+    return track_of_url(track_url(move[0] if move else text))
+
+
+# ----- what waits for the weekly release -----
+
+# Sona's What's new on main, the branch Daily updates follow. A plain file
+# from GitHub's file server, which does not count towards the 60 questions
+# an hour that GitHub's API answers (GITHUB_LIMIT).
+MAIN_WHATS_NEW_URL = "https://raw.githubusercontent.com/sona-linux/Sona/main/WHATS-NEW.txt"
+# The weekly release (.github/workflows/weekly-release.yml) is on Monday at
+# 4 AM in Chicago.
+WEEKLY_RELEASE_ZONE = "America/Chicago"
+
+
+def next_weekly_release(now=None):
+    """When the next weekly release is due, as a time with its zone, or None
+    if the computer's time zones can't be read."""
+    import datetime
+    try:
+        from zoneinfo import ZoneInfo
+        chicago = ZoneInfo(WEEKLY_RELEASE_ZONE)
+    except Exception:  # noqa: BLE001  (no time zone files)
+        return None
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    here = now.astimezone(chicago)
+    day = here.date() + datetime.timedelta(days=(0 - here.weekday()) % 7)
+    at = datetime.datetime.combine(day, datetime.time(4, 0), tzinfo=chicago)
+    if at <= here:
+        at = datetime.datetime.combine(day + datetime.timedelta(days=7),
+                                       datetime.time(4, 0), tzinfo=chicago)
+    return at
+
+
+def weekly_release_words(now=None, zone=None):
+    """The next weekly release in words, in this computer's own time:
+    "Monday at 4 AM", or "today at 4 AM" on a Monday before then."""
+    import datetime
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    at = next_weekly_release(now)
+    if at is None:
+        return "Monday"
+    local = at.astimezone(zone)
+    hour = local.hour % 12 or 12
+    clock = f"{hour}:{local.minute:02d}" if local.minute else str(hour)
+    clock += " AM" if local.hour < 12 else " PM"
+    day = ("today" if local.date() == now.astimezone(zone).date()
+           else local.strftime("%A"))
+    return f"{day} at {clock}"
+
+
+def fetch_main_whats_new():
+    import urllib.request
+    req = urllib.request.Request(MAIN_WHATS_NEW_URL, headers={"User-Agent": "sona-manager"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read(4_000_000).decode("utf-8", errors="replace")
+
+
+def weekly_waiting(fetch=None, have_text=None):
+    """On Weekly updates: how many of Sona's changes (the entries of What's
+    new) Daily updates have and this computer doesn't yet. They come with
+    the next weekly release. None when this computer isn't on Weekly
+    updates, or it can't be known just now (no internet)."""
+    if next_track() != "weekly":
+        return None
+    have = news_entries(read_whats_new_text() if have_text is None else have_text)
+    if not have:
+        return None
+    try:
+        main_text = (fetch or fetch_main_whats_new)()
+    except (OSError, ValueError):
+        return None
+    entries = news_entries(main_text)
+    if not entries:
+        return None
+    have = set(have)
+    return sum(1 for e in entries if e not in have)
+
+
+def waiting_words(n, now=None, zone=None):
+    """What is said about the changes that wait for the weekly release."""
+    things = "1 change to Sona is" if n == 1 else f"{n} changes to Sona are"
+    return (f"{things} waiting for the weekly update on "
+            f"{weekly_release_words(now, zone)}.")
+
+
+WAITING_CLI = ("To get them now: sona update early, once, or sona track daily, to get "
+               "every change as soon as it is made.")
+WAITING_GUI = ("To get them now, choose Get this week's changes now, once, or Daily "
+               "updates, to get every change as soon as it is made.")
 
 
 def do_track(name, log):
@@ -1935,6 +2111,8 @@ def do_update_apps(log, scheduled=False, waiting=False):
                 raise
             return str(e) + " The apps are tried again tomorrow."
         state["waiting"], state["last"] = plan["open"], int(time.time())
+        if scheduled:
+            note_app_news(state, plan["update"])
         save_app_state(state)
         return app_result(plan, plan["update"])
     need_flake()
@@ -2008,14 +2186,97 @@ def do_update_apps(log, scheduled=False, waiting=False):
     state["failed"] = {k: v for k, v in failed.items() if k in plan["failed"]}
     state["waiting"] = plan["open"]
     state["last"] = int(time.time())
+    if scheduled:
+        note_app_news(state, done)
     save_app_state(state)
     return app_result(plan, done)
+
+
+# ----- a short notice when apps updated by themselves -----
+
+# The daily app updates run as a system service, with nobody to tell. They
+# note what they updated ("news" in the app updates' state, which everyone
+# may read), and each person's "sona notify" (at login, in their own
+# session) gives a short notice about it once. A notification is read out
+# by the screen reader, and Do not disturb (Super+Control+N, sona-notify
+# quiet on) keeps it silent like any other. Each person can turn the
+# notices off: Sona Manager, Updates, or sona app-updates notices off.
+APP_NOTICES_OFF = os.path.expanduser("~/.config/sona/app-update-notices-off")
+APP_NOTICES_TOLD = os.path.expanduser("~/.local/state/sona/app-updates-told")
+# News older than this is not told any more (the computer was off, or
+# nobody was logged in for a day).
+APP_NEWS_FRESH = 24 * 3600
+
+
+def note_app_news(state, done):
+    """After a scheduled app update: what it updated, for the notice."""
+    import time
+    if done:
+        last = state.get("news") if isinstance(state.get("news"), dict) else {}
+        number = last.get("number") if isinstance(last.get("number"), int) else 0
+        state["news"] = {"number": number + 1, "time": int(time.time()),
+                         "apps": [app_label(k) for k in done]}
+
+
+def app_notices_on():
+    return not os.path.exists(APP_NOTICES_OFF)
+
+
+def do_app_notices(on):
+    """sona app-updates notices on/off: this person's choice, no password."""
+    if on:
+        if os.path.exists(APP_NOTICES_OFF):
+            os.remove(APP_NOTICES_OFF)
+        return APP_NOTICES_ON_WORDS + "."
+    os.makedirs(os.path.dirname(APP_NOTICES_OFF), exist_ok=True)
+    write_file(APP_NOTICES_OFF, "")
+    return APP_NOTICES_OFF_WORDS + "."
+
+
+APP_NOTICES_ON_WORDS = ("A short notice says which apps were updated by themselves. Do "
+                        "not disturb keeps it silent")
+APP_NOTICES_OFF_WORDS = "Apps are updated by themselves without a notice"
+
+
+def app_news_text(state=None, told=0, now=None):
+    """The notice about apps that updated by themselves since "told" (the
+    number of the news told last), or None if there is none to give."""
+    import time
+    state = load_app_state() if state is None else state
+    news = state.get("news")
+    if not isinstance(news, dict) or not isinstance(news.get("time"), int) \
+            or not isinstance(news.get("number"), int):
+        return None
+    now = time.time() if now is None else now
+    if news["number"] == told or now - news["time"] > APP_NEWS_FRESH:
+        return None
+    apps = [a for a in news.get("apps") or [] if isinstance(a, str) and a]
+    if not apps:
+        return None
+    return said_list(apps) + (" was" if len(apps) == 1 else " were") + " updated."
+
+
+def app_update_notice():
+    """In the person's session: the notice, once for each app update."""
+    state = load_app_state()
+    try:
+        told = int(read(APP_NOTICES_TOLD) or 0)
+    except (OSError, ValueError):
+        told = 0
+    text = app_news_text(state, told)
+    news = state.get("news") if isinstance(state.get("news"), dict) else {}
+    if isinstance(news.get("number"), int) and news["number"] != told:
+        os.makedirs(os.path.dirname(APP_NOTICES_TOLD), exist_ok=True)
+        write_file(APP_NOTICES_TOLD, str(news["number"]))
+    if text and app_notices_on():
+        toast("Sona apps updated", text)
 
 
 def app_updates_status():
     """What "sona app-updates" says."""
     state = load_app_state()
     lines = [(APP_UPDATES_ON if app_updates_daily(state) else APP_UPDATES_OFF) + "."]
+    lines.append((APP_NOTICES_ON_WORDS if app_notices_on() else APP_NOTICES_OFF_WORDS) + ".")
     if state.get("waiting"):
         lines.append("Waiting to be closed: " + said_list(app_label(k) for k in state["waiting"])
                      + ".")
@@ -2023,9 +2284,10 @@ def app_updates_status():
         import time
         lines.append("Last looked for app updates: "
                      + time.strftime("%A %d %B, %H:%M", time.localtime(state["last"])) + ".")
-    lines.append("Change it in Sona Manager, Updates: Update apps by myself every day, and "
-                 "Update apps now (or in a terminal: sona app-updates on or off, and "
-                 "sona update apps).")
+    lines.append("Change it in Sona Manager, Updates: Update apps by myself every day, "
+                 "Tell me when apps were updated by themselves, and Update apps now (or "
+                 "in a terminal: sona app-updates on or off, sona app-updates notices on "
+                 "or off, and sona update apps).")
     return "\n".join(lines)
 
 
@@ -10734,9 +10996,22 @@ def notify_at_login():
             check_once(at_login)
         except Exception as e:  # noqa: BLE001
             print(f"sona notify: the update check didn't work: {e}", file=sys.stderr)
+    def apps_told():
+        try:
+            app_update_notice()
+        except Exception as e:  # noqa: BLE001  (nor must this)
+            print(f"sona notify: the app update notice didn't work: {e}", file=sys.stderr)
     check(at_login=True)
+    apps_told()
+    looked = time.monotonic()
     while True:
-        time.sleep(3600)
+        # Every five minutes for the apps' notice, which only reads a file;
+        # GitHub is asked once an hour at most.
+        time.sleep(300)
+        apps_told()
+        if time.monotonic() - looked < 3600:
+            continue
+        looked = time.monotonic()
         try:
             due = time.time() - os.path.getmtime(LAST_CHECK) >= 20 * 3600
         except OSError:
@@ -10824,7 +11099,12 @@ def check_once(at_login=False):
     if not changed:
         set_pending_updates(None)
         if at_login:
-            toast("Sona is up to date", "There are no updates to install.")
+            waiting = weekly_waiting()
+            if waiting:
+                toast("Sona is up to date for Weekly updates",
+                      waiting_words(waiting) + " To get them now: Sona Manager, Updates.")
+            else:
+                toast("Sona is up to date", "There are no updates to install.")
         return 0
     # Not over the welcome tour. At the very first login the tour is open
     # by now, and the question would take the keyboard in the middle of
@@ -12492,7 +12772,8 @@ def cli(argv):
             return 0
         if argv and argv[0] in ("aur-find", "aur-add", "aur-updates", "needs"):
             return arch_software_cli(argv)
-        if argv and argv[0] in backend.actions and "apps" not in argv[1:3] and not (
+        if argv and argv[0] in backend.actions and "apps" not in argv[1:3] \
+                and argv[1:2] != ["early"] and not (
                 argv[0] in ("add", "install", "remove", "uninstall") and flatpak_on()
                 and any(a.startswith("flatpak:") for a in argv[1:])):
             return backend.change_cli(argv, print_safely)
@@ -12688,7 +12969,14 @@ def cli(argv):
                 print("Updates are available for: " + ", ".join(changed) +
                       "." + backend.update_hint)
                 return 10
-            print("Everything is up to date.")
+            waiting = weekly_waiting()
+            if waiting:
+                # Weekly updates have nothing new yet, but Daily updates do:
+                # said, so that "up to date" isn't all a person hears.
+                print("Everything is up to date for Weekly updates. "
+                      + waiting_words(waiting) + " " + WAITING_CLI)
+            else:
+                print("Everything is up to date.")
         elif cmd == "fingerprint":
             failed = False
             try:
@@ -13101,16 +13389,32 @@ def cli(argv):
                 return code
             result_out(do_update_apps(log, scheduled="--scheduled" in args,
                                       waiting="--waiting" in args))
+        elif cmd in ("update", "upgrade") and args[:1] == ["early"]:
+            # This week's changes now, staying on weekly updates.
+            if args != ["early"]:
+                raise RuntimeError("Say sona update early.")
+            if on_arch():
+                raise RuntimeError(TRACK_ARCH)
+            code = as_root(argv)
+            if code is not None:
+                if code == 0:
+                    print_finish_advice()
+                return code
+            result_out(do_update_early(log))
         elif cmd == "app-updates":
             if not args or args == ["status"]:
                 print(app_updates_status())
+            elif args in (["notices", "on"], ["notices", "off"]):
+                # Each person's own choice: no password.
+                print(do_app_notices(args[1] == "on"))
             elif args in (["on"], ["off"]):
                 code = as_root(argv)
                 if code is not None:
                     return code
                 print_safely(do_app_updates_choice(args[0] == "on"))
             else:
-                raise RuntimeError("Say sona app-updates on, or sona app-updates off.")
+                raise RuntimeError("Say sona app-updates on, or sona app-updates off, "
+                                   "or sona app-updates notices on, or off.")
         elif cmd in ("add", "install", "remove", "uninstall", "update", "upgrade", "undo"):
             code = as_root(argv)
             if code is not None:
@@ -13147,9 +13451,13 @@ def cli(argv):
             if on_arch():
                 print(TRACK_ARCH)
             elif not args or args[0] == "status":
-                now = update_track()
+                # What the next update gets: a plain install that never
+                # chose gets weekly updates from then on (due_track_move).
+                now = next_track()
                 print(f"This computer gets {TRACK_WORDS[now]}." if now else
                       "This computer's flake.nix gets Sona from somewhere else.")
+                if now and now != update_track():
+                    print("It moves to them at its next update.")
                 print("Change it with: sona track weekly, or sona track daily")
             elif args[0] in TRACK_NAMES:
                 code = as_root(argv)
@@ -13885,6 +14193,10 @@ def run_gui(update=False, tab=None, fix=None):
             self.pending_btn = Gtk.Button.new_with_label("Install pending updates")
             self.pending_btn.connect("clicked", lambda w: self.install_pending())
             self.pending_btn.set_no_show_all(True)
+            # Get this week's changes now is only there on Weekly updates.
+            self.early_btn = Gtk.Button.new_with_label("Get this week's changes now")
+            self.early_btn.connect("clicked", lambda w: self.update_early())
+            self.early_btn.set_no_show_all(True)
             for label, cb in (("_Check for updates", self.check),
                               (None, self.pending_btn),
                               ("Update _apps now", self.update_apps),
@@ -13892,6 +14204,7 @@ def run_gui(update=False, tab=None, fix=None):
                               ("Choose a rest_ore point" if on_arch() else "Und_o last change", self.undo),
                               ("_Linda updates...", self.linda_updates),
                               ("_Weekly or daily updates...", self.choose_track),
+                              (None, self.early_btn),
                               ("What changed since last update...", self.show_whats_changed)):
                 if label is None:
                     b = cb
@@ -13922,6 +14235,15 @@ def run_gui(update=False, tab=None, fix=None):
             self.app_daily_check.connect("toggled", self.on_app_daily_toggled)
             page.pack_start(self.app_daily_check, False, False, 0)
             buttons.append(self.app_daily_check)
+            # A short notice when they did (app_update_notice); this
+            # person's own choice, so no password.
+            self.app_notices_check = Gtk.CheckButton.new_with_label(
+                "Tell me when apps were updated by themselves")
+            self.app_notices_check.set_active(app_notices_on())
+            self.app_notices_check.connect(
+                "toggled", lambda w: self.say(do_app_notices(w.get_active())))
+            page.pack_start(self.app_notices_check, False, False, 0)
+            buttons.append(self.app_notices_check)
             self.add_tab(page, "Upda_tes", buttons, "update")
 
             # Get Support category: every way of getting help from a
@@ -14893,6 +15215,10 @@ def run_gui(update=False, tab=None, fix=None):
                 # button that has the focus leaves the window with none.
                 self.check_btn.grab_focus()
             self.pending_btn.set_visible(bool(waiting))
+            weekly = next_track() == "weekly"
+            if not weekly and self.early_btn.is_focus():
+                self.check_btn.grab_focus()
+            self.early_btn.set_visible(weekly)
 
         def install_pending(self):
             if not self.need_installed():
@@ -14961,13 +15287,23 @@ def run_gui(update=False, tab=None, fix=None):
             if not self.need_installed():
                 return
 
-            def found(changed, error):
+            def look(log):
+                changed = backend.updates()
+                # On weekly updates, with nothing new this week: how many
+                # changes Daily updates already have.
+                return changed, (None if changed else weekly_waiting())
+
+            def found(result, error):
                 if error:
-                    self.tell(changed, True)
+                    self.tell(result, True)
                     return
+                changed, waiting = result
                 if not changed:
                     set_pending_updates(None)
                     self.refresh_pending()
+                    if waiting:
+                        self.offer_waiting(waiting)
+                        return
                     self.tell("Everything is up to date. There is nothing to install.",
                               False)
                     return
@@ -14996,7 +15332,42 @@ def run_gui(update=False, tab=None, fix=None):
                 self.tell("The updates were not installed. To install them later, go "
                           "to the Updates category and press Install pending updates. "
                           "The button is there now, after Check for updates.", False)
-            self.work("Checking for updates.", lambda log: backend.updates(), found)
+            self.work("Checking for updates.", look, found)
+
+        def offer_waiting(self, waiting):
+            """Nothing new for Weekly updates, but Daily updates have
+            changes: say how many and when they come, and offer them now."""
+            text = "Everything is up to date for Weekly updates."
+            detail = waiting_words(waiting) + " " + WAITING_GUI
+            self.say(text + " " + detail, speak=False)
+            d = Gtk.MessageDialog(transient_for=self, modal=True,
+                                  message_type=Gtk.MessageType.INFO,
+                                  buttons=Gtk.ButtonsType.NONE, text=text)
+            d.format_secondary_text(detail)
+            d.add_button("_Close", Gtk.ResponseType.CLOSE)
+            d.add_button("Get this week's changes _now", 1)
+            d.add_button("Choose _Daily updates", 2)
+            d.set_default_response(Gtk.ResponseType.CLOSE)
+            self.notice(d, text + " " + detail + " Go back to Sona Manager to answer.")
+            answer = d.run()
+            d.destroy()
+            if answer == 1:
+                self.update_early()
+            elif answer == 2:
+                self.work("Choosing daily updates, and updating. This can take a while. "
+                          "You may be asked for your password.",
+                          self.as_root(["track", "daily"]), self.after_update)
+
+        def update_early(self):
+            """This week's changes now, once, staying on weekly updates."""
+            if not self.free() or not self.need_installed():
+                return
+            if next_track() != "weekly":
+                self.tell(EARLY_NOT_WEEKLY)
+                return
+            self.work("Getting this week's changes now. This can take a while. You may "
+                      "be asked for your password.",
+                      self.as_root(["update", "early"]), self.after_update)
 
         def make_snapshot(self):
             if self.free() and self.ask(backend.question("snapshot", [])):
@@ -15124,7 +15495,9 @@ def run_gui(update=False, tab=None, fix=None):
                 return
             if not self.free() or not self.need_installed():
                 return
-            now = update_track()
+            # What the next update gets (a plain install that never chose
+            # moves to weekly then).
+            now = next_track()
             if now is None:
                 self.tell("This computer's flake.nix gets Sona from somewhere else, so "
                           "weekly or daily updates can't be chosen here.", True)
