@@ -63,6 +63,7 @@
   ["Office and study", "brailleblaster", "BrailleBlaster", "braille transcription from APH: turns documents into braille to read, emboss or save as BRF"],
   ["Speech and voices", "retro-voices", "Retro voices", "old speech synthesizers for Linda, Orca and Fenrir: SAM, Atari ST, BeSTspeech, TruVoice, Microsoft Sam, Mike, Mary, David, Zira and Mark, and Apple's Tiger, Leopard and Lion voices"],
   ["Speech and voices", "dectalk", "DECtalk", "the classic DECtalk voices for Linda, Orca and Fenrir: Perfect Paul, Beautiful Betty, Huge Harry, Kit the Kid and the others"],
+  ["Speech and voices", "dectalk-pc", "DECtalk PC", "the DECtalk PC card of 1991, emulated: sixteen releases of its voices, in US and British English, Spanish, Latin American Spanish and German, for Linda, Orca and Fenrir"],
   ["Passwords and privacy", "keepassxc", "KeePassXC", "keeps your passwords in one safe file"],
   ["Passwords and privacy", "bitwarden-desktop", "Bitwarden", "password manager that syncs"],
   ["Passwords and privacy", "proton-pass", "Proton Pass", "password manager from Proton"],
