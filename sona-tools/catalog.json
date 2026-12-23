@@ -151,7 +151,7 @@
   },
   {
     "about": "Google's AI helper for code, in the terminal and in the Gemini Window. It needs a paid Gemini API key, Google Cloud, or a work account with Gemini Code Assist; personal Google accounts use Antigravity",
-    "by": "",
+    "by": "Brandon",
     "commands": [
       "gemini-cli",
       "gemini",
@@ -166,7 +166,7 @@
   },
   {
     "about": "OpenAI's GPT through Codex, in a window of its own. It needs a ChatGPT account or an OpenAI API key",
-    "by": "",
+    "by": "Brandon",
     "commands": [
       "codex-acp",
       "sona-gpt"
@@ -180,7 +180,7 @@
   },
   {
     "about": "xAI's Grok as a helper for code, in a window of its own, through OpenCode. It needs an xAI API key",
-    "by": "",
+    "by": "Brandon",
     "commands": [
       "opencode",
       "sona-grok"
@@ -434,7 +434,7 @@
   },
   {
     "about": "the DECtalk PC card of 1991, emulated, from Brandon Hennis's DECtalk PC1: sixteen releases of its software (4.0 to 4.6, in US and British English, Spanish, Latin American Spanish and German), for Speech Dispatcher, and as a voice for Linda itself",
-    "by": "",
+    "by": "Brandon",
     "commands": [
       "dectalk-pc"
     ],
