@@ -175,13 +175,13 @@
     "name": "Sona Telegram",
     "about": "Telegram chats and voice messages in a window made for screen readers, with spoken notices of new messages, and each chat's shared photos, files, links, music and voice messages by kind. It gets Sona's Telegram API ID by itself",
     "by": "Chase",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "commands": [
       "sona-telegram"
     ],
     "repo": "sona-linux/sona-telegram",
-    "rev": "ebde2cb30ca6e0caf7a29facff060d92ad4c8313",
-    "hash": "sha256-FAByGQimT943W8/jRbmmlp7ltxWJ1hvveA+LdEI1X9g=",
+    "rev": "b9748b46f41da06cb9a20df2e4b52f100922c7d4",
+    "hash": "sha256-PLNG9iixiFQj18OM1ye2y0OEbxbFAWXAxTUkuiJBVeA=",
     "with": "Sona Telegram and its login entry go. Your Telegram login and chats stay in ~/.local/share/sona-telegram."
   },
   "spell-buddy": {
