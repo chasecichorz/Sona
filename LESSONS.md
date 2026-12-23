@@ -661,6 +661,21 @@ a virtual machine.
   daily refresh) starts no other workflow, not even one that listens for
   merged pull requests. The weekly release therefore also looks every
   hour for an "urgent" pull request that is merged and not on stable.
+- GitHub runs a timetable line when it can, not when it says: on
+  December 23, 2026 the hourly line of the weekly release did not run
+  once in six hours, and the every-15-minutes merge job ran twice in ten.
+  So nothing may depend on one line alone. The weekly release also looks
+  at each push to main (a merge by a person; seconds when there is
+  nothing to do), and starts a Monday release that GitHub never started.
+  To send an urgent fix at once: gh workflow run weekly-release.yml.
+- Weekly updates must say what waits. A computer kept its newer Sona when
+  it moved to weekly, so its check found nothing all week and people
+  heard only "up to date" and thought updates had stopped. Sona now
+  counts the What's new entries Daily updates have and this computer
+  lacks (main's WHATS-NEW.txt from raw.githubusercontent.com, which does
+  not use the API's hourly 60), says when Monday's release comes, and
+  offers sona update early. A change that makes something quieter needs
+  a sentence that is still said.
 - GitHub's timetable (cron) is in UTC only. For 4 AM in Chicago all year
   the weekly release has two lines, 09:00 and 10:00 UTC on Monday, and
   goes on for the line that matches Chicago's offset that day (not the
