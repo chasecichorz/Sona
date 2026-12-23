@@ -2303,6 +2303,7 @@
           # must be heard at once (checks/dectalk-pc-test.py). Its ROMs and
           # software aren't free: this fetches them from its repository, as
           # a Sona computer that adds it does, and they go nowhere else.
+          # And the download itself must name no Nix store path.
           dectalk-pc =
             let
               unfree = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
@@ -2310,7 +2311,7 @@
             in
             unfree.runCommand "sona-dectalk-pc-check" { nativeBuildInputs = [ unfree.python3 ]; } ''
               export HOME=$TMPDIR XDG_CACHE_HOME=$TMPDIR/cache
-              python3 ${./checks/dectalk-pc-test.py} ${card}
+              python3 ${./checks/dectalk-pc-test.py} ${card} ${card.src}
               touch $out
             '';
           # The installer's hardware detection, tried on made-up computers:
