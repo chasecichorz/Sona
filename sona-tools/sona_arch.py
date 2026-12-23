@@ -49,6 +49,10 @@ REPO_HEADER = re.compile(r"^(#)?\[([^\]\s]+)\]( # off \(Sona Manager\))?\s*$")
 REPO_KEY_LINE = re.compile(r"^#\s*(Include|Server|SigLevel|Usage|CacheServer)\s*=")
 REPO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,40}")
 SCRATCH = "/run"  # root's own scratch space, for the trial pacman.conf and lists
+# Package upkeep: settings files with a new version (.pacnew) are looked for here, and the
+# person's own copy is kept here when they take the new one.
+ETC_ROOT = Path("/etc")
+KEYRINGS = Path("/usr/share/pacman/keyrings")
 REPO_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%$/+-]*)?")
 # Arch's news: what to read before updating. Some Arch updates need a step by hand, and Arch
 # says so there first (wiki.archlinux.org/title/System_maintenance).
@@ -337,7 +341,8 @@ class ArchBackend:
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
                 "hold", "unhold", "holds", "try", "download-trial", "edition",
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
-                "needs", "mic-effects", "app-updates", "repo", "repos"}
+                "needs", "mic-effects", "app-updates", "repo", "repos",
+                "pacnew", "pacnews", "orphans", "unlock", "keyring-fix"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -399,7 +404,9 @@ class ArchBackend:
                # packages built from it by the person.
                "add-deps": "add-deps", "add-built": "add-built", "add-built-deps": "add-built-deps",
                # Software sources: pacman.conf's repositories (repo_change).
-               "repo": "repo"}
+               "repo": "repo",
+               # Package upkeep (upkeep_change).
+               "pacnew": "pacnew", "unlock": "unlock", "keyring-fix": "keyring-fix"}
     help = """Sona Manager for Arch Linux
     sona gui            open Sona Manager
     sona try NAME       run a program without installing it
@@ -425,6 +432,11 @@ class ArchBackend:
                         add a source (unsigned for one with no key)
     sona repo multilib on or off    Arch's 32-bit programs (for Steam and Wine)
     sona repo undo      put the sources back as they were before the last change
+    sona pacnews        settings files an update brought a new version of
+    sona pacnew keep FILE.pacnew   keep yours; use instead of keep takes the new one
+    sona orphans        packages installed for others that nothing needs now
+    sona keyring-fix    make pacman's keys again, then update (for signature errors)
+    sona unlock         remove pacman's lock after a crash (db.lck)
     sona hold NAME      block transactions that would change this package
     sona unhold NAME    allow updates to this package again
     sona find WORDS     search configured repositories
@@ -492,6 +504,14 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 raise RuntimeError("Say it like this: sona repo on NAME (or off, up, down, remove), "
                                    "sona repo add NAME https://ADDRESS signed [KEY FINGERPRINT [https://KEY-FILE]], "
                                    "sona repo multilib on, or sona repo undo.")
+        elif action == "pacnew":
+            if (len(args) != 2 or args[0] not in ("keep", "use") or not args[1].endswith(".pacnew")
+                    or ArchBackend.pacnew_path(args[1]) is None):
+                raise RuntimeError("Say it like this: sona pacnew keep FILE.pacnew, or sona pacnew use "
+                                   "FILE.pacnew, with a file sona pacnews lists.")
+        elif action in ("unlock", "keyring-fix"):
+            if args:
+                raise RuntimeError("Unexpected arguments. Run sona help.")
         elif action == "update-apps":
             if not args or any(n not in APP_PACKAGES for n in args):
                 raise RuntimeError("Only Sona's app packages are updated this way.")
@@ -503,6 +523,16 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         names = ", ".join(args)
         if action == "repo":
             return ArchBackend.repo_question(args)
+        if action == "pacnew":
+            original = args[1][:-len(".pacnew")]
+            return (f"Keep your {original} and delete the new version beside it?" if args[0] == "keep" else
+                    f"Use the new version of {original}? Yours is kept in /var/lib/sona-manager/pacnew-replaced.")
+        if action == "unlock":
+            return ("Remove pacman's lock? Only do this when no program is installing or updating: "
+                    "after a crash or a power cut.")
+        if action == "keyring-fix":
+            return ("Make pacman's package keys again from Arch's and Sona's keyring packages, then "
+                    "update the whole Arch system? This fixes errors about signatures and unknown keys.")
         # Before a full update, Arch's news (an update that installs a program is one too).
         news = arch_news_text() if action in ("update", "add", "add-deps") else ""
         return news + {
@@ -671,6 +701,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
         if action == "repo":
             return self.repo_change(args, log)
+        if action in ("pacnew", "unlock", "keyring-fix"):
+            return self.upkeep_change(action, args, log)
         if action in ("hold", "unhold"):
             held = self.holds()
             if action == "hold":
@@ -1477,6 +1509,81 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             write_state(options, marker + "options snd-hda-intel patch=" +
                         ",".join([firmware.name] * 8) + "\n")
         return "Pin settings saved for the next boot. The current sound was left alone."
+
+    @staticmethod
+    def pacnew_path(name):
+        """FILE.pacnew as a path under /etc that is really there (no links out), or None."""
+        path = Path(os.path.normpath(name if os.path.isabs(name) else ETC_ROOT / name))
+        real = Path(os.path.realpath(path))
+        etc = Path(os.path.realpath(ETC_ROOT))
+        if (path.name.endswith(".pacnew") and etc in real.parents and real == path
+                and path.is_file() and not path.is_symlink()):
+            return path
+        return None
+
+    @staticmethod
+    def pacnews():
+        """Settings files under /etc that an update brought a new version of: [FILE.pacnew]."""
+        found = []
+        for folder, dirs, files in os.walk(ETC_ROOT):
+            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(folder, d))]
+            found += [os.path.join(folder, f) for f in files if f.endswith(".pacnew")]
+        return sorted(found)
+
+    def orphans(self):
+        """Packages installed only for others, that nothing needs any more."""
+        return self.query(["pacman", "-Qdtq"], 1)
+
+    @staticmethod
+    def pacman_running():
+        """The names of running programs that change packages (pacman's lock is theirs)."""
+        names = []
+        for pid in os.listdir("/proc"):
+            if pid.isdigit():
+                try:
+                    comm = Path("/proc", pid, "comm").read_text().strip()
+                except OSError:
+                    continue
+                if comm in ("pacman", "yay", "paru", "pamac-daemon", "packagekitd", "makepkg"):
+                    names.append(comm)
+        return sorted(set(names))
+
+    def upkeep_change(self, action, args, log):
+        if action == "pacnew":
+            new = self.pacnew_path(args[1])
+            original = new.with_name(new.name[:-len(".pacnew")])
+            if args[0] == "keep":
+                new.unlink()
+                return f"Kept your {original}. The new version is deleted."
+            if original.exists():
+                keep = STATE / "pacnew-replaced" / original.relative_to(ETC_ROOT)
+                keep.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(original, keep)
+            os.replace(new, original)
+            return f"{original} is the new version now. Yours is in {STATE / 'pacnew-replaced'}."
+        if action == "unlock":
+            lock = Path((self.query(["pacman-conf", "DBPath"]) or ["/var/lib/pacman/"])[0], "db.lck")
+            if not lock.exists():
+                return "Pacman is not locked. Nothing changed."
+            busy = self.pacman_running()
+            if busy:
+                raise RuntimeError("Nothing changed: " + ", ".join(busy) + " is still running. Let it "
+                                   "finish, or restart the computer if it is stuck.")
+            lock.unlink()
+            return "Pacman's lock is removed. Updates and installs work again."
+        # keyring-fix: Arch's way (Pacman/Package signing): the keys from the keyring packages,
+        # the newest archlinux-keyring alone (it needs only pacman), then the full update.
+        gnupg = Path((self.query(["pacman-conf", "GPGDir"]) or ["/etc/pacman.d/gnupg/"])[0])
+        if not (gnupg / "pubring.gpg").exists() and not (gnupg / "pubring.kbx").exists():
+            log("Progress: Making pacman's keyring.")
+            self.query(["pacman-key", "--init"], timeout=600)
+        rings = sorted(p.name[:-4] for p in KEYRINGS.glob("*.gpg"))
+        log("Progress: Putting in the keys of " + ", ".join(rings) + ".")
+        self.query(["pacman-key", "--populate", *rings], timeout=600)
+        log("Progress: Getting Arch's newest keys.")
+        self.query(["pacman", "-Sy", "--needed", "--noconfirm", "--noprogressbar", "--color", "never",
+                    "--", "archlinux-keyring"], timeout=1800)
+        return "The package keys are made again. " + self.change("update", [], log)
 
     def clean(self, all_old):
         self.query(["paccache", "-r", "-k", "1" if all_old else "3"], timeout=None)
