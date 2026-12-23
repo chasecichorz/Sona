@@ -926,12 +926,13 @@ WORDS = {
 }
 
 
-# ----- voice help: Barnard on Sona's Mumble server -----
-# With "Talk with the helper by voice" checked, the person's Barnard joins
-# the main room of Sona's Mumble server once the request is with the
-# helpers, and transmits at once, so nothing needs to be pressed. The
-# helper's Barnard opens there too (sona-assist-helper). It ends with the
-# help session.
+# ----- voice help: Sona Chat on Sona's Mumble server -----
+# With "Talk with the helper by voice" checked, Sona Chat opens a window of
+# its own once the request is with the helpers, joins the main room of
+# Sona's Mumble server and transmits at once, so nothing needs to be
+# pressed. The helper's Sona Chat opens there too (sona-assist-helper). It
+# ends with the help session. Terminal Barnard (optional since December
+# 23, 2026) is used only when Sona Chat is not on the computer.
 MUMBLE = "sonalinux.com:64738"
 
 
@@ -943,28 +944,42 @@ def voice_name(name):
     return plain_name + ", Sona Assist"
 
 
-def voice_start(name):
-    """Barnard in a terminal window of its own, joined and transmitting.
-    Returns (the process, None), or (None, what went wrong)."""
+def voice_command(name):
+    """The program that gives voice help: Sona Chat's own private window,
+    or else terminal Barnard in a terminal. Returns (command, None), or
+    (None, what is missing).
+
+    Never with the person's certificate: with it the server would take
+    this and an open Sona Chat window for one person, throw one off for
+    the other, and both would reconnect in a loop until the server bans
+    the address (December 20, 2026). --private and -certificate "" both
+    connect without one."""
+    window = shutil.which("sona-chat") or shutil.which("sona-barnard")
+    if window:
+        return [window, "--server", MUMBLE, "--username", voice_name(name), "--private",
+                "--transmit"], None
     barnard = shutil.which("barnard")
     if not barnard:
-        return None, ("Barnard is not on this computer, so voice help could not start. It is in "
+        return None, ("Sona Chat is not on this computer, so voice help could not start. It is in "
                       "Sona Manager, Popular Software. The helper can still reach you the way "
                       "you wrote.")
-    # No certificate: with Sona Chat's (the one in ~/.barnard.toml) the
-    # server would take this Barnard and an open Sona Chat window for one
-    # person, throw one off for the other, and both would reconnect in a
-    # loop until the server bans the address (December 20, 2026).
     command = [barnard, "-server", MUMBLE, "-username", voice_name(name), "-auto-transmit",
                "-certificate", ""]
     terminal = shutil.which("terminator")
     if terminal:
         # Its own terminal process (no D-Bus), so ending it ends Barnard.
-        command = [terminal, "--no-dbus", "--title", "Voice help, Sona Assist", "-x"] + command
-    elif shutil.which("xterm"):
-        command = ["xterm", "-T", "Voice help, Sona Assist", "-e"] + command
-    else:
-        return None, "No terminal was found for Barnard, so voice help could not start."
+        return [terminal, "--no-dbus", "--title", "Voice help, Sona Assist", "-x"] + command, None
+    if shutil.which("xterm"):
+        return ["xterm", "-T", "Voice help, Sona Assist", "-e"] + command, None
+    return None, "No terminal was found for Barnard, so voice help could not start."
+
+
+def voice_start(name):
+    """Voice help, joined and transmitting, in a window of its own.
+    Returns (the process, None), or (None, what went wrong)."""
+    command, problem = voice_command(name)
+    if command is None:
+        return None, problem
     try:
         return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True), None
@@ -973,7 +988,8 @@ def voice_start(name):
 
 
 def voice_stop(process):
-    """Barnard and its terminal, gone."""
+    """Voice help's window and its engine (or Barnard and its terminal),
+    gone. They are a process group of their own."""
     if process is None or process.poll() is not None:
         return
     try:
@@ -1089,11 +1105,11 @@ def window(speak_itself):
                 entry.connect("activate", lambda *_: self.ask())
 
             self.talk_check = Gtk.CheckButton.new_with_mnemonic(
-                "_Talk with the helper by voice, on Sona's Mumble server: Barnard opens and "
+                "_Talk with the helper by voice, on Sona's Mumble server: Sona Chat opens and "
                 "your microphone is on")
             self.talk_check.set_active(False)
             box.pack_start(self.talk_check, False, False, 0)
-            self.barnard = None      # voice help's Barnard, while it runs
+            self.barnard = None      # voice help's Sona Chat (or Barnard), while it runs
 
             self.voice_check = Gtk.CheckButton.new_with_mnemonic(
                 "This window _speaks by itself, for when the screen reader is not talking (F1)")
@@ -1359,10 +1375,11 @@ def window(speak_itself):
             self.end_button.grab_focus()
             if getattr(self, "talk_wanted", False):
                 self.barnard, problem = voice_start(self.talk_name)
-                self.say(problem or "Voice help is on: Barnard has opened in its own window, on "
-                         "Sona's Mumble server, and your microphone is on. Everyone in the main "
-                         "room can hear you, and your helper joins you there. Alt+Tab comes "
-                         "back to this window. It closes when the help session ends.")
+                self.say(problem or "Voice help is on: Sona Chat has opened in its own window, "
+                         "on Sona's Mumble server, and your microphone is on. Everyone in the "
+                         "main room can hear you, and your helper joins you there. Control+T in "
+                         "that window stops and starts your microphone. Alt+Tab comes back to "
+                         "this window. It closes when the help session ends.")
             return False
 
         def end(self):

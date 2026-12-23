@@ -2,7 +2,7 @@
 # for Mumble voice chat, as Sona Chat.
 #
 # NixOS doesn't have Barnard, so it is built here, from Chase's Sona Chat
-# (github.com/chasecichorz/sona-chat, the "sona-chat" input in flake.nix):
+# (github.com/sona-linux/sona-chat, the "sona-chat" input in flake.nix):
 # Storm Dragon's continuation of Barnard (git.stormux.org/storm/barnard)
 # with Sona's changes, the same code Sona Chat for Windows is built from.
 # It is written in Go, and uses OpenAL for sound, Opus for Mumble's voice

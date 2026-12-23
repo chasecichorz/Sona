@@ -200,11 +200,17 @@ def setup_changed():
 # ---------- who can be reset ----------
 
 check("a plain installed Sona can be reset", m.reset_problem() is None)
-for url, what in (("github:chasecichorz/Sona/testing", "the old testing track"),
-                  ("github:chasecichorz/Sona/main", "daily updates"),
-                  ("github:chasecichorz/Sona", "an older install's bare address (main)")):
-    write("flake.nix", PLAIN.replace('"github:chasecichorz/Sona/stable"', f'"{url}"'))
-    check(f"also on {what}", m.reset_problem() is None)
+# Sona moved from github.com/chasecichorz to github.com/sona-linux on
+# December 23, 2026; a computer installed before then has the old address.
+check("the installer's flake.nix names sona-linux/Sona",
+      '"github:sona-linux/Sona/stable"' in PLAIN)
+for home in ("github:sona-linux/Sona", "github:chasecichorz/Sona"):
+    for ref, what in (("/stable", "weekly updates"), ("/testing", "the old testing track"),
+                      ("/main", "daily updates"), ("", "an older install's bare address (main)")):
+        write("flake.nix", PLAIN.replace('"github:sona-linux/Sona/stable"', f'"{home}{ref}"'))
+        check(f"also on {what}, at {home}", m.reset_problem() is None)
+write("flake.nix", PLAIN.replace('"github:sona-linux/Sona/stable"', '"github:someone/Sona/stable"'))
+check("someone else's Sona is turned down", "changed by hand" in (m.reset_problem() or ""))
 write("flake.nix", PLAIN.replace('  inputs.sona.url', m.LINDA_DIRECT_LINES + '  inputs.sona.url'))
 check("also with Linda straight from its developers", m.reset_problem() is None)
 write("flake.nix", PLAIN.replace("modules = [ ./configuration.nix ];",

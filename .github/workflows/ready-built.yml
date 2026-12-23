@@ -64,7 +64,7 @@ jobs:
     # Only here, not in someone's copy of the repository (it has no keys),
     # and not after a refresh that failed.
     if: >-
-      github.repository == 'chasecichorz/Sona' &&
+      github.repository == 'sona-linux/Sona' &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     steps:
       # Outside actions are named by their exact fingerprint, so a moved

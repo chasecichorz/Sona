@@ -52,6 +52,7 @@ HOWDY = Path("/usr/bin/howdy")
 HOWDY_CONFIGS = (Path("/etc/howdy/config.ini"), Path("/lib/security/howdy/config.ini"))
 # The catalog owns names and descriptions. Only package names differ.
 PACKAGES = {"brave": "brave-bin", "codex": "openai-codex", "barnard": "barnard-git",
+            "barnard-terminal": "barnard-git",
             "iphone": "ifuse", "appimage": "fuse2",
             "spotify": "spotify-launcher", "bluetooth-pairing": "sona-bt-pair",
             "dictation": "sona-dictate", "talking-clock": "sona-clock",

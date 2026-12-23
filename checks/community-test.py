@@ -158,9 +158,11 @@ check("installing it again says it is there", "already installed" in out, out)
 code, out, _ = run_cli(["install", "no-such"])
 check("an unknown name is said plainly", code == 1 and "no community program called" in out,
       out)
-C.FLAKE = "github:chasecichorz/sona-community"
+check("Sona Community lives at sona-linux/sona-community, Sona's home since December 23, 2026",
+      C.CATALOG_REPO == "sona-linux/sona-community")
+C.FLAKE = "github:sona-linux/sona-community"
 check("from GitHub, the flake is pinned to the catalog's commit",
-      C.flake_ref(C.load_catalog(), "x") == "github:chasecichorz/sona-community/" + "1" * 40
+      C.flake_ref(C.load_catalog(), "x") == "github:sona-linux/sona-community/" + "1" * 40
       + "#x")
 C.FLAKE = "path:" + CAT
 code, out, _ = run_cli(["list"])
@@ -171,9 +173,12 @@ check("the list says which ones are installed", "hello-talk: Says hello aloud. B
 code, out, _ = run_cli(["update"])
 check("nothing to update while the commits are the same", "up to date" in out, out)
 # From GitHub, so that each catalog commit has an address of its own.
+# Installed before Sona moved to sona-linux (December 23, 2026), from the
+# old address, which GitHub sends on; the update uses the new one.
 C.FLAKE = "github:chasecichorz/sona-community"
 run_cli(["remove", "hello-talk"])
 run_cli(["install", "hello-talk"])
+C.FLAKE = "github:sona-linux/sona-community"
 index([dict(HELLO, rev="9" * 40), CLOCK], rev="2" * 40)
 code, out, _ = run_cli(["list"])
 check("a new commit is offered as an update, not made", "an update is available" in out
@@ -187,9 +192,11 @@ check("a failed update says so, and the version from before is back",
       and json.load(open(os.path.join(SD, "profile.json")))["hello-talk"]["originalUrl"]
       == "github:chasecichorz/sona-community/" + "1" * 40 + "#hello-talk", out)
 code, out, _ = run_cli(["update"])
-check("update brings the new commit", code == 0 and "Updated hello-talk" in out
+check("update brings the new commit, from the new address", code == 0 and "Updated hello-talk" in out
       and json.load(open(os.path.join(HOME, ".local", "state", "sona", "community.json")))
-      ["installed"]["hello-talk"]["rev"] == "9" * 40, out)
+      ["installed"]["hello-talk"]["rev"] == "9" * 40
+      and json.load(open(os.path.join(SD, "profile.json")))["hello-talk"]["originalUrl"]
+      == "github:sona-linux/sona-community/" + "2" * 40 + "#hello-talk", out)
 C.FLAKE = "path:" + CAT
 
 # ----- search, remove -----
@@ -328,10 +335,10 @@ proc.wait(timeout=10)
 check("gh: signed in once the code was typed", C.gh_signed_in())
 logged = []
 url = C.open_pull_request(entry, logged.append)
-check("pull request: its address is given", url == "https://github.com/chasecichorz/sona-community/pull/7")
+check("pull request: its address is given", url == "https://github.com/sona-linux/sona-community/pull/7")
 gh_calls = calls("gh")
 check("pull request: Sona Community is forked to the person's account",
-      ["repo", "fork", "chasecichorz/sona-community", "--clone=false", "--remote=false"] in gh_calls)
+      ["repo", "fork", "sona-linux/sona-community", "--clone=false", "--remote=false"] in gh_calls)
 put = json.load(open(os.path.join(SD, "pr-put.json")))
 check("pull request: exactly the one file, in the fork, on a new branch",
       put["where"] == "repos/tester/sona-community/contents/programs/hello-talk.json"
@@ -339,7 +346,7 @@ check("pull request: exactly the one file, in the fork, on a new branch",
       and json.load(open(os.path.join(SD, "pr-file.json"))) == entry, put)
 pr = json.load(open(os.path.join(SD, "pr.json")))
 check("pull request: on sona-community's main, from the fork's branch",
-      pr["--repo"] == "chasecichorz/sona-community" and pr["--base"] == "main"
+      pr["--repo"] == "sona-linux/sona-community" and pr["--base"] == "main"
       and pr["--head"] == "tester:" + put["branch"], pr)
 check("pull request: only these gh calls, all to the stand-in",
       all(c[0] in ("auth", "api", "repo", "pr") for c in gh_calls))

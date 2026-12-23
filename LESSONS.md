@@ -170,6 +170,16 @@ means a free hidden display number such as :91 or :93, never :0.
   This is how a MIDI rescan that stopped Sona Studio songs after about
   three seconds was found, and how Virtual Cables' on-air modes were
   checked tone by tone.
+- A voice chat test needs a microphone, and OpenAL Soft's "wave" backend
+  (the usual way to keep a test silent) has none: talking then fails with
+  "no microphone was found", and every check that only looked at chat
+  passed. Give the test a PulseAudio server of its own instead, started
+  with -n and only these modules: its own socket in the test folder,
+  module-pipe-source fed with a tone from a pipe (the microphone), and
+  module-null-sink (the speakers). Let the pipe source make its pipe: a
+  pipe made before makes the module fail ("File exists"). Prove with
+  "pactl info" that it is the one answering. checks/chat-window-test.py
+  does this, also inside the Nix build sandbox.
 - A sound filter of Sona's own (microphone effects, sona-mic-effects)
   runs as a second, small PipeWire: "pipewire -c FILE" with only the
   filter modules in FILE. A file in ~/.config/pipewire/pipewire.conf.d
@@ -659,6 +669,18 @@ a virtual machine.
   "commit.tree.sha", and checks the tree), then downloads
   github.com/OWNER/REPO/archive/REV.tar.gz, whose file times become
   lastModified (git archive gives the commit's time).
+- Sona and its programs moved from github.com/chasecichorz to the
+  sona-linux organization on December 23, 2026. GitHub sends the old
+  names on to the new ones (web pages, git, the API and Nix's
+  github:chasecichorz/NAME), and that is what keeps older computers
+  working. Never make a new repository with a moved repository's old
+  name (chasecichorz/Sona, chasecichorz/postroom and the others): the
+  new one takes the name, the redirect stops, and older computers fetch
+  from the wrong place or nothing. Sona Manager reads the old address
+  as the new one (sona_url in sona-tools/sona) and writes only the new
+  one, never for the owner alone. In flake.lock, moving an input to its
+  new owner means changing "owner" in "locked" and "original" only; the
+  rev and narHash stay, because the content is the same.
 
 - Daily app updates (December 2026) keep the apps' newer versions in
   /etc/nixos/sona-app-pins.json, not in flake.lock. In a computer's
@@ -688,7 +710,7 @@ a virtual machine.
 - Secure Boot is not supported (no signing, no shim). The Windows
   installer only detects it and explains how to turn it off. That was a
   decision, not an oversight.
-- The Windows side (github.com/chasecichorz/sona-linux-installer) needs
+- The Windows side (github.com/sona-linux/sona-linux-installer) needs
   a network installer built from a branch that has its support in it.
   A published disc older than that cannot be used by it.
 - Uploading discs is only done when the owner asks. When it is: one
@@ -859,6 +881,21 @@ a virtual machine.
   script that edited sites-available changed nothing, and "nginx -t"
   passed anyway. Edit what nginx really reads (readlink -f on the
   sites-enabled file), and check the new address answers from outside.
+
+- Sona Chat (Mumble) on Linux is one engine, sona-chat-engine, the same
+  core as SonaChat.exe for Windows; the window (sona-barnard) only drives
+  it over its control link, and scripts over its command pipe. Put new
+  Mumble features in the engine's core (chasecichorz/sona-chat, core/),
+  not in the window and not in terminal Barnard, so both platforms get
+  them. The engine keeps Barnard's own settings file (~/.barnard.toml),
+  so terminal Barnard and the window share it. In that file, keys are
+  written as Barnard's key names (ctrl_t, alt_m, f9), not as "Ctrl+T": a
+  key it does not know makes Barnard and the engine refuse to start.
+- Two Mumble clients with the same certificate are one person to the
+  server: it throws one off for the other, both come back at once, and
+  the server bans the address. Anything that opens a second client next
+  to Sona Chat (voice help) connects with no certificate (sona-chat
+  --private, or the engine's -certificate "").
 
 ## 12. Working with other AI helpers
 

@@ -173,7 +173,7 @@ The commands are the indented lines. Replace talking-dice with your id.
 1. Sign in to GitHub, if you have not yet:
    gh auth login
 2. Make your own copy (a fork) of Sona and download it:
-   gh repo fork chasecichorz/Sona --clone
+   gh repo fork sona-linux/Sona --clone
    cd Sona
 3. Start a branch for your change, from Sona's newest main. (gh named
    your fork "origin" and Sona itself "upstream".)
@@ -191,7 +191,7 @@ The commands are the indented lines. Replace talking-dice with your id.
    Then send your change to your fork:
    git push -u origin add-talking-dice
 7. Open the pull request:
-   gh pr create --repo chasecichorz/Sona --base main --fill
+   gh pr create --repo sona-linux/Sona --base main --fill
    It prints the address of your pull request. Keep it.
 
 To fix something later: change the file, then git commit -a and git push
@@ -202,7 +202,7 @@ itself.
 Step by step on the GitHub website
 ----------------------------------
 
-1. Sign in on github.com and open github.com/chasecichorz/Sona.
+1. Sign in on github.com and open github.com/sona-linux/Sona.
 2. Press the Fork button, then Create fork. You now have your own copy,
    github.com/YOU/Sona.
 3. In your copy, open the team-software folder, then catalog.json. Press
@@ -214,7 +214,7 @@ Step by step on the GitHub website
    Create new file. Name it talking-dice.nix, type or paste your recipe,
    and commit it to the same branch.
 6. GitHub offers Compare and pull request. Press it, make sure the base
-   repository is chasecichorz/Sona and the base branch is main, write a
+   repository is sona-linux/Sona and the base branch is main, write a
    line about your program, and press Create pull request.
 
 
@@ -330,7 +330,7 @@ support@sonalinux.com.
 For reviewers
 -------------
 
-Reviewers are the collaborators on github.com/chasecichorz/Sona. Before
+Reviewers are the collaborators on github.com/sona-linux/Sona. Before
 you approve a contributed program:
 
 - Read the Contributed program check's comment. It must say "passed".

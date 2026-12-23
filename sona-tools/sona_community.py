@@ -1,5 +1,5 @@
 """sona_community.py: Sona Community, programs made by people in Sona's
-community (github.com/chasecichorz/sona-community), a little like Arch's
+community (github.com/sona-linux/sona-community), a little like Arch's
 AUR. Sona Manager's Community Programs category and "sona community" use
 it; it is loaded from share/sona beside Sona Manager (sona-tools.nix).
 
@@ -12,7 +12,7 @@ can't be reached.
 
 A program is installed for the one person only, never for the whole
 computer: "nix profile add" of the catalog's flake at that exact commit
-(github:chasecichorz/sona-community/COMMIT#NAME), which builds it from its
+(github:sona-linux/sona-community/COMMIT#NAME), which builds it from its
 own pinned source. NixOS puts ~/.nix-profile/bin on PATH and
 ~/.nix-profile/share in XDG_DATA_DIRS, so its programs and menu entries
 are there for that person. What was installed from here, and at which of
@@ -42,7 +42,7 @@ import time
 import urllib.error
 import urllib.request
 
-CATALOG_REPO = "chasecichorz/sona-community"
+CATALOG_REPO = "sona-linux/sona-community"
 # Where index.json and takedowns.json are read from, and the flake that
 # builds the programs. A folder (a path) works for both, for tests.
 INDEX_URL = os.environ.get("SONA_COMMUNITY_URL",

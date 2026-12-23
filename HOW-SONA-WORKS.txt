@@ -31,10 +31,12 @@ Part 1: how a Sona computer is put together
 Your computer's whole setup starts at /etc/nixos/flake.nix. It is very
 short. It says:
 
-  - get Sona from github:chasecichorz/Sona/stable (weekly updates; the
+  - get Sona from github:sona-linux/Sona/stable (weekly updates; the
     stable branch moves up to main once a week, after Sona's checks), or
-    from github:chasecichorz/Sona/main (daily updates: every change at
-    once). sona track weekly or sona track daily changes it.
+    from github:sona-linux/Sona/main (daily updates: every change at
+    once). sona track weekly or sona track daily changes it. (A computer
+    installed before December 23, 2026 may say github:chasecichorz/Sona,
+    Sona's old home; GitHub sends it on, and Sona treats it the same.)
   - build "a Sona system" from it (sona.lib.sonaSystem)
   - add this computer's own files: configuration.nix and
     hardware-configuration.nix, written by the installer (accounts, disks,

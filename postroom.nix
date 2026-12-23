@@ -1,5 +1,5 @@
 # postroom.nix: Postroom, an accessible email program made for screen
-# readers (github.com/chasecichorz/postroom). Its source is the "postroom"
+# readers (github.com/sona-linux/postroom). Its source is the "postroom"
 # input in flake.nix; to bring a new Postroom version into Sona, run
 #     nix flake update postroom
 # in this folder, then commit flake.lock.
@@ -33,7 +33,7 @@ stdenv.mkDerivation {
   '';
   meta = {
     description = "Keyboard-first, screen reader friendly email client";
-    homepage = "https://github.com/chasecichorz/postroom";
+    homepage = "https://github.com/sona-linux/postroom";
     license = lib.licenses.gpl3Plus;
     mainProgram = "postroom";
   };

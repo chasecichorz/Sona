@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   post:
-    if: github.repository == 'chasecichorz/Sona'
+    if: github.repository == 'sona-linux/Sona'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -31,7 +31,7 @@ What you get
   one key away (see "The Sona desktop" below).
 - Sound packs to choose from: Oxygen (the default), Sona's own five
   (Coffee House, Arcade, Orchestra, Woodland and Country; see
-  https://github.com/chasecichorz/sound-packs), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
+  https://github.com/sona-linux/sound-packs), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
   pack. The log in, log out and USB plug-in sounds follow your choice. To
   add your own pack, put a sound theme folder in ~/.local/share/sounds.
 - Linda, the screen reader. Linda is NVDA made to run on Linux, with the
@@ -508,7 +508,7 @@ or a feature request to the Sona team. No account is needed.
    name, your name, your files or your network addresses.
 4. Check "This is private: send it only to the Sona team" if it is not
    for everyone. Otherwise it becomes public: it is posted on GitHub
-   (github.com/chasecichorz/Sona/issues), with a label, within about 15
+   (github.com/sona-linux/Sona/issues), with a label, within about 15
    minutes, for anyone to read.
 5. Press Send. The answer is said and shown in the Result box.
 
@@ -618,7 +618,7 @@ running Windows 10 or 11, with no USB stick: next to Windows, or in place
 of it. It works with NVDA and Narrator, and speaks each step itself when
 no screen reader is running. Download SonaLinuxInstaller.exe from
 https://sonalinux.com/ (the download page), or from
-https://github.com/chasecichorz/sona-linux-installer/releases.
+https://github.com/sona-linux/sona-linux-installer/releases.
 
 1. Run SonaLinuxInstaller.exe and say yes when Windows asks to let it make
    changes. It checks the computer and says plainly what is in the way:
@@ -2683,7 +2683,7 @@ name, with a password if the group has one. SonoBus's own window cannot
 be read by a screen reader, so Sona has a window of its own for it,
 called SonoBus in the menu. It runs SonoBus in the background, from
 Sona's copy of SonoBus with a control socket
-(github.com/chasecichorz/sonobus).
+(github.com/sona-linux/sonobus).
 
 It is not installed by default. To add it: Sona Manager, Popular
 Software, Made by the Sona team, SonoBus. Or in a terminal: sona add
@@ -2726,19 +2726,35 @@ Sona Chat: Mumble voice chat
 Mumble is voice chat on servers with channels: you go into a channel and
 talk with everyone in it, or write to them. Sona Chat is a Mumble program
 made for screen reader users, based on Barnard by Storm Dragon. It is
-the same program as Sona Chat for Windows. It runs in a terminal (type
-barnard), and barnard-ui keeps a list of servers for it.
+the same program as Sona Chat for Windows: since December 23, 2026 its
+window runs on the same engine (sona-chat-engine) as the Windows one, so
+both have the same features and sound.
 
 Sona Chat in the menu (Internet), or sona-chat, is its window, by Kevin.
-It runs Sona Chat for you on a terminal it keeps hidden, shows the list
-of channels and people and the log, and the screen reader speaks what is
-said: connecting, who joins and leaves, messages, who mutes or records.
-The event sounds play as in the terminal. The first time, Sona's own
+It shows the list of channels and people and the log, and the screen
+reader speaks what is said: connecting, who joins and leaves, messages,
+who mutes or records. The event sounds play on the speakers you chose in
+Settings, at the volume you chose there. The first time, Sona's own
 server, Sona Community (sonalinux.com), is put first in the server list;
 remove it and it stays removed. It comes with Full Sona; if it was
 removed, "sona add barnard" (or Sona Manager's Installed Programs) puts
-it back. sona-voice-chat still starts the terminal version straight onto
-Sona's server.
+it back.
+
+Barnard in the terminal: "Barnard (terminal Mumble client)" in Sona
+Manager, or "sona add barnard-terminal", is the same program for the
+text console and SSH (with Fenrir or Speakup) and for scripts: type
+barnard, or barnard-ui for its list of servers, or sona-voice-chat to go
+straight onto Sona's server. It is not installed by default any more;
+Sona Chat's window does not need it. Both use the same servers,
+settings and certificate.
+
+Scripts and shortcuts: "sona-chat --talk" turns talking on or off in the
+open window (give it a keyboard shortcut of your desktop to talk from
+any program); "sona-chat --command 'say Hello'" gives the window a
+command; a line written to the command pipe
+$XDG_RUNTIME_DIR/sona-chat/commands does the same. F1 in the window
+lists the commands. sona-chat-engine is Sona Chat without a window, for
+scripts and bots.
 
 Channel passwords: on a channel you run, the actions menu (Menu key)
 has Set channel password and Remove channel password. The password is
@@ -2761,14 +2777,19 @@ not registered can be registered there first; they need a certificate
 (Settings makes one). On the server, Server administrators lists them.
 
 Sound quality: Sona Chat sends at the best quality the server allows, by
-itself. Sona's server allows Mumble's best.
+itself. Sona's server allows Mumble's best. A stereo microphone is sent
+in stereo, other people are heard in stereo, and sound files are played
+into the channel in stereo. Noise suppression (F9) takes out fans and
+typing. Settings has the packet length and the incoming buffer for a
+slow connection.
 
 The window has views; Tab moves between them: Servers (the same list as
 barnard-ui), Channels and people, the Log, and the message box. F10
 opens the menus, F1 lists every key. Barnard's own keys work anywhere:
 
 - Control+T transmits (talks) or stops. With "Remember transmission
-  state" on (Settings), the next connection starts as you left it.
+  state" on (Settings), the next connection starts as you left it. With
+  "Push to talk" on (Settings), you talk only while you hold Control+T.
 - Alt+M mutes yourself, Alt+D deafens yourself, Control+R records, F9 is
   noise suppression, F12 automatic gain control, Control+Shift+Up and
   Down the microphone level, Control+I says where you are.
@@ -2781,7 +2802,10 @@ opens the menus, F1 lists every key. Barnard's own keys work anywhere:
   opens Barnard's actions menu for the line (F10 in Barnard): comments,
   statistics, and for administrators kick, ban, channels and the rest.
 - Settings (Control+Comma) has your name on servers, the sound devices,
-  event sounds, recording, and whether every log line is spoken. The Log
+  event sounds and their volume, push to talk, recording (WAV, FLAC or
+  Opus), and whether every log line is spoken. A server with a
+  certificate of its own making is offered to be trusted once, by its
+  fingerprint, as on Windows. The Log
   menu saves session logs (shared with barnard-ui) and shows past ones;
   the Settings menu makes, shows or imports your certificate.
 
@@ -3301,7 +3325,7 @@ Community programs
 
 Sona Community is a list of programs made by people in Sona's community,
 a little like Arch's AUR. It lives at
-https://github.com/chasecichorz/sona-community. In Sona Manager it is the
+https://github.com/sona-linux/sona-community. In Sona Manager it is the
 Community Programs category, under Software.
 
 Each program there is labelled "Community program, not checked by the
@@ -3379,7 +3403,7 @@ Installed Programs, such as linda or yaru):
 - brave, dictation, orca, talking-clock, terminal, calculator,
   developer-tools, claude-code, codex, antigravity, postroom,
   thunderbird, evolution, vlc, spotify, sona-studio, virtual-cables,
-  teamtalk, barnard, rs-games, tux-typing, wine, steam, appimage,
+  teamtalk, barnard (Sona Chat), barnard-terminal, rs-games, tux-typing, wine, steam, appimage,
   cloud-storage, iphone, onboard, space-battles.
 
 - media-center: Sona Media Center, by Josh. Your music, recordings and
@@ -3423,7 +3447,7 @@ Fun with Language
 Optional, under Popular Software, Made by the Sona team; or in a
 terminal: sona add fun-with-language (and sona remove fun-with-language
 to take it away). It is Chase's talking word tool with word games
-(github.com/chasecichorz/fun-with-language). Open it from the menu
+(github.com/sona-linux/fun-with-language). Open it from the menu
 (Education or Games, Fun with Language) or with fun-with-language WORD.
 
 - The main menu: D Dictionary, T Thesaurus, S Spelling Help, I Word Info,
@@ -3449,7 +3473,7 @@ Sona Telegram
 Optional, under Popular Software, Made by the Sona team; or in a
 terminal: sona add sona-telegram (and sona remove sona-telegram to take
 it away). It is Chase's Telegram program for screen readers
-(github.com/chasecichorz/sona-telegram), in a plain window with a list
+(github.com/sona-linux/sona-telegram), in a plain window with a list
 of chats and a list of messages. Open it from the menu (Internet, Sona
 Telegram) or with sona-telegram. Telegram's own library, TDLib, does all
 of Telegram's work.
@@ -3822,7 +3846,7 @@ How Sona is put together
 ------------------------
 
 Sona itself (the desktop, Sona Manager, Linda and the programs) comes
-from github.com/chasecichorz/Sona. That is how updates bring new Sona
+from github.com/sona-linux/Sona. That is how updates bring new Sona
 features as well as fixes: every Sona computer gets the new Sona the next
 time it updates.
 
@@ -3832,18 +3856,26 @@ Sona's main branch with the same checks every change must pass, and
 only then moves stable up to it. An urgent fix goes out the same way at
 once. Daily updates follow main: every change the day it is made. Which
 one a computer has is one line in /etc/nixos/flake.nix:
-github:chasecichorz/Sona/stable for weekly, github:chasecichorz/Sona/main
+github:sona-linux/Sona/stable for weekly, github:sona-linux/Sona/main
 for daily. Choose it in Sona Manager, Updates, Weekly or daily updates,
 or with sona track weekly or sona track daily.
 
 New installs get weekly updates. A computer installed before December
-23, 2026 has the address github:chasecichorz/Sona, which is main; if
+23, 2026 has the bare address github:chasecichorz/Sona, which is main; if
 nobody chose, its next update moves it to weekly updates once, and says
 so. A computer whose flake.nix was set up by hand is never moved, and a
 choice someone made is never changed. Moving to weekly never takes Sona
 back to an older version: a computer that already has a newer Sona keeps
 it until the weekly version is newer. (The testing version, taken out on
 December 7, 2026, is now daily updates.)
+
+Sona's code moved from github.com/chasecichorz to github.com/sona-linux
+on December 23, 2026. GitHub sends the old address on to the new one, so
+a computer with github:chasecichorz/Sona in its flake.nix keeps working,
+and Sona treats it just like the new address: same weekly or daily
+updates, and nothing is changed for the new name alone. When Sona writes
+the line (a new choice of weekly or daily, or the move to weekly), it
+writes the new address.
 
 Apps update every day, apart from the rest. The apps are Sona's own
 programs and the team's, each in a repository of its own (Sona Studio,
@@ -3984,7 +4016,7 @@ merged by itself, and every Sona computer offers it under Popular
 Software, Made by the Sona team. CONTRIBUTING.txt has every step, for
 the gh command or the GitHub website, and also says how to update a
 program or take it out:
-https://github.com/chasecichorz/Sona/blob/main/CONTRIBUTING.txt
+https://github.com/sona-linux/Sona/blob/main/CONTRIBUTING.txt
 
 How Sona works underneath
 -------------------------
