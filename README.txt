@@ -253,11 +253,14 @@ his, as they are in I38, and get newer with it.
 - Notes: short notes, kept in .config/stormux/I38 in your home folder.
 - Password Manager: your passwords in pass, the standard Unix password
   store (.password-store in your home folder), locked with your own
-  GnuPG key. The first time, it asks for that key: its email address or
-  ID. If you have no key yet, make one in a terminal with
-  gpg --quick-generate-key "Your Name <you@example.com>". Copy password
-  puts it on the clipboard for 45 seconds. A window asks for the key's
-  password when it is needed.
+  GnuPG key. If you have no key yet: Sona Manager, Sign-in and Security,
+  "Make a key for Password Manager". Type your name, your email address
+  and a passphrase twice; it makes the key and sets Password Manager to
+  use it, so Password Manager opens straight to your passwords. (With a
+  key of your own already, Password Manager asks for it the first time:
+  its email address or ID.) Copy password puts it on the clipboard for 45
+  seconds. A window asks for the key's passphrase when it is needed. Keep
+  the passphrase safe: without it the passwords can't be read.
 - Reminders: reminders for one day and time, or every day, week or
   month, kept in the file .reminders in your home folder (for the remind
   program). When one is due it comes as a notification, which Sona says

@@ -2512,6 +2512,8 @@
               cp -rL /etc/. $t/etc/ || true
               printf 'ID=nixos\nNAME=NixOS\n' > $t/etc/os-release
               export HOME=$t/home
+              # Real programs that only change the test's own home folder.
+              export SONA_TEST_EXTRA_PATH=${pkgs.gnupg}/bin
               ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --bind $t/etc /etc -- \
                 ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
                 ${python}/bin/python3 ${./checks/manager-no-terminal-test.py} $t/tree \
