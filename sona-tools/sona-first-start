@@ -5,6 +5,18 @@ computer, Remove everything" (Sona Manager, sona reset everything).
     sona-first-start          the setup itself, on the first text screen
                               (sona-first-start.service runs it, as root,
                               when /var/lib/sona/first-start is there)
+    sona-first-start apply [--no-restart]
+                              only the second half, for another front end
+                              (a graphical one): the answers as JSON on its
+                              input, {"name", "account", "password",
+                              "autologin", "hostname", "rate"}; it makes the
+                              account and its setup, then ends the setup and
+                              restarts. It says why, and exits 1, when it
+                              can't; nothing is left half made then.
+
+The setup is in two parts: collecting the answers (Setup, below: the
+talking text screen) and applying them (apply_answers), so that another
+front end can ask the same questions in its own way.
 
 The computer has no account then, so before anyone can log in this asks,
 out loud, on a full text screen, with the keyboard only:
@@ -974,6 +986,63 @@ def make(setup, voice, screen):
                 voice.say(words)
 
 
+def apply_answers(answers, password, say=None):
+    """Apply the answers, apart from any front end: make the account with its password, give
+    it its login, the computer its name and the speed (write_setup), and on NixOS build the
+    system for it. answers: {"name", "account", "autologin", "hostname", "rate"}.
+    (system, "") when done; (None, why in words) when not, with the account taken out again,
+    so that it can be tried again."""
+    say = say or (lambda text, interrupt=True: log(text))
+    problem = (name_problem(answers.get("name") or "")
+               or account_problem(answers.get("account") or "")
+               or hostname_problem(answers.get("hostname") or "")
+               or (None if password else "The password can't be empty.")
+               or (None if isinstance(answers.get("autologin"), bool)
+                   else "Say whether the computer logs in by itself."))
+    if problem:
+        return None, problem
+    write_json(at(STATE), {"account": answers["account"], "time": time.time()}, 0o600)
+    try:
+        make_account(answers, password)
+        write_setup(answers)
+    except (RuntimeError, OSError) as e:
+        start_over(answers)
+        return None, str(e)
+    system, why = build_system(say)
+    if not system:
+        start_over(answers)
+        return None, "Making the system didn't work." + (f" It says: {why}" if why else "")
+    write_json(at(STATE), {"account": answers["account"], "system": system,
+                           "time": time.time()}, 0o600)
+    return system, ""
+
+
+def apply_cli(argv):
+    """sona-first-start apply: the answers from another front end, as JSON on stdin."""
+    if os.geteuid() != 0 and not os.environ.get("SONA_FIRST_START_ROOT"):
+        print("sona-first-start apply runs as root, from the first-start setup.")
+        return 2
+    if not os.path.exists(at(FLAG)):
+        print("There is no first-start setup waiting on this computer.")
+        return 2
+    try:
+        data = json.load(sys.stdin)
+        password = data.pop("password")
+        if not isinstance(data, dict) or not isinstance(password, str):
+            raise ValueError
+    except (ValueError, KeyError, AttributeError, TypeError):
+        print('Give the answers as JSON: {"name", "account", "password", "autologin", '
+              '"hostname", "rate"}.')
+        return 2
+    system, why = apply_answers(data, password)
+    if not system:
+        print(why)
+        return 1
+    print("Done.")
+    finished(restart="--no-restart" not in argv)
+    return 0
+
+
 def start_over(a):
     remove_account(a["account"])
     undo_setup(a["account"])
@@ -984,6 +1053,8 @@ def start_over(a):
 
 
 def main():
+    if sys.argv[1:2] == ["apply"]:
+        return apply_cli(sys.argv[2:])
     if not os.path.exists(at(FLAG)):
         return 0
     if resume():

@@ -675,6 +675,29 @@ except RuntimeError as e:
 check("a login that can't be set up is said, so the setup asks again",
       "there is no user called kim" in refused)
 
+# The second half alone (apply_answers, sona-first-start apply): what a graphical front end
+# calls with the answers it collected.
+login_works["ok"] = True
+made_arch = []
+fsa.make_account = lambda a, pw: made_arch.append((a["account"], pw))
+fsa.remove_account = lambda name: made_arch.append(("removed", name))
+good = {"name": "Kim Lee", "account": "kim", "autologin": True, "hostname": "kims-pc",
+        "rate": {"percent": 30, "linda_rate": 30, "speechd_rate": -40}}
+check("bad answers are said, and nothing is made",
+      fsa.apply_answers(dict(good, account="Kim"), "pw")[0] is None
+      and fsa.apply_answers(good, "")[1] == "The password can't be empty."
+      and fsa.apply_answers(dict(good, autologin="yes"), "pw")[0] is None and made_arch == [])
+check("good answers make the account and its setup",
+      fsa.apply_answers(good, "pw") == ("arch", "") and made_arch == [("kim", "pw")])
+with open(os.path.join(ROOT, "var", "lib", "sona", "first-start.json")) as f:
+    check("and the setup is noted as done, for a restart cut short", json.load(f).get("system") == "arch")
+login_works["ok"] = False
+made_arch.clear()
+result = fsa.apply_answers(good, "pw")
+check("a login that can't be set up takes the account out again, and says why",
+      result[0] is None and "there is no user called kim" in result[1]
+      and ("removed", "kim") in made_arch)
+
 print()
 if failures:
     print(f"{len(failures)} FAILED:")
