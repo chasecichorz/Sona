@@ -253,11 +253,14 @@ his, as they are in I38, and get newer with it.
 - Notes: short notes, kept in .config/stormux/I38 in your home folder.
 - Password Manager: your passwords in pass, the standard Unix password
   store (.password-store in your home folder), locked with your own
-  GnuPG key. The first time, it asks for that key: its email address or
-  ID. If you have no key yet, make one in a terminal with
-  gpg --quick-generate-key "Your Name <you@example.com>". Copy password
-  puts it on the clipboard for 45 seconds. A window asks for the key's
-  password when it is needed.
+  GnuPG key. If you have no key yet: Sona Manager, Sign-in and Security,
+  "Make a key for Password Manager". Type your name, your email address
+  and a passphrase twice; it makes the key and sets Password Manager to
+  use it, so Password Manager opens straight to your passwords. (With a
+  key of your own already, Password Manager asks for it the first time:
+  its email address or ID.) Copy password puts it on the clipboard for 45
+  seconds. A window asks for the key's passphrase when it is needed. Keep
+  the passphrase safe: without it the passwords can't be read.
 - Reminders: reminders for one day and time, or every day, week or
   month, kept in the file .reminders in your home folder (for the remind
   program). When one is due it comes as a notification, which Sona says
@@ -3681,8 +3684,29 @@ Both are optional under All Software, Made by the Sona team.
   password, which sudo vmctl info NAME shows.
   New connections default to this computer. Administrators can specify
   other allowed addresses as needed. The host CPU must support KVM.
+- Sona Virtual Machines is Chase's window for QEMU and KVM virtual
+  machines (github.com/sona-linux/sona-virtual-machines), made for screen
+  readers and laid out like VMware Workstation: a list of machines, with
+  menus. Install it with Sona Manager, All Software, Made by the Sona
+  team, Sona Virtual Machines (or sona add sona-virtual-machines), then
+  open it from the Main Menu or with sona-virtual-machines. Its machines
+  are your own: they run in your own libvirt session, with no
+  administrator password, and their disks are in
+  ~/.local/share/sona-virtual-machines/disks. Installing it also lets a
+  machine take a USB device you plug in (SPICE USB redirection). It makes
+  Windows and Linux machines from an installer disc (Windows can install
+  itself, with NVDA talking at the first sign-in), takes snapshots,
+  shares folders with a machine, imports VMware machines, OVA files and
+  disk images, and lists vmctl's machines too when vmctl is installed.
+  In the list: Enter starts a machine or opens its screen, Control+N
+  makes a new one, Alt+Enter opens its settings, Control+Shift+T takes a
+  snapshot, Control+Shift+H lists the snapshots, and F1 lists every key.
+  On a machine's screen, Control+Alt+G captures the keyboard and mouse,
+  so that every key goes to the machine, also the screen reader's;
+  Control and Alt pressed together, alone, let them go again, and
+  Shift+F12 goes back to the list.
 
-Removing either through All Software leaves its saved Android data
+Removing any of them through All Software leaves its saved Android data
 or virtual machine disks available for a later reinstall.
 
 

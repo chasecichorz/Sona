@@ -136,6 +136,7 @@ APP_PACKAGES = frozenset("""
     postroom sona-jukebox sona-media-center sona-sonobus sona-sound-packs talking-maps
     virtual-cables fun-with-language the-killer mega-city sona-studio sona-mud
     sona-magnifier audiovault-desktop sona-chat storyshelf purple-desserts
+    sona-virtual-machines
 """.split())
 SONA_REPO_SERVER = "sonalinux.com/arch"
 

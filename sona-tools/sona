@@ -1715,6 +1715,7 @@ APP_INPUTS = {
     "purple-desserts": ("Purple Desserts", ("purple-desserts",)),
     "storyshelf": ("StoryShelf", ("storyshelf",)),
     "sona-magnifier": ("Sona Magnifier", ("sona-magnifier",)),
+    "sona-virtual-machines": ("Sona Virtual Machines", ("sona-virtual-machines",)),
     "postroom": ("Postroom", ("postroom",)),
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
@@ -7403,6 +7404,81 @@ def kids_tile_installed(tile):
     if os.path.isabs(words[0]):
         return os.access(words[0], os.X_OK)
     return shutil.which(words[0]) is not None
+
+
+# ---------- Password Manager's key ----------
+
+def password_store_dir():
+    """Where pass, and so Storm Dragon's Password Manager, keeps the
+    passwords."""
+    return os.environ.get("PASSWORD_STORE_DIR") or os.path.expanduser("~/.password-store")
+
+
+def password_store_key():
+    """The key Password Manager's store is locked with, as its .gpg-id
+    names it, or "" while it has none."""
+    try:
+        with open(os.path.join(password_store_dir(), ".gpg-id")) as f:
+            return " ".join(line.strip() for line in f if line.strip())
+    except OSError:
+        return ""
+
+
+def gpg_key_words(key):
+    """A key's name and email address, as GnuPG has them, or the key."""
+    gpg = shutil.which("gpg")
+    if not gpg or not key:
+        return key
+    try:
+        got = subprocess.run([gpg, "--batch", "--with-colons", "--list-keys", "--", key.split()[0]],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return key
+    for line in got.stdout.splitlines():
+        fields = line.split(":")
+        if fields[0] == "uid" and len(fields) > 9 and fields[9]:
+            return fields[9].replace("\\x3a", ":")
+    return key
+
+
+def make_password_key(name, email, passphrase):
+    """Make a GnuPG key for "name <email>", locked with passphrase, and lock
+    Password Manager's store (pass) with it, as "pass init" does for an
+    empty store. It used to be "gpg --quick-generate-key" in a terminal.
+    The passphrase goes to gpg on its input, never on a command line.
+    Returns the key's fingerprint."""
+    gpg = shutil.which("gpg")
+    if not gpg:
+        raise RuntimeError("GnuPG (gpg) is not on this computer, so no key can be made. "
+                           "Install gnupg in All Software first.")
+    if password_store_key():
+        raise RuntimeError("Password Manager has a key already, so nothing was made.")
+    store = password_store_dir()
+    for _root, _dirs, files in os.walk(store):
+        if any(f.endswith(".gpg") for f in files):
+            raise RuntimeError("Password Manager's folder has passwords in it but no key named "
+                               "for them, so nothing was made. Get Support can help.")
+    try:
+        got = subprocess.run(
+            [gpg, "--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0",
+             "--status-fd", "1", "--quick-generate-key", f"{name} <{email}>",
+             "default", "default", "never"],
+            input=passphrase + "\n", capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"GnuPG couldn't make the key: {e}") from None
+    fingerprint = next((line.split()[-1] for line in got.stdout.splitlines()
+                        if line.startswith("[GNUPG:] KEY_CREATED ")), "")
+    if got.returncode != 0 or not re.fullmatch(r"[0-9A-F]{40,64}", fingerprint):
+        said = [ln for ln in got.stderr.splitlines() if ln.strip()]
+        raise RuntimeError("GnuPG couldn't make the key"
+                           + (f": {said[-1].removeprefix('gpg: ')}" if said else "."))
+    os.makedirs(store, mode=0o700, exist_ok=True)
+    tmp = os.path.join(store, ".gpg-id.new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(fingerprint + "\n")
+    os.replace(tmp, os.path.join(store, ".gpg-id"))
+    return fingerprint
 
 
 def startup_add(path):
@@ -13888,7 +13964,8 @@ your programs, services and Linda settings.
 Control+Q: quit.
 Set Up Fingerprint (in the Actions menu, and in Sign-in and Security): talks
 you through it here, step by step. Sign-in and Security also has Test my
-fingerprint and Remove my fingerprints.
+fingerprint and Remove my fingerprints, and Make a key for Password
+Manager, which makes the key Password Manager locks your passwords with.
 F1: this help.
 
 When you log in, Sona checks for updates once a day and asks in a window
@@ -21533,6 +21610,7 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Set up face recognition", self.face_setup),
                 ("Turn face recognition off", self.face_off),
                 ("Change my password", self.change_my_password),
+                ("Make a key for Password Manager...", self.make_pass_key),
             ])
             if on_arch():
                 btns += self.buttons(page, [("Firewall...", self.manage_firewall)])
@@ -21541,17 +21619,22 @@ def run_gui(update=False, tab=None, fix=None):
 
         def refresh_security(self):
             def read_state():
-                return fingerprint_reader(), ir_camera(), backend.face_status() if on_arch() else face_state()
+                key = password_store_key()
+                return (fingerprint_reader(), ir_camera(),
+                        backend.face_status() if on_arch() else face_state(),
+                        gpg_key_words(key) if key else "")
 
             def done(result, error):
                 if error:
                     self.say("Couldn't read the sign-in settings: " + str(result))
                     return
-                finger, cam, face = result
+                finger, cam, face, key = result
                 rows = [("finger", "Fingerprint reader: " + (finger or "none found")),
                         ("camera", "IR camera for face recognition: "
                                    + (cam[0] if cam else "none found")),
-                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off")))]
+                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off"))),
+                        ("pass-key", "Password Manager's key: " + (
+                            key or "none yet. Make a key for Password Manager makes one."))]
                 keep = self.selected(self.sec_list)
                 self.fill(self.sec_list, rows)
                 self.reselect(self.sec_list, keep)
@@ -21599,6 +21682,52 @@ def run_gui(update=False, tab=None, fix=None):
                         else "Turn face recognition off?"):
                 self.work("Turning face recognition off.", self.as_root(["face", "off"]),
                           lambda r, e: (self.tell(r, e), self.refresh_security()))
+
+        def make_pass_key(self):
+            """Make the GnuPG key Storm Dragon's Password Manager locks the
+            passwords with, and set its store to use it. It used to be
+            "gpg --quick-generate-key" in a terminal."""
+            if not self.free():
+                return
+            have = password_store_key()
+            if have:
+                self.tell(f"Password Manager has a key already: {gpg_key_words(have)}. Its "
+                          "passwords are locked with it, so no other is made.")
+                return
+            me = pwd.getpwuid(os.getuid())
+            full = (me.pw_gecos or "").split(",")[0].strip()
+
+            def check(v):
+                if not v[0].strip() or any(c in v[0] for c in "<>()\n"):
+                    return "Type your name, with no < > or brackets in it."
+                if not re.fullmatch(r"[^@\s<>()]+@[^@\s<>()]+\.[^@\s<>()]+", v[1].strip()):
+                    return "Type your email address, like pat@example.com."
+                if not v[2]:
+                    return "Type a passphrase. It unlocks your passwords."
+                if v[2] != v[3]:
+                    return "The two passphrases are different. Type them again."
+                return None
+            v = self.form("Make a key for Password Manager", [
+                ("Your _name:", "text", full),
+                ("Your _email address:", "text", ""),
+                ("_Passphrase (it unlocks your passwords):", "password", ""),
+                ("Passphrase a_gain:", "password", ""),
+            ], "_Make the key", check)
+            if not v:
+                return
+            name, email, passphrase = v[0].strip(), v[1].strip(), v[2]
+
+            def done(result, error):
+                self.refresh_security()
+                if error:
+                    self.tell(result, True)
+                    return
+                self.tell(f"Made your key, for {name} <{email}>, and Password Manager locks "
+                          "your passwords with it now: it opens straight to them. Keep the "
+                          "passphrase safe. Without it nobody, you too, can read the passwords. "
+                          "A window asks for it when Password Manager needs it.")
+            self.work("Making your key. This takes a few seconds.",
+                      lambda log: make_password_key(name, email, passphrase), done)
 
         def change_my_password(self):
             if not self.free():

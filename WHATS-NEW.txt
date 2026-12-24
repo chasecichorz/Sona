@@ -20,6 +20,28 @@ December 24, 2026
   desktop: a replacement from any other source still stops the update.
   Nothing to change on your side. Nothing changes on NixOS.
 
+- Sona Virtual Machines, Chase's program for virtual machines, can now be
+  installed. It runs Windows and Linux in QEMU and KVM machines, in a
+  window made for screen readers and laid out like VMware Workstation:
+  Windows can install itself, with NVDA talking at the first sign-in, and
+  there are snapshots, shared folders and USB devices. The machines are
+  your own and need no administrator password. To install it: Sona
+  Manager, All Software, Made by the Sona team, Sona Virtual Machines,
+  Install, or in a terminal: sona add sona-virtual-machines. Installing it
+  also lets a machine take a USB device you plug in. It is not installed
+  unless you choose it. To remove it: Sona Manager, Installed Programs,
+  or sona remove sona-virtual-machines. Your machines and their disks stay
+  in ~/.local/share/sona-virtual-machines. It updates every day, like
+  Sona's other apps.
+
+- Make a key for Password Manager, on Sona Manager's Sign-in and Security
+  page, makes the GnuPG key that Storm Dragon's Password Manager locks your
+  passwords with, with no terminal: your name, your email address and a
+  passphrase typed twice. Password Manager then opens straight to your
+  passwords. The list on that page says which key it uses. It only makes a
+  key when Password Manager has none, so a key you already use is never
+  replaced.
+
 - Terminal shell: Zsh or Bash, on Sona Manager's Accounts page, chooses the
   shell the selected person's terminals start, with no terminal. Zsh stays
   Sona's usual; the list of people says when someone has another. It used
