@@ -232,9 +232,27 @@ Everything above runs on NixOS. For Arch, today:
   checks/manager-backends-test.py, checks/app-updates-test.py and
   checks/software-categories-test.py. Add your Arch case there when you
   change what Sona does on Arch.
-- Sona has no hidden Arch virtual machine test yet. Until it has one, a
-  pull request that touches Arch says "Arch: tested with stand-ins only".
-  It also names what a person should try on a real Arch computer.
+- The hidden Arch virtual machine test, tools/test-arch.py, is Arch's
+  sona-vm-test. Sona is installed from Sona's Arch disc (the published
+  one), and Linda must be heard at the first start (wavcapture and
+  whisper). Then Sona Manager is used with keys typed in the machine
+  (Get Support, Updates, Speech, Installed Programs, System), and it
+  updates the whole computer with its own Updates category, password
+  window and all, from Arch's mirrors and sonalinux.com/arch. After the
+  restart Linda must be heard again, and Check for updates must say
+  nothing is left. It needs only Nix, and took 6 minutes on December 24,
+  2026 (the update grows as the published disc gets older):
+    env -u DISPLAY -u WAYLAND_DISPLAY python3 tools/test-arch.py --sona-tools .
+  "--sona-tools ." puts this checkout's sona-tools in place before the
+  checks (and keeps them there through the update). "--package FILE"
+  does the same for a package you built. "--keep" keeps the installed
+  disk, and "--disk FOLDER/installed.qcow2" skips the install the next
+  time. The top of the script says more.
+- Run it for changes to Sona Manager, the Sona desktop, speech, the
+  update or anything else that also ships on Arch. A pull request that
+  touches Arch says "Arch: tested in the hidden Arch machine" and what
+  the run checked, or, when it was not run, "Arch: tested with stand-ins
+  only" and what a person should try on a real Arch computer.
 - Code that also runs on Arch must not take NixOS for granted (see "How
   changes go in").
 

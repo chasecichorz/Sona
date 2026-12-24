@@ -253,11 +253,14 @@ his, as they are in I38, and get newer with it.
 - Notes: short notes, kept in .config/stormux/I38 in your home folder.
 - Password Manager: your passwords in pass, the standard Unix password
   store (.password-store in your home folder), locked with your own
-  GnuPG key. The first time, it asks for that key: its email address or
-  ID. If you have no key yet, make one in a terminal with
-  gpg --quick-generate-key "Your Name <you@example.com>". Copy password
-  puts it on the clipboard for 45 seconds. A window asks for the key's
-  password when it is needed.
+  GnuPG key. If you have no key yet: Sona Manager, Sign-in and Security,
+  "Make a key for Password Manager". Type your name, your email address
+  and a passphrase twice; it makes the key and sets Password Manager to
+  use it, so Password Manager opens straight to your passwords. (With a
+  key of your own already, Password Manager asks for it the first time:
+  its email address or ID.) Copy password puts it on the clipboard for 45
+  seconds. A window asks for the key's passphrase when it is needed. Keep
+  the passphrase safe: without it the passwords can't be read.
 - Reminders: reminders for one day and time, or every day, week or
   month, kept in the file .reminders in your home folder (for the remind
   program). When one is due it comes as a notification, which Sona says
@@ -615,8 +618,10 @@ graphics and so on.
   750, GTX 900 and GTX 1000 cards get NVIDIA's 580 driver, the last one
   made for them. On a laptop that also has Intel or AMD graphics, it sets
   up PRIME offload: the built-in graphics run the desktop, which saves
-  battery, and a program started with nvidia-offload (for example
-  "nvidia-offload steam") runs on the NVIDIA card.
+  battery. To run a program on the NVIDIA card (a game, say): in the Main
+  Menu, on the program, press the Menu key (or Shift+F10) and choose
+  "Open on the NVIDIA card". In a terminal: nvidia-offload PROGRAM, for
+  example "nvidia-offload steam".
 - NVIDIA cards older than the GTX 750 and GTX 900 series stay on the free
   nouveau driver. Their last NVIDIA driver no longer works with Sona's
   Linux kernel.
@@ -692,7 +697,8 @@ If BitLocker is on, Windows may ask for its recovery key when started
 from Sona's boot menu: save the key first, or turn BitLocker off.
 
 Sona opens Windows' drives (NTFS) and exFAT USB sticks, in Files and in
-the terminal. If Windows' drive opens read only, or can't be opened,
+the terminal. To check, repair or format one: Sona Manager, Disk Space,
+"Drives: check, repair or format". If Windows' drive opens read only, or can't be opened,
 Windows didn't fully shut down (Fast Startup or hibernation). Start
 Windows and shut it down while holding Shift, or turn Fast Startup off
 for good: Control Panel, Power Options, "Choose what the power buttons
@@ -968,6 +974,18 @@ kde, sona desktop remove mate. In MATE, Sona's keys are MATE keyboard shortcuts,
 Super key opens MATE's menu, and USB drives are said aloud. Your
 settings in each desktop are kept apart. The login screen's list of
 sessions has "Sona desktop" and "MATE" too.
+
+On Sona on Arch, i3 with I38 is the sona-i3 package. The Desktops
+category lists it even before it is installed: Install the selected
+desktop installs it (with an update of the whole system, as Arch needs)
+and Remove the selected desktop removes it; then Use the selected desktop
+chooses it for your account, as on NixOS. MATE comes from Arch (sudo
+pacman -S mate). I38's setup, at your first log in to i3, writes a
+startup entry for the first screen reader it finds (Orca, if it is
+installed) into .config/autostart in your home folder, which every
+desktop reads, so Orca would talk over Linda. Sona takes that entry away
+again at once, on NixOS and Arch: the screen reader is the one you chose
+(Control+Alt+Shift+S switches).
 
 - The Desktop (Super+D) is one plain list of what is in your Desktop
   folder, with your home folder and the trash at the top. Enter opens
@@ -1279,7 +1297,10 @@ Since June 18, 2026, Google no longer lets personal Google accounts, or
 Google AI Pro and Ultra, use Gemini CLI. It works with a paid Gemini API
 key from Google AI Studio, with Google Cloud (Vertex AI), or with a work
 account that has Gemini Code Assist Standard or Enterprise. With a
-personal Google account, use the Antigravity Window instead.
+personal Google account, use the Antigravity Window instead. Vertex AI is
+only for people who already use Google Cloud and set it up with its
+gcloud program, in a terminal; everyone else uses an API key or a work
+account, which need no terminal.
 
 Everything above for the Claude Code Window is true of the Gemini Window
 too, with Gemini in place of Claude. What is Gemini's own:
@@ -1400,7 +1421,9 @@ CodeRabbit in the terminal
 --------------------------
 
 CodeRabbit is an AI code reviewer. On GitHub it reviews pull requests.
-Its terminal program, coderabbit, is part of Sona. Type these in a
+Its terminal program, coderabbit, is part of Sona. It is a tool for
+programmers, and has no window: nothing else in Sona needs it, and you
+can leave it alone if you don't write programs. Type these in a
 terminal, inside a git folder:
 
 - coderabbit auth login: sign in with your CodeRabbit account, once.
@@ -3120,7 +3143,8 @@ shortcuts for those same buttons.
 - All Services (Alt+V): every service NixOS has, see below.
 - Accounts (Alt+U): the people who can log in. Add a person, change a
   password, make someone an administrator or not, choose who logs in
-  automatically, or remove a person you added (their files stay).
+  automatically, choose the shell their terminals start (Terminal shell:
+  Zsh or Bash), or remove a person you added (their files stay).
   Accessibility on or off (Alt+E) chooses whether the screen reader
   starts when the selected person logs in. Add a person asks the same
   thing. It is on unless you turn it off, for someone who doesn't need
@@ -3177,6 +3201,13 @@ shortcuts for those same buttons.
   computer is running: use it when everything works and you want a
   short boot menu. Until the next change there is then no older version
   in the boot menu to fall back on.
+  "Drives: check, repair or format" lists USB drives, memory cards and
+  Windows drives. Check the selected drive looks for problems and changes
+  nothing; Repair fixes what it can; Format erases a USB drive or memory
+  card as exFAT (for Windows, Mac and Linux), NTFS or FAT32, with a name.
+  A drive that is open is closed first and opened again after. Drives
+  inside the computer are never formatted, and the parts the computer
+  starts and runs from are not listed.
 - Health Check (Alt+K): checks the internet, sound, Linda, disk space,
   background services, battery, clock and updates, and says what to do
   about anything wrong. Copy the report gives it to you to paste into a
@@ -3382,6 +3413,37 @@ a shared root for /boot, /usr, /etc and /var/lib/pacman, and persistent
 separate mounts for /home and /.snapshots. On other layouts use manual
 recovery. Save your work and restart after selecting a point. Manager
 does not restart the computer. Recent Changes lists Sona restore points.
+
+Reset This Computer works on Sona on Arch too (the sona package; not on
+Arch with only Sona's programs). Arch can't make its system again from
+its settings as NixOS does, so Sona keeps a note of how the computer was
+set up: the programs installed by name, and the services. The installer
+makes it, so does convert.sh, and on a computer set up before December
+24, 2026 the first update that brings this makes it (the reset then says
+that day). "Reset, keeping my files" (sona reset keep-files) removes the
+programs added since then, with what only they needed, brings back the
+ones removed (with an update of the whole system, as Arch needs), turns
+the services back as they were and puts back the system settings changed
+in Sona Manager, except the keyboard layout. The kernels, drivers and
+firmware, the firewall, the software sources, the screen readers and the
+braille display stay as they are, and so do the accounts, passwords, how
+you log in and the Wi-Fi networks. With a Snapper root it makes a restore
+point first. Then the computer restarts, and before anyone logs in, each
+account's desktop, Sona and Linda settings go back to the ones a new
+account starts with, as on NixOS (on Arch that is Linda's own starting
+settings; Linda's voice and speed stay). "Remove everything" (sona reset
+everything, --no-wifi for the Wi-Fi networks too) does the same, then at
+the restart removes every account and its files, and the talking
+first-start setup on the first text screen makes a new account, as on
+NixOS. On Arch it gives the account its login as the installer does, the
+computer its name, and the speed chosen to the new account's Linda and
+Speech Dispatcher.
+
+The repair menu (sona-repair, and the console menu after logging in at a
+text console) works on Arch too. There its Undo choice is "Go back to a
+restore point": it lists Sona's Snapper restore points (with your
+password) and chooses one for the next start. Sona Assist is not offered,
+because it is part of Sona on NixOS only.
 
 In Accounts, choose Automatic login to set who LightDM signs in at the
 next start. Or run sona autologin USER or sona autologin off. Anyone at
@@ -3589,6 +3651,10 @@ to take it away). It is Chase's talking word tool with word games
   and answers; in Settings it can speak everything, or nothing but the
   Spelling Bee's words. It uses Keynote Gold when Retro voices are
   installed, with its own rate, pitch and volume.
+- Two sound schemes: Soft, gentle tones (the usual), and 8-bit, like an
+  old game console. In Settings (E), Alt+C, Sound scheme, and the up and
+  down arrows choose; each choice plays a short sample and is kept. Alt+O
+  (Hear the sounds) plays the sample again, Alt+S turns the sounds off.
 - Word data: WordNet 3.0, the CMU Pronouncing Dictionary, Hunspell en_US
   and the en_US hyphenation patterns, all free; the licenses are in its
   README.
@@ -3678,8 +3744,29 @@ Both are optional under All Software, Made by the Sona team.
   password, which sudo vmctl info NAME shows.
   New connections default to this computer. Administrators can specify
   other allowed addresses as needed. The host CPU must support KVM.
+- Sona Virtual Machines is Chase's window for QEMU and KVM virtual
+  machines (github.com/sona-linux/sona-virtual-machines), made for screen
+  readers and laid out like VMware Workstation: a list of machines, with
+  menus. Install it with Sona Manager, All Software, Made by the Sona
+  team, Sona Virtual Machines (or sona add sona-virtual-machines), then
+  open it from the Main Menu or with sona-virtual-machines. Its machines
+  are your own: they run in your own libvirt session, with no
+  administrator password, and their disks are in
+  ~/.local/share/sona-virtual-machines/disks. Installing it also lets a
+  machine take a USB device you plug in (SPICE USB redirection). It makes
+  Windows and Linux machines from an installer disc (Windows can install
+  itself, with NVDA talking at the first sign-in), takes snapshots,
+  shares folders with a machine, imports VMware machines, OVA files and
+  disk images, and lists vmctl's machines too when vmctl is installed.
+  In the list: Enter starts a machine or opens its screen, Control+N
+  makes a new one, Alt+Enter opens its settings, Control+Shift+T takes a
+  snapshot, Control+Shift+H lists the snapshots, and F1 lists every key.
+  On a machine's screen, Control+Alt+G captures the keyboard and mouse,
+  so that every key goes to the machine, also the screen reader's;
+  Control and Alt pressed together, alone, let them go again, and
+  Shift+F12 goes back to the list.
 
-Removing either through All Software leaves its saved Android data
+Removing any of them through All Software leaves its saved Android data
 or virtual machine disks available for a later reinstall.
 
 
@@ -4122,9 +4209,11 @@ Good to know
   case-insensitive matching, matches shown on the first Tab press,
   shared history, and Up/Down history search by prefix. Bash stays
   installed with the same single-Tab and case-insensitive completion
-  fixes. To switch your account back to Bash (or back to Zsh), run
-  "chsh -s /run/current-system/sw/bin/bash" (or ".../zsh"), or set
-  users.users.YOURNAME.shell in /etc/nixos/configuration.nix.
+  fixes. To switch an account to Bash (or back to Zsh): Sona Manager,
+  Accounts, select the person, then "Terminal shell: Zsh or Bash".
+  Terminals opened after that start the one chosen. In a terminal: sona
+  user-shell YOURNAME bash (or zsh). (chsh alone does not last on NixOS:
+  the next update puts the shell back.)
 - Sona's own programs (Linda, the voices, Sona Manager and the others)
   are downloaded ready-built from Sona's own server, so an update does
   not have to build them on your computer. Each one is signed, and a

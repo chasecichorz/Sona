@@ -1715,6 +1715,7 @@ APP_INPUTS = {
     "purple-desserts": ("Purple Desserts", ("purple-desserts",)),
     "storyshelf": ("StoryShelf", ("storyshelf",)),
     "sona-magnifier": ("Sona Magnifier", ("sona-magnifier",)),
+    "sona-virtual-machines": ("Sona Virtual Machines", ("sona-virtual-machines",)),
     "postroom": ("Postroom", ("postroom",)),
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
@@ -2845,6 +2846,9 @@ DESKTOP_CHOICES = [
 ]
 DESKTOPS_FILE = "/etc/nixos/sona-desktops.json"
 DESKTOPS_STATE = "/etc/sona/desktops.json"
+# On Arch each desktop is a package, installed and removed in Sona Manager's Desktops page
+# (the Sona desktop, and i3 with I38: sona-i3). MATE is Arch's own group of packages.
+ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3"}
 
 
 def desktop_name(ident):
@@ -2872,8 +2876,10 @@ def desktops_state():
             return installed, start
     except (OSError, ValueError, AttributeError):
         pass
-    # A system from before desktops.nix: the Sona desktop, and MATE.
-    return ["sona"] + (["mate"] if mate_installed() else []), "x"
+    # A system from before desktops.nix, or Sona on Arch: the Sona desktop, and MATE and i3
+    # with I38 where they are installed.
+    return (["sona"] + (["mate"] if mate_installed() else [])
+            + (["i3"] if shutil.which("sona-i3-session") else [])), "x"
 
 
 def desktops_installed():
@@ -5272,6 +5278,41 @@ def do_user_accessibility(name, on, log):
     return json_change(USERS_FILE, new, log, done)
 
 
+# The shells a person can choose for their terminals (Accounts, Terminal
+# shell), as said.
+SHELL_WORDS = {"zsh": "Zsh", "bash": "Bash"}
+
+
+def login_shell(name):
+    """The shell an account's terminals start, by its program's name
+    ("zsh", "bash"), or "" for nobody by that name."""
+    try:
+        return os.path.basename(pwd.getpwnam(name).pw_shell or "")
+    except KeyError:
+        return ""
+
+
+def do_user_shell(name, shell, log):
+    """Choose the shell a person's terminals start: Zsh (Sona's usual on
+    NixOS) or Bash. On NixOS it goes in sona-users.json ("shell"), which
+    sona-extra.nix makes their login shell, also over one written in
+    configuration.nix (chsh alone was undone by the next rebuild). It used
+    to need chsh or configuration.nix in a terminal."""
+    if shell not in SHELL_WORDS:
+        raise RuntimeError("Choose zsh or bash.")
+    if not any(n == name for n, *_ in people()):
+        raise RuntimeError(f"There is nobody called {name}.")
+    users = load_json(USERS_FILE, {})
+    info = dict(users.get(name, {}))
+    if login_shell(name) == shell and info.get("shell", shell) == shell:
+        return f"{name}'s terminal shell is already {SHELL_WORDS[shell]}."
+    info["shell"] = shell
+    new = dict(users, **{name: info})
+    return json_change(USERS_FILE, new, log,
+                       f"{name}'s terminal shell is {SHELL_WORDS[shell]} now. Terminals "
+                       "opened from now on start it.")
+
+
 def do_user_add(name, full, admin, password, log, accessibility=True):
     import re
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", name):
@@ -7370,6 +7411,245 @@ def kids_tile_installed(tile):
     return shutil.which(words[0]) is not None
 
 
+# ---------- Drives: checking and formatting USB sticks, memory cards and
+# Windows drives (Disk Space, Drives) ----------
+
+# The file systems a drive can be checked, repaired and formatted with here.
+DRIVE_KINDS = {"ntfs": "NTFS, for Windows", "exfat": "exFAT", "vfat": "FAT32"}
+FORMAT_KINDS = {
+    "exfat": "exFAT: works on Windows, Mac, Linux, phones and TVs, for files of any size",
+    "ntfs": "NTFS: Windows' own, for a drive used mostly with Windows",
+    "vfat": "FAT32: for older devices; no file can be bigger than 4 GB",
+}
+# How long a drive's name may be, for each (what each file system takes).
+LABEL_LENGTH = {"exfat": 15, "ntfs": 32, "vfat": 11}
+# Where the computer runs from: a drive with one of these is never
+# formatted, and a part that is open at one is never touched.
+SYSTEM_MOUNTS = {"/", "/boot", "/boot/efi", "/efi", "/home", "/nix", "/nix/store", "/usr",
+                 "/var", "[SWAP]"}
+
+
+def drive_tree():
+    """The drives, as lsblk sees them, or [] when it can't be asked."""
+    out = run_text(["lsblk", "-J", "-b", "-o",
+                    "NAME,PATH,SIZE,FSTYPE,LABEL,MOUNTPOINTS,RM,HOTPLUG,TRAN,MODEL,TYPE"],
+                   timeout=20)
+    try:
+        return json.loads(out)["blockdevices"] or []
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def drive_parts(tree=None):
+    """Each part of a drive (a partition, or a drive with no partitions)
+    that may be checked or formatted here, as a dictionary: path, kind (its
+    file system), label, size, mounts (where it is open now), disk and
+    model (its drive), where ("USB drive", "memory card" or "drive inside
+    the computer"), removable (a USB drive or memory card) and system (its
+    drive is one the computer runs from)."""
+    def mounts(node):
+        here = [m for m in node.get("mountpoints") or [] if m]
+        for child in node.get("children") or []:
+            here += mounts(child)
+        return here
+
+    parts = []
+    for disk in drive_tree() if tree is None else tree:
+        name = disk.get("name") or ""
+        if disk.get("type") != "disk" or name.startswith(("zram", "loop", "ram", "sr")):
+            continue
+        tran = disk.get("tran") or ""
+        removable = bool(disk.get("rm") or disk.get("hotplug")) or tran in ("usb", "mmc")
+        where = ("memory card" if tran == "mmc" or name.startswith("mmcblk") else
+                 "USB drive" if removable else "drive inside the computer")
+        system = any(m in SYSTEM_MOUNTS for m in mounts(disk))
+        for part in disk.get("children") or [disk]:
+            if part.get("type") not in ("part", "disk") or not part.get("path"):
+                continue
+            if part is disk and not part.get("fstype"):
+                continue
+            parts.append({"path": part["path"], "name": part.get("name") or "",
+                          "kind": part.get("fstype") or "", "label": part.get("label") or "",
+                          "size": int(part.get("size") or 0), "mounts": mounts(part),
+                          "disk": disk.get("path") or "",
+                          "model": (disk.get("model") or "").replace("_", " ").strip(),
+                          "where": where, "removable": removable, "system": system})
+    # Not the parts the computer starts and runs from: one open at a system
+    # place, or a FAT part (a start-up part) of the drive it runs from. A
+    # Windows part on that drive is listed, to be checked.
+    return [p for p in parts if (p["kind"] in DRIVE_KINDS or p["removable"])
+            and not any(m in SYSTEM_MOUNTS for m in p["mounts"])
+            and not (p["system"] and p["kind"] == "vfat")]
+
+
+def drive_words(part):
+    """A part of a drive, as said in the list."""
+    kind = DRIVE_KINDS.get(part["kind"], part["kind"] or "no file system Sona knows")
+    return ", ".join(x for x in (
+        f"{part['where'][:1].upper() + part['where'][1:]}"
+        f"{' ' + part['model'] if part['model'] else ''}",
+        f"{part['name']}: {kind}",
+        f"named {part['label']}" if part["label"] else "no name",
+        size_text(part["size"]),
+        "open" if part["mounts"] else "not open") if x)
+
+
+def drive_label_problem(kind, label):
+    """Why a name can't be a drive's name, or None."""
+    if len(label) > LABEL_LENGTH[kind]:
+        return f"The name can be {LABEL_LENGTH[kind]} letters long at the most for {kind}."
+    if not re.fullmatch(r"[A-Za-z0-9 _-]*", label):
+        return "Use only letters, numbers, spaces, - and _ in the name."
+    return None
+
+
+def do_drive(action, dev, kind=None, label=""):
+    """Check (no changes), repair or format one part of a drive, as root:
+    sona drive-check, drive-repair and drive-format, for Disk Space's
+    Drives window. It used to be ntfsfix, fsck or mkfs in a terminal. What
+    the window says is checked again here, from lsblk as it is now: only
+    a part that is not open, never one of a drive the computer runs from
+    for formatting, and formatting only a USB drive or memory card."""
+    if os.geteuid() != 0:
+        raise RuntimeError("This needs to run as root: sona drive-check DEVICE.")
+    if not re.fullmatch(r"/dev/[A-Za-z0-9._-]+", dev or ""):
+        raise RuntimeError(f"{dev} is not a drive.")
+    part = next((p for p in drive_parts() if p["path"] == dev), None)
+    if part is None:
+        raise RuntimeError(f"{dev} is not a drive Sona Manager can work on. Is it still "
+                           "plugged in?")
+    words = f"{part['name']}{' (' + part['label'] + ')' if part['label'] else ''}"
+    if part["mounts"]:
+        raise RuntimeError(f"{words} is still open, so nothing was done. Close what uses it, "
+                           "and try again.")
+    if action in ("check", "repair"):
+        if part["kind"] not in DRIVE_KINDS:
+            raise RuntimeError(f"{words} is not NTFS, exFAT or FAT32, so it can't be "
+                               "checked here.")
+        kind = part["kind"]
+        argv = {("check", "ntfs"): ["ntfsfix", "--no-action", dev],
+                ("check", "exfat"): ["fsck.exfat", "-n", dev],
+                ("check", "vfat"): ["fsck.vfat", "-n", dev],
+                ("repair", "ntfs"): ["ntfsfix", dev],
+                ("repair", "exfat"): ["fsck.exfat", "-y", dev],
+                ("repair", "vfat"): ["fsck.vfat", "-a", "-w", dev]}[(action, kind)]
+    elif action == "format":
+        if not part["removable"] or part["system"]:
+            raise RuntimeError(f"{words} is not a USB drive or memory card, so Sona Manager "
+                               "doesn't format it. Get Support can help with a drive inside "
+                               "the computer.")
+        if kind not in FORMAT_KINDS:
+            raise RuntimeError("Choose exFAT, NTFS or FAT32.")
+        problem = drive_label_problem(kind, label)
+        if problem:
+            raise RuntimeError(problem)
+        name = ["-L", label] if label else []
+        argv = {"exfat": ["mkfs.exfat", *name, dev],
+                "ntfs": ["mkfs.ntfs", "-Q", *name, dev],
+                "vfat": ["mkfs.vfat", "-F", "32", *(["-n", label] if label else []), dev]}[kind]
+    else:
+        raise RuntimeError("Say check, repair or format.")
+    if not shutil.which(argv[0]):
+        raise RuntimeError(f"{argv[0]} is not on this computer, so nothing was done.")
+    try:
+        got = subprocess.run(argv, capture_output=True, text=True, errors="replace",
+                             timeout=3600, env=dict(os.environ, LC_ALL="C.UTF-8"))
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"{argv[0]} couldn't be run: {e}") from None
+    said = [ln.strip() for ln in (got.stdout + "\n" + got.stderr).splitlines() if ln.strip()]
+    last = said[-1] if said else ""
+    if action == "format":
+        if got.returncode != 0:
+            raise RuntimeError(f"{words} could not be formatted: {last or 'it did not work'}.")
+        return (f"Formatted {part['name']} as {DRIVE_KINDS[kind]}"
+                f"{', named ' + label if label else ''}. Everything that was on it is gone.")
+    if action == "check":
+        if got.returncode == 0:
+            return f"No problems found on {words}."
+        return (f"The check found problems on {words}: {last}. Repair the selected drive fixes "
+                "what it can" + (", and Windows checks it fully the next time it starts."
+                                 if kind == "ntfs" else "."))
+    if got.returncode not in (0, 1):
+        raise RuntimeError(f"{words} could not be repaired: {last or 'it did not work'}.")
+    return (f"Repaired {words}." + (" Windows checks it fully the next time it starts."
+                                    if kind == "ntfs" else ""))
+
+
+# ---------- Password Manager's key ----------
+
+def password_store_dir():
+    """Where pass, and so Storm Dragon's Password Manager, keeps the
+    passwords."""
+    return os.environ.get("PASSWORD_STORE_DIR") or os.path.expanduser("~/.password-store")
+
+
+def password_store_key():
+    """The key Password Manager's store is locked with, as its .gpg-id
+    names it, or "" while it has none."""
+    try:
+        with open(os.path.join(password_store_dir(), ".gpg-id")) as f:
+            return " ".join(line.strip() for line in f if line.strip())
+    except OSError:
+        return ""
+
+
+def gpg_key_words(key):
+    """A key's name and email address, as GnuPG has them, or the key."""
+    gpg = shutil.which("gpg")
+    if not gpg or not key:
+        return key
+    try:
+        got = subprocess.run([gpg, "--batch", "--with-colons", "--list-keys", "--", key.split()[0]],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return key
+    for line in got.stdout.splitlines():
+        fields = line.split(":")
+        if fields[0] == "uid" and len(fields) > 9 and fields[9]:
+            return fields[9].replace("\\x3a", ":")
+    return key
+
+
+def make_password_key(name, email, passphrase):
+    """Make a GnuPG key for "name <email>", locked with passphrase, and lock
+    Password Manager's store (pass) with it, as "pass init" does for an
+    empty store. It used to be "gpg --quick-generate-key" in a terminal.
+    The passphrase goes to gpg on its input, never on a command line.
+    Returns the key's fingerprint."""
+    gpg = shutil.which("gpg")
+    if not gpg:
+        raise RuntimeError("GnuPG (gpg) is not on this computer, so no key can be made. "
+                           "Install gnupg in All Software first.")
+    if password_store_key():
+        raise RuntimeError("Password Manager has a key already, so nothing was made.")
+    store = password_store_dir()
+    for _root, _dirs, files in os.walk(store):
+        if any(f.endswith(".gpg") for f in files):
+            raise RuntimeError("Password Manager's folder has passwords in it but no key named "
+                               "for them, so nothing was made. Get Support can help.")
+    try:
+        got = subprocess.run(
+            [gpg, "--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0",
+             "--status-fd", "1", "--quick-generate-key", f"{name} <{email}>",
+             "default", "default", "never"],
+            input=passphrase + "\n", capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"GnuPG couldn't make the key: {e}") from None
+    fingerprint = next((line.split()[-1] for line in got.stdout.splitlines()
+                        if line.startswith("[GNUPG:] KEY_CREATED ")), "")
+    if got.returncode != 0 or not re.fullmatch(r"[0-9A-F]{40,64}", fingerprint):
+        said = [ln for ln in got.stderr.splitlines() if ln.strip()]
+        raise RuntimeError("GnuPG couldn't make the key"
+                           + (f": {said[-1].removeprefix('gpg: ')}" if said else "."))
+    os.makedirs(store, mode=0o700, exist_ok=True)
+    tmp = os.path.join(store, ".gpg-id.new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(fingerprint + "\n")
+    os.replace(tmp, os.path.join(store, ".gpg-id"))
+    return fingerprint
+
+
 def startup_add(path):
     os.makedirs(USER_AUTOSTART, exist_ok=True)
     target = os.path.join(USER_AUTOSTART, os.path.basename(path))
@@ -9115,10 +9395,10 @@ def reset_problem():
     plain installed Sona can: one whose /etc/nixos is still the one the
     installer made, with Sona Manager's files. A computer set up by hand
     (more files of its own, a flake.nix with more in it) would lose what
-    its person made, so it is turned down, and nothing is changed."""
+    its person made, so it is turned down, and nothing is changed. On Sona
+    on Arch the Arch backend says (sona_arch.py)."""
     if on_arch():
-        return ("Reset this computer is for Sona on NixOS. On this computer, use your "
-                "distribution's own way to start again.")
+        return backend.reset_problem()
     if not flake():
         return "This is the live system. There is nothing to reset."
     if flake() != PLAIN_SETUP:
@@ -9240,9 +9520,18 @@ def start_next_with(system, log):
     return False
 
 
+def reset_words(mode):
+    """What Reset this computer does, said before it asks."""
+    return backend.reset_words(mode) if on_arch() else RESET_WORDS[mode]
+
+
 def do_reset(mode, log, restart=True, keep_wifi=True):
     import time
     global REBUILT
+    if on_arch():
+        # Sona on Arch has no system to make again: its programs and services go back to the
+        # note of how it was set up (sona_arch.py, reset).
+        return backend.reset(mode, log, restart=restart, keep_wifi=keep_wifi)
     problem = reset_problem()
     if problem:
         raise RuntimeError(problem)
@@ -9322,7 +9611,7 @@ def reset_cli(args, log):
               "(with --no-wifi to remove the Wi-Fi networks too)")
         return 2
     problem = reset_problem()
-    if not problem and mode == "everything":
+    if not problem and mode == "everything" and not on_arch():
         try:
             reset_files(mode)
         except RuntimeError as e:
@@ -9331,7 +9620,7 @@ def reset_cli(args, log):
         print(problem)
         return 1
     if "--confirmed" not in flags:
-        print(RESET_WORDS[mode])
+        print(reset_words(mode))
         if mode == "everything":
             print("The Wi-Fi networks are removed too." if "--no-wifi" in flags else
                   "The Wi-Fi networks are kept (add --no-wifi to remove them too).")
@@ -12269,7 +12558,8 @@ def one_change_at_a_time(argv):
     import time
     # A child's Sona Kids tiles are in their home folder, not the system,
     # so choosing them goes on also while an update is building.
-    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] in (["face", "add"], ["kids", "tiles"]) or (
+    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] in (["face", "add"], ["kids", "tiles"]) \
+            or argv[0].startswith("drive-") or (
             argv[0] in ("sighted-help", "sightedhelp") and argv[1:2] in (["stop"], ["off"])):
         return
     try:
@@ -12967,10 +13257,14 @@ def cli(argv):
         "user-remove": (1, "sona user-remove USERNAME"),
         "user-admin": (2, "sona user-admin USERNAME on (or off)"),
         "user-accessibility": (2, "sona user-accessibility USERNAME on (or off)"),
+        "user-shell": (2, "sona user-shell USERNAME zsh (or bash)"),
         "passwd": (1, "sona passwd USERNAME, then the password on a line by itself"),
         "autologin": (1, "sona autologin USERNAME (or off)"),
         "admin-password": (1, "sona admin-password on (or off)"),
         "set-time": (1, 'sona set-time "2026-12-16 16:45", when the time is not set from the internet'),
+        "drive-check": (1, "sona drive-check DEVICE, for example sona drive-check /dev/sdb1"),
+        "drive-repair": (1, "sona drive-repair DEVICE"),
+        "drive-format": (3, "sona drive-format DEVICE exfat (or ntfs, or vfat) NAME"),
         "tailscale-operator": (1, "sona tailscale-operator USERNAME, so that account can sign "
                                   "Tailscale in (then: tailscale up)"),
         "restore-system": (1, "sona restore-setup FOLDER"),
@@ -12982,7 +13276,8 @@ def cli(argv):
                          # and int() then failed after the password.
                          or (cmd == "revert" and not re.fullmatch(r"[0-9]+", args[0]))
                          or (cmd in ("user-admin", "user-accessibility")
-                             and args[1] not in ("on", "off"))):
+                             and args[1] not in ("on", "off"))
+                         or (cmd == "user-shell" and args[1] not in SHELL_WORDS)):
         print("Say it like this: " + wants[cmd][1])
         return 2
     try:
@@ -13037,7 +13332,7 @@ def cli(argv):
             print("Use sona password USER.")
             return 2
         elif on_arch() and cmd in ("user-add", "user-admin", "user-remove", "user-accessibility",
-                                  "passwd", "password") and args:
+                                  "user-shell", "passwd", "password") and args:
             code = as_root(argv)
             if code is not None:
                 return code
@@ -13051,6 +13346,14 @@ def cli(argv):
             except ValueError:
                 value = args[1]
             result_out(backend.set_setting(args[0], value, undo=cmd == "unset"))
+        elif on_arch() and cmd == "reset-record":
+            # Run as root by the installer (disc), convert.sh (convert) and the sona package's
+            # first update with it (update): the note Reset This Computer goes back to.
+            if os.geteuid() != 0 or len(args) not in (1, 2) or args[1:] not in ([], ["--again"]):
+                print("Say it like this, as root: sona reset-record disc (or convert, or update), "
+                      "with --again to make the note again.")
+                return 2
+            print(backend.record_install(args[0], again=args[1:] == ["--again"]))
         elif on_arch() and cmd == "clean":
             if args not in ([], ["all"]):
                 raise RuntimeError("Use sona clean or sona clean all.")
@@ -13266,9 +13569,18 @@ def cli(argv):
                 print(printer_add(args[0], args[1], log))
             else:
                 print(printer_remove(args[0]))
+        elif cmd in ("drive-check", "drive-repair", "drive-format"):
+            # Disk Space's Drives window: one part of a drive, checked,
+            # repaired or formatted (do_drive). Changes no system file.
+            code = as_root(argv)
+            if code is not None:
+                return code
+            print(do_drive(cmd.removeprefix("drive-"), args[0],
+                           args[1] if cmd == "drive-format" else None,
+                           args[2] if cmd == "drive-format" else ""))
         elif cmd in ("set", "unset", "user-add", "user-remove", "user-admin",
-                     "user-accessibility", "passwd", "autologin", "admin-password", "set-time",
-                     "tailscale-operator"):
+                     "user-accessibility", "user-shell", "passwd", "autologin", "admin-password",
+                     "set-time", "tailscale-operator"):
             code = as_root(argv)
             if code is not None:
                 return code
@@ -13296,6 +13608,8 @@ def cli(argv):
                 result_out(do_user_admin(args[0], args[1] == "on", log))
             elif cmd == "user-accessibility":
                 result_out(do_user_accessibility(args[0], args[1] == "on", log))
+            elif cmd == "user-shell":
+                result_out(do_user_shell(args[0], args[1], log))
             elif cmd == "set-time":
                 result_out(do_set_time(args[0], log))
             elif cmd == "tailscale-operator":
@@ -13751,8 +14065,8 @@ only switch on what you know you need.
 
 Accounts: the people who can log in. Add a person, change a password,
 make someone an administrator or not, turn accessibility on or off,
-choose who logs in automatically, or remove a person you added (their
-files stay). Accessibility on means the screen reader starts when that
+choose who logs in automatically, choose the shell their terminals start
+(Zsh or Bash), or remove a person you added (their files stay). Accessibility on means the screen reader starts when that
 person logs in. It is on for everyone unless you turn it off, for
 someone who doesn't need it. Control+Alt+N still starts the screen
 reader when it's off.
@@ -13796,7 +14110,8 @@ Documents folder.
 Disk Space: what is using the drive, and buttons to clean up old system
 versions, empty the trash and clear the cache. Scheduled cleaning chooses
 what Sona cleans by itself and how often: old system versions, old system
-logs, old files in your trash and old cache files.
+logs, old files in your trash and old cache files. Drives checks, repairs
+or formats a USB drive, memory card or Windows drive.
 
 Health Check: checks the internet, sound, Linda, disk space, background
 services, battery, clock and updates, and says what to do about
@@ -13849,7 +14164,8 @@ your programs, services and Linda settings.
 Control+Q: quit.
 Set Up Fingerprint (in the Actions menu, and in Sign-in and Security): talks
 you through it here, step by step. Sign-in and Security also has Test my
-fingerprint and Remove my fingerprints.
+fingerprint and Remove my fingerprints, and Make a key for Password
+Manager, which makes the key Password Manager locks your passwords with.
 F1: this help.
 
 When you log in, Sona checks for updates once a day and asks in a window
@@ -14153,6 +14469,9 @@ def run_gui(update=False, tab=None, fix=None):
                               ("Change pass_word...", self.change_password),
                               ("Ma_ke administrator, or not", self.toggle_admin),
                               ("Acc_essibility on or off", self.toggle_accessibility),
+                              # No letter of its own: none of its letters is
+                              # free (LESSONS.md, section 11).
+                              ("Terminal shell: Zsh or Bash...", self.choose_shell),
                               ("Au_tomatic login...", self.autologin),
                               ("Keyring _password question...", self.keyring_blank),
                               ("Password for s_ystem changes...", self.admin_password),
@@ -16236,11 +16555,20 @@ def run_gui(update=False, tab=None, fix=None):
                 return ""
             keep = self.selected(self.people)
             users = load_json(USERS_FILE, {})
+            usual = "bash" if on_arch() else "zsh"
+
+            def shell_words(name):
+                # Only when it isn't the usual one, which every line would
+                # otherwise repeat.
+                shell = login_shell(name)
+                return (f", terminal shell {SHELL_WORDS.get(shell, shell)}"
+                        if shell and shell != usual else "")
             self.fill(self.people, [
                 (name, f"{full} ({name})"
                        f"{', administrator' if admin else ''}"
                        f"{auto_words(name)}"
-                       f", accessibility {'on' if reader_at_login(users.get(name, {})) else 'off'}")
+                       f", accessibility {'on' if reader_at_login(users.get(name, {})) else 'off'}"
+                       f"{shell_words(name)}")
                 for name, full, admin, added in people()])
             self.reselect(self.people, keep)
 
@@ -16267,6 +16595,7 @@ def run_gui(update=False, tab=None, fix=None):
                                   buttons=Gtk.ButtonsType.YES_NO, text=text)
             if on_arch():
                 q.set_default_response(Gtk.ResponseType.NO)
+            self.log_focus(q)
             answer = q.run()
             q.destroy()
             return answer == Gtk.ResponseType.YES
@@ -16321,6 +16650,7 @@ def run_gui(update=False, tab=None, fix=None):
                         grid.attach(b, 2, i, 1, 1)
                 widgets.append(w)
             d.get_content_area().pack_start(grid, True, True, 0)
+            self.log_focus(d)
             d.show_all()
             while True:
                 if d.run() != Gtk.ResponseType.OK:
@@ -16426,6 +16756,28 @@ def run_gui(update=False, tab=None, fix=None):
                 self.work("Changing it. You may be asked for your password.",
                           self.as_root(["user-admin", name, "off" if admin else "on"]),
                           self.after_people)
+
+        def choose_shell(self):
+            """The shell the selected person's terminals start: Zsh or Bash
+            (sona user-shell). It used to need chsh, or configuration.nix."""
+            name = self.person()
+            if not name or not self.free() or not self.need_installed():
+                return
+            now = login_shell(name)
+            usual = "bash" if on_arch() else "zsh"
+            labels = {k: SHELL_WORDS[k] + (", Sona's usual" if k == usual else "")
+                      for k in ("zsh", "bash")}
+            # Opens on the one there is now (", now"); choosing it again, or
+            # Cancel, changes nothing.
+            got = self.choose_from(f"Terminal shell for {name}", list(labels), labels,
+                                   current=now if now in labels else None)
+            if not got:
+                self.say(f"Nothing changed: {name}'s terminal shell is "
+                         f"{SHELL_WORDS.get(now, now or 'not known')}.")
+                return
+            self.work(f"Changing {name}'s terminal shell to {SHELL_WORDS[got]}. You may be "
+                      "asked for your password.",
+                      self.as_root(["user-shell", name, got]), self.after_people)
 
         def toggle_accessibility(self):
             name = self.person()
@@ -20871,7 +21223,7 @@ def run_gui(update=False, tab=None, fix=None):
             chosen, running = desktop_choice(), desktop_running()
             rows = []
             for ident, name, about in DESKTOP_CHOICES:
-                if on_arch() and ident not in installed:
+                if on_arch() and ident not in installed and ident not in ARCH_DESKTOP_PACKAGES:
                     continue
                 state = ["installed" if ident in installed else "not installed"]
                 if ident == chosen:
@@ -20911,10 +21263,10 @@ def run_gui(update=False, tab=None, fix=None):
             ident = self.need(self.desktops, "No desktop is selected.")
             if not ident or not self.free() or not self.need_installed():
                 return
-            if on_arch():
-                self.tell("On Arch, desktops are installed with the package manager.", True)
-                return
             name = desktop_name(ident)
+            if on_arch():
+                self.arch_desktop_change(action, ident, name)
+                return
             try:
                 desktops_after(action, ident)
             except RuntimeError as e:
@@ -20954,6 +21306,33 @@ def run_gui(update=False, tab=None, fix=None):
             verb = {"add": "Installing", "remove": "Removing", "start": "Choosing"}[action]
             self.work(f"{verb} {name}. You may be asked for your password.",
                       self.as_root(["desktop", action, ident]), done)
+
+        def arch_desktop_change(self, action, ident, name):
+            """On Arch a desktop is a package: Sona Manager installs it (with the update of
+            the whole system that Arch needs) or removes it, as any program."""
+            package = ARCH_DESKTOP_PACKAGES.get(ident)
+            if action == "start" or not package:
+                self.tell("On Arch, " + name + (" is installed with the package manager." if not
+                          package else " starts for each person: Use the selected desktop."), True)
+                return
+            if action == "remove" and desktop_choice() == ident:
+                self.tell(f"{name} starts when you log in. Choose another desktop to use "
+                          "first, then remove it.", True)
+                return
+            question = (f"Install {name}? Sona Manager installs {package} and updates the "
+                        "whole Arch system, which needs the internet." if action == "add" else
+                        f"Remove {name}? Your settings for it stay in your home folder, so "
+                        "installing it again finds them.")
+            if not self.ask(question):
+                return
+
+            def done(result, error):
+                self.refresh_desktops()
+                self.tell(result + ("" if error or action == "remove" else
+                                    " To use it: Use the selected desktop, then log out."), error)
+            self.work(f"{'Installing' if action == 'add' else 'Removing'} {name}. You may be "
+                      "asked for your password.",
+                      self.as_root([action, package]), done)
 
         def build_menu(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -21460,6 +21839,7 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Set up face recognition", self.face_setup),
                 ("Turn face recognition off", self.face_off),
                 ("Change my password", self.change_my_password),
+                ("Make a key for Password Manager...", self.make_pass_key),
             ])
             if on_arch():
                 btns += self.buttons(page, [("Firewall...", self.manage_firewall)])
@@ -21468,17 +21848,22 @@ def run_gui(update=False, tab=None, fix=None):
 
         def refresh_security(self):
             def read_state():
-                return fingerprint_reader(), ir_camera(), backend.face_status() if on_arch() else face_state()
+                key = password_store_key()
+                return (fingerprint_reader(), ir_camera(),
+                        backend.face_status() if on_arch() else face_state(),
+                        gpg_key_words(key) if key else "")
 
             def done(result, error):
                 if error:
                     self.say("Couldn't read the sign-in settings: " + str(result))
                     return
-                finger, cam, face = result
+                finger, cam, face, key = result
                 rows = [("finger", "Fingerprint reader: " + (finger or "none found")),
                         ("camera", "IR camera for face recognition: "
                                    + (cam[0] if cam else "none found")),
-                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off")))]
+                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off"))),
+                        ("pass-key", "Password Manager's key: " + (
+                            key or "none yet. Make a key for Password Manager makes one."))]
                 keep = self.selected(self.sec_list)
                 self.fill(self.sec_list, rows)
                 self.reselect(self.sec_list, keep)
@@ -21526,6 +21911,52 @@ def run_gui(update=False, tab=None, fix=None):
                         else "Turn face recognition off?"):
                 self.work("Turning face recognition off.", self.as_root(["face", "off"]),
                           lambda r, e: (self.tell(r, e), self.refresh_security()))
+
+        def make_pass_key(self):
+            """Make the GnuPG key Storm Dragon's Password Manager locks the
+            passwords with, and set its store to use it. It used to be
+            "gpg --quick-generate-key" in a terminal."""
+            if not self.free():
+                return
+            have = password_store_key()
+            if have:
+                self.tell(f"Password Manager has a key already: {gpg_key_words(have)}. Its "
+                          "passwords are locked with it, so no other is made.")
+                return
+            me = pwd.getpwuid(os.getuid())
+            full = (me.pw_gecos or "").split(",")[0].strip()
+
+            def check(v):
+                if not v[0].strip() or any(c in v[0] for c in "<>()\n"):
+                    return "Type your name, with no < > or brackets in it."
+                if not re.fullmatch(r"[^@\s<>()]+@[^@\s<>()]+\.[^@\s<>()]+", v[1].strip()):
+                    return "Type your email address, like pat@example.com."
+                if not v[2]:
+                    return "Type a passphrase. It unlocks your passwords."
+                if v[2] != v[3]:
+                    return "The two passphrases are different. Type them again."
+                return None
+            v = self.form("Make a key for Password Manager", [
+                ("Your _name:", "text", full),
+                ("Your _email address:", "text", ""),
+                ("_Passphrase (it unlocks your passwords):", "password", ""),
+                ("Passphrase a_gain:", "password", ""),
+            ], "_Make the key", check)
+            if not v:
+                return
+            name, email, passphrase = v[0].strip(), v[1].strip(), v[2]
+
+            def done(result, error):
+                self.refresh_security()
+                if error:
+                    self.tell(result, True)
+                    return
+                self.tell(f"Made your key, for {name} <{email}>, and Password Manager locks "
+                          "your passwords with it now: it opens straight to them. Keep the "
+                          "passphrase safe. Without it nobody, you too, can read the passwords. "
+                          "A window asks for it when Password Manager needs it.")
+            self.work("Making your key. This takes a few seconds.",
+                      lambda log: make_password_key(name, email, passphrase), done)
 
         def change_my_password(self):
             if not self.free():
@@ -23165,6 +23596,7 @@ def run_gui(update=False, tab=None, fix=None):
                     clear_cache)),
                 ("Scheduled cleaning", self.disk_schedule),
                 ("Look again", self.refresh_disk),
+                ("Drives: check, repair or format...", self.drives_window),
             ])
             # The number of the newest count of the disk space, and whether
             # it is still running. Coming back to the category while it
@@ -23173,6 +23605,159 @@ def run_gui(update=False, tab=None, fix=None):
             page.on_show = lambda: None if (self.disk.get_row_at_index(0)
                                             or self.disk_busy) else self.refresh_disk()
             self.add_tab(page, "_Disk Space", [self.disk] + btns, "disk")
+
+        def drives_window(self):
+            """USB drives, memory cards and Windows drives: check one (no
+            changes), repair it, or format a USB drive or memory card. They
+            used to need ntfsfix, fsck or mkfs in a terminal. A part that is
+            open is closed first (udisksctl, as this person) and opened
+            again after; root does the rest (sona drive-check, drive-repair,
+            drive-format)."""
+            if not self.free():
+                return
+            d = Gtk.Dialog(title="Drives", transient_for=self, modal=True)
+            d.set_default_size(640, 480)
+            close = d.add_button("_Close", Gtk.ResponseType.CLOSE)
+            box = d.get_content_area()
+            box.set_spacing(6)
+            box.set_border_width(8)
+            note = Gtk.Label(xalign=0, label=(
+                "USB drives, memory cards and Windows drives. Check the selected drive "
+                "looks for problems and changes nothing. Repair fixes what it can. Format "
+                "erases a USB drive or memory card and makes it ready for Windows, Mac or "
+                "Linux. The parts the computer starts and runs from are not listed. To "
+                "put a USB drive back as it came, or write a disc image to it, use USB "
+                "Utility, in All Software."))
+            note.set_line_wrap(True)
+            box.pack_start(note, False, False, 0)
+            lb = self.make_list("Drives", None, "No USB drive, memory card or Windows drive "
+                                "is plugged in.")
+            box.pack_start(self.titled("Drives", lb), True, True, 0)
+            parts = {}
+
+            def refill(keep=None):
+                parts.clear()
+                for p in drive_parts():
+                    parts[p["path"]] = p
+                self.fill(lb, [(path, drive_words(p)) for path, p in parts.items()])
+                if keep:
+                    self.reselect(lb, keep)
+
+            def chosen():
+                path = self.selected(lb)
+                if not path or path not in parts:
+                    self.say("No drive is selected. Plug one in, then Look again.")
+                    return None
+                return parts[path]
+
+            def run(part, action, question, args, start_words):
+                """Close the part if it is open, run root's part, open it again."""
+                if question and not self.ask(question):
+                    self.say("Nothing was done.")
+                    return
+                was_open = bool(part["mounts"])
+                if was_open:
+                    got = subprocess.run(["udisksctl", "unmount", "-b", part["path"]],
+                                         capture_output=True, text=True)
+                    if got.returncode != 0:
+                        self.tell(f"{part['name']} couldn't be closed, so nothing was done. "
+                                  "Close the files and programs that use it, and try again.",
+                                  True)
+                        return
+
+                def done(result, error):
+                    if was_open and action != "format":
+                        subprocess.run(["udisksctl", "mount", "-b", part["path"]],
+                                       capture_output=True)
+                    elif action == "format" and not error:
+                        subprocess.run(["udisksctl", "mount", "-b", part["path"]],
+                                       capture_output=True)
+                    refill(part["path"])
+                    self.tell(result, error)
+                self.work(start_words, self.as_root(args), done)
+
+            def check():
+                part = chosen()
+                if not part:
+                    return
+                if part["kind"] not in DRIVE_KINDS:
+                    self.say(f"{part['name']} is not NTFS, exFAT or FAT32, so it can't be "
+                             "checked here. Format can make it ready.")
+                    return
+                run(part, "check", (f"{part['name']} is open. Close it for the check? Save "
+                                    "and close any files on it first; it opens again after.")
+                    if part["mounts"] else None,
+                    ["drive-check", part["path"]],
+                    f"Checking {part['name']}. You may be asked for your password.")
+
+            def repair():
+                part = chosen()
+                if not part:
+                    return
+                if part["kind"] not in DRIVE_KINDS:
+                    self.say(f"{part['name']} is not NTFS, exFAT or FAT32, so it can't be "
+                             "repaired here.")
+                    return
+                run(part, "repair", f"Repair {drive_words(part)}? Save and close any files on "
+                    "it first." + (" For a Windows drive, Windows' own check is better when "
+                                   "Windows is on this computer." if part["kind"] == "ntfs"
+                                   else ""),
+                    ["drive-repair", part["path"]],
+                    f"Repairing {part['name']}. You may be asked for your password.")
+
+            def format_part():
+                part = chosen()
+                if not part:
+                    return
+                if not part["removable"] or part["system"]:
+                    self.tell(f"{part['name']} is not a USB drive or memory card, so Sona "
+                              "Manager doesn't format it. Get Support can help with a drive "
+                              "inside the computer.", True)
+                    return
+
+                # The usual list to choose from, then the name: each one plain
+                # for a screen reader.
+                kind = self.choose_from(f"Format {part['name']} as", list(FORMAT_KINDS),
+                                        FORMAT_KINDS, parent=d)
+                if not kind:
+                    self.say("Nothing was done.")
+                    return
+                v = self.form(f"Format {part['name']} as {DRIVE_KINDS[kind]}", [
+                    ("_Name for the drive (can be left empty):", "text",
+                     part["label"][:LABEL_LENGTH[kind]]),
+                ], "_Format...", lambda v: drive_label_problem(kind, v[0].strip()))
+                if not v:
+                    self.say("Nothing was done.")
+                    return
+                label = v[0].strip()
+                run(part, "format", f"Format {drive_words(part)} as {DRIVE_KINDS[kind]}? "
+                    "Everything on it is erased, for good.",
+                    ["drive-format", part["path"], kind, label],
+                    f"Formatting {part['name']}. You may be asked for your password.")
+
+            buttons = []
+            for label, fn in (("Check the selected drive", check),
+                              ("Repair the selected drive", repair),
+                              ("Format the selected drive...", format_part),
+                              ("Look again", lambda: (refill(self.selected(lb)),
+                                                      self.say(f"{len(parts)} found.")))):
+                b = Gtk.Button.new_with_label(label)
+                b.connect("clicked", lambda _w, f=fn: f())
+                buttons.append(b)
+            flow = Gtk.FlowBox()
+            flow.set_selection_mode(Gtk.SelectionMode.NONE)
+            flow.set_max_children_per_line(4)
+            for b in buttons:
+                flow.add(b)
+                b.get_parent().set_can_focus(False)
+            box.pack_start(flow, False, False, 0)
+            d.connect("key-press-event", lambda w, e: cycle_focus(d, [lb] + buttons + [close], e))
+            self.log_focus(d)
+            refill()
+            d.show_all()
+            (lb.get_row_at_index(0) or buttons[-1]).grab_focus()
+            d.run()
+            d.destroy()
 
         def refresh_disk(self):
             # Asked for again while a count is running (after cleaning up,
@@ -23551,12 +24136,13 @@ def run_gui(update=False, tab=None, fix=None):
                 self.tell(problem, True)
                 return
             try:
-                reset_files("everything")
+                if not on_arch():
+                    reset_files("everything")
             except (RuntimeError, OSError) as e:
                 self.tell(str(e), True)
                 return
             keep = self.reset_wifi.get_active()
-            words = RESET_WORDS["everything"] + (
+            words = reset_words("everything") + (
                 " The Wi-Fi networks are kept." if keep else
                 " The Wi-Fi networks are removed too.")
             if not self.ask(words + " Do you want to remove everything?"):
@@ -23583,7 +24169,7 @@ def run_gui(update=False, tab=None, fix=None):
             if problem:
                 self.tell(problem, True)
                 return
-            if not self.ask(RESET_WORDS["keep-files"] + " Reset this computer now?"):
+            if not self.ask(reset_words("keep-files") + " Reset this computer now?"):
                 self.say("Nothing was changed.")
                 return
             self.work("Resetting this computer, keeping your files. This takes some "

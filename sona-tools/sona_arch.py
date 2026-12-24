@@ -73,10 +73,45 @@ REPO_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%$/+-]
 # says so there first (wiki.archlinux.org/title/System_maintenance).
 ARCH_NEWS = "https://archlinux.org/feeds/news/"
 PACMAN_LOG = Path("/var/log/pacman.log")
+# What pacman said in Sona Manager's last change (transaction), and where its hooks are made.
+PACMAN_OUTPUT = Path("/var/log/sona-manager-pacman.log")
+HOOK_SCRATCH = "/run"
+# Arch renames a package by giving the new one "replaces" (sdl2 became sdl2-compat in December
+# 2026), and pacman -Syu then removes the old one. Sona Manager lets that through only for these
+# repositories, Arch's own and Sona's, and only while pacman requires their packages to be
+# signed (signed_source). A replacement from any other source, or of a package Sona protects,
+# still stops the update.
+REPLACERS = frozenset(ARCH_REPOS) | {"sona"}
+REPLACE_LINE = re.compile(r"^:: Replace (\S+) with ([^/\s]+)/(\S+)\?")
+# Reset this computer on Sona on Arch. NixOS makes its system again from its settings; Arch can't,
+# so Sona keeps a note of how the computer was set up (the programs installed by name and the
+# services), made by the installer, by the conversion to Sona, or else at the first update that
+# brought this. Reset puts the programs and services back to that note, at today's versions.
+INSTALLED = Path("/var/lib/sona/installed.json")
+RESET_PENDING = Path("/var/lib/sona/reset-pending.json")
+FIRST_START = Path("/var/lib/sona/first-start")
+# The part done at the next start, before anyone logs in (the sona package's
+# sona-reset-finish.service), and the first-start setup after Remove everything.
+SONA_RESET = Path("/usr/lib/sona/sona-reset")
+SONA_SETUP = Path("/usr/bin/sona-setup")
+RESET_HOW = {"disc": "when Sona was installed", "convert": "when this computer was made a Sona computer",
+             "update": "when Sona first noted its programs"}
+# Never taken away by a reset, besides PROTECTED: the kernels, firmware and drivers (the hardware
+# fixes stay, as on NixOS).
+RESET_KEEP = re.compile(r"(linux(-lts|-zen|-hardened)?(-headers)?|.*firmware.*|.*-ucode|"
+                        r"(lib32-)?(nvidia.*|mesa.*|vulkan-.*)|.*-dkms|xf86-video-.*|open-vm-tools|"
+                        r"qemu-guest-agent|spice-vdagent|virtualbox-guest-utils|hyperv|broadcom-wl.*)")
+# The screen readers' services stay as the person has them: a reset never silences anyone.
+RESET_KEEP_SERVICES = ("fenrir", "braille")
+RESET_KEEP_SETTINGS = ("services.xserver.xkb.layout",)
+# Who could log in, kept by Sona Manager; after Remove everything there is nobody.
+FAMILY_FILES = ("kids-users", "kids-reader-users", "no-reader-users", "kids.json")
 
 
 DATA = Path(__file__).resolve().parent
 ETC = Path("/etc/sona")
+# The shells a person may log in with (login_shell).
+SHELLS = Path("/etc/shells")
 # The firewall (nftables): one table of Sona's own, so other programs' rules (libvirt, containers)
 # are never flushed. What it allows is in ETC/firewall.json, readable without a password.
 NFT_CONF = Path("/etc/nftables.conf")
@@ -124,6 +159,7 @@ APP_PACKAGES = frozenset("""
     postroom sona-jukebox sona-media-center sona-sonobus sona-sound-packs talking-maps
     virtual-cables fun-with-language the-killer mega-city sona-studio sona-mud
     sona-magnifier audiovault-desktop sona-chat storyshelf purple-desserts
+    sona-virtual-machines
 """.split())
 SONA_REPO_SERVER = "sonalinux.com/arch"
 
@@ -354,6 +390,7 @@ class ArchBackend:
                 "snapshots", "undo", "service", "services", "backup", "restore-files",
                 "save-setup", "restore-setup", "apply-setup", "info", "summary", "health",
                 "hardware", "autologin", "kids", "face", "user-add", "user-remove", "user-admin", "user-accessibility",
+                "user-shell", "drive-check", "drive-repair", "drive-format",
                 "password", "passwd", "braille", "set", "unset", "set-time", "whats-new",
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
                 "manual", "tour", "support", "support-key", "sighted-help", "sightedhelp", "wifi", "wi-fi",
@@ -365,7 +402,9 @@ class ArchBackend:
                 "needs", "mic-effects", "app-updates", "repo", "repos",
                 "pacnew", "pacnews", "orphans", "unlock", "keyring-fix",
                 "mirrors", "mirror-list", "downgrade", "versions", "kernel", "kernels",
-                "firewall", "firewall-status"}
+                "firewall", "firewall-status",
+                # Reset this computer (reset below), and the note of how it was set up.
+                "reset", "reset-record"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -496,6 +535,10 @@ class ArchBackend:
     sona snapshot       make a root restore point with Snapper
     sona snapshots      list Sona restore points
     sona undo NUMBER    select a restore point for the next boot
+    sona reset keep-files   put the programs, services and settings back to how Sona was set
+                        up, keeping files and accounts; each account's settings at the restart
+    sona reset everything   the same, and remove every account and its files; a talking setup
+                        makes a new account at the restart (--no-wifi removes Wi-Fi networks too)
 Recovery requires a configured Snapper root. See the Arch guide for boot requirements."""
 
     @staticmethod
@@ -855,12 +898,27 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             result = "Arch update completed."
         return result + (" Pacman reported warnings. Read /var/log/sona-manager-pacman.log." if warning else "")
 
-    def transaction(self, action, args, log):
+    def signed_source(self, repo):
+        """True when pacman requires every package of this source to be signed. A source
+        with no SigLevel of its own (Arch's, as Arch writes pacman.conf) has the one in
+        [options]; pacman-conf --repo then says nothing."""
+        try:
+            level = set(self.query(["pacman-conf", "--repo", repo, "SigLevel"])
+                        or self.query(["pacman-conf", "SigLevel"]))
+        except RuntimeError:
+            return False
+        return bool(level & {"Required", "PackageRequired"}) and not level & {
+            "Optional", "Never", "PackageOptional", "PackageNever"}
+
+    def transaction(self, action, args, log, replaced=()):
         # Even a full upgrade can silently accept a replacement with --noconfirm.
         # Have libalpm check its *actual* removal set under its transaction lock.
-        # Allow only explicit, validated -R targets. Never disable dependency checks.
-        with tempfile.TemporaryDirectory(prefix="sona-hooks-", dir="/run") as hooks:
+        # Allow only explicit, validated -R targets, and (replaced) the packages that
+        # Arch's or Sona's signed repositories replace, as pacman itself said in a first
+        # try. Never disable dependency checks.
+        with tempfile.TemporaryDirectory(prefix="sona-hooks-", dir=HOOK_SCRATCH) as hooks:
             exclude = "".join(f"Target = !{n}\n" for n in args) if action == "remove" else ""
+            exclude += "".join(f"Target = !{n}\n" for n in replaced)
             Path(hooks, "00-sona-protect.hook").write_text(
                 "[Trigger]\nType = Package\nOperation = Remove\nTarget = *\n" + exclude +
                 "\n[Action]\nWhen = PreTransaction\nAbortOnFail\n"
@@ -884,6 +942,9 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                          "add-built-deps": ["-U", "--needed", "--asdeps"],
                          # One older package file, from the cache or the archive (downgrade).
                          "downgrade": ["-U"]}.get(action, ["-Syu", "--needed"])
+            if replaced:
+                # The second try uses the package lists the first one was judged on.
+                operation = ["-Su", *operation[1:]]
             command = ["pacman", *operation, *flags, "--color", "never", "--noconfirm",
                        "--noprogressbar", "--", *args]
             log("Progress: " + ("Removing packages." if action == "remove" else
@@ -892,18 +953,33 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                                "Checking repositories and applying the full Arch upgrade."))
             # No timeout or interactive stdin during a commit. Save pacman's
             # diagnostics separately so the screen reader gets a short result.
-            with open("/var/log/sona-manager-pacman.log", "w+", encoding="utf-8", errors="replace") as out:
+            # A second try keeps the first one's words in the log, before its own.
+            with open(PACMAN_OUTPUT, "a+" if replaced else "w+", encoding="utf-8", errors="replace") as out:
+                start = out.tell()
                 result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=out,
                                         stderr=subprocess.STDOUT, env=dict(os.environ, LC_ALL="C"))
-                out.seek(0)
+                out.seek(start)
                 lines = out.read().splitlines()
             if result.returncode:
                 if any("Sona stopped a change" in line for line in lines):
                     raise RuntimeError("A held package would change. The whole transaction was stopped. "
                                        "Review these holds: " + ", ".join(sorted(held)) + ".")
                 if any("Sona blocked an unexpected" in line for line in lines):
-                    raise RuntimeError("Pacman proposed removing other packages. "
-                                       "Sona stopped the transaction. Review the package replacements.")
+                    swaps = [m.groups() for m in map(REPLACE_LINE.match, lines) if m]
+                    others = [f"{old} with {repo}/{new}" for old, repo, new in swaps
+                              if repo not in REPLACERS or not self.signed_source(repo)
+                              or old in PROTECTED or old.startswith(PROTECTED_PREFIXES)]
+                    if swaps and not others and not replaced and operation[0] == "-Syu":
+                        # Nothing was installed or removed: the guard stops pacman before
+                        # its transaction starts (other hooks of that moment, a snapshot
+                        # tool's say, have run, and run again). The same change again,
+                        # with only those replacements allowed.
+                        log("Progress: " + ", ".join(f"{old} is replaced by {new}" for old, _, new in swaps)
+                            + ", as its software source says. Updating again with that.")
+                        return self.transaction(action, args, log, [old for old, _, _ in swaps])
+                    raise RuntimeError("Pacman proposed removing other packages"
+                                       + (" (replacing " + ", ".join(others) + ")" if others else "")
+                                       + ". Sona stopped the transaction. Review the package replacements.")
                 errors = [line for line in lines if line.startswith(("error:", ":: "))]
                 details = " ".join((errors or lines)[-3:])[:500]
                 raise RuntimeError(f"Pacman failed. {details} See /var/log/sona-manager-pacman.log.")
@@ -968,6 +1044,220 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         self.query([*SNAPPER, "--ambit", "classic", "rollback", number], timeout=None)
         PENDING.write_text(number + "\n")
         return f"Selected restore point {number}. Save your work and restart to use it."
+
+    # ----- Reset this computer (Sona on Arch) -----
+
+    def record_install(self, how, again=False):
+        """Note how this computer is set up now, as the state Reset puts back: the programs
+        installed by name and Sona Manager's services. Made once (the installer, convert.sh, or
+        the first update that brought this); a note already there is kept unless again."""
+        import time
+        if how not in RESET_HOW:
+            raise RuntimeError("Say it like this: sona reset-record disc (or convert, or update).")
+        if INSTALLED.exists() and not again:
+            return "Sona's note of how this computer was set up is kept as it was."
+        states = self.service_states()
+        record = {"time": int(time.time()), "how": how, "packages": sorted(set(self.installed())),
+                  "services": {k: bool(states.get(k)) for k in UNITS}}
+        write_state(INSTALLED, json.dumps(record, indent=2, sort_keys=True) + "\n")
+        return (f"Noted how this computer is set up: {len(record['packages'])} programs installed by "
+                "name, and the services. Reset This Computer puts them back to this.")
+
+    @staticmethod
+    def install_record():
+        record = read_json(INSTALLED, {})
+        if not isinstance(record.get("packages"), list) or not isinstance(record.get("services"), dict):
+            return None
+        return record
+
+    @staticmethod
+    def record_when(record):
+        import time
+        try:
+            day = time.strftime("%B %-d, %Y", time.localtime(int(record["time"])))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            day = "the day it was set up"
+        return f"{day}, {RESET_HOW.get(record.get('how'), 'when Sona was set up')}"
+
+    def reset_problem(self):
+        """Why this computer can't be reset, in words; None when it can."""
+        if not SONA_SETUP.exists() or not SONA_RESET.exists():
+            return ("Reset this computer is part of Sona on Arch (the sona package). This computer "
+                    "has Sona's programs on Arch Linux, so use Arch's own way to start again.")
+        if (ETC / "live-disc").exists():
+            return "This is the live system. There is nothing to reset."
+        if self.install_record() is None:
+            return ("Sona has no note yet of how this computer was set up, so it can't tell what to "
+                    "put back. Update the computer once (Updates, Update everything), then try again.")
+        if RESET_PENDING.exists():
+            return ("A reset is already waiting for the computer to restart. Restart it to finish "
+                    "the reset.")
+        if PENDING.exists():
+            return "A restore point has been selected. Restart the computer before resetting it."
+        running = self.pacman_running()
+        if running:
+            return ("Another program is installing or updating (" + ", ".join(running) + "). "
+                    "Wait until it finishes, then reset.")
+        return None
+
+    def reset_words(self, mode):
+        """What a reset does here, in words, before anything is changed."""
+        record = self.install_record() or {}
+        when = self.record_when(record)
+        back = (f"The programs, services and settings go back to how they were on {when}: programs "
+                "added since then are removed, programs removed since then come back, and the "
+                "services and settings changed in Sona Manager go back. Programs that come back are "
+                "installed with an update of the whole system, as Arch needs. The kernels, the "
+                "drivers, the firewall, the software sources, the screen readers and the braille "
+                "display stay as they are. ")
+        if mode == "keep-files":
+            return ("Reset this computer, keeping your files. " + back +
+                    "For every account, the desktop's settings, Sona's settings and Linda's settings "
+                    "go back to the ones Sona starts with, when the computer starts again. Linda's "
+                    "voice and speed stay as they are, and so do the screen reader you chose and the "
+                    "sound output. Your files stay: Documents, Desktop, Downloads, Music, Pictures, "
+                    "Videos and everything else in your home folder. The accounts and their "
+                    "passwords stay, and so do how you log in, the keyboard layout and the Wi-Fi "
+                    "networks." + (" A restore point is made first, so the change to the system can "
+                                   "be undone under Restore points." if SNAP_CONFIG.exists() else "")
+                    + " This takes some minutes, and then the computer restarts to finish.")
+        return ("Reset this computer, removing everything. Every account on this computer is "
+                "removed, with everything in its home folder: all the files in Documents, Desktop, "
+                "Downloads, Music, Pictures and Videos, and all the settings. Nothing of them can be "
+                "brought back, so copy what you want to keep to a USB drive first. " + back +
+                "The Wi-Fi networks are kept if you choose so, so that the computer can still get "
+                "online. This takes some minutes, and the computer restarts. Then a talking setup "
+                "asks for the speech speed, your name, a password and the computer's name, and "
+                "makes a new account, as when Sona was installed.")
+
+    def reset_kept(self, name):
+        """A package a reset never takes away."""
+        if self.protected(name) or RESET_KEEP.fullmatch(name):
+            return True
+        # The firewall stays as the person set it.
+        return name == "nftables" and self.firewall()["on"]
+
+    def reset_programs(self, record, log):
+        """The programs back to the note: what was added goes (with what only it needed), and what
+        was removed comes back. Returns (removed, added back, no longer available)."""
+        wanted = set(record["packages"])
+        explicit = set(self.installed())
+        # First, those of the note installed by name again (one may have become a dependency
+        # since), so that nothing below takes them away.
+        named = sorted((wanted & set(self.query(["pacman", "-Qq"]))) - explicit)
+        if named:
+            self.query(["pacman", "-D", "--asexplicit", "--", *named])
+        added = sorted(n for n in explicit - wanted if not self.reset_kept(n))
+        if added:
+            log("Progress: Taking away the programs added since then: " + ", ".join(added) + ".")
+            # Installed for nothing else now: then the rounds below take them, and only them, with
+            # whatever they alone needed. One that another program needs stays, as a dependency.
+            self.query(["pacman", "-D", "--asdeps", "--", *added])
+        removed = []
+        for _ in range(30):
+            unneeded = sorted(n for n in self.orphans() if not self.reset_kept(n))
+            if not unneeded:
+                break
+            self.transaction("remove", unneeded, log)
+            removed += unneeded
+        installed = set(self.query(["pacman", "-Qq"]))
+        available = set(self.query(["pacman", "-Slq"], 1))
+        missing = sorted(wanted - installed)
+        back = [n for n in missing if n in available]
+        gone = [n for n in missing if n not in available]
+        if back:
+            log("Progress: Putting back the programs removed since then: " + ", ".join(back) + ".")
+            self.transaction("add", back, log)
+        return removed, back, gone
+
+    def reset_services(self, record, log):
+        states = self.service_states()
+        units = self.units()
+        changed = []
+        for key, on in sorted(record["services"].items()):
+            if key not in UNITS or key in RESET_KEEP_SERVICES or type(on) is not bool:
+                continue
+            unit = UNITS[key][0]
+            if states.get(key) != on and unit in units:
+                self.query(["systemctl", "enable" if on else "disable", "--", unit])
+                changed.append(f"{key} {'on' if on else 'off'}")
+        if changed:
+            log("Progress: Services back as they were: " + ", ".join(changed) + ".")
+        return changed
+
+    def reset_settings(self, log):
+        """The system settings changed in Sona Manager back, except the keyboard layout."""
+        back = []
+        for name in sorted(self.changed()):
+            if name in RESET_KEEP_SETTINGS:
+                continue
+            try:
+                self.set_setting(name, None, undo=True)
+                back.append(name)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+                log(f"Progress: {name} was left as it is: {e}")
+        if back:
+            log("Progress: Settings back as they were: " + ", ".join(back) + ".")
+        return back
+
+    @staticmethod
+    def reset_accounts():
+        return [{"name": p.pw_name, "uid": p.pw_uid, "home": p.pw_dir} for p in pwd.getpwall()
+                if 1000 <= p.pw_uid < 60000 and p.pw_dir.startswith("/home/")]
+
+    def reset(self, mode, log, restart=True, keep_wifi=True):
+        """Reset this computer (sona reset keep-files or everything), as root. The programs,
+        services and settings now; each account's settings, or the accounts themselves, at the
+        next start, before anyone logs in (sona-reset finish), and after Remove everything the
+        talking first-start setup."""
+        import time
+        if mode not in ("keep-files", "everything"):
+            raise RuntimeError("Say it like this: sona reset keep-files, or sona reset everything.")
+        problem = self.reset_problem()
+        if problem:
+            raise RuntimeError(problem)
+        record = self.install_record()
+        if SNAP_CONFIG.exists():
+            try:
+                log(f"Progress: Made restore point {self.snapshot('before Reset this computer')}.")
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+                log(f"Progress: No restore point could be made ({e}). The reset goes on.")
+        if self.holds():
+            # A hold stops the update that brings programs back.
+            write_state(STATE / "holds", "")
+            log("Progress: Packages are no longer on hold.")
+        removed, back, gone = self.reset_programs(record, log)
+        services = self.reset_services(record, log)
+        settings = self.reset_settings(log)
+        if mode == "everything":
+            for name in FAMILY_FILES:
+                (ETC / name).unlink(missing_ok=True)
+            for name in ("accounts.json", "autologin-member"):
+                (STATE / name).unlink(missing_ok=True)
+            FIRST_START.parent.mkdir(parents=True, exist_ok=True)
+            FIRST_START.write_text("Remove everything\n")
+        pending = {"mode": mode, "time": time.time(), "users": self.reset_accounts(),
+                   "keepWifi": bool(keep_wifi)}
+        write_state(RESET_PENDING, json.dumps(pending, indent=2) + "\n")
+        os.chmod(RESET_PENDING, 0o600)
+        summary = (f"Removed {len(removed)} programs, put back {len(back)}"
+                   + (f" ({len(gone)} are no longer in the software sources: " + ", ".join(gone) + ")"
+                      if gone else "")
+                   + f", {len(services)} services and {len(settings)} settings back.")
+        if mode == "keep-files":
+            done = ("Sona is reset. " + summary + " When the computer starts again, each account's "
+                    "settings are put back to Sona's own, before anyone logs in.")
+        else:
+            done = ("Sona is reset. " + summary + " When the computer starts again, the accounts and "
+                    "their files are removed" + (", the Wi-Fi networks are kept" if keep_wifi else
+                                                " with the Wi-Fi networks")
+                    + ", and the talking first-start setup makes a new account.")
+        if not restart:
+            return done + " Restart the computer to finish."
+        log("Progress: " + done + " The computer restarts in 15 seconds.")
+        time.sleep(15)
+        subprocess.run(["systemctl", "reboot"])
+        return done
 
     def sona_repo(self):
         """The name pacman.conf gives Sona's repository, or None."""
@@ -1347,6 +1637,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return set_password(name, read_password())
         if action == "user-accessibility":
             return self.accessibility(name, args[1] == "on")
+        if action == "user-shell":
+            return self.login_shell(name, args[1])
         if name in self.kids_names():
             raise RuntimeError("Turn Sona Kids off for this account first.")
         if action == "user-admin" and args[1] not in ("on", "off"):
@@ -1369,6 +1661,25 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return f"Removed {name}. Their home folder was kept."
         self.query(["gpasswd", "-a" if args[1] == "on" else "-d", name, "wheel"])
         return f"Changed {name}'s administrator group. Log in again for this to take effect."
+
+    def login_shell(self, name, shell):
+        """The shell an account's terminals start (Accounts, Terminal shell):
+        one that is installed and in /etc/shells, set with usermod."""
+        words = {"zsh": "Zsh", "bash": "Bash"}
+        if shell not in words:
+            raise RuntimeError("Choose zsh or bash.")
+        try:
+            listed = [line.strip() for line in SHELLS.read_text().splitlines()]
+        except OSError:
+            listed = []
+        path = next((p for p in (f"/usr/bin/{shell}", f"/bin/{shell}")
+                     if p in listed and os.access(p, os.X_OK)), None)
+        if path is None:
+            raise RuntimeError(f"{words[shell]} is not installed. Install the {shell} package "
+                               "in Sona Manager, All Software, first.")
+        self.query(["usermod", "-s", path, "--", name])
+        return (f"{name}'s terminal shell is {words[shell]} now. Terminals opened from now on "
+                "start it.")
 
     def system_state(self):
         def fields(cmd):

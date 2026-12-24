@@ -57,7 +57,8 @@ or a finger held on it opens its own menu of things to do:
     on a program or setting: Open, Rename, Edit (name, command,
       description, group, words to find it by), Move up, Move down,
       Move to group, Add to Desktop, Hide from the menu, and Delete for
-      an entry you made yourself;
+      an entry you made yourself; on a laptop with an NVIDIA card set up
+      for it (PRIME offload), also Open on the NVIDIA card;
     on a group: New entry here, Rename group, Move group up or down,
       Delete group (only a group you made; its programs go back to the
       groups they came from);
@@ -989,6 +990,21 @@ def search(items, text):
     return [i for r, n, i in sorted(f for f in found if f[0] is not None)]
 
 
+# What nvidia-offload (NixOS) and prime-run (Arch) set: the program draws
+# on the NVIDIA card, the rest of the desktop stays on the built-in one.
+NVIDIA_CARD = {"__NV_PRIME_RENDER_OFFLOAD": "1",
+               "__NV_PRIME_RENDER_OFFLOAD_PROVIDER": "NVIDIA-G0",
+               "__GLX_VENDOR_LIBRARY_NAME": "nvidia",
+               "__VK_LAYER_NV_optimus": "NVIDIA_only"}
+
+
+def nvidia_offload():
+    """True on a laptop whose NVIDIA card is set up to run chosen programs
+    (PRIME offload): Sona Manager's Hardware category puts nvidia-offload
+    there on NixOS, and on Arch prime-run comes with it."""
+    return bool(shutil.which("nvidia-offload") or shutil.which("prime-run"))
+
+
 def speak(text):
     try:
         subprocess.Popen(["spd-say", "-P", "message", "--", text],
@@ -1753,6 +1769,8 @@ def run_gui(argv):
             if item is not None:
                 where = info[1]
                 add(ctx, "_Open", self.act_open)
+                if nvidia_offload():
+                    add(ctx, "Open on the NVIDIA _card", self.act_open_nvidia)
                 add(ctx, "_Rename...", self.act_rename, key=Gdk.KEY_F2)
                 add(ctx, "_Edit...", self.act_edit, key=Gdk.KEY_Return, mods=alt)
                 if where not in (LIST_KEY, "@search"):
@@ -2015,6 +2033,17 @@ def run_gui(argv):
             self.busy = False
             if item is not None:
                 self.start(item)
+
+        def act_open_nvidia(self, info):
+            """Open on the NVIDIA card: the program draws on a laptop's NVIDIA
+            card (a game, say), the desktop stays on the built-in graphics. It
+            used to be "nvidia-offload PROGRAM" in a terminal."""
+            item = self.item_of(info)
+            self.editing = False
+            self.busy = False
+            if item is not None:
+                speak(f"Starting {item.name} on the NVIDIA card.")
+                self.start(item, nvidia=True)
 
         def act_rename(self, info):
             item = self.item_of(info)
@@ -2294,15 +2323,20 @@ def run_gui(argv):
 
         # ----- starting a program -----
 
-        def start(self, item):
+        def start(self, item, nvidia=False):
+            """Start a program; nvidia: on a laptop's NVIDIA card."""
             self.close()
             self.anchor.hide()
             try:
                 if item.app is not None:
-                    item.app.launch([], Gdk.Display.get_default().get_app_launch_context())
+                    ctx = Gdk.Display.get_default().get_app_launch_context()
+                    for name, value in (NVIDIA_CARD.items() if nvidia else ()):
+                        ctx.setenv(name, value)
+                    item.app.launch([], ctx)
                 else:
                     subprocess.Popen(item.command, stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL)
+                                     stderr=subprocess.DEVNULL,
+                                     env=dict(os.environ, **NVIDIA_CARD) if nvidia else None)
             except (GLib.Error, OSError) as e:
                 speak(f"{item.name} could not be started.")
                 print(f"sona-menu: {item.name}: {e}", file=sys.stderr)
