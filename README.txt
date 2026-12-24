@@ -189,10 +189,22 @@ touchpad and touchscreen.
 
 The tiles Sona ships with are Learn and Play (GCompris), Draw (Tux Paint),
 Stickers (KTuberling), Memory Match (Carol's Purple Desserts) and Music (a
-simple offline player for songs in the child's Music folder). The list is
-a plain file a parent can edit: the child's own
+simple offline player for songs in the child's Music folder).
+
+To choose a child's tiles: Sona Manager, Family, select the child, then
+"Choose the tiles for the selected account". Each line is a tile, in the
+order Sona Kids shows them. Space or Enter turns the selected tile on or
+off. "Add a program" adds one from the menu (programs that open in a
+terminal can't be tiles, and a web browser is asked about first), Delete
+takes off one you added, and "Move up" and "Move down" change the order.
+"Put back Sona's tiles" goes back to the ones Sona ships with. Save keeps
+them; Sona Kids shows them the next time it has the screen. You may be
+asked for your password, as the list is in the child's home folder.
+
+For people who use a terminal: the list is the child's own
 ~/.config/sona/kids-tiles.json, or /etc/sona/kids.json for the whole
-computer. Each tile is a label, a command, and an icon and colour.
+computer, and each tile is a label, a command, and an icon and colour.
+"sona kids tiles NAME" shows a child's list.
 
 To make a kids account: Sona Manager, Family, "Make a new kids account".
 Or, for an account that already exists, select it there and "Turn Sona
@@ -202,6 +214,8 @@ account's. In a terminal:
   sona kids add conner "Conner" then a password
   sona kids on USERNAME        (or off)
   sona kids list
+  sona kids tiles USERNAME     (save takes a list on its input, reset puts
+                                back Sona's tiles)
 
 Leaving Sona Kids needs a grown-up: press Control+Alt+Shift+Q, or press
 and hold the top-left corner for two seconds, then type the parent's

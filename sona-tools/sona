@@ -5414,6 +5414,55 @@ def do_kids_add(name, full, password, accessibility, log):
     return result + " They can log in to Sona Kids now."
 
 
+def is_kids_account(name):
+    """True for an account that logs in to Sona Kids: on the computer's
+    own list (/etc/sona/kids-users, both systems), or made one in Sona
+    Manager (sona-users.json)."""
+    return name in kids_users() or bool(kids_accounts().get(name, {}).get("kids"))
+
+
+def do_kids_tiles(name, action, text=None):
+    """Sona Kids' tiles for one kids account, for Sona Manager's Family
+    page: what they are now (action None), a new list to save (action
+    "save", the list as JSON in text), or Sona's tiles back ("reset").
+    The list is the child's own ~/.config/sona/kids-tiles.json, which only
+    the child can read. So, run as root, it asks sona-kids, run as the
+    child, to do it: root never reads or writes a file in someone else's
+    home folder, where a link could point anywhere. Returns what sona-kids
+    says (JSON)."""
+    if os.geteuid() != 0:
+        raise RuntimeError("This needs to run as root: sona kids tiles NAME.")
+    if not is_kids_account(name):
+        raise RuntimeError(f"{name} is not a kids account. Turn Sona Kids on for them first.")
+    try:
+        who = pwd.getpwnam(name)
+    except KeyError:
+        raise RuntimeError(f"There is nobody called {name} on this computer yet. If the "
+                           "account is new, wait for that change to finish.") from None
+    program = shutil.which("sona-kids")
+    if not program:
+        raise RuntimeError("Sona Kids is not on this computer yet. If the kids account is "
+                           "new, wait for that change to finish, then try again.")
+    env = {"HOME": who.pw_dir, "USER": name, "LOGNAME": name,
+           "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8",
+           "NO_AT_BRIDGE": "1"}
+    try:
+        got = subprocess.run([program, "tiles", *([action] if action else [])],
+                             input=text or "", capture_output=True, text=True,
+                             user=who.pw_uid, group=who.pw_gid, extra_groups=[],
+                             env=env, cwd="/", timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"Sona Kids couldn't be asked: {e}") from None
+    if got.returncode != 0:
+        said = [ln for ln in got.stderr.splitlines() if ln.strip()
+                and not ln.lstrip().startswith(("Gtk-", "(sona-kids", "Gdk-"))]
+        raise RuntimeError(said[-1] if said else "Sona Kids couldn't change the tiles.")
+    answer = next((ln for ln in got.stdout.splitlines() if ln.startswith("{")), "")
+    if not answer:
+        raise RuntimeError("Sona Kids gave no answer about the tiles.")
+    return answer
+
+
 ADMIN_PASSWORD = "security.sudo.wheelNeedsPassword"
 
 
@@ -7278,6 +7327,47 @@ def applications():
                 continue
             out.append((os.path.join(apps, f), e.get("Name", f), e.get("Comment", "")))
     return sorted(out, key=lambda x: x[1].lower())
+
+
+def exec_command(line):
+    """A menu entry's Exec line as a command to type: its field codes (%U,
+    %f and the others, for files it is given) left out, %% made %. Empty
+    when there is no program in it."""
+    import shlex
+    try:
+        words = shlex.split(line)
+    except ValueError:
+        return ""
+    out = []
+    for w in words:
+        if re.fullmatch(r"%[fFuUdDnNickvm]", w):
+            continue
+        w = re.sub(r"%[fFuUdDnNickvm]", "", w).replace("%%", "%")
+        if w:
+            out.append(w)
+    return shlex.join(out) if out else ""
+
+
+def tile_words(tile):
+    """What makes two Sona Kids tiles the same: their program."""
+    import shlex
+    command = tile.get("command") if isinstance(tile, dict) else None
+    if isinstance(command, list):
+        return tuple(str(w) for w in command)
+    try:
+        return tuple(shlex.split(str(command or "")))
+    except ValueError:
+        return (str(command),)
+
+
+def kids_tile_installed(tile):
+    """Whether a tile's program is on this computer (as sona-kids sees it)."""
+    words = tile_words(tile)
+    if not words:
+        return False
+    if os.path.isabs(words[0]):
+        return os.access(words[0], os.X_OK)
+    return shutil.which(words[0]) is not None
 
 
 def startup_add(path):
@@ -12177,7 +12267,9 @@ def one_change_at_a_time(argv):
     global LOCK
     import fcntl
     import time
-    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] == ["face", "add"] or (
+    # A child's Sona Kids tiles are in their home folder, not the system,
+    # so choosing them goes on also while an update is building.
+    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] in (["face", "add"], ["kids", "tiles"]) or (
             argv[0] in ("sighted-help", "sightedhelp") and argv[1:2] in (["stop"], ["off"])):
         return
     try:
@@ -13242,6 +13334,17 @@ def cli(argv):
                 if code is not None:
                     return code
                 result_out(do_kids_reader(args[1], args[2] == "on", log))
+            elif sub == "tiles" and (len(args) == 2 or
+                                     (len(args) == 3 and args[2] in ("save", "reset"))):
+                # Sona Kids' tiles for one child (the Family page's Choose
+                # the tiles): the list now as JSON, or a new list (JSON on
+                # the input) saved, or Sona's tiles back.
+                code = as_root(argv)
+                if code is not None:
+                    return code
+                action = args[2] if len(args) == 3 else None
+                print(do_kids_tiles(args[1], action,
+                                    sys.stdin.read() if action == "save" else None))
             elif sub == "add" and (len(args) == 3 or
                                    (len(args) == 4 and args[3] in ("reader", "noreader"))):
                 code = as_root(argv)
@@ -13251,7 +13354,8 @@ def cli(argv):
                 result_out(do_kids_add(args[1], args[2], read_password(), reader, log))
             else:
                 print("sona kids list | add USERNAME \"FULL NAME\" [reader] | "
-                      "on USERNAME | off USERNAME | reader USERNAME on (or off)")
+                      "on USERNAME | off USERNAME | reader USERNAME on (or off) | "
+                      "tiles USERNAME [save | reset]")
                 return 2
         elif cmd == "restore-system":
             code = as_root(argv)
@@ -13652,6 +13756,13 @@ files stay). Accessibility on means the screen reader starts when that
 person logs in. It is on for everyone unless you turn it off, for
 someone who doesn't need it. Control+Alt+N still starts the screen
 reader when it's off.
+
+Family: Sona Kids, a locked, safe mode for a small child. Make a new kids
+account, turn Sona Kids on or off for an account, have the screen reader
+start in it, or log out and show the list of people. Choose the tiles for
+the selected account chooses what the child can open: Space turns a tile
+on or off, Add a program adds one from the menu, Move up and Move down
+change the order, and Save keeps them.
 
 Date and Time: the date and time now, the time zone, whether the time is
 set from the internet (or by hand, with the button for it), whether the
@@ -14098,6 +14209,10 @@ def run_gui(update=False, tab=None, fix=None):
                                self.kids_toggle),
                               ("Screen _reader in Sona Kids on or off (for a blind parent)",
                                self.kids_reader_toggle),
+                              # No letter of its own: the free ones are not
+                              # in its words (LESSONS.md, section 11).
+                              ("Choose the tiles for the selected account...",
+                               self.kids_tiles),
                               ("Log out and show the list of people", self.family_logout)):
                 if cb == self.family_logout and not shutil.which("sona-session"):
                     continue
@@ -14339,15 +14454,7 @@ def run_gui(update=False, tab=None, fix=None):
             self.add_tab(self.scrolled(self.messages), "Log", [self.messages], "log")
             self.connect("key-press-event", self.on_tab_key)
             self.finish_tabs()
-            if os.environ.get("SONA_DEBUG_FOCUS"):
-                # For testing: say where the focus goes.
-                def focus_log(win, widget):
-                    if widget is not None:
-                        acc = widget.get_accessible()
-                        print("focus:", acc.get_role().value_nick if acc else "", "|",
-                              acc.get_name() if acc else "", "| page:", self.current_id(),
-                              flush=True)
-                self.connect("set-focus", focus_log)
+            self.log_focus(self)
 
             self.connect("delete-event", self.on_close)
             self.connect("destroy", Gtk.main_quit)
@@ -14511,6 +14618,20 @@ def run_gui(update=False, tab=None, fix=None):
                                 if "_" in title else GLib.markup_escape_text(title))
             self.page_of[tab_id] = child
             return self.tabs.append_page(child, label)
+
+        def log_focus(self, win):
+            """With SONA_DEBUG_FOCUS, for tests: say where the focus goes in
+            win (this window, or one of its dialogs)."""
+            if not os.environ.get("SONA_DEBUG_FOCUS"):
+                return
+
+            def focus_log(_win, widget):
+                if widget is not None:
+                    acc = widget.get_accessible()
+                    print("focus:", acc.get_role().value_nick if acc else "", "|",
+                          acc.get_name() if acc else "", "| page:", self.current_id(),
+                          flush=True)
+            win.connect("set-focus", focus_log)
 
         def on_tab_key(self, widget, event):
             key = Gdk.keyval_name(event.keyval)
@@ -16530,6 +16651,242 @@ def run_gui(update=False, tab=None, fix=None):
                           self.as_root(["kids", "reader", name, "off" if on else "on"]),
                           self.after_family)
 
+        def kids_tiles(self):
+            """Choose the tiles on the selected child's Sona Kids screen:
+            each of Sona's tiles on or off, programs from the menu added, and
+            their order. It used to mean editing the child's own
+            ~/.config/sona/kids-tiles.json by hand. Read and saved as root
+            (sona kids tiles NAME), as the child's home folder is theirs."""
+            user = self.kids_person()
+            if not user or not self.free():
+                return
+            # Said and shown by the child's own name; the user name is for
+            # sona kids tiles.
+            name = {n: full for n, full, *_ in people()}.get(user) or user
+            if not is_kids_account(user):
+                self.say(f"{name} is not a kids account. Turn Sona Kids on for them first, "
+                         "with Turn Sona Kids on or off for the selected account.")
+                return
+
+            def got(lines, error):
+                if error:
+                    self.tell(lines, True)
+                    return
+                try:
+                    data = json.loads(next(ln for ln in lines if ln.startswith("{")))
+                except (StopIteration, ValueError):
+                    self.tell("Sona Kids gave no answer about the tiles.", True)
+                    return
+                self.kids_tiles_window(user, name, data)
+            self.work(f"Reading {name}'s tiles. You may be asked for your password.",
+                      self.as_root(["kids", "tiles", user], keep_all=True), got)
+
+        def kids_tiles_window(self, user, name, data, rows=None):
+            """The window of kids_tiles, for the account user, called name.
+            data is what sona-kids said: Sona's
+            tiles ("sona") and the child's own list ("own", or None). rows,
+            when the window opens again after a save that didn't work: the
+            lines as they were left."""
+            sona = [t for t in data.get("sona") or [] if isinstance(t, dict)]
+            own = data.get("own")
+
+            def same(a, b):
+                return tile_words(a) == tile_words(b)
+
+            if rows is None:
+                rows = []
+                for t in (own if isinstance(own, list) else sona):
+                    rows.append({"tile": t, "on": True,
+                                 "sona": any(same(t, s) for s in sona)})
+                for t in sona:
+                    if not any(same(t, r["tile"]) for r in rows):
+                        rows.append({"tile": t, "on": False, "sona": True})
+            d = Gtk.Dialog(title=f"Tiles for {name}'s Sona Kids", transient_for=self,
+                           modal=True)
+            d.set_default_size(560, 520)
+            cancel = d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+            save = d.add_button("_Save", Gtk.ResponseType.OK)
+            box = d.get_content_area()
+            box.set_spacing(6)
+            box.set_border_width(8)
+            note = Gtk.Label(xalign=0, label=(
+                f"Each line is a tile on {name}'s Sona Kids screen, in the order they "
+                "are shown. Space or Enter turns the selected tile on or off, Delete "
+                "takes off one you added. Save keeps the tiles; they show the next "
+                "time Sona Kids has the screen."))
+            note.set_line_wrap(True)
+            box.pack_start(note, False, False, 0)
+            lb = self.make_list("Tiles", None, "No tiles.")
+            box.pack_start(self.titled("Tiles", lb), True, True, 0)
+
+            def words(r):
+                t = r["tile"]
+                text = f"{t.get('label')}: {'on' if r['on'] else 'off'}"
+                if not r["sona"]:
+                    text += ", added by you"
+                if not kids_tile_installed(t):
+                    text += ", not installed, so it can't be opened"
+                return text
+
+            def refill(keep=None):
+                self.fill(lb, [(str(i), words(r)) for i, r in enumerate(rows)])
+                if keep is not None:
+                    self.reselect(lb, str(keep))
+
+            def here():
+                at = self.selected(lb)
+                if at is None:
+                    self.say("There are no tiles.")
+                    return None
+                return int(at)
+
+            def toggle():
+                i = here()
+                if i is None:
+                    return
+                rows[i]["on"] = not rows[i]["on"]
+                refill(i)
+                self.say(words(rows[i]))
+
+            def move(step):
+                i = here()
+                if i is None:
+                    return
+                j = i + step
+                if not 0 <= j < len(rows):
+                    self.say(f"{rows[i]['tile'].get('label')} is already "
+                               f"{'first' if step < 0 else 'last'}.")
+                    return
+                rows[i], rows[j] = rows[j], rows[i]
+                refill(j)
+                self.say(f"{rows[j]['tile'].get('label')} is number {j + 1} of {len(rows)} "
+                           "now.")
+
+            def add():
+                chosen = self.kids_tile_from_menu(d)
+                if not chosen:
+                    return
+                for i, r in enumerate(rows):
+                    if same(r["tile"], chosen):
+                        r["on"] = True
+                        refill(i)
+                        self.say(f"{r['tile'].get('label')} is a tile already. It is on.")
+                        return
+                rows.append({"tile": chosen, "on": True, "sona": False})
+                refill(len(rows) - 1)
+                self.say(f"Added {chosen['label']}, at the end, on.")
+
+            def remove():
+                i = here()
+                if i is None:
+                    return
+                label = rows[i]["tile"].get("label")
+                if rows[i]["sona"]:
+                    self.say(f"{label} is one of Sona's tiles, so it can only be "
+                               "turned off. Space turns it off.")
+                    return
+                del rows[i]
+                refill(min(i, len(rows) - 1) if rows else None)
+                self.say(f"Took {label} off.")
+
+            def sona_back():
+                rows[:] = [{"tile": t, "on": True, "sona": True} for t in sona]
+                refill(0)
+                self.say("Sona's tiles are back in the list, all on, and the ones you "
+                           "added are off it. Save keeps that.")
+
+            self.keyed(lb, {"space": toggle, "Return": toggle, "KP_Enter": toggle,
+                            "Delete": remove})
+            buttons = []
+            for label, fn in (("Turn the selected tile on or off", toggle),
+                              ("Move up", lambda: move(-1)),
+                              ("Move down", lambda: move(1)),
+                              ("Add a program...", add),
+                              ("Remove the selected tile", remove),
+                              ("Put back Sona's tiles", sona_back)):
+                b = Gtk.Button.new_with_label(label)
+                b.connect("clicked", lambda _w, f=fn: f())
+                buttons.append(b)
+            flow = Gtk.FlowBox()
+            flow.set_selection_mode(Gtk.SelectionMode.NONE)
+            flow.set_max_children_per_line(3)
+            for b in buttons:
+                flow.add(b)
+                b.get_parent().set_can_focus(False)
+            box.pack_start(flow, False, False, 0)
+            d.connect("key-press-event", lambda w, e: cycle_focus(
+                d, [lb] + buttons + [cancel, save], e))
+            self.log_focus(d)
+            refill()
+            d.show_all()
+            (lb.get_row_at_index(0) or lb).grab_focus()
+            while True:
+                if d.run() != Gtk.ResponseType.OK:
+                    d.destroy()
+                    self.say(f"Nothing changed in {name}'s tiles.")
+                    return
+                chosen = [r["tile"] for r in rows if r["on"]]
+                if chosen:
+                    break
+                self.tell("Turn on at least one tile. With none, the child would have "
+                          "nothing to open.", True)
+            d.destroy()
+            reset = (len(chosen) == len(sona)
+                     and all(same(a, b) for a, b in zip(chosen, sona)))
+            labels = [t.get("label") for t in chosen]
+            listed = (", ".join(labels[:-1]) + " and " + labels[-1]) if len(labels) > 1 \
+                else labels[0]
+
+            def saved(result, error):
+                if error:
+                    self.tell(result, True)
+                    self.kids_tiles_window(user, name, data, rows)
+                    return
+                self.tell((f"{name} has Sona's tiles again: {listed}." if reset else
+                           f"Saved. {name}'s Sona Kids shows {len(chosen)} "
+                           f"tile{'s' if len(chosen) != 1 else ''}: {listed}.")
+                          + " They show the next time Sona Kids has the screen.")
+            if reset:
+                self.work(f"Putting back Sona's tiles for {name}.",
+                          self.as_root(["kids", "tiles", user, "reset"]), saved)
+            else:
+                self.work(f"Saving {name}'s tiles.",
+                          self.as_root(["kids", "tiles", user, "save"],
+                                       json.dumps(chosen) + "\n"), saved)
+
+        def kids_tile_from_menu(self, parent):
+            """A program from the menu as a tile ({label, command, icon}), or
+            None. Programs that open in a terminal can't be tiles (there is
+            none in Sona Kids), and a web browser is asked about first."""
+            home = os.path.expanduser("~")
+            apps = [a for a in applications() if not a[0].startswith(home + os.sep)]
+            labels = {path: f"{name}{': ' + comment if comment else ''}"
+                      for path, name, comment in apps}
+            path = self.choose_from("Add which program as a tile?",
+                                    [p for p, _, _ in apps], labels, parent=parent)
+            if not path:
+                return None
+            entry = desktop_entry(path)
+            label = (entry.get("Name") or os.path.basename(path)).strip()[:60]
+            if entry.get("Terminal", "").lower() == "true":
+                self.tell(f"{label} opens in a terminal, and Sona Kids has none, so it "
+                          "can't be a tile.", True)
+                return None
+            command = exec_command(entry.get("Exec", ""))
+            if not command:
+                self.tell(f"{label} has no command to open it with, so it can't be a "
+                          "tile.", True)
+                return None
+            if "WebBrowser" in entry.get("Categories", "").split(";") and not self.ask(
+                    f"{label} is a web browser. From that tile the child could reach "
+                    "the whole web. Add it anyway?"):
+                return None
+            tile = {"label": label, "command": command}
+            icon = entry.get("Icon", "").strip()
+            if icon and len(icon) <= 300:
+                tile["icon"] = icon
+            return tile
+
         # ----- the System category and the Settings category -----
         def refresh_system(self):
             state = load_json(SYSTEM_STATE, {})
@@ -17008,12 +17365,12 @@ def run_gui(update=False, tab=None, fix=None):
             self.refresh_popular()
             self.after_setting(result, error)
 
-        def choose_from(self, title, choices, labels, current=None):
+        def choose_from(self, title, choices, labels, current=None, parent=None):
             """A list to pick from, with a search box. Returns the choice.
             With current, the list opens on that choice, which is marked
             ", now"; choosing it again returns None, as there is nothing
-            to change."""
-            d = Gtk.Dialog(title=title, transient_for=self, modal=True)
+            to change. parent: the window it is over, when not this one."""
+            d = Gtk.Dialog(title=title, transient_for=parent or self, modal=True)
             d.set_default_size(480, 460)
             d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
             d.add_button("C_hoose", Gtk.ResponseType.OK)
