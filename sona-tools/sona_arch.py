@@ -73,6 +73,15 @@ REPO_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%$/+-]
 # says so there first (wiki.archlinux.org/title/System_maintenance).
 ARCH_NEWS = "https://archlinux.org/feeds/news/"
 PACMAN_LOG = Path("/var/log/pacman.log")
+# What pacman said in Sona Manager's last change (transaction), and where its hooks are made.
+PACMAN_OUTPUT = Path("/var/log/sona-manager-pacman.log")
+HOOK_SCRATCH = "/run"
+# Arch renames a package by giving the new one "replaces" (sdl2 became sdl2-compat in December
+# 2026), and pacman -Syu then removes the old one. Sona Manager lets that through only for these
+# repositories: Arch's own, whose packages are signed by Arch, and Sona's. A replacement from
+# any other source still stops the update.
+REPLACERS = frozenset({"core", "extra", "multilib", "sona"})
+REPLACE_LINE = re.compile(r"^:: Replace (\S+) with ([^/\s]+)/(\S+)\?")
 
 
 DATA = Path(__file__).resolve().parent
@@ -855,12 +864,15 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             result = "Arch update completed."
         return result + (" Pacman reported warnings. Read /var/log/sona-manager-pacman.log." if warning else "")
 
-    def transaction(self, action, args, log):
+    def transaction(self, action, args, log, replaced=()):
         # Even a full upgrade can silently accept a replacement with --noconfirm.
         # Have libalpm check its *actual* removal set under its transaction lock.
-        # Allow only explicit, validated -R targets. Never disable dependency checks.
-        with tempfile.TemporaryDirectory(prefix="sona-hooks-", dir="/run") as hooks:
+        # Allow only explicit, validated -R targets, and (replaced) the packages that
+        # Arch's or Sona's repositories replace, as pacman itself said in a first try.
+        # Never disable dependency checks.
+        with tempfile.TemporaryDirectory(prefix="sona-hooks-", dir=HOOK_SCRATCH) as hooks:
             exclude = "".join(f"Target = !{n}\n" for n in args) if action == "remove" else ""
+            exclude += "".join(f"Target = !{n}\n" for n in replaced)
             Path(hooks, "00-sona-protect.hook").write_text(
                 "[Trigger]\nType = Package\nOperation = Remove\nTarget = *\n" + exclude +
                 "\n[Action]\nWhen = PreTransaction\nAbortOnFail\n"
@@ -892,7 +904,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                                "Checking repositories and applying the full Arch upgrade."))
             # No timeout or interactive stdin during a commit. Save pacman's
             # diagnostics separately so the screen reader gets a short result.
-            with open("/var/log/sona-manager-pacman.log", "w+", encoding="utf-8", errors="replace") as out:
+            with open(PACMAN_OUTPUT, "w+", encoding="utf-8", errors="replace") as out:
                 result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=out,
                                         stderr=subprocess.STDOUT, env=dict(os.environ, LC_ALL="C"))
                 out.seek(0)
@@ -902,8 +914,17 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                     raise RuntimeError("A held package would change. The whole transaction was stopped. "
                                        "Review these holds: " + ", ".join(sorted(held)) + ".")
                 if any("Sona blocked an unexpected" in line for line in lines):
-                    raise RuntimeError("Pacman proposed removing other packages. "
-                                       "Sona stopped the transaction. Review the package replacements.")
+                    swaps = [m.groups() for m in map(REPLACE_LINE.match, lines) if m]
+                    others = [f"{old} with {repo}/{new}" for old, repo, new in swaps if repo not in REPLACERS]
+                    if swaps and not others and not replaced and operation[0] == "-Syu":
+                        # Nothing changed yet (the hook stops pacman before it starts): the
+                        # same change again, with those replacements allowed.
+                        log("Progress: " + ", ".join(f"{old} is replaced by {new}" for old, _, new in swaps)
+                            + ", as its software source says. Updating again with that.")
+                        return self.transaction(action, args, log, [old for old, _, _ in swaps])
+                    raise RuntimeError("Pacman proposed removing other packages"
+                                       + (" (replacing " + ", ".join(others) + ")" if others else "")
+                                       + ". Sona stopped the transaction. Review the package replacements.")
                 errors = [line for line in lines if line.startswith(("error:", ":: "))]
                 details = " ".join((errors or lines)[-3:])[:500]
                 raise RuntimeError(f"Pacman failed. {details} See /var/log/sona-manager-pacman.log.")
