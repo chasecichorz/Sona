@@ -424,8 +424,9 @@ class Test:
             self.say(f"start {name}, heard in Sona Manager: {manager[:900] or '(nothing)'}")
             low = start.lower()
             if phase == "check":
-                # Whisper sometimes mishears the name; Linda's welcome dialog counts too.
-                if not ("linda" in low or "commands for controlling" in low):
+                # Whisper mishears the name now and then ("Linder", "Lindertailot"), so the
+                # words of Linda's welcome dialog count too.
+                if not any(w in low for w in ("lind", "commands for controlling", "pressing other keys")):
                     self.fail(f"start {name}: Linda was not heard at the start")
             elif not start.strip() and not manager.strip():
                 self.fail(f"start {name}: nothing was heard after the update")
@@ -465,6 +466,9 @@ class Test:
         for number, (phase, limit) in enumerate(steps, 2):
             self.say(f"{number}. {phase}, after {self.minutes()} minutes")
             text = self.boot(disk, drive, phase, limit)
+            if phase == "local" and "sona-arch-test: FAIL" in text:
+                self.fail("the local changes could not be put in place")
+                break
             if f"sona-arch-test: PASS: {phase}" not in text and phase != "local":
                 self.fail(f"the step {phase} did not pass")
                 break
