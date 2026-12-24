@@ -1720,8 +1720,8 @@
               # sona-extra.nix also sets Sona's own options (Sona Kids).
               options.sona = lib.mkOption { type = lib.types.anything; default = { }; };
               config = {
-                # As on a Sona (sona.nix).
-                boot.kernelPackages = pkgs.linuxPackages_latest;
+                # As on a Sona (sona.nix: held on 7.3 for now).
+                boot.kernelPackages = pkgs.linuxPackages_7_3;
                 boot.supportedFilesystems = { ntfs = true; exfat = true; btrfs = true; };
                 environment.systemPackages = [ pkgs.python3 standin ];
                 environment.etc."sona-tools".source = ./sona-tools;

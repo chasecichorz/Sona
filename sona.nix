@@ -1369,11 +1369,20 @@ in
     [ "R /var/lib/sona/vmware-tools" ]
   ];
 
-  # The newest Linux kernel (linuxPackages_latest), not the long-term one:
-  # newer kernels support newer hardware (Wi-Fi, Bluetooth, graphics).
-  # A computer can go back to the long-term kernel with the Settings tab
-  # or "boot.kernelPackages = lib.mkForce pkgs.linuxPackages;".
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  # Usually the newest Linux kernel (linuxPackages_latest), not the
+  # long-term one: newer kernels support newer hardware (Wi-Fi, Bluetooth,
+  # graphics). A computer can go back to the long-term kernel with the
+  # Settings tab or "boot.kernelPackages = lib.mkForce pkgs.linuxPackages;".
+  #
+  # HELD ON 7.3 since 2026-12-24. With kernel 7.4, a laptop with Realtek's
+  # RTL8922AE Wi-Fi (rtw89_8922ae, an HP OmniBook 5) joined the network
+  # and got an address, but no name lookup worked: no internet. Back on
+  # 7.3.9 it worked at once; nothing else for the network had changed.
+  # Go back to linuxPackages_latest once a 7.4 release fixes it, tested
+  # on such a laptop. When nixpkgs drops 7.3 (it stops being looked
+  # after), this line fails to build on purpose, so that someone decides.
+  # (The test machine in flake.nix, "As on a Sona", follows this line.)
+  boot.kernelPackages = pkgs.linuxPackages_7_3;
 
   # Steam, with the extra parts games need.
   programs.steam.enable = have "steam";
