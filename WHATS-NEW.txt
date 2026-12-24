@@ -29,6 +29,69 @@ December 24, 2026
   Checking and repairing Windows drives now works with Sona's newer NTFS
   tools too. In a terminal: sona drives, drive-use, drive-stop,
   drive-look and drive-erase.
+- After Reset this computer, Remove everything, the first-start setup
+  that makes the new account now opens in a window that Linda reads,
+  instead of a text screen that talks by itself. It asks the same
+  questions: how fast to speak (said by itself first, before Linda
+  starts), your name, the account name, a password twice, whether the
+  computer logs you in by itself, Wi-Fi if the computer is not online,
+  and the computer's name, then reads your answers on a Ready page where
+  each one can be changed. Every page has buttons as well as keys: Back
+  (Escape), Repeat question (F1), Next (Enter), and Use the text setup
+  (Alt+T). The talking text setup is still there: Alt+T switches to it,
+  and it takes over by itself when the graphics or Linda don't come up.
+  Nothing changes for a computer that is not reset.
+
+- Linda, the screen reader, is at its newest version (December 24). Among
+  what is new: Evolution's message text can be read and edited when you
+  write an email, long text boxes in Chromium-based browsers are read
+  faster and in the right order, new messages are announced in
+  Konversation, read-only chat transcripts in Qt programs can be read
+  with the arrow keys, punctuation is said when moving by word, and Linda
+  speaks German messages. Linda's own engine is now
+  built in C++ instead of Rust; nothing changes in how you use it. Your
+  Linda settings stay as they were.
+
+- The login screen talks again when automatic login is off. On a computer
+  where the login screen's voice took more than a few seconds to start,
+  the login screen gave up on it, spoke into a sound output nobody hears,
+  and then said nothing at all. It now waits for its voice and says "Sona
+  login" and the rest when the voice is ready, and if it ever has to speak
+  by itself, it says where you are again once its voice is back. It was
+  also silent after someone else had used the computer and logged out:
+  the sound helper of the desktop (sona-sound watch) left a small program
+  behind, which kept that person's sound running and the sound card with
+  it. Now it ends with the desktop. Reported with the feedback form.
+  Nothing to change on your side; it works after the next restart.
+
+- Postroom can tell you about new mail while it is closed. Each account
+  has a switch for it in Postroom's File, Edit Account: "Tell me about new
+  mail when Postroom is closed" (Alt+A there). While it is on, Postroom
+  watches that account's Inbox from the moment you log in. New mail gets
+  Postroom's sound and a notification that your screen reader reads; Enter
+  on it in the Notifications list (Super+N) opens that message in
+  Postroom. Mail comes at once where the mail server allows it (Gmail,
+  Outlook, iCloud and most others). Do not disturb (Super+Control+N) keeps
+  it quiet. Nothing is said twice, and nothing while Postroom's window is
+  open. New accounts have it on. Accounts you already have are not turned
+  on by themselves: the first time the new Postroom starts, it asks once
+  for each ("New mail in Personal while Postroom is closed?"). To turn it
+  off, switch it off in File, Edit Account; with every switch off it stops
+  at once and no longer starts when you log in. Also new in Postroom: after
+  you send a message, Edit Account and closing Postroom no longer wait as
+  if it were still sending.
+
+- Sona Chat lets you hear yourself. Monitor my audio plays your own voice
+  while you talk, exactly as the others in the channel hear it, after the
+  audio quality you chose: check your microphone level, the quality and
+  background noise. To turn it on, press F8 in Sona Chat, or use the
+  Monitor my audio check box under the message box, the Self menu or
+  Settings; F8 again turns it off, and Sona Chat says "on" and "off".
+  Alt+Shift+Up and Alt+Shift+Down change its volume (also the slider
+  beside it, and Settings). Test my microphone (Shift+F8) does the same
+  when you are not talking, or not connected at all, and sends nothing,
+  so nobody else hears it. Use headphones: from speakers the microphone
+  hears you again and you get an echo. It is off until you turn it on.
 
 - The Gemini Window's and the Antigravity Window's sign-in choice for
   Vertex AI now says it is only for a computer where Google Cloud is

@@ -966,6 +966,51 @@
             };
             testScript = builtins.readFile ./checks/reset-everything-test.py;
           };
+          # The first-start setup in a window that Linda reads, after Remove
+          # everything (reset.nix, sona-tools/sona-first-start-graphical), in a
+          # virtual machine nobody sees: the login screen logs the setup
+          # account in by itself, the speed page speaks, Linda reads every page
+          # as keys are typed on the machine's own keyboard, the account is
+          # made, and at the next start it logs in and nothing of the setup is
+          # left, the password in no log or file. The sound is recorded into
+          # this build's result (1-graphical-setup.wav) and Linda's log too
+          # (2-linda.log), for tools/hear-recording.sh
+          # (checks/first-start-graphical-test.py). Nothing is really built.
+          #     nix build -L .#sona-first-start-graphical-test
+          sona-first-start-graphical-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-first-start-graphical";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ ];
+                modules = [ {
+                  services.qemuGuest.enable = true;
+                  system.stateVersion = "26.11";
+                } ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.etc."sona-test/flake.nix".source = ./installer/flake.nix;
+              system.switch.enable = true;
+              # Nothing is built in the machine, and it is switched off at
+              # the end (instead of restarted) so the test can start it again.
+              systemd.services.sona-first-start-graphical.environment = {
+                SONA_FIRST_START_BUILD = "stand-in";
+                SONA_FIRST_START_RESTART = "poweroff";
+              };
+              # What Linda says, in her log (for this test only).
+              environment.sessionVariables.SONA_FIRST_START_LINDA_ARGS = "--debug-logging";
+            };
+            testScript = builtins.readFile ./checks/first-start-graphical-test.py;
+          };
           # Braille displays (braille.nix, and "sona braille" in Sona
           # Manager), in a small virtual machine nobody sees: BRLTTY must
           # start for a USB braille plug and for the display chosen in Sona
@@ -2623,6 +2668,30 @@
               dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
                 ${python}/bin/python3 ${./checks/menu-nvidia-test.py} ${./.} \
                 ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $TMPDIR/t
+              touch $out
+            '';
+          # The graphical first-start setup's window (sona-first-start-graphical
+          # window --demo), read through the accessibility layer as a screen
+          # reader reads it, on a hidden display with an accessibility bus of
+          # its own: every page, key and button, the Wi-Fi page, a failed
+          # build tried again, and the text setup instead
+          # (checks/first-start-window-test.py).
+          #     nix build -L .#checks.x86_64-linux.first-start-window
+          first-start-window =
+            let python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.pyatspi ]);
+            in pkgs.runCommand "sona-first-start-window-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out
+                  pkgs.gobject-introspection pkgs.at-spi2-core ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.marco}/share/gsettings-schemas/${pkgs.marco.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.mate-desktop}/share/gsettings-schemas/${pkgs.mate-desktop.name}";
+            } ''
+              mkdir -p $TMPDIR/t
+              export HOME=$TMPDIR/t/home
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/first-start-window-test.py} ${./.} \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool ${pkgs.dbus}/bin/dbus-daemon \
+                ${pkgs.at-spi2-core} $TMPDIR/t ${pkgs.marco}/bin/marco
               touch $out
             '';
           # Sona Task Manager (Control+Shift+Escape, sona-task-manager): stand-in

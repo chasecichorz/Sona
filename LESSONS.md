@@ -226,6 +226,24 @@ means a free hidden display number such as :91 or :93, never :0.
 - Two writers of one temporary file lose: one replace fails, and that
   change is lost. Give each writer its own (tempfile.mkstemp), as
   sona-mic-effects' save_state does.
+- One sound card, one sound server at a time. Before anyone logs in,
+  the person's own sound server runs ("linger"), and the login screen's
+  voice (sona-login voice) and Fenrir speak through it. Fenrir and
+  RHVoice's Speech Dispatcher module keep a stream playing all the time
+  (silence, but playing), so whichever sound server they use keeps the
+  card. Any other account's sound server then finds no card and plays
+  into "Dummy Output": the login screen's own Speech Dispatcher, in the
+  lightdm account, was unheard every time it spoke by itself (issue 496,
+  December 24, 2026). And a sound server that stays after its person
+  logged out keeps the card from everyone after them. Look with "wpctl
+  status" as each account (XDG_RUNTIME_DIR=/run/user/UID): the account
+  that has "Built-in Audio" under Devices has the card.
+- A background program that starts a child must end it when it ends,
+  however it ends (PR_SET_PDEATHSIG, as sona-sound's die_with_parent).
+  sona-sound watch was ended at each log out, but its "pactl subscribe"
+  stayed: it kept the session "closing" (loginctl session-status shows
+  what is left in the session's scope), so the person's user manager and
+  sound server never stopped, and the login screen after them was silent.
 
 
 ## 4. Testing windows on a private display
@@ -352,6 +370,30 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   sees it, so a second program (sona-task-manager) can ask too, without
   disturbing the window manager. checks/task-manager-test.py makes a
   stand-in stop answering by sleeping in its main loop.
+- Linda reads a GTK 4 switch (Gtk.Switch) wrongly, by its source: GTK
+  4.24 gives a switch that is on the AT-SPI role "switch" and the state
+  "checked", and Linda's AT-SPI code maps the role but looks for "on",
+  so a switch that is on would be "switch, checked, off". Until Linda
+  turns "checked" into "on" for switches, give a GTK 4 switch the check
+  box role when it is made (Gtk.Switch(accessible_role=
+  Gtk.AccessibleRole.CHECKBOX)): it still looks like a switch, and Linda
+  and Orca say "checked" or "not checked" (Postroom's account switch).
+- GTK 4 sends a window's "destroy" only when its last reference goes. A
+  Python list or dict that holds the window keeps it, so "destroy" never
+  came and Postroom's sent message windows stayed "sending" for good.
+  Closing and destroying both unrealize a window at once: listen for
+  "unrealize" to know it is gone.
+- Anything in a test process that joins the session bus GLib shares
+  (Gio.bus_get, and Gio.DesktopAppInfo.launch, which announces each
+  start there) ends the whole process when that bus goes away: GLib's
+  exit-on-close raises SIGTERM. A test that points the session bus at a
+  private dbus-daemon and stops it afterwards must do such things in a
+  child process. And subprocess.run(capture_output=True) of something
+  that starts a program which keeps running waits for good: that program
+  holds the pipe. Send its output to a file.
+- GIO hands a link of an unknown scheme to GApplication's open as
+  "scheme:///path?query" ("postroom:open?..." came as
+  "postroom:///open?..."). Parse it with urlsplit, not by its start.
 
 
 ## 5. Hidden virtual machines
@@ -399,6 +441,13 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   parecord from @DEFAULT_MONITOR@ (vm-test.py), or from outside with the
   QEMU monitor command "wavcapture FILE nowhere 44100 16 2"
   (login-test.py).
+- A recording that "passed" by its loudness may hold the wrong sound.
+  The login test recorded from before the second person logged out, and
+  their screen reader's last words made it loud, while the login screen
+  after them said nothing (December 24, 2026). Start the recording once
+  the old session is gone, have the screen say something (Alt+W on the
+  login screen), and turn the recording into text in pieces of a few
+  seconds: whisper hears music or nothing in a long one.
 - After a log out and back in inside the test, machine.wait_for_window
   fails: the test's own key to the screen (xauth) belongs to the old
   session. Look for windows as the person instead:
@@ -1083,6 +1132,17 @@ a virtual machine.
   the server bans the address. Anything that opens a second client next
   to Sona Chat (voice help) connects with no certificate (sona-chat
   --private, or the engine's -certificate "").
+- Postroom's "Tell me about new mail when Postroom is closed" starts
+  `postroom --background` at login from an XDG autostart entry that
+  Postroom writes in ~/.config/autostart, and removes when every switch
+  is off; it is not a systemd user unit, which would start without the
+  graphical session (or with linger, with nobody there). Its tests run
+  the real background check against a real IMAP server on 127.0.0.1 with
+  TLS, a stand-in notification service and private session and system
+  buses (postroom's tests/test_background_service.py): a pattern for any
+  program that talks to a mail or chat server. Python 3.14's imaplib
+  keeps a SELECT's own "* N EXISTS" in untagged_responses (it uses get,
+  not pop): clear it, or news looked for there is always "new".
 
 ## 12. Working with other AI helpers
 

@@ -71,7 +71,9 @@ What you get
   your Bandcamp purchases in FLAC, recording the radio, and CDs; F1 in
   it lists every key), Talking Maps (weather, places
   nearby, directions and weather alerts), the Talking Clock (chimes,
-  alarms and timers), Postroom (email, made for screen readers), Virtual
+  alarms and timers), Postroom (email, made for screen readers; it can
+  tell you about new mail while it is closed, a switch for each account
+  in its File, Edit Account), Virtual
   Cables, the Claude Code Window, the Codex Window and the Antigravity
   Window (the AI helpers Claude Code, Codex and Antigravity, each in a
   window, see below), and Sona Assist
@@ -2867,6 +2869,14 @@ opens the menus, F1 lists every key. Barnard's own keys work anywhere:
 - Alt+M mutes yourself, Alt+D deafens yourself, Control+R records, F9 is
   noise suppression, F12 automatic gain control, Control+Shift+Up and
   Down the microphone level, Control+I says where you are.
+- F8 is Monitor my audio: while you talk you hear yourself, exactly as
+  the others hear you (after the audio quality), to check your level,
+  the quality and noise. Shift+F8 is Test my microphone: the same when
+  you are not talking or not connected, and nothing is sent. Alt+Shift+Up
+  and Down change the monitor volume. The two check boxes and a slider
+  under the message box do the same, and so do the Self menu and
+  Settings. Both are off until you turn them on; use headphones, as from
+  speakers you get an echo.
 - In Servers: Enter connects or disconnects, Control+N adds a server, F2
   changes it, Delete removes it.
 - In Channels and people: Enter on a channel goes there; Enter on a
@@ -3271,16 +3281,30 @@ shortcuts for those same buttons.
   in a terminal) keeps the saved Wi-Fi networks so the computer can still
   get online. It asks twice: yes or no, then type the word everything.
   At the next start, before anyone can log in, the first-start setup
-  talks on the first text screen. It asks for the speech speed (the
-  install disc's speed chooser), your name, the account name (Enter takes
-  the one it suggests), a password twice ("star" is said for each
-  letter), whether the computer logs you in by itself (Y or N), a Wi-Fi
-  network if the computer is not online (Up and Down, Enter; Escape
-  skips), and the computer's name. F1 says the question again, and
-  Escape goes back. It makes the account as the installer does, as an
-  administrator with the screen reader on, then restarts. If the power
-  goes halfway, the setup starts again from the beginning at the next
-  start, and an account it had not finished is removed first.
+  opens in a window that Linda reads. When the computer has more than one
+  sound output, it first asks which one you hear. Then it asks how fast
+  to speak, said by itself before Linda starts (the install disc's speed
+  chooser: Right arrow or F faster, Left arrow or S slower, Enter picks
+  the speed heard, Escape keeps the usual one). From then on Linda reads
+  every page: your name, the account name (Enter takes the one it
+  suggests), a password twice ("star" is said for each letter), whether
+  the computer logs you in by itself (Yes or No, or Y and N), a Wi-Fi
+  network if the computer is not online, and the computer's name. Ready
+  reads your answers, each with a Change button, and Make my account
+  makes it. Every page has buttons as well as keys: Use the text setup
+  (Alt+T), Back (Alt+B or Escape), Repeat question (Alt+R or F1) and Next
+  (Alt+N or Enter). The window runs in an account of the setup's own,
+  sona-setup, which never has a password and is logged in by itself only
+  while the setup waits. If the graphics or Linda don't come up (when the
+  login screen fails, or after 45 seconds), or after Alt+T, the talking
+  text setup takes over on the first text screen: it asks the same
+  questions, F1 says the question again, and Escape goes back. A computer
+  where the window didn't come up goes straight to the text setup at the
+  next start too. Either way the account is made as the installer makes
+  it, as an administrator with the screen reader on, and the computer
+  restarts. If the power goes halfway, the setup starts again from the
+  beginning at the next start (the speed is kept), and an account it had
+  not finished is removed first.
 - Get Support: every way of getting help from a person: a Sona helper
   who connects and fixes the computer (Sona Assist), or a sighted helper
   with TeamViewer. Control+Alt+H opens
