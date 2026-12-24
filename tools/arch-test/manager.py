@@ -284,11 +284,17 @@ def update():
     pump(3)
 
 
-def password():
-    """Types the password when the password window comes (pkexec), or goes on when a dialog
-    comes first (the password was kept from a moment ago)."""
-    node = wait_focus(lambda n: info(n, "role") == Atspi.Role.PASSWORD_TEXT
-                      or dialog_words(n) is not None, 90)
+def password(words):
+    """Types the password when the password window comes (pkexec), or goes on when the
+    answer comes first (the password was kept from a moment ago): a dialog with one of words,
+    not the question just answered, which may still have the keyboard for a moment."""
+    def ready(n):
+        if info(n, "role") == Atspi.Role.PASSWORD_TEXT:
+            return True
+        said = dialog_words(n)
+        return (said is not None and info(window_of(n), "name") not in ("Drives", "Sona Manager")
+                and any(w in said.lower() for w in words))
+    node = wait_focus(ready, 90)
     if node is not None and info(node, "role") == Atspi.Role.PASSWORD_TEXT:
         mark("password")
         Atspi.generate_keyboard_event(0, os.environ.get("SONA_TEST_PASSWORD", ""), Atspi.KeySynthType.STRING)
@@ -317,27 +323,45 @@ def tab_until(name, most=16):
 
 def row_where(test, most=20):
     """Back to the list of drives and to its first row (Shift+Tab, Home), then Down until a
-    row passes test."""
+    row passes test. Each key waits for its focus event: after the password window and a
+    result dialog they came late, and the rows read were the ones before. Returns the row,
+    or None, and the rows it read."""
     for _ in range(9):
         if in_list(focus["now"], "Drives"):
             break
         press("shift+tab")
-        pump(0.6)
+        wait_focus(lambda n: in_list(n, "Drives"), 3)
     press("home")
-    pump(1)
+    wait_focus(lambda n: in_list(n, "Drives"), 3)
+    pump(1.5)
+    seen = []
     for _ in range(most):
-        if test(info(focus["now"], "name")):
-            return focus["now"]
+        name = info(focus["now"], "name")
+        seen.append(name)
+        if test(name):
+            return focus["now"], seen
         press("down")
-        pump(0.6)
-    return None
+        if wait_focus(lambda n: info(n, "name") != name, 4) is None:
+            break  # the last row
+        pump(0.3)
+    return None, seen
 
 
 def answer(seconds, words):
-    """The dialog that answers, once Linda has had time to read it; None if none came."""
-    said = wait_dialog(seconds, words)
-    pump(7)
-    return said
+    """The dialog that answers (a question or a result: not the Drives window itself, whose
+    own words say "erase" and "every start"), once Linda has had time to read it; None if
+    none came."""
+    end = time.time() + seconds
+    while time.time() < end:
+        node = wait_focus(lambda n: dialog_words(n) is not None
+                          and info(window_of(n), "name") not in ("Drives", "Sona Manager"),
+                          min(30, max(1, end - time.time())))
+        if node is not None:
+            said = dialog_words(node)
+            if said and any(w in said.lower() for w in words):
+                pump(7)
+                return said
+    return None
 
 
 def open_drives():
@@ -374,7 +398,8 @@ def drives():
     check(any(f" {blank}, " in r and "Empty" in r for r in said), "the empty drive says it is empty")
 
     mark("use-as-is")
-    if not check(row_where(lambda r: r.startswith(f"{data}1 on ")) is not None, "the photos part is selected"):
+    row, seen = row_where(lambda r: r.startswith(f"{data}1 on "))
+    if not check(row is not None, "the photos part is selected", " / ".join(seen)):
         return
     check(tab_until("Use this drive as it is...") is not None, "Tab reaches Use this drive as it is")
     press("space")
@@ -382,7 +407,7 @@ def drives():
     check(node is not None, "Use this drive as it is asks the folder's name", describe(focus["now"]))
     pump(6)
     press("return")
-    password()
+    password(["opens at every start", "error", "couldn't", "didn't"])
     said = answer(600, ["opens at every start", "error", "couldn't", "didn't"])
     check(said is not None and "Photos opens at every start now" in said,
           "Use this drive as it is opened it, in /media/Photos", said or describe(focus["now"]))
@@ -390,13 +415,13 @@ def drives():
     pump(2)
 
     mark("erase")
-    if not check(row_where(lambda r: r.startswith("Drive inside the computer:") and f" {blank}, " in r)
-                 is not None, "the empty drive is selected"):
+    row, seen = row_where(lambda r: r.startswith("Drive inside the computer:") and f" {blank}, " in r)
+    if not check(row is not None, "the empty drive is selected", " / ".join(seen)):
         return
     check(tab_until("Erase and format the selected drive...") is not None,
           "Tab reaches Erase and format the selected drive")
     press("space")
-    password()
+    password(["erase", "error"])
     said = answer(300, ["erase", "error"])
     check(said is not None and "Everything on it is erased, for good" in said,
           "Erase and format says what is on the drive, and asks", said or describe(focus["now"]))
@@ -417,13 +442,13 @@ def drives():
     pump(9)
     type_text("erase")
     press("return")
-    password()
+    password(["open it at every start", "error", "didn't"])
     said = answer(600, ["open it at every start", "error", "didn't"])
     check(said is not None and "Everything that was on it is gone" in said,
           "the drive is erased and formatted, and it offers to open it at every start",
           said or describe(focus["now"]))
     press("alt+y")
-    password()
+    password(["opens at every start", "error", "couldn't", "didn't"])
     said = answer(600, ["opens at every start", "error", "couldn't", "didn't"])
     check(said is not None and "Music opens at every start now" in said,
           "the new drive opens at every start, in /media/Music", said or describe(focus["now"]))
@@ -451,14 +476,15 @@ def drives_after():
                   and "opens at every start, set up by Sona Manager" in r for r in said),
               f"after the restart, {name} is open, and opens at every start")
     mark("stop")
-    if not check(row_where(lambda r: r.startswith(f"{blank}1 on ")) is not None, "the Music part is selected"):
+    row, seen = row_where(lambda r: r.startswith(f"{blank}1 on "))
+    if not check(row is not None, "the Music part is selected", " / ".join(seen)):
         return
     check(tab_until("Stop opening it at start") is not None, "Tab reaches Stop opening it at start")
     press("space")
     said = answer(30, ["stop opening"])
     check(said is not None, "Stop opening it at start asks first", said or describe(focus["now"]))
     press("alt+y")
-    password()
+    password(["open at start", "error", "didn't"])
     said = answer(600, ["open at start", "error", "didn't"])
     check(said is not None and "Music doesn't open at start any more" in said,
           "Stop opening it at start stopped it", said or describe(focus["now"]))
