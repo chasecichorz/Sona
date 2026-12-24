@@ -10,6 +10,16 @@ says.
 December 24, 2026
 -----------------
 
+- Sona Kids: Choose the tiles for the selected account, on Sona Manager's
+  Family page, chooses a child's tiles with no terminal. Each of Sona's
+  tiles can be turned on or off, programs from the menu can be added (not
+  ones that open in a terminal, and a web browser only after a question),
+  and Move up and Move down change their order. Save makes them the child's
+  own list; Put back Sona's tiles goes back to the ones Sona ships with.
+  Sona Kids shows the new tiles the next time it has the screen. Nothing
+  changes until you save, and a child whose tiles you never chose keeps
+  Sona's. In a terminal: sona kids tiles NAME.
+
 - Sona Community: sending in a program works again. With the newest GitHub
   tool (gh 2.108), making your copy of Sona Community stopped with a
   message that was only the end of gh's help. Sona no longer asks gh for
