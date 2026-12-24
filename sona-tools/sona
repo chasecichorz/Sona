@@ -5277,6 +5277,41 @@ def do_user_accessibility(name, on, log):
     return json_change(USERS_FILE, new, log, done)
 
 
+# The shells a person can choose for their terminals (Accounts, Terminal
+# shell), as said.
+SHELL_WORDS = {"zsh": "Zsh", "bash": "Bash"}
+
+
+def login_shell(name):
+    """The shell an account's terminals start, by its program's name
+    ("zsh", "bash"), or "" for nobody by that name."""
+    try:
+        return os.path.basename(pwd.getpwnam(name).pw_shell or "")
+    except KeyError:
+        return ""
+
+
+def do_user_shell(name, shell, log):
+    """Choose the shell a person's terminals start: Zsh (Sona's usual on
+    NixOS) or Bash. On NixOS it goes in sona-users.json ("shell"), which
+    sona-extra.nix makes their login shell, also over one written in
+    configuration.nix (chsh alone was undone by the next rebuild). It used
+    to need chsh or configuration.nix in a terminal."""
+    if shell not in SHELL_WORDS:
+        raise RuntimeError("Choose zsh or bash.")
+    if not any(n == name for n, *_ in people()):
+        raise RuntimeError(f"There is nobody called {name}.")
+    users = load_json(USERS_FILE, {})
+    info = dict(users.get(name, {}))
+    if login_shell(name) == shell and info.get("shell", shell) == shell:
+        return f"{name}'s terminal shell is already {SHELL_WORDS[shell]}."
+    info["shell"] = shell
+    new = dict(users, **{name: info})
+    return json_change(USERS_FILE, new, log,
+                       f"{name}'s terminal shell is {SHELL_WORDS[shell]} now. Terminals "
+                       "opened from now on start it.")
+
+
 def do_user_add(name, full, admin, password, log, accessibility=True):
     import re
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", name):
@@ -12972,6 +13007,7 @@ def cli(argv):
         "user-remove": (1, "sona user-remove USERNAME"),
         "user-admin": (2, "sona user-admin USERNAME on (or off)"),
         "user-accessibility": (2, "sona user-accessibility USERNAME on (or off)"),
+        "user-shell": (2, "sona user-shell USERNAME zsh (or bash)"),
         "passwd": (1, "sona passwd USERNAME, then the password on a line by itself"),
         "autologin": (1, "sona autologin USERNAME (or off)"),
         "admin-password": (1, "sona admin-password on (or off)"),
@@ -12987,7 +13023,8 @@ def cli(argv):
                          # and int() then failed after the password.
                          or (cmd == "revert" and not re.fullmatch(r"[0-9]+", args[0]))
                          or (cmd in ("user-admin", "user-accessibility")
-                             and args[1] not in ("on", "off"))):
+                             and args[1] not in ("on", "off"))
+                         or (cmd == "user-shell" and args[1] not in SHELL_WORDS)):
         print("Say it like this: " + wants[cmd][1])
         return 2
     try:
@@ -13042,7 +13079,7 @@ def cli(argv):
             print("Use sona password USER.")
             return 2
         elif on_arch() and cmd in ("user-add", "user-admin", "user-remove", "user-accessibility",
-                                  "passwd", "password") and args:
+                                  "user-shell", "passwd", "password") and args:
             code = as_root(argv)
             if code is not None:
                 return code
@@ -13272,8 +13309,8 @@ def cli(argv):
             else:
                 print(printer_remove(args[0]))
         elif cmd in ("set", "unset", "user-add", "user-remove", "user-admin",
-                     "user-accessibility", "passwd", "autologin", "admin-password", "set-time",
-                     "tailscale-operator"):
+                     "user-accessibility", "user-shell", "passwd", "autologin", "admin-password",
+                     "set-time", "tailscale-operator"):
             code = as_root(argv)
             if code is not None:
                 return code
@@ -13301,6 +13338,8 @@ def cli(argv):
                 result_out(do_user_admin(args[0], args[1] == "on", log))
             elif cmd == "user-accessibility":
                 result_out(do_user_accessibility(args[0], args[1] == "on", log))
+            elif cmd == "user-shell":
+                result_out(do_user_shell(args[0], args[1], log))
             elif cmd == "set-time":
                 result_out(do_set_time(args[0], log))
             elif cmd == "tailscale-operator":
@@ -13756,8 +13795,8 @@ only switch on what you know you need.
 
 Accounts: the people who can log in. Add a person, change a password,
 make someone an administrator or not, turn accessibility on or off,
-choose who logs in automatically, or remove a person you added (their
-files stay). Accessibility on means the screen reader starts when that
+choose who logs in automatically, choose the shell their terminals start
+(Zsh or Bash), or remove a person you added (their files stay). Accessibility on means the screen reader starts when that
 person logs in. It is on for everyone unless you turn it off, for
 someone who doesn't need it. Control+Alt+N still starts the screen
 reader when it's off.
@@ -14158,6 +14197,9 @@ def run_gui(update=False, tab=None, fix=None):
                               ("Change pass_word...", self.change_password),
                               ("Ma_ke administrator, or not", self.toggle_admin),
                               ("Acc_essibility on or off", self.toggle_accessibility),
+                              # No letter of its own: none of its letters is
+                              # free (LESSONS.md, section 11).
+                              ("Terminal shell: Zsh or Bash...", self.choose_shell),
                               ("Au_tomatic login...", self.autologin),
                               ("Keyring _password question...", self.keyring_blank),
                               ("Password for s_ystem changes...", self.admin_password),
@@ -16241,11 +16283,20 @@ def run_gui(update=False, tab=None, fix=None):
                 return ""
             keep = self.selected(self.people)
             users = load_json(USERS_FILE, {})
+            usual = "bash" if on_arch() else "zsh"
+
+            def shell_words(name):
+                # Only when it isn't the usual one, which every line would
+                # otherwise repeat.
+                shell = login_shell(name)
+                return (f", terminal shell {SHELL_WORDS.get(shell, shell)}"
+                        if shell and shell != usual else "")
             self.fill(self.people, [
                 (name, f"{full} ({name})"
                        f"{', administrator' if admin else ''}"
                        f"{auto_words(name)}"
-                       f", accessibility {'on' if reader_at_login(users.get(name, {})) else 'off'}")
+                       f", accessibility {'on' if reader_at_login(users.get(name, {})) else 'off'}"
+                       f"{shell_words(name)}")
                 for name, full, admin, added in people()])
             self.reselect(self.people, keep)
 
@@ -16431,6 +16482,28 @@ def run_gui(update=False, tab=None, fix=None):
                 self.work("Changing it. You may be asked for your password.",
                           self.as_root(["user-admin", name, "off" if admin else "on"]),
                           self.after_people)
+
+        def choose_shell(self):
+            """The shell the selected person's terminals start: Zsh or Bash
+            (sona user-shell). It used to need chsh, or configuration.nix."""
+            name = self.person()
+            if not name or not self.free() or not self.need_installed():
+                return
+            now = login_shell(name)
+            usual = "bash" if on_arch() else "zsh"
+            labels = {k: SHELL_WORDS[k] + (", Sona's usual" if k == usual else "")
+                      for k in ("zsh", "bash")}
+            # Opens on the one there is now (", now"); choosing it again, or
+            # Cancel, changes nothing.
+            got = self.choose_from(f"Terminal shell for {name}", list(labels), labels,
+                                   current=now if now in labels else None)
+            if not got:
+                self.say(f"Nothing changed: {name}'s terminal shell is "
+                         f"{SHELL_WORDS.get(now, now or 'not known')}.")
+                return
+            self.work(f"Changing {name}'s terminal shell to {SHELL_WORDS[got]}. You may be "
+                      "asked for your password.",
+                      self.as_root(["user-shell", name, got]), self.after_people)
 
         def toggle_accessibility(self):
             name = self.person()
