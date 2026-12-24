@@ -11,9 +11,15 @@
 #    in a newer version of it, run
 #        nix flake update sonobus
 #    in this folder, then commit flake.lock.
-#  - The window (the sonobus-window folder): Python and GTK, like Sona's
-#    other windows. It starts SonoBus without its window and shows the
-#    groups, the people, your microphone and the chat.
+#  - The window (github.com/sona-linux/sonobus-window, the "sonobus-window"
+#    input): Python and GTK, like Sona's other windows. It starts SonoBus
+#    without its window and has what a player sets in SonoBus's own: the
+#    groups (also public ones and group links), each person's volume, pan,
+#    mute, quality and jitter buffer, your send quality (Opus or PCM) and
+#    mono or stereo, your microphone and hearing yourself, the metronome,
+#    recording and the chat, each with a control and a key. Its tests are
+#    in its tests folder (window-keys-test.sh); SonoBus's own in the
+#    sonobus input's tests folder (control-socket-test.sh).
 #
 # It is not installed by default: it is in Sona Manager's All Software
 # (Music and video), or "sona add sona-sonobus".
@@ -33,7 +39,7 @@ let
 in
 stdenv.mkDerivation {
   pname = "sona-sonobus";
-  version = "1.0-sonobus-${sonobus.version}";
+  version = "2.0-sonobus-${sonobus.version}";
 
   # Sona's window for it, from its own repository (sonobus-window).
   src = windowSrc;
