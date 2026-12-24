@@ -1560,6 +1560,7 @@
               pkgs = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
             });
           rsgames = pkgs.callPackage ./rsgames.nix { };
+          elten = pkgs.callPackage ./elten.nix { };
           tuxtype-accessible = pkgs.callPackage ./tuxtype-accessible.nix { };
           brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
           google-voice = pkgs.callPackage ./google-voice.nix { };
