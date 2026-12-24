@@ -9,6 +9,12 @@
 #           and updates the whole computer with its Updates category
 #   after   the restart after the update: the desktop and Linda again, and Sona Manager must say
 #           there is nothing left to install
+#   drives  (instead of check and after, when the drive holds drives-mode: --drives) puts photos
+#           on one of the two test drives, then manager.py drives uses it as it is and erases
+#           and formats the other, in Sona Manager's Drives; both must be open, by fstab lines of
+#           Sona Manager's, by UUID and with nofail
+#   drives-after  the restart: both must open by themselves; manager.py drives-after stops
+#           the second one, which must be closed and its line gone
 # Each line it writes goes to the serial line, where the test reads it ("sona-arch-test: ...").
 exec > >(tee -a /var/log/sona-arch-test.log > /dev/ttyS0) 2>&1
 drive=/run/sonatest
@@ -62,11 +68,22 @@ as_user() {
 		SONA_TEST_PASSWORD=sonatest1 "$@"
 }
 
+first=check
+[ -f "$drive/drives-mode" ] && first=drives
 phase=$(cat "$state/next" 2>/dev/null)
 if [ -z "$phase" ]; then
-	phase=check
+	phase=$first
 	if [ -d "$drive/packages" ] || [ -f "$drive/sona-tools.tar" ]; then phase=local; fi
 fi
+# The two test drives (tools/test-arch.py --drives), by their serial numbers.
+data=$(readlink -f /dev/disk/by-id/virtio-SONADATA 2>/dev/null)
+blank=$(readlink -f /dev/disk/by-id/virtio-SONABLANK 2>/dev/null)
+sona_lines() { grep -A1 '^# Sona Manager, Disk Space, Drives: ' /etc/fstab | grep -v '^--$'; }
+opened() {  # folder: says where it is open from, or fails
+	local got
+	got=$(findmnt -n -o SOURCE,FSTYPE --mountpoint "$1") || { say "FAIL: $1 is not open"; return 1; }
+	say "drives: $1 is open: $got"
+}
 say "PHASE $phase"
 case $phase in
 local)
@@ -108,7 +125,67 @@ EOF
 		/usr/local/sbin/sona-test-put-tools "$state/sona-tools" | sed 's/^/sona-arch-test: /'
 		[ "${PIPESTATUS[0]}" = 0 ] || fail "the checkout's sona-tools could not be put in place"
 	fi
-	echo check > "$state/next"
+	echo "$first" > "$state/next"
+	finish
+	;;
+drives)
+	report drives
+	wait_desktop || fail "no Linda for $user after 5 minutes"
+	say "MARK desktop"
+	sleep 20
+	[ -b "$data" ] && [ -b "$blank" ] || fail "the two test drives are not there ($data, $blank)"
+	say "drives: the drive with photos is $data, the empty one $blank"
+	for t in mkfs.ext4 mkfs.btrfs mkfs.exfat mkfs.ntfs ntfsck ntfsfix ntfs-3g; do
+		say "drives: $t: $(command -v $t || echo missing)"
+	done
+	if [ ! -f "$state/drives-made" ]; then
+		echo 'type=linux' | sfdisk -q -X gpt "$data" && udevadm settle &&
+			mkfs.ext4 -q -L Photos "${data}1" && mkdir -p /mnt/sona-test &&
+			mount "${data}1" /mnt/sona-test && mkdir -p /mnt/sona-test/Pictures &&
+			echo meow > /mnt/sona-test/Pictures/cat.txt && chown -R "$user:" /mnt/sona-test &&
+			umount /mnt/sona-test && wipefs -q -a "$blank" && udevadm settle ||
+			fail "the test drives could not be made ready"
+		touch "$state/drives-made"
+	fi
+	root_disk=/dev/$(lsblk -n -o PKNAME "$(findmnt -n -o SOURCE / | sed 's/\[.*//')" | head -1)
+	out=$(/usr/bin/sona drive-erase "$root_disk" ext4 X size1 2>&1)
+	case $out in *"runs from"*) say "drives: the drive the computer runs from is refused: $out" ;;
+		*) say "FAIL: the drive the computer runs from was not refused: $out" ;; esac
+	as_user env SONA_TEST_DATA="$data" SONA_TEST_BLANK="$blank" python3 -u "$drive/manager.py" drives
+	rc=$?
+	say "MARK manager-done"
+	sona_lines | sed 's/^/sona-arch-test: drives: fstab: /'
+	[ "$(sona_lines | grep -c '^UUID=.* nofail,')" = 2 ] || say "FAIL: there are not two lines of Sona Manager's in /etc/fstab, by UUID and with nofail"
+	opened /media/Photos && [ "$(cat /media/Photos/Pictures/cat.txt)" = meow ] ||
+		say "FAIL: the photos are not in /media/Photos"
+	opened /media/Music && runuser -u "$user" -- touch /media/Music/mine ||
+		say "FAIL: $user can't write in /media/Music"
+	[ "$rc" = 0 ] || fail "Sona Manager (manager.py drives exited $rc)"
+	echo drives-after > "$state/next"
+	say "PASS: drives"
+	finish
+	;;
+drives-after)
+	report drives-after
+	wait_desktop || fail "no Linda for $user after 5 minutes"
+	say "MARK desktop"
+	sleep 20
+	ok=1
+	opened /media/Photos || ok=0
+	opened /media/Music || ok=0
+	[ -f /media/Music/mine ] || { say "FAIL: what $user wrote in /media/Music is not there"; ok=0; }
+	/usr/bin/sona drives | sed 's/^/sona-arch-test: drives: /'
+	as_user env SONA_TEST_DATA="$data" SONA_TEST_BLANK="$blank" python3 -u "$drive/manager.py" drives-after
+	rc=$?
+	say "MARK manager-done"
+	sona_lines | sed 's/^/sona-arch-test: drives: fstab: /'
+	sona_lines | grep -q /media/Music && { say "FAIL: Music's line is still in /etc/fstab"; ok=0; }
+	findmnt --mountpoint /media/Music > /dev/null && { say "FAIL: /media/Music is still open"; ok=0; }
+	opened /media/Photos || ok=0
+	[ "$rc" = 0 ] || fail "Sona Manager (manager.py drives-after exited $rc)"
+	[ "$ok" = 1 ] || fail "the drives were not as they should be after the restart"
+	echo finished > "$state/next"
+	say "PASS: drives-after"
 	finish
 	;;
 check | after)

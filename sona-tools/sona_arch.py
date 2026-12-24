@@ -37,6 +37,7 @@ SNAP_CONFIG = Path("/etc/snapper/configs/root")
 LABEL = "Sona Manager - "
 PROGRAM = "/usr/bin/sona"
 PENDING = Path("/run/sona-manager-rollback")
+FSTAB = Path("/etc/fstab")
 # Software sources (pacman.conf's repositories), changed with no terminal. Arch's own keep
 # their place at the top: a source listed before them could replace Arch's own programs.
 PACMAN_CONF = Path("/etc/pacman.conf")
@@ -391,6 +392,7 @@ class ArchBackend:
                 "save-setup", "restore-setup", "apply-setup", "info", "summary", "health",
                 "hardware", "autologin", "kids", "face", "user-add", "user-remove", "user-admin", "user-accessibility",
                 "user-shell", "drive-check", "drive-repair", "drive-format",
+                "drives", "drive-use", "drive-stop", "drive-look", "drive-erase",
                 "password", "passwd", "braille", "set", "unset", "set-time", "whats-new",
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
                 "manual", "tour", "support", "support-key", "sighted-help", "sightedhelp", "wifi", "wi-fi",
@@ -1932,6 +1934,23 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         flags = ["--user"] if home else []
         timer = "sona-clean-home.timer" if home else "sona-clean-system.timer"
         self.query(["systemctl", *flags, "enable" if enabled else "disable", "--now", timer])
+
+    @staticmethod
+    def write_fstab(text):
+        """Disk Space, Drives (sona drive-use and drive-stop): /etc/fstab with
+        a drive's line added or taken out. The text comes from Sona Manager
+        (fstab_with_drive, fstab_without_drive), which only ever adds or
+        takes out its own lines. Written in one step and to the disk before
+        it replaces the old one, since a broken fstab can stop the computer
+        starting; then systemd reads it again."""
+        with tempfile.NamedTemporaryFile(mode="w", dir=FSTAB.parent, prefix=".fstab.",
+                                         delete=False) as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(f.name, 0o644)
+        os.replace(f.name, FSTAB)
+        subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=120)
 
     @staticmethod
     def maker_pins(patch):

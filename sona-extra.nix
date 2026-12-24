@@ -12,7 +12,11 @@
 #                               "prime": { "nvidia": "PCI:1:0:0", "intel": ... } } }
 #                             and "maker-pins": { "patch": "[codec]..." }, the pin
 #                             settings of the sound chip from the maker's
-#                             own driver (Maker Tuning, sona-tune)
+#                             own driver (Maker Tuning, sona-tune), and
+#                             "drives": { "UUID": { "folder": "/media/Photos",
+#                               "kind": "ext4", "options": [ ... ], ... } },
+#                             drives inside the computer opened at every
+#                             start (Disk Space, Drives)
 #
 # flake.nix uses it like this:
 #   (import ./sona-extra.nix { dir = ./.; })
@@ -147,6 +151,18 @@ in
     }
     ++ lib.optional (hardware.all-firmware or false) {
       hardware.enableAllFirmware = true;
+    }
+    # Drives inside the computer opened at every start as they are (Disk
+    # Space, Drives: Use this drive as it is; sona drive-use), each by its
+    # UUID, in its folder in /media, with the options Sona Manager chose
+    # (nofail among them: a drive that is gone never stops the start).
+    ++ lib.optional (hardware ? drives) {
+      fileSystems = lib.mapAttrs' (uuid: d: lib.nameValuePair d.folder {
+        device = "/dev/disk/by-uuid/${uuid}";
+        fsType = d.kind;
+        options = d.options;
+        noCheck = !(d.check or false);
+      }) hardware.drives;
     }
   );
 }
