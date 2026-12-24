@@ -10,6 +10,16 @@ says.
 December 24, 2026
 -----------------
 
+- Linda, the screen reader, is at its newest version (December 24). Among
+  what is new: Evolution's message text can be read and edited when you
+  write an email, long text boxes in Chromium-based browsers are read
+  faster and in the right order, new messages are announced in
+  Konversation, read-only chat transcripts in Qt programs can be read
+  with the arrow keys, punctuation is said when moving by word, and Linda
+  speaks German messages. Linda's own engine is now
+  built in C++ instead of Rust; nothing changes in how you use it. Your
+  Linda settings stay as they were.
+
 - The login screen talks again when automatic login is off. On a computer
   where the login screen's voice took more than a few seconds to start,
   the login screen gave up on it, spoke into a sound output nobody hears,
