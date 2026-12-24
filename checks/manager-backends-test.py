@@ -213,6 +213,8 @@ with tempfile.TemporaryDirectory() as tmp:
         except RuntimeError as exc:
             assert "sdl2" not in str(exc).split("place")[0], exc
             assert "nothing was changed" in str(exc) and "Installed Programs" in str(exc), exc
+        else:
+            raise AssertionError("an unexplained removal must stop the update")
         # Only sdl2, which Arch replaces: the second try, as before; it stops again for libfoo,
         # and says so.
         with patch("subprocess.run", side_effect=fake_pacman(
@@ -223,6 +225,13 @@ with tempfile.TemporaryDirectory() as tmp:
         # Removing vim, pacman would take two more with it.
         with patch("subprocess.run", side_effect=fake_pacman([(*blocked, ["gvim", "vim-runtime"])], hooks)):
             refuses(lambda: arch.transaction("remove", ["vim"], print), "would remove gvim and vim-runtime")
+        # One name per line, as pacman gives them; capital letters are allowed (makepkg allows
+        # them); past ten names, how many more.
+        many = [f"Lib{n:02d}" for n in range(12)]
+        with patch("subprocess.run", side_effect=fake_pacman([(*blocked, many)], hooks)):
+            refuses(lambda: arch.transaction("remove", ["vim"], print),
+                    "would remove Lib00, Lib01, Lib02, Lib03, Lib04, Lib05, Lib06, Lib07, Lib08, Lib09 "
+                    "and 2 more, and nothing would take their place")
         # The guard's list is not kept for the next change.
         assert not any(Path(tmp).glob("sona-hooks-*")), list(Path(tmp).iterdir())
 assert not hasattr(arch, "run_window"), "Arch must use the shared keyboard-accessible window"
