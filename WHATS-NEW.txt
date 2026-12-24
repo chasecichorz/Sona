@@ -10,6 +10,16 @@ says.
 December 24, 2026
 -----------------
 
+- The login screen no longer takes the screen away from you when you are
+  at a text console. If you went to one (Control+Alt+F2) while the
+  computer was starting, the login screen brought itself to the front as
+  it started, and what you typed went into it. Now it waits while you are
+  at a text console, and starts when you come back to the first screen
+  with Control+Alt+F1. It says nothing while another screen is in front,
+  and says where you are each time you come back to it. The same goes for
+  the desktop that logs in by itself. Nothing to change on your side; it
+  works after the next restart.
+
 - After Reset this computer, Remove everything, the first-start setup
   that makes the new account now opens in a window that Linda reads,
   instead of a text screen that talks by itself. It asks the same

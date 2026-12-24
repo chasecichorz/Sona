@@ -14,6 +14,10 @@
 #     the login screen's first words. Until December 24, 2026 the login
 #     screen waited 10 seconds for it, then spoke by itself, unheard, and
 #     stayed silent (issue 496).
+#   - Someone at a text console (Control+Alt+F2) is left there when the
+#     login screen starts, their typing stays there, and the login screen
+#     talks when they come back to it (Control+Alt+F1), and again each
+#     time its screen is in front again.
 #   - Someone else logs in and is heard (the sound card is handed over
 #     from the login screen's voice), and after they log out nothing of
 #     theirs keeps the sound card, and the login screen is heard again.
@@ -151,6 +155,61 @@ with subtest("A voice that is slow to start still says the first words"):
     machine.fail("pgrep -u lightdm -f speech-dispatcher")
     machine.succeed("rm /run/systemd/system/sona-login-voice.service.d/late.conf && "
                     "systemctl daemon-reload")
+
+with subtest("Someone at a text console stays there, and the login screen talks when they come back"):
+    # Until December 24, 2026 the login screen, as it started, took the
+    # screen away from someone at a text console (Control+Alt+F2), and what
+    # they typed there went into the login screen.
+    def said_count():
+        return int(machine.succeed(f"{VOICE_LOG} | grep -c 'Said: ' || true").strip())
+
+    def front():
+        return machine.succeed("fgconsole").strip()
+
+    def opened():
+        return int(machine.succeed(f"{VOICE_LOG} | grep -c 'Said: Sona login' || true").strip())
+
+    machine.succeed("systemctl stop display-manager.service")
+    machine.send_key("ctrl-alt-f2")
+    machine.wait_until_succeeds("[ $(fgconsole) = 2 ]", timeout=30)
+    machine.wait_until_succeeds("fold -w 80 /dev/vcs2 | grep -q 'login:'", timeout=60)
+    before = said_count()
+    first = opened()
+    machine.succeed("systemctl start --no-block display-manager.service")
+    machine.sleep(10)
+    assert front() == "2", f"The login screen took the screen: {front()} is in front."
+    machine.fail("pgrep -u lightdm -f 'sona-login(-wrapped)? greeter'")
+    machine.send_chars("stayshere")
+    machine.sleep(2)
+    print(machine.succeed("fold -w 80 /dev/vcs2 | grep -v '^ *$' | tail -n 3"))
+    machine.succeed("fold -w 80 /dev/vcs2 | grep -q 'login: *stayshere'")
+    assert said_count() == before, "The login screen talked while someone was at a text console."
+    print(machine.succeed("journalctl -b -u display-manager --no-pager -o cat | grep 'sona-login: ' | tail -n 2"))
+    # Back to the first screen: the login screen starts there, and talks.
+    back = capture("4c-back-from-console.wav")
+    machine.send_key("ctrl-alt-f1")
+    machine.wait_until_succeeds("pgrep -u lightdm -f 'sona-login(-wrapped)? greeter'", timeout=120)
+    machine.wait_until_succeeds(
+        f"[ $({VOICE_LOG} | grep -c 'Said: Sona login') -gt {first} ]", timeout=120)
+    machine.sleep(8)
+    assert front() == "1"
+    assert stop(back) > HEARD, "The login screen said nothing when they came back to it."
+    # Away again while it runs: it says nothing there, and where it is
+    # when its screen is in front again.
+    machine.send_key("ctrl-alt-f2")
+    machine.wait_until_succeeds("[ $(fgconsole) = 2 ]", timeout=30)
+    machine.sleep(4)
+    away = said_count()
+    machine.sleep(4)
+    assert said_count() == away, "The login screen talked while another screen was in front."
+    second = opened()
+    again = capture("4d-in-front-again.wav")
+    machine.send_key("ctrl-alt-f1")
+    machine.wait_until_succeeds(
+        f"[ $({VOICE_LOG} | grep -c 'Said: Sona login') -gt {second} ]", timeout=30)
+    machine.sleep(6)
+    assert stop(again) > HEARD, "The login screen said nothing when its screen was in front again."
+
 
 def as_jon(command):
     return ("su - jon -c " + "'" + "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) "

@@ -772,8 +772,10 @@ class Screen:
             # Without a window manager nothing gives the window the keyboard.
             self.GLib.timeout_add(300, self.take_focus)
 
+        self.watch_screen()
         self.people, hint = self.backend.people()
-        self.voice.sound("ready")
+        if self.in_front:
+            self.voice.sound("ready")
         if len(self.people) == 1:
             name, full, _ = self.people[0]
             self.choose(name, full, first=True)
@@ -781,6 +783,42 @@ class Screen:
             self.show_people(hint, first=True)
         else:
             self.ask_name(first=True)
+
+    # ----- its own screen -----
+
+    def watch_screen(self):
+        """The login screen's own screen (XDG_VTNR, the one LightDM started
+        it on). While another is in front (someone went to a text console
+        with Control+Alt+F2), it says nothing, so it never talks over
+        Fenrir there; when its screen is in front again, it says where it
+        is."""
+        self.in_front = True
+        vtnr = os.environ.get("XDG_VTNR", "")
+        if self.demo or not vtnr.isdigit():
+            return
+        self.own_vt = "tty" + vtnr
+        self.in_front = self.front_now()
+        if not self.in_front:
+            log(f"Another screen is in front; the login screen talks when {self.own_vt} is.")
+        self.GLib.timeout_add(500, self.look_at_screen)
+
+    def front_now(self):
+        try:
+            with open("/sys/class/tty/tty0/active") as f:
+                return f.read().strip() == self.own_vt
+        except OSError:
+            return True
+
+    def look_at_screen(self):
+        now = self.front_now()
+        if now and not self.in_front:
+            self.in_front = True
+            log("The login screen is in front again.")
+            self.voice_back()
+        elif self.in_front and not now:
+            self.in_front = False
+            self.voice.stop()
+        return True
 
     def take_focus(self):
         gdkwin = self.window.get_window()
@@ -798,6 +836,8 @@ class Screen:
     # ----- speaking -----
 
     def say(self, text, interrupt=True):
+        if not getattr(self, "in_front", True):
+            return      # said again when its screen is in front (look_at_screen)
         self.voice.say(text, interrupt)
 
     def focus_said(self, text):
