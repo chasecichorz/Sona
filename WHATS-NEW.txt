@@ -10,6 +10,16 @@ says.
 December 24, 2026
 -----------------
 
+- Sona on Arch: Sona Manager's updates go through again when Arch replaces
+  a package. Arch renamed sdl2 to sdl2-compat, and Sona Manager's guard
+  against programs being removed stopped the whole update, on every Arch
+  computer with sdl2, with "Pacman proposed removing other packages". Now
+  Sona Manager says "sdl2 is replaced by sdl2-compat, as its software
+  source says" and updates. It does that only for Arch's own sources and
+  Sona's, while they are signed, and never for speech, sound or the
+  desktop: a replacement from any other source still stops the update.
+  Nothing to change on your side. Nothing changes on NixOS.
+
 - Fun with Language 1.2.0 has 8-bit sounds, like an old game console:
   square and pulse waves, a triangle bass, bursts of noise, a fast
   arpeggio when you win and a quick falling sweep when a letter drops in
