@@ -10,6 +10,21 @@ says.
 December 24, 2026
 -----------------
 
+- The Gemini Window's and the Antigravity Window's sign-in choice for
+  Vertex AI now says it is only for a computer where Google Cloud is
+  already set up (with gcloud, a terminal program); the other choices need
+  no terminal. The manual says CodeRabbit is a terminal tool for
+  programmers that nothing else needs.
+
+- Drives, on Sona Manager's Disk Space page ("Drives: check, repair or
+  format"), checks, repairs and formats USB drives, memory cards and
+  Windows drives with no terminal. Check changes nothing; Repair fixes what
+  it can; Format erases a USB drive or memory card as exFAT, NTFS or FAT32,
+  with a name you choose, after asking. A drive that is open is closed
+  first and opened again after. Drives inside the computer are never
+  formatted, and the parts the computer starts and runs from are not
+  listed. In a terminal: sona drive-check, drive-repair and drive-format.
+
 - Sona on Arch: Sona Manager's updates go through again when Arch replaces
   a package. Arch renamed sdl2 to sdl2-compat, and Sona Manager's guard
   against programs being removed stopped the whole update, on every Arch

@@ -1559,6 +1559,28 @@
             };
             testScript = builtins.readFile ./checks/assist-desk-test.py;
           };
+          # Disk Space's Drives, the part that runs as root (sona drive-check,
+          # drive-repair, drive-format), on a USB stick and a second drive in
+          # a virtual machine nobody sees (checks/drives-vm-test.py).
+          #     nix build -L .#sona-drives-vm-test
+          sona-drives-vm-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-drives";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            nodes.machine = { pkgs, ... }: {
+              boot.supportedFilesystems = { ntfs = true; exfat = true; };
+              environment.systemPackages = [ pkgs.python3 pkgs.dosfstools pkgs.exfatprogs
+                pkgs.ntfs3g pkgs.util-linux ];
+              environment.etc."sona-tools".source = ./sona-tools;
+              virtualisation.emptyDiskImages = [ 256 ];
+              # A USB stick, removable as a real one is; the test makes its file.
+              virtualisation.qemu.options = [
+                "-device qemu-xhci,id=xhci"
+                "-drive if=none,id=stick,format=raw,file=stick.img"
+                "-device usb-storage,bus=xhci.0,drive=stick,removable=on"
+              ];
+            };
+            testScript = builtins.readFile ./checks/drives-vm-test.py;
+          };
           # Sona Kids, in a virtual machine nobody sees (checks/kids-test.py):
           # it must boot straight into the locked kids launcher, show the
           # tiles, have no way to a terminal, browser or the normal menu,
@@ -2505,7 +2527,7 @@
               chmod 755 $t/standins/standin
               for n in sudo sona systemctl sona-session sona-sound sona-tray sona-wifi \
                   fprintd-enroll fprintd-verify fprintd-delete pkexec spd-say linda \
-                  sona-reader loginctl terminator tailscale xdg-open; do
+                  sona-reader loginctl terminator tailscale xdg-open lsblk udisksctl; do
                 ln -s standin $t/standins/$n
               done
               # An executable copy, as Sona installs it.

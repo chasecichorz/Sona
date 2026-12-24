@@ -697,7 +697,8 @@ If BitLocker is on, Windows may ask for its recovery key when started
 from Sona's boot menu: save the key first, or turn BitLocker off.
 
 Sona opens Windows' drives (NTFS) and exFAT USB sticks, in Files and in
-the terminal. If Windows' drive opens read only, or can't be opened,
+the terminal. To check, repair or format one: Sona Manager, Disk Space,
+"Drives: check, repair or format". If Windows' drive opens read only, or can't be opened,
 Windows didn't fully shut down (Fast Startup or hibernation). Start
 Windows and shut it down while holding Shift, or turn Fast Startup off
 for good: Control Panel, Power Options, "Choose what the power buttons
@@ -1296,7 +1297,10 @@ Since June 18, 2026, Google no longer lets personal Google accounts, or
 Google AI Pro and Ultra, use Gemini CLI. It works with a paid Gemini API
 key from Google AI Studio, with Google Cloud (Vertex AI), or with a work
 account that has Gemini Code Assist Standard or Enterprise. With a
-personal Google account, use the Antigravity Window instead.
+personal Google account, use the Antigravity Window instead. Vertex AI is
+only for people who already use Google Cloud and set it up with its
+gcloud program, in a terminal; everyone else uses an API key or a work
+account, which need no terminal.
 
 Everything above for the Claude Code Window is true of the Gemini Window
 too, with Gemini in place of Claude. What is Gemini's own:
@@ -1417,7 +1421,9 @@ CodeRabbit in the terminal
 --------------------------
 
 CodeRabbit is an AI code reviewer. On GitHub it reviews pull requests.
-Its terminal program, coderabbit, is part of Sona. Type these in a
+Its terminal program, coderabbit, is part of Sona. It is a tool for
+programmers, and has no window: nothing else in Sona needs it, and you
+can leave it alone if you don't write programs. Type these in a
 terminal, inside a git folder:
 
 - coderabbit auth login: sign in with your CodeRabbit account, once.
@@ -3195,6 +3201,13 @@ shortcuts for those same buttons.
   computer is running: use it when everything works and you want a
   short boot menu. Until the next change there is then no older version
   in the boot menu to fall back on.
+  "Drives: check, repair or format" lists USB drives, memory cards and
+  Windows drives. Check the selected drive looks for problems and changes
+  nothing; Repair fixes what it can; Format erases a USB drive or memory
+  card as exFAT (for Windows, Mac and Linux), NTFS or FAT32, with a name.
+  A drive that is open is closed first and opened again after. Drives
+  inside the computer are never formatted, and the parts the computer
+  starts and runs from are not listed.
 - Health Check (Alt+K): checks the internet, sound, Linda, disk space,
   background services, battery, clock and updates, and says what to do
   about anything wrong. Copy the report gives it to you to paste into a
