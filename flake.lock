@@ -261,6 +261,7 @@
         "sona-media-center": "sona-media-center",
         "sona-mud": "sona-mud",
         "sona-studio": "sona-studio",
+        "sona-virtual-machines": "sona-virtual-machines",
         "sonobus": "sonobus",
         "sonobus-window": "sonobus-window",
         "sound-packs": "sound-packs",
@@ -401,6 +402,22 @@
       "original": {
         "owner": "sona-linux",
         "repo": "sona-studio",
+        "type": "github"
+      }
+    },
+    "sona-virtual-machines": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798100644,
+        "narHash": "sha256-Fd+HH9bbkyFq2FnMl7H2y+cnxxxc6Ge1/O6kttSEacM=",
+        "owner": "sona-linux",
+        "repo": "sona-virtual-machines",
+        "rev": "2e284e2173042c50951b2aeb8d09ac8c0360cc7d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sona-linux",
+        "repo": "sona-virtual-machines",
         "type": "github"
       }
     },

@@ -635,5 +635,18 @@
     "minimal": false,
     "name": "Magnifier",
     "with": "Its Super+Alt keys go too. Your magnifier settings in your home folder stay."
+  },
+  {
+    "about": "virtual machines with QEMU and KVM in a window made for screen readers, like VMware Workstation: Windows and Linux machines from an installer disc (Windows can install itself, with NVDA talking at the first sign-in), snapshots, shared folders, USB devices, and VMware machines imported",
+    "by": "Chase",
+    "commands": [
+      "sona-virtual-machines"
+    ],
+    "id": "sona-virtual-machines",
+    "mb": 1200,
+    "minimal": false,
+    "name": "Sona Virtual Machines",
+    "optional": true,
+    "with": "Your machines and their disks stay in ~/.local/share/sona-virtual-machines, ready for when you put it back."
   }
 ]
