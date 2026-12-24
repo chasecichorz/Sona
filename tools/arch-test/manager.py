@@ -251,7 +251,7 @@ def check_for_updates():
     return said
 
 
-def password():
+def update_password():
     """The password window (pkexec, through the Sona desktop's own password window)."""
     node = wait_focus(lambda n: info(n, "role") == Atspi.Role.PASSWORD_TEXT, 90)
     if node is not None:
@@ -290,7 +290,7 @@ def update_apps_first():
         # the disc does not have yet; Update apps now needs them.
         mark("first-update")
         press("alt+i")
-        password()
+        update_password()
         said = wait_dialog(6000, UPDATE_END)
         say("the first update said:", said or describe(focus["now"]))
         pump(8)
@@ -309,7 +309,7 @@ def update_apps_first():
         return
     mark("update-apps")
     press("space")
-    password()
+    update_password()
     # Update apps now answers in Sona Manager's Log (not a dialog), which the accessibility bus
     # did not show here, so the catch-up's own log says when it is over: it starts while the
     # apps are updated. Linda's reading of its notice is checked by test-arch.py.
@@ -339,7 +339,7 @@ def update():
         return
     mark("install-now")
     press("alt+i")
-    password()
+    update_password()
     mark("updating")
     started = time.time()
     said = wait_dialog(6000, UPDATE_END)
