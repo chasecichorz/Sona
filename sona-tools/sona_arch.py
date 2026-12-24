@@ -78,9 +78,10 @@ PACMAN_OUTPUT = Path("/var/log/sona-manager-pacman.log")
 HOOK_SCRATCH = "/run"
 # Arch renames a package by giving the new one "replaces" (sdl2 became sdl2-compat in December
 # 2026), and pacman -Syu then removes the old one. Sona Manager lets that through only for these
-# repositories: Arch's own, whose packages are signed by Arch, and Sona's. A replacement from
-# any other source still stops the update.
-REPLACERS = frozenset({"core", "extra", "multilib", "sona"})
+# repositories, Arch's own and Sona's, and only while pacman requires their packages to be
+# signed (signed_source). A replacement from any other source, or of a package Sona protects,
+# still stops the update.
+REPLACERS = frozenset(ARCH_REPOS) | {"sona"}
 REPLACE_LINE = re.compile(r"^:: Replace (\S+) with ([^/\s]+)/(\S+)\?")
 
 
@@ -864,12 +865,21 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             result = "Arch update completed."
         return result + (" Pacman reported warnings. Read /var/log/sona-manager-pacman.log." if warning else "")
 
+    def signed_source(self, repo):
+        """True when pacman requires every package of this source to be signed."""
+        try:
+            level = set(self.query(["pacman-conf", "--repo", repo, "SigLevel"]))
+        except RuntimeError:
+            return False
+        return bool(level & {"Required", "PackageRequired"}) and not level & {
+            "Optional", "Never", "PackageOptional", "PackageNever"}
+
     def transaction(self, action, args, log, replaced=()):
         # Even a full upgrade can silently accept a replacement with --noconfirm.
         # Have libalpm check its *actual* removal set under its transaction lock.
         # Allow only explicit, validated -R targets, and (replaced) the packages that
-        # Arch's or Sona's repositories replace, as pacman itself said in a first try.
-        # Never disable dependency checks.
+        # Arch's or Sona's signed repositories replace, as pacman itself said in a first
+        # try. Never disable dependency checks.
         with tempfile.TemporaryDirectory(prefix="sona-hooks-", dir=HOOK_SCRATCH) as hooks:
             exclude = "".join(f"Target = !{n}\n" for n in args) if action == "remove" else ""
             exclude += "".join(f"Target = !{n}\n" for n in replaced)
@@ -896,6 +906,9 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                          "add-built-deps": ["-U", "--needed", "--asdeps"],
                          # One older package file, from the cache or the archive (downgrade).
                          "downgrade": ["-U"]}.get(action, ["-Syu", "--needed"])
+            if replaced:
+                # The second try uses the package lists the first one was judged on.
+                operation = ["-Su", *operation[1:]]
             command = ["pacman", *operation, *flags, "--color", "never", "--noconfirm",
                        "--noprogressbar", "--", *args]
             log("Progress: " + ("Removing packages." if action == "remove" else
@@ -904,10 +917,12 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                                "Checking repositories and applying the full Arch upgrade."))
             # No timeout or interactive stdin during a commit. Save pacman's
             # diagnostics separately so the screen reader gets a short result.
-            with open(PACMAN_OUTPUT, "w+", encoding="utf-8", errors="replace") as out:
+            # A second try keeps the first one's words in the log, before its own.
+            with open(PACMAN_OUTPUT, "a+" if replaced else "w+", encoding="utf-8", errors="replace") as out:
+                start = out.tell()
                 result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=out,
                                         stderr=subprocess.STDOUT, env=dict(os.environ, LC_ALL="C"))
-                out.seek(0)
+                out.seek(start)
                 lines = out.read().splitlines()
             if result.returncode:
                 if any("Sona stopped a change" in line for line in lines):
@@ -915,10 +930,14 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                                        "Review these holds: " + ", ".join(sorted(held)) + ".")
                 if any("Sona blocked an unexpected" in line for line in lines):
                     swaps = [m.groups() for m in map(REPLACE_LINE.match, lines) if m]
-                    others = [f"{old} with {repo}/{new}" for old, repo, new in swaps if repo not in REPLACERS]
+                    others = [f"{old} with {repo}/{new}" for old, repo, new in swaps
+                              if repo not in REPLACERS or not self.signed_source(repo)
+                              or old in PROTECTED or old.startswith(PROTECTED_PREFIXES)]
                     if swaps and not others and not replaced and operation[0] == "-Syu":
-                        # Nothing changed yet (the hook stops pacman before it starts): the
-                        # same change again, with those replacements allowed.
+                        # Nothing was installed or removed: the guard stops pacman before
+                        # its transaction starts (other hooks of that moment, a snapshot
+                        # tool's say, have run, and run again). The same change again,
+                        # with only those replacements allowed.
                         log("Progress: " + ", ".join(f"{old} is replaced by {new}" for old, _, new in swaps)
                             + ", as its software source says. Updating again with that.")
                         return self.transaction(action, args, log, [old for old, _, _ in swaps])
