@@ -10,6 +10,14 @@ says.
 December 24, 2026
 -----------------
 
+- Make a key for Password Manager, on Sona Manager's Sign-in and Security
+  page, makes the GnuPG key that Storm Dragon's Password Manager locks your
+  passwords with, with no terminal: your name, your email address and a
+  passphrase typed twice. Password Manager then opens straight to your
+  passwords. The list on that page says which key it uses. It only makes a
+  key when Password Manager has none, so a key you already use is never
+  replaced.
+
 - Terminal shell: Zsh or Bash, on Sona Manager's Accounts page, chooses the
   shell the selected person's terminals start, with no terminal. Zsh stays
   Sona's usual; the list of people says when someone has another. It used
