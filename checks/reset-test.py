@@ -510,6 +510,7 @@ check("a home folder outside /home is never removed", os.path.isdir(os.path.join
 # ---------- the first-start setup ----------
 
 os.environ["SONA_FIRST_START_ROOT"] = ROOT
+os.environ["SONA_FIRST_START_SYSTEM"] = "nixos"
 fs = load("sona_first_start", os.path.join(TOP, "sona-tools", "sona-first-start"))
 check("account names come from the person's name",
       fs.suggest_account("Zoë O'Neil") == "zoe" and fs.suggest_account("Sam Jones") == "sam"

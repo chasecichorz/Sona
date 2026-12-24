@@ -61,9 +61,9 @@ def at(path):
     return os.path.join(ROOT, path.lstrip("/"))
 
 
-# Sona on NixOS, or Sona on Arch (sona_arch.py's reset): NixOS has /etc/NIXOS.
-SYSTEM = os.environ.get("SONA_FIRST_START_SYSTEM") or ("nixos" if os.path.exists("/etc/NIXOS")
-                                                       else "arch")
+# Sona on NixOS, or Sona on Arch (sona_arch.py's reset), which has pacman and no /etc/NIXOS.
+SYSTEM = os.environ.get("SONA_FIRST_START_SYSTEM") or (
+    "arch" if os.path.exists("/usr/bin/pacman") and not os.path.exists("/etc/NIXOS") else "nixos")
 FLAG = "/var/lib/sona/first-start"
 STATE = "/var/lib/sona/first-start.json"
 BUILD_DIR = "/var/lib/sona/first-start-build"
