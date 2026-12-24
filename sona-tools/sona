@@ -20625,7 +20625,7 @@ def run_gui(update=False, tab=None, fix=None):
             def done(result, error):
                 self.refresh_desktops()
                 self.tell(result + ("" if error or action == "remove" else
-                                    f" To use it: Use the selected desktop, then log out."), error)
+                                    " To use it: Use the selected desktop, then log out."), error)
             self.work(f"{'Installing' if action == 'add' else 'Removing'} {name}. You may be "
                       "asked for your password.",
                       self.as_root([action, package]), done)
