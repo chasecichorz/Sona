@@ -320,6 +320,7 @@ class Voice:
 
     def _local(self):
         if self.local is None:
+            wait_for_own_sound()
             self.local = Speech("sona-login")
         return self.local
 
@@ -341,6 +342,23 @@ class Voice:
         # Without the helper there are no sounds: the sound packs belong to
         # the person's account.
         self._send("sound\t" + name)
+
+
+def wait_for_own_sound(seconds=6):
+    """Before the login screen first speaks by itself: start its account's
+    own sound server and wait (a few seconds at most) until it has a sound
+    output. Started cold by the speech itself, it lost the first words: the
+    first sentence played before there was anywhere to play it."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            sinks = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True,
+                                   text=True, timeout=3, stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return
+        if any(line.split("\t")[1:2] != ["auto_null"] for line in sinks.splitlines() if line):
+            return
+        time.sleep(0.25)
 
 
 # ---------- the helper: sona-login voice ----------
