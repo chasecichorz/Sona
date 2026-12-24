@@ -66,6 +66,9 @@ PHASE_KEYS = ("X-Sona-Autostart-Phase", "X-MATE-Autostart-Phase", "X-GNOME-Autos
 EARLY_PHASES = ("earlyinitialization", "predisplayserver", "displayserver", "initialization")
 # The startup entries that start a screen reader (sona.nix, reader.nix).
 READER_ENTRIES = ("linda.desktop", "sona-orca.desktop", "sona-cthulhu.desktop")
+# The parts that are never started again after an update (RestartParts):
+# without them the desktop has no windows or no settings for a moment.
+KEEP_RUNNING = ("the window manager", "settings", "the Desktop", "the screen reader")
 RESTART_KEYS = ("X-Sona-AutoRestart", "X-MATE-AutoRestart", "X-GNOME-AutoRestart")
 # Switched off in Sona Manager's Startup Programs (it writes the first two).
 ENABLED_KEYS = ("X-MATE-Autostart-enabled", "X-Sona-Autostart-enabled",
@@ -184,6 +187,9 @@ INTERFACE = """
     </method>
     <method name="ReloadKeys"/>
     <method name="PauseKeys"><arg type="b" direction="in"/></method>
+    <method name="RestartParts">
+      <arg type="au" direction="in"/><arg type="as" direction="out"/>
+    </method>
   </interface>
 </node>
 """
@@ -486,15 +492,18 @@ class Session:
             part.process.wait(timeout=0)
         except (subprocess.TimeoutExpired, OSError):
             pass
-        if self.ending or not part.restart or part.process is None or part.process.pid != pid:
+        if self.ending or part.process is None or part.process.pid != pid:
             return
         if part.paused:
             return
         if part.reloading:
-            # Stopped on purpose (ReloadKeys): straight back, and not
-            # counted as a part that keeps stopping.
+            # Stopped on purpose (ReloadKeys, RestartParts): straight back,
+            # and not counted as a part that keeps stopping. Also a part
+            # that is not started again when it stops by itself.
             part.reloading = False
             GLib.timeout_add(200, self.start_again, part)
+            return
+        if not part.restart:
             return
         # Started again, but not for ever: a part that stops five times in
         # a minute is broken, and starting it over and over helps nobody.
@@ -818,6 +827,25 @@ class Session:
                     elif not part.gave_up:
                         self.start(part)
             invocation.return_value(None)
+        elif method == "RestartParts":
+            # After an update (Sona Manager, restart_after_update): the parts
+            # whose program has a newer version now, each stopped and
+            # started again as it was started, with the newer program
+            # (found on PATH again). Never the window manager, the settings
+            # or the screen reader: restarting those would cut the desktop
+            # or the speech, so Sona leaves them for the next log in.
+            wanted = set(args[0])
+            names = []
+            for part in self.parts:
+                if part.name in KEEP_RUNNING or part.name in READER_ENTRIES:
+                    continue
+                if (part.process and part.process.poll() is None and not part.paused
+                        and part.process.pid in wanted):
+                    log(f"{part.name} has a newer version. Starting it again.")
+                    part.reloading = True
+                    part.process.terminate()
+                    names.append(part.name)
+            invocation.return_value(GLib.Variant("(as)", (names,)))
         elif method == "PauseKeys":
             # While Sona Manager asks for a new key, the keys program lets
             # go of the keyboard, so the key that is pressed reaches the

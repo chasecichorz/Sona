@@ -17,6 +17,9 @@
 #     sona-reader start          the chosen one, now (Sona Kids)
 #     sona-reader at-login NAME  what the login entries run (below)
 #     sona-reader restart        the one running again, or else the chosen one
+#     sona-reader restart-running  the one running again, and nothing if none
+#                                is (after an update: one the person quit
+#                                stays quit)
 #     sona-reader switch         to the next one installed: Linda, Orca, Cthulhu
 #     sona-reader guard          keeps the accessibility bus alive (below)
 #     sona-reader                say which one is chosen
@@ -481,6 +484,20 @@ $mark"
         fi
         bring "$want" || exit 1
         ;;
+      restart-running)
+        # After an update brought a newer version (Sona Manager,
+        # restart_after_update): the one running, started again. Asked with
+        # the lock held, so a screen reader the person quit a moment ago is
+        # never started.
+        exec 9>"$lock"
+        flock -w 60 9 || true
+        reader=$(now_running)
+        if [ -z "$reader" ]; then
+          echo "No screen reader is running, so none was started."
+          exit 3
+        fi
+        bring "$reader" || exit 1
+        ;;
       start|restart)
         exec 9>"$lock"
         flock -w 60 9 || true
@@ -562,7 +579,7 @@ $mark"
         chosen
         ;;
       *)
-        echo "sona-reader linda, orca, cthulhu, use linda, use orca, use cthulhu, login-entries, start, restart, switch, guard, or nothing to say which is chosen."
+        echo "sona-reader linda, orca, cthulhu, use linda, use orca, use cthulhu, login-entries, start, restart, restart-running, switch, guard, or nothing to say which is chosen."
         exit 2
         ;;
     esac

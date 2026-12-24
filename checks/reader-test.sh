@@ -144,6 +144,30 @@ at_login orca
 check "at-login orca, no list: Orca starts" 'wait_for "up orca"'
 [ -f "$XDG_RUNTIME_DIR/standin-orca.pid" ] && kill "$(cat "$XDG_RUNTIME_DIR/standin-orca.pid")" 2>/dev/null
 
+# restart-running (after an update brought a newer version, Sona Manager's
+# restart_after_update): the one running is started again; when none runs,
+# none is started, whatever the choice. A screen reader the person quit
+# stays quit.
+linda -q
+wait_for "! up orca && ! up cthulhu && ! linda_up"
+echo linda > "$XDG_CONFIG_HOME/sona/reader"
+"$reader" restart-running >/dev/null 2>&1
+code=$?
+echo "     restart-running with none running: exit $code"
+check "restart-running, none running: nothing starts" '[ "$code" = 3 ] && sleep 1 && ! linda_up && ! up orca && ! up cthulhu'
+"$reader" linda >/dev/null 2>&1
+wait_for linda_up
+before=$(cat "$T/linda.pid" 2>/dev/null)
+"$reader" restart-running >/dev/null 2>&1
+check "restart-running, Linda running: a new Linda" 'wait_for linda_up && [ "$(cat "$T/linda.pid" 2>/dev/null)" != "$before" ] && ! up orca'
+"$reader" orca >/dev/null 2>&1
+wait_for "up orca"
+before=$(cat "$XDG_RUNTIME_DIR/standin-orca.pid" 2>/dev/null)
+echo linda > "$XDG_CONFIG_HOME/sona/reader"
+"$reader" restart-running >/dev/null 2>&1
+check "restart-running, Orca running: Orca again, not the chosen Linda" 'wait_for "up orca" && [ "$(cat "$XDG_RUNTIME_DIR/standin-orca.pid" 2>/dev/null)" != "$before" ] && ! linda_up'
+[ -f "$XDG_RUNTIME_DIR/standin-orca.pid" ] && kill "$(cat "$XDG_RUNTIME_DIR/standin-orca.pid")" 2>/dev/null
+
 # Only the stand-ins this test started, by their own process numbers.
 linda -q
 for f in "$XDG_RUNTIME_DIR"/standin-*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; done

@@ -404,7 +404,11 @@ class ArchBackend:
                 "mirrors", "mirror-list", "downgrade", "versions", "kernel", "kernels",
                 "firewall", "firewall-status",
                 # Reset this computer (reset below), and the note of how it was set up.
-                "reset", "reset-record"}
+                "reset", "reset-record",
+                # After an update, the new versions in use at once (sona-tools/sona,
+                # restart_after_update): the choice, Restart them now, and the step
+                # Sona Manager's window runs.
+                "restart-after-update", "restart-apps", "after-update"}
     include_flatpak = True
     search_message = "Searching the local pacman package lists."
     install_hint = "To install a package and update Arch, run sona add NAME."
@@ -532,6 +536,10 @@ class ArchBackend:
     sona check          check for updates without changing the system database
     sona update         update the whole system from configured repositories,
                         after telling you Arch's news since the last update
+    sona restart-after-update off (or on)   whether the screen reader and Sona's
+                        background helpers start again by themselves after an update
+    sona restart-apps   restart the open programs that have a newer version since an
+                        update (each is closed as Alt+F4 closes it, so it can ask to save)
     sona snapshot       make a root restore point with Snapper
     sona snapshots      list Sona restore points
     sona undo NUMBER    select a restore point for the next boot

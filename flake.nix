@@ -1942,6 +1942,12 @@
               # of main's app versions (checks/publish-app-pins-test.sh).
               python3 ${./checks/app-updates-test.py} ${sonaTestRoot}
               bash ${./checks/publish-app-pins-test.sh} ${sonaTestRoot}
+              # After an update, the new versions in use at once: which
+              # programs run an older version, what is started again (the
+              # screen reader, Sona's helpers), what waits for the next log
+              # in, Restart them now, the switch and Recent Changes
+              # (checks/restart-after-update-test.py).
+              python3 ${./checks/restart-after-update-test.py} ${sonaTestRoot}
               # Sona Voice Chat: Barnard onto Sona's Mumble server, with
               # Sona's starting settings (checks/voice-chat-test.sh).
               bash ${./checks/voice-chat-test.sh} ${sonaTestRoot}

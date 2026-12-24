@@ -118,6 +118,11 @@ let
     '';
     installPhase = ''
       install -Dm755 sona $out/bin/sona
+      # (After an update: closing open programs politely, and how long
+      # nobody typed, are asked of the X server directly.)
+      substituteInPlace $out/bin/sona \
+        --replace-fail "@libX11@" "${pkgs.libX11}/lib/libX11.so.6" \
+        --replace-fail "@libXss@" "${pkgs.libXScrnSaver}/lib/libXss.so.1"
       # The Sona desktop (sona-desktop.nix says what each part is).
       install -Dm755 sona-session $out/bin/sona-session
       install -Dm755 sona-settings $out/bin/sona-settings

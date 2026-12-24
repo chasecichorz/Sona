@@ -22,6 +22,14 @@ Terminal:
                          sona app-updates off (or on) changes it; sona
                          app-updates notices off (or on): a short notice
                          when they did
+    sona restart-after-update
+                         say whether the screen reader and Sona's background
+                         helpers start again by themselves after an update
+                         brings a new version of them; sona
+                         restart-after-update off (or on) changes it
+    sona restart-apps    restart the open programs that have a newer version
+                         since an update: each is closed as Alt+F4 closes
+                         it, so it can ask to save, and started again
     sona wifi            say the Wi-Fi network, band and signal; sona wifi
                          band 6 (or 5, 2.4 or auto) chooses the band, sona
                          wifi speed tests the internet speed, sona wifi check
@@ -1827,7 +1835,10 @@ def read_processes(proc="/proc"):
         except (OSError, IndexError):
             cgroup = ""
         out.append({"pid": int(pid), "ppid": int(fields[1]), "uid": uid, "argv": argv,
-                    "exe": exe, "tty": fields[4] != "0", "cgroup": cgroup, "dir": where})
+                    "exe": exe, "tty": fields[4] != "0", "cgroup": cgroup, "dir": where,
+                    # When it started, in clock ticks after the computer did
+                    # (after an update: is it older than its program?).
+                    "start": int(fields[19]) if len(fields) > 19 else 0})
     return out
 
 
@@ -9246,12 +9257,16 @@ def recent_changes():
     return list(reversed(load_json(HISTORY, [])))
 
 
-def change_line(h):
-    """One change in Recent Changes, with the number sona revert takes."""
+def change_line(h, notes=None):
+    """One change in Recent Changes, with the number sona revert takes, and
+    what was started again after it in this person's session (an update's
+    new versions in use at once: restart_after_update)."""
     import time
+    notes = after_update_notes() if notes is None else notes
+    after = [n["text"] for n in notes if n.get("change") == h["id"]]
     return (f"Change {h['id']}, "
             + time.strftime("%A %d %B, %H:%M", time.localtime(h["time"]))
-            + f": {h['text']}")
+            + f": {h['text']}" + (" Afterwards: " + " ".join(after) if after else ""))
 
 
 def put_back(snap):
@@ -11640,13 +11655,19 @@ def linda_changed():
     return changed_since_login("sw/bin/linda")
 
 
-def finish_advice():
+def finish_advice(after=None):
     """After a change to the system: (kind, words). kind is "restart",
-    "logout" or "" and words say what is still to do, or "" if nothing."""
+    "logout" or "" and words say what is still to do, or "" if nothing.
+    after: what restart_after_update did, if it ran: the screen reader it
+    started again is not still to do, and what it left for the next log in
+    is."""
     words = []
     kind = ""
     later = restart_needed()
     out = logout_needed()
+    extra = [w for w in (after or {}).get("later", []) if w not in out]
+    if extra:
+        out = said_list(([out] if out else []) + extra)
     if later:
         kind = "restart"
         # The system's own words (do_update) already say to restart.
@@ -11654,33 +11675,1091 @@ def finish_advice():
         kind = "logout"
         words.append(f"To finish, log out and back in: {out} changed, and the "
                      "new version is used when the desktop starts again.")
-    if not later and linda_changed():
-        words.append("Linda was updated too. The new Linda is used after you log "
-                     "out and back in, or press Control+Alt+N to start it now.")
+    old = reader_left_old(after)
+    if not later and old:
+        name = READER_NAMES[old]
+        words.append(f"{name} was updated too. The new {name} is used after you log "
+                     f"out and back in, or press {READER_KEYS[old]} to start it now.")
     return kind, " ".join(words)
 
 
 NO_DESKTOP_CHANGE = "no desktop changes were made"
 
 
-def print_finish_advice():
+def print_finish_advice(after=None):
     """After sona update (or track, or linda-updates) on the command line:
     what is still to do, or that logging out isn't needed either."""
-    words = finish_advice()[1]
+    words = finish_advice(after)[1]
     if words:
         print(words)
-    elif nothing_to_finish():
+    elif nothing_to_finish(after):
         print("Logging out and back in isn't needed either: "
               + NO_DESKTOP_CHANGE + ".")
 
 
-def nothing_to_finish():
+def nothing_to_finish(after=None):
     """True when a change needs neither a restart nor logging out and back
     in, because nothing the desktop started with was changed. False when
     that can't be known (the desktop didn't note what it started from)."""
     started = read(SESSION_SYSTEM).strip()
     return bool(started and os.path.isdir(started) and not login_change_waiting()
-                and not restart_needed() and not logout_needed() and not linda_changed())
+                and not restart_needed() and not logout_needed()
+                and not reader_left_old(after) and not (after or {}).get("later"))
+
+
+# ---------- after an update: the new versions in use at once ----------
+
+# An update changes the programs on the disk, not the ones that are
+# running: they go on with the old version until they start again. Since
+# December 24, 2026 Sona starts again, by itself, what can be started
+# again without anyone losing anything ("all the good stuff", Chase), and
+# says the rest. In the person's own session, after Sona Manager's update
+# (the window, or sona update in a terminal):
+#   - The screen reader (Linda, or Orca or Cthulhu for someone who chose
+#     one), when the one running is an older version than the one
+#     installed now. Once nobody has typed for a few seconds, and never
+#     while an update's question is open, it says "Linda was updated.
+#     Restarting." in its own voice, and is started again the way
+#     sona-reader does it (restart-running: the one running, and nothing
+#     if none is). Then it is checked: it runs the new version and has a
+#     voice (Linda's log says which synthesizer it loaded). If not, it is
+#     started once more; if that fails too, Speech Dispatcher says what to
+#     do. A screen reader the person quit is never started.
+#   - Sona's own background helpers (QUIET_RESTART), quietly, and only
+#     those whose program really changed (program_changed: not only its
+#     place in the store). The Sona desktop's session starts its parts
+#     again as it started them (sona-session's RestartParts); a service is
+#     given systemctl --user try-restart.
+#   - Never what would cut the sound or the speech, or the desktop itself
+#     (AFTER_LOGOUT): those are named as used after logging out.
+#   - Open programs that have a newer version are named, with a button,
+#     Restart them now. It closes each one the polite way (its window's
+#     close request, as Alt+F4 sends it, so it can ask to save), waits,
+#     and starts it again. Never by itself.
+# The first two are on unless the person switches them off: Sona Manager,
+# Updates, "Restart the screen reader by itself after it updates" (or sona
+# restart-after-update off).
+
+RESTART_AFTER_UPDATE_OFF = os.path.expanduser("~/.config/sona/restart-after-update-off")
+# What was started again after each update, for Recent Changes (this
+# person's own, so it needs no password).
+AFTER_UPDATE_NOTES = os.path.expanduser("~/.local/state/sona/after-update.json")
+READER_NAMES = {"linda": "Linda", "orca": "Orca", "cthulhu": "Cthulhu"}
+READER_KEYS = {"linda": "Control+Alt+N", "orca": "Control+Alt+O", "cthulhu": "Control+Alt+C"}
+# Sona's background helpers that are started again by themselves when
+# their program changed: none of them has a window open or says anything
+# when it starts, and none holds anything a person would lose.
+QUIET_RESTART = {
+    "sona-tray": "the system tray",
+    "sona-notify": "notifications",
+    "sona-switch": "the window switcher",
+    "sona-reader": "the screen reader's guard",
+    "sxhkd": "the keyboard shortcuts",
+    "sona-password": "the password window",
+    "sona-clock": "the Talking Clock",
+    "sona-menu": "the Main Menu",
+    "sona-super-tap": "the Super key",
+    "sona-wifi": "the Wi-Fi watcher",
+    "sona-bt-pair": "phone pairing",
+    "postroom": "Postroom's mail check",
+    "sona-chat-engine": "Sona Chat's engine",
+}
+# Never started again after an update: restarting them cuts the sound or
+# the speech for a moment, or takes the desktop away under the person.
+# When their program changed, they are named as used after logging out.
+AFTER_LOGOUT = {
+    "pipewire": "the sound system",
+    "pipewire-pulse": "the sound system",
+    "wireplumber": "the sound system",
+    "speech-dispatcher": "Speech Dispatcher",
+    "at-spi-bus-launcher": "the accessibility bus",
+    "at-spi2-registryd": "the accessibility bus",
+    "marco": "the window manager",
+    "marco-sona": "the window manager",
+    "metacity": "the window manager",
+    "sona-session": "the desktop",
+    "sona-settings": "the desktop's settings",
+    "sona-desktop": "the Desktop",
+    "sona-sound": "the choice of sound card",
+    "sona-mic-effects": "the microphone effects",
+    "gnome-keyring-daemon": "the keyring",
+}
+# Programs that run other programs' files: the program is the file they run.
+INTERPRETERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|bash|sh|dash|zsh|perl[0-9.]*|"
+                          r"ruby[0-9.]*|node|lua[0-9.]*|gjs|tclsh[0-9.]*|wish[0-9.]*)$")
+STORE_DIR = "/nix/store/"
+STORE_ITEM_PATH = re.compile(r"^/nix/store/[0-9a-z]{32}-[^/]+")
+# How long nobody has typed before the screen reader is started again, and
+# how long Sona waits for that at most.
+QUIET_SECONDS = 3.0
+QUIET_LIMIT = 600
+UPDATE_QUESTION_TITLES = ("Sona updates",)
+
+
+def restart_after_update_on():
+    """The person's choice: True (the usual) if the screen reader and Sona's
+    background helpers are started again by themselves after an update."""
+    return not os.path.exists(RESTART_AFTER_UPDATE_OFF)
+
+
+RESTART_ON_WORDS = ("After an update, the screen reader and Sona's background helpers start "
+                    "again by themselves with the new version")
+RESTART_OFF_WORDS = ("After an update, the screen reader and Sona's background helpers keep "
+                     "the old version until you log out and back in")
+RESTART_SWITCH = "Restart the screen reader by itself after it updates"
+RESTART_SWITCH_HELP = (
+    "When an update brings a new version of your screen reader, it says, for example, "
+    "\"Linda was updated. Restarting.\" once you have stopped typing for a moment, and "
+    "starts again with the new version. Sona's background helpers, such as the system "
+    "tray and notifications, are started again quietly at the same time. Programs you "
+    "have open are never closed by themselves: Sona names the ones that have a newer "
+    "version, and Restart them now restarts them. Off: the old versions keep running "
+    "until you log out and back in.")
+
+
+def do_restart_after_update(on):
+    """sona restart-after-update on/off: this person's own choice, no password."""
+    if on:
+        if os.path.exists(RESTART_AFTER_UPDATE_OFF):
+            os.remove(RESTART_AFTER_UPDATE_OFF)
+        return RESTART_ON_WORDS + "."
+    os.makedirs(os.path.dirname(RESTART_AFTER_UPDATE_OFF), exist_ok=True)
+    write_file(RESTART_AFTER_UPDATE_OFF, "")
+    return RESTART_OFF_WORDS + "."
+
+
+# ----- which programs run an older version -----
+
+def installed_dirs():
+    """Where the programs installed now are: the system's, and on NixOS
+    this person's own (Home Manager). SONA_INSTALLED_PATH is for tests."""
+    if os.environ.get("SONA_INSTALLED_PATH"):
+        return os.environ["SONA_INSTALLED_PATH"]
+    if on_arch():
+        return "/usr/local/bin:/usr/bin"
+    try:
+        user = pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:
+        user = os.environ.get("USER", "")
+    return f"/run/current-system/sw/bin:/etc/profiles/per-user/{user}/bin"
+
+
+def installed_program(name):
+    return shutil.which(name, path=installed_dirs())
+
+
+def open_store_file(p, base):
+    """The file of this name in the store that a process has open. A shell
+    script started by a path that moves with each update keeps the file it
+    really runs open (bash: as its file 255)."""
+    folder = os.path.join(p["dir"], "fd")
+    try:
+        fds = os.listdir(folder)
+    except OSError:
+        return None
+    for fd in fds:
+        try:
+            target = os.readlink(os.path.join(folder, fd))
+        except OSError:
+            continue
+        if target.startswith(STORE_DIR) and os.path.basename(target) == base:
+            return target
+    return None
+
+
+def program_file(p):
+    """(name, file): the program a process runs, by the name it is found by
+    (sona-tray), and the file it runs: the script, for a program run by an
+    interpreter (Python, the shell), else the program itself. file is None
+    when it can't be told. None for code given on the command line."""
+    argv = p.get("argv") or []
+    exe = (p.get("exe") or "").removesuffix(" (deleted)")
+    if not argv:
+        return None
+    if INTERPRETERS.match(os.path.basename(exe) or "") or (
+            not exe and INTERPRETERS.match(os.path.basename(argv[0]))):
+        i = 1
+        while i < len(argv) and argv[i].startswith("-"):
+            if argv[i] in ("-c", "-m", "-e"):
+                return None
+            i += 1
+        if i >= len(argv):
+            return None
+        file = argv[i]
+    else:
+        file = exe or argv[0]
+    name = re.sub(r"^\.(.+)-wrapped$", r"\1", os.path.basename(file))
+    if not os.path.isabs(file):
+        return name, None
+    if not on_arch() and not file.startswith(STORE_DIR):
+        return name, open_store_file(p, os.path.basename(file))
+    return name, file
+
+
+def boot_time():
+    try:
+        with open("/proc/stat") as f:
+            for line in f:
+                if line.startswith("btime "):
+                    return int(line.split()[1])
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def started_at(p):
+    """When a process started, in seconds since 1970."""
+    if "started" in p:
+        return p["started"]
+    return boot_time() + p.get("start", 0) / os.sysconf("SC_CLK_TCK")
+
+
+def store_item(path):
+    m = STORE_ITEM_PATH.match(path or "")
+    return m.group(0) if m else None
+
+
+def stripped(path):
+    """A file's bytes with every store hash left out, or None."""
+    try:
+        with open(path, "rb") as f:
+            return STORE_HASH.sub(b"/nix/store/-", f.read())
+    except OSError:
+        return None
+
+
+def program_changed(p, strict=False, look=installed_program, name=None):
+    """True if a process runs an older version of its program than the one
+    installed now.
+
+    NixOS: the program installed now (found by its name) is in another
+    place in the store. With strict (the screen reader, open programs),
+    that is enough: any new build is a new version. Without (the
+    background helpers), it must also be different: the file it runs, or
+    its launcher, apart from the store hashes. Sona's own programs are one
+    package, so a change to one of them moves all of them in the store.
+    Arch: the file it runs (or the program itself) was replaced or removed
+    since it started (pacman writes every file of a package anew)."""
+    found = program_file(p)
+    if not found:
+        return False
+    # (The screen reader is found by its own name: Linda's file is linda.py.)
+    name, file = name or found[0], found[1]
+    if on_arch():
+        return replaced_since(p, file)
+    if not file:
+        return False
+    new = look(name)
+    if not new:
+        return False
+    new_real = os.path.realpath(new)
+    old_item, new_item = store_item(file), store_item(new_real)
+    if not old_item or not new_item or old_item == new_item:
+        return False
+    if strict:
+        return True
+    pairs = [(file, new_item + file[len(old_item):])]
+    launcher = old_item + new_real[len(new_item):]
+    if launcher != file:
+        pairs.append((launcher, new_real))
+    for old, now in pairs:
+        a, b = stripped(old), stripped(now)
+        if a is None or b is None or a != b:
+            return True
+    return False
+
+
+def replaced_since(p, file):
+    """Arch: whether the program a process runs (its file, and the program
+    the kernel started) was replaced or removed after it started."""
+    if (p.get("exe") or "").endswith(" (deleted)"):
+        return True
+    since = started_at(p)
+    for path in {file, (p.get("exe") or "")}:
+        if not path:
+            continue
+        try:
+            changed = os.stat(path).st_ctime
+        except OSError:
+            return True
+        if changed > since + 1:
+            return True
+    return False
+
+
+def reader_of(p):
+    """"linda", "orca" or "cthulhu" if the process is that screen reader
+    itself (not "linda -k" asking whether it runs, nor one of its helpers)."""
+    argv = p.get("argv") or []
+    for i, a in enumerate(argv[:5]):
+        if a.endswith("/share/linda/linda.py"):
+            asks = {"-k", "--check-running", "-q", "--quit", "--setup-wine", "--version",
+                    "-V", "-h", "--help"}
+            return None if asks & set(argv[i + 1:]) else "linda"
+    found = program_file(p)
+    if found and found[0] in ("orca", "cthulhu") and not {"--version", "-v", "--help"} & set(argv):
+        return found[0]
+    return None
+
+
+# ----- the screen, without GTK -----
+
+def x_display():
+    """The X display, through libX11 itself (and its screen saver extension
+    for how long nobody typed), for a process without GTK: an error from
+    the X server (a window that closed meanwhile) must not end this
+    program, so its own error handler is set, which GTK's would not like.
+    None when there is no X display or GTK is loaded in this process."""
+    if "x" in _X:
+        return _X["x"]
+    _X["x"] = None
+    if "gi.repository.Gtk" in sys.modules or not os.environ.get("DISPLAY"):
+        return None
+    try:
+        _X["x"] = XScreen()
+    except (OSError, AttributeError, RuntimeError):
+        _X["x"] = None
+    return _X["x"]
+
+
+_X = {}
+
+
+def x_library(path, name):
+    """The full path sona-tools.nix wrote in, or else the plain name."""
+    return name if path.startswith("@") else path
+
+
+class XScreen:
+    def __init__(self):
+        import ctypes
+        self.c = ctypes
+        x11 = ctypes.CDLL(x_library("@libX11@", "libX11.so.6"))
+        self.x11 = x11
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        x11.XDefaultRootWindow.restype = ctypes.c_ulong
+        x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        x11.XInternAtom.restype = ctypes.c_ulong
+        x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        x11.XGetWindowProperty.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_long, ctypes.c_long,
+            ctypes.c_int, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_void_p)]
+        x11.XFree.argtypes = [ctypes.c_void_p]
+        x11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
+                                   ctypes.c_long, ctypes.c_void_p]
+        x11.XFlush.argtypes = [ctypes.c_void_p]
+        x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        handler = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+        self._ignore = handler(lambda display, error: 0)
+        x11.XSetErrorHandler.argtypes = [handler]
+        x11.XSetErrorHandler(self._ignore)
+        self.dpy = x11.XOpenDisplay(None)
+        if not self.dpy:
+            raise RuntimeError("no X display")
+        self.root = x11.XDefaultRootWindow(self.dpy)
+        self.xss = None
+        try:
+            xss = ctypes.CDLL(x_library("@libXss@", "libXss.so.1"))
+            xss.XScreenSaverQueryInfo.restype = ctypes.c_int
+            xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                                                  ctypes.c_void_p]
+            xss.XScreenSaverQueryExtension.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
+            event, error = ctypes.c_int(), ctypes.c_int()
+            if xss.XScreenSaverQueryExtension(self.dpy, ctypes.byref(event), ctypes.byref(error)):
+                self.xss = xss
+        except (OSError, AttributeError):
+            self.xss = None
+
+    def atom(self, name):
+        return self.x11.XInternAtom(self.dpy, name.encode(), 0)
+
+    def prop(self, window, name, kind=0):
+        """A property: a list of numbers (format 32), or bytes (format 8)."""
+        c = self.c
+        actual, fmt = c.c_ulong(), c.c_int()
+        count, after, data = c.c_ulong(), c.c_ulong(), c.c_void_p()
+        if self.x11.XGetWindowProperty(self.dpy, window, self.atom(name), 0, 65536, 0, kind,
+                                       c.byref(actual), c.byref(fmt), c.byref(count),
+                                       c.byref(after), c.byref(data)) != 0 or not data.value:
+            return None
+        try:
+            if fmt.value == 32:
+                return list(c.cast(data, c.POINTER(c.c_ulong))[:count.value])
+            if fmt.value == 8:
+                return c.string_at(data, count.value)
+            return None
+        finally:
+            self.x11.XFree(data)
+
+    def windows(self):
+        """{window: process} for the windows the window manager lists."""
+        out = {}
+        for w in self.prop(self.root, "_NET_CLIENT_LIST") or []:
+            pid = self.prop(w, "_NET_WM_PID")
+            if pid:
+                out[w] = pid[0]
+        return out
+
+    def title(self, window):
+        name = self.prop(window, "_NET_WM_NAME") or self.prop(window, "WM_NAME") or b""
+        return name.decode(errors="replace")
+
+    def close(self, window):
+        """Ask a window to close, as the window manager does for Alt+F4: the
+        WM_DELETE_WINDOW request, so the program can ask to save first.
+        False if the window doesn't take that request (then only the window
+        manager could end it, which Sona leaves alone)."""
+        c = self.c
+        delete = self.atom("WM_DELETE_WINDOW")
+        if delete not in (self.prop(window, "WM_PROTOCOLS") or []):
+            return False
+
+        class Message(c.Structure):
+            _fields_ = [("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int),
+                        ("display", c.c_void_p), ("window", c.c_ulong),
+                        ("message_type", c.c_ulong), ("format", c.c_int),
+                        ("data", c.c_long * 5)]
+
+        class Event(c.Union):
+            _fields_ = [("xclient", Message), ("pad", c.c_long * 24)]
+        ev = Event()
+        ev.xclient.type = 33  # ClientMessage
+        ev.xclient.window = window
+        ev.xclient.message_type = self.atom("WM_PROTOCOLS")
+        ev.xclient.format = 32
+        ev.xclient.data[0] = delete
+        ev.xclient.data[1] = 0  # CurrentTime
+        self.x11.XSendEvent(self.dpy, window, 0, 0, c.byref(ev))
+        self.x11.XSync(self.dpy, 0)
+        return True
+
+    def idle(self):
+        """Seconds since a key or the mouse was last used, or None."""
+        if not self.xss:
+            return None
+        c = self.c
+
+        class Info(c.Structure):
+            _fields_ = [("window", c.c_ulong), ("state", c.c_int), ("kind", c.c_int),
+                        ("til_or_since", c.c_ulong), ("idle", c.c_ulong),
+                        ("event_mask", c.c_ulong)]
+        info = Info()
+        if not self.xss.XScreenSaverQueryInfo(self.dpy, self.root, c.byref(info)):
+            return None
+        return info.idle / 1000
+
+
+def screen_windows():
+    """{window: process} for every window listed, or None if the screen
+    can't be asked (no X display: Wayland, or none at all)."""
+    x = x_display()
+    if x is None:
+        return None
+    try:
+        return x.windows()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def update_question_open():
+    """Whether a window of an update's question is open (the one Sona's
+    update check opens by itself at login, "Sona updates")."""
+    x = x_display()
+    if x is None:
+        return False
+    try:
+        return any(x.title(w) in UPDATE_QUESTION_TITLES for w in x.windows())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def wait_until_quiet(log, quiet=QUIET_SECONDS, limit=QUIET_LIMIT):
+    """Wait until nobody has typed for a few seconds and no update's
+    question is open. False if that did not happen in time."""
+    import time
+    x = x_display()
+    end = time.monotonic() + limit
+    told = False
+    while time.monotonic() < end:
+        if update_question_open():
+            if not told:
+                log("Waiting for the update's question to be answered.")
+                told = True
+            time.sleep(1)
+            continue
+        idle = x.idle() if x is not None else None
+        if idle is None:
+            # How long nobody typed can't be told here: a pause, then go on.
+            time.sleep(quiet)
+            return True
+        if idle >= quiet:
+            return True
+        if not told:
+            log("Waiting until you stop typing.")
+            told = True
+        time.sleep(max(0.25, quiet - idle))
+    return False
+
+
+# ----- what to do -----
+
+def desktop_entries():
+    """{program name: the name a person knows it by, and how its menu entry
+    starts it}, from the menu's entries, for naming open programs."""
+    import shlex
+    names = {}
+    dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    for d in [home] + dirs.split(":"):
+        folder = os.path.join(d, "applications")
+        try:
+            files = sorted(os.listdir(folder))
+        except OSError:
+            continue
+        for f in files:
+            if not f.endswith(".desktop"):
+                continue
+            entry = {}
+            try:
+                with open(os.path.join(folder, f), errors="replace") as fh:
+                    inside = False
+                    for line in fh:
+                        line = line.strip()
+                        if line.startswith("["):
+                            inside = line == "[Desktop Entry]"
+                        elif inside and "=" in line:
+                            k, v = line.split("=", 1)
+                            entry.setdefault(k.strip(), v.strip())
+            except OSError:
+                continue
+            try:
+                program = shlex.split(entry.get("Exec", ""))
+            except ValueError:
+                continue
+            if program and program[0] == "env":
+                program = [a for a in program[1:] if "=" not in a]
+            if program and entry.get("Name") and entry.get("Type", "Application") == "Application":
+                names.setdefault(os.path.basename(program[0]), {
+                    "label": entry["Name"],
+                    "exec": [a for a in program if not re.match(r"^%[a-zA-Z]$", a)]})
+    return names
+
+
+def after_update_plan(procs=None, windows=screen_windows, look=installed_program,
+                      entries=desktop_entries, me=None):
+    """What runs an older version than the one installed now, for this
+    person, and what to do about it:
+      reader          the screen reader running an older version, or None
+      reader_running  the screen reader running at all, or None
+      helpers         Sona's background helpers to start again: label,
+                      name, pid, and how (session, or a service's unit)
+      later           what is used after logging out (AFTER_LOGOUT, and
+                      helpers that can't be started again from here)
+      apps            open programs with a newer version: label, name,
+                      pids, windows (the processes' own), argv, cwd
+    Nothing is changed here."""
+    procs = read_processes() if procs is None else procs
+    uid = os.getuid() if me is None else me
+    by_pid = {p["pid"]: p for p in procs}
+    shown = windows() if callable(windows) else windows
+    owners = set((shown or {}).values())
+    # This program and those that started it (the window doing the update,
+    # its terminal) are never started again from here, nor offered.
+    own, pid = set(), os.getpid()
+    while pid in by_pid and pid not in own:
+        own.add(pid)
+        pid = by_pid[pid]["ppid"]
+
+    def ancestors(p):
+        seen, pid = [], p["ppid"]
+        while pid in by_pid and pid not in seen and len(seen) < 64:
+            seen.append(pid)
+            pid = by_pid[pid]["ppid"]
+        return seen
+
+    plan = {"reader": None, "reader_running": None, "helpers": [], "later": [], "apps": []}
+    apps = {}
+    for p in procs:
+        if p["uid"] != uid or p["pid"] in own:
+            continue
+        key = reader_of(p)
+        if key:
+            plan["reader_running"] = key
+            if program_changed(p, strict=True, look=look, name=key):
+                plan["reader"] = key
+            continue
+        found = program_file(p)
+        if not found:
+            continue
+        name = found[0]
+        up = ancestors(p)
+        names_up = {(program_file(by_pid[a]) or ("",))[0] for a in up}
+        in_window = p["pid"] in owners or any(a in owners for a in up)
+        if name in AFTER_LOGOUT:
+            if program_changed(p, look=look):
+                plan["later"].append(AFTER_LOGOUT[name])
+            continue
+        if name in QUIET_RESTART and not in_window and not p.get("tty"):
+            if name == "sona-reader" and "guard" not in p["argv"]:
+                continue
+            if not program_changed(p, look=look):
+                continue
+            unit = os.path.basename(p.get("cgroup") or "")
+            if unit.endswith(".service") and (unit.startswith("sona-") or (
+                    unit.startswith("app-") and unit.endswith("@autostart.service"))):
+                how = unit
+            elif "sona-session" in names_up:
+                how = "session"
+            else:
+                plan["later"].append(QUIET_RESTART[name])
+                continue
+            plan["helpers"].append({"label": QUIET_RESTART[name], "name": name,
+                                    "pid": p["pid"], "how": how})
+            continue
+        # (A helper with a window open, Postroom's when it is opened, is an
+        # open program like any other.)
+        if p["pid"] in owners and program_changed(p, strict=True, look=look):
+            app = apps.setdefault(name, {"name": name, "pids": [], "windows": [],
+                                         "argv": p["argv"], "cwd": p["dir"]})
+            app["pids"].append(p["pid"])
+            app["windows"] += [w for w, owner in (shown or {}).items() if owner == p["pid"]]
+    known = entries() if apps else {}
+    for name, app in sorted(apps.items()):
+        entry = known.get(name) or {}
+        app["label"] = entry.get("label") or name
+        app["exec"] = entry.get("exec")
+        plan["apps"].append(app)
+    plan["later"] = list(dict.fromkeys(plan["later"]))
+    return plan
+
+
+def session_restart_parts(pids):
+    """Ask the Sona desktop's session to start these parts again (they are
+    its own). The names of the parts it restarted, or None if there is no
+    Sona session that can (another desktop, or an older Sona session)."""
+    try:
+        out = subprocess.run(
+            ["gdbus", "call", "--session", "--dest", "org.gnome.SessionManager",
+             "--object-path", "/org/sona/Session", "--method",
+             "org.sona.Session.RestartParts", "[" + ", ".join(f"uint32 {p}" for p in pids) + "]"],
+            capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if out.returncode != 0:
+        return None
+    return re.findall(r"'((?:[^'\\]|\\.)*)'", out.stdout)
+
+
+def restart_helpers(helpers, log):
+    """Start Sona's background helpers again, quietly. Returns (the labels
+    of those started again, the labels of those left for the next log in)."""
+    done, left = [], []
+    by_session = [h for h in helpers if h["how"] == "session"]
+    if by_session:
+        took = session_restart_parts([h["pid"] for h in by_session])
+        for h in by_session:
+            (done if took is not None and took else left).append(h["label"])
+        if took is not None and not took:
+            log("The desktop's session did not restart its parts.")
+    units = [h for h in helpers if h["how"] != "session"]
+    if units and on_arch():
+        # Arch's update does not tell the person's own service manager about
+        # the new service files.
+        run_quietly(["systemctl", "--user", "daemon-reload"])
+    for h in units:
+        if run_quietly(["systemctl", "--user", "try-restart", h["how"]]) == 0:
+            done.append(h["label"])
+        else:
+            left.append(h["label"])
+    for label in dict.fromkeys(done):
+        log(f"Started again with its new version: {label}.")
+    return list(dict.fromkeys(done)), list(dict.fromkeys(left))
+
+
+def run_quietly(argv, timeout=60):
+    try:
+        return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=timeout).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def to_screen_reader(text):
+    """Hand the text to the screen reader to say in its own voice (Linda's
+    agentSpeech add-on, or Sona's Orca extension, as sona-notify does).
+    False if no screen reader took it."""
+    folder = os.environ.get("XDG_RUNTIME_DIR")
+    if not folder:
+        return False
+    request = json.dumps({"kind": "alert", "text": text, "source": "Sona Manager",
+                          "pids": []}).encode() + b"\n"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1.0)
+            s.connect(os.path.join(folder, "sona-agent-speech.sock"))
+            s.sendall(request)
+            return s.recv(16) == b"ok\n"
+    except OSError:
+        return False
+
+
+def spd_say(text):
+    run_quietly(["spd-say", "-w", "-P", "important", "--", text], timeout=30)
+
+
+def find_reader(key, procs=None):
+    for p in read_processes() if procs is None else procs:
+        if p["uid"] == os.getuid() and reader_of(p) == key:
+            return p
+    return None
+
+
+def linda_log_folder():
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.join(state, "linda")
+
+
+def linda_has_voice(since):
+    """Whether the Linda that started after since loaded a synthesizer that
+    speaks (her log says "Loaded synthDriver NAME"; "silence" is none).
+    True when the log can't be read: then running is all that can be told."""
+    path = os.path.join(linda_log_folder(), "nvda.log")
+    try:
+        if os.path.getmtime(path) < since - 2:
+            return False
+        with open(path, errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return True
+    loaded = re.findall(r"Loaded synthDriver (\S+)", text)
+    return bool(loaded) and loaded[-1] != "silence"
+
+
+def reader_back(key, since, limit=45):
+    """Whether the screen reader runs again, as the version installed now,
+    started after since, and (Linda) with a voice."""
+    import time
+    end = time.monotonic() + limit
+    while time.monotonic() < end:
+        p = find_reader(key)
+        if p and started_at(p) >= since - 2 and not program_changed(p, strict=True, name=key):
+            if key != "linda" or linda_has_voice(since):
+                # Still there a moment later: one that falls over isn't back.
+                time.sleep(2)
+                again = find_reader(key)
+                if again and again["pid"] == p["pid"]:
+                    return True
+        time.sleep(1)
+    return False
+
+
+def restart_reader(key, log, say=None, wait=wait_until_quiet):
+    """Start the screen reader again with its new version, as described at
+    the top of this part. Returns the sentence for the update's report."""
+    import time
+    name, keys = READER_NAMES[key], READER_KEYS[key]
+    if not wait(log):
+        return (f"{name} was updated. You kept typing, so {name} was not started again: the "
+                f"new {name} is used after you log out and back in, or press {keys} to start "
+                "it now.")
+    if find_reader(key) is None:
+        return f"{name} was updated. {name} is not running, so it was not started."
+    words = f"{name} was updated. Restarting."
+    if not to_screen_reader(words):
+        if say:
+            say(words)
+        else:
+            spd_say(words)
+    # Time to say it before it stops.
+    time.sleep(3)
+    since = time.time()
+    log(f"{name} is started again with its new version.")
+    code = run_quietly(["sona-reader", "restart-running"], timeout=180)
+    if code == 2:
+        # An older sona-reader, without restart-running: the same, asked a
+        # moment before.
+        if find_reader(key) is None:
+            return f"{name} was updated. {name} had stopped, so it was not started."
+        run_quietly(["sona-reader", "restart"], timeout=180)
+    elif code == 3:
+        return f"{name} was updated. {name} had stopped, so it was not started."
+    if reader_back(key, since):
+        return f"{name} was updated, and was started again with the new version."
+    log(f"{name} did not come back after the restart. Starting it once more.")
+    run_quietly(["sona-reader", key], timeout=180)
+    if reader_back(key, since):
+        return f"{name} was updated, and was started again with the new version."
+    advice = (f"{name} did not start again after the update. Press {keys} to start it. If "
+              f"{name} still does not talk, log out and back in, or restart the computer.")
+    spd_say(advice)
+    return advice
+
+
+def note_after_update(text, since):
+    """Keep what was done after an update for Recent Changes: with the
+    change it belongs to (the newest change since the update started)."""
+    import time
+    change = None
+    for h in recent_changes():
+        if h.get("time", 0) >= since - 5:
+            change = h.get("id")
+            break
+    notes = load_json(AFTER_UPDATE_NOTES, [])
+    if not isinstance(notes, list):
+        notes = []
+    notes.append({"change": change, "time": int(time.time()), "text": text})
+    try:
+        os.makedirs(os.path.dirname(AFTER_UPDATE_NOTES), exist_ok=True)
+        write_file(AFTER_UPDATE_NOTES, json.dumps(notes[-30:], indent=1) + "\n")
+    except OSError:
+        pass
+
+
+def after_update_notes():
+    notes = load_json(AFTER_UPDATE_NOTES, [])
+    return [n for n in notes if isinstance(n, dict) and n.get("text")] \
+        if isinstance(notes, list) else []
+
+
+def apps_words(apps, window=True):
+    if not apps:
+        return ""
+    names = said_list(a["label"] for a in apps)
+    one = len(apps) == 1
+    return (f"{names} {'is' if one else 'are'} open and {'has' if one else 'have'} a newer "
+            "version now. " + ("Restart them now closes each one as Alt+F4 does, so it can "
+                               "ask you to save first, and starts it again."
+                               if window else
+                               "To restart them now: sona restart-apps. Each one is closed as "
+                               "Alt+F4 closes it, so it can ask you to save first, and is "
+                               "started again."))
+
+
+def restart_after_update(log, since=0, say=None, plan=None, wait=wait_until_quiet,
+                         window=True):
+    """After an update, in the person's session: start again what has a
+    newer version now (the top of this part says what). Returns:
+      words        sentences for the update's report
+      later        what is used after logging out
+      apps         the open programs with a newer version (after_update_plan)
+      reader       the screen reader whose running version is older, or None
+      reader_done  whether it was dealt with here (started again, or tried)
+      reader_running  the screen reader running, or None"""
+    plan = after_update_plan() if plan is None else plan
+    on = restart_after_update_on()
+    out = {"words": [], "later": list(plan["later"]), "apps": plan["apps"],
+           "reader": plan["reader"], "reader_done": False,
+           "reader_running": plan["reader_running"]}
+    if plan["helpers"]:
+        if on:
+            done, left = restart_helpers(plan["helpers"], log)
+            out["later"] += left
+            if done:
+                out["words"].append("Started again with their new version: "
+                                    + said_list(done) + ".")
+        else:
+            out["later"] += [h["label"] for h in plan["helpers"]]
+    if plan["reader"] and on:
+        out["words"].append(restart_reader(plan["reader"], log, say, wait))
+        out["reader_done"] = True
+    note = list(out["words"])
+    if plan["apps"]:
+        out["words"].append(apps_words(plan["apps"], window))
+        note.append("Open with an older version: "
+                    + said_list(a["label"] for a in plan["apps"]) + ".")
+    out["later"] = list(dict.fromkeys(out["later"]))
+    if out["later"]:
+        note.append(f"Used after you log out and back in: {said_list(out['later'])}.")
+    if note:
+        note_after_update(" ".join(note), since)
+    return out
+
+
+def reader_left_old(after):
+    """The screen reader that still runs an older version after the update,
+    and was not dealt with (for finish_advice), or None."""
+    if after is None:
+        return "linda" if linda_changed() else None
+    if after.get("reader_done"):
+        return None
+    if after.get("reader"):
+        return after["reader"]
+    if not after.get("reader_running") and linda_changed():
+        return "linda"
+    return None
+
+
+# ----- open programs: closed politely and started again -----
+
+def restart_env(p):
+    """The environment to start a program again in: the desktop's own, as
+    the session wrote it down when it started (sona-desktop.nix), or else
+    the old process's own. Its screen and session bus in any case."""
+    env = {}
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    for path in (os.path.join(runtime, "sona-session-env") if runtime else "",
+                 os.path.join(p["dir"], "environ")):
+        try:
+            with open(path, "rb") as f:
+                items = f.read().split(b"\0")
+        except OSError:
+            continue
+        for item in items:
+            if b"=" in item:
+                k, v = item.split(b"=", 1)
+                env[k.decode(errors="replace")] = v.decode(errors="replace")
+        if env:
+            break
+    env.pop("SONA_SESSION_ENV", None)
+    old = {}
+    try:
+        with open(os.path.join(p["dir"], "environ"), "rb") as f:
+            for item in f.read().split(b"\0"):
+                if b"=" in item:
+                    k, v = item.split(b"=", 1)
+                    old[k.decode(errors="replace")] = v.decode(errors="replace")
+    except OSError:
+        pass
+    for name in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",
+                 "XDG_RUNTIME_DIR", "XDG_CURRENT_DESKTOP"):
+        if old.get(name):
+            env[name] = old[name]
+        elif os.environ.get(name) and name not in env:
+            env[name] = os.environ[name]
+    return env or dict(os.environ)
+
+
+def start_again_argv(app, look=installed_program):
+    """How to start an open program again: as its menu entry starts it, or
+    else its program installed now with the words it was started with."""
+    if app.get("exec"):
+        program = look(app["exec"][0]) or app["exec"][0]
+        return [program] + app["exec"][1:]
+    argv = app["argv"]
+    program = look(app["name"])
+    if not program:
+        return None
+    found = program_file({"argv": argv, "exe": "", "dir": ""})
+    rest = argv[1:]
+    if found and found[1] and found[1] in argv[1:]:
+        rest = argv[argv.index(found[1]) + 1:]
+    return [program] + rest
+
+
+def restart_apps(log, plan=None, wait_closed=90):
+    """Restart them now: each open program with a newer version is asked
+    to close (its windows' close request, as Alt+F4), waited for, and
+    started again. One that does not close (its person said Cancel to a
+    question about saving) is left as it is. Returns what to say."""
+    import time
+    plan = after_update_plan() if plan is None else plan
+    apps = plan["apps"]
+    if not apps:
+        return "No open program has a newer version."
+    x = x_display()
+    started, kept, closed_only = [], [], []
+    for app in apps:
+        procs = {p["pid"]: p for p in read_processes() if p["pid"] in app["pids"]}
+        if not procs:
+            continue
+        first = procs[app["pids"][0]] if app["pids"][0] in procs else next(iter(procs.values()))
+        argv = start_again_argv(app)
+        env = restart_env(first)
+        try:
+            cwd = os.readlink(os.path.join(first["dir"], "cwd"))
+        except OSError:
+            cwd = os.path.expanduser("~")
+        asked = False
+        for w in app["windows"]:
+            try:
+                asked = (x.close(w) if x is not None else False) or asked
+            except Exception:  # noqa: BLE001
+                pass
+        if not asked:
+            log(f"{app['label']} can't be asked to close, so it was left open.")
+            kept.append(app["label"])
+            continue
+        log(f"Progress: Closing {app['label']}.")
+        end = time.monotonic() + wait_closed
+        while time.monotonic() < end and any(os.path.exists(f"/proc/{pid}") and
+                                             _alive(pid) for pid in procs):
+            time.sleep(0.5)
+        if any(_alive(pid) for pid in procs):
+            log(f"{app['label']} is still open, so it was not started again.")
+            kept.append(app["label"])
+            continue
+        if not argv:
+            closed_only.append(app["label"])
+            continue
+        log(f"Progress: Starting {app['label']} again.")
+        try:
+            subprocess.Popen(argv, cwd=cwd if os.path.isdir(cwd) else None, env=env,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            started.append(app["label"])
+        except OSError as e:
+            log(f"{app['label']} could not be started again: {e.strerror}")
+            closed_only.append(app["label"])
+    words = []
+    if started:
+        words.append("Started again with the new version: " + said_list(started) + ".")
+    if kept:
+        words.append(said_list(kept) + (" is" if len(kept) == 1 else " are")
+                     + " still open with the old version: "
+                     + ("it was" if len(kept) == 1 else "they were")
+                     + " not closed. Close and open "
+                     + ("it" if len(kept) == 1 else "them") + " yourself when you are ready.")
+    if closed_only:
+        words.append(said_list(closed_only) + " closed, but could not be started again. "
+                     "Open it again from the menu.")
+    return " ".join(words) or "No open program has a newer version any more."
+
+
+def _alive(pid):
+    """A process that is still there and not a zombie waiting for its parent."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+
+
+def after_update_json(since):
+    """sona after-update --json: what the window runs after an update (in a
+    process of its own, away from GTK). Lines "Say: TEXT" are for the
+    window to say; the last line is the result, as JSON."""
+    def log(line):
+        print_safely(line)
+
+    def say(text):
+        print_safely("Say: " + text)
+    after = restart_after_update(log, since=since, say=say)
+    print_safely("Result: " + json.dumps(after))
+    return 0
+
+
+def print_after_update(since=0):
+    """After sona update (or track, or linda-updates, or apps) on the
+    command line: start again what has a newer version, and say what is
+    still to do."""
+    try:
+        after = restart_after_update(print_safely, since=since, window=False)
+    except Exception as e:  # noqa: BLE001  (the update itself is done)
+        print_safely(f"Couldn't start the new versions in use: {e}")
+        after = None
+    for line in (after or {}).get("words", []):
+        print_safely(line)
+    if on_arch():
+        later = (after or {}).get("later")
+        if later:
+            print_safely(f"To finish, log out and back in: {said_list(later)} changed, and "
+                         "the new version is used when the desktop starts again.")
+        return
+    print_finish_advice(after)
 
 
 # ---------- fingerprint ----------
@@ -13140,6 +14219,7 @@ def arch_software_cli(argv):
 
 
 def cli(argv):
+    import time
     if isinstance(backend, UnsupportedBackend):
         print("Sona Manager does not yet support this distribution.")
         return 1
@@ -13161,7 +14241,12 @@ def cli(argv):
                 and argv[1:2] != ["early"] and not (
                 argv[0] in ("add", "install", "remove", "uninstall") and flatpak_on()
                 and any(a.startswith("flatpak:") for a in argv[1:])):
-            return backend.change_cli(argv, print_safely)
+            since = time.time()
+            code = backend.change_cli(argv, print_safely)
+            if code == 0 and argv[0] in ("update", "upgrade") and os.geteuid() != 0:
+                # The new versions in use at once, in this person's session.
+                print_after_update(since)
+            return code
     if not argv or argv[0] in ("gui", "window"):
         tab = argv[argv.index("--tab") + 1] if "--tab" in argv[:-1] else None
         fix = argv[argv.index("--fix") + 1] if "--fix" in argv[:-1] else None
@@ -13822,8 +14907,11 @@ def cli(argv):
             args = [a for a in args if a not in ("--confirmed", "apps")]
             if [a for a in args if a not in ("--scheduled", "--waiting")]:
                 raise RuntimeError("Say sona update apps.")
+            since = time.time()
             code = as_root(argv)
             if code is not None:
+                if code == 0 and "--scheduled" not in args and "--waiting" not in args:
+                    print_after_update(since)
                 return code
             result_out(do_update_apps(log, scheduled="--scheduled" in args,
                                       waiting="--waiting" in args))
@@ -13833,12 +14921,32 @@ def cli(argv):
                 raise RuntimeError("Say sona update early.")
             if on_arch():
                 raise RuntimeError(TRACK_ARCH)
+            since = time.time()
             code = as_root(argv)
             if code is not None:
                 if code == 0:
-                    print_finish_advice()
+                    print_after_update(since)
                 return code
             result_out(do_update_early(log))
+        elif cmd == "restart-after-update":
+            # Each person's own choice: no password.
+            if not args or args == ["status"]:
+                print((RESTART_ON_WORDS if restart_after_update_on() else RESTART_OFF_WORDS)
+                      + ". Change it with: sona restart-after-update off, or on (or in Sona "
+                      "Manager, Updates: " + RESTART_SWITCH + ").")
+            elif args in (["on"], ["off"]):
+                print(do_restart_after_update(args[0] == "on"))
+            else:
+                raise RuntimeError("Say sona restart-after-update on, or off.")
+        elif cmd == "restart-apps":
+            print_safely(restart_apps(print_safely))
+        elif cmd == "after-update":
+            # What Sona Manager does in the person's session after an update
+            # (the window runs it with --json, in a process of its own).
+            since = float(args[args.index("--since") + 1]) if "--since" in args[:-1] else 0
+            if "--json" in args:
+                return after_update_json(since)
+            print_after_update(since)
         elif cmd == "app-updates":
             if not args or args == ["status"]:
                 print(app_updates_status())
@@ -13854,10 +14962,11 @@ def cli(argv):
                 raise RuntimeError("Say sona app-updates on, or sona app-updates off, "
                                    "or sona app-updates notices on, or off.")
         elif cmd in ("add", "install", "remove", "uninstall", "update", "upgrade", "undo"):
+            since = time.time()
             code = as_root(argv)
             if code is not None:
                 if code == 0 and cmd in ("update", "upgrade"):
-                    print_finish_advice()
+                    print_after_update(since)
                 return code
             if cmd in ("add", "install"):
                 result = backend.add(args, log)
@@ -13876,10 +14985,11 @@ def cli(argv):
                 print("Change it with: sona linda-updates direct, or sona "
                       "linda-updates with-sona")
             elif args[0] in ("direct", "with-sona"):
+                since = time.time()
                 code = as_root(argv)
                 if code is not None:
                     if code == 0:
-                        print_finish_advice()
+                        print_after_update(since)
                     return code
                 result_out(do_linda_direct(args[0] == "direct", log))
             else:
@@ -13898,10 +15008,11 @@ def cli(argv):
                     print("It moves to them at its next update.")
                 print("Change it with: sona track weekly, or sona track daily")
             elif args[0] in TRACK_NAMES:
+                since = time.time()
                 code = as_root(argv)
                 if code is not None:
                     if code == 0:
-                        print_finish_advice()
+                        print_after_update(since)
                     return code
                 result_out(do_track(args[0], log))
             else:
@@ -14651,8 +15762,14 @@ def run_gui(update=False, tab=None, fix=None):
             self.early_btn = Gtk.Button.new_with_label("Get this week's changes now")
             self.early_btn.connect("clicked", lambda w: self.update_early())
             self.early_btn.set_no_show_all(True)
+            # Restart them now is only there while an update left open
+            # programs with a newer version (restart_after_update).
+            self.apps_btn = Gtk.Button.new_with_label("Restart them now")
+            self.apps_btn.connect("clicked", lambda w: self.restart_updated_apps())
+            self.apps_btn.set_no_show_all(True)
             for label, cb in (("_Check for updates", self.check),
                               (None, self.pending_btn),
+                              (None, self.apps_btn),
                               ("Update _apps now", self.update_apps),
                               ("App update status", self.app_status),
                               ("Choose a rest_ore point" if on_arch() else "Und_o last change", self.undo),
@@ -14702,6 +15819,20 @@ def run_gui(update=False, tab=None, fix=None):
                 "toggled", lambda w: self.say(do_app_notices(w.get_active())))
             page.pack_start(self.app_notices_check, False, False, 0)
             buttons.append(self.app_notices_check)
+            # After an update, the screen reader and Sona's background helpers
+            # start again with their new version (restart_after_update); on
+            # unless this person turned it off, so no password.
+            self.restart_check = Gtk.CheckButton.new_with_label(RESTART_SWITCH)
+            self.restart_check.set_active(restart_after_update_on())
+            # The tooltip is what the screen reader reads as its description.
+            self.restart_check.set_tooltip_text(RESTART_SWITCH_HELP)
+            self.restart_check.connect(
+                "toggled", lambda w: self.say(do_restart_after_update(w.get_active())))
+            page.pack_start(self.restart_check, False, False, 0)
+            buttons.append(self.restart_check)
+            restart_note = Gtk.Label(label=RESTART_SWITCH_HELP, xalign=0)
+            restart_note.set_line_wrap(True)
+            page.pack_start(restart_note, False, False, 0)
             self.add_tab(page, "Upda_tes", buttons, "update")
 
             # Get Support category: every way of getting help from a
@@ -15376,9 +16507,12 @@ def run_gui(update=False, tab=None, fix=None):
             return not self.busy
 
         def work(self, start_text, fn, done=None):
+            import time
             if not self.free():
                 return
             self.busy = True
+            # When it began: after an update, what was changed since then.
+            self.work_since = time.time()
             self.progress_start()
             # Said like a progress message, so that something is heard
             # while the work starts.
@@ -15683,6 +16817,15 @@ def run_gui(update=False, tab=None, fix=None):
             if not weekly and self.early_btn.is_focus():
                 self.check_btn.grab_focus()
             self.early_btn.set_visible(weekly)
+            # Restart them now, while an update left open programs with a
+            # newer version (restart_after_update).
+            apps = getattr(self, "updated_apps", None) or []
+            self.apps_btn.set_label(
+                "Restart them now (open programs with a newer version: "
+                + said_list(a["label"] for a in apps) + ")" if apps else "Restart them now")
+            if not apps and self.apps_btn.is_focus():
+                self.check_btn.grab_focus()
+            self.apps_btn.set_visible(bool(apps))
 
         def install_pending(self):
             if not self.need_installed():
@@ -15705,47 +16848,133 @@ def run_gui(update=False, tab=None, fix=None):
             self.work(start, self.as_root(["update"]), self.after_update)
 
         def after_update(self, result, error):
-            """Say how the update went. If part of it only takes effect after
-            a restart, or after logging out and back in, say so and offer to
-            do it now, so nobody waits for a change that can't show up yet."""
+            """Say how the update went. First, in this person's session, the
+            new versions are put in use at once where that can be done
+            without anyone losing anything (restart_after_update: the screen
+            reader, Sona's background helpers), before any question is
+            asked. Then the update's report: what changed, what was started
+            again, and what only takes effect after a restart or after
+            logging out and back in, with a button to do it now, and
+            Restart them now for open programs that have a newer version."""
             self.refresh_mine()
             self.refresh_popular()
             if not error:
                 set_pending_updates(None)
             self.refresh_pending()
-            if on_arch():
+            if error:
                 self.tell(result, error)
                 return
-            kind, words = ("", "") if error else finish_advice()
-            if not kind:
-                if not error and not words and nothing_to_finish():
+            since = getattr(self, "work_since", 0)
+            self.work("Finishing the update.", lambda log: self.after_update_child(log, since),
+                      lambda after, e: self.finish_update(result, None if e else after))
+
+        def after_update_child(self, log, since):
+            """sona after-update, in a process of its own (it asks the X
+            server things GTK must not be in the way of). Its "Say:" lines
+            are said here, by the screen reader that is running."""
+            me = os.path.realpath(sys.argv[0])
+            p = subprocess.Popen([me, "after-update", "--json", "--since", str(since)],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                 bufsize=1, stdin=subprocess.DEVNULL)
+            after = None
+            for line in p.stdout:
+                line = line.rstrip()
+                if line.startswith("Say: "):
+                    GLib.idle_add(lambda t=line[5:]: self.speak(t) and False)
+                elif line.startswith("Result: "):
+                    try:
+                        after = json.loads(line[len("Result: "):])
+                    except ValueError:
+                        after = None
+                elif line:
+                    log(line)
+            p.wait()
+            return after
+
+        def finish_update(self, result, after):
+            self.updated_apps = (after or {}).get("apps") or []
+            self.refresh_pending()
+            done = " ".join((after or {}).get("words") or [])
+            if on_arch():
+                later = (after or {}).get("later") or []
+                kind = ""
+                words = (f"To finish, log out and back in: {said_list(later)} changed, and the "
+                         "new version is used when the desktop starts again." if later else "")
+            else:
+                kind, words = finish_advice(after)
+            words = (done + " " + words).strip()
+            apps = self.updated_apps
+            if not kind and not apps:
+                if not words and not on_arch() and nothing_to_finish(after):
                     result = result.replace(
                         " No restart is needed.",
                         " No restart, or logging out and back in, is needed: "
                         + NO_DESKTOP_CHANGE + ".")
-                self.tell((result + " " + words).strip(), error)
+                self.tell((result + " " + words).strip())
                 return
             text = (result.replace(" No restart is needed.", "") + " " + words).strip()
             self.say(text, speak=False)
             d = Gtk.MessageDialog(transient_for=self, modal=True,
                                   message_type=Gtk.MessageType.QUESTION,
                                   buttons=Gtk.ButtonsType.NONE, text=text)
-            d.format_secondary_text(
-                "Save your work in other programs first. "
-                + ("Restarting closes everything." if kind == "restart" else
-                   "Logging out closes every program. Then the login screen asks for "
-                   "your password, and the desktop comes back with the new version."
-                   if login_mode() == "talking" else
-                   "Logging out closes every program, then you are logged straight "
-                   "back in and the desktop comes back with the new version."))
-            d.add_button("_Later", Gtk.ResponseType.CANCEL)
-            d.add_button("_Restart now" if kind == "restart" else "Log _out now", 1)
+            if kind:
+                d.format_secondary_text(
+                    "Save your work in other programs first. "
+                    + ("Restarting closes everything." if kind == "restart" else
+                       "Logging out closes every program. Then the login screen asks for "
+                       "your password, and the desktop comes back with the new version."
+                       if login_mode() == "talking" else
+                       "Logging out closes every program, then you are logged straight "
+                       "back in and the desktop comes back with the new version."))
+            else:
+                d.format_secondary_text(
+                    "Restart them now, or later with the button Restart them now in "
+                    "Sona Manager, Updates. Nothing is closed unless you choose it.")
+            d.add_button("_Later" if kind else "_Not now", Gtk.ResponseType.CANCEL)
+            if apps:
+                d.add_button("_Restart them now", 2)
+            if kind:
+                d.add_button(("Restart the _computer now" if apps else "_Restart now")
+                             if kind == "restart" else "Log _out now", 1)
+            # Enter alone closes nothing.
+            d.set_default_response(Gtk.ResponseType.CANCEL)
             self.notice(d, text + " Go back to Sona Manager to answer.")
             answer = d.run()
             d.destroy()
             if answer == 1:
                 subprocess.Popen(["systemctl", "reboot"] if kind == "restart" else
                                  ["sona-session", "relogin"])
+            elif answer == 2:
+                self.restart_updated_apps()
+
+        def restart_updated_apps(self):
+            """Restart them now: the open programs that have a newer version,
+            each closed the polite way and started again (sona restart-apps,
+            in a process of its own)."""
+            if not self.free():
+                return
+            me = os.path.realpath(sys.argv[0])
+
+            def fn(log):
+                p = subprocess.Popen([me, "restart-apps"], stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, text=True, bufsize=1,
+                                     stdin=subprocess.DEVNULL)
+                last = ""
+                for line in p.stdout:
+                    line = line.rstrip()
+                    if line:
+                        log(line)
+                        last = line
+                if p.wait() != 0:
+                    raise RuntimeError(last or "The programs could not be restarted.")
+                return last
+
+            def done(result, error):
+                self.updated_apps = []
+                self.refresh_pending()
+                self.tell(result, error)
+            self.work("Restarting the open programs that have a newer version. Each one may "
+                      "ask you to save first.", fn, done)
 
         def check(self):
             if not self.need_installed():
@@ -18776,6 +20005,20 @@ def run_gui(update=False, tab=None, fix=None):
         def after_apps(self, result, error):
             self.refresh_mine()
             self.say(("Error: " if error else "") + result)
+            if error:
+                return
+            # The apps' background parts (Postroom's mail check) in use at once.
+            since = getattr(self, "work_since", 0)
+
+            def done(after, e):
+                after = None if e else after
+                self.updated_apps = (after or {}).get("apps") or []
+                self.refresh_pending()
+                words = " ".join((after or {}).get("words") or [])
+                if words:
+                    self.say(words)
+            self.work("Finishing the update.", lambda log: self.after_update_child(log, since),
+                      done)
 
         def on_app_daily_toggled(self, w):
             if getattr(self, "app_daily_quiet", False):
@@ -24063,14 +25306,29 @@ def run_gui(update=False, tab=None, fix=None):
                 btns = self.buttons(page, [("List restore points", self.fetch_points),
                                            ("Create restore point", self.make_snapshot),
                                            ("Restore the selected point", self.revert)])
+                # Until the restore points are listed: what was started again
+                # after each update (restart_after_update).
+                page.on_show = self.refresh_update_notes
             else:
                 btns = self.buttons(page, [("Undo the selected change", self.revert)])
                 page.on_show = self.refresh_changes
             self.add_tab(page, "_Recent Changes", [self.changes] + btns, "changes")
 
+        def refresh_update_notes(self):
+            """Arch: what was started again after each update, newest first,
+            while the restore points are not listed."""
+            import time
+            if getattr(self, "points_listed", False):
+                return
+            rows = [("", "After the update of " + time.strftime(
+                "%A %d %B, %H:%M", time.localtime(n.get("time", 0))) + ": " + n["text"])
+                for n in reversed(after_update_notes())]
+            self.fill(self.changes, rows or [("", "No changes yet.")])
+
         def fetch_points(self):
             if not self.free():
                 return
+            self.points_listed = True
 
             def done(lines, error):
                 if error:
