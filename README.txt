@@ -3355,8 +3355,9 @@ firmware, the firewall, the software sources, the screen readers and the
 braille display stay as they are, and so do the accounts, passwords, how
 you log in and the Wi-Fi networks. With a Snapper root it makes a restore
 point first. Then the computer restarts, and before anyone logs in, each
-account's desktop, Sona and Linda settings go back to Sona's own, as on
-NixOS (Linda's voice and speed stay). "Remove everything" (sona reset
+account's desktop, Sona and Linda settings go back to the ones a new
+account starts with, as on NixOS (on Arch that is Linda's own starting
+settings; Linda's voice and speed stay). "Remove everything" (sona reset
 everything, --no-wifi for the Wi-Fi networks too) does the same, then at
 the restart removes every account and its files, and the talking
 first-start setup on the first text screen makes a new account, as on
