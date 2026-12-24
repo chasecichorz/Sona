@@ -974,6 +974,18 @@ Super key opens MATE's menu, and USB drives are said aloud. Your
 settings in each desktop are kept apart. The login screen's list of
 sessions has "Sona desktop" and "MATE" too.
 
+On Sona on Arch, i3 with I38 is the sona-i3 package. The Desktops
+category lists it even before it is installed: Install the selected
+desktop installs it (with an update of the whole system, as Arch needs)
+and Remove the selected desktop removes it; then Use the selected desktop
+chooses it for your account, as on NixOS. MATE comes from Arch (sudo
+pacman -S mate). I38's setup, at your first log in to i3, writes a
+startup entry for the first screen reader it finds (Orca, if it is
+installed) into .config/autostart in your home folder, which every
+desktop reads, so Orca would talk over Linda. Sona takes that entry away
+again at once, on NixOS and Arch: the screen reader is the one you chose
+(Control+Alt+Shift+S switches).
+
 - The Desktop (Super+D) is one plain list of what is in your Desktop
   folder, with your home folder and the trash at the top. Enter opens
   the selected one. The Menu key or Shift+F10 shows what else can be
@@ -3394,6 +3406,37 @@ separate mounts for /home and /.snapshots. On other layouts use manual
 recovery. Save your work and restart after selecting a point. Manager
 does not restart the computer. Recent Changes lists Sona restore points.
 
+Reset This Computer works on Sona on Arch too (the sona package; not on
+Arch with only Sona's programs). Arch can't make its system again from
+its settings as NixOS does, so Sona keeps a note of how the computer was
+set up: the programs installed by name, and the services. The installer
+makes it, so does convert.sh, and on a computer set up before December
+24, 2026 the first update that brings this makes it (the reset then says
+that day). "Reset, keeping my files" (sona reset keep-files) removes the
+programs added since then, with what only they needed, brings back the
+ones removed (with an update of the whole system, as Arch needs), turns
+the services back as they were and puts back the system settings changed
+in Sona Manager, except the keyboard layout. The kernels, drivers and
+firmware, the firewall, the software sources, the screen readers and the
+braille display stay as they are, and so do the accounts, passwords, how
+you log in and the Wi-Fi networks. With a Snapper root it makes a restore
+point first. Then the computer restarts, and before anyone logs in, each
+account's desktop, Sona and Linda settings go back to the ones a new
+account starts with, as on NixOS (on Arch that is Linda's own starting
+settings; Linda's voice and speed stay). "Remove everything" (sona reset
+everything, --no-wifi for the Wi-Fi networks too) does the same, then at
+the restart removes every account and its files, and the talking
+first-start setup on the first text screen makes a new account, as on
+NixOS. On Arch it gives the account its login as the installer does, the
+computer its name, and the speed chosen to the new account's Linda and
+Speech Dispatcher.
+
+The repair menu (sona-repair, and the console menu after logging in at a
+text console) works on Arch too. There its Undo choice is "Go back to a
+restore point": it lists Sona's Snapper restore points (with your
+password) and chooses one for the next start. Sona Assist is not offered,
+because it is part of Sona on NixOS only.
+
 In Accounts, choose Automatic login to set who LightDM signs in at the
 next start. Or run sona autologin USER or sona autologin off. Anyone at
 the computer can use an account that logs in automatically. LightDM may
@@ -3689,8 +3732,29 @@ Both are optional under All Software, Made by the Sona team.
   password, which sudo vmctl info NAME shows.
   New connections default to this computer. Administrators can specify
   other allowed addresses as needed. The host CPU must support KVM.
+- Sona Virtual Machines is Chase's window for QEMU and KVM virtual
+  machines (github.com/sona-linux/sona-virtual-machines), made for screen
+  readers and laid out like VMware Workstation: a list of machines, with
+  menus. Install it with Sona Manager, All Software, Made by the Sona
+  team, Sona Virtual Machines (or sona add sona-virtual-machines), then
+  open it from the Main Menu or with sona-virtual-machines. Its machines
+  are your own: they run in your own libvirt session, with no
+  administrator password, and their disks are in
+  ~/.local/share/sona-virtual-machines/disks. Installing it also lets a
+  machine take a USB device you plug in (SPICE USB redirection). It makes
+  Windows and Linux machines from an installer disc (Windows can install
+  itself, with NVDA talking at the first sign-in), takes snapshots,
+  shares folders with a machine, imports VMware machines, OVA files and
+  disk images, and lists vmctl's machines too when vmctl is installed.
+  In the list: Enter starts a machine or opens its screen, Control+N
+  makes a new one, Alt+Enter opens its settings, Control+Shift+T takes a
+  snapshot, Control+Shift+H lists the snapshots, and F1 lists every key.
+  On a machine's screen, Control+Alt+G captures the keyboard and mouse,
+  so that every key goes to the machine, also the screen reader's;
+  Control and Alt pressed together, alone, let them go again, and
+  Shift+F12 goes back to the list.
 
-Removing either through All Software leaves its saved Android data
+Removing any of them through All Software leaves its saved Android data
 or virtual machine disks available for a later reinstall.
 
 
