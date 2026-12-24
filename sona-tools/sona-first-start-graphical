@@ -1,0 +1,566 @@
+#!/usr/bin/env python3
+"""sona-first-start-graphical: the first-start setup in a window that the
+screen reader reads, after "Reset this computer, Remove everything".
+
+    sona-first-start-graphical serve
+        As root, while /var/lib/sona/first-start is there: gets the
+        graphical setup ready, opens its door, watches it, and makes the
+        account from the answers the window hands over. Falls back to the
+        talking text setup (sona-first-start) by itself when the graphics
+        or the screen reader don't come up.
+
+How it works. Before anyone has an account, Sona's setup account
+(sona-setup, which is nobody's: it never has a password) is logged in by
+itself by the login screen (LightDM), only while the setup waits, into a
+small session of its own with the screen reader and the setup window. The
+automatic login is a file in /run, which this writes, so it can never
+outlive the setup or a power cut. The window can do one thing as root:
+hand its answers through the door, /run/sona-first-start/door, which only
+root and the setup account can open. The answers are applied exactly as
+the text setup applies them (sona-first-start's apply_answers), the same
+account, the same checks, the same build.
+
+What comes through the door: one line of JSON per request, and one or more
+lines of JSON back.
+    {"do": "hello"}         -> {"ok": true, "rate": the speed chosen before or null}
+    {"do": "ready"}         -> the window is showing and the screen reader talks
+    {"do": "rate", "rate": {"percent", "linda_rate", "speechd_rate"}}
+                            -> kept, so a power cut doesn't ask the speed again
+    {"do": "apply", "answers": {"name", "account", "autologin", "hostname",
+     "rate"}, "password": "..."}
+                            -> {"progress": "..."} lines, then {"ok": true} or
+                               {"ok": false, "why": "..."}
+    {"do": "finish"}        -> the setup ends and the computer restarts
+    {"do": "text", "why": "asked" or "reader"}
+                            -> the talking text setup takes over now
+The password is used once, in memory, and handed to chpasswd on its input.
+It is never written down, never put on a command line, never logged.
+
+When the text setup takes over:
+  - the login screen (display-manager) fails, or is started again by
+    systemd twice: at once;
+  - the window has not said "ready" READY_WAIT seconds after the login
+    screen started;
+  - the setup's session ends by itself before the account is made: it is
+    started once more, and the second time the text setup takes over;
+  - the window asks for it (Alt+T, or the screen reader didn't start).
+Then the login screen stops, the text setup's mark is written
+(/run/sona-first-start/text, which keeps the login screen away, and
+/var/lib/sona/first-start-text, so later starts go straight to text), the
+setup voice says so, and sona-first-start.service starts on the first text
+screen.
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pwd
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+# The text setup, whose parts are used here as they are.
+TEXT_SETUP = os.environ.get("SONA_FIRST_START_PROGRAM", os.path.join(HERE, "sona-first-start"))
+
+SETUP_USER = "sona-setup"
+SETUP_HOME = "/var/lib/sona-setup"
+SESSION = "sona-first-start"
+RUN = "/run/sona-first-start"
+DOOR = RUN + "/door"
+LIGHTDM_FILE = RUN + "/lightdm.conf"
+TEXT_MARK = RUN + "/text"
+TEXT_LATER = "/var/lib/sona/first-start-text"
+RATE_FILE = "/var/lib/sona/first-start-rate.json"
+TEXT_UNIT = "sona-first-start.service"
+LOGIN_UNIT = "display-manager.service"
+
+# Seconds. Tests make them short.
+READY_WAIT = float(os.environ.get("SONA_FIRST_START_READY_WAIT", "45"))
+FINISH_WAIT = float(os.environ.get("SONA_FIRST_START_FINISH_WAIT", "60"))
+TICK = float(os.environ.get("SONA_FIRST_START_TICK", "1"))
+LONGEST_LINE = 1 << 16
+
+FELL_BACK = ("The graphical setup didn't start. The talking text setup starts now.")
+
+
+def log(text):
+    print(f"sona-first-start-graphical: {text}", file=sys.stderr, flush=True)
+
+
+def load_text_setup():
+    loader = importlib.machinery.SourceFileLoader("sona_first_start", TEXT_SETUP)
+    spec = importlib.util.spec_from_loader("sona_first_start", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+fs = load_text_setup()
+at = fs.at
+
+
+def run(cmd, timeout=60):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).returncode
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log(f"{cmd[0]}: {e}")
+        return 1
+
+
+def systemctl(*args):
+    return run(["systemctl"] + list(args))
+
+
+def login_state():
+    """(ActiveState, NRestarts) of the login screen's unit."""
+    try:
+        out = subprocess.run(["systemctl", "show", LOGIN_UNIT, "-p", "ActiveState",
+                              "-p", "NRestarts"], capture_output=True, text=True,
+                             timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown", 0
+    values = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+    try:
+        restarts = int(values.get("NRestarts", "0"))
+    except ValueError:
+        restarts = 0
+    return values.get("ActiveState", "unknown"), restarts
+
+
+def setup_session_alive():
+    """Whether the setup account has a session on the first seat."""
+    try:
+        out = subprocess.run(["loginctl", "list-sessions", "--no-legend"],
+                             capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) >= 4 and fields[2] == SETUP_USER and fields[3] == "seat0":
+            return True
+    return False
+
+
+def setup_ids():
+    """(uid, gid) of the setup account, or None when there is none."""
+    try:
+        p = pwd.getpwnam(SETUP_USER)
+    except KeyError:
+        return None
+    return p.pw_uid, p.pw_gid
+
+
+# ---------- what decides that the text setup takes over ----------
+
+class Brain:
+    """Decides, from what it is told at each tick, what to do next: None,
+    "restart" (the setup's session once more), "finish", or "text: WHY"."""
+
+    def __init__(self, now):
+        self.started = now
+        self.ready = False
+        self.text_asked = None
+        self.finish_asked = False
+        self.applying = False
+        self.applied_at = None
+        self.session_restarts = 0
+
+    def tick(self, now, login, restarts, session_alive):
+        if self.text_asked:
+            return "text: " + self.text_asked
+        if self.applying:
+            return None
+        if self.applied_at is not None:
+            if self.finish_asked or now - self.applied_at > FINISH_WAIT:
+                return "finish"
+            return None
+        if login == "failed" or restarts >= 2:
+            return "text: the login screen failed"
+        if not self.ready:
+            if now - self.started > READY_WAIT:
+                return f"text: no window in {READY_WAIT:g} seconds"
+            return None
+        if not session_alive:
+            if self.session_restarts < 1:
+                self.session_restarts += 1
+                self.ready = False
+                self.started = now
+                return "restart"
+            return "text: the setup's session ended twice"
+        return None
+
+
+# ---------- the files ----------
+
+def write(path, text, mode=0o644):
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def remove(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def lightdm_text():
+    return ("# Written by sona-first-start-graphical while the first-start setup waits;\n"
+            "# gone at the next start of the computer, and when the setup ends.\n"
+            "[Seat:*]\n"
+            f"autologin-user={SETUP_USER}\n"
+            "autologin-user-timeout=0\n"
+            f"autologin-session={SESSION}\n")
+
+
+def empty_home():
+    """Empty the setup account's home, never following a link out of it."""
+    home = at(SETUP_HOME)
+    if os.path.islink(home) or not os.path.isdir(home):
+        if os.path.lexists(home):
+            log(f"{SETUP_HOME} is not a folder, so it was left alone")
+        return
+    for name in os.listdir(home):
+        path = os.path.join(home, name)
+        try:
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
+        except OSError as e:
+            log(f"{SETUP_HOME}: {e}")
+
+
+def read_rate():
+    data = fs.read_json(at(RATE_FILE), {})
+    try:
+        pct = int(data["percent"])
+        linda_rate, speechd_rate = int(data["linda_rate"]), int(data["speechd_rate"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (10 <= pct <= 100 and 0 <= linda_rate <= 100 and -100 <= speechd_rate <= 100):
+        return None
+    return {"percent": pct, "linda_rate": linda_rate, "speechd_rate": speechd_rate}
+
+
+def keep_rate(rate):
+    try:
+        pct = int(rate["percent"])
+        values = {"percent": pct, "linda_rate": int(rate["linda_rate"]),
+                  "speechd_rate": int(rate["speechd_rate"])}
+    except (KeyError, TypeError, ValueError):
+        return False
+    if not (10 <= pct <= 100):
+        return False
+    os.makedirs(os.path.dirname(at(RATE_FILE)), exist_ok=True)
+    write(at(RATE_FILE), json.dumps(values) + "\n")
+    return True
+
+
+# ---------- applying the answers ----------
+
+def apply_answers(answers, password, say):
+    """The text setup's own way (sona-first-start's apply_answers): the
+    account with its password, its setup, and on NixOS its system. (system,
+    "") when done; (None, why in words) when not, with the account taken out
+    again."""
+    return fs.apply_answers(answers, password, say)
+
+
+ANSWER_KEYS = ("name", "account", "autologin", "hostname", "rate")
+
+
+# ---------- the setup itself ----------
+
+def processes_of(uid):
+    """How many processes the account still has."""
+    count = 0
+    for pid in os.listdir("/proc"):
+        if pid.isdigit():
+            try:
+                if os.stat(os.path.join("/proc", pid)).st_uid == uid:
+                    count += 1
+            except OSError:
+                pass
+    return count
+
+
+class Graphical:
+    def __init__(self, voice=None, clock=time.monotonic):
+        """voice: makes a voice (sona-first-start's Voice), used for the few
+        words said outside the setup's session."""
+        self.clock = clock
+        self.brain = Brain(clock())
+        self.voice = voice
+        self.lock = threading.Lock()
+        self.done = threading.Event()
+        self.ids = setup_ids()
+        self.listener = None
+
+    # ----- the door -----
+
+    def allowed(self, uid):
+        return uid == 0 or (self.ids is not None and uid == self.ids[0])
+
+    def open_door(self):
+        folder = at(RUN)
+        os.makedirs(folder, exist_ok=True)
+        os.chmod(folder, 0o750)
+        path = at(DOOR)
+        remove(path)
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        os.chmod(path, 0o660)
+        if self.ids is not None and os.geteuid() == 0:
+            os.chown(folder, 0, self.ids[1])
+            os.chown(path, 0, self.ids[1])
+        self.listener.listen(4)
+        threading.Thread(target=self.serve_door, daemon=True).start()
+
+    def serve_door(self):
+        while not self.done.is_set():
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.answer, args=(conn,), daemon=True).start()
+
+    def answer(self, conn):
+        with conn:
+            creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED,
+                                    struct.calcsize("iII"))
+            _pid, uid, _gid = struct.unpack("iII", creds)
+            if not self.allowed(uid):
+                log(f"refused a caller that isn't the setup account (uid {uid})")
+                return
+            f = conn.makefile("rwb")
+            sending = threading.Lock()
+
+            def reply(answer):
+                # The build's "still setting up" comes from another thread.
+                with sending:
+                    try:
+                        f.write((json.dumps(answer) + "\n").encode())
+                        f.flush()
+                    except OSError:
+                        pass
+            try:
+                request = json.loads(f.readline(LONGEST_LINE))
+                if not isinstance(request, dict):
+                    raise ValueError
+            except ValueError:
+                reply({"ok": False, "why": "That wasn't understood."})
+                return
+            self.handle(request, reply)
+
+    def handle(self, request, reply):
+        what = request.get("do")
+        log(f"the window asks: {what}")
+        if what == "hello":
+            reply({"ok": True, "rate": read_rate(), "system": getattr(fs, "SYSTEM", "nixos")})
+        elif what == "ready":
+            with self.lock:
+                self.brain.ready = True
+            reply({"ok": True})
+        elif what == "rate":
+            reply({"ok": keep_rate(request.get("rate"))})
+        elif what == "apply":
+            self.apply(request, reply)
+        elif what == "finish":
+            with self.lock:
+                ok = self.brain.applied_at is not None
+                self.brain.finish_asked = ok
+            reply({"ok": ok})
+        elif what == "text":
+            why = "the screen reader didn't start" if request.get("why") == "reader" else "asked for"
+            with self.lock:
+                self.brain.text_asked = why
+            reply({"ok": True})
+        else:
+            reply({"ok": False, "why": "That wasn't understood."})
+
+    def apply(self, request, reply):
+        answers, password = request.get("answers"), request.pop("password", None)
+        if not isinstance(answers, dict) or not isinstance(password, str):
+            reply({"ok": False, "why": "The answers weren't all there."})
+            return
+        answers = {k: answers[k] for k in ANSWER_KEYS if k in answers}
+        with self.lock:
+            if self.brain.applying or self.brain.applied_at is not None:
+                reply({"ok": False, "why": "The account is being made already."})
+                return
+            self.brain.applying = True
+        log(f"making the account {answers.get('account')!r}")
+        try:
+            system, why = apply_answers(answers, password,
+                                        lambda text, interrupt=True: reply({"progress": text}))
+        except Exception as e:  # noqa: BLE001 - said, and the setup goes on
+            system, why = None, f"Something went wrong: {type(e).__name__}"
+        del password
+        with self.lock:
+            self.brain.applying = False
+            if system:
+                self.brain.applied_at = self.clock()
+        if system:
+            log("the account and its system are made")
+            reply({"ok": True})
+        else:
+            log("making the account didn't work: " + why)
+            reply({"ok": False, "why": why})
+
+    # ----- start, watch, end -----
+
+    def prepare(self):
+        """Before the login screen starts: the automatic login, an empty
+        home for the setup account, the door. False when the graphical setup
+        can't be had here."""
+        if self.ids is None:
+            log(f"there is no {SETUP_USER} account")
+            return False
+        if os.path.exists(at(TEXT_LATER)):
+            log("the graphical setup didn't start before here, so the text setup is used")
+            return False
+        empty_home()
+        os.makedirs(at(RUN), exist_ok=True)
+        remove(at(TEXT_MARK))
+        write(at(LIGHTDM_FILE), lightdm_text())
+        self.open_door()
+        return True
+
+    def watch(self):
+        """Until the setup ends or the text setup takes over. Everything
+        that ends the setup is done here, in this one thread."""
+        while not self.done.is_set():
+            time.sleep(TICK)
+            login, restarts = login_state()
+            alive = setup_session_alive()
+            with self.lock:
+                action = self.brain.tick(self.clock(), login, restarts, alive)
+            if action == "restart":
+                log("the setup's session ended; starting it once more")
+                systemctl("restart", LOGIN_UNIT)
+            elif action == "finish":
+                log("the window didn't end the setup; ending it")
+                self.finish()
+            elif action:
+                self.fall_back(action.split(": ", 1)[1])
+
+    def stop_session(self):
+        """The login screen and everything of the setup account's, the
+        screen reader too (a session's programs can outlive it), and wait
+        until they are gone, up to 15 seconds."""
+        systemctl("stop", LOGIN_UNIT)
+        run(["loginctl", "terminate-user", SETUP_USER], timeout=20)
+        if self.ids is None:
+            return
+        for _ in range(30):
+            if not processes_of(self.ids[0]):
+                return
+            time.sleep(0.5)
+        log(f"{SETUP_USER} still has programs running")
+
+    def fall_back(self, why):
+        if self.done.is_set():
+            return
+        self.done.set()
+        log(f"the text setup takes over: {why}")
+        os.makedirs(at(RUN), exist_ok=True)
+        write(at(TEXT_MARK), why + "\n")
+        write(at(TEXT_LATER), why + "\n")
+        remove(at(LIGHTDM_FILE))
+        self.stop_session()
+        self.close_door()
+        if self.voice:
+            # A voice of its own: the session's went with the session.
+            voice = self.voice()
+            voice.start()
+            voice.say(FELL_BACK)
+            voice.wait(10)
+        systemctl("start", "--no-block", TEXT_UNIT)
+
+    def finish(self):
+        if self.done.is_set():
+            return
+        self.done.set()
+        log("the setup is done")
+        remove(at(LIGHTDM_FILE))
+        for path in (TEXT_LATER, RATE_FILE):
+            remove(at(path))
+        self.stop_session()
+        self.close_door()
+        empty_home()
+        # On NixOS the new system starts at the restart; on Arch the login
+        # screen starts again, now for the new person.
+        fs.finished(restart=getattr(fs, "SYSTEM", "nixos") == "nixos")
+
+    def close_door(self):
+        if self.listener:
+            try:
+                self.listener.close()
+            except OSError:
+                pass
+        remove(at(DOOR))
+
+
+def notify_ready():
+    """Tell systemd the automatic login is written (Type=notify), so the
+    login screen, which comes after, can start."""
+    address = os.environ.get("NOTIFY_SOCKET")
+    if not address:
+        return
+    if address.startswith("@"):
+        address = "\0" + address[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.connect(address)
+            s.sendall(b"READY=1")
+    except OSError as e:
+        log(f"couldn't tell systemd: {e}")
+
+
+def serve():
+    if not os.path.exists(at(fs.FLAG)):
+        notify_ready()
+        return 0
+    if fs.resume():
+        notify_ready()
+        fs.finished(restart=False)
+        return 0
+    g = Graphical(fs.Voice)
+    if not g.prepare():
+        # Straight to the text setup, which talks at once.
+        g.voice = None
+        notify_ready()
+        g.fall_back("the graphical setup can't be used here")
+        return 0
+    notify_ready()
+    # So that nobody waits in silence while the graphics start.
+    voice = fs.Voice()
+    voice.start()
+    voice.say("Starting the setup, one moment.")
+    g.watch()
+    return 0
+
+
+def main(argv):
+    if argv[:1] == ["serve"]:
+        if os.geteuid() != 0 and not os.environ.get("SONA_FIRST_START_ROOT"):
+            print("sona-first-start-graphical serve runs as root, from its service.")
+            return 2
+        return serve()
+    print(__doc__.split("\n\n")[1])
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
