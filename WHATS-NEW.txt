@@ -16,6 +16,13 @@ December 24, 2026
   to need chsh, which the next update undid on NixOS, or a line in
   configuration.nix. In a terminal: sona user-shell NAME bash (or zsh).
 
+- Open on the NVIDIA card: on a laptop with Intel or AMD graphics and an
+  NVIDIA card set up in Sona Manager's Hardware category, a program's own
+  menu in the Main Menu (the Menu key or Shift+F10 on it) has "Open on the
+  NVIDIA card", so a game can run on the NVIDIA card with no terminal. It
+  used to be nvidia-offload in a terminal, which still works. Other
+  computers don't show it.
+
 - Sona Kids: Choose the tiles for the selected account, on Sona Manager's
   Family page, chooses a child's tiles with no terminal. Each of Sona's
   tiles can be turned on or off, programs from the menu can be added (not

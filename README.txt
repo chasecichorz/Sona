@@ -615,8 +615,10 @@ graphics and so on.
   750, GTX 900 and GTX 1000 cards get NVIDIA's 580 driver, the last one
   made for them. On a laptop that also has Intel or AMD graphics, it sets
   up PRIME offload: the built-in graphics run the desktop, which saves
-  battery, and a program started with nvidia-offload (for example
-  "nvidia-offload steam") runs on the NVIDIA card.
+  battery. To run a program on the NVIDIA card (a game, say): in the Main
+  Menu, on the program, press the Menu key (or Shift+F10) and choose
+  "Open on the NVIDIA card". In a terminal: nvidia-offload PROGRAM, for
+  example "nvidia-offload steam".
 - NVIDIA cards older than the GTX 750 and GTX 900 series stay on the free
   nouveau driver. Their last NVIDIA driver no longer works with Sona's
   Linux kernel.
