@@ -510,6 +510,57 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - Every network install uses about twenty of GitHub's unsigned requests
   (section 8). Do not run several in a row.
 
+### Sona on Arch in a hidden machine (tools/test-arch.py)
+
+- The test drives the machine from inside, not from outside: a small
+  drive labelled SONATEST carries the scripts (tools/arch-test). Sona's
+  Arch disc runs its run.sh when started with sona.test=1, and run.sh
+  puts a starter on the new disk that runs agent.sh from the same drive
+  at every start. So a later run brings its own agent, and an installed
+  disk kept with --keep can be used again with --disk.
+- Each start of the installed machine is its own QEMU run, which the
+  agent ends with a power off. Each start then has its own recording, and
+  the agent's "MARK" lines on the serial line say which part of it is
+  which (the start, each Sona Manager step, the update's result).
+- A program started from a system service (runuser, su) has no password
+  window behind it (section 5 above). Sona Manager is opened the way a
+  person opens it, with Control+Alt+H in the desktop, so its pkexec finds
+  the desktop's password window. The test's own script only types keys
+  (at-spi's generate_keyboard_event, in the machine's own X server) and
+  reads the accessibility bus.
+- Follow the keyboard with the accessibility bus's focus events
+  ("object:state-changed:focused"), not by walking Sona Manager's whole
+  tree: every page is in it, with every installed program, and a walk
+  takes many seconds each time.
+- QEMU's wavcapture with "-audiodev none" leaves out the time when
+  nothing plays: a start of two and a half minutes gave 89 seconds of
+  recording. The clock then says nothing about where a step is in the
+  recording. Take the recording's own length (its file size) when a step
+  starts. Whisper's phrases can be ten seconds long and then fall into
+  the step before; "-ml 60 -sow -ocsv" gives short phrases with times.
+- Give Linda time to read a dialog before a key closes it (six to eight
+  seconds). The first runs pressed Enter at once, and whisper heard only
+  "Information" instead of "Arch update completed".
+- It is quick: the install from the disc took two minutes (Calamares
+  copies the live system) and a whole run six, on December 24, 2026. So
+  run it for every change that touches Arch.
+- What the first runs found on Arch, December 24, 2026:
+  1. Sona Manager's update stopped on every Arch computer with sdl2:
+     Arch replaced it with sdl2-compat ("replaces"), pacman accepts that
+     by itself, and Sona Manager's guard against unexpected removals then
+     stopped the whole update, with no way through but the terminal. Fixed
+     in the pull request "Sona Manager on Arch: updates go through when
+     Arch replaces a package".
+  2. A system installed from the disc of December 23 says "Arch Linux"
+     (ID=arch) in os-release until its first update, and has no package
+     lists (pacman's sync databases) until then. Anything that asks
+     pacman -Sl which repository a package came from gets nothing there.
+  3. /etc/os-release is an absolute link. Read from a mounted disk (the
+     live disc after the install), it leads to the live disc's own file;
+     follow it inside the mount instead.
+  4. Linda's welcome dialog comes back at every start until someone
+     presses OK in it. That is what is heard first after every restart.
+
 
 ## 6. Made-up hardware
 
