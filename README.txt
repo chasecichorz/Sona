@@ -700,7 +700,8 @@ from Sona's boot menu: save the key first, or turn BitLocker off.
 
 Sona opens Windows' drives (NTFS) and exFAT USB sticks, in Files and in
 the terminal. To check, repair or format one: Sona Manager, Disk Space,
-"Drives: check, repair or format". If Windows' drive opens read only, or can't be opened,
+"Drives: use, check, repair or format". The same window opens a drive
+inside the computer at every start ("Use this drive as it is"). If Windows' drive opens read only, or can't be opened,
 Windows didn't fully shut down (Fast Startup or hibernation). Start
 Windows and shut it down while holding Shift, or turn Fast Startup off
 for good: Control Panel, Power Options, "Choose what the power buttons
@@ -3241,13 +3242,35 @@ shortcuts for those same buttons.
   computer is running: use it when everything works and you want a
   short boot menu. Until the next change there is then no older version
   in the boot menu to fall back on.
-  "Drives: check, repair or format" lists USB drives, memory cards and
-  Windows drives. Check the selected drive looks for problems and changes
-  nothing; Repair fixes what it can; Format erases a USB drive or memory
-  card as exFAT (for Windows, Mac and Linux), NTFS or FAT32, with a name.
-  A drive that is open is closed first and opened again after. Drives
-  inside the computer are never formatted, and the parts the computer
-  starts and runs from are not listed.
+  "Drives: use, check, repair or format" lists USB drives, memory cards
+  and the drives inside the computer: each drive's model and size and
+  whether the computer runs from it, then each part's file system, name,
+  how full it is, whether it is open, and whether it opens at every
+  start. The buttons, in this order:
+  - Use this drive as it is: a drive inside the computer (one moved over
+    from another computer, say) opens at every start, with nothing on it
+    changed, in a folder you name in /media (the drive's own name is
+    offered), which the file manager shows. ext4, Btrfs, NTFS, exFAT and
+    FAT32. A drive that is gone never stops the computer starting.
+  - Stop opening it at start: takes that back; nothing on the drive is
+    changed. On Sona (NixOS), Undo in Recent Changes does the same. On
+    Arch it is a line in /etc/fstab, by UUID and with nofail, after a line
+    that says Sona Manager put it there.
+  - Check the selected drive looks for problems and changes nothing;
+    Repair fixes what it can (NTFS, exFAT and FAT32).
+  - Erase and format: a USB drive or memory card's part is formatted as
+    exFAT (for Windows, Mac and Linux), NTFS or FAT32, with a name. A
+    drive inside the computer is erased whole and formatted as ext4,
+    Btrfs, exFAT or NTFS, with a name: first Sona Manager says what is on
+    it (each part, how much is used and its first folders) and asks, with
+    No as the answer Enter gives; then you type the word erase, after a
+    last warning. Then it offers to open the drive at every start. The
+    drive the computer runs from, and a drive with a part that is open, in
+    use as swap, or part of LVM, RAID or encryption, are never erased.
+  A USB drive that is open is closed first and opened again after. The
+  parts the computer starts and runs from are not listed. In a terminal:
+  sona drives, sona drive-use PART NAME, sona drive-stop UUID, sona
+  drive-look DRIVE and sona drive-erase.
 - Health Check (Alt+K): checks the internet, sound, Linda, disk space,
   background services, battery, clock and updates, and says what to do
   about anything wrong. Copy the report gives it to you to paste into a
