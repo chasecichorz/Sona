@@ -409,9 +409,18 @@ def gone(pid):
     """Whether a process has ended (a zombie waiting for init counts)."""
     try:
         with open(f"/proc/{pid}/stat") as f:
-            return f.read().rsplit(")", 1)[1].split()[0] == "Z"
-    except OSError:
+            return f.read().rsplit(")", 1)[1].split()[0] in ("Z", "X")
+    except (OSError, IndexError):
         return True
+
+
+def end(pid):
+    """Stop what a failed check left running (it may be ending already)."""
+    import signal
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
 
 
 def wait_for(test, seconds):
@@ -455,8 +464,7 @@ def watch_ends(scratch, load, acer):
             w.kill()
             check(False, f"watch {how}: it ends")
         check(wait_for(lambda: gone(pid), 10), f"watch {how}: its pactl subscribe ends too")
-        if not gone(pid):
-            os.kill(pid, signal.SIGKILL)
+        end(pid)
 
     # The desktop that started watch ends without a word (as when MATE's
     # session ends): watch notices, and ends with its pactl.
@@ -477,10 +485,8 @@ def watch_ends(scratch, load, acer):
         pid = subscriber()
         check(wait_for(lambda: gone(watcher), 20), "watch ends when the desktop that started it is gone")
         check(wait_for(lambda: gone(pid), 10), "and its pactl subscribe ends too")
-        if not gone(pid):
-            os.kill(pid, signal.SIGKILL)
-    if not gone(watcher):
-        os.kill(watcher, signal.SIGKILL)
+        end(pid)
+    end(watcher)
 
 
 if __name__ == "__main__":
