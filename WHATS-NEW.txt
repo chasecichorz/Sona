@@ -16,9 +16,11 @@ December 24, 2026
   it started, and what you typed went into it. Now it waits while you are
   at a text console, and starts when you come back to the first screen
   with Control+Alt+F1. It says nothing while another screen is in front,
-  and says where you are each time you come back to it. The same goes for
-  the desktop that logs in by itself. Nothing to change on your side; it
-  works after the next restart.
+  and says where you are each time you come back to it, with anything
+  that happened meanwhile (a wrong password, say). The same goes for the
+  desktop that logs in by itself. It cannot be turned off: Control+Alt+F1
+  is all it takes to go to the login screen. It works after the next
+  restart.
 
 - After Reset this computer, Remove everything, the first-start setup
   that makes the new account now opens in a window that Linda reads,

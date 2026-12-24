@@ -774,8 +774,7 @@ class Screen:
 
         self.watch_screen()
         self.people, hint = self.backend.people()
-        if self.in_front:
-            self.voice.sound("ready")
+        self.sound("ready")
         if len(self.people) == 1:
             name, full, _ = self.people[0]
             self.choose(name, full, first=True)
@@ -818,6 +817,9 @@ class Screen:
         elif self.in_front and not now:
             self.in_front = False
             self.voice.stop()
+            # Nothing kept for a helper still starting: what matters is
+            # said when the screen is in front again.
+            self.voice.waiting = []
         return True
 
     def take_focus(self):
@@ -839,6 +841,10 @@ class Screen:
         if not getattr(self, "in_front", True):
             return      # said again when its screen is in front (look_at_screen)
         self.voice.say(text, interrupt)
+
+    def sound(self, name):
+        if getattr(self, "in_front", True):
+            self.voice.sound(name)
 
     def focus_said(self, text):
         if self.quiet_focus or time.monotonic() < self.quiet_until:
@@ -1014,7 +1020,7 @@ class Screen:
                          "repair it.")
                 self.choose(*self.person)
             return
-        self.voice.sound("wrong")
+        self.sound("wrong")
         self.clear(self.pw_entry)
         if self.typed_name:
             words = "Wrong user name or password. Try again."
@@ -1144,6 +1150,13 @@ class Screen:
         words = self.prompt
         if self.page == "people":
             words += " " + self.row_words(self.list.get_selected_row()) + "."
+        # What happened meanwhile (a wrong password, a message from the
+        # login), and Caps Lock, which may have gone unheard.
+        problem = self.problem.get_text().strip()
+        if problem and problem not in ("Checking...", "Logging in..."):
+            words = problem + " " + words
+        if self.caps:
+            words += " Caps lock is on."
         if words.strip():
             self.say("Sona login. " + words.strip() + " F1 for help.")
 

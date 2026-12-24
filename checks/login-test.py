@@ -172,7 +172,7 @@ with subtest("Someone at a text console stays there, and the login screen talks 
     machine.succeed("systemctl stop display-manager.service")
     machine.send_key("ctrl-alt-f2")
     machine.wait_until_succeeds("[ $(fgconsole) = 2 ]", timeout=30)
-    machine.wait_until_succeeds("fold -w 80 /dev/vcs2 | grep -q 'login:'", timeout=60)
+    machine.wait_until_tty_matches("2", "login:", timeout=60)
     before = said_count()
     first = opened()
     machine.succeed("systemctl start --no-block display-manager.service")
@@ -180,11 +180,9 @@ with subtest("Someone at a text console stays there, and the login screen talks 
     assert front() == "2", f"The login screen took the screen: {front()} is in front."
     machine.fail("pgrep -u lightdm -f 'sona-login(-wrapped)? greeter'")
     machine.send_chars("stayshere")
-    machine.sleep(2)
-    print(machine.succeed("fold -w 80 /dev/vcs2 | grep -v '^ *$' | tail -n 3"))
-    machine.succeed("fold -w 80 /dev/vcs2 | grep -q 'login: *stayshere'")
+    machine.wait_until_tty_matches("2", "login: *stayshere", timeout=10)
     assert said_count() == before, "The login screen talked while someone was at a text console."
-    print(machine.succeed("journalctl -b -u display-manager --no-pager -o cat | grep 'sona-login: ' | tail -n 2"))
+    print(machine.succeed("journalctl -b -t sona-login --no-pager -o cat | tail -n 2"))
     # Back to the first screen: the login screen starts there, and talks.
     back = capture("4c-back-from-console.wav")
     machine.send_key("ctrl-alt-f1")
@@ -194,19 +192,22 @@ with subtest("Someone at a text console stays there, and the login screen talks 
     machine.sleep(8)
     assert front() == "1"
     assert stop(back) > HEARD, "The login screen said nothing when they came back to it."
-    # Away again while it runs: it says nothing there, and where it is
-    # when its screen is in front again.
+    # Away again while it runs, just after a wrong password: the answer is
+    # not said there, and when its screen is in front again it is said,
+    # with where it is.
+    def wrong_count():
+        return int(machine.succeed(f"{VOICE_LOG} | grep -c 'Said: .*Wrong password' || true").strip())
+
+    wrong = wrong_count()
+    machine.send_chars("not-it\n")
     machine.send_key("ctrl-alt-f2")
     machine.wait_until_succeeds("[ $(fgconsole) = 2 ]", timeout=30)
-    machine.sleep(4)
-    away = said_count()
-    machine.sleep(4)
-    assert said_count() == away, "The login screen talked while another screen was in front."
-    second = opened()
+    machine.sleep(8)
+    assert wrong_count() == wrong, "The login screen talked while another screen was in front."
     again = capture("4d-in-front-again.wav")
     machine.send_key("ctrl-alt-f1")
     machine.wait_until_succeeds(
-        f"[ $({VOICE_LOG} | grep -c 'Said: Sona login') -gt {second} ]", timeout=30)
+        f"{VOICE_LOG} | grep -q 'Said: Sona login. Wrong password, try again.'", timeout=30)
     machine.sleep(6)
     assert stop(again) > HEARD, "The login screen said nothing when its screen was in front again."
 
