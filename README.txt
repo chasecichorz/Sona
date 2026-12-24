@@ -3122,7 +3122,8 @@ shortcuts for those same buttons.
 - All Services (Alt+V): every service NixOS has, see below.
 - Accounts (Alt+U): the people who can log in. Add a person, change a
   password, make someone an administrator or not, choose who logs in
-  automatically, or remove a person you added (their files stay).
+  automatically, choose the shell their terminals start (Terminal shell:
+  Zsh or Bash), or remove a person you added (their files stay).
   Accessibility on or off (Alt+E) chooses whether the screen reader
   starts when the selected person logs in. Add a person asks the same
   thing. It is on unless you turn it off, for someone who doesn't need
@@ -4124,9 +4125,11 @@ Good to know
   case-insensitive matching, matches shown on the first Tab press,
   shared history, and Up/Down history search by prefix. Bash stays
   installed with the same single-Tab and case-insensitive completion
-  fixes. To switch your account back to Bash (or back to Zsh), run
-  "chsh -s /run/current-system/sw/bin/bash" (or ".../zsh"), or set
-  users.users.YOURNAME.shell in /etc/nixos/configuration.nix.
+  fixes. To switch an account to Bash (or back to Zsh): Sona Manager,
+  Accounts, select the person, then "Terminal shell: Zsh or Bash".
+  Terminals opened after that start the one chosen. In a terminal: sona
+  user-shell YOURNAME bash (or zsh). (chsh alone does not last on NixOS:
+  the next update puts the shell back.)
 - Sona's own programs (Linda, the voices, Sona Manager and the others)
   are downloaded ready-built from Sona's own server, so an update does
   not have to build them on your computer. Each one is signed, and a
