@@ -866,9 +866,12 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         return result + (" Pacman reported warnings. Read /var/log/sona-manager-pacman.log." if warning else "")
 
     def signed_source(self, repo):
-        """True when pacman requires every package of this source to be signed."""
+        """True when pacman requires every package of this source to be signed. A source
+        with no SigLevel of its own (Arch's, as Arch writes pacman.conf) has the one in
+        [options]; pacman-conf --repo then says nothing."""
         try:
-            level = set(self.query(["pacman-conf", "--repo", repo, "SigLevel"]))
+            level = set(self.query(["pacman-conf", "--repo", repo, "SigLevel"])
+                        or self.query(["pacman-conf", "SigLevel"]))
         except RuntimeError:
             return False
         return bool(level & {"Required", "PackageRequired"}) and not level & {

@@ -142,10 +142,14 @@ blocked = (":: Replace sdl2 with extra/sdl2-compat? [Y/n] \n:: Running pre-trans
 
 
 def pacman_conf(command, *rest, **kw):
-    # Arch's sources and Sona's require signatures; one called sona that was added unsigned does not.
+    # As Arch writes pacman.conf: [options] requires signatures and Arch's sources have no SigLevel
+    # of their own (pacman-conf --repo extra SigLevel says nothing); Sona's says it again; Jenux's
+    # and an unsigned one do not require them.
     if command[:2] == ["pacman-conf", "--repo"]:
-        return {"extra": ["Required", "DatabaseOptional"], "sona": ["Required", "DatabaseOptional"],
+        return {"extra": [], "sona": ["Required", "DatabaseOptional"],
                 "jenux": ["Optional", "TrustAll"]}.get(command[2], ["Optional"])
+    if command == ["pacman-conf", "SigLevel"]:
+        return ["Required", "DatabaseOptional"]
     return []
 
 
