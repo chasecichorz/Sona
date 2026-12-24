@@ -21,6 +21,7 @@
 
 import array
 import os
+import shlex
 import time
 import wave
 
@@ -146,8 +147,8 @@ with subtest("sona reset everything"):
 
 
 def took_over(why, timeout):
-    machine.wait_until_succeeds(f"{ROOT_PART} | grep -qF 'the text setup takes over: {why}'",
-                                timeout=timeout)
+    words = shlex.quote(f"the text setup takes over: {why}")
+    machine.wait_until_succeeds(f"{ROOT_PART} | grep -qF {words}", timeout=timeout)
 
 
 def text_talks(timeout=90):
