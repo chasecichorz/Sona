@@ -20,6 +20,10 @@ display, read from where the focus goes and what is said (SONA_DEBUG_FOCUS):
   Tailscale in (sona tailscale-operator, through the password window), runs
   tailscale up, opens the address it gives in the web browser and shows it
   with Open and Copy buttons.
+- Sign-in and Security: Make a key for Password Manager makes a real GnuPG
+  key in the test's home folder, locked with the passphrase typed twice,
+  sets Password Manager's store to use it, and says so; asked again, it
+  says there is a key already;
 - Accounts: Terminal shell: Zsh or Bash asks which, with Zsh as the usual,
   and runs sona user-shell through the password window;
 - Family: Choose the tiles for the selected account reads the child's
@@ -177,6 +181,11 @@ if not os.path.lexists(os.path.join(BIN, "sona-kids")):
     os.symlink(os.path.join(SONA, "sona-tools", "sona-kids"), os.path.join(BIN, "sona-kids"))
 PATH = (STANDINS + ":" + BIN + ":" + os.path.dirname(sys.executable) + ":"
         + os.path.dirname(XDOTOOL))
+# Real programs that only change the test's own home folder (GnuPG, for
+# Password Manager's key), from SONA_TEST_EXTRA_PATH.
+if os.environ.get("SONA_TEST_EXTRA_PATH"):
+    PATH += ":" + os.environ["SONA_TEST_EXTRA_PATH"]
+GPG = shutil.which("gpg", path=PATH)
 try:
     read_fd, write_fd = os.pipe()
     start([XVFB, "-displayfd", str(write_fd), "-screen", "0", "1280x900x24", "-nolisten", "tcp"],
@@ -422,6 +431,71 @@ try:
     check("terminator" not in calls(), "no terminal window was opened for Tailscale")
     key("Escape")
     stop(m)
+
+    # ----- Sign-in and Security: Password Manager's key -----
+    if GPG:
+        m = open_on("security")
+        check(tab_to("Make a key for Password Manager...", 30),
+              "Sign-in and Security: Tab reaches Make a key for Password Manager", last_focus())
+        mark = len(log())
+        key("space")
+        time.sleep(1.5)
+        key("ctrl+a")
+        xdo("type", "--delay", "20", "Pat Tester")
+        key("Tab")
+        xdo("type", "--delay", "20", "pat@example.com")
+        key("Tab")
+        xdo("type", "--delay", "20", "correct horse")
+        key("Tab")
+        xdo("type", "--delay", "20", "correct horse")
+        key("Return")
+        gpg_id = os.path.join(HOME, ".password-store", ".gpg-id")
+        check(wait(lambda: any("Made your key, for Pat Tester <pat@example.com>" in x
+                               for x in said_since(mark)), 60),
+              "it makes the key and says so", repr(said_since(mark)))
+        fingerprint = open(gpg_id).read().strip() if os.path.exists(gpg_id) else ""
+        check(len(fingerprint) >= 40 and all(c in "0123456789ABCDEF" for c in fingerprint),
+              "Password Manager's store is locked with the new key (.gpg-id)", fingerprint)
+        check(oct(os.stat(gpg_id).st_mode & 0o777) == "0o600" if fingerprint else False,
+              "and only its owner can read which key it is")
+        genv = {"HOME": HOME, "PATH": PATH, "GNUPGHOME": os.path.join(HOME, ".gnupg")}
+
+        def gpg(*args, given=None):
+            return subprocess.run([GPG, "--batch", *args], env=genv, input=given,
+                                  capture_output=True, text=True, timeout=60)
+        listed = gpg("--with-colons", "--list-secret-keys").stdout
+        check("Pat Tester <pat@example.com>" in listed, "the key has the name and email typed")
+        # The passphrase is the one typed: with GnuPG's agent stopped (so it
+        # remembers nothing), it opens a message locked with the key, and
+        # another passphrase does not.
+        locked = gpg("--armor", "--trust-model", "always", "-e", "-r", fingerprint,
+                     given="a secret\n").stdout
+        subprocess.run([os.path.join(os.path.dirname(GPG), "gpgconf"), "--kill", "gpg-agent"],
+                       env=genv, capture_output=True)
+        wrong = gpg("--pinentry-mode", "loopback", "--passphrase-fd", "0", "-d",
+                    given="wrong words\n" + locked)
+        subprocess.run([os.path.join(os.path.dirname(GPG), "gpgconf"), "--kill", "gpg-agent"],
+                       env=genv, capture_output=True)
+        right = gpg("--pinentry-mode", "loopback", "--passphrase-fd", "0", "-d",
+                    given="correct horse\n" + locked)
+        check(locked and "a secret" in right.stdout and "a secret" not in wrong.stdout,
+              "the passphrase typed unlocks it, and another does not", right.stderr[-300:])
+        time.sleep(1)
+        key("Return")
+        time.sleep(1)
+        check(tab_to("Make a key for Password Manager...", 30), "Tab reaches the button again")
+        mark = len(log())
+        key("space")
+        check(wait(lambda: any("Password Manager has a key already: Pat Tester <pat@example.com>"
+                               in x for x in said_since(mark)), 20),
+              "asked again, it says there is a key already, by its name", repr(said_since(mark)))
+        time.sleep(1)
+        key("Return")
+        stop(m)
+        subprocess.run([os.path.join(os.path.dirname(GPG), "gpgconf"), "--kill", "gpg-agent"],
+                       env=genv, capture_output=True)
+    else:
+        check(False, "GnuPG is there for Password Manager's key (SONA_TEST_EXTRA_PATH)")
 
     # ----- Accounts: the terminal shell -----
     m = open_on("accounts")
