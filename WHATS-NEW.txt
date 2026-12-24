@@ -10,6 +10,16 @@ says.
 December 24, 2026
 -----------------
 
+- Sona on Arch: i3 with I38 can be chosen in Sona Manager's Desktops, as on
+  NixOS. Install the selected desktop installs it (the sona-i3 package),
+  then Use the selected desktop chooses it for your account from your next
+  log in. The Sona desktop stays the default; nothing changes unless you
+  choose i3.
+
+- i3 with I38: at your first log in to i3, I38's setup no longer leaves a
+  startup entry for Orca in your home folder, which made Orca talk over
+  Linda in every desktop. Your screen reader stays the one you chose.
+
 - Sona Virtual Machines, Chase's program for virtual machines, can now be
   installed. It runs Windows and Linux in QEMU and KVM machines, in a
   window made for screen readers and laid out like VMware Workstation:

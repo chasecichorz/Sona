@@ -2846,6 +2846,9 @@ DESKTOP_CHOICES = [
 ]
 DESKTOPS_FILE = "/etc/nixos/sona-desktops.json"
 DESKTOPS_STATE = "/etc/sona/desktops.json"
+# On Arch each desktop is a package, installed and removed in Sona Manager's Desktops page
+# (the Sona desktop, and i3 with I38: sona-i3). MATE is Arch's own group of packages.
+ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3"}
 
 
 def desktop_name(ident):
@@ -2873,8 +2876,10 @@ def desktops_state():
             return installed, start
     except (OSError, ValueError, AttributeError):
         pass
-    # A system from before desktops.nix: the Sona desktop, and MATE.
-    return ["sona"] + (["mate"] if mate_installed() else []), "x"
+    # A system from before desktops.nix, or Sona on Arch: the Sona desktop, and MATE and i3
+    # with I38 where they are installed.
+    return (["sona"] + (["mate"] if mate_installed() else [])
+            + (["i3"] if shutil.which("sona-i3-session") else [])), "x"
 
 
 def desktops_installed():
@@ -21021,7 +21026,7 @@ def run_gui(update=False, tab=None, fix=None):
             chosen, running = desktop_choice(), desktop_running()
             rows = []
             for ident, name, about in DESKTOP_CHOICES:
-                if on_arch() and ident not in installed:
+                if on_arch() and ident not in installed and ident not in ARCH_DESKTOP_PACKAGES:
                     continue
                 state = ["installed" if ident in installed else "not installed"]
                 if ident == chosen:
@@ -21061,10 +21066,10 @@ def run_gui(update=False, tab=None, fix=None):
             ident = self.need(self.desktops, "No desktop is selected.")
             if not ident or not self.free() or not self.need_installed():
                 return
-            if on_arch():
-                self.tell("On Arch, desktops are installed with the package manager.", True)
-                return
             name = desktop_name(ident)
+            if on_arch():
+                self.arch_desktop_change(action, ident, name)
+                return
             try:
                 desktops_after(action, ident)
             except RuntimeError as e:
@@ -21104,6 +21109,33 @@ def run_gui(update=False, tab=None, fix=None):
             verb = {"add": "Installing", "remove": "Removing", "start": "Choosing"}[action]
             self.work(f"{verb} {name}. You may be asked for your password.",
                       self.as_root(["desktop", action, ident]), done)
+
+        def arch_desktop_change(self, action, ident, name):
+            """On Arch a desktop is a package: Sona Manager installs it (with the update of
+            the whole system that Arch needs) or removes it, as any program."""
+            package = ARCH_DESKTOP_PACKAGES.get(ident)
+            if action == "start" or not package:
+                self.tell("On Arch, " + name + (" is installed with the package manager." if not
+                          package else " starts for each person: Use the selected desktop."), True)
+                return
+            if action == "remove" and desktop_choice() == ident:
+                self.tell(f"{name} starts when you log in. Choose another desktop to use "
+                          "first, then remove it.", True)
+                return
+            question = (f"Install {name}? Sona Manager installs {package} and updates the "
+                        "whole Arch system, which needs the internet." if action == "add" else
+                        f"Remove {name}? Your settings for it stay in your home folder, so "
+                        "installing it again finds them.")
+            if not self.ask(question):
+                return
+
+            def done(result, error):
+                self.refresh_desktops()
+                self.tell(result + ("" if error or action == "remove" else
+                                    " To use it: Use the selected desktop, then log out."), error)
+            self.work(f"{'Installing' if action == 'add' else 'Removing'} {name}. You may be "
+                      "asked for your password.",
+                      self.as_root([action, package]), done)
 
         def build_menu(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
