@@ -10,6 +10,16 @@ says.
 December 24, 2026
 -----------------
 
+- Sona on Arch: i3 with I38 can be chosen in Sona Manager's Desktops, as on
+  NixOS. Install the selected desktop installs it (the sona-i3 package),
+  then Use the selected desktop chooses it for your account from your next
+  log in. The Sona desktop stays the default; nothing changes unless you
+  choose i3.
+
+- i3 with I38: at your first log in to i3, I38's setup no longer leaves a
+  startup entry for Orca in your home folder, which made Orca talk over
+  Linda in every desktop. Your screen reader stays the one you chose.
+
 - Sona Kids: Choose the tiles for the selected account, on Sona Manager's
   Family page, chooses a child's tiles with no terminal. Each of Sona's
   tiles can be turned on or off, programs from the menu can be added (not
@@ -25,20 +35,6 @@ December 24, 2026
   message that was only the end of gh's help. Sona no longer asks gh for
   the option it now refuses, and when gh fails, Sona says gh's real error.
   Found by Brandon. Nothing to change on your side.
-
-
-December 24, 2026
------------------
-
-- Sona on Arch: i3 with I38 can be chosen in Sona Manager's Desktops, as on
-  NixOS. Install the selected desktop installs it (the sona-i3 package),
-  then Use the selected desktop chooses it for your account from your next
-  log in. The Sona desktop stays the default; nothing changes unless you
-  choose i3.
-
-- i3 with I38: at your first log in to i3, I38's setup no longer leaves a
-  startup entry for Orca in your home folder, which made Orca talk over
-  Linda in every desktop. Your screen reader stays the one you chose.
 
 
 December 23, 2026
