@@ -17,8 +17,8 @@ automatic login is a file in /run, which this writes, so it can never
 outlive the setup or a power cut. The window can do one thing as root:
 hand its answers through the door, /run/sona-first-start/door, which only
 root and the setup account can open. The answers are applied exactly as
-the text setup applies them (sona-first-start), the same account, the same
-checks, the same build.
+the text setup applies them (sona-first-start's apply_answers), the same
+account, the same checks, the same build.
 
 What comes through the door: one line of JSON per request, and one or more
 lines of JSON back.
@@ -270,32 +270,11 @@ def keep_rate(rate):
 # ---------- applying the answers ----------
 
 def apply_answers(answers, password, say):
-    """The text setup's own way (its apply_answers, once Sona on Arch's
-    reset is in), or the same steps it is made of."""
-    if hasattr(fs, "apply_answers"):
-        return fs.apply_answers(answers, password, say)
-    problem = (fs.name_problem(answers.get("name") or "")
-               or fs.account_problem(answers.get("account") or "")
-               or fs.hostname_problem(answers.get("hostname") or "")
-               or (None if password else "The password can't be empty.")
-               or (None if isinstance(answers.get("autologin"), bool)
-                   else "Say whether the computer logs in by itself."))
-    if problem:
-        return None, problem
-    fs.write_json(at(fs.STATE), {"account": answers["account"], "time": time.time()}, 0o600)
-    try:
-        fs.make_account(answers, password)
-        fs.write_setup(answers)
-    except (RuntimeError, OSError) as e:
-        fs.start_over(answers)
-        return None, str(e)
-    system, why = fs.build_system(say)
-    if not system:
-        fs.start_over(answers)
-        return None, "Making the system didn't work." + (f" It says: {why}" if why else "")
-    fs.write_json(at(fs.STATE), {"account": answers["account"], "system": system,
-                                 "time": time.time()}, 0o600)
-    return system, ""
+    """The text setup's own way (sona-first-start's apply_answers): the
+    account with its password, its setup, and on NixOS its system. (system,
+    "") when done; (None, why in words) when not, with the account taken out
+    again."""
+    return fs.apply_answers(answers, password, say)
 
 
 ANSWER_KEYS = ("name", "account", "autologin", "hostname", "rate")
