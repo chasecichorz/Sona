@@ -424,11 +424,11 @@
     "sonobus": {
       "flake": false,
       "locked": {
-        "lastModified": 1796697077,
-        "narHash": "sha256-6Vr04BiECkLlSmhmdrZTO3du4/E0plz3G8xkFvwaxkA=",
+        "lastModified": 1798111014,
+        "narHash": "sha256-SlggGd+mU1ibN4G8Z1NCwNa4krbEOqlN2puxKQ9zesM=",
         "owner": "sona-linux",
         "repo": "sonobus",
-        "rev": "a0e1629ffecb6c2961b60c02c5a3814df89d399c",
+        "rev": "28e065171c16b1da461c4f9896728920a9327482",
         "type": "github"
       },
       "original": {
@@ -440,11 +440,11 @@
     "sonobus-window": {
       "flake": false,
       "locked": {
-        "lastModified": 1797446821,
-        "narHash": "sha256-MFBqL3chAIOghqV33iEVtrZPJMbSvR8yQAKPkhfNQSU=",
+        "lastModified": 1798111017,
+        "narHash": "sha256-xfgCNgsoqKaxDPZetB42pHUgWjNPqnZXNwJXeEtPrcs=",
         "owner": "sona-linux",
         "repo": "sonobus-window",
-        "rev": "4acf038cb0d8bd5513baa44d51460bcbbf97ba0a",
+        "rev": "3f243eac7dca7494f70fc46109b44115cd090171",
         "type": "github"
       },
       "original": {
