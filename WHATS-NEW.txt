@@ -24,6 +24,12 @@ December 24, 2026
   in ~/.local/share/sona-virtual-machines. It updates every day, like
   Sona's other apps.
 
+- Terminal shell: Zsh or Bash, on Sona Manager's Accounts page, chooses the
+  shell the selected person's terminals start, with no terminal. Zsh stays
+  Sona's usual; the list of people says when someone has another. It used
+  to need chsh, which the next update undid on NixOS, or a line in
+  configuration.nix. In a terminal: sona user-shell NAME bash (or zsh).
+
 - Open on the NVIDIA card: on a laptop with Intel or AMD graphics and an
   NVIDIA card set up in Sona Manager's Hardware category, a program's own
   menu in the Main Menu (the Menu key or Shift+F10 on it) has "Open on the

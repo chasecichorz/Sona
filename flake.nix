@@ -1857,6 +1857,17 @@
           # talk to: Fenrir's and the login screen's Speech Dispatcher went
           # silent with it, and the person's own went silent for good after
           # PipeWire restarted. Measured December 22, 2026.
+          # The shell chosen in Sona Manager's Accounts tab (sona user-shell,
+          # sona-users.json "shell"): Bash for that person, Zsh as before for
+          # everyone else, also over one written in configuration.nix.
+          shellBash = made ./checks/shell-choice { };
+          shellBashOver = made ./checks/shell-choice { users.users.sona.shell = pkgs.fish; };
+          shellChecked =
+            assert lib.assertMsg (lib.getName shellBash.users.users.sona.shell == "bash-interactive"
+                && lib.getName shellBashOver.users.users.sona.shell == "bash-interactive"
+                && lib.getName (made ./. { }).users.users.sona.shell == "zsh")
+              "The terminal shell chosen in Sona Manager (sona-users.json) is not the login shell";
+            "accounts: the terminal shell chosen in Sona Manager is the login shell";
           speechdLines = lib.splitString "\n" (made ./. { }).services.speechd.config;
           speechdChecked =
             assert lib.assertMsg (!lib.any (l: builtins.match "[[:space:]]*AudioOutputMethod.*pipewire.*" l != null) speechdLines)
@@ -1879,6 +1890,10 @@
               echo "${removableChecked}"
               echo "${desktopsChecked}"
               echo "${speechdChecked}"
+              echo "${shellChecked}"
+              # Choosing the terminal shell, NixOS and Arch, with no real
+              # account touched (checks/user-shell-test.py).
+              python3 ${./checks/user-shell-test.py} ${sonaTestRoot}
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
               # The Contributed program check (CONTRIBUTING.txt) on made-up
               # pull requests, with stand-ins for nix and GitHub
