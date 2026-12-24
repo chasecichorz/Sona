@@ -10,6 +10,12 @@ says.
 December 24, 2026
 -----------------
 
+- Sona on Arch: Sona Chat, Mumble voice chat in a window made for screen
+  readers, is there as on NixOS: Sona Manager, Find New Software, Sona Chat
+  (or sona add barnard). Barnard in the terminal is Sona's own too, with
+  Sona's changes (sona add barnard-terminal), in place of barnard-git. Both
+  update with Sona's other apps. Nothing changes unless you install them.
+
 - Sona Kids: Choose the tiles for the selected account, on Sona Manager's
   Family page, chooses a child's tiles with no terminal. Each of Sona's
   tiles can be turned on or off, programs from the menu can be added (not
@@ -25,16 +31,6 @@ December 24, 2026
   message that was only the end of gh's help. Sona no longer asks gh for
   the option it now refuses, and when gh fails, Sona says gh's real error.
   Found by Brandon. Nothing to change on your side.
-
-
-December 24, 2026
------------------
-
-- Sona on Arch: Sona Chat, Mumble voice chat in a window made for screen
-  readers, is there as on NixOS: Sona Manager, Find New Software, Sona Chat
-  (or sona add barnard). Barnard in the terminal is Sona's own too, with
-  Sona's changes (sona add barnard-terminal), in place of barnard-git. Both
-  update with Sona's other apps. Nothing changes unless you install them.
 
 
 December 23, 2026
