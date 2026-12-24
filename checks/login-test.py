@@ -17,7 +17,8 @@
 #   - Someone at a text console (Control+Alt+F2) is left there when the
 #     login screen starts, their typing stays there, and the login screen
 #     talks when they come back to it (Control+Alt+F1), and again each
-#     time its screen is in front again.
+#     time its screen is in front again. The same when they went there
+#     while the computer was starting (the last step restarts it).
 #   - Someone else logs in and is heard (the sound card is handed over
 #     from the login screen's voice), and after they log out nothing of
 #     theirs keeps the sound card, and the login screen is heard again.
@@ -297,3 +298,31 @@ with subtest("Without its helper, the login screen still talks, by itself"):
         print(machine.execute("cat /var/log/lightdm/seat0-greeter.log")[1])
     assert stop(alone) > HEARD, "Without its helper, the login screen said nothing."
     machine.fail("systemctl is-active sona-login-voice.service")
+
+with subtest("At the start of the computer, someone who goes to a text console stays there"):
+    # As helper 13's reset tests found: Control+Alt+F2 pressed while the
+    # computer starts, and typing there, before the login screen is up.
+    import time
+    machine.succeed("rm -rf /run/systemd/system/sona-login-voice.service.d && "
+                    "loginctl enable-linger sona")
+    machine.shutdown()
+    machine.start()
+    # Pressed again and again from the start of the boot, as a person might.
+    for _ in range(40):
+        machine.send_key("ctrl-alt-f2")
+        time.sleep(0.5)
+    machine.wait_for_unit("display-manager.service", timeout=300)
+    machine.sleep(10)
+    assert machine.succeed("fgconsole").strip() == "2", "The login screen took the screen at the start."
+    machine.fail("pgrep -u lightdm -f 'sona-login(-wrapped)? greeter'")
+    machine.wait_until_tty_matches("2", "login:", timeout=60)
+    machine.send_chars("early")
+    machine.wait_until_tty_matches("2", "login: *early", timeout=10)
+    print(machine.succeed("journalctl -b -t sona-login --no-pager -o cat"))
+    boot = capture("8-after-start.wav")
+    machine.send_key("ctrl-alt-f1")
+    machine.wait_until_succeeds("pgrep -u lightdm -f 'sona-login(-wrapped)? greeter'", timeout=120)
+    said("Sona login.", timeout=120)
+    machine.sleep(8)
+    assert machine.succeed("fgconsole").strip() == "1"
+    assert stop(boot) > HEARD, "The login screen said nothing when they came back to it after the start."
