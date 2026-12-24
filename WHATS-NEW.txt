@@ -29,6 +29,19 @@ December 24, 2026
   changes. SonoBus is in Sona Manager's All Software, Made by the Sona
   team, if it is not installed yet.
 
+- After Reset this computer, Remove everything, the first-start setup
+  that makes the new account now opens in a window that Linda reads,
+  instead of a text screen that talks by itself. It asks the same
+  questions: how fast to speak (said by itself first, before Linda
+  starts), your name, the account name, a password twice, whether the
+  computer logs you in by itself, Wi-Fi if the computer is not online,
+  and the computer's name, then reads your answers on a Ready page where
+  each one can be changed. Every page has buttons as well as keys: Back
+  (Escape), Repeat question (F1), Next (Enter), and Use the text setup
+  (Alt+T). The talking text setup is still there: Alt+T switches to it,
+  and it takes over by itself when the graphics or Linda don't come up.
+  Nothing changes for a computer that is not reset.
+
 - Linda, the screen reader, is at its newest version (December 24). Among
   what is new: Evolution's message text can be read and edited when you
   write an email, long text boxes in Chromium-based browsers are read

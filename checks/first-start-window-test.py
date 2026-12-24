@@ -327,12 +327,16 @@ try:
     run.key("Return")
     check("and Next comes back to Ready", run.focus("Make my account") is not None)
     run.key("Return")
-    check("making the account is said", run.announced("Making your account") is not None)
+    check("making the account is said (its words take the focus)",
+          run.focus("Making your account, and the system for it. This takes a few minutes. "
+                    "Don't switch the computer off.") is not None)
     check("with the build's progress", run.announced("Still setting up, half a minute so far.")
           is not None)
     check("then that it is done",
-          run.announced("All done. The computer restarts now, and then the talking login screen "
-                        "asks for your password.", 30) is not None)
+          run.focus("All done. The computer restarts now, and then the talking login screen "
+                    "asks for your password.", 30) is not None)
+    check("and the screen reader never hears a button that went away",
+          not any(e["kind"] == "focus" and e["name"] == "Next" for e in run.heard()))
     applied = [line for line in run.lines() if '"do": "apply"' in line]
     sent = json.loads(applied[0].split("door: ", 1)[1]) if applied else {}
     check("the answers reach the door",
@@ -385,9 +389,9 @@ try:
           run.announced("Making the system didn't work.", 30) is not None)
     check("and Try again has the focus", run.focus("Try again") is not None)
     run.key("Return")
-    check("Try again makes it", run.announced("All done.", 30) is not None)
-    check("this time logging in by itself", any("logs you in." in e.get("text", "")
-                                                for e in run.heard()))
+    f = run.wait_heard(lambda e: e["kind"] == "focus" and e["name"].startswith("All done."), 30)
+    check("Try again makes it", f is not None)
+    check("this time logging in by itself", f is not None and f["name"].endswith("logs you in."))
     check("the Wi-Fi password was never read out",
           not any('"right"' in json.dumps(e) or "wrong" == e.get("text") for e in run.heard()))
     run.end()

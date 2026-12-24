@@ -8,6 +8,10 @@ screen reader reads, after "Reset this computer, Remove everything".
         account from the answers the window hands over. Falls back to the
         talking text setup (sona-first-start) by itself when the graphics
         or the screen reader don't come up.
+    sona-first-start-graphical session
+        The setup's own session, which the login screen starts as the setup
+        account ("Sona first-start setup"): the window manager, the sound
+        output when there are several, then the window.
     sona-first-start-graphical window [--demo]
         The setup window, in the setup's own session, read by the screen
         reader. --demo shows it anywhere with nothing made, to try it
@@ -74,7 +78,14 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 TEXT_SETUP = os.environ.get("SONA_FIRST_START_PROGRAM", os.path.join(HERE, "sona-first-start"))
 
 SETUP_USER = "sona-setup"
+# The setup account's number. The login screen logs in by itself only
+# accounts numbered 1000 or more; this one is above the people's, below
+# Nix's builders, and leaves 1000 for the person (Fenrir speaks through
+# that account's sound).
+SETUP_UID = 29999
 SETUP_HOME = "/var/lib/sona-setup"
+# This program, for the setup's session to start its window with.
+PROGRAM = os.environ.get("SONA_FIRST_START_GRAPHICAL") or os.path.realpath(__file__)
 SESSION = "sona-first-start"
 RUN = "/run/sona-first-start"
 DOOR = RUN + "/door"
@@ -432,6 +443,8 @@ class Graphical:
         if self.ids is None:
             log(f"there is no {SETUP_USER} account")
             return False
+        if self.ids[0] < 1000 and not self.renumber():
+            return False
         if os.path.exists(at(TEXT_LATER)):
             log("the graphical setup didn't start before here, so the text setup is used")
             return False
@@ -441,6 +454,19 @@ class Graphical:
         write(at(LIGHTDM_FILE), lightdm_text())
         self.open_door()
         return True
+
+    def renumber(self):
+        """A setup account made before December 24, 2026 has a small number,
+        which the login screen won't log in by itself (NixOS never changes an
+        account's number once it exists). It gets SETUP_UID, now, before
+        anything of it runs."""
+        old = self.ids[0]
+        if run(["usermod", "--uid", str(SETUP_UID), SETUP_USER]) != 0:
+            log(f"{SETUP_USER} couldn't get the number {SETUP_UID}")
+            return False
+        self.ids = setup_ids()
+        log(f"{SETUP_USER} now has the number {SETUP_UID} (it had {old})")
+        return self.ids is not None and self.ids[0] >= 1000
 
     def watch(self):
         """Until the setup ends or the text setup takes over. Everything
@@ -517,6 +543,30 @@ class Graphical:
         remove(at(DOOR))
 
 
+def real_output(sinks):
+    """Whether "pactl list short sinks" names a sound output other than
+    PipeWire's dummy one, which comes first while the sound card is found."""
+    return any(line.split("\t")[1:2] not in ([], ["auto_null"]) for line in sinks.splitlines())
+
+
+def wait_for_sound(uid, limit=5):
+    """Up to limit seconds, until the setup account's sound server has found
+    a sound card: said before that, words go nowhere."""
+    runtime = f"/run/user/{uid}"
+    for _ in range(int(limit * 5)):
+        try:
+            sinks = subprocess.run(
+                ["runuser", "-u", SETUP_USER, "--", "env", f"XDG_RUNTIME_DIR={runtime}",
+                 f"PULSE_SERVER=unix:{runtime}/pulse/native", "pactl", "list", "short", "sinks"],
+                capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            sinks = ""
+        if real_output(sinks):
+            return True
+        time.sleep(0.2)
+    return False
+
+
 def notify_ready():
     """Tell systemd the automatic login is written (Type=notify), so the
     login screen, which comes after, can start."""
@@ -543,15 +593,18 @@ def serve():
         return 0
     g = Graphical(fs.Voice)
     if not g.prepare():
-        # Straight to the text setup, which talks at once.
+        # Straight to the text setup, which talks at once. Its mark is
+        # written before systemd is told, so the login screen, which waits
+        # for this, never starts.
         g.voice = None
-        notify_ready()
         g.fall_back("the graphical setup can't be used here")
+        notify_ready()
         return 0
     notify_ready()
     # So that nobody waits in silence while the graphics start.
     voice = fs.Voice()
     voice.start()
+    wait_for_sound(g.ids[0])
     voice.say("Starting the setup, one moment.")
     g.watch()
     return 0
@@ -702,6 +755,96 @@ class FakeWifi:
         return r
 
 
+class Reader:
+    """Linda, for the setup: started after the speed page, with Sona's
+    starting settings at the speed chosen, and watched. Not up in
+    READER_WAIT seconds, or quitting: once more, then the talking text setup
+    takes over."""
+
+    WAIT = float(os.environ.get("SONA_FIRST_START_READER_WAIT", "20"))
+
+    def __init__(self, door):
+        self.door = door
+        self.proc = None
+        self.rate = None
+        self.tries = 0
+        self.up = False
+        self.started = 0.0
+        self.given_up = False
+
+    def settings(self, rate):
+        try:
+            with open(fs.LINDA_INI, newline="") as f:
+                text = fs.linda_with_rate(f.read(), int(rate["linda_rate"]))
+        except (OSError, KeyError, TypeError, ValueError) as e:
+            log(f"Linda's starting settings: {e}")
+            return
+        folder = os.path.expanduser("~/.config/linda")
+        os.makedirs(folder, exist_ok=True)
+        write(os.path.join(folder, "nvda.ini"), text, 0o600)
+
+    def start(self, rate):
+        self.rate = rate
+        self.settings(rate)
+        args = ["linda"] + os.environ.get("SONA_FIRST_START_LINDA_ARGS", "").split()
+        log("starting the screen reader")
+        try:
+            self.proc = subprocess.Popen(args, start_new_session=True, stdin=subprocess.DEVNULL,
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            log(f"Linda can't be started: {e}")
+            self.proc = None
+        self.tries += 1
+        self.up = False
+        self.started = time.monotonic()
+
+    def stop(self):
+        if self.proc is not None:
+            run(["linda", "-q"], timeout=15)
+            if self.proc.poll() is None:
+                self.proc.terminate()
+        self.proc = None
+        self.tries = 0
+
+    def watch(self):
+        """In a thread of its own: asking Linda takes a moment, and the window
+        must not wait for it."""
+        threading.Thread(target=self.watching, daemon=True).start()
+
+    def watching(self):
+        while self.check():
+            time.sleep(2)
+
+    def check(self):
+        """Every two seconds. False when there is nothing more to watch."""
+        if self.given_up:
+            return False
+        if self.rate is None or (self.proc is None and self.tries == 0):
+            return True
+        if not self.up:
+            if self.proc is not None and run(["linda", "-k"], timeout=10) == 0:
+                self.up = True
+                log("the screen reader is running")
+                return True
+            if time.monotonic() - self.started < self.WAIT:
+                return True
+            why = f"not running after {self.WAIT:g} seconds"
+        elif self.proc is None or self.proc.poll() is not None:
+            why = "it quit"
+        else:
+            return True
+        if self.tries < 2:
+            log(f"the screen reader: {why}; starting it once more")
+            if self.proc is not None and self.proc.poll() is None:
+                self.proc.terminate()
+            self.start(self.rate)
+            return True
+        log(f"the screen reader: {why} again; the text setup takes over")
+        self.given_up = True
+        self.door.ask({"do": "text", "why": "reader"})
+        return False
+
+
 STEPS = ("speed", "name", "account", "password", "autologin", "wifi", "hostname", "ready",
          "making", "done")
 TITLES = {"speed": "Speech speed", "name": "Your name", "account": "Account name",
@@ -726,6 +869,7 @@ def window_main(demo=False):
         if os.environ.get("SONA_FIRST_START_" + name):
             setattr(inst, name, float(os.environ["SONA_FIRST_START_" + name]))
     door = DemoDoor() if demo else DoorClient(at(DOOR))
+    reader = None if demo else Reader(door)
     voice = DemoVoice() if os.environ.get("SONA_FIRST_START_DEMO_VOICE") else SpeechVoice()
     voice.start()
     wifi = FakeWifi() if demo else inst
@@ -827,18 +971,23 @@ def window_main(demo=False):
             self.stack.set_visible_child_name(step)
             self.title.set_text(TITLES[step])
             self.problem.set_text("")
-            self.back_button.set_visible(step not in ("speed", "making", "done"))
-            self.repeat_button.set_visible(step not in ("making", "done"))
-            self.next_button.set_visible(step not in ("making", "done"))
-            self.next_button.set_sensitive(step not in ("making", "done"))
-            self.text_button.set_visible(step not in ("making", "done"))
-            self.next_button.set_label({"speed": "_Use this speed", "ready": "_Make my account",
-                                        "wifi": "_Next"}.get(step, "_Next"))
-            self.next_button.grab_default()
-            # On the speed page the keys go to the chooser, not to the
-            # buttons (the screen reader isn't running yet).
-            for b in (self.text_button, self.next_button, self.repeat_button, self.back_button):
-                b.set_can_focus(step != "speed")
+            if step in ("making", "done"):
+                # The buttons go, but only once the focus is on the page's
+                # words: a focused button that goes is read out ("Next,
+                # unavailable").
+                getattr(self, "enter_" + step)()
+                target = self.focus_of[step]
+
+                def then():
+                    target.grab_focus()
+                    # The screen reader takes in a focus change a moment
+                    # after other changes.
+                    GLib.timeout_add(500, self.buttons_for, step)
+                    return False
+                GLib.idle_add(then)
+                demo_note("page: " + step)
+                return
+            self.buttons_for(step)
             getattr(self, "enter_" + step, lambda: None)()
             target = self.focus_of.get(step)
             if target is not None:
@@ -848,6 +997,24 @@ def window_main(demo=False):
             if later:
                 GLib.timeout_add(500, lambda: self.say(later) and False)
             demo_note("page: " + step)
+
+        def buttons_for(self, step):
+            busy = step in ("making", "done")
+            self.back_button.set_visible(step not in ("speed", "making", "done"))
+            self.repeat_button.set_visible(not busy)
+            # Hidden, never greyed out: a greyed-out button is read out,
+            # and Next does nothing on these pages anyway (go_next).
+            self.next_button.set_visible(not busy)
+            self.text_button.set_visible(not busy)
+            if not busy:
+                self.next_button.set_label({"speed": "_Use this speed",
+                                            "ready": "_Make my account"}.get(step, "_Next"))
+                self.next_button.grab_default()
+            # On the speed page the keys go to the chooser, not to the
+            # buttons (the screen reader isn't running yet).
+            for b in (self.text_button, self.next_button, self.repeat_button, self.back_button):
+                b.set_can_focus(step != "speed")
+            return False
 
         def complain(self, text):
             self.problem.set_text(text)
@@ -942,6 +1109,8 @@ def window_main(demo=False):
             before = self.ORDER[self.ORDER.index(self.step) - 1]
             if before == "wifi" and self.online:
                 before = "autologin"
+            if before == "speed":
+                self.reader_pauses()
             self.show_step(before)
 
         # ----- the speed (before the screen reader) -----
@@ -1069,8 +1238,14 @@ def window_main(demo=False):
             self.show_step("name")
 
         def reader_starts(self, rate):
-            """The screen reader takes over from here (the session starts it;
-            nothing to do in the demo)."""
+            """The screen reader takes over from here (not in the demo)."""
+            if reader:
+                reader.start(rate)
+
+        def reader_pauses(self):
+            """Back to the speed page: its samples are said alone."""
+            if reader:
+                reader.stop()
 
         # ----- the questions -----
 
@@ -1308,11 +1483,15 @@ def window_main(demo=False):
 
         def change(self, step):
             self.back_to_ready = step != "speed"
+            if step == "speed":
+                self.reader_pauses()
             self.show_step(step)
 
         def build_making(self, box):
-            self.question("making", "Making your account, and the system for it. This takes a "
-                          "few minutes. Don't switch the computer off.")
+            words = self.question("making", "Making your account, and the system for it. This "
+                                  "takes a few minutes. Don't switch the computer off.")
+            words.set_selectable(True)
+            self.focus_of["making"] = words
             self.progress = Gtk.Label(xalign=0)
             self.progress.set_line_wrap(True)
             box.pack_start(self.progress, False, False, 0)
@@ -1330,7 +1509,6 @@ def window_main(demo=False):
             self.over.hide()
             self.progress.set_text("")
             self.busy = True
-            self.later = self.questions["making"]
             answers = dict(self.answers)
             password = self.password
 
@@ -1365,6 +1543,8 @@ def window_main(demo=False):
 
         def build_done(self, box):
             self.done_label = self.question("done", "All done.")
+            self.done_label.set_selectable(True)
+            self.focus_of["done"] = self.done_label
 
         def enter_done(self):
             auto = self.answers["autologin"]
@@ -1372,7 +1552,6 @@ def window_main(demo=False):
                     + ("logs you in." if auto else "the talking login screen asks for your "
                        "password."))
             self.done_label.set_text(text)
-            self.later = text
             GLib.timeout_add_seconds(8, lambda: door.ask({"do": "finish"}) and False)
 
     win = Window()
@@ -1397,11 +1576,62 @@ def window_main(demo=False):
         demo_note("ready")
         return False
     GLib.idle_add(first_page)
+    if reader:
+        reader.watch()
     Gtk.main()
     return 0
 
 
+def session_main():
+    """The setup's own session, which the login screen starts as the setup
+    account while the setup waits: the window manager, the choice of sound
+    output when there are several, and the window, which starts the screen
+    reader after the speed page. Nothing else of a desktop: no keys, menu,
+    desktop, notices, update check or startup programs."""
+    if not os.environ.get("SONA_FIRST_START_LOGGED") and shutil.which("systemd-cat"):
+        # Into the journal, where the rest of the setup writes.
+        os.environ["SONA_FIRST_START_LOGGED"] = "1"
+        os.execvp("systemd-cat", ["systemd-cat", "-t", "sona-first-start-session",
+                                  PROGRAM, "session"])
+    try:
+        me = pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:
+        me = ""
+    if me != SETUP_USER or not os.path.exists(at(fs.FLAG)):
+        log("this session is only for the setup account, while the first-start setup waits")
+        return 1
+    os.environ.update(XDG_SESSION_TYPE="x11", GTK_MODULES="gail:atk-bridge",
+                      XDG_CURRENT_DESKTOP="Sona", XDG_SESSION_DESKTOP="sona-first-start")
+    run(["dbus-update-activation-environment", "--systemd", "DISPLAY", "XAUTHORITY",
+         "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "GTK_MODULES", "XDG_SESSION_TYPE"],
+        timeout=10)
+    helpers = []
+    if shutil.which("marco"):
+        helpers.append(subprocess.Popen(["marco", "--no-composite", "--replace"]))
+    # A real sound output (not PipeWire's dummy) before anything is said.
+    for _ in range(25):
+        try:
+            sinks = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True,
+                                   text=True, timeout=5).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            sinks = ""
+        if real_output(sinks):
+            break
+        time.sleep(0.2)
+    if shutil.which("sona-sound"):
+        run(["sona-sound", "pick", "--once"], timeout=300)
+    for tries in range(3):
+        code = subprocess.call(["systemd-cat", "-t", "sona-first-start-window", PROGRAM, "window"]
+                               if shutil.which("systemd-cat") else [PROGRAM, "window"])
+        log(f"the window ended ({code})" + ("; opening it again" if tries < 2 else ""))
+    for p in helpers:
+        p.terminate()
+    return 0
+
+
 def main(argv):
+    if argv[:1] == ["session"]:
+        return session_main()
     if argv[:1] == ["window"]:
         return window_main(demo="--demo" in argv[1:])
     if argv[:1] == ["serve"]:
