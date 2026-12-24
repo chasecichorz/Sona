@@ -10,9 +10,13 @@
 #   - The right one logs in, the keyring is opened with it, and the
 #     screen reader talks on the desktop.
 #   - Logging out ends at the login screen, which talks again.
+#   - A voice that is slow to start (as on a slower computer) still says
+#     the login screen's first words. Until December 24, 2026 the login
+#     screen waited 10 seconds for it, then spoke by itself, unheard, and
+#     stayed silent (issue 496).
 #   - Someone else logs in and is heard (the sound card is handed over
-#     from the login screen's voice), and after they log out the login
-#     screen talks again.
+#     from the login screen's voice), and after they log out nothing of
+#     theirs keeps the sound card, and the login screen is heard again.
 #
 # Everything the machine's sound card plays is recorded, one file for each
 # step, into this build's result (1-login-screen.wav and so on), so it can
@@ -124,6 +128,30 @@ with subtest("Logging out ends at the login screen, which talks again"):
     assert stop(again) > HEARD, "The login screen said nothing after logging out."
     machine.succeed("systemctl is-active display-manager.service")
 
+with subtest("A voice that is slow to start still says the first words"):
+    # As at the start of a slower computer: the person's sound server
+    # runs, the login screen is up, and its voice is there 25 seconds
+    # later.
+    machine.succeed("mkdir -p /run/systemd/system/sona-login-voice.service.d && "
+                    "printf '[Service]\\nExecStartPre=/run/current-system/sw/bin/sleep 25\\n' "
+                    "> /run/systemd/system/sona-login-voice.service.d/late.conf && "
+                    "systemctl daemon-reload")
+    machine.succeed("systemctl stop display-manager.service sona-login-voice.service")
+    before = int(machine.succeed(f"{VOICE_LOG} | grep -c 'Said: Sona login' || true").strip())
+    late = capture("4b-voice-late.wav")
+    machine.succeed("systemctl start display-manager.service")
+    machine.wait_until_succeeds("pgrep -u lightdm -f 'sona-login(-wrapped)? greeter'", timeout=120)
+    try:
+        machine.wait_until_succeeds(
+            f"[ $({VOICE_LOG} | grep -c 'Said: Sona login') -gt {before} ]", timeout=120)
+    finally:
+        print(machine.execute("cat /var/log/lightdm/seat0-greeter.log")[1])
+    machine.sleep(8)
+    assert stop(late) > HEARD, "The login screen said nothing when its voice came late."
+    machine.fail("pgrep -u lightdm -f speech-dispatcher")
+    machine.succeed("rm /run/systemd/system/sona-login-voice.service.d/late.conf && "
+                    "systemctl daemon-reload")
+
 def as_jon(command):
     return ("su - jon -c " + "'" + "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) "
             "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus; "
@@ -141,7 +169,7 @@ with subtest("Someone else logs in, and they are heard"):
     said("Sona login. Who is logging in?")
     machine.sleep(3)
     for _ in range(3):
-        if machine.execute(f"{VOICE_LOG} | tail -n 3 | grep -qF 'Said: Jon Test'")[0] == 0:
+        if machine.execute(f"{VOICE_LOG} | tail -n 3 | grep -q 'Said: .*Jon Test,'")[0] == 0:
             break
         machine.send_key("down")
         machine.sleep(2)
@@ -163,12 +191,25 @@ with subtest("Someone else logs in, and they are heard"):
 
 with subtest("After they log out, the login screen talks again"):
     before = int(machine.succeed(f"{VOICE_LOG} | grep -c 'Said: Sona login' || true").strip())
-    back = capture("7-after-second-person.wav")
     machine.succeed(as_jon("sona-session logout"))
     machine.wait_until_fails("pgrep -u jon -f 'bin/[.]?sona-session'", timeout=60)
+    # Nothing of theirs is left to keep their sound server, and with it
+    # the sound card. Until December 24, 2026 sona-sound watch's "pactl
+    # subscribe" stayed behind and kept it, and the login screen was
+    # silent after them.
+    try:
+        machine.wait_until_fails("pgrep -u jon -x 'pipewire|wireplumber|pipewire-pulse'",
+                                 timeout=60)
+    finally:
+        print(machine.execute("ps -u jon -o pid,ppid,args | cut -c1-150")[1])
     machine.wait_until_succeeds("systemctl is-active sona-login-voice.service", timeout=90)
     machine.wait_until_succeeds(
         f"[ $({VOICE_LOG} | grep -c 'Said: Sona login') -gt {before} ]", timeout=120)
+    # Recorded from now, so that nothing left of Jon's own speech counts:
+    # Alt+W has the login screen say where it is.
+    back = capture("7-after-second-person.wav")
+    machine.sleep(2)
+    machine.send_key("alt-w")
     machine.sleep(8)
     assert stop(back) > HEARD, "The login screen said nothing after the second person logged out."
 

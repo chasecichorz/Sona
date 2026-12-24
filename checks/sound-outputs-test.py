@@ -16,6 +16,11 @@ folder; real sound is never touched. Usage: sound-outputs-test.py ROOT
 4. A desktop like Chase's: digital and pro-audio settings and unplugged
    sockets must not add anything, and the names stay what they were, so a
    choice made before still counts.
+5. sona-sound watch ends with the desktop that started it, and its
+   "pactl subscribe" ends with it: asked to stop, killed, or left behind by
+   its desktop. Until December 24, 2026 that pactl stayed after a log out,
+   kept the person's sound server and the sound card, and the login screen
+   was silent after them.
 """
 
 import json
@@ -25,6 +30,11 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
+
+# The check of watch waits for real; the other checks make sona-sound's
+# sleeps (time.sleep, the same module) do nothing.
+REAL_SLEEP = time.sleep
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOUND = os.path.join(ROOT, "sona-tools", "sona-sound")
@@ -43,9 +53,16 @@ def check(ok, what):
 # active_profile and alsa number; "default" (a sink name); "calls".
 PACTL = r'''#!PYTHON
 import json, os, sys
+args = sys.argv[1:]
+if args == ["subscribe"]:
+    # Like the real one, it runs until it is ended. It notes who it is.
+    import time
+    with open(os.environ.get("FAKE_SUBSCRIBE", os.devnull), "a") as f:
+        f.write(f"{os.getpid()}\n")
+    time.sleep(600)
+    sys.exit(0)
 path = os.environ["FAKE_SOUND"]
 m = json.load(open(path))
-args = sys.argv[1:]
 m["calls"].append(args)
 
 def sinks():
@@ -109,6 +126,8 @@ json.dump(m, open(path, "w"))
 '''
 
 SILENT = "#!/bin/sh\nexit 0\n"
+# The stand-in loginctl: the session's state is in $FAKE_SESSION_STATE.
+LOGINCTL = '#!/bin/sh\ncat "$FAKE_SESSION_STATE" 2>/dev/null || echo active\n'
 SPD_SAY = '#!/bin/sh\necho "$@" >> "$FAKE_SAID"\n'
 
 
@@ -220,7 +239,7 @@ def run(scratch):
     bindir = os.path.join(scratch, "bin")
     os.makedirs(bindir)
     for name, text in (("pactl", PACTL), ("amixer", AMIXER), ("spd-say", SPD_SAY),
-                       ("paplay", SILENT), ("pw-metadata", SILENT)):
+                       ("paplay", SILENT), ("pw-metadata", SILENT), ("loginctl", LOGINCTL)):
         path = os.path.join(bindir, name)
         with open(path, "w") as f:
             f.write(text.replace("#!PYTHON", "#!" + sys.executable))
@@ -232,7 +251,7 @@ def run(scratch):
     os.environ.update(PATH=bindir + os.pathsep + os.environ.get("PATH", ""), HOME=home,
                       FAKE_SOUND=machine, FAKE_SAID=said,
                       XDG_RUNTIME_DIR=scratch, XDG_CONFIG_HOME=os.path.join(home, ".config"))
-    for name in ("pactl", "amixer", "spd-say", "paplay", "pw-metadata"):
+    for name in ("pactl", "amixer", "spd-say", "paplay", "pw-metadata", "loginctl"):
         check(shutil.which(name) == os.path.join(bindir, name), f"stand-in {name} is the one found")
     if FAILED:
         return
@@ -388,6 +407,108 @@ def run(scratch):
           "the Acer's speakers are new: the chooser asks once at login")
     snd.remember()
     check(snd.should_ask(snd.outputs()) is False, "and not again after that")
+
+    # 5. watch ends with its desktop, and so does its pactl subscribe.
+    watch_ends(scratch, load, acer)
+
+
+def gone(pid):
+    """Whether a process has ended (a zombie waiting for init counts)."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] in ("Z", "X")
+    except (OSError, IndexError):
+        return True
+
+
+def end(pid, mark):
+    """Stop what a failed check left running: only if it is still there
+    and is one of this check's own (its command line has mark in it)."""
+    import signal
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            line = f.read().decode("utf-8", "replace")
+    except OSError:
+        return
+    if mark in line and not gone(pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def wait_for(test, seconds):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if test():
+            return True
+        REAL_SLEEP(0.1)
+    return test()
+
+
+def watch_ends(scratch, load, acer):
+    import signal
+    time.sleep = REAL_SLEEP
+    pids = os.path.join(scratch, "subscribe.pids")
+    state = os.path.join(scratch, "session-state")
+    stand_in = os.path.join(scratch, "bin", "pactl")
+    os.environ.update(FAKE_SUBSCRIBE=pids, FAKE_SESSION_STATE=state, XDG_SESSION_ID="7")
+
+    def subscriber():
+        with open(pids) as f:
+            found = f.read().split()
+        return int(found[-1]) if found else None
+
+    def start():
+        load(acer(stuck=False))
+        open(pids, "w").close()
+        with open(state, "w") as f:
+            f.write("active\n")
+        w = subprocess.Popen([sys.executable, SOUND, "watch"], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        running = wait_for(lambda: subscriber() is not None, 15)
+        check(running, "watch runs pactl subscribe")
+        if not running:
+            w.kill()
+            w.wait()
+            return None, None
+        return w, subscriber()
+
+    for how in ("asked to stop (the desktop ends)", "killed",
+                "left behind by its session (logind says closing)"):
+        w, pid = start()
+        if not w:
+            return
+        if how == "killed":
+            w.kill()
+        elif how.startswith("asked"):
+            w.send_signal(signal.SIGTERM)
+        else:
+            with open(state, "w") as f:
+                f.write("closing\n")
+        try:
+            w.wait(timeout=25)
+            check(True, f"watch {how}: it ends")
+        except subprocess.TimeoutExpired:
+            check(False, f"watch {how}: it ends")
+            w.kill()
+            w.wait()
+        check(wait_for(lambda: gone(pid), 10), f"watch {how}: its pactl subscribe ends too")
+        end(pid, stand_in)
+
+    # And it keeps running while its session does.
+    w, pid = start()
+    if w:
+        REAL_SLEEP(12)
+        check(w.poll() is None and not gone(pid), "watch keeps running while its session is active")
+        w.send_signal(signal.SIGTERM)
+        try:
+            w.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            w.kill()
+            w.wait()
+        wait_for(lambda: gone(pid), 10)
+        end(pid, stand_in)
 
 
 if __name__ == "__main__":
