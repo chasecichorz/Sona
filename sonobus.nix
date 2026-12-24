@@ -39,7 +39,7 @@ let
 in
 stdenv.mkDerivation {
   pname = "sona-sonobus";
-  version = "1.0-sonobus-${sonobus.version}";
+  version = "2.0-sonobus-${sonobus.version}";
 
   # Sona's window for it, from its own repository (sonobus-window).
   src = windowSrc;
