@@ -227,6 +227,23 @@ for what, entry, words in cases:
     code, text = scenario(add(entry), offline=True)
     check(f"caught: {what}", code == 1 and words in text and "needs fixing" in text.splitlines()[0])
 
+# "fromCommunity" (a program promoted from Sona Community, sona_community.py):
+# an author's update may keep it as it was, but only a maintainer sets,
+# changes or drops it, because it hides that community program's own entry.
+promoted = dict(GOOD, fromCommunity="talking-dice")
+check("an update that keeps fromCommunity as it was is fine",
+      m.entry_problems("talking-dice", dict(promoted, version="1.0.1"), promoted, {}) == [])
+new_promoted = m.entry_problems("talking-dice", promoted, None, {})
+check("a new fromCommunity needs a maintainer",
+      len(new_promoted) == 1 and "needs a maintainer" in new_promoted[0])
+dropped = m.entry_problems("talking-dice", GOOD, promoted, {})
+check("dropping fromCommunity needs a maintainer",
+      len(dropped) == 1 and "needs a maintainer" in dropped[0])
+code, text = scenario(add(promoted), offline=True)
+check("a new program with fromCommunity goes to a maintainer, not back to its author",
+      code == 1 and "a maintainer must review this" in text.splitlines()[0]
+      and "is not a field" not in text)
+
 code, text = scenario(add(pid="spell-buddy"), offline=True)
 check("caught: changing an existing program to another repository needs a maintainer",
       code == 1 and "Moving a program to another repository needs a maintainer" in text
