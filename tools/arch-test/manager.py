@@ -273,6 +273,20 @@ def update():
     check("update completed" in said.lower() and not said.lower().startswith("error"),
           f"Sona Manager's update said it was done, after {minutes} minutes", said)
     pump(8)
+    if os.environ.get("SONA_TEST_RESTART"):
+        # A new Linda came with the update (tools/test-arch.py --update-package): she was
+        # started again before the report, and an open Postroom of an older build is named.
+        check("linda was updated, and was started again with the new version" in said.lower(),
+              "the report says Linda was started again with the new version", said)
+        if "postroom" in said.lower():
+            check("postroom is open and has a newer version now" in said.lower(),
+                  "the report names Postroom, open with a newer version", said)
+            mark("restart-apps")
+            press("alt+r")
+            again = wait_dialog(300, ["started again", "still open", "could not"])
+            check(again is not None and "started again with the new version: postroom" in again.lower(),
+                  "Restart them now started Postroom again with its new version", again or "")
+            pump(6)
     press("return")
     pump(3)
 

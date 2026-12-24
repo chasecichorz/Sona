@@ -65,16 +65,24 @@ as_user() {
 phase=$(cat "$state/next" 2>/dev/null)
 if [ -z "$phase" ]; then
 	phase=check
-	if [ -d "$drive/packages" ] || [ -f "$drive/sona-tools.tar" ]; then phase=local; fi
+	if [ -d "$drive/packages" ] || [ -d "$drive/update-packages" ] || [ -f "$drive/sona-tools.tar" ]; then
+		phase=local
+	fi
 fi
 say "PHASE $phase"
 case $phase in
 local)
 	report before
-	if [ -d "$drive/packages" ]; then
+	if [ -d "$drive/packages" ] || [ -d "$drive/update-packages" ]; then
 		repo=$state/repo
 		mkdir -p "$repo"
-		cp "$drive"/packages/*.pkg.tar* "$repo/"
+		[ -d "$drive/packages" ] && cp "$drive"/packages/*.pkg.tar* "$repo/"
+		# Only the update brings these in (tools/test-arch.py --update-package).
+		if [ -d "$drive/update-packages" ]; then
+			mkdir -p "$state/for-update"
+			cp "$drive"/update-packages/*.pkg.tar* "$repo/"
+			cp "$drive"/update-packages/*.pkg.tar* "$state/for-update/"
+		fi
 		repo-add -q "$repo/sona-test.db.tar.gz" "$repo"/*.pkg.tar.zst || fail "repo-add"
 		chmod -R a+rX "$repo"
 		# First of all repositories: pacman takes a package from the first one that has it.
@@ -82,10 +90,15 @@ local)
 			awk -v r="$repo" '!done && /^\[/ && !/^\[options\]/ {print "[sona-test]\nSigLevel = Optional TrustAll\nServer = file://" r "\n"; done = 1} {print}' \
 				/etc/pacman.conf > /tmp/pacman.conf && cat /tmp/pacman.conf > /etc/pacman.conf
 		say "local: pacman.conf: $(grep -A2 '^\[sona-test\]' /etc/pacman.conf | tr '\n' ' ')"
-		pacman -U --noconfirm "$repo"/*.pkg.tar.zst > /var/log/sona-arch-test-local.log 2>&1 ||
-			{ tail -20 /var/log/sona-arch-test-local.log | sed 's/^/sona-arch-test: pacman: /'; fail "the local packages did not install"; }
-		for f in "$repo"/*.pkg.tar.zst; do
-			say "local: installed $(pacman -Qp "$f" 2>/dev/null)"
+		if [ -d "$drive/packages" ]; then
+			pacman -U --noconfirm "$drive"/packages/*.pkg.tar.zst > /var/log/sona-arch-test-local.log 2>&1 ||
+				{ tail -20 /var/log/sona-arch-test-local.log | sed 's/^/sona-arch-test: pacman: /'; fail "the local packages did not install"; }
+			for f in "$drive"/packages/*.pkg.tar.zst; do
+				say "local: installed $(pacman -Qp "$f" 2>/dev/null)"
+			done
+		fi
+		for f in "$state"/for-update/*.pkg.tar.zst; do
+			[ -f "$f" ] && say "local: for the update: $(pacman -Qp "$f" 2>/dev/null)"
 		done
 	fi
 	if [ -f "$drive/sona-tools.tar" ]; then
@@ -132,8 +145,42 @@ check | after)
 		done
 	fi
 	pacman -Q > "$state/packages-$phase"
-	as_user python3 -u "$drive/manager.py" "$phase"
+	restart_test=
+	if [ "$phase" = check ] && ls "$state"/for-update/linda-*.pkg.tar.zst >/dev/null 2>&1; then
+		restart_test=yes
+		linda_before=$(pgrep -u "$user" -f 'share/linda/linda[.]py$' | head -1)
+		notify_before=$(pgrep -u "$user" -f 'sona-notify daemon' | head -1)
+		say "restart: before the update, Linda is process $linda_before, notifications $notify_before"
+		if ls "$state"/for-update/postroom-*.pkg.tar.zst >/dev/null 2>&1; then
+			as_user setsid postroom >/dev/null 2>&1 &
+			for _ in $(seq 60); do pgrep -u "$user" -f 'bin/postroom' >/dev/null && break; sleep 1; done
+			sleep 15
+			postroom_before=$(pgrep -u "$user" -f 'bin/postroom' | head -1)
+			say "restart: Postroom is open, process $postroom_before"
+		fi
+	fi
+	SONA_TEST_RESTART=$restart_test as_user python3 -u "$drive/manager.py" "$phase"
 	rc=$?
+	if [ -n "$restart_test" ]; then
+		linda_after=$(pgrep -u "$user" -f 'share/linda/linda[.]py$' | head -1)
+		notify_after=$(pgrep -u "$user" -f 'sona-notify daemon' | head -1)
+		say "restart: after the update, Linda is process $linda_after, notifications $notify_after; installed $(pacman -Q linda-git 2>&1)"
+		if [ -n "$linda_after" ] && [ "$linda_after" != "$linda_before" ] && [ -e /usr/share/linda/sona-restart-test ] &&
+			[ "$(stat -c %Y /proc/"$linda_after")" -ge "$(stat -c %Z /usr/share/linda/linda.py)" ]; then
+			say "restart: PASS: Linda was started again, after her new version was installed"
+		else
+			say "FAIL: Linda was not started again as her new version (before $linda_before, after $linda_after)"
+		fi
+		if [ -n "${postroom_before:-}" ]; then
+			postroom_after=$(pgrep -u "$user" -f 'bin/postroom' | head -1)
+			if [ -n "$postroom_after" ] && [ "$postroom_after" != "$postroom_before" ]; then
+				say "restart: PASS: Postroom was started again with its new version (process $postroom_after)"
+			else
+				say "FAIL: Postroom was not started again (before $postroom_before, after ${postroom_after:-none})"
+			fi
+		fi
+		tail -n 20 "/home/$user/.local/state/sona/session.log" 2>/dev/null | grep -i 'newer version' | sed 's/^/sona-arch-test: session.log: /'
+	fi
 	say "MARK manager-done"
 	if [ "$phase" = check ]; then
 		pacman -Q > "$state/packages-updated"

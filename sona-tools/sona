@@ -12033,6 +12033,7 @@ def x_library(path, name):
 class XScreen:
     def __init__(self):
         import ctypes
+        import time
         self.c = ctypes
         x11 = ctypes.CDLL(x_library("@libX11@", "libX11.so.6"))
         self.x11 = x11
@@ -12060,19 +12061,39 @@ class XScreen:
         if not self.dpy:
             raise RuntimeError("no X display")
         self.root = x11.XDefaultRootWindow(self.dpy)
-        self.xss = None
+        # Keys pressed anywhere, from now on: XInput 2's raw key events,
+        # which every program that asks for them on the root window gets.
+        # (The screen saver's idle time is no measure of typing: programs
+        # reset it, and on a desktop it seldom grew past a second.)
+        self.xi, self.xi_opcode = None, None
+        self.last_key = time.monotonic()
         try:
-            xss = ctypes.CDLL(x_library("@libXss@", "libXss.so.1"))
-            xss.XScreenSaverQueryInfo.restype = ctypes.c_int
-            xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
-                                                  ctypes.c_void_p]
-            xss.XScreenSaverQueryExtension.argtypes = [
-                ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
-            event, error = ctypes.c_int(), ctypes.c_int()
-            if xss.XScreenSaverQueryExtension(self.dpy, ctypes.byref(event), ctypes.byref(error)):
-                self.xss = xss
+            xi = ctypes.CDLL(x_library("@libXi@", "libXi.so.6"))
+            opcode, event, error = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+            x11.XQueryExtension.argtypes = [ctypes.c_void_p, ctypes.c_char_p,
+                                            ctypes.POINTER(ctypes.c_int),
+                                            ctypes.POINTER(ctypes.c_int),
+                                            ctypes.POINTER(ctypes.c_int)]
+            if x11.XQueryExtension(self.dpy, b"XInputExtension", ctypes.byref(opcode),
+                                   ctypes.byref(event), ctypes.byref(error)):
+                major, minor = ctypes.c_int(2), ctypes.c_int(0)
+                xi.XIQueryVersion.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int),
+                                              ctypes.POINTER(ctypes.c_int)]
+                if xi.XIQueryVersion(self.dpy, ctypes.byref(major), ctypes.byref(minor)) == 0:
+
+                    class Mask(ctypes.Structure):
+                        _fields_ = [("deviceid", ctypes.c_int), ("mask_len", ctypes.c_int),
+                                    ("mask", ctypes.POINTER(ctypes.c_ubyte))]
+                    bits = (ctypes.c_ubyte * 4)()
+                    bits[13 >> 3] |= 1 << (13 & 7)  # XI_RawKeyPress
+                    mask = Mask(1, 4, ctypes.cast(bits, ctypes.POINTER(ctypes.c_ubyte)))  # all master devices
+                    xi.XISelectEvents.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                                                  ctypes.c_void_p, ctypes.c_int]
+                    xi.XISelectEvents(self.dpy, self.root, ctypes.byref(mask), 1)
+                    x11.XSync(self.dpy, 0)
+                    self.xi, self.xi_opcode = xi, opcode.value
         except (OSError, AttributeError):
-            self.xss = None
+            self.xi = None
 
     def atom(self, name):
         return self.x11.XInternAtom(self.dpy, name.encode(), 0)
@@ -12137,20 +12158,28 @@ class XScreen:
         self.x11.XSync(self.dpy, 0)
         return True
 
-    def idle(self):
-        """Seconds since a key or the mouse was last used, or None."""
-        if not self.xss:
+    def keys_quiet(self):
+        """Seconds since a key was last pressed (counting from when this
+        started to listen), or None if keys can't be heard here."""
+        import time
+        if not self.xi:
             return None
         c = self.c
 
-        class Info(c.Structure):
-            _fields_ = [("window", c.c_ulong), ("state", c.c_int), ("kind", c.c_int),
-                        ("til_or_since", c.c_ulong), ("idle", c.c_ulong),
-                        ("event_mask", c.c_ulong)]
-        info = Info()
-        if not self.xss.XScreenSaverQueryInfo(self.dpy, self.root, c.byref(info)):
-            return None
-        return info.idle / 1000
+        class Cookie(c.Structure):
+            _fields_ = [("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int),
+                        ("display", c.c_void_p), ("extension", c.c_int), ("evtype", c.c_int)]
+
+        class Event(c.Union):
+            _fields_ = [("cookie", Cookie), ("pad", c.c_long * 24)]
+        self.x11.XPending.argtypes = [c.c_void_p]
+        self.x11.XNextEvent.argtypes = [c.c_void_p, c.c_void_p]
+        ev = Event()
+        while self.x11.XPending(self.dpy):
+            self.x11.XNextEvent(self.dpy, c.byref(ev))
+            if ev.cookie.type == 35 and ev.cookie.extension == self.xi_opcode:  # GenericEvent
+                self.last_key = time.monotonic()
+        return time.monotonic() - self.last_key
 
 
 def screen_windows():
@@ -12191,7 +12220,7 @@ def wait_until_quiet(log, quiet=QUIET_SECONDS, limit=QUIET_LIMIT):
                 told = True
             time.sleep(1)
             continue
-        idle = x.idle() if x is not None else None
+        idle = x.keys_quiet() if x is not None else None
         if idle is None:
             # How long nobody typed can't be told here: a pause, then go on.
             time.sleep(quiet)
@@ -12380,12 +12409,36 @@ def restart_helpers(helpers, log):
     return list(dict.fromkeys(done)), list(dict.fromkeys(left))
 
 
-def run_quietly(argv, timeout=60):
+def run_quietly(argv, timeout=60, env=None):
     try:
         return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=timeout).returncode
+                              stderr=subprocess.DEVNULL, timeout=timeout, env=env).returncode
     except (OSError, subprocess.TimeoutExpired):
         return None
+
+
+def desktop_env():
+    """The environment the desktop starts programs with, as the Sona
+    session wrote it down (sona-desktop.nix), with this session's screen
+    and bus: the screen reader started again here gets what Control+Alt+N
+    would give it, not Sona Manager's own additions. Without the session's
+    file, this program's own."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    env = {}
+    try:
+        with open(os.path.join(runtime, "sona-session-env"), "rb") as f:
+            for item in f.read().split(b"\0"):
+                if b"=" in item:
+                    k, v = item.split(b"=", 1)
+                    env[k.decode(errors="replace")] = v.decode(errors="replace")
+    except OSError:
+        return None
+    env.pop("SONA_SESSION_ENV", None)
+    for name in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",
+                 "XDG_RUNTIME_DIR"):
+        if os.environ.get(name):
+            env[name] = os.environ[name]
+    return env or None
 
 
 def to_screen_reader(text):
@@ -12478,19 +12531,20 @@ def restart_reader(key, log, say=None, wait=wait_until_quiet):
     time.sleep(3)
     since = time.time()
     log(f"{name} is started again with its new version.")
-    code = run_quietly(["sona-reader", "restart-running"], timeout=180)
+    env = desktop_env()
+    code = run_quietly(["sona-reader", "restart-running"], timeout=180, env=env)
     if code == 2:
         # An older sona-reader, without restart-running: the same, asked a
         # moment before.
         if find_reader(key) is None:
             return f"{name} was updated. {name} had stopped, so it was not started."
-        run_quietly(["sona-reader", "restart"], timeout=180)
+        run_quietly(["sona-reader", "restart"], timeout=180, env=env)
     elif code == 3:
         return f"{name} was updated. {name} had stopped, so it was not started."
     if reader_back(key, since):
         return f"{name} was updated, and was started again with the new version."
     log(f"{name} did not come back after the restart. Starting it once more.")
-    run_quietly(["sona-reader", key], timeout=180)
+    run_quietly(["sona-reader", key], timeout=180, env=env)
     if reader_back(key, since):
         return f"{name} was updated, and was started again with the new version."
     advice = (f"{name} did not start again after the update. Press {keys} to start it. If "
@@ -16880,7 +16934,8 @@ def run_gui(update=False, tab=None, fix=None):
             for line in p.stdout:
                 line = line.rstrip()
                 if line.startswith("Say: "):
-                    GLib.idle_add(lambda t=line[5:]: self.speak(t) and False)
+                    # In the Log too, as the window's other words.
+                    GLib.idle_add(lambda t=line[5:]: self.say(t) and False)
                 elif line.startswith("Result: "):
                     try:
                         after = json.loads(line[len("Result: "):])

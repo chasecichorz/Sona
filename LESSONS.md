@@ -394,6 +394,20 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - GIO hands a link of an unknown scheme to GApplication's open as
   "scheme:///path?query" ("postroom:open?..." came as
   "postroom:///open?..."). Parse it with urlsplit, not by its start.
+- The X server's idle time (the screen saver extension, xprintidle) is no
+  measure of whether someone is typing. On a real Sona desktop it went
+  back to zero about every second with nobody at the keyboard (programs
+  reset it), so "wait until a few seconds without keys" waited for good.
+  Listen for the keys themselves: XInput 2's raw key events, asked for on
+  the root window, reach every program that asks, and a mouse move is not
+  one (XScreen.keys_quiet in sona-tools/sona, with ctypes; tried on a
+  private Xvfb with xdotool, December 24, 2026). On Xvfb the idle time
+  does grow, so a test there cannot tell the two apart.
+- A program that Sona Manager starts gets Sona Manager's own environment,
+  with what its Nix wrapper added (GI_TYPELIB_PATH, XDG_DATA_DIRS and the
+  rest). For a screen reader or an open program started again, take the
+  desktop's own environment instead: the Sona session writes it to
+  $XDG_RUNTIME_DIR/sona-session-env (desktop_env in sona-tools/sona).
 
 
 ## 5. Hidden virtual machines
@@ -503,6 +517,17 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - The NixOS test driver checks the test script with a linter before it
   runs anything, and stops on an f-string with nothing in it. Run pyflakes
   on a new test script first: it finds the same.
+- A real update in a NixOS test, from one whole system to a newer one
+  (checks/restart-after-update-vm-test.py): the newer system is a
+  specialisation of the machine (a module with lib.hiPrio packages, for
+  example a new build of Linda), so both are in the machine's store.
+  Sona Manager's own update then runs as a person starts it, with two
+  stand-ins bind-mounted over both systems' sw/bin: nix, which does
+  nothing for "flake update", and nixos-rebuild, which sets the system
+  profile and runs the other system's switch-to-configuration test (the
+  test machine has no boot loader to install). Set system.switch.enable.
+- The NixOS test driver's type check refuses deprecated calls:
+  copy_from_vm stopped the build; use copy_from_machine.
 - A removable USB stick in a NixOS VM test: QEMU's usb-storage device
   ("-device qemu-xhci", "-drive if=none,id=stick,file=stick.img",
   "-device usb-storage,drive=stick,removable=on" in
@@ -857,6 +882,20 @@ a virtual machine.
   apps' own builds change. The list carries the time of the main commit
   it was made from and is passed over once the core is as new, so a
   weekly update never takes an app back and the list needs no cleaning.
+- An update changes the programs on the disk, not the running ones: they
+  keep the old version until they start again. Sona's own programs are
+  one package (sona-manager), so a change to any one of them moves all of
+  them in the store, and comparing store paths would start every helper
+  again for nothing. After an update Sona compares what each running
+  helper runs with the program installed now with the store hashes left
+  out (program_changed in sona-tools/sona); the screen reader and open
+  programs count any new build. On Arch, pacman writes every file of a
+  package anew, so a file changed after the process started (st_ctime),
+  or a program that is "(deleted)", means a newer version.
+- Never restart what carries the sound or the speech after an update
+  (PipeWire, WirePlumber, Speech Dispatcher, the accessibility bus, the
+  window manager, the desktop's session): it cuts the screen reader off.
+  Sona names them as used after the next log in (AFTER_LOGOUT).
 - Moving a source to a mirror changes nothing on any computer if the
   revs and hashes stay the same (December 23, 2026). A fixed-output
   download (fetchgit, fetchFromGitHub, fetchurl, fetchzip) is named only

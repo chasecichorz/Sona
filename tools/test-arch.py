@@ -33,6 +33,13 @@ Options:
   --package FILE        a locally built package (NAME-VERSION-x86_64.pkg.tar.zst), put in place
                         before the checks; more than one may be given. It goes into a repository
                         of its own, first in pacman.conf, so the update keeps it.
+  --update-package FILE a locally built package that only the update brings in: it goes into
+                        the same repository of its own, but is not installed before the checks.
+                        With a newer build of Linda (linda-git) the test also checks what happens
+                        after the update (Sona Manager, restart_after_update): Linda says "Linda
+                        was updated. Restarting." and runs again as the new one; with one of
+                        Postroom, Postroom is opened before the update, the update's report names
+                        it, and Restart them now (Alt+R) starts its new version.
   --sona-tools SOURCE   a Sona checkout's programs, put in place of the installed files made
                         from them before the checks, and again after every pacman run (so the
                         update runs with them too). SOURCE is a folder (". " for this one) or a
@@ -95,6 +102,7 @@ def parse():
     p = argparse.ArgumentParser(description="Sona on Arch in a hidden virtual machine.")
     p.add_argument("--disc")
     p.add_argument("--package", action="append", default=[])
+    p.add_argument("--update-package", action="append", default=[])
     p.add_argument("--sona-tools")
     p.add_argument("--disk")
     p.add_argument("--keep", action="store_true")
@@ -102,7 +110,7 @@ def parse():
     p.add_argument("--cache", default=os.path.join(
         os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "sona-test-arch"))
     o = p.parse_args()
-    for f in o.package:
+    for f in o.package + o.update_package:
         if not (os.path.isfile(f) and f.endswith(".pkg.tar.zst")):
             p.error(f"--package {f}: not a package file (NAME-VERSION-ARCH.pkg.tar.zst)")
     if o.disk and not os.path.isfile(o.disk):
@@ -192,6 +200,11 @@ class Test:
             for f in self.o.package:
                 shutil.copy(f, os.path.join(folder, "packages"))
                 self.say("local package:", os.path.basename(f))
+        if self.o.update_package:
+            os.makedirs(os.path.join(folder, "update-packages"))
+            for f in self.o.update_package:
+                shutil.copy(f, os.path.join(folder, "update-packages"))
+                self.say("local package for the update:", os.path.basename(f))
         if self.o.sona_tools:
             self.tools_tar(self.o.sona_tools, os.path.join(folder, "sona-tools.tar"))
         size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)
@@ -440,6 +453,17 @@ class Test:
                 self.say(f"start {name}, heard when the update was done: {done[:400] or '(nothing)'}")
                 if "update-done" in dict(marks) and "complete" not in done.lower():
                     self.fail(f"start {name}: Linda was not heard saying the update was completed")
+                if any(os.path.basename(f).startswith("linda-") for f in self.o.update_package):
+                    # A new Linda came with the update: before the report, the old Linda says
+                    # she is restarting; the report is read by the new one.
+                    before = self.between(heard, marks, "updating", "update-done")
+                    self.say(f"start {name}, heard before the report: {before[-500:] or '(nothing)'}")
+                    if "restarting" not in before.lower():
+                        self.fail(f"start {name}: Linda was not heard saying \"Linda was updated. "
+                                  "Restarting.\"")
+                    if "started again" not in done.lower() and "new version" not in done.lower():
+                        self.fail(f"start {name}: the new Linda was not heard reading that she was "
+                                  "started again")
             else:
                 checked = self.between(heard, marks, "check-for-updates", "end")
                 self.say(f"start {name}, heard after Check for updates: {checked[:400] or '(nothing)'}")
@@ -462,7 +486,8 @@ class Test:
         if os.path.exists(disk):
             os.unlink(disk)
         run(["qemu-img", "create", "-f", "qcow2", "-b", base, "-F", "qcow2", disk], stdout=subprocess.DEVNULL)
-        steps = ([("local", 1800)] if self.o.package or self.o.sona_tools else []) + [("check", 9000), ("after", 1800)]
+        steps = ([("local", 1800)] if self.o.package or self.o.update_package or self.o.sona_tools
+                 else []) + [("check", 9000), ("after", 1800)]
         for number, (phase, limit) in enumerate(steps, 2):
             self.say(f"{number}. {phase}, after {self.minutes()} minutes")
             text = self.boot(disk, drive, phase, limit)

@@ -88,9 +88,42 @@ elif name == "pkexec" and "user-shell" in args:
           "start it.")
 elif name == "pkexec" and "tailscale-operator" in args:
     print("Done: " + args[-1] + " can sign Tailscale in.")
+elif name in ("sudo", "pkexec") and args[-1:] == ["update"] and os.environ.get("STANDIN_LINDA_NEW"):
+    # Sona Manager's update, for checks/restart-window-test.py: done, as the
+    # real one says it.
+    print("The update is done. New versions of: Linda. No restart is needed.")
 elif name in ("sudo", "pkexec"):
     print("stand-in: no root here")
     sys.exit(1)
+elif name == "sona-reader" and args[:1] == ["restart-running"] and os.environ.get("STANDIN_LINDA_NEW"):
+    # The made-up Linda of an older build stops, and the new one starts
+    # (checks/restart-window-test.py), as sona-reader would. Noted: whether
+    # the window had already said it is restarting, and its report shown.
+    import signal, subprocess, time
+    try:
+        with open(os.environ["STANDIN_ORDER_LOG"], errors="replace") as f:
+            said = f.read()
+    except (KeyError, OSError):
+        said = ""
+    with open(os.environ["STANDIN_CALLS"], "a") as f:
+        f.write("restart-running: told first: "
+                + ("yes" if "said: Linda was updated. Restarting." in said else "no")
+                + "; report already: " + ("yes" if "said: The update is done" in said else "no")
+                + "\n")
+    pidfile = os.path.join(os.environ["XDG_RUNTIME_DIR"], "fake-linda.pid")
+    try:
+        old = int(open(pidfile).read())
+        os.kill(old, signal.SIGTERM)
+    except (OSError, ValueError):
+        print("No screen reader is running, so none was started.")
+        sys.exit(3)
+    for _ in range(50):
+        if not os.path.exists(f"/proc/{old}"):
+            break
+        time.sleep(0.1)
+    subprocess.Popen([sys.executable, os.environ["STANDIN_LINDA_NEW"]], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL)
 elif name == "tailscale" and args[:1] == ["up"]:
     import time
     print("", flush=True)

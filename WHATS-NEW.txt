@@ -10,6 +10,28 @@ says.
 December 24, 2026
 -----------------
 
+- New versions are used at once after an update, without logging out.
+  When an update brings a new Linda (or a new Orca or Cthulhu, if that is
+  your screen reader), it says "Linda was updated. Restarting." as soon as
+  you have stopped typing for a few seconds, and starts again with the new
+  version. Sona checks that it is back and talking; if not, it starts it
+  once more, and if that fails too, Speech Dispatcher tells you what to do.
+  A screen reader you quit stays quit. Sona's own background helpers whose
+  program changed, such as the system tray, notifications and Postroom's
+  mail check, are started again quietly. The sound system, Speech
+  Dispatcher and the desktop itself are never restarted, so the sound and
+  the speech are never cut: the update's report says they are used after
+  you log out. Programs you have open are never closed by themselves: the
+  report names the ones that have a newer version, with a Restart them now
+  button (Alt+R), which closes each one as Alt+F4 does, so it can ask you
+  to save first, and opens it again. The same button stays in Sona
+  Manager, Updates, if you choose Not now. What was restarted is in the
+  report and in Recent Changes. To keep the old behaviour, switch off
+  "Restart the screen reader by itself after it updates" in Sona Manager,
+  Updates (or type sona restart-after-update off): then nothing is started
+  again until you log out and back in. This works from the update after
+  the one that brings it.
+
 - The login screen talks again when automatic login is off. On a computer
   where the login screen's voice took more than a few seconds to start,
   the login screen gave up on it, spoke into a sound output nobody hears,

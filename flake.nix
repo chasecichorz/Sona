@@ -923,6 +923,90 @@
             };
             testScript = builtins.readFile ./checks/app-updates-vm-test.py;
           };
+          # After an update, the new versions in use at once (sona-tools/sona,
+          # restart_after_update), with a real update in a virtual machine
+          # nobody sees: Sona Manager's own update, which switches the running
+          # system to a newer one (the specialisation "newer": a new build of
+          # Linda, a changed system tray, Sona Manager's programs moved in the
+          # store but unchanged, and a newer build of a small test program
+          # that is open). Only fetching and building are stand-ins; the switch
+          # is real. Linda must say "Linda was updated. Restarting.", run again
+          # from the new system and talk; the tray must be started again and
+          # notifications not; the open program is named, and Restart them now
+          # restarts it with its new version; Linda quit is not started; with
+          # the switch off nothing is started. Everything the machine played
+          # is recorded into this build's result (1-update.wav and so on) to
+          # be turned into text (checks/restart-after-update-vm-test.py).
+          #     nix build -L .#sona-restart-after-update-test
+          sona-restart-after-update-test = let
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            # The system tray is Sona's to add (sona-programs.nix): added here.
+            withTray = { sona.programChoice = { added = [ "system-tray" ]; }; };
+            one = sonaSystem { dir = ./.; users = [ "sona" ]; modules = [ testMachine withTray ]; };
+            find = name: lib.findFirst (p: (p.pname or "") == name) null
+              one.config.environment.systemPackages;
+            mark = what: "\necho '# ${what} (restart after update test)' >> $out/bin/.sona-tray-wrapped\n";
+            # The newer system's tray: its program changed (a line more).
+            trayNewer = (find "sona-tray").overrideAttrs (o: {
+              postFixup = (o.postFixup or "") + mark "newer"; });
+            # Sona Manager's programs in another place in the store, the
+            # same programs: notifications must not be started again.
+            managerNewer = (find "sona-manager").overrideAttrs (o: {
+              postInstall = (o.postInstall or "") + "\ntouch $out/share/sona/restart-test-newer\n"; });
+            # A new build of Linda.
+            lindaNewer = ((import ./linda-package.nix { inherit linda; }).package).overrideAttrs (o: {
+              postInstall = (o.postInstall or "") + "\necho newer > $out/share/linda/sona-restart-test\n"; });
+            # A small program with a window, which says which version it is.
+            testApp = version: hostPkgs.callPackage ./checks/restart-test-app.nix { inherit version; };
+          in nixpkgs.lib.nixos.runTest {
+            name = "sona-restart-after-update";
+            inherit hostPkgs;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testMachine withTray ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              # The update switches the running system: it needs the switch.
+              system.switch.enable = true;
+              # Sona Manager's update without a password window.
+              security.sudo.wheelNeedsPassword = false;
+              environment.systemPackages = [
+                (testApp "one")
+                pkgs.xdotool
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+              ];
+              specialisation.newer.configuration = {
+                environment.systemPackages = [
+                  (lib.hiPrio lindaNewer)
+                  (lib.hiPrio trayNewer)
+                  (lib.hiPrio managerNewer)
+                  (lib.hiPrio (testApp "two"))
+                ];
+              };
+            };
+            testScript = builtins.readFile ./checks/restart-after-update-vm-test.py;
+          };
           # Reset this computer, Remove everything, and the talking
           # first-start setup after it (reset.nix, sona-tools/sona-first-start),
           # in a virtual machine nobody sees: the account, its files and its
@@ -2553,6 +2637,75 @@
                 ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
                 ${python}/bin/python3 ${./checks/manager-no-terminal-test.py} $t/tree \
                 ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $t/work $t/standins $t/etc
+              touch $out
+            '';
+          # After an update, Sona Manager's window puts the new versions in use
+          # (restart_after_update), typed with the keyboard on a hidden display
+          # under Marco: the switch on the Updates page; the screen reader
+          # (a made-up Linda of an older build) told it is restarting before
+          # sona-reader restart-running, and both before the report; Restart
+          # them now (Alt+R in the report, and the button on the Updates page)
+          # closing an open program of an older build and starting its new one
+          # (checks/restart-window-test.py). Every program that would change
+          # something is a stand-in (checks/manager-standin.py), in a private
+          # /etc that says NixOS, as in the manager-window check.
+          #     nix build -L .#checks.x86_64-linux.restart-window
+          restart-window =
+            let
+              python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
+              fakeLinda = version: pkgs.runCommand "linda-${version}" { } ''
+                mkdir -p $out/share/linda $out/bin
+                cat > $out/share/linda/linda.py <<'EOF'
+                # A made-up Linda (${version}) for checks/restart-window-test.py: it
+                # only notes that it runs, and writes a log with a voice, as Linda's.
+                import os, signal, sys, time
+                run = os.environ["XDG_RUNTIME_DIR"]
+                with open(os.path.join(run, "fake-linda.pid"), "w") as f:
+                    f.write(str(os.getpid()))
+                state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+                os.makedirs(os.path.join(state, "linda"), exist_ok=True)
+                with open(os.path.join(state, "linda", "nvda.log"), "w") as f:
+                    f.write("INFO - synthDriverHandler.setSynth\nLoaded synthDriver openevv\nNVDA initialized\n")
+                signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
+                while True:
+                    time.sleep(1)
+                EOF
+                printf '#!/bin/sh\nexit 0\n' > $out/bin/linda
+                chmod +x $out/bin/linda
+              '';
+              app = version: pkgs.callPackage ./checks/restart-test-app.nix { inherit version; };
+            in pkgs.runCommand "sona-restart-window-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out pkgs.gobject-introspection ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.marco}/share/gsettings-schemas/${pkgs.marco.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.mate-desktop}/share/gsettings-schemas/${pkgs.mate-desktop.name}";
+            } ''
+              t=$TMPDIR/t
+              mkdir -p $t/standins $t/tree
+              sed '1s|.*|#!${python}/bin/python3|' ${./checks/manager-standin.py} > $t/standins/standin
+              chmod 755 $t/standins/standin
+              for n in sudo sona systemctl sona-session sona-sound sona-tray sona-wifi pkexec \
+                  spd-say linda sona-reader loginctl gdbus xdg-open; do
+                ln -s standin $t/standins/$n
+              done
+              cp -r ${./sona-tools} $t/tree/sona-tools
+              chmod -R u+w $t/tree
+              chmod 755 $t/tree/sona-tools/sona
+              sed -i '1s|^#!/usr/bin/env python3$|#!${python}/bin/python3|' $t/tree/sona-tools/sona
+              # As sona-tools.nix installs it: the X libraries by their place.
+              substituteInPlace $t/tree/sona-tools/sona \
+                --replace-fail "@libX11@" "${pkgs.libX11}/lib/libX11.so.6" \
+                --replace-fail "@libXi@" "${pkgs.libXi}/lib/libXi.so.6"
+              mkdir -p $t/etc
+              cp -rL /etc/. $t/etc/ || true
+              printf 'ID=nixos\nNAME=NixOS\n' > $t/etc/os-release
+              export HOME=$t/home
+              ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --bind $t/etc /etc -- \
+                ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/restart-window-test.py} $t/tree \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool ${pkgs.marco}/bin/marco \
+                $t/work $t/standins $t/etc ${fakeLinda "old"} ${fakeLinda "new"} \
+                ${app "one"} ${app "two"}
               touch $out
             '';
           # The Main Menu's "Open on the NVIDIA card" (sona-menu), typed on a

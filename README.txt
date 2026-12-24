@@ -3313,6 +3313,33 @@ shortcuts for those same buttons.
   When an update changes something that only takes effect after a
   restart, or after logging out and back in, the window at the end says
   what changed and offers to restart or log out now.
+  After an update, the new versions are put in use at once where nothing
+  is lost by it. When your screen reader (Linda, or Orca or Cthulhu if you
+  chose one) has a new version, it says "Linda was updated. Restarting."
+  once you have stopped typing for a few seconds, never while a question
+  of the update is open, and starts again with the new version; Sona
+  checks that it runs and talks, starts it once more if not, and else
+  says through Speech Dispatcher what to do. A screen reader you quit is
+  never started. Sona's own background helpers whose program changed
+  (the system tray, notifications, the window switcher, the Talking
+  Clock, the Main Menu, Postroom's mail check and the like) are started
+  again quietly. The sound system, Speech Dispatcher, the accessibility
+  bus, the window manager and the desktop itself are never restarted,
+  because that would cut the sound or the speech: the report names them
+  as used after you log out. Open programs are never closed by
+  themselves: the report names the ones that have a newer version, and
+  its Restart them now button (Alt+R) closes each one as Alt+F4 does, so
+  it can ask you to save first, and starts it again. Not now leaves them,
+  and a Restart them now button stays on this page until you use it. What
+  was started again is in the report, and in Recent Changes with the
+  update ("Afterwards: ..."; on Arch, at the top of Recent Changes until
+  you list the restore points). "Restart the screen reader by itself after
+  it updates", on this page, is on unless you turn it off; off, the
+  screen reader and the helpers keep the old version until you log out
+  and back in (or Control+Alt+N starts the new Linda). In a terminal:
+  sona restart-after-update off (or on), and sona restart-apps for
+  Restart them now. sona update in a terminal does the same as the window
+  afterwards, and names the open programs.
 - Log: everything Sona Manager has said (no key of its own: Alt+L is
   All Software's).
 - F1: keyboard help. F10: the menus.
