@@ -47,6 +47,12 @@ elif name in ("pkexec", "sudo") and KIDS_TILES:
     sys.stdout.write(got.stdout)
     sys.stdout.write(got.stderr)
     sys.exit(got.returncode)
+elif name == "pkexec" and "user-shell" in args:
+    # "sona user-shell NAME SHELL" through the password window; the real one
+    # rebuilds the computer.
+    who, shell = args[args.index("user-shell") + 1:][:2]
+    print(f"{who}'s terminal shell is {shell.capitalize()} now. Terminals opened from now on "
+          "start it.")
 elif name == "pkexec" and "tailscale-operator" in args:
     print("Done: " + args[-1] + " can sign Tailscale in.")
 elif name in ("sudo", "pkexec"):

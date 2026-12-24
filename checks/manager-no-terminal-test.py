@@ -20,6 +20,8 @@ display, read from where the focus goes and what is said (SONA_DEBUG_FOCUS):
   Tailscale in (sona tailscale-operator, through the password window), runs
   tailscale up, opens the address it gives in the web browser and shows it
   with Open and Copy buttons.
+- Accounts: Terminal shell: Zsh or Bash asks which, with Zsh as the usual,
+  and runs sona user-shell through the password window;
 - Family: Choose the tiles for the selected account reads the child's
   tiles (sona kids tiles NAME, through the password window), names its
   lines and buttons in order, turns a tile off, moves one, adds a program
@@ -105,6 +107,9 @@ for path, data in (
         json.dump(data, f)
 with open(os.path.join(ETC, "sona", "kids-users"), "w") as f:
     f.write("conner\n")
+# An installed Sona, not the live disc (Sona Manager's flake()).
+with open(os.path.join(ETC, "sona", "flake"), "w") as f:
+    f.write("/etc/nixos#sona\n")
 # Programs in the menu, for Add a program: one with a field code, one that
 # opens in a terminal.
 APPS = os.path.join(WORK, "share", "applications")
@@ -418,6 +423,27 @@ try:
     key("Escape")
     stop(m)
 
+    # ----- Accounts: the terminal shell -----
+    m = open_on("accounts")
+    check(tab_to("Terminal shell: Zsh or Bash...", 30),
+          "Accounts: Tab reaches Terminal shell: Zsh or Bash", last_focus())
+    mark = len(log())
+    key("space")
+    time.sleep(1.5)
+    xdo("type", "--delay", "30", "bash")
+    key("Return")
+    time.sleep(0.8)
+    key("Return")
+    check(wait(lambda: f"user-shell {ME} bash" in calls(), 15),
+          "choosing Bash runs sona user-shell through the password window", calls()[-300:])
+    check(wait(lambda: any("terminal shell is Bash now" in x for x in said_since(mark)), 15),
+          "and says the terminal shell is Bash now", repr(said_since(mark)))
+    check("chsh" not in calls() and "usermod" not in calls(),
+          "and changes no account itself (that is root's part)")
+    time.sleep(1)
+    key("Return")
+    stop(m)
+
     # ----- Family: Sona Kids' tiles -----
     def child_tiles():
         try:
@@ -554,7 +580,7 @@ finally:
 if failures:
     try:
         with open(os.path.join(OUT, "sona.log"), errors="replace") as f:
-            print("\nThe end of Sona Manager's output:\n" + f.read()[-4000:])
+            print("\nSona Manager's output:\n" + f.read()[-30000:])
     except OSError:
         pass
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
