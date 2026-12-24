@@ -28,6 +28,8 @@
 #     straight to text.
 #   - Finishing: only after the account is made, then the automatic login,
 #     the speed note and the home are gone, and the computer restarts.
+#   - A setup account made before December 24, 2026 gets the number the
+#     login screen's automatic login needs.
 
 import importlib.machinery
 import importlib.util
@@ -190,7 +192,11 @@ def ask(request, uid_ok=True):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(10)
         s.connect(inside(g.DOOR))
-        s.sendall((json.dumps(request) + "\n").encode())
+        try:
+            s.sendall((json.dumps(request) + "\n").encode())
+        except (BrokenPipeError, ConnectionResetError):
+            # Refused: the door closed before the request was sent.
+            return []
         data = b""
         while True:
             try:
@@ -283,6 +289,22 @@ check("the window can hand over to the text setup (Alt+T, or no screen reader)",
       not runner.is_alive() and ("systemctl", "start", "--no-block", g.TEXT_UNIT) in ran)
 with open(inside(g.TEXT_MARK)) as f:
     check("and why is noted", "screen reader" in f.read())
+
+# ---------- an older setup account ----------
+
+# Made before December 24, 2026, it has a small number, which the login
+# screen won't log in by itself: it gets 29999 before anything else.
+os.remove(inside(g.TEXT_LATER))
+calls = []
+numbers = iter([(500, os.getgid()), (29999, os.getgid())])
+g.setup_ids = lambda: next(numbers)
+g.run = lambda cmd, timeout=60: calls.append(tuple(cmd)) or 0
+gr = g.Graphical(Voice)
+check("an older setup account gets the number 29999 first",
+      gr.prepare() is True and ("usermod", "--uid", "29999", "sona-setup") in calls
+      and gr.ids[0] == 29999)
+gr.close_door()
+g.setup_ids = lambda: (os.getuid(), os.getgid())
 
 # ---------- no password anywhere ----------
 
