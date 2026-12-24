@@ -461,6 +461,34 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   test script makes the file there before start_all()
   (checks/drives-vm-test.py). virtualisation.emptyDiskImages are drives
   inside the computer.
+- A NixOS test machine's own mounts (qemu-vm.nix) replace every other
+  fileSystems definition: it sets fileSystems with mkVMOverride. A
+  module's drives (sona-extra.nix's "drives") were silently left out of
+  the machine's /etc/fstab, and nothing said why. Give them again at the
+  same priority in the test (lib.mkVMOverride on each; flake.nix,
+  sona-inside-drives-test). A real Sona has no such override.
+- "Only one test driver at a time" (above) is about its network: the
+  driver puts its vde_switch socket in XDG_RUNTIME_DIR. Run outside the
+  sandbox, it used the person's real runtime folder, and a second driver
+  then hung at "start all VLans". Give each driver its own
+  (XDG_RUNTIME_DIR=/tmp/NAME/run, mode 700); then two run side by side.
+- Sona Manager in a test machine with no login screen thinks a change of
+  how it logs in waits for a restart (login_change_waiting), and runs
+  "nixos-rebuild boot", which opens nothing now. Tell it the machine
+  logs in at the text console (sona.textConsoleLogin in
+  /etc/nixos/sona-settings.json), as checks/inside-drives-vm-test.py does.
+- The test driver runs commands with pipefail: "yes | btrfstune" failed
+  although btrfstune worked, because yes lost its pipe. Use "echo y |".
+- Restart a test machine into another prebuilt system: set
+  os.environ["QEMU_KERNEL_PARAMS"] = "init=TOPLEVEL/init" before
+  machine.start(); the last init= on the kernel's line wins
+  (checks/inside-drives-vm-test.py, into a specialisation).
+- Sona's NixOS with Linux 7.1 or later gets the newer NTFS tools
+  (ntfsprogs-plus: ntfsck, mkntfs), and no ntfsfix and no ntfs-3g. Sona
+  Manager's NTFS check called ntfsfix, which was missing on every real
+  Sona, while the test machine, which added ntfs3g itself, passed. Set a
+  test machine up as Sona is (boot.kernelPackages, supportedFilesystems)
+  instead of adding the tools by hand.
 
 ### Hand-made QEMU, for the install discs
 

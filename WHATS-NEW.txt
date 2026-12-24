@@ -10,6 +10,26 @@ says.
 December 24, 2026
 -----------------
 
+- Drives inside the computer, in Sona Manager's Drives (Disk Space,
+  "Drives: use, check, repair or format"). A drive you moved into the
+  computer, with its files on it, opens at every start just as it is:
+  select it and press "Use this drive as it is". Nothing on it is
+  changed. It opens in a folder named after it, such as /media/Photos,
+  which the file manager shows. ext4, Btrfs, NTFS, exFAT and FAT32 drives
+  work. If the drive is ever gone, the computer still starts. Undo in
+  Recent Changes, or "Stop opening it at start", takes it back. The list
+  says each drive's model and size, each part's file system, name and
+  how full it is, whether it is open, and which drive the computer runs
+  from. "Erase and format" can now also erase a drive inside the
+  computer, as ext4, Btrfs, exFAT or NTFS, with a name you choose: it
+  first says what is on the drive and asks, then asks you to type the
+  word erase, and says a last warning. It never erases the drive the
+  computer runs from, or one that is open or in use as swap, LVM, RAID
+  or encryption. Afterwards it offers to open the drive at every start.
+  Checking and repairing Windows drives now works with Sona's newer NTFS
+  tools too. In a terminal: sona drives, drive-use, drive-stop,
+  drive-look and drive-erase.
+
 - The Gemini Window's and the Antigravity Window's sign-in choice for
   Vertex AI now says it is only for a computer where Google Cloud is
   already set up (with gcloud, a terminal program); the other choices need

@@ -1581,6 +1581,61 @@
             };
             testScript = builtins.readFile ./checks/drives-vm-test.py;
           };
+          # Disk Space's Drives for drives inside the computer, the part that
+          # runs as root (sona drive-use, drive-stop, drive-look, drive-erase),
+          # on six virtual drives in a machine set up like a Sona (Linux 7,
+          # NTFS, exFAT, Btrfs; checks/inside-drives-vm-test.py). Nothing is
+          # built in it: nixos-rebuild is a stand-in that switches, for real,
+          # to the system built here for the drives Sona Manager wrote
+          # (checks/inside-drives/N, through sona-extra.nix), or fails.
+          #     nix build -L .#sona-inside-drives-test
+          sona-inside-drives-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-inside-drives";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            nodes.machine = { pkgs, lib, ... }: let
+              standin = pkgs.writeShellScriptBin "nixos-rebuild" ''
+                # SONA-STANDIN: checks/inside-drives/switch.py says what it does.
+                exec ${pkgs.python3}/bin/python3 ${./checks/inside-drives/switch.py} "$@"
+              '';
+              step = n: ./checks/inside-drives + "/${toString n}";
+            in {
+              # sona-extra.nix also sets Sona's own options (Sona Kids).
+              options.sona = lib.mkOption { type = lib.types.anything; default = { }; };
+              config = {
+                # As on a Sona (sona.nix).
+                boot.kernelPackages = pkgs.linuxPackages_latest;
+                boot.supportedFilesystems = { ntfs = true; exfat = true; btrfs = true; };
+                environment.systemPackages = [ pkgs.python3 standin ];
+                environment.etc."sona-tools".source = ./sona-tools;
+                environment.etc."sona-test/expected".source = ./checks/inside-drives;
+                users.users.sona = { isNormalUser = true; uid = 1000; };
+                system.switch.enable = true;
+                # No real nixos-rebuild, only the stand-in.
+                system.disableInstallerTools = true;
+                virtualisation.emptyDiskImages = [ 512 512 512 512 512 512 ];
+                virtualisation.memorySize = 2048;
+                # One system for each step: the drives Sona Manager must have
+                # written by then.
+                specialisation = lib.listToAttrs (map (n: lib.nameValuePair "drives${toString n}" {
+                  configuration = { config, lib, pkgs, ... }: let
+                    extra = import ./sona-extra.nix { dir = step n; };
+                    # A test machine's own mounts (qemu-vm.nix) replace every
+                    # other fileSystems at a higher priority, which a real
+                    # Sona has not: so what sona-extra.nix itself gives
+                    # fileSystems is given again at that priority.
+                    drives = lib.concatMap (c: lib.optional (c ? fileSystems) c.fileSystems)
+                      (extra { inherit config lib pkgs; }).config.contents;
+                  in {
+                    imports = [ extra ];
+                    fileSystems = lib.mkMerge (map lib.mkVMOverride drives);
+                    environment.etc."sona-test/sona-hardware.json".source =
+                      step n + "/sona-hardware.json";
+                  };
+                }) (lib.range 0 5));
+              };
+            };
+            testScript = builtins.readFile ./checks/inside-drives-vm-test.py;
+          };
           # Sona Kids, in a virtual machine nobody sees (checks/kids-test.py):
           # it must boot straight into the locked kids launcher, show the
           # tiles, have no way to a terminal, browser or the normal menu,
@@ -2527,7 +2582,8 @@
               chmod 755 $t/standins/standin
               for n in sudo sona systemctl sona-session sona-sound sona-tray sona-wifi \
                   fprintd-enroll fprintd-verify fprintd-delete pkexec spd-say linda \
-                  sona-reader loginctl terminator tailscale xdg-open lsblk udisksctl; do
+                  sona-reader loginctl terminator tailscale xdg-open lsblk udisksctl \
+                  mkfs.ext4 mkfs.btrfs mkfs.exfat mkfs.ntfs; do
                 ln -s standin $t/standins/$n
               done
               # An executable copy, as Sona installs it.

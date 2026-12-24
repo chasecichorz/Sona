@@ -41,6 +41,11 @@ Options:
   --disk DISK.qcow2     skip the install: start from an installed disk kept by --keep. It is
                         not changed (the test writes to a copy-on-write file beside it).
   --keep                keep the installed disk (installed.qcow2 in the test folder) for --disk.
+  --drives              instead of steps 4 and 5: two more drives inside the machine, and Sona
+                        Manager's Drives (Disk Space) with keys: one with photos on it is used as
+                        it is, the other, empty, is erased and formatted, and both open at every
+                        start (fstab lines of Sona Manager's, by UUID and with nofail). After a
+                        restart both must be open, and Stop opening it at start closes one.
   --work FOLDER         the test folder (default: a new /tmp/sta-NAME). Keep it short: QEMU's
                         sockets are in it, and a socket's path may be 108 characters at most.
   --cache FOLDER        where the disc and the whisper model are kept (~/.cache/sona-test-arch).
@@ -98,6 +103,7 @@ def parse():
     p.add_argument("--sona-tools")
     p.add_argument("--disk")
     p.add_argument("--keep", action="store_true")
+    p.add_argument("--drives", action="store_true")
     p.add_argument("--work")
     p.add_argument("--cache", default=os.path.join(
         os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "sona-test-arch"))
@@ -194,6 +200,9 @@ class Test:
                 self.say("local package:", os.path.basename(f))
         if self.o.sona_tools:
             self.tools_tar(self.o.sona_tools, os.path.join(folder, "sona-tools.tar"))
+        if self.o.drives:
+            with open(os.path.join(folder, "drives-mode"), "w") as f:
+                f.write("Sona Manager's Drives, instead of the update (tools/test-arch.py --drives)\n")
         size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)
         image = os.path.join(self.work, "sonatest.img")
         if os.path.exists(image):
@@ -312,7 +321,8 @@ class Test:
     def boot(self, disk, drive, expected, limit):
         name = f"{len(self.boots) + 1}-{expected}"
         self.say(f"starting the installed system ({expected}): recording its sound")
-        self.qemu(["-drive", f"file={disk},if=virtio", "-drive", f"file={drive},format=raw,if=virtio"], name, net=True)
+        self.qemu(["-drive", f"file={disk},if=virtio", "-drive", f"file={drive},format=raw,if=virtio",
+                   *self.extra], name, net=True)
         wav = os.path.join(self.work, name + ".wav")
         self.monitor(f"wavcapture {wav} a")
         marks = []
@@ -418,6 +428,21 @@ class Test:
         for name, phase, marks, heard in self.boots:
             if phase == "local":
                 continue
+            if phase in ("drives", "drives-after"):
+                start = self.between(heard, marks, None, "support")
+                drives = self.between(heard, marks, "drives", "manager-done")
+                self.say(f"start {name}, heard before Sona Manager: {start[:600] or '(nothing)'}")
+                self.say(f"start {name}, heard in Drives: {drives[:1500] or '(nothing)'}")
+                low = drives.lower()
+                if phase == "drives" and not any(w in start.lower() for w in (
+                        "lind", "commands for controlling", "pressing other keys")):
+                    self.fail(f"start {name}: Linda was not heard at the start")
+                if "drive" not in low:
+                    self.fail(f"start {name}: Linda was not heard reading the drives")
+                for word in (("photos", "erase", "music") if phase == "drives" else ("music",)):
+                    if word not in low:
+                        self.fail(f"start {name}: Linda was not heard saying {word!r} in Drives")
+                continue
             start = self.between(heard, marks, None, "support")
             manager = self.between(heard, marks, "support", "check-for-updates")
             self.say(f"start {name}, heard before Sona Manager: {start[:600] or '(nothing)'}")
@@ -462,7 +487,18 @@ class Test:
         if os.path.exists(disk):
             os.unlink(disk)
         run(["qemu-img", "create", "-f", "qcow2", "-b", base, "-F", "qcow2", disk], stdout=subprocess.DEVNULL)
-        steps = ([("local", 1800)] if self.o.package or self.o.sona_tools else []) + [("check", 9000), ("after", 1800)]
+        # The two more drives of --drives, with serial numbers the machine finds them by.
+        self.extra = []
+        if self.o.drives:
+            for serial in ("SONADATA", "SONABLANK"):
+                image = os.path.join(self.work, serial.lower() + ".qcow2")
+                if os.path.exists(image):
+                    os.unlink(image)
+                run(["qemu-img", "create", "-f", "qcow2", image, "1G"], stdout=subprocess.DEVNULL)
+                self.extra += ["-drive", f"file={image},if=none,id={serial.lower()},format=qcow2",
+                               "-device", f"virtio-blk-pci,drive={serial.lower()},serial={serial}"]
+        later = [("drives", 2400), ("drives-after", 1800)] if self.o.drives else [("check", 9000), ("after", 1800)]
+        steps = ([("local", 1800)] if self.o.package or self.o.sona_tools else []) + later
         for number, (phase, limit) in enumerate(steps, 2):
             self.say(f"{number}. {phase}, after {self.minutes()} minutes")
             text = self.boot(disk, drive, phase, limit)

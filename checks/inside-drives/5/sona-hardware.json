@@ -1,0 +1,76 @@
+{
+  "drives": {
+    "0f0f0f0f-0000-4000-8000-00000000000f": {
+      "check": true,
+      "folder": "/media/Old Drive",
+      "kind": "ext4",
+      "name": "Old Drive",
+      "options": [
+        "nofail",
+        "x-systemd.device-timeout=10s",
+        "x-gvfs-show"
+      ]
+    },
+    "11111111-2222-4333-8444-555555555551": {
+      "check": true,
+      "folder": "/media/Photos",
+      "kind": "ext4",
+      "name": "Photos",
+      "options": [
+        "nofail",
+        "x-systemd.device-timeout=10s",
+        "x-gvfs-show"
+      ]
+    },
+    "11111111-2222-4333-8444-555555555552": {
+      "check": true,
+      "folder": "/media/My Music",
+      "kind": "ext4",
+      "name": "Music",
+      "options": [
+        "nofail",
+        "x-systemd.device-timeout=10s",
+        "x-gvfs-show"
+      ]
+    },
+    "11111111-2222-4333-8444-555555555553": {
+      "check": false,
+      "folder": "/media/Backup",
+      "kind": "btrfs",
+      "name": "Backup",
+      "options": [
+        "nofail",
+        "x-systemd.device-timeout=10s",
+        "x-gvfs-show"
+      ]
+    },
+    "1122334455667788": {
+      "check": false,
+      "folder": "/media/Windows",
+      "kind": "ntfs3",
+      "name": "Windows",
+      "options": [
+        "nofail",
+        "x-systemd.device-timeout=10s",
+        "x-gvfs-show",
+        "uid=1000",
+        "gid=100",
+        "umask=022"
+      ]
+    },
+    "ABCD-1234": {
+      "check": false,
+      "folder": "/media/Share",
+      "kind": "exfat",
+      "name": "Share",
+      "options": [
+        "nofail",
+        "x-systemd.device-timeout=10s",
+        "x-gvfs-show",
+        "uid=1000",
+        "gid=100",
+        "umask=022"
+      ]
+    }
+  }
+}
