@@ -692,7 +692,8 @@ If BitLocker is on, Windows may ask for its recovery key when started
 from Sona's boot menu: save the key first, or turn BitLocker off.
 
 Sona opens Windows' drives (NTFS) and exFAT USB sticks, in Files and in
-the terminal. If Windows' drive opens read only, or can't be opened,
+the terminal. To check, repair or format one: Sona Manager, Disk Space,
+"Drives: check, repair or format". If Windows' drive opens read only, or can't be opened,
 Windows didn't fully shut down (Fast Startup or hibernation). Start
 Windows and shut it down while holding Shift, or turn Fast Startup off
 for good: Control Panel, Power Options, "Choose what the power buttons
@@ -3152,6 +3153,13 @@ shortcuts for those same buttons.
   computer is running: use it when everything works and you want a
   short boot menu. Until the next change there is then no older version
   in the boot menu to fall back on.
+  "Drives: check, repair or format" lists USB drives, memory cards and
+  Windows drives. Check the selected drive looks for problems and changes
+  nothing; Repair fixes what it can; Format erases a USB drive or memory
+  card as exFAT (for Windows, Mac and Linux), NTFS or FAT32, with a name.
+  A drive that is open is closed first and opened again after. Drives
+  inside the computer are never formatted, and the parts the computer
+  starts and runs from are not listed.
 - Health Check (Alt+K): checks the internet, sound, Linda, disk space,
   background services, battery, clock and updates, and says what to do
   about anything wrong. Copy the report gives it to you to paste into a

@@ -57,13 +57,13 @@ done < <(find . -type f \
   -not -path './checks/studio-keys-test.py' -not -path './checks/mud-keys-test.py' \
   -not -path './checks/sound-editor-keys-test.py' -not -path './checks/assist-login-test.py' \
   -not -path './checks/assist-desk-test.py' -not -path './checks/reset-keep-test.py' -not -path './checks/reset-everything-test.py' \
-  -not -path './checks/teamtalk-test.py' -not -path './checks/kde-test.py' -not -path './checks/i3-test.py' -not -path './checks/all-software-test.py' -not -path './checks/update-track-vm-test.py' -not -path './checks/app-updates-vm-test.py' -not -path './checks/console-menu-test.py' \
+  -not -path './checks/teamtalk-test.py' -not -path './checks/kde-test.py' -not -path './checks/i3-test.py' -not -path './checks/all-software-test.py' -not -path './checks/update-track-vm-test.py' -not -path './checks/app-updates-vm-test.py' -not -path './checks/console-menu-test.py' -not -path './checks/drives-vm-test.py' \
   -not -path './teamtalk-bot/*' -not -path './daily-updater/*' -print0 | sort -z)
 # (checks/vm-test.py, checks/touch-test.py, checks/login-test.py, checks/braille-test.py, checks/kids-test.py,
 # checks/desktop-keys-test.py, checks/studio-keys-test.py, checks/mud-keys-test.py,
 # checks/sound-editor-keys-test.py, checks/assist-login-test.py, checks/assist-desk-test.py, checks/reset-keep-test.py, checks/reset-everything-test.py and
 # checks/teamtalk-test.py, checks/kde-test.py, checks/i3-test.py, checks/update-track-vm-test.py and
-# checks/app-updates-vm-test.py and checks/console-menu-test.py are left out: each is the
+# checks/app-updates-vm-test.py, checks/console-menu-test.py and checks/drives-vm-test.py are left out: each is the
 # script of a test in a virtual machine, and the names it uses without making them, "machine" and
 # "subtest", are handed to it by the test. The test's own tools read it
 # before they run it.

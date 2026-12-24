@@ -356,7 +356,7 @@ class ArchBackend:
                 "snapshots", "undo", "service", "services", "backup", "restore-files",
                 "save-setup", "restore-setup", "apply-setup", "info", "summary", "health",
                 "hardware", "autologin", "kids", "face", "user-add", "user-remove", "user-admin", "user-accessibility",
-                "user-shell",
+                "user-shell", "drive-check", "drive-repair", "drive-format",
                 "password", "passwd", "braille", "set", "unset", "set-time", "whats-new",
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
                 "manual", "tour", "support", "support-key", "sighted-help", "sightedhelp", "wifi", "wi-fi",
