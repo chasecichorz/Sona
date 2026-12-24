@@ -467,7 +467,11 @@ def finished(restart):
     """The setup is done: it won't run again, and the computer restarts
     (or, when the system for the account is already the one running,
     the login starts)."""
-    for path in (STATE, FLAG):
+    # Also the graphical setup's notes (sona-first-start-graphical): that it
+    # didn't start here, and the speed chosen, which the next setup after a
+    # later Remove everything must not find.
+    for path in (STATE, FLAG, "/var/lib/sona/first-start-text",
+                 "/var/lib/sona/first-start-rate.json"):
         try:
             os.remove(at(path))
         except FileNotFoundError:

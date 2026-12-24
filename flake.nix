@@ -966,6 +966,51 @@
             };
             testScript = builtins.readFile ./checks/reset-everything-test.py;
           };
+          # The first-start setup in a window that Linda reads, after Remove
+          # everything (reset.nix, sona-tools/sona-first-start-graphical), in a
+          # virtual machine nobody sees: the login screen logs the setup
+          # account in by itself, the speed page speaks, Linda reads every page
+          # as keys are typed on the machine's own keyboard, the account is
+          # made, and at the next start it logs in and nothing of the setup is
+          # left, the password in no log or file. The sound is recorded into
+          # this build's result (1-graphical-setup.wav) and Linda's log too
+          # (2-linda.log), for tools/hear-recording.sh
+          # (checks/first-start-graphical-test.py). Nothing is really built.
+          #     nix build -L .#sona-first-start-graphical-test
+          sona-first-start-graphical-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-first-start-graphical";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ ];
+                modules = [ {
+                  services.qemuGuest.enable = true;
+                  system.stateVersion = "26.11";
+                } ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.etc."sona-test/flake.nix".source = ./installer/flake.nix;
+              system.switch.enable = true;
+              # Nothing is built in the machine, and it is switched off at
+              # the end (instead of restarted) so the test can start it again.
+              systemd.services.sona-first-start-graphical.environment = {
+                SONA_FIRST_START_BUILD = "stand-in";
+                SONA_FIRST_START_RESTART = "poweroff";
+              };
+              # What Linda says, in her log (for this test only).
+              environment.sessionVariables.SONA_FIRST_START_LINDA_ARGS = "--debug-logging";
+            };
+            testScript = builtins.readFile ./checks/first-start-graphical-test.py;
+          };
           # Braille displays (braille.nix, and "sona braille" in Sona
           # Manager), in a small virtual machine nobody sees: BRLTTY must
           # start for a USB braille plug and for the display chosen in Sona

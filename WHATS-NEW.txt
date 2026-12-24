@@ -10,6 +10,19 @@ says.
 December 24, 2026
 -----------------
 
+- After Reset this computer, Remove everything, the first-start setup
+  that makes the new account now opens in a window that Linda reads,
+  instead of a text screen that talks by itself. It asks the same
+  questions: how fast to speak (said by itself first, before Linda
+  starts), your name, the account name, a password twice, whether the
+  computer logs you in by itself, Wi-Fi if the computer is not online,
+  and the computer's name, then reads your answers on a Ready page where
+  each one can be changed. Every page has buttons as well as keys: Back
+  (Escape), Repeat question (F1), Next (Enter), and Use the text setup
+  (Alt+T). The talking text setup is still there: Alt+T switches to it,
+  and it takes over by itself when the graphics or Linda don't come up.
+  Nothing changes for a computer that is not reset.
+
 - Postroom can tell you about new mail while it is closed. Each account
   has a switch for it in Postroom's File, Edit Account: "Tell me about new
   mail when Postroom is closed" (Alt+A there). While it is on, Postroom
