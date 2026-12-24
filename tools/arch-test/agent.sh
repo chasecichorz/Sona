@@ -65,7 +65,7 @@ as_user() {
 phase=$(cat "$state/next" 2>/dev/null)
 if [ -z "$phase" ]; then
 	phase=check
-	if [ -d "$drive/packages" ] || [ -f "$drive/sona-tools.tar" ]; then phase=local; fi
+	if [ -d "$drive/packages" ] || [ -d "$drive/offered" ] || [ -f "$drive/sona-tools.tar" ]; then phase=local; fi
 fi
 say "PHASE $phase"
 case $phase in
@@ -86,6 +86,23 @@ local)
 			{ tail -20 /var/log/sona-arch-test-local.log | sed 's/^/sona-arch-test: pacman: /'; fail "the local packages did not install"; }
 		for f in "$repo"/*.pkg.tar.zst; do
 			say "local: installed $(pacman -Qp "$f" 2>/dev/null)"
+		done
+	fi
+	if [ -d "$drive/offered" ]; then
+		# Offered as Sona's repository offers a new package: not installed now. Its address has
+		# sonalinux.com/arch in it, so Sona Manager takes it for Sona's (sona_repo, and the
+		# app updates look only there), and it is first, so the update takes from it too.
+		offer=/var/lib/sona-arch-test/offer/sonalinux.com/arch
+		mkdir -p "$offer"
+		cp "$drive"/offered/*.pkg.tar* "$offer/"
+		repo-add -q "$offer/sona-offer.db.tar.gz" "$offer"/*.pkg.tar.zst || fail "repo-add (offered)"
+		chmod -R a+rX /var/lib/sona-arch-test
+		grep -q '^\[sona-offer\]' /etc/pacman.conf ||
+			awk -v r="$offer" '!done && /^\[/ && !/^\[options\]/ {print "[sona-offer]\nSigLevel = Optional TrustAll\nServer = file://" r "\n"; done = 1} {print}' \
+				/etc/pacman.conf > /tmp/pacman.conf && cat /tmp/pacman.conf > /etc/pacman.conf
+		say "local: pacman.conf: $(grep -A2 '^\[sona-offer\]' /etc/pacman.conf | tr '\n' ' ')"
+		for f in "$offer"/*.pkg.tar.zst; do
+			say "local: offered $(pacman -Qp "$f" 2>/dev/null)"
 		done
 	fi
 	if [ -f "$drive/sona-tools.tar" ]; then
@@ -132,13 +149,17 @@ check | after)
 		done
 	fi
 	pacman -Q > "$state/packages-$phase"
-	as_user python3 -u "$drive/manager.py" "$phase"
+	first=
+	[ "$phase" = check ] && [ -f "$drive/apps-first" ] && first=apps-first
+	as_user python3 -u "$drive/manager.py" "$phase" $first
 	rc=$?
 	say "MARK manager-done"
 	if [ "$phase" = check ]; then
 		pacman -Q > "$state/packages-updated"
 		changed=$(comm -13 <(sort "$state/packages-check") <(sort "$state/packages-updated") | wc -l)
 		say "update: $changed packages are new or have a new version"
+		[ -f /var/log/sona-manager-catch-up.log ] &&
+			sed 's/^/sona-arch-test: catch-up: /' /var/log/sona-manager-catch-up.log
 		comm -13 <(sort "$state/packages-check") <(sort "$state/packages-updated") | grep -E '^(linux|linda|sona|sona-manager|sona-desktop|pacman|systemd|glibc|python|gtk3) ' |
 			sed 's/^/sona-arch-test: update: now /'
 		if [ "$rc" = 0 ]; then

@@ -7,6 +7,10 @@ into the machine's own X server, and what has the keyboard read from the accessi
                        letter go to Updates, Speech, Installed Programs and System, and Tab
                        goes into each. Then, in Updates: Check for updates, Install now, the
                        password in the password window, and the update's own result.
+    manager.py check apps-first
+                       the same, but in Updates Update apps now first, with the password, and
+                       its result; then a wait for what it brought (sona-manager-catch-up, on an
+                       older Sona Manager) to finish, before Check for updates.
     manager.py after   the same start, then Check for updates must say that there is nothing
                        left to install.
 
@@ -239,6 +243,60 @@ def check_for_updates():
     return said
 
 
+def password():
+    """The password window (pkexec, through the Sona desktop's own password window)."""
+    node = wait_focus(lambda n: info(n, "role") == Atspi.Role.PASSWORD_TEXT, 90)
+    if node is not None:
+        check(True, "the password window has the keyboard", describe(node))
+        mark("password")
+        Atspi.generate_keyboard_event(0, os.environ.get("SONA_TEST_PASSWORD", ""), Atspi.KeySynthType.STRING)
+        pump(1)
+        press("return")
+    else:
+        say("no password window came (the account may need none):", describe(focus["now"]))
+
+
+CATCH_UP_LOG = "/var/log/sona-manager-catch-up.log"
+CATCH_UP_END = ("up to date:", "nothing to do", "left as it is", "left for the full update",
+                "did not install", "could not", "no newer", "still busy")
+
+
+def update_apps_first():
+    """Updates, Tab to Update apps now, press it, the password, its result. Then, while what it
+    brought finishes, the catch-up's own log (sona-manager-catch-up) until it says it ended."""
+    node = go("t", "Updates")
+    if node is None:
+        return
+    press("tab")
+    node = wait_focus(lambda n: info(n, "name") == "Update apps now", 5)
+    if not check(node is not None, "Tab from Check for updates goes to Update apps now",
+                 describe(focus["now"])):
+        return
+    mark("update-apps")
+    press("space")
+    password()
+    said = wait_dialog(1800, ["updated", "error", "no app", "nothing", "open", "tried again", "failed"])
+    check(said is not None and not said.lower().startswith("error"), "Update apps now finished",
+          said or describe(focus["now"]))
+    pump(8)
+    press("return")
+    end, last = time.time() + 900, ""
+    while time.time() < end:
+        try:
+            with open(CATCH_UP_LOG) as f:
+                last = f.read().strip().splitlines()[-1:] or [""]
+                last = last[0]
+        except OSError:
+            last = ""
+        if any(w in last for w in CATCH_UP_END):
+            break
+        pump(5)
+    mark("caught-up")
+    check("up to date:" in last, "Sona Manager caught up after Update apps now", last or "(no catch-up log)")
+    # Time for the desktop to read the catch-up's notice aloud.
+    pump(20)
+
+
 def update():
     said = check_for_updates()
     if said is None:
@@ -252,16 +310,7 @@ def update():
         return
     mark("install-now")
     press("alt+i")
-    # The password window (pkexec, through the Sona desktop's own password window).
-    node = wait_focus(lambda n: info(n, "role") == Atspi.Role.PASSWORD_TEXT, 90)
-    if node is not None:
-        check(True, "the password window has the keyboard", describe(node))
-        mark("password")
-        Atspi.generate_keyboard_event(0, os.environ.get("SONA_TEST_PASSWORD", ""), Atspi.KeySynthType.STRING)
-        pump(1)
-        press("return")
-    else:
-        say("no password window came (the account may need none):", describe(focus["now"]))
+    password()
     mark("updating")
     started = time.time()
     said = wait_dialog(6000, ["update completed", "error", "failed", "didn't", "not accepted", "nothing changed"])
@@ -300,6 +349,8 @@ def main():
         if node is not None:
             check(in_list(node, "System settings") and rows(node) > 0, "System lists this computer's settings",
                   f"{rows(node)} rows; {describe(node)}")
+        if "apps-first" in sys.argv[2:]:
+            update_apps_first()
         update()
     else:
         said = check_for_updates()
