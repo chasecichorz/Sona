@@ -952,6 +952,18 @@ Super key opens MATE's menu, and USB drives are said aloud. Your
 settings in each desktop are kept apart. The login screen's list of
 sessions has "Sona desktop" and "MATE" too.
 
+On Sona on Arch, i3 with I38 is the sona-i3 package. The Desktops
+category lists it even before it is installed: Install the selected
+desktop installs it (with an update of the whole system, as Arch needs)
+and Remove the selected desktop removes it; then Use the selected desktop
+chooses it for your account, as on NixOS. MATE comes from Arch (sudo
+pacman -S mate). I38's setup, at your first log in to i3, writes a
+startup entry for the first screen reader it finds (Orca, if it is
+installed) into .config/autostart in your home folder, which every
+desktop reads, so Orca would talk over Linda. Sona takes that entry away
+again at once, on NixOS and Arch: the screen reader is the one you chose
+(Control+Alt+Shift+S switches).
+
 - The Desktop (Super+D) is one plain list of what is in your Desktop
   folder, with your home folder and the trash at the top. Enter opens
   the selected one. The Menu key or Shift+F10 shows what else can be
