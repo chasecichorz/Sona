@@ -2437,6 +2437,26 @@
                 ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $t/work $t/standins $t/etc
               touch $out
             '';
+          # The Main Menu's "Open on the NVIDIA card" (sona-menu), typed on a
+          # hidden display with a made-up program that writes down how it was
+          # started, with and without nvidia-offload there
+          # (checks/menu-nvidia-test.py).
+          #     nix build -L .#checks.x86_64-linux.menu-nvidia
+          menu-nvidia =
+            let python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
+            in pkgs.runCommand "sona-menu-nvidia-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out pkgs.gobject-introspection ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}";
+            } ''
+              mkdir -p $TMPDIR/t
+              export HOME=$TMPDIR/t/home
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/menu-nvidia-test.py} ${./.} \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $TMPDIR/t
+              touch $out
+            '';
           # Sona Task Manager (Control+Shift+Escape, sona-task-manager): stand-in
           # programs are listed, ended, force closed, seen not responding,
           # and one named like the screen reader is refused, on a hidden
