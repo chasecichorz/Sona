@@ -408,11 +408,11 @@
     "sona-virtual-machines": {
       "flake": false,
       "locked": {
-        "lastModified": 1798101499,
-        "narHash": "sha256-tX8oBjtsAmGdoNITkWcnMSUYgMKgMSGWXa4/EVRbRwE=",
+        "lastModified": 1798104696,
+        "narHash": "sha256-qeDsbMWLPtWe0Y+l1vOOYBo4AF+hBnkuJRgat9Xid6Y=",
         "owner": "sona-linux",
         "repo": "sona-virtual-machines",
-        "rev": "56a3b94e994cf435c599fe543778596d4efea639",
+        "rev": "29f1e8fe8b14c11305a97747b4dbdd0127a9ef0a",
         "type": "github"
       },
       "original": {
@@ -504,11 +504,11 @@
     "storyshelf": {
       "flake": false,
       "locked": {
-        "lastModified": 1797975805,
-        "narHash": "sha256-+fbiig7hLT9B2MBZKQ4H2B9CzC4+yaXNw6P+/U5BZ+M=",
+        "lastModified": 1798058567,
+        "narHash": "sha256-oEKpAf1650ab6zm7N8zlRQQ2vfd3hnCENcMYhNR1uvA=",
         "owner": "sona-groop",
         "repo": "storyshelf",
-        "rev": "a88bba53e15e78dad739381e020f0e7311aac96f",
+        "rev": "e93ee606cea6a5951cfd75c3b8d011036cc5a027",
         "type": "github"
       },
       "original": {
