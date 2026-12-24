@@ -7,6 +7,11 @@ into the machine's own X server, and what has the keyboard read from the accessi
                        letter go to Updates, Speech, Installed Programs and System, and Tab
                        goes into each. Then, in Updates: Check for updates, Install now, the
                        password in the password window, and the update's own result.
+    manager.py check apps-first
+                       the same, but in Updates first the update (which a Sona Manager from
+                       before December 24, 2026 stops), then Update apps now, with the
+                       password, and a wait for what it brought (sona-manager-catch-up) to
+                       finish; then the update again.
     manager.py after   the same start, then Check for updates must say that there is nothing
                        left to install.
     manager.py drives  (--drives) Disk Space, Drives: the drive with photos on it is used as it
@@ -246,6 +251,81 @@ def check_for_updates():
     return said
 
 
+def update_password():
+    """The password window (pkexec, through the Sona desktop's own password window)."""
+    node = wait_focus(lambda n: info(n, "role") == Atspi.Role.PASSWORD_TEXT, 90)
+    if node is not None:
+        check(True, "the password window has the keyboard", describe(node))
+        mark("password")
+        Atspi.generate_keyboard_event(0, os.environ.get("SONA_TEST_PASSWORD", ""), Atspi.KeySynthType.STRING)
+        pump(1)
+        press("return")
+    else:
+        say("no password window came (the account may need none):", describe(focus["now"]))
+
+
+CATCH_UP_LOG = "/var/log/sona-manager-catch-up.log"
+CATCH_UP_END = ("up to date:", "nothing to do", "left as it is", "left for the full update",
+                "did not install", "could not", "no newer", "still busy")
+UPDATE_END = ["update completed", "error", "failed", "didn't", "not accepted", "nothing changed"]
+
+
+def catch_up_last():
+    try:
+        with open(CATCH_UP_LOG) as f:
+            return (f.read().strip().splitlines() or [""])[-1]
+    except OSError:
+        return ""
+
+
+def update_apps_first():
+    """What a person with a Sona Manager from before December 24, 2026 does: the update first
+    (that Sona Manager stops it at Arch's sdl2-compat), then Updates, Tab to Update apps now,
+    the password, and a wait for what it brought (sona-manager-catch-up) to end."""
+    said = check_for_updates()
+    if said is None:
+        return
+    if "updates are available" in said.lower():
+        # The full update also fetches every repository's list, which a computer fresh from
+        # the disc does not have yet; Update apps now needs them.
+        mark("first-update")
+        press("alt+i")
+        update_password()
+        said = wait_dialog(6000, UPDATE_END)
+        say("the first update said:", said or describe(focus["now"]))
+        pump(8)
+        press("return")
+        pump(3)
+    else:
+        press("return")
+        pump(3)
+    node = go("t", "Updates")
+    if node is None:
+        return
+    press("tab")
+    node = wait_focus(lambda n: info(n, "name") == "Update apps now", 5)
+    if not check(node is not None, "Tab from Check for updates goes to Update apps now",
+                 describe(focus["now"])):
+        return
+    mark("update-apps")
+    press("space")
+    update_password()
+    # Update apps now answers in Sona Manager's Log (not a dialog), which the accessibility bus
+    # did not show here, so the catch-up's own log says when it is over: it starts while the
+    # apps are updated. Linda's reading of its notice is checked by test-arch.py.
+    end, last = time.time() + 1800, ""
+    while time.time() < end:
+        pump(5)
+        last = catch_up_last()
+        if any(w in last for w in CATCH_UP_END):
+            break
+    mark("caught-up")
+    check("up to date:" in last, "Sona Manager caught up after Update apps now", last or "(no catch-up log)")
+    # Time for the desktop to read the catch-up's notice aloud.
+    pump(20)
+    mark("notice")
+
+
 def update():
     said = check_for_updates()
     if said is None:
@@ -259,19 +339,10 @@ def update():
         return
     mark("install-now")
     press("alt+i")
-    # The password window (pkexec, through the Sona desktop's own password window).
-    node = wait_focus(lambda n: info(n, "role") == Atspi.Role.PASSWORD_TEXT, 90)
-    if node is not None:
-        check(True, "the password window has the keyboard", describe(node))
-        mark("password")
-        Atspi.generate_keyboard_event(0, os.environ.get("SONA_TEST_PASSWORD", ""), Atspi.KeySynthType.STRING)
-        pump(1)
-        press("return")
-    else:
-        say("no password window came (the account may need none):", describe(focus["now"]))
+    update_password()
     mark("updating")
     started = time.time()
-    said = wait_dialog(6000, ["update completed", "error", "failed", "didn't", "not accepted", "nothing changed"])
+    said = wait_dialog(6000, UPDATE_END)
     minutes = round((time.time() - started) / 60)
     if said is None:
         check(False, "the update finished within 100 minutes", describe(focus["now"]))
@@ -521,6 +592,8 @@ def main():
         if node is not None:
             check(in_list(node, "System settings") and rows(node) > 0, "System lists this computer's settings",
                   f"{rows(node)} rows; {describe(node)}")
+        if "apps-first" in sys.argv[2:]:
+            update_apps_first()
         update()
     else:
         said = check_for_updates()
