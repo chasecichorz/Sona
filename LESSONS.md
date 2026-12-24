@@ -420,12 +420,20 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   turns system.switch.enable off). A test of something that runs it, even
   as a stand-in put over it with mount --bind, must set
   system.switch.enable = true (checks/reset-keep-test.py).
-- Only one test driver at a time on a computer. A second one hangs at
-  "start all VLans".
+- Only one test driver at a time on a computer, unless each has a
+  runtime folder of its own. The driver keeps its network switch
+  (vde1.ctl) and each machine's state (vm-state-machine, with its disk)
+  in XDG_RUNTIME_DIR, not in TMPDIR: on a person's desktop that is their
+  /run/user/NUMBER, shared by every helper. A second driver then hangs at
+  "start all VLans" (its switch can't take the socket and quits), and a
+  driver that starts deletes vm-state-machine even while another
+  helper's machine runs from it (December 24, 2026). Start every driver
+  with a short runtime folder of its own, mode 700:
+  mkdir -m 700 /tmp/NAME/xrt; env XDG_RUNTIME_DIR=/tmp/NAME/xrt ...
 - To try a changed test script without rebuilding the machine:
   d=$(nix build --no-link --print-out-paths .#sona-desktop-keys-test.driver)
-  mkdir -p /tmp/NAME/vm /tmp/NAME/out; cd /tmp/NAME/vm
-  env -u DISPLAY -u WAYLAND_DISPLAY TMPDIR=/tmp/NAME/vm \
+  mkdir -p /tmp/NAME/vm /tmp/NAME/out; mkdir -m 700 /tmp/NAME/xrt; cd /tmp/NAME/vm
+  env -u DISPLAY -u WAYLAND_DISPLAY TMPDIR=/tmp/NAME/vm XDG_RUNTIME_DIR=/tmp/NAME/xrt \
     $d/bin/nixos-test-driver --test-script SCRIPT -o /tmp/NAME/out
   The output folder gets Linda's log, the recordings and a picture of the
   screen for each failed check.
