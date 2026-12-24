@@ -210,8 +210,9 @@ def booted_system():
 
 
 def reset_one_account(user, linda_ini):
-    """Run reset_user_settings as that person, so that nothing in their home
-    folder (a link to somewhere else, say) can make root write elsewhere."""
+    """Run reset_user_settings as that person (their own user and groups), so
+    that nothing in their home folder (a link to somewhere else, say) can make
+    root write elsewhere."""
     name, home = user["name"], user["home"]
     if not os.path.isdir(at(home)):
         log(f"{name} has no home folder at {home}, nothing to put back")
@@ -221,7 +222,12 @@ def reset_one_account(user, linda_ini):
         done = reset_user_settings(at(home), linda_ini)
         log(f"{name}: put back " + (", ".join(done) or "nothing"))
         return
-    r = subprocess.run(["runuser", "-u", name, "--", sys.executable, os.path.realpath(__file__),
+    # setpriv, not runuser: this runs before anyone can log in, and runuser's login session
+    # waits for the login service, which isn't there yet (a long wait for each account on Arch).
+    import pwd
+    p = pwd.getpwnam(name)
+    r = subprocess.run(["setpriv", f"--reuid={p.pw_uid}", f"--regid={p.pw_gid}", "--init-groups",
+                        "--reset-env", "--", sys.executable, os.path.realpath(__file__),
                         "user-settings", "--linda-ini", linda_ini, "--home", home],
                        capture_output=True, text=True)
     for line in (r.stdout + r.stderr).splitlines():

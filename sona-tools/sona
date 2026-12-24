@@ -9231,10 +9231,10 @@ def reset_problem():
     plain installed Sona can: one whose /etc/nixos is still the one the
     installer made, with Sona Manager's files. A computer set up by hand
     (more files of its own, a flake.nix with more in it) would lose what
-    its person made, so it is turned down, and nothing is changed."""
+    its person made, so it is turned down, and nothing is changed. On Sona
+    on Arch the Arch backend says (sona_arch.py)."""
     if on_arch():
-        return ("Reset this computer is for Sona on NixOS. On this computer, use your "
-                "distribution's own way to start again.")
+        return backend.reset_problem()
     if not flake():
         return "This is the live system. There is nothing to reset."
     if flake() != PLAIN_SETUP:
@@ -9356,9 +9356,18 @@ def start_next_with(system, log):
     return False
 
 
+def reset_words(mode):
+    """What Reset this computer does, said before it asks."""
+    return backend.reset_words(mode) if on_arch() else RESET_WORDS[mode]
+
+
 def do_reset(mode, log, restart=True, keep_wifi=True):
     import time
     global REBUILT
+    if on_arch():
+        # Sona on Arch has no system to make again: its programs and services go back to the
+        # note of how it was set up (sona_arch.py, reset).
+        return backend.reset(mode, log, restart=restart, keep_wifi=keep_wifi)
     problem = reset_problem()
     if problem:
         raise RuntimeError(problem)
@@ -9438,7 +9447,7 @@ def reset_cli(args, log):
               "(with --no-wifi to remove the Wi-Fi networks too)")
         return 2
     problem = reset_problem()
-    if not problem and mode == "everything":
+    if not problem and mode == "everything" and not on_arch():
         try:
             reset_files(mode)
         except RuntimeError as e:
@@ -9447,7 +9456,7 @@ def reset_cli(args, log):
         print(problem)
         return 1
     if "--confirmed" not in flags:
-        print(RESET_WORDS[mode])
+        print(reset_words(mode))
         if mode == "everything":
             print("The Wi-Fi networks are removed too." if "--no-wifi" in flags else
                   "The Wi-Fi networks are kept (add --no-wifi to remove them too).")
@@ -13169,6 +13178,14 @@ def cli(argv):
             except ValueError:
                 value = args[1]
             result_out(backend.set_setting(args[0], value, undo=cmd == "unset"))
+        elif on_arch() and cmd == "reset-record":
+            # Run as root by the installer (disc), convert.sh (convert) and the sona package's
+            # first update with it (update): the note Reset This Computer goes back to.
+            if os.geteuid() != 0 or len(args) not in (1, 2) or args[1:] not in ([], ["--again"]):
+                print("Say it like this, as root: sona reset-record disc (or convert, or update), "
+                      "with --again to make the note again.")
+                return 2
+            print(backend.record_install(args[0], again=args[1:] == ["--again"]))
         elif on_arch() and cmd == "clean":
             if args not in ([], ["all"]):
                 raise RuntimeError("Use sona clean or sona clean all.")
@@ -23785,12 +23802,13 @@ def run_gui(update=False, tab=None, fix=None):
                 self.tell(problem, True)
                 return
             try:
-                reset_files("everything")
+                if not on_arch():
+                    reset_files("everything")
             except (RuntimeError, OSError) as e:
                 self.tell(str(e), True)
                 return
             keep = self.reset_wifi.get_active()
-            words = RESET_WORDS["everything"] + (
+            words = reset_words("everything") + (
                 " The Wi-Fi networks are kept." if keep else
                 " The Wi-Fi networks are removed too.")
             if not self.ask(words + " Do you want to remove everything?"):
@@ -23817,7 +23835,7 @@ def run_gui(update=False, tab=None, fix=None):
             if problem:
                 self.tell(problem, True)
                 return
-            if not self.ask(RESET_WORDS["keep-files"] + " Reset this computer now?"):
+            if not self.ask(reset_words("keep-files") + " Reset this computer now?"):
                 self.say("Nothing was changed.")
                 return
             self.work("Resetting this computer, keeping your files. This takes some "
