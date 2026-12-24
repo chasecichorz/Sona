@@ -226,6 +226,24 @@ means a free hidden display number such as :91 or :93, never :0.
 - Two writers of one temporary file lose: one replace fails, and that
   change is lost. Give each writer its own (tempfile.mkstemp), as
   sona-mic-effects' save_state does.
+- One sound card, one sound server at a time. Before anyone logs in,
+  the person's own sound server runs ("linger"), and the login screen's
+  voice (sona-login voice) and Fenrir speak through it. Fenrir and
+  RHVoice's Speech Dispatcher module keep a stream playing all the time
+  (silence, but playing), so whichever sound server they use keeps the
+  card. Any other account's sound server then finds no card and plays
+  into "Dummy Output": the login screen's own Speech Dispatcher, in the
+  lightdm account, was unheard every time it spoke by itself (issue 496,
+  December 24, 2026). And a sound server that stays after its person
+  logged out keeps the card from everyone after them. Look with "wpctl
+  status" as each account (XDG_RUNTIME_DIR=/run/user/UID): the account
+  that has "Built-in Audio" under Devices has the card.
+- A background program that starts a child must end it when it ends,
+  however it ends (PR_SET_PDEATHSIG, as sona-sound's die_with_parent).
+  sona-sound watch was ended at each log out, but its "pactl subscribe"
+  stayed: it kept the session "closing" (loginctl session-status shows
+  what is left in the session's scope), so the person's user manager and
+  sound server never stopped, and the login screen after them was silent.
 
 
 ## 4. Testing windows on a private display
@@ -383,6 +401,13 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   parecord from @DEFAULT_MONITOR@ (vm-test.py), or from outside with the
   QEMU monitor command "wavcapture FILE nowhere 44100 16 2"
   (login-test.py).
+- A recording that "passed" by its loudness may hold the wrong sound.
+  The login test recorded from before the second person logged out, and
+  their screen reader's last words made it loud, while the login screen
+  after them said nothing (December 24, 2026). Start the recording once
+  the old session is gone, have the screen say something (Alt+W on the
+  login screen), and turn the recording into text in pieces of a few
+  seconds: whisper hears music or nothing in a long one.
 - After a log out and back in inside the test, machine.wait_for_window
   fails: the test's own key to the screen (xauth) belongs to the old
   session. Look for windows as the person instead:

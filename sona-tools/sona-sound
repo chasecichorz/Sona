@@ -785,35 +785,80 @@ def follow_unplugged(tried):
     speak(text, sink)
 
 
+# How often watch looks whether the desktop that started it is still there.
+SESSION_LOOK = 10
+
+
+def die_with_parent():
+    """In a child, before it runs: it is ended when watch ends, however
+    watch ends (Linux's PR_SET_PDEATHSIG)."""
+    try:
+        import ctypes
+        import signal
+        ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGTERM, 0, 0, 0)
+    except (OSError, AttributeError):
+        pass
+
+
 def watch():
-    """Watch the sound system for changes for as long as the session runs."""
+    """Watch the sound system for changes for as long as the session runs.
+
+    It ends with the desktop that started it. Its "pactl subscribe" ends
+    with it. Until December 24, 2026 that pactl stayed behind after a log
+    out: it kept the person's session open, so their sound server stayed
+    and kept the sound card, and the login screen (and the next person)
+    was silent."""
     import select
+    import signal
+
+    def told_to_stop(*_):
+        raise SystemExit(0)
+
+    for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(number, told_to_stop)
+    parent = os.getppid()
     keep_auto_mute_off()
     tried = {}
-    while True:
-        try:
-            events = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE,
-                                      stderr=subprocess.DEVNULL, text=True)
-        except OSError:
-            return 1
-        follow_unplugged(tried)
-        due = None
+    events = None
+    try:
         while True:
-            wait = None if due is None else max(0.0, due - time.monotonic())
-            ready, _, _ = select.select([events.stdout], [], [], wait)
-            if ready:
-                line = events.stdout.readline()
-                if not line:
-                    break           # the sound system stopped (or restarted)
-                if " on card " in line or " on sink " in line or " on server " in line:
-                    due = time.monotonic() + SETTLE
-                continue
-            due = None
+            try:
+                events = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, text=True,
+                                          preexec_fn=die_with_parent)
+            except OSError:
+                return 1
             follow_unplugged(tried)
-        events.wait()
-        if os.environ.get("SONA_SOUND_WATCH_ONCE"):
-            return 0
-        time.sleep(5)
+            due = None
+            while True:
+                # The desktop that started watch (sona-session, or MATE's)
+                # has ended: so does watch.
+                if os.getppid() != parent:
+                    return 0
+                wait = SESSION_LOOK if due is None else max(0.0, due - time.monotonic())
+                ready, _, _ = select.select([events.stdout], [], [], wait)
+                if ready:
+                    line = events.stdout.readline()
+                    if not line:
+                        break           # the sound system stopped (or restarted)
+                    if " on card " in line or " on sink " in line or " on server " in line:
+                        due = time.monotonic() + SETTLE
+                    continue
+                if due is not None and time.monotonic() >= due:
+                    due = None
+                    follow_unplugged(tried)
+            events.wait()
+            events = None
+            if os.environ.get("SONA_SOUND_WATCH_ONCE"):
+                return 0
+            time.sleep(5)
+    finally:
+        if events is not None and events.poll() is None:
+            events.terminate()
+            try:
+                events.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                events.kill()
 
 
 def main():

@@ -10,6 +10,18 @@ says.
 December 24, 2026
 -----------------
 
+- The login screen talks again when automatic login is off. On a computer
+  where the login screen's voice took more than a few seconds to start,
+  the login screen gave up on it, spoke into a sound output nobody hears,
+  and then said nothing at all. It now waits for its voice and says "Sona
+  login" and the rest when the voice is ready, and if it ever has to speak
+  by itself, it says where you are again once its voice is back. It was
+  also silent after someone else had used the computer and logged out:
+  the sound helper of the desktop (sona-sound watch) left a small program
+  behind, which kept that person's sound running and the sound card with
+  it. Now it ends with the desktop. Reported with the feedback form.
+  Nothing to change on your side; it works after the next restart.
+
 - Sona Kids: Choose the tiles for the selected account, on Sona Manager's
   Family page, chooses a child's tiles with no terminal. Each of Sona's
   tiles can be turned on or off, programs from the menu can be added (not

@@ -16,6 +16,11 @@ folder; real sound is never touched. Usage: sound-outputs-test.py ROOT
 4. A desktop like Chase's: digital and pro-audio settings and unplugged
    sockets must not add anything, and the names stay what they were, so a
    choice made before still counts.
+5. sona-sound watch ends with the desktop that started it, and its
+   "pactl subscribe" ends with it: asked to stop, killed, or left behind by
+   its desktop. Until December 24, 2026 that pactl stayed after a log out,
+   kept the person's sound server and the sound card, and the login screen
+   was silent after them.
 """
 
 import json
@@ -43,9 +48,16 @@ def check(ok, what):
 # active_profile and alsa number; "default" (a sink name); "calls".
 PACTL = r'''#!PYTHON
 import json, os, sys
+args = sys.argv[1:]
+if args == ["subscribe"]:
+    # Like the real one, it runs until it is ended. It notes who it is.
+    import time
+    with open(os.environ.get("FAKE_SUBSCRIBE", os.devnull), "a") as f:
+        f.write(f"{os.getpid()}\n")
+    time.sleep(600)
+    sys.exit(0)
 path = os.environ["FAKE_SOUND"]
 m = json.load(open(path))
-args = sys.argv[1:]
 m["calls"].append(args)
 
 def sinks():
@@ -388,6 +400,87 @@ def run(scratch):
           "the Acer's speakers are new: the chooser asks once at login")
     snd.remember()
     check(snd.should_ask(snd.outputs()) is False, "and not again after that")
+
+    # 5. watch ends with its desktop, and so does its pactl subscribe.
+    watch_ends(scratch, load, acer)
+
+
+def gone(pid):
+    """Whether a process has ended (a zombie waiting for init counts)."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+    except OSError:
+        return True
+
+
+def wait_for(test, seconds):
+    import time
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if test():
+            return True
+        time.sleep(0.1)
+    return test()
+
+
+def watch_ends(scratch, load, acer):
+    import signal
+    pids = os.path.join(scratch, "subscribe.pids")
+    os.environ["FAKE_SUBSCRIBE"] = pids
+
+    def subscriber():
+        with open(pids) as f:
+            found = f.read().split()
+        return int(found[-1]) if found else None
+
+    for how in ("asked to stop (the session ends)", "killed"):
+        load(acer(stuck=False))
+        open(pids, "w").close()
+        w = subprocess.Popen([sys.executable, SOUND, "watch"], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        started = wait_for(lambda: subscriber() is not None, 15)
+        check(started, "watch runs pactl subscribe")
+        if not started:
+            w.kill()
+            return
+        pid = subscriber()
+        if how == "killed":
+            w.kill()
+        else:
+            w.send_signal(signal.SIGTERM)
+        try:
+            w.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            w.kill()
+            check(False, f"watch {how}: it ends")
+        check(wait_for(lambda: gone(pid), 10), f"watch {how}: its pactl subscribe ends too")
+        if not gone(pid):
+            os.kill(pid, signal.SIGKILL)
+
+    # The desktop that started watch ends without a word (as when MATE's
+    # session ends): watch notices, and ends with its pactl.
+    load(acer(stuck=False))
+    open(pids, "w").close()
+    started = os.path.join(scratch, "watch.pid")
+    # The shell ends once watch has started its pactl (so watch knew it as
+    # its parent).
+    subprocess.run(["sh", "-c", f'"{sys.executable}" "{SOUND}" watch </dev/null >/dev/null 2>&1 & '
+                    f'echo $! > "{started}"; n=0; '
+                    f'while [ ! -s "{pids}" ] && [ $n -lt 150 ]; do sleep 0.1; n=$((n+1)); done'],
+                   check=True)
+    with open(started) as f:
+        watcher = int(f.read())
+    running = wait_for(lambda: subscriber() is not None, 15)
+    check(running, "watch runs pactl subscribe")
+    if running:
+        pid = subscriber()
+        check(wait_for(lambda: gone(watcher), 20), "watch ends when the desktop that started it is gone")
+        check(wait_for(lambda: gone(pid), 10), "and its pactl subscribe ends too")
+        if not gone(pid):
+            os.kill(pid, signal.SIGKILL)
+    if not gone(watcher):
+        os.kill(watcher, signal.SIGKILL)
 
 
 if __name__ == "__main__":
