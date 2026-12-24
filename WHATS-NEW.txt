@@ -24,6 +24,13 @@ December 24, 2026
   to need chsh, which the next update undid on NixOS, or a line in
   configuration.nix. In a terminal: sona user-shell NAME bash (or zsh).
 
+- Open on the NVIDIA card: on a laptop with Intel or AMD graphics and an
+  NVIDIA card set up in Sona Manager's Hardware category, a program's own
+  menu in the Main Menu (the Menu key or Shift+F10 on it) has "Open on the
+  NVIDIA card", so a game can run on the NVIDIA card with no terminal. It
+  used to be nvidia-offload in a terminal, which still works. Other
+  computers don't show it.
+
 - Sona Kids: Choose the tiles for the selected account, on Sona Manager's
   Family page, chooses a child's tiles with no terminal. Each of Sona's
   tiles can be turned on or off, programs from the menu can be added (not
@@ -34,9 +41,24 @@ December 24, 2026
   changes until you save, and a child whose tiles you never chose keeps
   Sona's. In a terminal: sona kids tiles NAME.
 
+- Sona Community: sending in a program works again. With the newest GitHub
+  tool (gh 2.108), making your copy of Sona Community stopped with a
+  message that was only the end of gh's help. Sona no longer asks gh for
+  the option it now refuses, and when gh fails, Sona says gh's real error.
+  Found by Brandon. Nothing to change on your side.
+
 
 December 23, 2026
 -----------------
+
+- Elten, the client of the EltenLink social network for blind people, can
+  now be added in Sona Manager (All Software), or with sona add elten. It
+  is Elten 3 for Linux, not the old Elten 2 in Wine, whose updater can no
+  longer download anything. The first start downloads Elten from the
+  Elten server (about 200 MB, said aloud), and after that Elten updates
+  itself, with no password asked. Elten talks by itself, so the screen
+  reader stays quiet while it is open. It is in the menu under Internet.
+  Removing it leaves your Elten files in your home folder.
 
 - Sona on Arch: Firewall, on Sona Manager's Sign-in and Security page, turns
   a firewall on or off with no terminal, lists the open ports, opens or
