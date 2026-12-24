@@ -10,6 +10,12 @@ says.
 December 24, 2026
 -----------------
 
+- The Gemini Window's and the Antigravity Window's sign-in choice for
+  Vertex AI now says it is only for a computer where Google Cloud is
+  already set up (with gcloud, a terminal program); the other choices need
+  no terminal. The manual says CodeRabbit is a terminal tool for
+  programmers that nothing else needs.
+
 - Make a key for Password Manager, on Sona Manager's Sign-in and Security
   page, makes the GnuPG key that Storm Dragon's Password Manager locks your
   passwords with, with no terminal: your name, your email address and a
