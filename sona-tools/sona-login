@@ -51,10 +51,22 @@ SOUNDS = {
 }
 # How long a thing to say may be; nothing the login screen says is longer.
 LONGEST = 2000
+# The helper's service, and how long after the login screen starts it is
+# waited for while systemd says it is still starting (see Voice).
+HELPER_UNIT = "sona-login-voice.service"
+HELPER_WAIT = 90
 
 
 def log(text):
     print(f"sona-login: {text}", file=sys.stderr, flush=True)
+
+
+def own_name():
+    import pwd
+    try:
+        return pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:
+        return ""
 
 
 def clean(text):
@@ -119,39 +131,208 @@ class Voice:
     """What the login screen uses to talk: the helper (sona-login voice)
     if it answers, otherwise Speech Dispatcher in the login screen's own
     account. With SONA_LOGIN_VOICE=print it only prints what it would say
-    (for trying the screen out)."""
+    (for trying the screen out).
 
-    def __init__(self):
+    While the helper is still starting (systemd is starting it, or it runs
+    and is getting ready), what is to be said waits for it, and is said
+    when it answers. Speaking by itself instead does not help then: the
+    person's sound server, which the helper and Fenrir speak through, has
+    the sound card from the start of the computer, so the login screen's
+    own Speech Dispatcher plays into a dummy output, or, if it is first, it
+    keeps the card and the helper is never heard. Until December 24, 2026
+    the login screen waited only 10 seconds, then spoke by itself, and a
+    computer whose helper was slower to start was silent at the login
+    screen (issue 496)."""
+
+    def __init__(self, real=True):
         self.mode = os.environ.get("SONA_LOGIN_VOICE", "")
+        # The real login screen, in the lightdm account (not --demo, which
+        # runs in someone's desktop): only it waits for the helper, and
+        # only it may stop its account's own Speech Dispatcher and sound
+        # server.
+        self.real = real
         self.sock = None
         self.local = None
         self.told = False
+        self.since = time.monotonic()
+        self.restarts = None     # the helper's restarts when first asked
+        self.waiting = []        # what waits for the helper, in order
+        self.timer = 0
+        self.GLib = None
+        self.on_back = None      # says where the screen is, once the helper is back
+        self.spoke_alone = False
+        self.looking = 0
+
+    def attach(self, GLib, on_back):
+        """Once the screen is there: GLib for the timers, and what to say
+        when the helper answers after the login screen spoke by itself."""
+        self.GLib = GLib
+        self.on_back = on_back
+
+    def _connect(self):
+        if self.sock is None:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(2)
+            try:
+                s.connect(VOICE_SOCKET)
+            except OSError:
+                s.close()
+                raise
+            self.sock = s
+        return self.sock
+
+    def _to_helper(self, line):
+        for attempt in (1, 2):
+            try:
+                self._connect().sendall((line + "\n").encode("utf-8", "replace"))
+                return True
+            except OSError:
+                if self.sock:
+                    try:
+                        self.sock.close()
+                    except OSError:
+                        pass
+                self.sock = None
+        return False
+
+    def helper_coming(self):
+        """The helper isn't answering, but is on its way: this computer has
+        one (its folder is there), it isn't long since the login screen
+        started, systemd says it is starting or running, and it has not
+        had to be started again and again (a helper that keeps failing is
+        not waited for)."""
+        if (self.mode or not self.real
+                or not os.path.isdir(os.path.dirname(VOICE_SOCKET))):
+            return False
+        if time.monotonic() - self.since > HELPER_WAIT:
+            return False
+        try:
+            shown = subprocess.run(["systemctl", "show", HELPER_UNIT, "-p", "ActiveState",
+                                    "-p", "NRestarts"], capture_output=True, text=True,
+                                   timeout=3, stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        values = dict(line.partition("=")[::2] for line in shown.splitlines())
+        try:
+            restarts = int(values.get("NRestarts", "0"))
+        except ValueError:
+            restarts = 0
+        if self.restarts is None:
+            self.restarts = restarts
+        if restarts - self.restarts >= 2:
+            return False
+        return values.get("ActiveState") in ("active", "activating", "reloading")
 
     def _send(self, line):
         if self.mode == "print":
             print("SAY " + line, flush=True)
             return True
-        if self.mode != "local":
-            for attempt in (1, 2):
-                try:
-                    if self.sock is None:
-                        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                        s.settimeout(2)
-                        s.connect(VOICE_SOCKET)
-                        self.sock = s
-                    self.sock.sendall((line + "\n").encode("utf-8", "replace"))
-                    return True
-                except OSError:
-                    if self.sock:
-                        try:
-                            self.sock.close()
-                        except OSError:
-                            pass
-                    self.sock = None
-            if not self.told:
-                self.told = True
-                log("The voice helper isn't answering, so the login screen speaks by itself.")
+        if self.mode == "local":
+            return None
+        if self.waiting and self.timer:
+            self._keep(line)
+            return True
+        if self._to_helper(line):
+            if self.spoke_alone:
+                # Back, while something is being said: that is heard now.
+                self._helper_back(say_where=False)
+            return True
+        if self.GLib and self.helper_coming():
+            self._keep(line)
+            return True
+        if not self.told:
+            self.told = True
+            log("The voice helper isn't answering, so the login screen speaks by itself.")
+        self.spoke_alone = True
+        self._look_for_helper()
         return None
+
+    def _keep(self, line):
+        """Keep a line for the helper: the newest thing to say (and what is
+        added to it), not letters typed meanwhile."""
+        kind = line.partition("\t")[0]
+        if kind == "say":
+            self.waiting = [w for w in self.waiting if w.startswith("sound\t")] + [line]
+        elif kind in ("add", "sound"):
+            self.waiting.append(line)
+        elif kind == "stop":
+            self.waiting = [w for w in self.waiting if w.startswith("sound\t")]
+        if not self.timer:
+            log("The voice helper is still starting; what the login screen says waits for it.")
+            self.timer = self.GLib.timeout_add(500, self._try_waiting)
+
+    def _try_waiting(self):
+        lines = self.waiting
+        try:
+            self._connect()
+        except OSError:
+            pass
+        else:
+            self.waiting = []
+            self.timer = 0
+            log("The voice helper answers now.")
+            for line in lines:
+                self._to_helper(line)
+            return False
+        if self.helper_coming():
+            return True
+        # It is not coming after all: the login screen says it by itself.
+        self.waiting = []
+        self.timer = 0
+        log("The voice helper didn't come, so the login screen speaks by itself.")
+        self.told = True
+        self.spoke_alone = True
+        for line in lines:
+            kind, _, text = line.partition("\t")
+            if kind in ("say", "add"):
+                self._local().say(text, kind == "say")
+        self._look_for_helper()
+        return False
+
+    def _look_for_helper(self):
+        """After speaking by itself: look now and then whether the helper
+        has come after all, so it can take over."""
+        if self.real and self.GLib and not self.looking and os.path.isdir(
+                os.path.dirname(VOICE_SOCKET)):
+            self.looking = self.GLib.timeout_add_seconds(2, self._look)
+
+    def _look(self):
+        if not os.path.exists(VOICE_SOCKET):
+            return True
+        try:
+            self._connect()
+        except OSError:
+            return True
+        self.looking = 0
+        if self.spoke_alone:
+            self._helper_back()
+        return False
+
+    def _helper_back(self, say_where=True):
+        """The helper answers after the login screen spoke by itself: let go
+        of the sound card (the login screen's own Speech Dispatcher and
+        sound server, in its own account), and say again where the screen
+        is, through the helper."""
+        self.spoke_alone = False
+        self.told = False
+        log("The voice helper answers now; the login screen speaks through it again.")
+        if self.local is not None:
+            try:
+                if self.local.client:
+                    self.local.client.close()
+            except Exception:  # noqa: BLE001 (speechd raises several kinds)
+                pass
+            self.local = None
+            if self.real and own_name() == "lightdm":
+                try:
+                    subprocess.Popen(["systemctl", "--user", "stop", "speech-dispatcher.service",
+                                      "pipewire-pulse.service", "wireplumber.service",
+                                      "pipewire.service"], stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except OSError:
+                    pass
+        if say_where and self.on_back:
+            self.GLib.idle_add(lambda: self.on_back() and False)
 
     def wait_for_helper(self, seconds):
         """At the start: give the helper a few seconds to be there (the
@@ -202,13 +383,19 @@ def sona_sounds():
 
 def voice_main():
     """Runs as the person, outside their desktop (sona-login-voice.service).
-    Waits for their sound server, then answers the login screen."""
+    Waits for their sound server, then answers the login screen (which
+    waits for it meanwhile). If the sound server never comes, it does not
+    answer at all, so that the login screen speaks by itself: nobody else
+    has the sound card then."""
     pulse = (os.environ.get("PULSE_SERVER") or "").removeprefix("unix:")
     if pulse:
         for _ in range(120):
             if os.path.exists(pulse):
                 break
             time.sleep(0.5)
+        else:
+            log(f"No sound server at {pulse} after a minute; not answering.")
+            return 1
     speech = Speech("sona-login-voice")
     playing = []
 
@@ -294,9 +481,10 @@ def run_greeter(demo):
         from gi.repository import LightDM
         backend = LightDMBackend(LightDM)
 
-    voice = Voice()
+    voice = Voice(real=not demo)
     voice.wait_for_helper(10)
     screen = Screen(Gtk, Gdk, GLib, backend, voice, demo)
+    voice.attach(GLib, screen.voice_back)
     screen.start()
     Gtk.main()
     return 0
@@ -672,10 +860,13 @@ class Screen:
         self.list.select_row(self.list.get_row_at_index(start))
         self.show("people", self.list.get_row_at_index(start))
         n = len(self.people)
+        # One message with the person the list is on: said as two, the
+        # second took the place of the first while Speech Dispatcher was
+        # still starting, and only the name was heard.
         self.set_prompt("Who is logging in? Choose with the arrow keys, then press Enter.",
                         f"Who is logging in? {n} people. Choose with the up and "
-                        f"down arrows, then press Enter.", first=first)
-        self.say(self.row_words(self.list.get_selected_row()), interrupt=False)
+                        f"down arrows, then press Enter.", first=first,
+                        more=" " + self.row_words(self.list.get_selected_row()) + ".")
 
     def row_words(self, row):
         if not row:
@@ -906,6 +1097,15 @@ class Screen:
 
     def help(self):
         self.say(self.prompt + " " + HELP if self.prompt else HELP)
+
+    def voice_back(self):
+        """The helper answers after the login screen had to speak by itself
+        (and may not have been heard): say again where the screen is."""
+        words = self.prompt
+        if self.page == "people":
+            words += " " + self.row_words(self.list.get_selected_row()) + "."
+        if words.strip():
+            self.say("Sona login. " + words.strip() + " F1 for help.")
 
     def where(self):
         if self.page == "people":

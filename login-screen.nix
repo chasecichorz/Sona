@@ -29,7 +29,7 @@ let
 
   sona-login = pkgs.stdenv.mkDerivation {
     pname = "sona-login";
-    version = "2026.12.06";
+    version = "2026.12.24";
     src = ./sona-tools/sona-login;
     dontUnpack = true;
     dontBuild = true;
@@ -41,6 +41,9 @@ let
     preFixup = ''
       # Speech Dispatcher's own Python library, to talk to it.
       gappsWrapperArgs+=(--prefix PYTHONPATH : "${speechd}/${python.sitePackages}")
+      # systemctl: whether its voice helper is still starting, and to let go
+      # of the sound card when the helper takes over (sona-tools/sona-login).
+      gappsWrapperArgs+=(--prefix PATH : "${lib.makeBinPath [ pkgs.systemd ]}")
     '';
   };
 

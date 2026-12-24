@@ -2868,6 +2868,14 @@ opens the menus, F1 lists every key. Barnard's own keys work anywhere:
 - Alt+M mutes yourself, Alt+D deafens yourself, Control+R records, F9 is
   noise suppression, F12 automatic gain control, Control+Shift+Up and
   Down the microphone level, Control+I says where you are.
+- F8 is Monitor my audio: while you talk you hear yourself, exactly as
+  the others hear you (after the audio quality), to check your level,
+  the quality and noise. Shift+F8 is Test my microphone: the same when
+  you are not talking or not connected, and nothing is sent. Alt+Shift+Up
+  and Down change the monitor volume. The two check boxes and a slider
+  under the message box do the same, and so do the Self menu and
+  Settings. Both are off until you turn them on; use headphones, as from
+  speakers you get an echo.
 - In Servers: Enter connects or disconnects, Control+N adds a server, F2
   changes it, Delete removes it.
 - In Channels and people: Enter on a channel goes there; Enter on a
