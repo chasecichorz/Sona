@@ -600,9 +600,10 @@ in
   services.gnome.at-spi2-core.enable = true;
 
   # Linda starts at every login in Sona's own desktops: the Sona desktop
-  # (sona-session starts it before the other startup programs), MATE, i3
-  # and KDE. It is a plain startup entry, so the desktop itself starts it,
-  # and nothing stands between them. Other desktops (GNOME, Cinnamon and
+  # (sona-session starts it before the other startup programs), MATE, i3,
+  # KDE and LinDeck Classic (whose own start of Linda is off on Sona). It
+  # is a plain startup entry, so the desktop itself starts it, and nothing
+  # stands between them. Other desktops (GNOME, Cinnamon and
   # the rest) start the screen reader their own settings say.
   #
   # To turn it off for yourself: Sona Manager, Startup Programs, or a
@@ -623,7 +624,7 @@ in
     Name=Screen reader
     Comment=Starts Linda at login. To turn it off, choose another screen reader in Sona Manager, Speech, or switch it off in Startup Programs
     Exec=sona-reader at-login linda
-    OnlyShowIn=Sona;MATE;i3;KDE;
+    OnlyShowIn=Sona;MATE;i3;KDE;LinDeck;
     NoDisplay=true
   '';
 

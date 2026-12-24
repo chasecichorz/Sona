@@ -11,7 +11,7 @@
 # KDE writes the person's own choice; the last desktop can't be removed;
 # the Sona desktop stays while there are Sona Kids accounts; removing KDE
 # while it starts goes back to the Sona desktop or MATE; i3 is each
-# person's own choice like MATE; and a failed
+# person's own choice like MATE, and so is LinDeck Classic; and a failed
 # rebuild leaves the file as it was, also when there was none.
 
 import atexit
@@ -153,6 +153,20 @@ check("i3 is known when it is running", m.desktop_running() == "i3")
 os.environ["XDG_CURRENT_DESKTOP"] = "Sona"
 m.do_desktops(*m.desktops_after("remove", "i3"), log)
 check("removing i3 goes back to MATE", m.desktop_choice() == "mate")
+
+m.do_desktops(*m.desktops_after("add", "lindeck"), log)
+m.set_desktop_choice("lindeck")
+check("LinDeck Classic can be added and chosen for oneself",
+      file_now() == {"desktops": ["mate", "lindeck"]} and m.desktop_choice() == "lindeck")
+os.environ["XDG_CURRENT_DESKTOP"] = "LinDeck"
+check("LinDeck Classic is known when it is running", m.desktop_running() == "lindeck")
+os.environ["XDG_CURRENT_DESKTOP"] = "Sona"
+m.do_desktops(*m.desktops_after("remove", "mate"), log)
+check("LinDeck Classic alone starts LinDeck Classic",
+      file_now() == {"desktops": ["lindeck"]} and m.desktop_choice() == "lindeck")
+m.do_desktops(*m.desktops_after("add", "mate"), log)
+m.do_desktops(*m.desktops_after("remove", "lindeck"), log)
+check("removing LinDeck Classic goes back to MATE", m.desktop_choice() == "mate")
 
 m.do_desktops(["kde"], "x", log)
 check("KDE alone starts KDE", file_now() == {"desktops": ["kde"], "start": "kde"}

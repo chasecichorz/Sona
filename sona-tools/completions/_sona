@@ -154,9 +154,9 @@ _sona() {
       ;;
     desktop)
       if (( CURRENT == 3 )); then
-        compadd sona mate i3 kde add remove start
+        compadd sona mate i3 kde lindeck add remove start
       elif (( CURRENT == 4 )); then
-        compadd sona mate i3 kde
+        compadd sona mate i3 kde lindeck
       fi
       ;;
     gui|window)

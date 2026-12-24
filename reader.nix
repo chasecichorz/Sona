@@ -312,7 +312,7 @@ Name=Orca screen reader
 Comment=Orca starts at login, because you chose it in Sona Manager, Speech, Screen reader
 Exec=sona-reader at-login orca
 TryExec=orca
-OnlyShowIn=Sona;MATE;i3;KDE;
+OnlyShowIn=Sona;MATE;i3;KDE;LinDeck;
 NoDisplay=true
 $mark"
       else
@@ -325,7 +325,7 @@ Name=Cthulhu screen reader
 Comment=Cthulhu starts at login, because you chose it in Sona Manager, Speech, Screen reader
 Exec=sona-reader at-login cthulhu
 TryExec=cthulhu
-OnlyShowIn=Sona;MATE;i3;KDE;
+OnlyShowIn=Sona;MATE;i3;KDE;LinDeck;
 NoDisplay=true
 $mark"
       else

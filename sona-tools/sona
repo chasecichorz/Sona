@@ -2849,12 +2849,16 @@ DESKTOP_CHOICES = [
      "KDE's desktop, on Wayland, with its own menu, panel, keys and "
      "programs. Linda reads it through its key service. Sona's own keys, "
      "such as the Super key menu and Sona's Alt+Tab, are not in KDE"),
+    ("lindeck", "LinDeck Classic",
+     "Aaron's desktop that works as Windows XP and 7 do: a taskbar, the "
+     "Start menu on the Windows key, Explorer, Notepad, Control Panel and "
+     "Task Manager, with Windows' keys. Sona's own keys are not in it"),
 ]
 DESKTOPS_FILE = "/etc/nixos/sona-desktops.json"
 DESKTOPS_STATE = "/etc/sona/desktops.json"
 # On Arch each desktop is a package, installed and removed in Sona Manager's Desktops page
 # (the Sona desktop, and i3 with I38: sona-i3). MATE is Arch's own group of packages.
-ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3"}
+ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3", "lindeck": "lindeck-classic"}
 
 
 def desktop_name(ident):
@@ -2876,7 +2880,7 @@ def desktops_state():
     try:
         with open(DESKTOPS_STATE) as f:
             data = json.load(f)
-        installed = [d for d in data.get("installed", []) if d in ("sona", "mate", "i3", "kde")]
+        installed = [d for d in data.get("installed", []) if d in ("sona", "mate", "i3", "kde", "lindeck")]
         start = "kde" if data.get("start") == "kde" else "x"
         if installed:
             return installed, start
@@ -2885,7 +2889,8 @@ def desktops_state():
     # A system from before desktops.nix, or Sona on Arch: the Sona desktop, and MATE and i3
     # with I38 where they are installed.
     return (["sona"] + (["mate"] if mate_installed() else [])
-            + (["i3"] if shutil.which("sona-i3-session") else [])), "x"
+            + (["i3"] if shutil.which("sona-i3-session") else [])
+            + (["lindeck"] if shutil.which("lindeck-session") else [])), "x"
 
 
 def desktops_installed():
@@ -2893,7 +2898,7 @@ def desktops_installed():
 
 
 def desktop_choice():
-    """"sona", "mate", "i3" or "kde": what starts at the next log in."""
+    """"sona", "mate", "i3", "kde" or "lindeck": what starts at the next log in."""
     installed, start = desktops_state()
     if start == "kde":
         return "kde"
@@ -2902,25 +2907,26 @@ def desktop_choice():
             word = f.readline().strip()
     except OSError:
         word = ""
-    if word in ("mate", "i3") and word in installed:
+    if word in ("mate", "i3", "lindeck") and word in installed:
         return word
     if "sona" in installed:
         return "sona"
     # The Sona desktop was removed: what the session's start picks then.
-    return "mate" if "mate" in installed else "i3"
+    return "mate" if "mate" in installed else "i3" if "i3" in installed else "lindeck"
 
 
 def desktop_running():
     """"mate", "sona", "i3", "kde", or "" for another desktop."""
     names = os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
     return ("sona" if "Sona" in names else "mate" if "MATE" in names
-            else "i3" if "i3" in names else "kde" if "KDE" in names else "")
+            else "i3" if "i3" in names else "kde" if "KDE" in names
+            else "lindeck" if "LinDeck" in names else "")
 
 
 def set_desktop_choice(which):
     """The Sona desktop, MATE or i3 for this person, from the next log in.
     KDE, or leaving KDE, is for the whole computer: sona desktop start."""
-    if which not in ("sona", "mate", "i3"):
+    if which not in ("sona", "mate", "i3", "lindeck"):
         raise ValueError(which)
     installed, start = desktops_state()
     if which not in installed:
@@ -2966,7 +2972,7 @@ def do_desktops(installed, start, log):
         raise RuntimeError("At least one desktop must stay installed.")
     if start == "kde" and "kde" not in installed:
         start = "x"
-    if start != "kde" and not any(d in installed for d in ("sona", "mate", "i3")):
+    if start != "kde" and not any(d in installed for d in ("sona", "mate", "i3", "lindeck")):
         start = "kde"
     if (installed, start) == desktops_state():
         return "Nothing to change: this computer already has those desktops."
@@ -14642,9 +14648,9 @@ def cli(argv):
                 installed, _ = desktops_state()
                 print("Installed: " + ", ".join(desktop_name(d) for d in installed) + ".")
                 print(f"{desktop_name(desktop_choice())} starts when you log in.")
-                print("sona desktop sona (or mate, i3 or kde) chooses the one that starts. "
+                print("sona desktop sona (or mate, i3, kde or lindeck) chooses the one that starts. "
                       "sona desktop add NAME or sona desktop remove NAME installs or "
-                      "removes one (sona, mate, i3 or kde).")
+                      "removes one (sona, mate, i3, kde or lindeck).")
                 return 0
             if args[0] in idents and len(args) == 1:
                 which = args[0]
@@ -14659,7 +14665,7 @@ def cli(argv):
                     return 0
             if len(args) != 2 or args[0] not in ("add", "remove", "start") \
                     or args[1] not in idents:
-                print("sona desktop: say sona, mate, i3 or kde, or add, remove or start "
+                print("sona desktop: say sona, mate, i3, kde or lindeck, or add, remove or start "
                       "and one of them, for example: sona desktop add kde")
                 return 2
             try:

@@ -91,10 +91,11 @@ let
     choice=$(${pkgs.coreutils}/bin/head -n 1 "''${XDG_CONFIG_HOME:-$HOME/.config}/sona/desktop" 2>/dev/null \
       | ${pkgs.coreutils}/bin/tr -d ' \t\r')
     ${lib.optionalString (!config.sona.desktops.sona) ''
-      # The Sona desktop was removed (Sona Manager, Desktops): MATE or i3.
+      # The Sona desktop was removed (Sona Manager, Desktops): MATE, i3 or
+      # LinDeck Classic.
       case "$choice" in
-        mate|i3) ;;
-        *) choice=${if config.sona.desktops.mate then "mate" else "i3"} ;;
+        mate|i3|lindeck) ;;
+        *) choice=${if config.sona.desktops.mate then "mate" else if config.sona.desktops.i3 then "i3" else "lindeck"} ;;
       esac
     ''}
     other=""
@@ -109,6 +110,13 @@ let
       export XDG_CURRENT_DESKTOP=i3
       export XDG_SESSION_DESKTOP=i3
       export DESKTOP_SESSION=i3
+    elif [ "$choice" = lindeck ] && [ -x /run/current-system/sw/bin/lindeck-session ]; then
+      # LinDeck Classic (lindeck-classic.nix). Its session starts no screen
+      # reader itself: Sona's linda.desktop does, as in the other desktops.
+      other=lindeck-session
+      export XDG_CURRENT_DESKTOP=LinDeck
+      export XDG_SESSION_DESKTOP=lindeck-classic
+      export DESKTOP_SESSION=lindeck-classic
     fi
     if [ -n "$other" ]; then
       ${pkgs.dbus}/bin/dbus-update-activation-environment --systemd \
@@ -170,7 +178,7 @@ let
   desks = config.sona.desktops;
   # The Sona desktop or MATE: what the "sona" login session starts, and
   # what needs MATE's programs (Caja, Pluma, Marco and the rest).
-  xDesktop = desks.sona || desks.mate || desks.i3;
+  xDesktop = desks.sona || desks.mate || desks.i3 || desks.lindeck;
 
   # MATE's programs the Sona desktop uses when MATE itself was not chosen:
   # the list NixOS's MATE module installs, without MATE's session, panel,
@@ -853,6 +861,30 @@ in
       Name=Notifications, said aloud
       Exec=sona-notify daemon --replace
       OnlyShowIn=i3;
+      NoDisplay=true
+    '';
+  })
+
+  # In LinDeck Classic: Sona's password window for administrator tasks
+  # (LinDeck's Add or Remove Programs, Date and Time and Change Password
+  # ask Sona Manager, which asks for the password there), and the guard of
+  # the accessibility bus. LinDeck has its own notifications, which Linda
+  # reads.
+  (lib.mkIf desks.lindeck {
+    environment.etc."xdg/autostart/sona-lindeck-password.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Password window for administrator tasks
+      Exec=sona-password
+      OnlyShowIn=LinDeck;
+      NoDisplay=true
+    '';
+    environment.etc."xdg/autostart/sona-lindeck-reader-guard.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Screen reader guard
+      Exec=sona-reader guard
+      OnlyShowIn=LinDeck;
       NoDisplay=true
     '';
   })
