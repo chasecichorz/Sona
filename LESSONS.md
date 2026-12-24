@@ -500,6 +500,34 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   ("object:state-changed:focused"), not by walking Sona Manager's whole
   tree: every page is in it, with every installed program, and a walk
   takes many seconds each time.
+- QEMU's wavcapture with "-audiodev none" leaves out the time when
+  nothing plays: a start of two and a half minutes gave 89 seconds of
+  recording. The clock then says nothing about where a step is in the
+  recording. Take the recording's own length (its file size) when a step
+  starts. Whisper's phrases can be ten seconds long and then fall into
+  the step before; "-ml 60 -sow -ocsv" gives short phrases with times.
+- Give Linda time to read a dialog before a key closes it (six to eight
+  seconds). The first runs pressed Enter at once, and whisper heard only
+  "Information" instead of "Arch update completed".
+- It is quick: the install from the disc took two minutes (Calamares
+  copies the live system) and a whole run six, on December 24, 2026. So
+  run it for every change that touches Arch.
+- What the first runs found on Arch, December 24, 2026:
+  1. Sona Manager's update stopped on every Arch computer with sdl2:
+     Arch replaced it with sdl2-compat ("replaces"), pacman accepts that
+     by itself, and Sona Manager's guard against unexpected removals then
+     stopped the whole update, with no way through but the terminal. Fixed
+     in the pull request "Sona Manager on Arch: updates go through when
+     Arch replaces a package".
+  2. A system installed from the disc of December 23 says "Arch Linux"
+     (ID=arch) in os-release until its first update, and has no package
+     lists (pacman's sync databases) until then. Anything that asks
+     pacman -Sl which repository a package came from gets nothing there.
+  3. /etc/os-release is an absolute link. Read from a mounted disk (the
+     live disc after the install), it leads to the live disc's own file;
+     follow it inside the mount instead.
+  4. Linda's welcome dialog comes back at every start until someone
+     presses OK in it. That is what is heard first after every restart.
 
 
 ## 6. Made-up hardware

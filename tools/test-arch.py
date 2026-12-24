@@ -5,8 +5,8 @@ updated with Sona Manager's own update, and started and heard again.
     env -u DISPLAY -u WAYLAND_DISPLAY python3 tools/test-arch.py [OPTIONS]
 
 It needs nothing but Nix: tools it does not find (QEMU, whisper, sox and the rest) come
-from this checkout's nixpkgs ("nix shell --inputs-from"). It takes about an hour, most of it
-the install and the update. What it does:
+from this checkout's nixpkgs ("nix shell --inputs-from"). It took 6 minutes on December 24,
+2026, the day after the disc was made; the update grows as the disc gets older. What it does:
 
 1. Installs Sona from Sona's Arch disc (the one at sonalinux.com/arch/iso, downloaded once and
    kept in ~/.cache/sona-test-arch while its checksum stays the same), with Sona's installer
@@ -22,7 +22,8 @@ the install and the update. What it does:
 4. Updates the whole computer with Sona Manager's Updates category: Check for updates, Install
    now, the password typed into the Sona desktop's password window, then pacman -Syu from
    Arch's mirrors and sonalinux.com/arch, as on a person's computer. The disc is older than the
-   repositories, so there is always something to update.
+   repositories, so there is always something to update. (Without --sona-tools it uses the
+   Sona Manager of the published packages.)
 5. Starts the updated computer again: Linda must be heard, and Sona Manager's Check for updates
    must say that nothing is left to install.
 

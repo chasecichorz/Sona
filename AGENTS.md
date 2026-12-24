@@ -240,13 +240,14 @@ Everything above runs on NixOS. For Arch, today:
   updates the whole computer with its own Updates category, password
   window and all, from Arch's mirrors and sonalinux.com/arch. After the
   restart Linda must be heard again, and Check for updates must say
-  nothing is left. It takes about an hour and needs only Nix:
+  nothing is left. It needs only Nix, and took 6 minutes on December 24,
+  2026 (the update grows as the published disc gets older):
     env -u DISPLAY -u WAYLAND_DISPLAY python3 tools/test-arch.py --sona-tools .
   "--sona-tools ." puts this checkout's sona-tools in place before the
   checks (and keeps them there through the update). "--package FILE"
   does the same for a package you built. "--keep" keeps the installed
   disk, and "--disk FOLDER/installed.qcow2" skips the install the next
-  time (about 25 minutes). The top of the script says more.
+  time. The top of the script says more.
 - Run it for changes to Sona Manager, the Sona desktop, speech, the
   update or anything else that also ships on Arch. A pull request that
   touches Arch says "Arch: tested in the hidden Arch machine" and what
