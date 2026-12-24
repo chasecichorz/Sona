@@ -22,6 +22,12 @@ December 24, 2026
   so nobody else hears it. Use headphones: from speakers the microphone
   hears you again and you get an echo. It is off until you turn it on.
 
+- The Gemini Window's and the Antigravity Window's sign-in choice for
+  Vertex AI now says it is only for a computer where Google Cloud is
+  already set up (with gcloud, a terminal program); the other choices need
+  no terminal. The manual says CodeRabbit is a terminal tool for
+  programmers that nothing else needs.
+
 - Drives, on Sona Manager's Disk Space page ("Drives: check, repair or
   format"), checks, repairs and formats USB drives, memory cards and
   Windows drives with no terminal. Check changes nothing; Repair fixes what

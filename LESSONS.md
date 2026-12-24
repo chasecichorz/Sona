@@ -298,6 +298,22 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   moves the focus first: after Alt+L the line names the new category but
   the old page. Check the name, not the page. A dialog's focus is not
   logged; look for its window by title (xdotool search --name).
+- Sona Manager's window can be tested inside Nix's own sandbox, where no
+  real sudo, sona or systemctl exists at all: the manager-window check
+  (checks/manager-no-terminal-test.py, stand-ins in
+  checks/manager-standin.py). bubblewrap works inside the sandbox, and
+  binds a private folder over /etc, for the made-up accounts and an
+  os-release that says NixOS (Sona Manager picks its NixOS or Arch part
+  from os-release, and there is none in the sandbox). The sandbox has no
+  /usr/bin/env either: give the copies under test a real first line. Add
+  new Sona Manager window tests to that file rather than a rig in /tmp,
+  which a restart loses.
+- GTK gives the keyboard to a combo box's own button, which has no name
+  of its own (the combo box has it, for a screen reader), so a focus log
+  shows "toggle-button | None" there. In the hidden-display rig, with no
+  window manager, Tab did not leave a combo box in a form opened over
+  another dialog. Sona Manager's usual list (choose_from) has no such
+  trouble, and reads better too.
 - Menus can be tested without keys at all: pyatspi doAction on the menu
   (ShowMenu). An early real-keys test of TeamTalk knocked the screen
   reader out and needed a restart of the computer.
@@ -435,6 +451,17 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   the window never uses it. The levels each model has are in the
   "initialize" answer (supportedEffortLevels).
 
+- The NixOS test driver checks the test script with a linter before it
+  runs anything, and stops on an f-string with nothing in it. Run pyflakes
+  on a new test script first: it finds the same.
+- A removable USB stick in a NixOS VM test: QEMU's usb-storage device
+  ("-device qemu-xhci", "-drive if=none,id=stick,file=stick.img",
+  "-device usb-storage,drive=stick,removable=on" in
+  virtualisation.qemu.options). QEMU runs in machine.state_dir, so the
+  test script makes the file there before start_all()
+  (checks/drives-vm-test.py). virtualisation.emptyDiskImages are drives
+  inside the computer.
+
 ### Hand-made QEMU, for the install discs
 
 - Start it hidden and silent, with a serial console and a monitor on
@@ -482,6 +509,57 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   sparse qcow2 of 60 GB.
 - Every network install uses about twenty of GitHub's unsigned requests
   (section 8). Do not run several in a row.
+
+### Sona on Arch in a hidden machine (tools/test-arch.py)
+
+- The test drives the machine from inside, not from outside: a small
+  drive labelled SONATEST carries the scripts (tools/arch-test). Sona's
+  Arch disc runs its run.sh when started with sona.test=1, and run.sh
+  puts a starter on the new disk that runs agent.sh from the same drive
+  at every start. So a later run brings its own agent, and an installed
+  disk kept with --keep can be used again with --disk.
+- Each start of the installed machine is its own QEMU run, which the
+  agent ends with a power off. Each start then has its own recording, and
+  the agent's "MARK" lines on the serial line say which part of it is
+  which (the start, each Sona Manager step, the update's result).
+- A program started from a system service (runuser, su) has no password
+  window behind it (section 5 above). Sona Manager is opened the way a
+  person opens it, with Control+Alt+H in the desktop, so its pkexec finds
+  the desktop's password window. The test's own script only types keys
+  (at-spi's generate_keyboard_event, in the machine's own X server) and
+  reads the accessibility bus.
+- Follow the keyboard with the accessibility bus's focus events
+  ("object:state-changed:focused"), not by walking Sona Manager's whole
+  tree: every page is in it, with every installed program, and a walk
+  takes many seconds each time.
+- QEMU's wavcapture with "-audiodev none" leaves out the time when
+  nothing plays: a start of two and a half minutes gave 89 seconds of
+  recording. The clock then says nothing about where a step is in the
+  recording. Take the recording's own length (its file size) when a step
+  starts. Whisper's phrases can be ten seconds long and then fall into
+  the step before; "-ml 60 -sow -ocsv" gives short phrases with times.
+- Give Linda time to read a dialog before a key closes it (six to eight
+  seconds). The first runs pressed Enter at once, and whisper heard only
+  "Information" instead of "Arch update completed".
+- It is quick: the install from the disc took two minutes (Calamares
+  copies the live system) and a whole run six, on December 24, 2026. So
+  run it for every change that touches Arch.
+- What the first runs found on Arch, December 24, 2026:
+  1. Sona Manager's update stopped on every Arch computer with sdl2:
+     Arch replaced it with sdl2-compat ("replaces"), pacman accepts that
+     by itself, and Sona Manager's guard against unexpected removals then
+     stopped the whole update, with no way through but the terminal. Fixed
+     in the pull request "Sona Manager on Arch: updates go through when
+     Arch replaces a package".
+  2. A system installed from the disc of December 23 says "Arch Linux"
+     (ID=arch) in os-release until its first update, and has no package
+     lists (pacman's sync databases) until then. Anything that asks
+     pacman -Sl which repository a package came from gets nothing there.
+  3. /etc/os-release is an absolute link. Read from a mounted disk (the
+     live disc after the install), it leads to the live disc's own file;
+     follow it inside the mount instead.
+  4. Linda's welcome dialog comes back at every start until someone
+     presses OK in it. That is what is heard first after every restart.
 
 
 ## 6. Made-up hardware

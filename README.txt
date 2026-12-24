@@ -1297,7 +1297,10 @@ Since June 18, 2026, Google no longer lets personal Google accounts, or
 Google AI Pro and Ultra, use Gemini CLI. It works with a paid Gemini API
 key from Google AI Studio, with Google Cloud (Vertex AI), or with a work
 account that has Gemini Code Assist Standard or Enterprise. With a
-personal Google account, use the Antigravity Window instead.
+personal Google account, use the Antigravity Window instead. Vertex AI is
+only for people who already use Google Cloud and set it up with its
+gcloud program, in a terminal; everyone else uses an API key or a work
+account, which need no terminal.
 
 Everything above for the Claude Code Window is true of the Gemini Window
 too, with Gemini in place of Claude. What is Gemini's own:
@@ -1418,7 +1421,9 @@ CodeRabbit in the terminal
 --------------------------
 
 CodeRabbit is an AI code reviewer. On GitHub it reviews pull requests.
-Its terminal program, coderabbit, is part of Sona. Type these in a
+Its terminal program, coderabbit, is part of Sona. It is a tool for
+programmers, and has no window: nothing else in Sona needs it, and you
+can leave it alone if you don't write programs. Type these in a
 terminal, inside a git folder:
 
 - coderabbit auth login: sign in with your CodeRabbit account, once.

@@ -2005,8 +2005,10 @@ class AntigravityAgent(Agent):
                                    "browser",
                  "terminal-login": "With a code: your web browser opens Google's sign-in "
                                    "page, and you paste the code it gives in Sona's box",
-                 "agent-platform": "With Gemini Enterprise Agent Platform (Vertex AI), as set "
-                                   "up with gcloud",
+                 "agent-platform": "With Gemini Enterprise Agent Platform (Vertex AI): only "
+                                   "when Google Cloud is already set up on this computer, "
+                                   "with its gcloud program (a terminal program for "
+                                   "programmers)",
                  "gemini-api-key": "With the Gemini API key in GEMINI_API_KEY"}
         rows = [(m["id"], words.get(m["id"]) or f"{m.get('name') or m['id']}: "
                  f"{m.get('description') or ''}".rstrip(": ")) for m in methods
