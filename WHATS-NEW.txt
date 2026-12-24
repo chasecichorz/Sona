@@ -29,6 +29,7 @@ December 24, 2026
   Checking and repairing Windows drives now works with Sona's newer NTFS
   tools too. In a terminal: sona drives, drive-use, drive-stop,
   drive-look and drive-erase.
+
 - After Reset this computer, Remove everything, the first-start setup
   that makes the new account now opens in a window that Linda reads,
   instead of a text screen that talks by itself. It asks the same
