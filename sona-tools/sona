@@ -2846,6 +2846,9 @@ DESKTOP_CHOICES = [
 ]
 DESKTOPS_FILE = "/etc/nixos/sona-desktops.json"
 DESKTOPS_STATE = "/etc/sona/desktops.json"
+# On Arch each desktop is a package, installed and removed in Sona Manager's Desktops page
+# (the Sona desktop, and i3 with I38: sona-i3). MATE is Arch's own group of packages.
+ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3"}
 
 
 def desktop_name(ident):
@@ -2873,8 +2876,10 @@ def desktops_state():
             return installed, start
     except (OSError, ValueError, AttributeError):
         pass
-    # A system from before desktops.nix: the Sona desktop, and MATE.
-    return ["sona"] + (["mate"] if mate_installed() else []), "x"
+    # A system from before desktops.nix, or Sona on Arch: the Sona desktop, and MATE and i3
+    # with I38 where they are installed.
+    return (["sona"] + (["mate"] if mate_installed() else [])
+            + (["i3"] if shutil.which("sona-i3-session") else [])), "x"
 
 
 def desktops_installed():
@@ -9390,10 +9395,10 @@ def reset_problem():
     plain installed Sona can: one whose /etc/nixos is still the one the
     installer made, with Sona Manager's files. A computer set up by hand
     (more files of its own, a flake.nix with more in it) would lose what
-    its person made, so it is turned down, and nothing is changed."""
+    its person made, so it is turned down, and nothing is changed. On Sona
+    on Arch the Arch backend says (sona_arch.py)."""
     if on_arch():
-        return ("Reset this computer is for Sona on NixOS. On this computer, use your "
-                "distribution's own way to start again.")
+        return backend.reset_problem()
     if not flake():
         return "This is the live system. There is nothing to reset."
     if flake() != PLAIN_SETUP:
@@ -9515,9 +9520,18 @@ def start_next_with(system, log):
     return False
 
 
+def reset_words(mode):
+    """What Reset this computer does, said before it asks."""
+    return backend.reset_words(mode) if on_arch() else RESET_WORDS[mode]
+
+
 def do_reset(mode, log, restart=True, keep_wifi=True):
     import time
     global REBUILT
+    if on_arch():
+        # Sona on Arch has no system to make again: its programs and services go back to the
+        # note of how it was set up (sona_arch.py, reset).
+        return backend.reset(mode, log, restart=restart, keep_wifi=keep_wifi)
     problem = reset_problem()
     if problem:
         raise RuntimeError(problem)
@@ -9597,7 +9611,7 @@ def reset_cli(args, log):
               "(with --no-wifi to remove the Wi-Fi networks too)")
         return 2
     problem = reset_problem()
-    if not problem and mode == "everything":
+    if not problem and mode == "everything" and not on_arch():
         try:
             reset_files(mode)
         except RuntimeError as e:
@@ -9606,7 +9620,7 @@ def reset_cli(args, log):
         print(problem)
         return 1
     if "--confirmed" not in flags:
-        print(RESET_WORDS[mode])
+        print(reset_words(mode))
         if mode == "everything":
             print("The Wi-Fi networks are removed too." if "--no-wifi" in flags else
                   "The Wi-Fi networks are kept (add --no-wifi to remove them too).")
@@ -13332,6 +13346,14 @@ def cli(argv):
             except ValueError:
                 value = args[1]
             result_out(backend.set_setting(args[0], value, undo=cmd == "unset"))
+        elif on_arch() and cmd == "reset-record":
+            # Run as root by the installer (disc), convert.sh (convert) and the sona package's
+            # first update with it (update): the note Reset This Computer goes back to.
+            if os.geteuid() != 0 or len(args) not in (1, 2) or args[1:] not in ([], ["--again"]):
+                print("Say it like this, as root: sona reset-record disc (or convert, or update), "
+                      "with --again to make the note again.")
+                return 2
+            print(backend.record_install(args[0], again=args[1:] == ["--again"]))
         elif on_arch() and cmd == "clean":
             if args not in ([], ["all"]):
                 raise RuntimeError("Use sona clean or sona clean all.")
@@ -21201,7 +21223,7 @@ def run_gui(update=False, tab=None, fix=None):
             chosen, running = desktop_choice(), desktop_running()
             rows = []
             for ident, name, about in DESKTOP_CHOICES:
-                if on_arch() and ident not in installed:
+                if on_arch() and ident not in installed and ident not in ARCH_DESKTOP_PACKAGES:
                     continue
                 state = ["installed" if ident in installed else "not installed"]
                 if ident == chosen:
@@ -21241,10 +21263,10 @@ def run_gui(update=False, tab=None, fix=None):
             ident = self.need(self.desktops, "No desktop is selected.")
             if not ident or not self.free() or not self.need_installed():
                 return
-            if on_arch():
-                self.tell("On Arch, desktops are installed with the package manager.", True)
-                return
             name = desktop_name(ident)
+            if on_arch():
+                self.arch_desktop_change(action, ident, name)
+                return
             try:
                 desktops_after(action, ident)
             except RuntimeError as e:
@@ -21284,6 +21306,33 @@ def run_gui(update=False, tab=None, fix=None):
             verb = {"add": "Installing", "remove": "Removing", "start": "Choosing"}[action]
             self.work(f"{verb} {name}. You may be asked for your password.",
                       self.as_root(["desktop", action, ident]), done)
+
+        def arch_desktop_change(self, action, ident, name):
+            """On Arch a desktop is a package: Sona Manager installs it (with the update of
+            the whole system that Arch needs) or removes it, as any program."""
+            package = ARCH_DESKTOP_PACKAGES.get(ident)
+            if action == "start" or not package:
+                self.tell("On Arch, " + name + (" is installed with the package manager." if not
+                          package else " starts for each person: Use the selected desktop."), True)
+                return
+            if action == "remove" and desktop_choice() == ident:
+                self.tell(f"{name} starts when you log in. Choose another desktop to use "
+                          "first, then remove it.", True)
+                return
+            question = (f"Install {name}? Sona Manager installs {package} and updates the "
+                        "whole Arch system, which needs the internet." if action == "add" else
+                        f"Remove {name}? Your settings for it stay in your home folder, so "
+                        "installing it again finds them.")
+            if not self.ask(question):
+                return
+
+            def done(result, error):
+                self.refresh_desktops()
+                self.tell(result + ("" if error or action == "remove" else
+                                    " To use it: Use the selected desktop, then log out."), error)
+            self.work(f"{'Installing' if action == 'add' else 'Removing'} {name}. You may be "
+                      "asked for your password.",
+                      self.as_root([action, package]), done)
 
         def build_menu(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -24087,12 +24136,13 @@ def run_gui(update=False, tab=None, fix=None):
                 self.tell(problem, True)
                 return
             try:
-                reset_files("everything")
+                if not on_arch():
+                    reset_files("everything")
             except (RuntimeError, OSError) as e:
                 self.tell(str(e), True)
                 return
             keep = self.reset_wifi.get_active()
-            words = RESET_WORDS["everything"] + (
+            words = reset_words("everything") + (
                 " The Wi-Fi networks are kept." if keep else
                 " The Wi-Fi networks are removed too.")
             if not self.ask(words + " Do you want to remove everything?"):
@@ -24119,7 +24169,7 @@ def run_gui(update=False, tab=None, fix=None):
             if problem:
                 self.tell(problem, True)
                 return
-            if not self.ask(RESET_WORDS["keep-files"] + " Reset this computer now?"):
+            if not self.ask(reset_words("keep-files") + " Reset this computer now?"):
                 self.say("Nothing was changed.")
                 return
             self.work("Resetting this computer, keeping your files. This takes some "
