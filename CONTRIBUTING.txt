@@ -174,9 +174,8 @@ as much.
 5. Help other people use Sona
 -----------------------------
 
-- Answer questions on Sona Chat and in the team's spaces. Many questions
-  are "how do I...", and anyone who has used Sona a while can answer
-  them.
+- Answer questions on Sona Chat. Many questions are "how do I...", and
+  anyone who has used Sona a while can answer them.
 - Tell others what worked for you, and point them to the manual
   (README.txt; on a Sona computer it is the Sona Manual, on the Desktop:
   Super+D).
@@ -507,14 +506,13 @@ Licenses and credit
 Where to talk
 -------------
 
-- Sona Chat: Sona's own Mumble server at sonalinux.com is first in Sona
-  Chat's list (Internet, in the Main Menu). Talk with the team and other
-  users there. The Support channel is for voice help.
+- Sona Chat is where the Sona team and Sona's users talk. Sona's own
+  Mumble server at sonalinux.com is first in Sona Chat's list (Internet,
+  in the Main Menu). Come in, say hello, ask, and talk about what you
+  would like to work on. The Support channel is for voice help.
 - GitHub: issues and pull requests at https://github.com/sona-linux/Sona
 - Sona Manager's Feedback category, which needs no account.
 - Email: support@sonalinux.com
-- The Sona team also has its own TeamTalk channels, for people working
-  on Sona regularly. Ask on Sona Chat if you would like to join.
 
 Welcome, and thank you.
 
