@@ -192,7 +192,11 @@ def ask(request, uid_ok=True):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(10)
         s.connect(inside(g.DOOR))
-        s.sendall((json.dumps(request) + "\n").encode())
+        try:
+            s.sendall((json.dumps(request) + "\n").encode())
+        except (BrokenPipeError, ConnectionResetError):
+            # Refused: the door closed before the request was sent.
+            return []
         data = b""
         while True:
             try:
