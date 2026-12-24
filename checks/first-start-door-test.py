@@ -192,7 +192,11 @@ def ask(request, uid_ok=True):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(10)
         s.connect(inside(g.DOOR))
-        s.sendall((json.dumps(request) + "\n").encode())
+        try:
+            s.sendall((json.dumps(request) + "\n").encode())
+        except (BrokenPipeError, ConnectionResetError):
+            # Refused: the door closed before the request was sent.
+            return []
         data = b""
         while True:
             try:
@@ -301,6 +305,16 @@ check("an older setup account gets the number 29999 first",
       and gr.ids[0] == 29999)
 gr.close_door()
 g.setup_ids = lambda: (os.getuid(), os.getgid())
+
+# ---------- the text setup keeps the speed chosen here ----------
+
+g.keep_rate({"percent": 30, "linda_rate": 30, "speechd_rate": -40})
+check("the text setup takes the speed chosen in the window", fs.known_speed() == 30)
+with open(inside(g.RATE_FILE), "w") as f:
+    f.write('{"percent": 0}')
+check("but not a speed that makes no sense", fs.known_speed() is None)
+os.remove(inside(g.RATE_FILE))
+check("and with none, it asks", fs.known_speed() is None)
 
 # ---------- no password anywhere ----------
 

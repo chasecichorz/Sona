@@ -1011,6 +1011,62 @@
             };
             testScript = builtins.readFile ./checks/first-start-graphical-test.py;
           };
+          # When the graphical first-start setup can't be used, the talking
+          # text setup takes over by itself, in a virtual machine nobody sees:
+          # Linda not starting, the X server failing, the X server never
+          # answering, and a power cut while the account is made
+          # (checks/first-start-fallback-test.py). The sound of each start is
+          # recorded into this build's result.
+          #     nix build -L .#sona-first-start-fallback-test
+          sona-first-start-fallback-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-first-start-fallbacks";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ ];
+                modules = [ {
+                  services.qemuGuest.enable = true;
+                  system.stateVersion = "26.11";
+                } ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.etc."sona-test/flake.nix".source = ./installer/flake.nix;
+              system.switch.enable = true;
+              systemd.services.sona-first-start-graphical.environment.SONA_FIRST_START_RESTART = "poweroff";
+              systemd.services.sona-first-start.environment = {
+                SONA_FIRST_START_BUILD = "stand-in";
+                SONA_FIRST_START_RESTART = "poweroff";
+              };
+              # The test's own stand-ins, put in place at the start of the
+              # login screen (an X server that fails or never answers) and of
+              # the setup's root part (a build that waits, for a power cut).
+              systemd.services.display-manager.preStart = lib.mkBefore ''
+                if [ -x /var/lib/sona-test/x-hook ]; then /var/lib/sona-test/x-hook; fi
+              '';
+              systemd.services.sona-first-start-graphical.preStart = ''
+                if [ -e /var/lib/sona-test/slow-build ]; then
+                  t=$(readlink -f /run/current-system/sw/bin/nixos-rebuild)
+                  printf '#!/bin/sh\ntouch /run/sona-test-building\nexec sleep 100000\n' > /run/slow-rebuild
+                  chmod +x /run/slow-rebuild
+                  ${pkgs.util-linux}/bin/mountpoint -q "$t" || ${pkgs.util-linux}/bin/mount --bind /run/slow-rebuild "$t"
+                fi
+              '';
+              environment.sessionVariables = {
+                SONA_FIRST_START_LINDA_ARGS = "--debug-logging";
+                SONA_FIRST_START_READER_WAIT = "8";
+              };
+            };
+            testScript = builtins.readFile ./checks/first-start-fallback-test.py;
+          };
           # Braille displays (braille.nix, and "sona braille" in Sona
           # Manager), in a small virtual machine nobody sees: BRLTTY must
           # start for a USB braille plug and for the display chosen in Sona

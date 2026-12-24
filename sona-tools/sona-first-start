@@ -831,11 +831,21 @@ class Setup:
     def run(self):
         voice = self.voice
         self.screen.show("Welcome", "Welcome to Sona.")
-        voice.say("Welcome to Sona. This computer was reset, and has no account yet. I "
-                  "will ask a few questions, and you answer with the keyboard. It takes a "
-                  "few minutes. First, how fast I speak.")
-        voice.wait(20)
-        pct = self.speed()
+        known = known_speed()
+        if known:
+            # Chosen in the graphical setup before it handed over to this one.
+            pct = known
+            voice.set_rate(self.installer.speech_rate_values(pct)[1])
+            voice.say("Welcome to Sona. This computer was reset, and has no account yet. I "
+                      "will ask a few questions, and you answer with the keyboard. It takes a "
+                      "few minutes. The speech speed you chose is kept.")
+            voice.wait(20)
+        else:
+            voice.say("Welcome to Sona. This computer was reset, and has no account yet. I "
+                      "will ask a few questions, and you answer with the keyboard. It takes a "
+                      "few minutes. First, how fast I speak.")
+            voice.wait(20)
+            pct = self.speed()
         if pct is None:
             pct = 50
             voice.set_rate(0)
@@ -942,6 +952,13 @@ class Setup:
                         break
                     if k == HELP:
                         self.repeat()
+
+
+def known_speed():
+    """The speed chosen in the graphical setup (sona-first-start-graphical),
+    when it handed over to this one: 10 to 100, or None."""
+    pct = read_json(at("/var/lib/sona/first-start-rate.json"), {}).get("percent")
+    return pct if isinstance(pct, int) and 10 <= pct <= 100 else None
 
 
 def make(setup, voice, screen):
