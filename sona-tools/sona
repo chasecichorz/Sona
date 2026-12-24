@@ -2858,7 +2858,9 @@ DESKTOPS_FILE = "/etc/nixos/sona-desktops.json"
 DESKTOPS_STATE = "/etc/sona/desktops.json"
 # On Arch each desktop is a package, installed and removed in Sona Manager's Desktops page
 # (the Sona desktop, and i3 with I38: sona-i3). MATE is Arch's own group of packages.
-ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3", "lindeck": "lindeck-classic"}
+# LinDeck Classic (lindeck-classic) comes with the sona package, so it is listed when it is
+# there, and is not installed or removed here.
+ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3"}
 
 
 def desktop_name(ident):

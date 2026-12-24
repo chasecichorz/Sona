@@ -36,8 +36,8 @@ stdenvNoCC.mkDerivation {
   src = fetchFromGitHub {
     owner = "sona-linux";
     repo = "lindeck-os";
-    rev = "5d4ed42941d6fd0c4710270f882af972c4a27eee";
-    hash = "sha256-66EqIE+Zwau1kvm3L/2HJL4oLI1Y8WOku/yKo4qFIPk=";
+    rev = "caf658519f7c8bff5b1d7aae786bf7d2d27e3379";
+    hash = "sha256-Ka6o3nVsniDwWm21xNlctdC1HcDrYV+8jn6Qy2/lKRw=";
   };
 
   nativeBuildInputs = [ gobject-introspection wrapGAppsHook3 ];
