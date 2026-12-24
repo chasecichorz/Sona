@@ -3784,6 +3784,28 @@ of Telegram's work.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text.
 
+Berry Burst Radio
+-----------------
+
+Optional: Sona Manager, All Software, Made by the Sona team, Berry Burst
+Radio, Install (Installed Programs, Uninstall, takes it away). In a
+terminal: sona add berry-burst-radio, and sona remove berry-burst-radio.
+It is Jessica Mangan's radio program
+(github.com/blindgamer/berry-burst-radio, GPL-3.0-or-later). Open it
+from the menu (Sound and Video, Berry Burst Radio) or with
+berry-burst-radio.
+
+- It plays live radio stations from all over the world and any internet
+  radio stream by its address, and can make a station sound like one of
+  3,991 real radios, police scanners and weather radios among them. It
+  records what you listen to.
+- Every control has a name your screen reader reads, and song titles
+  are announced. F6 and Shift+F6 move between the sidebar, the page and
+  the player bar; Control+1 to Control+9 open the pages; Control+P plays
+  or pauses; Control+I says what is playing; F1 opens its help.
+- Favorites and settings are in ~/.local/share/Berry Burst Radio, and
+  recordings in the Berry Burst Radio folder in your Music folder.
+
 Android and virtual machines
 ----------------------------
 

@@ -10,6 +10,15 @@ says.
 December 24, 2026
 -----------------
 
+- Berry Burst Radio, by Jessica Mangan, is now one of the programs made
+  by the Sona team. It plays live radio stations from all over the world
+  and any internet radio stream, and can make a station sound like one
+  of 3,991 real radios, police scanners and weather radios among them.
+  It also records what you listen to. It is not installed unless you add
+  it: Sona Manager, All Software, Made by the Sona team, Berry Burst
+  Radio, or "sona add berry-burst-radio" in a terminal. Uninstall in
+  Installed Programs takes it away again.
+
 - Sona on Arch: when Sona Manager stops a change because pacman would
   remove a program and nothing would take its place, it now says which
   programs, and what to do: remove them in Installed Programs first, then

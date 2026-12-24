@@ -74,7 +74,9 @@ VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,39}$")
 COMMAND = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 FIELDS = {"name": 60, "about": 300, "by": 100}
 OPTIONAL = {"commands", "with"}
-KNOWN = set(FIELDS) | {"version", "repo", "rev", "hash"} | OPTIONAL
+# fromCommunity: the program's name in Sona Community, when it was promoted
+# from there (sona_community.py). Only a maintainer sets, changes or drops it.
+KNOWN = set(FIELDS) | {"version", "repo", "rev", "hash", "fromCommunity"} | OPTIONAL
 RECIPE_MAX = 20000
 WORKFLOW = "contributed-program-check.yml"
 TRUSTED = {"OWNER", "COLLABORATOR", "MEMBER"}
@@ -175,6 +177,10 @@ def entry_problems(pid, app, base_app, others):
                 say(f'the command "{c}" already belongs to {others[c]}.')
     if "with" in app and (not isinstance(app["with"], str) or len(app["with"]) > 300):
         say('"with" must be one short sentence.')
+    before = base_app if isinstance(base_app, dict) else {}
+    if app.get("fromCommunity") != before.get("fromCommunity"):
+        say('"fromCommunity" says this program replaces one in Sona Community, which then '
+            "points people here. Setting, changing or removing it needs a maintainer.")
     if base_app is not None and isinstance(base_app, dict) and base_app.get("repo") != app.get("repo"):
         say(f'the repository changed from {base_app.get("repo")} to {app.get("repo")}. '
             "Moving a program to another repository needs a maintainer.")
