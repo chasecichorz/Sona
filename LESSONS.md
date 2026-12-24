@@ -370,6 +370,30 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   sees it, so a second program (sona-task-manager) can ask too, without
   disturbing the window manager. checks/task-manager-test.py makes a
   stand-in stop answering by sleeping in its main loop.
+- Linda reads a GTK 4 switch (Gtk.Switch) wrongly, by its source: GTK
+  4.24 gives a switch that is on the AT-SPI role "switch" and the state
+  "checked", and Linda's AT-SPI code maps the role but looks for "on",
+  so a switch that is on would be "switch, checked, off". Until Linda
+  turns "checked" into "on" for switches, give a GTK 4 switch the check
+  box role when it is made (Gtk.Switch(accessible_role=
+  Gtk.AccessibleRole.CHECKBOX)): it still looks like a switch, and Linda
+  and Orca say "checked" or "not checked" (Postroom's account switch).
+- GTK 4 sends a window's "destroy" only when its last reference goes. A
+  Python list or dict that holds the window keeps it, so "destroy" never
+  came and Postroom's sent message windows stayed "sending" for good.
+  Closing and destroying both unrealize a window at once: listen for
+  "unrealize" to know it is gone.
+- Anything in a test process that joins the session bus GLib shares
+  (Gio.bus_get, and Gio.DesktopAppInfo.launch, which announces each
+  start there) ends the whole process when that bus goes away: GLib's
+  exit-on-close raises SIGTERM. A test that points the session bus at a
+  private dbus-daemon and stops it afterwards must do such things in a
+  child process. And subprocess.run(capture_output=True) of something
+  that starts a program which keeps running waits for good: that program
+  holds the pipe. Send its output to a file.
+- GIO hands a link of an unknown scheme to GApplication's open as
+  "scheme:///path?query" ("postroom:open?..." came as
+  "postroom:///open?..."). Parse it with urlsplit, not by its start.
 
 
 ## 5. Hidden virtual machines
@@ -1080,6 +1104,17 @@ a virtual machine.
   the server bans the address. Anything that opens a second client next
   to Sona Chat (voice help) connects with no certificate (sona-chat
   --private, or the engine's -certificate "").
+- Postroom's "Tell me about new mail when Postroom is closed" starts
+  `postroom --background` at login from an XDG autostart entry that
+  Postroom writes in ~/.config/autostart, and removes when every switch
+  is off; it is not a systemd user unit, which would start without the
+  graphical session (or with linger, with nobody there). Its tests run
+  the real background check against a real IMAP server on 127.0.0.1 with
+  TLS, a stand-in notification service and private session and system
+  buses (postroom's tests/test_background_service.py): a pattern for any
+  program that talks to a mail or chat server. Python 3.14's imaplib
+  keeps a SELECT's own "* N EXISTS" in untagged_responses (it uses get,
+  not pop): clear it, or news looked for there is always "new".
 
 ## 12. Working with other AI helpers
 

@@ -22,6 +22,23 @@ December 24, 2026
   it. Now it ends with the desktop. Reported with the feedback form.
   Nothing to change on your side; it works after the next restart.
 
+- Postroom can tell you about new mail while it is closed. Each account
+  has a switch for it in Postroom's File, Edit Account: "Tell me about new
+  mail when Postroom is closed" (Alt+A there). While it is on, Postroom
+  watches that account's Inbox from the moment you log in. New mail gets
+  Postroom's sound and a notification that your screen reader reads; Enter
+  on it in the Notifications list (Super+N) opens that message in
+  Postroom. Mail comes at once where the mail server allows it (Gmail,
+  Outlook, iCloud and most others). Do not disturb (Super+Control+N) keeps
+  it quiet. Nothing is said twice, and nothing while Postroom's window is
+  open. New accounts have it on. Accounts you already have are not turned
+  on by themselves: the first time the new Postroom starts, it asks once
+  for each ("New mail in Personal while Postroom is closed?"). To turn it
+  off, switch it off in File, Edit Account; with every switch off it stops
+  at once and no longer starts when you log in. Also new in Postroom: after
+  you send a message, Edit Account and closing Postroom no longer wait as
+  if it were still sending.
+
 - The Gemini Window's and the Antigravity Window's sign-in choice for
   Vertex AI now says it is only for a computer where Google Cloud is
   already set up (with gcloud, a terminal program); the other choices need
