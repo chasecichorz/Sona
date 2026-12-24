@@ -298,6 +298,22 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   moves the focus first: after Alt+L the line names the new category but
   the old page. Check the name, not the page. A dialog's focus is not
   logged; look for its window by title (xdotool search --name).
+- Sona Manager's window can be tested inside Nix's own sandbox, where no
+  real sudo, sona or systemctl exists at all: the manager-window check
+  (checks/manager-no-terminal-test.py, stand-ins in
+  checks/manager-standin.py). bubblewrap works inside the sandbox, and
+  binds a private folder over /etc, for the made-up accounts and an
+  os-release that says NixOS (Sona Manager picks its NixOS or Arch part
+  from os-release, and there is none in the sandbox). The sandbox has no
+  /usr/bin/env either: give the copies under test a real first line. Add
+  new Sona Manager window tests to that file rather than a rig in /tmp,
+  which a restart loses.
+- GTK gives the keyboard to a combo box's own button, which has no name
+  of its own (the combo box has it, for a screen reader), so a focus log
+  shows "toggle-button | None" there. In the hidden-display rig, with no
+  window manager, Tab did not leave a combo box in a form opened over
+  another dialog. Sona Manager's usual list (choose_from) has no such
+  trouble, and reads better too.
 - Menus can be tested without keys at all: pyatspi doAction on the menu
   (ShowMenu). An early real-keys test of TeamTalk knocked the screen
   reader out and needed a restart of the computer.
@@ -434,6 +450,17 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   default). Neither writes settings.json; "update_settings" would, so
   the window never uses it. The levels each model has are in the
   "initialize" answer (supportedEffortLevels).
+
+- The NixOS test driver checks the test script with a linter before it
+  runs anything, and stops on an f-string with nothing in it. Run pyflakes
+  on a new test script first: it finds the same.
+- A removable USB stick in a NixOS VM test: QEMU's usb-storage device
+  ("-device qemu-xhci", "-drive if=none,id=stick,file=stick.img",
+  "-device usb-storage,drive=stick,removable=on" in
+  virtualisation.qemu.options). QEMU runs in machine.state_dir, so the
+  test script makes the file there before start_all()
+  (checks/drives-vm-test.py). virtualisation.emptyDiskImages are drives
+  inside the computer.
 
 ### Hand-made QEMU, for the install discs
 
