@@ -142,6 +142,16 @@ def gh(args):
         print("tester")
         return
     if args[:2] == ["repo", "fork"]:
+        # Like gh 2.108: --remote together with a repository name is refused,
+        # with the error first and the whole help after it.
+        named = [a for a in args[2:] if not a.startswith("-")]
+        help_text = ("\nUsage:  gh repo fork [<repository>] [-- <gitflags>...] [flags]\n\nFlags:\n"
+                     + "".join(f"      --flag-{i} string   Some option number {i}\n" for i in range(12))
+                     + "      --fork-name string  Rename the forked repository\n")
+        if named and any(a.startswith("--remote") for a in args):
+            fail("the `--remote` flag is unsupported when a repository argument is provided" + help_text)
+        if os.path.exists(path("gh-fork-fail")):
+            fail("failed to fork: HTTP 403: Resource not accessible by integration" + help_text)
         return
     if args[0] == "api":
         rest = [a for a in args[1:]]

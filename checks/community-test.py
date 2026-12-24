@@ -338,7 +338,20 @@ url = C.open_pull_request(entry, logged.append)
 check("pull request: its address is given", url == "https://github.com/sona-linux/sona-community/pull/7")
 gh_calls = calls("gh")
 check("pull request: Sona Community is forked to the person's account",
-      ["repo", "fork", "sona-linux/sona-community", "--clone=false", "--remote=false"] in gh_calls)
+      ["repo", "fork", "sona-linux/sona-community", "--clone=false"] in gh_calls, gh_calls)
+check("pull request: the fork asks for no --remote (gh 2.108 refuses it with a name)",
+      not any(c[:2] == ["repo", "fork"] and any(a.startswith("--remote") for a in c) for c in gh_calls))
+old_way = C._gh(["repo", "fork", "sona-linux/sona-community", "--clone=false", "--remote=false"])
+check("stand-in gh refuses --remote with a name, as gh 2.108 does",
+      old_way.returncode != 0 and "unsupported" in old_way.stderr, old_way.stderr[:120])
+write(os.path.join(SD, "gh-fork-fail"), "")
+try:
+    C.open_pull_request(entry, lambda s: None)
+    check("pull request: a failed fork is reported", False)
+except RuntimeError as e:
+    check("pull request: a failed fork says gh's real error, not the end of its help",
+          "HTTP 403" in str(e) and "Usage" not in str(e) and "fork-name" not in str(e), e)
+os.remove(os.path.join(SD, "gh-fork-fail"))
 put = json.load(open(os.path.join(SD, "pr-put.json")))
 check("pull request: exactly the one file, in the fork, on a new branch",
       put["where"] == "repos/tester/sona-community/contents/programs/hello-talk.json"

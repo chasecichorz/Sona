@@ -382,6 +382,19 @@
     "name": "RS Games"
   },
   {
+    "about": "EltenLink, the social network for blind people: forums, blogs, messages and voice conferences. Elten 3 for Linux, which talks by itself and updates itself",
+    "by": "",
+    "commands": [
+      "elten"
+    ],
+    "id": "elten",
+    "mb": 1,
+    "minimal": false,
+    "name": "Elten",
+    "optional": true,
+    "with": "Elten's program files (about 100 MB) and your Elten settings stay in your home folder, in .local/share/sona-elten and .local/share/elten."
+  },
+  {
     "about": "Tux4Kids' typing game for children, with speech added by Sona: menus, lessons, Fish Cascade and Comet Zap all talk",
     "by": "",
     "commands": [
