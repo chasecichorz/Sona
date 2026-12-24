@@ -19,6 +19,15 @@ December 24, 2026
   formatted, and the parts the computer starts and runs from are not
   listed. In a terminal: sona drive-check, drive-repair and drive-format.
 
+- Fun with Language 1.2.0 has 8-bit sounds, like an old game console:
+  square and pulse waves, a triangle bass, bursts of noise, a fast
+  arpeggio when you win and a quick falling sweep when a letter drops in
+  Letris. To pick them: open Settings (E on the main menu), press Alt+C
+  for Sound scheme, and press Down to choose "8-bit, like an old game
+  console". You hear a short sample at once, and the choice is kept. Up
+  goes back to the soft sounds, which stay the usual; Alt+O plays the
+  sample again. Update everything brings it if you have Fun with Language.
+
 - Sona on Arch: Reset This Computer (Sona Manager, Updates and Help), as on
   NixOS. Keep my files puts the programs, services and settings back to how
   Sona was set up, and each account's settings back to Sona's own at the
