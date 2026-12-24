@@ -221,7 +221,12 @@ check | after)
 		if [ "$rc" = 0 ]; then
 			grep -E '^(error|warning):' /var/log/sona-manager-pacman.log 2>/dev/null | head -10 | sed 's/^/sona-arch-test: update: pacman said: /'
 		else
-			# What pacman meant to do, and why it stopped (Sona Manager keeps its words here).
+			# What pacman meant to do, and why it stopped (Sona Manager keeps its words here):
+			# first its questions and its list of packages, with any "[removal]", from every try,
+			# which the end of the log no longer shows; then the end.
+			grep -E '^(::|Packages \(|error:|warning:)|\[removal\]|are in conflict' /var/log/sona-manager-pacman.log 2>/dev/null |
+				grep -v -E '^:: (Retrieving|Running|Processing|Proceed|Synchronizing|Starting)' | head -30 | cut -c1-1500 |
+				sed 's/^/sona-arch-test: update: pacman asked: /'
 			grep -v -E '^(downloading|checking|loading|\(|  )' /var/log/sona-manager-pacman.log 2>/dev/null | tail -40 |
 				sed 's/^/sona-arch-test: update: pacman said: /'
 		fi

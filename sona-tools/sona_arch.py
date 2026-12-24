@@ -84,6 +84,18 @@ HOOK_SCRATCH = "/run"
 # still stops the update.
 REPLACERS = frozenset(ARCH_REPOS) | {"sona"}
 REPLACE_LINE = re.compile(r"^:: Replace (\S+) with ([^/\s]+)/(\S+)\?")
+# A package's name, as libalpm and makepkg allow it (what the removal guard is told, before it
+# is said).
+PACKAGE_NAME = re.compile(r"[A-Za-z0-9@_+][A-Za-z0-9@_+.\-]*")
+
+
+def say_list(names, most=10):
+    """a, b and c; past most names, the first ones and how many more."""
+    names = list(names)
+    if len(names) > most:
+        return ", ".join(names[:most]) + f" and {len(names) - most} more"
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
 # Reset this computer on Sona on Arch. NixOS makes its system again from its settings; Arch can't,
 # so Sona keeps a note of how the computer was set up (the programs installed by name and the
 # services), made by the installer, by the conversion to Sona, or else at the first update that
@@ -921,10 +933,15 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         with tempfile.TemporaryDirectory(prefix="sona-hooks-", dir=HOOK_SCRATCH) as hooks:
             exclude = "".join(f"Target = !{n}\n" for n in args) if action == "remove" else ""
             exclude += "".join(f"Target = !{n}\n" for n in replaced)
+            # pacman hands the guard the names of the packages it would remove (NeedsTargets,
+            # one per line); the guard writes them down, so the person hears which, and stops.
+            going = Path(hooks, "removing")
+            stop = Path(hooks, "stop.sh")
+            stop.write_text(f"cat > '{going}'\nexit 1\n")
             Path(hooks, "00-sona-protect.hook").write_text(
                 "[Trigger]\nType = Package\nOperation = Remove\nTarget = *\n" + exclude +
-                "\n[Action]\nWhen = PreTransaction\nAbortOnFail\n"
-                "Description = Sona blocked an unexpected package removal\nExec = /usr/bin/false\n")
+                "\n[Action]\nWhen = PreTransaction\nAbortOnFail\nNeedsTargets\n"
+                f"Description = Sona blocked an unexpected package removal\nExec = /bin/sh {stop}\n")
             held = self.holds()
             if held:
                 # An ignore flag risks leaving Arch partly upgraded. Abort the
@@ -971,17 +988,40 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                     others = [f"{old} with {repo}/{new}" for old, repo, new in swaps
                               if repo not in REPLACERS or not self.signed_source(repo)
                               or old in PROTECTED or old.startswith(PROTECTED_PREFIXES)]
+                    try:
+                        named = sorted({n.strip() for n in going.read_text().splitlines()
+                                        if PACKAGE_NAME.fullmatch(n.strip())})
+                    except OSError:
+                        named = []
+                    # What would go with nothing in its place: no replacement was announced.
+                    lost = [n for n in named if n not in {old for old, _, _ in swaps}]
+                    if lost:
+                        many = len(lost) > 1
+                        raise RuntimeError(
+                            f"Pacman would remove {say_list(lost)}, and nothing would take "
+                            f"{'their' if many else 'its'} place. Sona stopped the transaction, "
+                            "so nothing was changed. To let " + ("them" if many else "it") +
+                            " go, remove " + ("them" if many else "it") + " in Installed Programs "
+                            "first, then try again. Pacman's words are in "
+                            "/var/log/sona-manager-pacman.log.")
                     if swaps and not others and not replaced and operation[0] == "-Syu":
                         # Nothing was installed or removed: the guard stops pacman before
-                        # its transaction starts (other hooks of that moment, a snapshot
-                        # tool's say, have run, and run again). The same change again,
-                        # with only those replacements allowed.
+                        # its transaction starts (pacman stops at the first hook that fails,
+                        # so the holds' guard and a snapshot tool's hook named after it run
+                        # only in the second try). The same change again, with only those
+                        # replacements allowed.
                         log("Progress: " + ", ".join(f"{old} is replaced by {new}" for old, _, new in swaps)
                             + ", as its software source says. Updating again with that.")
                         return self.transaction(action, args, log, [old for old, _, _ in swaps])
-                    raise RuntimeError("Pacman proposed removing other packages"
-                                       + (" (replacing " + ", ".join(others) + ")" if others else "")
-                                       + ". Sona stopped the transaction. Review the package replacements.")
+                    if others:
+                        raise RuntimeError(
+                            "Pacman proposed removing other packages (replacing " + ", ".join(others)
+                            + "). Sona stopped the transaction, so nothing was changed. Only Arch's "
+                            "and Sona's own signed software sources may replace a package, and never "
+                            "one the Sona desktop or the screen reader needs.")
+                    raise RuntimeError("Pacman proposed removing other packages. Sona stopped the "
+                                       "transaction, so nothing was changed. Pacman's words are in "
+                                       "/var/log/sona-manager-pacman.log.")
                 errors = [line for line in lines if line.startswith(("error:", ":: "))]
                 details = " ".join((errors or lines)[-3:])[:500]
                 raise RuntimeError(f"Pacman failed. {details} See /var/log/sona-manager-pacman.log.")

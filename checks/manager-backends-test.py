@@ -125,12 +125,27 @@ with tempfile.TemporaryDirectory() as tmp:
 # every computer with sdl2 (found by tools/test-arch.py). Now the full upgrade runs again with
 # just that removal allowed, when Arch's or Sona's signed repositories ask for it; a replacement
 # from another or an unsigned source, of a package Sona protects, a second stop, or a stop while
-# removing still ends it.
+# removing still ends it. A removal that no such replacement explains stops at once, and Sona
+# Manager names what would have gone, in plain words.
+REAL_RUN = subprocess.run
+
+
 def fake_pacman(replies, hooks_seen):
     def run(command, **kw):
         folder = command[command.index("--hookdir") + 1]
-        hooks_seen.append(Path(folder, "00-sona-protect.hook").read_text())
-        text, code = replies.pop(0)
+        hook = Path(folder, "00-sona-protect.hook").read_text()
+        hooks_seen.append(hook)
+        text, code, *going = replies.pop(0)
+        if going:
+            # As real pacman does with NeedsTargets: the guard's command gets the names of the
+            # packages that would be removed on its input, one per line (tried with pacman 7 in
+            # an Arch container, December 24, 2026). The guard's own script is run here.
+            assert "NeedsTargets\n" in hook, hook
+            command_line = next(line for line in hook.splitlines() if line.startswith("Exec = "))
+            shell, script = command_line.split()[2:]
+            assert shell == "/bin/sh" and Path(script).parent == Path(folder), command_line
+            stopped = REAL_RUN([shell, script], input="".join(n + "\n" for n in going[0]), text=True)
+            assert stopped.returncode != 0, "the guard must stop pacman"
         kw["stdout"].write(text)
         return subprocess.CompletedProcess(command, code)
     return run
@@ -183,6 +198,42 @@ with tempfile.TemporaryDirectory() as tmp:
         with patch("subprocess.run", side_effect=fake_pacman([blocked], hooks)) as run:
             refuses(lambda: arch.transaction("remove", ["vim"], print), "Sona stopped the transaction")
         assert run.call_count == 1
+        # What the guard was told goes into the words. Arch replaces sdl2, but pacman would also
+        # remove python-foo, which nothing replaces: that stops at once (no second try), and the
+        # person hears its name, and sdl2 is not counted against it.
+        with patch("subprocess.run", side_effect=fake_pacman(
+                [(*blocked, ["sdl2", "python-foo"])], hooks)) as run:
+            refuses(lambda: arch.transaction("update", [], print),
+                    "Pacman would remove python-foo, and nothing would take its place")
+        assert run.call_count == 1
+        try:
+            with patch("subprocess.run", side_effect=fake_pacman(
+                    [(*blocked, ["sdl2", "python-foo"])], hooks)):
+                arch.transaction("update", [], print)
+        except RuntimeError as exc:
+            assert "sdl2" not in str(exc).split("place")[0], exc
+            assert "nothing was changed" in str(exc) and "Installed Programs" in str(exc), exc
+        else:
+            raise AssertionError("an unexplained removal must stop the update")
+        # Only sdl2, which Arch replaces: the second try, as before; it stops again for libfoo,
+        # and says so.
+        with patch("subprocess.run", side_effect=fake_pacman(
+                [(*blocked, ["sdl2"]), (*blocked, ["libfoo", "libbar"])], hooks)) as run:
+            refuses(lambda: arch.transaction("update", [], print),
+                    "Pacman would remove libbar and libfoo, and nothing would take their place")
+        assert run.call_count == 2 and "Target = !sdl2\n" in hooks[-1], hooks[-1]
+        # Removing vim, pacman would take two more with it.
+        with patch("subprocess.run", side_effect=fake_pacman([(*blocked, ["gvim", "vim-runtime"])], hooks)):
+            refuses(lambda: arch.transaction("remove", ["vim"], print), "would remove gvim and vim-runtime")
+        # One name per line, as pacman gives them; capital letters are allowed (makepkg allows
+        # them); past ten names, how many more.
+        many = [f"Lib{n:02d}" for n in range(12)]
+        with patch("subprocess.run", side_effect=fake_pacman([(*blocked, many)], hooks)):
+            refuses(lambda: arch.transaction("remove", ["vim"], print),
+                    "would remove Lib00, Lib01, Lib02, Lib03, Lib04, Lib05, Lib06, Lib07, Lib08, Lib09 "
+                    "and 2 more, and nothing would take their place")
+        # The guard's list is not kept for the next change.
+        assert not any(Path(tmp).glob("sona-hooks-*")), list(Path(tmp).iterdir())
 assert not hasattr(arch, "run_window"), "Arch must use the shared keyboard-accessible window"
 assert invoke("arch", ["service"], "sshd.service enabled disabled\n")[1].startswith("ssh: SSH, on")
 assert invoke("arch", ["service", "--all", "cups"], "cups.service disabled disabled\n")[1].startswith(
