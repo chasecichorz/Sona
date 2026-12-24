@@ -1559,6 +1559,28 @@
             };
             testScript = builtins.readFile ./checks/assist-desk-test.py;
           };
+          # Disk Space's Drives, the part that runs as root (sona drive-check,
+          # drive-repair, drive-format), on a USB stick and a second drive in
+          # a virtual machine nobody sees (checks/drives-vm-test.py).
+          #     nix build -L .#sona-drives-vm-test
+          sona-drives-vm-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-drives";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            nodes.machine = { pkgs, ... }: {
+              boot.supportedFilesystems = { ntfs = true; exfat = true; };
+              environment.systemPackages = [ pkgs.python3 pkgs.dosfstools pkgs.exfatprogs
+                pkgs.ntfs3g pkgs.util-linux ];
+              environment.etc."sona-tools".source = ./sona-tools;
+              virtualisation.emptyDiskImages = [ 256 ];
+              # A USB stick, removable as a real one is; the test makes its file.
+              virtualisation.qemu.options = [
+                "-device qemu-xhci,id=xhci"
+                "-drive if=none,id=stick,format=raw,file=stick.img"
+                "-device usb-storage,bus=xhci.0,drive=stick,removable=on"
+              ];
+            };
+            testScript = builtins.readFile ./checks/drives-vm-test.py;
+          };
           # Sona Kids, in a virtual machine nobody sees (checks/kids-test.py):
           # it must boot straight into the locked kids launcher, show the
           # tiles, have no way to a terminal, browser or the normal menu,
@@ -2505,7 +2527,7 @@
               chmod 755 $t/standins/standin
               for n in sudo sona systemctl sona-session sona-sound sona-tray sona-wifi \
                   fprintd-enroll fprintd-verify fprintd-delete pkexec spd-say linda \
-                  sona-reader loginctl terminator tailscale xdg-open; do
+                  sona-reader loginctl terminator tailscale xdg-open lsblk udisksctl; do
                 ln -s standin $t/standins/$n
               done
               # An executable copy, as Sona installs it.
@@ -2545,6 +2567,30 @@
               dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
                 ${python}/bin/python3 ${./checks/menu-nvidia-test.py} ${./.} \
                 ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $TMPDIR/t
+              touch $out
+            '';
+          # The graphical first-start setup's window (sona-first-start-graphical
+          # window --demo), read through the accessibility layer as a screen
+          # reader reads it, on a hidden display with an accessibility bus of
+          # its own: every page, key and button, the Wi-Fi page, a failed
+          # build tried again, and the text setup instead
+          # (checks/first-start-window-test.py).
+          #     nix build -L .#checks.x86_64-linux.first-start-window
+          first-start-window =
+            let python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.pyatspi ]);
+            in pkgs.runCommand "sona-first-start-window-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out
+                  pkgs.gobject-introspection pkgs.at-spi2-core ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.marco}/share/gsettings-schemas/${pkgs.marco.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.mate-desktop}/share/gsettings-schemas/${pkgs.mate-desktop.name}";
+            } ''
+              mkdir -p $TMPDIR/t
+              export HOME=$TMPDIR/t/home
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/first-start-window-test.py} ${./.} \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool ${pkgs.dbus}/bin/dbus-daemon \
+                ${pkgs.at-spi2-core} $TMPDIR/t ${pkgs.marco}/bin/marco
               touch $out
             '';
           # Sona Task Manager (Control+Shift+Escape, sona-task-manager): stand-in

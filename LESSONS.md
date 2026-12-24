@@ -226,6 +226,24 @@ means a free hidden display number such as :91 or :93, never :0.
 - Two writers of one temporary file lose: one replace fails, and that
   change is lost. Give each writer its own (tempfile.mkstemp), as
   sona-mic-effects' save_state does.
+- One sound card, one sound server at a time. Before anyone logs in,
+  the person's own sound server runs ("linger"), and the login screen's
+  voice (sona-login voice) and Fenrir speak through it. Fenrir and
+  RHVoice's Speech Dispatcher module keep a stream playing all the time
+  (silence, but playing), so whichever sound server they use keeps the
+  card. Any other account's sound server then finds no card and plays
+  into "Dummy Output": the login screen's own Speech Dispatcher, in the
+  lightdm account, was unheard every time it spoke by itself (issue 496,
+  December 24, 2026). And a sound server that stays after its person
+  logged out keeps the card from everyone after them. Look with "wpctl
+  status" as each account (XDG_RUNTIME_DIR=/run/user/UID): the account
+  that has "Built-in Audio" under Devices has the card.
+- A background program that starts a child must end it when it ends,
+  however it ends (PR_SET_PDEATHSIG, as sona-sound's die_with_parent).
+  sona-sound watch was ended at each log out, but its "pactl subscribe"
+  stayed: it kept the session "closing" (loginctl session-status shows
+  what is left in the session's scope), so the person's user manager and
+  sound server never stopped, and the login screen after them was silent.
 
 
 ## 4. Testing windows on a private display
@@ -298,6 +316,22 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   moves the focus first: after Alt+L the line names the new category but
   the old page. Check the name, not the page. A dialog's focus is not
   logged; look for its window by title (xdotool search --name).
+- Sona Manager's window can be tested inside Nix's own sandbox, where no
+  real sudo, sona or systemctl exists at all: the manager-window check
+  (checks/manager-no-terminal-test.py, stand-ins in
+  checks/manager-standin.py). bubblewrap works inside the sandbox, and
+  binds a private folder over /etc, for the made-up accounts and an
+  os-release that says NixOS (Sona Manager picks its NixOS or Arch part
+  from os-release, and there is none in the sandbox). The sandbox has no
+  /usr/bin/env either: give the copies under test a real first line. Add
+  new Sona Manager window tests to that file rather than a rig in /tmp,
+  which a restart loses.
+- GTK gives the keyboard to a combo box's own button, which has no name
+  of its own (the combo box has it, for a screen reader), so a focus log
+  shows "toggle-button | None" there. In the hidden-display rig, with no
+  window manager, Tab did not leave a combo box in a form opened over
+  another dialog. Sona Manager's usual list (choose_from) has no such
+  trouble, and reads better too.
 - Menus can be tested without keys at all: pyatspi doAction on the menu
   (ShowMenu). An early real-keys test of TeamTalk knocked the screen
   reader out and needed a restart of the computer.
@@ -336,6 +370,30 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   sees it, so a second program (sona-task-manager) can ask too, without
   disturbing the window manager. checks/task-manager-test.py makes a
   stand-in stop answering by sleeping in its main loop.
+- Linda reads a GTK 4 switch (Gtk.Switch) wrongly, by its source: GTK
+  4.24 gives a switch that is on the AT-SPI role "switch" and the state
+  "checked", and Linda's AT-SPI code maps the role but looks for "on",
+  so a switch that is on would be "switch, checked, off". Until Linda
+  turns "checked" into "on" for switches, give a GTK 4 switch the check
+  box role when it is made (Gtk.Switch(accessible_role=
+  Gtk.AccessibleRole.CHECKBOX)): it still looks like a switch, and Linda
+  and Orca say "checked" or "not checked" (Postroom's account switch).
+- GTK 4 sends a window's "destroy" only when its last reference goes. A
+  Python list or dict that holds the window keeps it, so "destroy" never
+  came and Postroom's sent message windows stayed "sending" for good.
+  Closing and destroying both unrealize a window at once: listen for
+  "unrealize" to know it is gone.
+- Anything in a test process that joins the session bus GLib shares
+  (Gio.bus_get, and Gio.DesktopAppInfo.launch, which announces each
+  start there) ends the whole process when that bus goes away: GLib's
+  exit-on-close raises SIGTERM. A test that points the session bus at a
+  private dbus-daemon and stops it afterwards must do such things in a
+  child process. And subprocess.run(capture_output=True) of something
+  that starts a program which keeps running waits for good: that program
+  holds the pipe. Send its output to a file.
+- GIO hands a link of an unknown scheme to GApplication's open as
+  "scheme:///path?query" ("postroom:open?..." came as
+  "postroom:///open?..."). Parse it with urlsplit, not by its start.
 
 
 ## 5. Hidden virtual machines
@@ -383,6 +441,13 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   parecord from @DEFAULT_MONITOR@ (vm-test.py), or from outside with the
   QEMU monitor command "wavcapture FILE nowhere 44100 16 2"
   (login-test.py).
+- A recording that "passed" by its loudness may hold the wrong sound.
+  The login test recorded from before the second person logged out, and
+  their screen reader's last words made it loud, while the login screen
+  after them said nothing (December 24, 2026). Start the recording once
+  the old session is gone, have the screen say something (Alt+W on the
+  login screen), and turn the recording into text in pieces of a few
+  seconds: whisper hears music or nothing in a long one.
 - After a log out and back in inside the test, machine.wait_for_window
   fails: the test's own key to the screen (xauth) belongs to the old
   session. Look for windows as the person instead:
@@ -435,6 +500,17 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   the window never uses it. The levels each model has are in the
   "initialize" answer (supportedEffortLevels).
 
+- The NixOS test driver checks the test script with a linter before it
+  runs anything, and stops on an f-string with nothing in it. Run pyflakes
+  on a new test script first: it finds the same.
+- A removable USB stick in a NixOS VM test: QEMU's usb-storage device
+  ("-device qemu-xhci", "-drive if=none,id=stick,file=stick.img",
+  "-device usb-storage,drive=stick,removable=on" in
+  virtualisation.qemu.options). QEMU runs in machine.state_dir, so the
+  test script makes the file there before start_all()
+  (checks/drives-vm-test.py). virtualisation.emptyDiskImages are drives
+  inside the computer.
+
 ### Hand-made QEMU, for the install discs
 
 - Start it hidden and silent, with a serial console and a monitor on
@@ -482,6 +558,57 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   sparse qcow2 of 60 GB.
 - Every network install uses about twenty of GitHub's unsigned requests
   (section 8). Do not run several in a row.
+
+### Sona on Arch in a hidden machine (tools/test-arch.py)
+
+- The test drives the machine from inside, not from outside: a small
+  drive labelled SONATEST carries the scripts (tools/arch-test). Sona's
+  Arch disc runs its run.sh when started with sona.test=1, and run.sh
+  puts a starter on the new disk that runs agent.sh from the same drive
+  at every start. So a later run brings its own agent, and an installed
+  disk kept with --keep can be used again with --disk.
+- Each start of the installed machine is its own QEMU run, which the
+  agent ends with a power off. Each start then has its own recording, and
+  the agent's "MARK" lines on the serial line say which part of it is
+  which (the start, each Sona Manager step, the update's result).
+- A program started from a system service (runuser, su) has no password
+  window behind it (section 5 above). Sona Manager is opened the way a
+  person opens it, with Control+Alt+H in the desktop, so its pkexec finds
+  the desktop's password window. The test's own script only types keys
+  (at-spi's generate_keyboard_event, in the machine's own X server) and
+  reads the accessibility bus.
+- Follow the keyboard with the accessibility bus's focus events
+  ("object:state-changed:focused"), not by walking Sona Manager's whole
+  tree: every page is in it, with every installed program, and a walk
+  takes many seconds each time.
+- QEMU's wavcapture with "-audiodev none" leaves out the time when
+  nothing plays: a start of two and a half minutes gave 89 seconds of
+  recording. The clock then says nothing about where a step is in the
+  recording. Take the recording's own length (its file size) when a step
+  starts. Whisper's phrases can be ten seconds long and then fall into
+  the step before; "-ml 60 -sow -ocsv" gives short phrases with times.
+- Give Linda time to read a dialog before a key closes it (six to eight
+  seconds). The first runs pressed Enter at once, and whisper heard only
+  "Information" instead of "Arch update completed".
+- It is quick: the install from the disc took two minutes (Calamares
+  copies the live system) and a whole run six, on December 24, 2026. So
+  run it for every change that touches Arch.
+- What the first runs found on Arch, December 24, 2026:
+  1. Sona Manager's update stopped on every Arch computer with sdl2:
+     Arch replaced it with sdl2-compat ("replaces"), pacman accepts that
+     by itself, and Sona Manager's guard against unexpected removals then
+     stopped the whole update, with no way through but the terminal. Fixed
+     in the pull request "Sona Manager on Arch: updates go through when
+     Arch replaces a package".
+  2. A system installed from the disc of December 23 says "Arch Linux"
+     (ID=arch) in os-release until its first update, and has no package
+     lists (pacman's sync databases) until then. Anything that asks
+     pacman -Sl which repository a package came from gets nothing there.
+  3. /etc/os-release is an absolute link. Read from a mounted disk (the
+     live disc after the install), it leads to the live disc's own file;
+     follow it inside the mount instead.
+  4. Linda's welcome dialog comes back at every start until someone
+     presses OK in it. That is what is heard first after every restart.
 
 
 ## 6. Made-up hardware
@@ -977,6 +1104,17 @@ a virtual machine.
   the server bans the address. Anything that opens a second client next
   to Sona Chat (voice help) connects with no certificate (sona-chat
   --private, or the engine's -certificate "").
+- Postroom's "Tell me about new mail when Postroom is closed" starts
+  `postroom --background` at login from an XDG autostart entry that
+  Postroom writes in ~/.config/autostart, and removes when every switch
+  is off; it is not a systemd user unit, which would start without the
+  graphical session (or with linger, with nobody there). Its tests run
+  the real background check against a real IMAP server on 127.0.0.1 with
+  TLS, a stand-in notification service and private session and system
+  buses (postroom's tests/test_background_service.py): a pattern for any
+  program that talks to a mail or chat server. Python 3.14's imaplib
+  keeps a SELECT's own "* N EXISTS" in untagged_responses (it uses get,
+  not pop): clear it, or news looked for there is always "new".
 
 ## 12. Working with other AI helpers
 
