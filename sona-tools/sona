@@ -7411,6 +7411,170 @@ def kids_tile_installed(tile):
     return shutil.which(words[0]) is not None
 
 
+# ---------- Drives: checking and formatting USB sticks, memory cards and
+# Windows drives (Disk Space, Drives) ----------
+
+# The file systems a drive can be checked, repaired and formatted with here.
+DRIVE_KINDS = {"ntfs": "NTFS, for Windows", "exfat": "exFAT", "vfat": "FAT32"}
+FORMAT_KINDS = {
+    "exfat": "exFAT: works on Windows, Mac, Linux, phones and TVs, for files of any size",
+    "ntfs": "NTFS: Windows' own, for a drive used mostly with Windows",
+    "vfat": "FAT32: for older devices; no file can be bigger than 4 GB",
+}
+# How long a drive's name may be, for each (what each file system takes).
+LABEL_LENGTH = {"exfat": 15, "ntfs": 32, "vfat": 11}
+# Where the computer runs from: a drive with one of these is never
+# formatted, and a part that is open at one is never touched.
+SYSTEM_MOUNTS = {"/", "/boot", "/boot/efi", "/efi", "/home", "/nix", "/nix/store", "/usr",
+                 "/var", "[SWAP]"}
+
+
+def drive_tree():
+    """The drives, as lsblk sees them, or [] when it can't be asked."""
+    out = run_text(["lsblk", "-J", "-b", "-o",
+                    "NAME,PATH,SIZE,FSTYPE,LABEL,MOUNTPOINTS,RM,HOTPLUG,TRAN,MODEL,TYPE"],
+                   timeout=20)
+    try:
+        return json.loads(out)["blockdevices"] or []
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def drive_parts(tree=None):
+    """Each part of a drive (a partition, or a drive with no partitions)
+    that may be checked or formatted here, as a dictionary: path, kind (its
+    file system), label, size, mounts (where it is open now), disk and
+    model (its drive), where ("USB drive", "memory card" or "drive inside
+    the computer"), removable (a USB drive or memory card) and system (its
+    drive is one the computer runs from)."""
+    def mounts(node):
+        here = [m for m in node.get("mountpoints") or [] if m]
+        for child in node.get("children") or []:
+            here += mounts(child)
+        return here
+
+    parts = []
+    for disk in drive_tree() if tree is None else tree:
+        name = disk.get("name") or ""
+        if disk.get("type") != "disk" or name.startswith(("zram", "loop", "ram", "sr")):
+            continue
+        tran = disk.get("tran") or ""
+        removable = bool(disk.get("rm") or disk.get("hotplug")) or tran in ("usb", "mmc")
+        where = ("memory card" if tran == "mmc" or name.startswith("mmcblk") else
+                 "USB drive" if removable else "drive inside the computer")
+        system = any(m in SYSTEM_MOUNTS for m in mounts(disk))
+        for part in disk.get("children") or [disk]:
+            if part.get("type") not in ("part", "disk") or not part.get("path"):
+                continue
+            if part is disk and not part.get("fstype"):
+                continue
+            parts.append({"path": part["path"], "name": part.get("name") or "",
+                          "kind": part.get("fstype") or "", "label": part.get("label") or "",
+                          "size": int(part.get("size") or 0), "mounts": mounts(part),
+                          "disk": disk.get("path") or "",
+                          "model": (disk.get("model") or "").replace("_", " ").strip(),
+                          "where": where, "removable": removable, "system": system})
+    # Not the parts the computer starts and runs from: one open at a system
+    # place, or a FAT part (a start-up part) of the drive it runs from. A
+    # Windows part on that drive is listed, to be checked.
+    return [p for p in parts if (p["kind"] in DRIVE_KINDS or p["removable"])
+            and not any(m in SYSTEM_MOUNTS for m in p["mounts"])
+            and not (p["system"] and p["kind"] == "vfat")]
+
+
+def drive_words(part):
+    """A part of a drive, as said in the list."""
+    kind = DRIVE_KINDS.get(part["kind"], part["kind"] or "no file system Sona knows")
+    return ", ".join(x for x in (
+        f"{part['where'][:1].upper() + part['where'][1:]}"
+        f"{' ' + part['model'] if part['model'] else ''}",
+        f"{part['name']}: {kind}",
+        f"named {part['label']}" if part["label"] else "no name",
+        size_text(part["size"]),
+        "open" if part["mounts"] else "not open") if x)
+
+
+def drive_label_problem(kind, label):
+    """Why a name can't be a drive's name, or None."""
+    if len(label) > LABEL_LENGTH[kind]:
+        return f"The name can be {LABEL_LENGTH[kind]} letters long at the most for {kind}."
+    if not re.fullmatch(r"[A-Za-z0-9 _-]*", label):
+        return "Use only letters, numbers, spaces, - and _ in the name."
+    return None
+
+
+def do_drive(action, dev, kind=None, label=""):
+    """Check (no changes), repair or format one part of a drive, as root:
+    sona drive-check, drive-repair and drive-format, for Disk Space's
+    Drives window. It used to be ntfsfix, fsck or mkfs in a terminal. What
+    the window says is checked again here, from lsblk as it is now: only
+    a part that is not open, never one of a drive the computer runs from
+    for formatting, and formatting only a USB drive or memory card."""
+    if os.geteuid() != 0:
+        raise RuntimeError("This needs to run as root: sona drive-check DEVICE.")
+    if not re.fullmatch(r"/dev/[A-Za-z0-9._-]+", dev or ""):
+        raise RuntimeError(f"{dev} is not a drive.")
+    part = next((p for p in drive_parts() if p["path"] == dev), None)
+    if part is None:
+        raise RuntimeError(f"{dev} is not a drive Sona Manager can work on. Is it still "
+                           "plugged in?")
+    words = f"{part['name']}{' (' + part['label'] + ')' if part['label'] else ''}"
+    if part["mounts"]:
+        raise RuntimeError(f"{words} is still open, so nothing was done. Close what uses it, "
+                           "and try again.")
+    if action in ("check", "repair"):
+        if part["kind"] not in DRIVE_KINDS:
+            raise RuntimeError(f"{words} is not NTFS, exFAT or FAT32, so it can't be "
+                               "checked here.")
+        kind = part["kind"]
+        argv = {("check", "ntfs"): ["ntfsfix", "--no-action", dev],
+                ("check", "exfat"): ["fsck.exfat", "-n", dev],
+                ("check", "vfat"): ["fsck.vfat", "-n", dev],
+                ("repair", "ntfs"): ["ntfsfix", dev],
+                ("repair", "exfat"): ["fsck.exfat", "-y", dev],
+                ("repair", "vfat"): ["fsck.vfat", "-a", "-w", dev]}[(action, kind)]
+    elif action == "format":
+        if not part["removable"] or part["system"]:
+            raise RuntimeError(f"{words} is not a USB drive or memory card, so Sona Manager "
+                               "doesn't format it. Get Support can help with a drive inside "
+                               "the computer.")
+        if kind not in FORMAT_KINDS:
+            raise RuntimeError("Choose exFAT, NTFS or FAT32.")
+        problem = drive_label_problem(kind, label)
+        if problem:
+            raise RuntimeError(problem)
+        name = ["-L", label] if label else []
+        argv = {"exfat": ["mkfs.exfat", *name, dev],
+                "ntfs": ["mkfs.ntfs", "-Q", *name, dev],
+                "vfat": ["mkfs.vfat", "-F", "32", *(["-n", label] if label else []), dev]}[kind]
+    else:
+        raise RuntimeError("Say check, repair or format.")
+    if not shutil.which(argv[0]):
+        raise RuntimeError(f"{argv[0]} is not on this computer, so nothing was done.")
+    try:
+        got = subprocess.run(argv, capture_output=True, text=True, errors="replace",
+                             timeout=3600, env=dict(os.environ, LC_ALL="C.UTF-8"))
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"{argv[0]} couldn't be run: {e}") from None
+    said = [ln.strip() for ln in (got.stdout + "\n" + got.stderr).splitlines() if ln.strip()]
+    last = said[-1] if said else ""
+    if action == "format":
+        if got.returncode != 0:
+            raise RuntimeError(f"{words} could not be formatted: {last or 'it did not work'}.")
+        return (f"Formatted {part['name']} as {DRIVE_KINDS[kind]}"
+                f"{', named ' + label if label else ''}. Everything that was on it is gone.")
+    if action == "check":
+        if got.returncode == 0:
+            return f"No problems found on {words}."
+        return (f"The check found problems on {words}: {last}. Repair the selected drive fixes "
+                "what it can" + (", and Windows checks it fully the next time it starts."
+                                 if kind == "ntfs" else "."))
+    if got.returncode not in (0, 1):
+        raise RuntimeError(f"{words} could not be repaired: {last or 'it did not work'}.")
+    return (f"Repaired {words}." + (" Windows checks it fully the next time it starts."
+                                    if kind == "ntfs" else ""))
+
+
 # ---------- Password Manager's key ----------
 
 def password_store_dir():
@@ -12394,7 +12558,8 @@ def one_change_at_a_time(argv):
     import time
     # A child's Sona Kids tiles are in their home folder, not the system,
     # so choosing them goes on also while an update is building.
-    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] in (["face", "add"], ["kids", "tiles"]) or (
+    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] in (["face", "add"], ["kids", "tiles"]) \
+            or argv[0].startswith("drive-") or (
             argv[0] in ("sighted-help", "sightedhelp") and argv[1:2] in (["stop"], ["off"])):
         return
     try:
@@ -13097,6 +13262,9 @@ def cli(argv):
         "autologin": (1, "sona autologin USERNAME (or off)"),
         "admin-password": (1, "sona admin-password on (or off)"),
         "set-time": (1, 'sona set-time "2026-12-16 16:45", when the time is not set from the internet'),
+        "drive-check": (1, "sona drive-check DEVICE, for example sona drive-check /dev/sdb1"),
+        "drive-repair": (1, "sona drive-repair DEVICE"),
+        "drive-format": (3, "sona drive-format DEVICE exfat (or ntfs, or vfat) NAME"),
         "tailscale-operator": (1, "sona tailscale-operator USERNAME, so that account can sign "
                                   "Tailscale in (then: tailscale up)"),
         "restore-system": (1, "sona restore-setup FOLDER"),
@@ -13401,6 +13569,15 @@ def cli(argv):
                 print(printer_add(args[0], args[1], log))
             else:
                 print(printer_remove(args[0]))
+        elif cmd in ("drive-check", "drive-repair", "drive-format"):
+            # Disk Space's Drives window: one part of a drive, checked,
+            # repaired or formatted (do_drive). Changes no system file.
+            code = as_root(argv)
+            if code is not None:
+                return code
+            print(do_drive(cmd.removeprefix("drive-"), args[0],
+                           args[1] if cmd == "drive-format" else None,
+                           args[2] if cmd == "drive-format" else ""))
         elif cmd in ("set", "unset", "user-add", "user-remove", "user-admin",
                      "user-accessibility", "user-shell", "passwd", "autologin", "admin-password",
                      "set-time", "tailscale-operator"):
@@ -13933,7 +14110,8 @@ Documents folder.
 Disk Space: what is using the drive, and buttons to clean up old system
 versions, empty the trash and clear the cache. Scheduled cleaning chooses
 what Sona cleans by itself and how often: old system versions, old system
-logs, old files in your trash and old cache files.
+logs, old files in your trash and old cache files. Drives checks, repairs
+or formats a USB drive, memory card or Windows drive.
 
 Health Check: checks the internet, sound, Linda, disk space, background
 services, battery, clock and updates, and says what to do about
@@ -16417,6 +16595,7 @@ def run_gui(update=False, tab=None, fix=None):
                                   buttons=Gtk.ButtonsType.YES_NO, text=text)
             if on_arch():
                 q.set_default_response(Gtk.ResponseType.NO)
+            self.log_focus(q)
             answer = q.run()
             q.destroy()
             return answer == Gtk.ResponseType.YES
@@ -16471,6 +16650,7 @@ def run_gui(update=False, tab=None, fix=None):
                         grid.attach(b, 2, i, 1, 1)
                 widgets.append(w)
             d.get_content_area().pack_start(grid, True, True, 0)
+            self.log_focus(d)
             d.show_all()
             while True:
                 if d.run() != Gtk.ResponseType.OK:
@@ -23416,6 +23596,7 @@ def run_gui(update=False, tab=None, fix=None):
                     clear_cache)),
                 ("Scheduled cleaning", self.disk_schedule),
                 ("Look again", self.refresh_disk),
+                ("Drives: check, repair or format...", self.drives_window),
             ])
             # The number of the newest count of the disk space, and whether
             # it is still running. Coming back to the category while it
@@ -23424,6 +23605,159 @@ def run_gui(update=False, tab=None, fix=None):
             page.on_show = lambda: None if (self.disk.get_row_at_index(0)
                                             or self.disk_busy) else self.refresh_disk()
             self.add_tab(page, "_Disk Space", [self.disk] + btns, "disk")
+
+        def drives_window(self):
+            """USB drives, memory cards and Windows drives: check one (no
+            changes), repair it, or format a USB drive or memory card. They
+            used to need ntfsfix, fsck or mkfs in a terminal. A part that is
+            open is closed first (udisksctl, as this person) and opened
+            again after; root does the rest (sona drive-check, drive-repair,
+            drive-format)."""
+            if not self.free():
+                return
+            d = Gtk.Dialog(title="Drives", transient_for=self, modal=True)
+            d.set_default_size(640, 480)
+            close = d.add_button("_Close", Gtk.ResponseType.CLOSE)
+            box = d.get_content_area()
+            box.set_spacing(6)
+            box.set_border_width(8)
+            note = Gtk.Label(xalign=0, label=(
+                "USB drives, memory cards and Windows drives. Check the selected drive "
+                "looks for problems and changes nothing. Repair fixes what it can. Format "
+                "erases a USB drive or memory card and makes it ready for Windows, Mac or "
+                "Linux. The parts the computer starts and runs from are not listed. To "
+                "put a USB drive back as it came, or write a disc image to it, use USB "
+                "Utility, in All Software."))
+            note.set_line_wrap(True)
+            box.pack_start(note, False, False, 0)
+            lb = self.make_list("Drives", None, "No USB drive, memory card or Windows drive "
+                                "is plugged in.")
+            box.pack_start(self.titled("Drives", lb), True, True, 0)
+            parts = {}
+
+            def refill(keep=None):
+                parts.clear()
+                for p in drive_parts():
+                    parts[p["path"]] = p
+                self.fill(lb, [(path, drive_words(p)) for path, p in parts.items()])
+                if keep:
+                    self.reselect(lb, keep)
+
+            def chosen():
+                path = self.selected(lb)
+                if not path or path not in parts:
+                    self.say("No drive is selected. Plug one in, then Look again.")
+                    return None
+                return parts[path]
+
+            def run(part, action, question, args, start_words):
+                """Close the part if it is open, run root's part, open it again."""
+                if question and not self.ask(question):
+                    self.say("Nothing was done.")
+                    return
+                was_open = bool(part["mounts"])
+                if was_open:
+                    got = subprocess.run(["udisksctl", "unmount", "-b", part["path"]],
+                                         capture_output=True, text=True)
+                    if got.returncode != 0:
+                        self.tell(f"{part['name']} couldn't be closed, so nothing was done. "
+                                  "Close the files and programs that use it, and try again.",
+                                  True)
+                        return
+
+                def done(result, error):
+                    if was_open and action != "format":
+                        subprocess.run(["udisksctl", "mount", "-b", part["path"]],
+                                       capture_output=True)
+                    elif action == "format" and not error:
+                        subprocess.run(["udisksctl", "mount", "-b", part["path"]],
+                                       capture_output=True)
+                    refill(part["path"])
+                    self.tell(result, error)
+                self.work(start_words, self.as_root(args), done)
+
+            def check():
+                part = chosen()
+                if not part:
+                    return
+                if part["kind"] not in DRIVE_KINDS:
+                    self.say(f"{part['name']} is not NTFS, exFAT or FAT32, so it can't be "
+                             "checked here. Format can make it ready.")
+                    return
+                run(part, "check", (f"{part['name']} is open. Close it for the check? Save "
+                                    "and close any files on it first; it opens again after.")
+                    if part["mounts"] else None,
+                    ["drive-check", part["path"]],
+                    f"Checking {part['name']}. You may be asked for your password.")
+
+            def repair():
+                part = chosen()
+                if not part:
+                    return
+                if part["kind"] not in DRIVE_KINDS:
+                    self.say(f"{part['name']} is not NTFS, exFAT or FAT32, so it can't be "
+                             "repaired here.")
+                    return
+                run(part, "repair", f"Repair {drive_words(part)}? Save and close any files on "
+                    "it first." + (" For a Windows drive, Windows' own check is better when "
+                                   "Windows is on this computer." if part["kind"] == "ntfs"
+                                   else ""),
+                    ["drive-repair", part["path"]],
+                    f"Repairing {part['name']}. You may be asked for your password.")
+
+            def format_part():
+                part = chosen()
+                if not part:
+                    return
+                if not part["removable"] or part["system"]:
+                    self.tell(f"{part['name']} is not a USB drive or memory card, so Sona "
+                              "Manager doesn't format it. Get Support can help with a drive "
+                              "inside the computer.", True)
+                    return
+
+                # The usual list to choose from, then the name: each one plain
+                # for a screen reader.
+                kind = self.choose_from(f"Format {part['name']} as", list(FORMAT_KINDS),
+                                        FORMAT_KINDS, parent=d)
+                if not kind:
+                    self.say("Nothing was done.")
+                    return
+                v = self.form(f"Format {part['name']} as {DRIVE_KINDS[kind]}", [
+                    ("_Name for the drive (can be left empty):", "text",
+                     part["label"][:LABEL_LENGTH[kind]]),
+                ], "_Format...", lambda v: drive_label_problem(kind, v[0].strip()))
+                if not v:
+                    self.say("Nothing was done.")
+                    return
+                label = v[0].strip()
+                run(part, "format", f"Format {drive_words(part)} as {DRIVE_KINDS[kind]}? "
+                    "Everything on it is erased, for good.",
+                    ["drive-format", part["path"], kind, label],
+                    f"Formatting {part['name']}. You may be asked for your password.")
+
+            buttons = []
+            for label, fn in (("Check the selected drive", check),
+                              ("Repair the selected drive", repair),
+                              ("Format the selected drive...", format_part),
+                              ("Look again", lambda: (refill(self.selected(lb)),
+                                                      self.say(f"{len(parts)} found.")))):
+                b = Gtk.Button.new_with_label(label)
+                b.connect("clicked", lambda _w, f=fn: f())
+                buttons.append(b)
+            flow = Gtk.FlowBox()
+            flow.set_selection_mode(Gtk.SelectionMode.NONE)
+            flow.set_max_children_per_line(4)
+            for b in buttons:
+                flow.add(b)
+                b.get_parent().set_can_focus(False)
+            box.pack_start(flow, False, False, 0)
+            d.connect("key-press-event", lambda w, e: cycle_focus(d, [lb] + buttons + [close], e))
+            self.log_focus(d)
+            refill()
+            d.show_all()
+            (lb.get_row_at_index(0) or buttons[-1]).grab_focus()
+            d.run()
+            d.destroy()
 
         def refresh_disk(self):
             # Asked for again while a count is running (after cleaning up,
