@@ -254,9 +254,19 @@ with subtest("At the next start: the setup is done, and kim logs in"):
     machine.fail(f"journalctl -b -1 | grep -qF {PASSWORD!r}")
     machine.fail(f"journalctl -b 0 | grep -qF {PASSWORD!r}")
     machine.fail(f"grep -rIqsF {PASSWORD!r} /var/lib /var/log /run /tmp /root /home")
-    machine.succeed("chvt 2")
-    machine.wait_until_tty_matches("2", "login: ", timeout=120)
-    machine.send_chars("kim\n")
-    machine.wait_until_tty_matches("2", "Password: ")
+    # The login screen, starting just now, can take the first screen back
+    # after the switch to the second one, and the keys with it (seen
+    # December 24, 2026): switched again, and typed again, if so.
+    for attempt in range(4):
+        machine.succeed("chvt 2")
+        machine.wait_until_tty_matches("2", "login: ", timeout=120)
+        machine.send_chars("kim\n")
+        try:
+            machine.wait_until_tty_matches("2", "Password: ", timeout=20)
+            break
+        except Exception:
+            print(f"No password question after typing kim ({attempt + 1}); again.")
+    else:
+        raise AssertionError("The text screen's login never asked for the password.")
     machine.send_chars(PASSWORD + "\n")
     machine.wait_until_succeeds("loginctl list-sessions --no-legend | grep -q kim", timeout=60)
