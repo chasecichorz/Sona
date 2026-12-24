@@ -19,11 +19,11 @@
     "barnard-window": {
       "flake": false,
       "locked": {
-        "lastModified": 1798106287,
-        "narHash": "sha256-MMayJXWPK0f78F59XRFZFvdAfWCElRt5r0a4Q/bVCfA=",
+        "lastModified": 1798106561,
+        "narHash": "sha256-1fSPt04vKqMNrLSDvWQyQQLGdIyQkzoE9uA8Ae3jlo8=",
         "owner": "sona-linux",
         "repo": "barnard-window",
-        "rev": "c3642eb9c2cefcc8f086dbf84d5a306db812e426",
+        "rev": "f872c587b676bd02ad14e0f0c33f93e5a571b38d",
         "type": "github"
       },
       "original": {
