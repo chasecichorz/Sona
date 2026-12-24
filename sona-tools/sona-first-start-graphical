@@ -8,6 +8,11 @@ screen reader reads, after "Reset this computer, Remove everything".
         account from the answers the window hands over. Falls back to the
         talking text setup (sona-first-start) by itself when the graphics
         or the screen reader don't come up.
+    sona-first-start-graphical window [--demo]
+        The setup window, in the setup's own session, read by the screen
+        reader. --demo shows it anywhere with nothing made, to try it
+        (SONA_FIRST_START_DEMO_OFFLINE=1 shows made-up Wi-Fi networks;
+        "Home" takes the password "right").
 
 How it works. Before anyone has an account, Sona's setup account
 (sona-setup, which is nobody's: it never has a password) is logged in by
@@ -552,7 +557,853 @@ def serve():
     return 0
 
 
+
+# ---------- the window (sona-first-start-graphical window) ----------
+#
+# It runs as the setup account, in the setup's own session (step by step:
+# the speed, then the questions), and is read by the screen reader. Every
+# page has the same row of buttons, Use the text setup (Alt+T), Back
+# (Alt+B), Repeat question (Alt+R) and Next (Alt+N), and the same keys:
+# Enter is Next, Escape is Back, F1 repeats the question. The speed page
+# comes before the screen reader starts and speaks by itself, through
+# Speech Dispatcher, as the install disc's chooser does.
+
+DEMO_LOG = os.environ.get("SONA_FIRST_START_DEMO_LOG")
+NO_ANSWER = "The other half of the setup didn't answer. Press Next to try again."
+
+
+def demo_note(text):
+    """What the demo did, for its test (--demo only; never a password)."""
+    if DEMO_LOG:
+        with open(DEMO_LOG, "a") as f:
+            f.write(text + "\n")
+
+
+class DoorClient:
+    """The root part, through its door."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def ask(self, request, progress=None):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.connect(self.path)
+                s.sendall((json.dumps(request) + "\n").encode())
+                last = None
+                for raw in s.makefile("rb"):
+                    try:
+                        message = json.loads(raw)
+                    except ValueError:
+                        continue
+                    if "progress" in message:
+                        if progress:
+                            progress(str(message["progress"]))
+                    else:
+                        last = message
+                return last or {"ok": False, "why": NO_ANSWER}
+        except OSError:
+            return {"ok": False, "why": NO_ANSWER}
+
+
+class DemoDoor:
+    """Stands in for the root part (--demo): nothing is made. A name of
+    "Fail Once" makes the first try fail, to hear what that sounds like."""
+
+    STEP = float(os.environ.get("SONA_FIRST_START_DEMO_STEP", "1.5"))
+
+    def __init__(self):
+        self.rate = None
+        self.failed = False
+
+    def ask(self, request, progress=None):
+        shown = {k: v for k, v in request.items() if k != "password"}
+        if "password" in request:
+            shown["password_letters"] = len(request["password"])
+        demo_note("door: " + json.dumps(shown, sort_keys=True))
+        what = request.get("do")
+        if what == "hello":
+            return {"ok": True, "rate": self.rate, "system": "nixos"}
+        if what == "rate":
+            self.rate = request.get("rate")
+        elif what == "apply":
+            for so_far in ("half a minute", "1 minute"):
+                time.sleep(self.STEP)
+                if progress:
+                    progress(f"Still setting up, {so_far} so far.")
+            if (request.get("answers") or {}).get("name") == "Fail Once" and not self.failed:
+                self.failed = True
+                return {"ok": False, "why": "Making the system didn't work. It says: a made-up "
+                        "error."}
+        return {"ok": True}
+
+
+class SpeechVoice(fs.Voice):
+    """Speech Dispatcher in this session, for the speed page: the screen
+    reader isn't running yet then."""
+
+    def start(self):
+        try:
+            import speechd
+            self.client = speechd.SSIPClient("sona-first-start", autospawn=True)
+            self.client.set_priority(speechd.Priority.IMPORTANT)
+        except Exception as e:  # speechd raises several kinds
+            log(f"Speech Dispatcher can't be reached: {e}")
+            self.client = None
+
+
+class DemoVoice(fs.Voice):
+    """Writes down what would be said, and is done at once (the test)."""
+
+    def start(self):
+        pass
+
+    def set_rate(self, rate):
+        self.rate = rate
+        demo_note(f"rate: {rate}")
+
+    def say(self, text, interrupt=True):
+        demo_note("said: " + text)
+        self.done.set()
+
+    def char(self, c):
+        pass
+
+
+class FakeWifi:
+    """Made-up Wi-Fi for --demo: online, or with SONA_FIRST_START_DEMO_OFFLINE
+    set, offline with "Home" (password "right") and "Cafe" (open)."""
+
+    nets = [("Home", 80, "WPA2"), ("Cafe", 40, "")]
+
+    def online(self):
+        return not os.environ.get("SONA_FIRST_START_DEMO_OFFLINE")
+
+    def scan(self, progress=None):
+        time.sleep(0.5)
+        return list(self.nets)
+
+    def describe(self, net):
+        return f"{net[0]}, {'secured' if net[2] else 'open, no password'}"
+
+    def needs_password(self, security):
+        return bool(security)
+
+    def trouble(self):
+        return "No Wi-Fi networks were found."
+
+    def connect(self, name, security, password=None, progress=None):
+        class Result:
+            pass
+        r = Result()
+        r.ok = not security or password == "right"
+        r.text = (f"Connected to {name}. The internet works." if r.ok
+                  else f"The password for {name} was not accepted.")
+        return r
+
+
+STEPS = ("speed", "name", "account", "password", "autologin", "wifi", "hostname", "ready",
+         "making", "done")
+TITLES = {"speed": "Speech speed", "name": "Your name", "account": "Account name",
+          "password": "Password", "autologin": "Log in by itself", "wifi": "Internet",
+          "hostname": "Computer name", "ready": "Ready", "making": "Making your account",
+          "done": "All done"}
+
+
+def window_main(demo=False):
+    os.environ.setdefault("NO_AT_BRIDGE", "0")
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Atk", "1.0")
+    from gi.repository import GLib
+    # The window's class, for the window manager (set before Gtk starts).
+    GLib.set_prgname("sona-first-start")
+    from gi.repository import Atk, Gdk, GObject, Gtk
+
+    inst = fs.load_installer()
+    for name in ("SPEECH_RATE_PAUSE", "SPEECH_RATE_INTRO_MAX", "SPEECH_RATE_SAMPLE_MAX"):
+        if os.environ.get("SONA_FIRST_START_" + name):
+            setattr(inst, name, float(os.environ["SONA_FIRST_START_" + name]))
+    door = DemoDoor() if demo else DoorClient(at(DOOR))
+    voice = DemoVoice() if os.environ.get("SONA_FIRST_START_DEMO_VOICE") else SpeechVoice()
+    voice.start()
+    wifi = FakeWifi() if demo else inst
+    can_announce = "announcement" in GObject.signal_list_names(Atk.Object)
+
+    css = Gtk.CssProvider()
+    css.load_from_data(b"""
+        window { font-size: 15pt; }
+        .sona-title { font-size: 22pt; font-weight: bold; }
+        .sona-problem { font-weight: bold; color: #8b0000; }
+    """)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
+                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    class Window(Gtk.Window):
+        def __init__(self):
+            super().__init__(title="Sona first-start setup")
+            self.set_default_size(900, 640)
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.answers = {"autologin": True}
+            self.password = ""
+            self.step = None
+            self.back_to_ready = False
+            self.online = None
+            self.busy = False
+            self.later = None
+            self.connect("delete-event", lambda *_: True)
+            self.connect("key-press-event", self.on_key)
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+            outer.set_border_width(24)
+            self.add(outer)
+            self.title = Gtk.Label(xalign=0)
+            self.title.get_style_context().add_class("sona-title")
+            self.title.get_accessible().set_role(Atk.Role.HEADING)
+            outer.pack_start(self.title, False, False, 0)
+            self.stack = Gtk.Stack()
+            self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+            outer.pack_start(self.stack, True, True, 0)
+            self.problem = Gtk.Label(xalign=0)
+            self.problem.set_line_wrap(True)
+            self.problem.get_style_context().add_class("sona-problem")
+            outer.pack_start(self.problem, False, False, 0)
+
+            row = Gtk.Box(spacing=12)
+            self.text_button = Gtk.Button.new_with_mnemonic("Use the _text setup")
+            self.text_button.connect("clicked", lambda *_: self.ask_text())
+            row.pack_start(self.text_button, False, False, 0)
+            self.next_button = Gtk.Button.new_with_mnemonic("_Next")
+            self.next_button.set_can_default(True)
+            self.next_button.connect("clicked", lambda *_: self.go_next())
+            self.repeat_button = Gtk.Button.new_with_mnemonic("_Repeat question")
+            self.repeat_button.connect("clicked", lambda *_: self.repeat())
+            self.back_button = Gtk.Button.new_with_mnemonic("_Back")
+            self.back_button.connect("clicked", lambda *_: self.go_back())
+            for b in (self.next_button, self.repeat_button, self.back_button):
+                row.pack_end(b, False, False, 0)
+            outer.pack_end(row, False, False, 0)
+
+            self.pages = {}
+            self.focus_of = {}
+            self.questions = {}
+            for step in STEPS:
+                box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+                self.pages[step] = box
+                self.stack.add_named(box, step)
+                getattr(self, "build_" + step)(box)
+            keymap = Gdk.Keymap.get_for_display(Gdk.Display.get_default())
+            self.caps = keymap.get_caps_lock_state()
+            keymap.connect("state-changed", self.on_caps)
+
+        # ----- helpers -----
+
+        def say(self, text):
+            """Hand words to the screen reader (an announcement)."""
+            log(f"announced: {text[:120]}")
+            demo_note("announced: " + text)
+            if can_announce:
+                self.get_accessible().emit("announcement", text)
+
+        def question(self, step, text):
+            label = Gtk.Label(label=text, xalign=0)
+            label.set_line_wrap(True)
+            self.pages[step].pack_start(label, False, False, 0)
+            self.questions[step] = text
+            return label
+
+        def entry(self, step, name, secret=False):
+            e = Gtk.Entry()
+            e.set_visibility(not secret)
+            e.set_activates_default(True)
+            e.get_accessible().set_name(name)
+            e.get_accessible().set_description(self.questions[step])
+            self.pages[step].pack_start(e, False, False, 0)
+            return e
+
+        def show_step(self, step):
+            self.step = step
+            self.stack.set_visible_child_name(step)
+            self.title.set_text(TITLES[step])
+            self.problem.set_text("")
+            self.back_button.set_visible(step not in ("speed", "making", "done"))
+            self.repeat_button.set_visible(step not in ("making", "done"))
+            self.next_button.set_visible(step not in ("making", "done"))
+            self.next_button.set_sensitive(step not in ("making", "done"))
+            self.text_button.set_visible(step not in ("making", "done"))
+            self.next_button.set_label({"speed": "_Use this speed", "ready": "_Make my account",
+                                        "wifi": "_Next"}.get(step, "_Next"))
+            self.next_button.grab_default()
+            # On the speed page the keys go to the chooser, not to the
+            # buttons (the screen reader isn't running yet).
+            for b in (self.text_button, self.next_button, self.repeat_button, self.back_button):
+                b.set_can_focus(step != "speed")
+            getattr(self, "enter_" + step, lambda: None)()
+            target = self.focus_of.get(step)
+            if target is not None:
+                GLib.idle_add(lambda: target.grab_focus() and False)
+            # Said after the focus has moved: a focus change stops speech.
+            later, self.later = self.later, None
+            if later:
+                GLib.timeout_add(500, lambda: self.say(later) and False)
+            demo_note("page: " + step)
+
+        def complain(self, text):
+            self.problem.set_text(text)
+            self.say(text)
+
+        def repeat(self):
+            if self.step == "speed":
+                self.speed_repeat()
+                return
+            self.say(self.questions.get(self.step, TITLES[self.step]))
+
+        def on_key(self, _w, event):
+            kv = event.keyval
+            if self.step == "speed":
+                return self.speed_key(kv)
+            if kv == Gdk.KEY_F1:
+                self.repeat()
+                return True
+            if kv == Gdk.KEY_Escape and self.back_button.get_visible():
+                self.go_back()
+                return True
+            focus = self.get_focus()
+            if (self.step == "wifi" and kv in (Gdk.KEY_Return, Gdk.KEY_KP_Enter)
+                    and isinstance(focus, Gtk.ListBoxRow) and focus.get_parent() is self.nets):
+                # Enter on a network joins it (or asks for its password).
+                self.nets.select_row(focus)
+                self.join_or_password()
+                return True
+            if self.step == "autologin" and kv in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                # Enter on a choice button would only choose it again.
+                self.go_next()
+                return True
+            if self.step == "autologin" and kv in (Gdk.KEY_y, Gdk.KEY_Y, Gdk.KEY_n, Gdk.KEY_N):
+                (self.auto_yes if kv in (Gdk.KEY_y, Gdk.KEY_Y) else self.auto_no).set_active(True)
+                (self.auto_yes if kv in (Gdk.KEY_y, Gdk.KEY_Y) else self.auto_no).grab_focus()
+                return True
+            return False
+
+        def on_caps(self, keymap):
+            now = keymap.get_caps_lock_state()
+            if now != self.caps:
+                self.caps = now
+                if self.step == "password":
+                    self.say("Caps Lock on." if now else "Caps Lock off.")
+
+        def ask_text(self):
+            d = Gtk.MessageDialog(transient_for=self, modal=True,
+                                  message_type=Gtk.MessageType.QUESTION,
+                                  buttons=Gtk.ButtonsType.NONE,
+                                  text="Use the talking text setup instead?")
+            d.format_secondary_text("This window closes, and the same questions are asked on a "
+                                    "text screen that talks by itself. What you typed here is "
+                                    "not kept.")
+            d.add_button("_No, stay here", Gtk.ResponseType.NO)
+            d.add_button("_Yes, use the text setup", Gtk.ResponseType.YES)
+            d.set_default_response(Gtk.ResponseType.NO)
+            answer = d.run()
+            d.destroy()
+            if answer == Gtk.ResponseType.YES:
+                door.ask({"do": "text", "why": "asked"})
+                demo_note("text setup asked for")
+
+        ORDER = ("speed", "name", "account", "password", "autologin", "wifi", "hostname",
+                 "ready")
+
+        def go_next(self):
+            if self.busy or self.step not in self.ORDER:
+                return
+            if self.step == "speed":
+                self.speed_use()
+                return
+            problem = getattr(self, "check_" + self.step, lambda: None)()
+            if problem:
+                self.complain(problem)
+                return
+            if self.step == "ready":
+                self.show_step("making")
+                return
+            if self.back_to_ready:
+                self.back_to_ready = False
+                self.show_step("ready")
+                return
+            nxt = self.ORDER[self.ORDER.index(self.step) + 1]
+            if nxt == "wifi" and self.online:
+                nxt = "hostname"
+            self.show_step(nxt)
+
+        def go_back(self):
+            if self.busy or self.step not in self.ORDER or self.step == "speed":
+                return
+            self.back_to_ready = False
+            before = self.ORDER[self.ORDER.index(self.step) - 1]
+            if before == "wifi" and self.online:
+                before = "autologin"
+            self.show_step(before)
+
+        # ----- the speed (before the screen reader) -----
+
+        def build_speed(self, box):
+            self.question("speed", inst.SPEECH_RATE_INTRO)
+            self.speed_label = Gtk.Label(xalign=0)
+            box.pack_start(self.speed_label, False, False, 0)
+            row = Gtk.Box(spacing=12)
+            for words, do in (("Too fast (_slower)", lambda: self.speed_move(-1)),
+                              ("Too slow (_faster)", lambda: self.speed_move(1)),
+                              ("_Keep the usual speed", lambda: self.speed_done(None))):
+                b = Gtk.Button.new_with_mnemonic(words)
+                b.set_can_focus(False)
+                b.connect("clicked", lambda _b, do=do: do())
+                row.pack_start(b, False, False, 0)
+            box.pack_start(row, False, False, 0)
+            self.sp = None
+
+        def enter_speed(self):
+            self.sp = {"index": -1, "last": -1, "since": 0.0, "auto": True, "stepped": False,
+                       "rounds": 0, "started": time.monotonic(), "quiet": None,
+                       "intro": True}
+            voice.set_rate(0)
+            voice.say("Welcome to Sona. This computer was reset, and has no account yet. "
+                      + inst.SPEECH_RATE_INTRO)
+            GLib.timeout_add(100, self.speed_tick)
+
+        def speed_play(self, index, stepped=False, prefix=""):
+            sp = self.sp
+            sp.update(last=sp["index"], index=index, since=time.monotonic(), stepped=stepped,
+                      started=time.monotonic(), quiet=None, intro=False)
+            pct = inst.SPEECH_RATES[index]
+            voice.set_rate(inst.speech_rate_values(pct)[1])
+            self.speed_label.set_text(f"Speech speed: {pct} percent")
+            voice.say((prefix + " " if prefix else "") + inst.speech_rate_sample(pct))
+
+        def speed_tick(self):
+            sp = self.sp
+            if self.step != "speed" or sp is None:
+                return False
+            now = time.monotonic()
+            limit = inst.SPEECH_RATE_INTRO_MAX if sp["intro"] else inst.SPEECH_RATE_SAMPLE_MAX
+            if now - sp["started"] > limit:
+                voice.done.set()
+            if not voice.done.is_set() or now - sp["started"] < 0.5:
+                return True
+            if sp["intro"]:
+                self.speed_play(0)
+                return True
+            if not sp["auto"]:
+                return True
+            sp["quiet"] = sp["quiet"] or now
+            if now - sp["quiet"] < inst.SPEECH_RATE_PAUSE:
+                return True
+            if sp["index"] == len(inst.SPEECH_RATES) - 1:
+                sp["rounds"] += 1
+                if sp["rounds"] >= inst.SPEECH_RATE_ROUNDS:
+                    self.speed_done(None)
+                    return False
+                self.speed_play(0, stepped=True)
+            else:
+                self.speed_play(sp["index"] + 1, stepped=True)
+            return True
+
+        def speed_move(self, delta):
+            sp = self.sp
+            if self.step != "speed":
+                return
+            sp["auto"] = False
+            if sp["index"] < 0:
+                self.speed_play(0)
+                return
+            nxt = inst.step_speech_rate(sp["index"], delta)
+            prefix = ""
+            if nxt == sp["index"]:
+                pct = inst.SPEECH_RATES[nxt]
+                prefix = f"{pct} percent is the {'fastest' if delta > 0 else 'slowest'}."
+            self.speed_play(nxt, prefix=prefix)
+
+        def speed_repeat(self):
+            self.sp["auto"] = False
+            self.speed_play(max(0, self.sp["index"]))
+
+        def speed_use(self):
+            """Enter, Space or Use this speed: the speed being heard. During
+            the introduction it goes on to the first sample instead, so it
+            never picks 10 percent by mistake."""
+            sp = self.sp
+            pick = inst.speech_rate_pick(sp["index"], sp["last"], sp["stepped"], sp["since"],
+                                         time.monotonic())
+            if pick is None:
+                self.speed_play(0)
+                return
+            self.speed_done(inst.SPEECH_RATES[pick])
+
+        def speed_key(self, kv):
+            if kv in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+                self.speed_use()
+            elif kv == Gdk.KEY_Escape:
+                self.speed_done(None)
+            elif kv in (Gdk.KEY_Right, Gdk.KEY_Up, Gdk.KEY_f, Gdk.KEY_F, Gdk.KEY_plus,
+                        Gdk.KEY_KP_Add):
+                self.speed_move(1)
+            elif kv in (Gdk.KEY_Left, Gdk.KEY_Down, Gdk.KEY_s, Gdk.KEY_S, Gdk.KEY_minus,
+                        Gdk.KEY_KP_Subtract):
+                self.speed_move(-1)
+            elif kv in (Gdk.KEY_r, Gdk.KEY_R, Gdk.KEY_F1):
+                self.speed_repeat()
+            else:
+                return False
+            return True
+
+        def speed_done(self, pct):
+            """The speed chosen (None: the usual one, 50 percent)."""
+            pct = pct or 50
+            linda_rate, sd_rate = inst.speech_rate_values(pct)
+            rate = {"percent": pct, "linda_rate": linda_rate, "speechd_rate": sd_rate}
+            self.answers["rate"] = rate
+            voice.set_rate(sd_rate)
+            voice.say(f"Speech speed {pct} percent.")
+            door.ask({"do": "rate", "rate": rate})
+            self.sp = None
+            self.reader_starts(rate)
+            self.show_step("name")
+
+        def reader_starts(self, rate):
+            """The screen reader takes over from here (the session starts it;
+            nothing to do in the demo)."""
+
+        # ----- the questions -----
+
+        def build_name(self, box):
+            self.question("name", "What is your name? Type it, for example Sam Jones.")
+            self.name_entry = self.entry("name", "Your name")
+            self.focus_of["name"] = self.name_entry
+
+        def check_name(self):
+            full = self.name_entry.get_text()
+            problem = fs.name_problem(full)
+            if problem:
+                return problem
+            if full.strip() != self.answers.get("name"):
+                self.answers.pop("account", None)
+            self.answers["name"] = full.strip()
+            return None
+
+        def build_account(self, box):
+            self.account_label = self.question(
+                "account", "The name of your account, which you type to log in. One is "
+                "suggested. Press Enter to use it, or type another one.")
+            self.account_entry = self.entry("account", "Account name")
+            self.focus_of["account"] = self.account_entry
+
+        def enter_account(self):
+            if "account" not in self.answers:
+                self.account_entry.set_text(fs.suggest_account(self.answers["name"]))
+            text = ("The name of your account, which you type to log in. I suggest "
+                    f"{fs.suggest_account(self.answers['name'])}. Press Enter to use it, or "
+                    "type another one.")
+            self.questions["account"] = text
+            self.account_label.set_text(text)
+            self.account_entry.get_accessible().set_description(text)
+
+        def check_account(self):
+            name = self.account_entry.get_text().strip()
+            problem = fs.account_problem(name)
+            if problem:
+                return problem
+            self.answers["account"] = name
+            return None
+
+        def build_password(self, box):
+            self.question("password", "Type a password for your account, then the same "
+                          "password again. I say star for each letter, never the letter.")
+            self.pw1 = self.entry("password", "Password", secret=True)
+            self.pw2 = self.entry("password", "Password again", secret=True)
+            # Enter in the first goes on to the second.
+            self.pw1.set_activates_default(False)
+            self.pw1.connect("activate", lambda *_: self.pw2.grab_focus())
+            self.focus_of["password"] = self.pw1
+
+        def check_password(self):
+            first, second = self.pw1.get_text(), self.pw2.get_text()
+            if not first:
+                self.focus_of["password"] = self.pw1
+                return "The password can't be empty. Every account on Sona has a password."
+            if first != second:
+                self.pw2.set_text("")
+                self.pw1.grab_focus()
+                return "The two passwords were not the same. Type them again."
+            self.password = first
+            return None
+
+        def build_autologin(self, box):
+            self.question("autologin", "Should this computer log you in by itself when it "
+                          "starts, without asking for the password? Sona does that unless you "
+                          "say no. With no, the talking login screen asks for the password.")
+            self.auto_yes = Gtk.RadioButton.new_with_mnemonic(None, "_Yes, log me in by itself")
+            self.auto_no = Gtk.RadioButton.new_with_mnemonic_from_widget(
+                self.auto_yes, "N_o, ask for my password")
+            for b in (self.auto_yes, self.auto_no):
+                b.get_accessible().set_description(self.questions["autologin"])
+                box.pack_start(b, False, False, 0)
+            self.focus_of["autologin"] = self.auto_yes
+
+        def enter_autologin(self):
+            self.focus_of["autologin"] = self.auto_yes if self.answers["autologin"] else self.auto_no
+            self.focus_of["autologin"].set_active(True)
+
+        def check_autologin(self):
+            self.answers["autologin"] = self.auto_yes.get_active()
+            return None
+
+        def build_wifi(self, box):
+            self.question("wifi", "This computer isn't online. Choose a Wi-Fi network to join, "
+                          "or press Next to skip it and join one later.")
+            label = Gtk.Label(label="_Wi-Fi networks:", xalign=0, use_underline=True)
+            box.pack_start(label, False, False, 0)
+            self.nets = Gtk.ListBox()
+            self.nets.set_selection_mode(Gtk.SelectionMode.BROWSE)
+            self.nets.get_accessible().set_name("Wi-Fi networks")
+            label.set_mnemonic_widget(self.nets)
+            self.nets.connect("row-activated", lambda *_: self.join_or_password())
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_min_content_height(160)
+            scroll.add(self.nets)
+            box.pack_start(scroll, True, True, 0)
+            self.wifi_pw = self.entry("wifi", "Wi-Fi password", secret=True)
+            self.wifi_pw.set_activates_default(False)
+            self.wifi_pw.connect("activate", lambda *_: self.join())
+            row = Gtk.Box(spacing=12)
+            self.join_button = Gtk.Button.new_with_mnemonic("_Join this network")
+            self.join_button.connect("clicked", lambda *_: self.join())
+            look = Gtk.Button.new_with_mnemonic("_Look again")
+            look.connect("clicked", lambda *_: self.look())
+            row.pack_start(self.join_button, False, False, 0)
+            row.pack_start(look, False, False, 0)
+            box.pack_start(row, False, False, 0)
+            self.found = []
+            self.focus_of["wifi"] = self.nets
+
+        def enter_wifi(self):
+            if not self.found:
+                self.look()
+
+        def look(self):
+            self.say("Looking for Wi-Fi networks, up to twenty seconds.")
+
+            def work():
+                nets = wifi.scan(progress=lambda t: None)
+                GLib.idle_add(self.found_nets, nets)
+            threading.Thread(target=work, daemon=True).start()
+
+        def found_nets(self, nets):
+            for row in self.nets.get_children():
+                self.nets.remove(row)
+            self.found = nets
+            for net in nets:
+                row = Gtk.ListBoxRow()
+                words = wifi.describe(net)
+                row.add(Gtk.Label(label=words, xalign=0))
+                # The screen reader reads the row by this name.
+                row.get_accessible().set_name(words)
+                self.nets.add(row)
+            self.nets.show_all()
+            if nets:
+                self.nets.select_row(self.nets.get_row_at_index(0))
+                self.say(f"Found {len(nets)} Wi-Fi networks.")
+                if self.step == "wifi":
+                    self.nets.get_row_at_index(0).grab_focus()
+            else:
+                self.say(wifi.trouble() + " Press Look again, or Next to skip it.")
+            return False
+
+        def join_or_password(self):
+            row = self.nets.get_selected_row()
+            if row is not None and wifi.needs_password(self.found[row.get_index()][2]) \
+                    and not self.wifi_pw.get_text():
+                self.wifi_pw.grab_focus()
+                return
+            self.join()
+
+        def join(self):
+            row = self.nets.get_selected_row()
+            if row is None or self.busy:
+                self.complain("Choose a network in the list first.")
+                return
+            name, _signal, security = self.found[row.get_index()]
+            password = self.wifi_pw.get_text() if wifi.needs_password(security) else None
+            if wifi.needs_password(security) and not password:
+                self.wifi_pw.grab_focus()
+                self.complain(f"Type the password of {name} first.")
+                return
+            self.busy = True
+            self.say(f"Joining {name}.")
+
+            def work():
+                result = wifi.connect(name, security, password, progress=lambda t: None)
+                GLib.idle_add(self.joined, result)
+            threading.Thread(target=work, daemon=True).start()
+
+        def joined(self, result):
+            self.busy = False
+            self.wifi_pw.set_text("")
+            self.say(result.text)
+            if result.ok:
+                self.online = True
+                self.go_next()
+            return False
+
+        def build_hostname(self, box):
+            self.question("hostname", "The name of this computer on the network. One is "
+                          "suggested. Press Enter to use it, or type another one.")
+            self.host_entry = self.entry("hostname", "Computer name")
+            self.host_entry.set_text(socket.gethostname() or "sona")
+            self.focus_of["hostname"] = self.host_entry
+
+        def check_hostname(self):
+            host = self.host_entry.get_text().strip()
+            problem = fs.hostname_problem(host)
+            if problem:
+                return problem
+            self.answers["hostname"] = host
+            return None
+
+        def build_ready(self, box):
+            self.question("ready", "Ready. Check your answers. Each has a Change button. "
+                          "Press Make my account when they are right.")
+            self.summary = Gtk.ListBox()
+            self.summary.set_selection_mode(Gtk.SelectionMode.NONE)
+            self.summary.get_accessible().set_name("Your answers")
+            box.pack_start(self.summary, False, False, 0)
+
+        def enter_ready(self):
+            for row in self.summary.get_children():
+                self.summary.remove(row)
+            a = self.answers
+            lines = [("name", f"Your name: {a['name']}", "Change your name"),
+                     ("account", f"Your account: {a['account']}, an administrator",
+                      "Change the account name"),
+                     ("password", "Your password: typed twice", "Change the password"),
+                     ("autologin", "The computer logs you in by itself" if a["autologin"]
+                      else "The computer asks for your password", "Change how you log in"),
+                     ("hostname", f"The computer's name: {a['hostname']}",
+                      "Change the computer's name"),
+                     ("speed", f"Speech speed: {a['rate']['percent']} percent",
+                      "Change the speech speed")]
+            for step, words, change in lines:
+                row = Gtk.ListBoxRow()
+                row.set_activatable(False)
+                row.get_accessible().set_name(words)
+                line = Gtk.Box(spacing=12)
+                line.pack_start(Gtk.Label(label=words, xalign=0), True, True, 0)
+                b = Gtk.Button(label="Change")
+                b.get_accessible().set_name(change)
+                b.connect("clicked", lambda _b, step=step: self.change(step))
+                line.pack_end(b, False, False, 0)
+                row.add(line)
+                self.summary.add(row)
+            self.summary.show_all()
+            self.focus_of["ready"] = self.next_button
+            self.later = "Ready. " + ". ".join(words for _s, words, _c in lines) + "."
+
+        def change(self, step):
+            self.back_to_ready = step != "speed"
+            self.show_step(step)
+
+        def build_making(self, box):
+            self.question("making", "Making your account, and the system for it. This takes a "
+                          "few minutes. Don't switch the computer off.")
+            self.progress = Gtk.Label(xalign=0)
+            self.progress.set_line_wrap(True)
+            box.pack_start(self.progress, False, False, 0)
+            row = Gtk.Box(spacing=12)
+            self.again = Gtk.Button.new_with_mnemonic("_Try again")
+            self.again.connect("clicked", lambda *_: self.show_step("making"))
+            self.over = Gtk.Button.new_with_mnemonic("_Start over")
+            self.over.connect("clicked", lambda *_: self.show_step("name"))
+            row.pack_start(self.again, False, False, 0)
+            row.pack_start(self.over, False, False, 0)
+            box.pack_start(row, False, False, 0)
+
+        def enter_making(self):
+            self.again.hide()
+            self.over.hide()
+            self.progress.set_text("")
+            self.busy = True
+            self.later = self.questions["making"]
+            answers = dict(self.answers)
+            password = self.password
+
+            def work():
+                result = door.ask({"do": "apply", "answers": answers, "password": password},
+                                  progress=lambda t: GLib.idle_add(self.made_progress, t))
+                GLib.idle_add(self.made, result)
+            threading.Thread(target=work, daemon=True).start()
+
+        def made_progress(self, text):
+            self.progress.set_text(text)
+            self.say(text)
+            return False
+
+        def made(self, result):
+            self.busy = False
+            if result.get("ok"):
+                self.password = ""
+                self.pw1.set_text("")
+                self.pw2.set_text("")
+                self.show_step("done")
+                return False
+            why = result.get("why") or "it didn't say why."
+            words = (f"{why} If the computer needs the internet for it, connect a network "
+                     "cable. Press Try again, or Start over to change the answers.")
+            self.progress.set_text(words)
+            self.again.show()
+            self.over.show()
+            self.again.grab_focus()
+            self.say(words)
+            return False
+
+        def build_done(self, box):
+            self.done_label = self.question("done", "All done.")
+
+        def enter_done(self):
+            auto = self.answers["autologin"]
+            text = ("All done. The computer restarts now, and then "
+                    + ("logs you in." if auto else "the talking login screen asks for your "
+                       "password."))
+            self.done_label.set_text(text)
+            self.later = text
+            GLib.timeout_add_seconds(8, lambda: door.ask({"do": "finish"}) and False)
+
+    win = Window()
+    win.show_all()
+    hello = door.ask({"do": "hello"})
+    rate = hello.get("rate") if isinstance(hello, dict) else None
+
+    def first_page():
+        def work():
+            online = wifi.online()
+            GLib.idle_add(lambda: setattr(win, "online", online) or False)
+        threading.Thread(target=work, daemon=True).start()
+        if rate:
+            # Chosen before a restart: kept, and the screen reader starts at it.
+            win.answers["rate"] = rate
+            win.reader_starts(rate)
+            win.show_step("name")
+        else:
+            win.show_step("speed")
+        win.present()
+        door.ask({"do": "ready"})
+        demo_note("ready")
+        return False
+    GLib.idle_add(first_page)
+    Gtk.main()
+    return 0
+
+
 def main(argv):
+    if argv[:1] == ["window"]:
+        return window_main(demo="--demo" in argv[1:])
     if argv[:1] == ["serve"]:
         if os.geteuid() != 0 and not os.environ.get("SONA_FIRST_START_ROOT"):
             print("sona-first-start-graphical serve runs as root, from its service.")

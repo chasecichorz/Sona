@@ -71,7 +71,9 @@ What you get
   your Bandcamp purchases in FLAC, recording the radio, and CDs; F1 in
   it lists every key), Talking Maps (weather, places
   nearby, directions and weather alerts), the Talking Clock (chimes,
-  alarms and timers), Postroom (email, made for screen readers), Virtual
+  alarms and timers), Postroom (email, made for screen readers; it can
+  tell you about new mail while it is closed, a switch for each account
+  in its File, Edit Account), Virtual
   Cables, the Claude Code Window, the Codex Window and the Antigravity
   Window (the AI helpers Claude Code, Codex and Antigravity, each in a
   window, see below), and Sona Assist
