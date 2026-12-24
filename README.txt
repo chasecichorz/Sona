@@ -81,7 +81,10 @@ What you get
   (Mumble voice chat made for screen readers, with Sona's own server
   first in its list: Internet in the Main Menu, see "Sona Chat" below),
   RS Games
-  (accessible online games, under Games in the menu), Tux Typing
+  (accessible online games, under Games in the menu), Elten (the
+  EltenLink social network for blind people, Elten 3 for Linux, under
+  Internet; not installed unless added: Sona Manager, All Software, or
+  sona add elten; see "Elten" below), Tux Typing
   (talking) (Tux4Kids' typing game for children, with speech added by
   Sona, under Games; see "Tux Typing (talking)" below), BrailleBlaster
   (APH's braille transcription program, under Office; not installed
@@ -2848,6 +2851,32 @@ Sona Chat's settings, and the channel passwords that worked, stay in
 passwords are in it), and the window's own choices in
 ~/.config/sona/barnard.json.
 
+Elten
+-----
+
+Elten is the desktop client of EltenLink (elten.link), the social network
+for blind people, by Dawid Pieper and the Prowadnica Foundation: forums,
+blogs, private messages and voice conferences. It is not installed
+unless added: Sona Manager, All Software, or sona add elten. Open it
+from Internet in the menu, or type elten in a terminal.
+
+Sona gives you Elten 3 for Linux. The old Elten 2 ran in Wine, but its
+updater asks the Elten server for an address that no longer exists, so it
+cannot update any more.
+
+- The first start downloads Elten from the Elten server (about 200 MB)
+  and checks it against the server's own fingerprint of it. Sona says
+  so aloud, and Elten starts by itself when it is ready.
+- Elten talks by itself, through Speech Dispatcher, with its own keys and
+  sounds. The screen reader has nothing to read while it is open, and
+  stays quiet.
+- Elten updates itself, as on any computer. No password is asked: Elten
+  runs in a private view of the files in which its own folder in your
+  home is /opt/elten, where its updater puts the new version.
+- Its program files are in ~/.local/share/sona-elten, and your settings,
+  login and logs in ~/.local/share/elten. Removing Elten leaves both. To
+  start again from a fresh download, delete ~/.local/share/sona-elten.
+
 Tux Typing (talking)
 --------------------
 
@@ -3474,7 +3503,7 @@ Installed Programs, such as linda or yaru):
 - brave, dictation, orca, talking-clock, terminal, calculator,
   developer-tools, claude-code, codex, antigravity, postroom,
   thunderbird, evolution, vlc, spotify, sona-studio, virtual-cables,
-  teamtalk, barnard (Sona Chat), barnard-terminal, rs-games, tux-typing, wine, steam, appimage,
+  teamtalk, barnard (Sona Chat), barnard-terminal, rs-games, elten, tux-typing, wine, steam, appimage,
   cloud-storage, iphone, onboard, space-battles.
 
 - media-center: Sona Media Center, by Josh. Your music, recordings and
