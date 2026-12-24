@@ -698,6 +698,79 @@
             };
             testScript = builtins.readFile ./checks/i3-test.py;
           };
+          # Sona with LinDeck Classic chosen by the person who logs in, in a
+          # virtual machine nobody sees: it must log in to LinDeck, start
+          # Linda once (Sona's sona-reader, never LinDeck's own start too),
+          # lock and unlock the screen with and without a password, and hand
+          # Add or Remove Programs to Sona Manager (checks/lindeck-test.py).
+          # By hand:
+          #     env -u DISPLAY -u WAYLAND_DISPLAY nix build -L .#sona-lindeck-test
+          sona-lindeck-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-lindeck-starts-and-talks";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [
+                  testMachine
+                  # LinDeck Classic installed next to the Sona desktop, and
+                  # chosen by the person (Sona Manager, Desktops; desktops.nix).
+                  # sudo without a password, as with "Password for system
+                  # changes" off, so Add or Remove Programs needs no
+                  # password window.
+                  {
+                    sona.desktopChoice = lib.mkForce { desktops = [ "sona" "lindeck" ]; };
+                    security.sudo.wheelNeedsPassword = lib.mkForce false;
+                    # To find LinDeck's windows by their names.
+                    environment.systemPackages = [ pkgs.xdotool ];
+                    systemd.tmpfiles.rules = [
+                      "d /home/sona/.config 0755 sona users -"
+                      "d /home/sona/.config/sona 0755 sona users -"
+                      "f+ /home/sona/.config/sona/desktop 0644 sona users - lindeck"
+                    ];
+                  }
+                ];
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              # A sound card that leads nowhere, so sound is set up as on a
+              # real computer and what is played can be recorded.
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+                # Somewhere to plug a USB stick in, while the test runs.
+                "-device qemu-xhci,id=usb"
+              ];
+              environment.systemPackages = [
+                # Run a command as the logged-in person, inside their
+                # desktop: sona-test-as 'COMMAND'
+                # The command goes through a file, so that quotes in it
+                # stay as they are, and "su -" gives it the person's own
+                # surroundings and nothing of the administrator's.
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                # How loud a recording is, as one number: 0 is silence.
+                (pkgs.writeShellScriptBin "sona-test-loudness" ''
+                  ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
+                '')
+              ];
+            };
+            testScript = builtins.readFile ./checks/lindeck-test.py;
+          };
           # Sona's talking login screen (login-screen.nix), in a virtual
           # machine nobody sees, on a computer where automatic login was
           # turned off the old way (sona.consoleLogin): it must say "Sona
@@ -1928,6 +2001,8 @@
           deskMate = desk { desktops = [ "mate" ]; };
           deskKde = desk { desktops = [ "kde" ]; };
           deskI3 = desk { desktops = [ "i3" ]; };
+          deskLindeck = desk { desktops = [ "lindeck" ]; };
+          lindeckEtc = deskLindeck.environment.etc;
           deskKidsCfg = made ./. { sona.desktopChoice = { desktops = [ "kde" ]; start = "kde"; }; sona.kids.users = [ "sona" ]; };
           # A whole Sona Kids computer (sona.kids.enable): the display server
           # must keep Control+Alt+Backspace and the text-console keys off. Xorg
@@ -1965,6 +2040,15 @@
                 && !builtins.elem "sxhkd" (namesIn deskI3)
                 && deskI3.services.displayManager.defaultSession == "sona")
               "i3 alone is missing i3, I38 or the MATE programs, or has the others' sessions";
+            assert lib.assertMsg (builtins.elem "lindeck-classic" (namesIn deskLindeck)
+                && !builtins.elem "lindeck-classic" (namesIn deskNone)
+                && !deskLindeck.services.xserver.desktopManager.mate.enable
+                && !builtins.elem "sxhkd" (namesIn deskLindeck)
+                && deskLindeck.services.displayManager.defaultSession == "sona"
+                && lib.hasInfix "LinDeck;" lindeckEtc."xdg/autostart/linda.desktop".text
+                && lib.hasInfix "OnlyShowIn=LinDeck;" lindeckEtc."xdg/autostart/sona-lindeck-password.desktop".text
+                && !(deskNone.environment.etc ? "xdg/autostart/sona-lindeck-password.desktop"))
+              "LinDeck Classic alone is missing, comes without being chosen, has the others' sessions, or has no screen reader or password window";
             assert lib.assertMsg (builtins.elem "sona" deskKidsCfg.sona.desktops.installed
                 && deskKidsCfg.services.displayManager.defaultSession == "sona")
               "Sona Kids accounts lost the Sona desktop when KDE was chosen";

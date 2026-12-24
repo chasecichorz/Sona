@@ -10,6 +10,17 @@ says.
 December 24, 2026
 -----------------
 
+- LinDeck Classic, Aaron's desktop that works as Windows XP and 7 do, is
+  now one of the desktops in Sona Manager, Desktops: a taskbar with the
+  Start button on the Windows key, Explorer, Notepad, Control Panel and
+  Task Manager, with Windows' keys. It is not installed unless you choose
+  it: Desktops, LinDeck Classic, Install the selected desktop, then Use
+  the selected desktop, and log out (or "sona desktop add lindeck", then
+  "sona desktop lindeck"). On Sona it starts the screen reader you chose,
+  and only once; its lock screen (Windows+L) asks for your password; and
+  Add or Remove Programs, the time zone and Change Password go through
+  Sona Manager. Remove the selected desktop takes it away again.
+
 - Berry Burst Radio, by Jessica Mangan, is now one of the programs made
   by the Sona team. It plays live radio stations from all over the world
   and any internet radio stream, and can make a station sound like one
