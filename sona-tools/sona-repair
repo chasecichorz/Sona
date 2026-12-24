@@ -15,6 +15,9 @@ arrows go through the choices (each one is printed, so the screen reader
 says it), Enter picks one and Escape goes back. A choice's number or letter
 picks it at once too. When the input is not a terminal (a script), it reads
 numbered choices one line at a time, as before.
+
+On Sona on Arch, Undo goes back to a Snapper restore point instead of a
+change made with Sona Manager, and Sona Assist (NixOS only) is not offered.
 """
 
 import getpass
@@ -24,6 +27,21 @@ import select
 import shutil
 import subprocess
 import sys
+
+
+def on_arch():
+    """Sona on Arch, or Arch with Sona's programs (SONA_REPAIR_SYSTEM=arch or
+    nixos for the tests)."""
+    forced = os.environ.get("SONA_REPAIR_SYSTEM")
+    if forced:
+        return forced == "arch"
+    try:
+        with open("/etc/os-release", encoding="utf-8") as f:
+            fields = dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+    except OSError:
+        return False
+    names = [fields.get("ID", "").strip('"')] + fields.get("ID_LIKE", "").strip('"').split()
+    return "arch" in names
 
 
 def run_cmd(args, timeout=15, capture=True, env=None):
@@ -513,6 +531,61 @@ def action_rollback():
             print("Revert did not finish cleanly.")
 
 
+def list_restore_points():
+    """Sona Manager's restore points on Arch (Snapper), newest first:
+    [(number, line)]. Listing them needs the administrator's password."""
+    try:
+        r = subprocess.run(["sudo", "sona", "snapshots"], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"The restore points could not be read: {e}")
+        return None
+    found = []
+    for ln in r.stdout.splitlines():
+        m = re.match(r"^([0-9]+): (.+)$", ln.strip())
+        if m:
+            found.append((m.group(1), f"Restore point {m.group(1)}, {m.group(2)}"))
+    if r.returncode != 0 and not found:
+        print(" ".join(r.stdout.strip().splitlines()[-2:])
+              or "The restore points could not be read.")
+        return None
+    return sorted(found, key=lambda x: -int(x[0]))
+
+
+def action_restore_point():
+    """Arch: put the whole system back to a restore point at the next start."""
+    print()
+    print("Restore points are copies of the system that Sona Manager makes before each change, "
+          "with Snapper. Going back to one puts back the system's programs and settings at the "
+          "next start. Your files stay as they are.")
+    points = list_restore_points()
+    if points is None:
+        return
+    if not points:
+        print("There are no restore points. They need Snapper on a Btrfs disk.")
+        return
+    for _num, line in points[:10]:
+        print(f"  {line}")
+    if arrow_keys():
+        num = pick("Which restore point?", points[:10] + [("0", "Back to repair menu")])
+        if num == "0":
+            return
+    else:
+        num = ask("Number of the restore point to go back to: ")
+    if num not in {n for n, _line in points}:
+        print("That is not one of the restore points listed.")
+        return
+    if not confirm(f"Go back to restore point {num} at the next start? Changes to the system "
+                   "since then are lost."):
+        print("Cancelled.")
+        return
+    r = run_cmd(["sudo", "sona", "undo", "--confirmed", num], timeout=600, capture=False)
+    if r.returncode == 0:
+        print(f"Restore point {num} is chosen. Restart the computer to go back to it.")
+    else:
+        print("Going back to the restore point did not work.")
+
+
 # ---------- Sona Assist ----------
 
 def assist_running():
@@ -675,25 +748,30 @@ def menu_loop(console=False):
     print(title)
     while True:
         print()
+        arch = on_arch()
         items = [
             ("1", "Restart desktop speech and accessibility bus"),
             ("2", "Pick sound card and unmute volume"),
             ("3", "Join a Wi-Fi network"),
-            ("4", "Undo changes made with Sona Manager"),
+            ("4", "Go back to a restore point" if arch else "Undo changes made with Sona Manager"),
             ("5", "Start or stop Sona Assist remote help"),
             ("6", "Check speech, sound, network, and disk status"),
             ("7", "Start the Sona desktop"),
             ("8", "Restart or shut down the computer"),
         ]
+        if arch:
+            # Sona Assist is part of Sona on NixOS only.
+            items = [item for item in items if item[0] != "5"]
         if not os.environ.get("DISPLAY") and run_cmd(
                 ["systemctl", "is-active", "display-manager.service"], timeout=5
         ).stdout.strip() == "active":
             # The login screen or desktop is there, but perhaps not working.
-            items.insert(7, ("D", "Restart the desktop"))
+            items.insert(next(i for i, item in enumerate(items) if item[0] == "8"),
+                         ("D", "Restart the desktop"))
         if console:
             # After logging in at a text console the desktop is what most
             # people want, so it comes first.
-            items.insert(0, items.pop(6))
+            items.insert(0, items.pop(next(i for i, item in enumerate(items) if item[0] == "7")))
             if os.path.isfile(DESKTOP_LOG):
                 items.append(("9", "Read why the desktop did not start"))
             items.append(("A", "Open this menu when I log in at a text console: "
@@ -719,8 +797,11 @@ def menu_loop(console=False):
         elif choice == "3":
             action_join_wifi()
         elif choice == "4":
-            action_rollback()
-        elif choice == "5":
+            if arch:
+                action_restore_point()
+            else:
+                action_rollback()
+        elif choice == "5" and not arch:
             action_assist()
         elif choice == "6":
             print()

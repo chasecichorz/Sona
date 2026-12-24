@@ -7,6 +7,25 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 24, 2026
+-----------------
+
+- Sona on Arch: Reset This Computer (Sona Manager, Updates and Help), as on
+  NixOS. Keep my files puts the programs, services and settings back to how
+  Sona was set up, and each account's settings back to Sona's own at the
+  restart, keeping files, accounts, Wi-Fi, Linda's voice and speed, the
+  kernels and drivers. Remove everything also removes every account, and
+  the talking first-start setup makes a new one. It explains everything and
+  asks first, and makes a restore point first where Snapper is set up. In a
+  terminal: sona reset keep-files, or sona reset everything. Nothing changes
+  unless you choose it.
+
+- Sona on Arch: the repair menu (sona-repair, and the console menu after a
+  text console login) can go back to a restore point: it lists them and
+  chooses one for the next start. Sona Assist is no longer offered there,
+  because it is part of Sona on NixOS only. Nothing changes on NixOS.
+
+
 December 23, 2026
 -----------------
 

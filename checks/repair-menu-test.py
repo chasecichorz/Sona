@@ -324,6 +324,33 @@ else:
         # logging in at a text console: sona-repair console.
         open(log, "w").close()
         arrows(repair, env, log, scratch)
+
+        # 6. Sona on Arch: Undo goes back to a Snapper restore point (sona snapshots, then
+        # sona undo NUMBER as root), and Sona Assist (NixOS only) is not offered.
+        open(log, "w").close()
+        make_stub(bindir, "sudo", common + """
+if sys.argv[1:] == ["sona", "snapshots"]:
+    print("12: 2026-12-20 10:00:00 before add steam")
+    print("14: 2026-12-24 09:00:00 before Reset this computer")
+else:
+    print("Ran:", " ".join(sys.argv[1:]))
+""")
+        arch_env = dict(env, SONA_REPAIR_SYSTEM="arch")
+        script_in = "\n".join(["4", "13", "4", "14", "yes", "5", "0"]) + "\n"
+        r = subprocess.run([sys.executable, repair], input=script_in, env=arch_env,
+                           capture_output=True, text=True, timeout=20)
+        calls = open(log).read()
+        check("4. Go back to a restore point" in r.stdout and "Sona Assist" not in r.stdout,
+              "on Arch, 4 is the restore points and Sona Assist is not offered")
+        check("Restore point 14, 2026-12-24 09:00:00 before Reset this computer" in r.stdout
+              and r.stdout.index("Restore point 14") < r.stdout.index("Restore point 12"),
+              "the restore points are listed, newest first")
+        check("not one of the restore points listed" in r.stdout and "undo --confirmed 13" not in calls,
+              "a number that is no restore point is refused")
+        check("sudo sona undo --confirmed 14" in calls and "Restart the computer to go back" in r.stdout,
+              "a listed restore point is chosen for the next start, after asking")
+        check("sona gethelp" not in calls and "sona changes" not in calls,
+              "on Arch, nothing of Sona Assist or Recent Changes is run")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
