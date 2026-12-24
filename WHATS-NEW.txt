@@ -10,6 +10,13 @@ says.
 December 24, 2026
 -----------------
 
+- Open on the NVIDIA card: on a laptop with Intel or AMD graphics and an
+  NVIDIA card set up in Sona Manager's Hardware category, a program's own
+  menu in the Main Menu (the Menu key or Shift+F10 on it) has "Open on the
+  NVIDIA card", so a game can run on the NVIDIA card with no terminal. It
+  used to be nvidia-offload in a terminal, which still works. Other
+  computers don't show it.
+
 - Sona Community: sending in a program works again. With the newest GitHub
   tool (gh 2.108), making your copy of Sona Community stopped with a
   message that was only the end of gh's help. Sona no longer asks gh for
