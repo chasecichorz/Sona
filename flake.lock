@@ -408,11 +408,11 @@
     "sona-virtual-machines": {
       "flake": false,
       "locked": {
-        "lastModified": 1798100644,
-        "narHash": "sha256-Fd+HH9bbkyFq2FnMl7H2y+cnxxxc6Ge1/O6kttSEacM=",
+        "lastModified": 1798101499,
+        "narHash": "sha256-tX8oBjtsAmGdoNITkWcnMSUYgMKgMSGWXa4/EVRbRwE=",
         "owner": "sona-linux",
         "repo": "sona-virtual-machines",
-        "rev": "2e284e2173042c50951b2aeb8d09ac8c0360cc7d",
+        "rev": "56a3b94e994cf435c599fe543778596d4efea639",
         "type": "github"
       },
       "original": {

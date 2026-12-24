@@ -1151,6 +1151,50 @@
             };
             testScript = builtins.readFile ./checks/all-software-test.py;
           };
+          # Sona Virtual Machines on a whole Sona, installed the way Sona
+          # Manager installs it, in a virtual machine nobody sees: what it
+          # needs is there, a UEFI machine with Secure Boot and a TPM starts
+          # in the person's own libvirt session, and Linda reads its window
+          # (checks/virtual-machines-test.py). By hand:
+          #     env -u DISPLAY -u WAYLAND_DISPLAY nix build -L .#sona-virtual-machines-test
+          sona-virtual-machines-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-virtual-machines";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testMachine ];
+              };
+              # As "sona add sona-virtual-machines" writes sona-programs.json.
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "sona-virtual-machines" ]; };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/virtual-machines-test.py;
+          };
           sona-desktop-keys-test = nixpkgs.lib.nixos.runTest {
             name = "sona-desktop-keys";
             hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
