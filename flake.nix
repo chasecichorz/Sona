@@ -2547,6 +2547,30 @@
                 ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $TMPDIR/t
               touch $out
             '';
+          # The graphical first-start setup's window (sona-first-start-graphical
+          # window --demo), read through the accessibility layer as a screen
+          # reader reads it, on a hidden display with an accessibility bus of
+          # its own: every page, key and button, the Wi-Fi page, a failed
+          # build tried again, and the text setup instead
+          # (checks/first-start-window-test.py).
+          #     nix build -L .#checks.x86_64-linux.first-start-window
+          first-start-window =
+            let python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.pyatspi ]);
+            in pkgs.runCommand "sona-first-start-window-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out
+                  pkgs.gobject-introspection pkgs.at-spi2-core ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.marco}/share/gsettings-schemas/${pkgs.marco.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.mate-desktop}/share/gsettings-schemas/${pkgs.mate-desktop.name}";
+            } ''
+              mkdir -p $TMPDIR/t
+              export HOME=$TMPDIR/t/home
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/first-start-window-test.py} ${./.} \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool ${pkgs.dbus}/bin/dbus-daemon \
+                ${pkgs.at-spi2-core} $TMPDIR/t ${pkgs.marco}/bin/marco
+              touch $out
+            '';
           # Sona Task Manager (Control+Shift+Escape, sona-task-manager): stand-in
           # programs are listed, ended, force closed, seen not responding,
           # and one named like the screen reader is refused, on a hidden
