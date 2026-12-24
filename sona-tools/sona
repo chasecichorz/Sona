@@ -1715,6 +1715,7 @@ APP_INPUTS = {
     "purple-desserts": ("Purple Desserts", ("purple-desserts",)),
     "storyshelf": ("StoryShelf", ("storyshelf",)),
     "sona-magnifier": ("Sona Magnifier", ("sona-magnifier",)),
+    "sona-virtual-machines": ("Sona Virtual Machines", ("sona-virtual-machines",)),
     "postroom": ("Postroom", ("postroom",)),
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
