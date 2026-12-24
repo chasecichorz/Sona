@@ -20,6 +20,12 @@ December 24, 2026
   changes until you save, and a child whose tiles you never chose keeps
   Sona's. In a terminal: sona kids tiles NAME.
 
+- Sona Community: sending in a program works again. With the newest GitHub
+  tool (gh 2.108), making your copy of Sona Community stopped with a
+  message that was only the end of gh's help. Sona no longer asks gh for
+  the option it now refuses, and when gh fails, Sona says gh's real error.
+  Found by Brandon. Nothing to change on your side.
+
 
 December 23, 2026
 -----------------
