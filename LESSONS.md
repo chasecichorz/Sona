@@ -460,6 +460,11 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   Without "-mc 0", or across a long silence, whisper prints
   [BLANK_AUDIO] for everything after. Cut long recordings at the silences,
   for example a minute at a time.
+- A sound at the very start of a recording (the login sound) can make
+  whisper write only "[MUSIC PLAYING]" for the speech that follows it:
+  Linda's whole welcome after a reset seemed missing. Transcribe in pieces
+  of about 15 seconds (tools/test-reset.py in the Arch packaging does), and
+  accept "Lindo" too: whisper mishears the name.
 - Only let the sound be heard if the person asks: -audiodev pa,id=a plays
   on their default output while wavcapture still records. Say so aloud
   before it starts and when it is over.
@@ -540,8 +545,19 @@ a virtual machine.
   ordered before systemd-user-sessions.service (no login, and no
   "linger" sound server, yet) and before each home-manager-NAME.service,
   so that Home Manager then puts Sona's own settings in. It runs as the
-  person (runuser), so a link in their home folder can't make root
+  person (setpriv), so a link in their home folder can't make root
   write somewhere else.
+- Before anyone logs in, run a command as a person with setpriv
+  (--reuid, --regid, --init-groups, --reset-env), not runuser: runuser
+  opens a login session, which waits for the login service, and that isn't
+  up yet. On Arch each account's part of a reset waited about 25 seconds
+  ("Failed to issue io.systemd.Login.CreateSession varlink call: Timer
+  expired"). sona-reset uses setpriv since December 24, 2026.
+- Linda on Arch has no OpenEVV driver (only eSpeak and Speech
+  Dispatcher). Sona's own starting settings (linda/nvda.ini) choose
+  OpenEVV, so on Arch Linda falls back to eSpeak and logs an error at
+  every start. The Arch packages give a reset and a new account Linda's
+  own starting settings instead.
 - Anything that runs while a person logs in must have a time limit and
   must never wait on something that might not answer. Home Manager's step
   once read a setting through "dbus-run-session dconf read". It hung, the
@@ -848,6 +864,12 @@ a virtual machine.
   desktop it opens folders without covering sona-desktop's list. The
   menu's Places and the folder handler pass --no-desktop as well. The
   vm-test and the desktop keys test check that no desktop_window appears.
+- I38's setup (i38.sh), at a first log in to i3, finds the first screen
+  reader on the computer (Cthulhu or Orca) and writes a startup entry for
+  it into ~/.config/autostart with dex -c. Every desktop reads that
+  folder, so Orca then started beside Linda everywhere. sona-i3-session
+  takes that entry away again (checks/i3-session-test.py); the screen
+  reader is sona-reader's to start.
 - MATE, when it is chosen: its media-keys "power" key is Control+Alt+Delete
   and opens a shut down question that powers off by itself after 60
   seconds (Sona sets it to nothing); MATE ignores Logout while it is

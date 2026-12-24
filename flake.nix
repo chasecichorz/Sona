@@ -2206,6 +2206,9 @@
                 python3 ${./checks/shell-completion-test.py} ${sonaTestRoot}
               # Talking text-console repair menu (checks/repair-menu-test.py).
               python3 ${./checks/repair-menu-test.py} ${sonaTestRoot}
+              # The start of i3 with I38: I38's settings at the first log in, without
+              # the Orca entry I38's setup writes (checks/i3-session-test.py).
+              python3 ${./checks/i3-session-test.py} ${sonaTestRoot}
               # Sound helpers in Sona Manager (checks/sound-helpers-test.py).
               python3 ${./checks/sound-helpers-test.py} ${sonaTestRoot}
               # Microphone effects in a private PipeWire with made-up
