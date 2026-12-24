@@ -14,7 +14,8 @@
 #     writes (also on daily updates, the old testing track, and with Linda straight from its
 #     developers) can; one with modules or home settings of its own (like
 #     Chase's own desktop), one with more .nix files, another setup name
-#     and an Arch computer are turned down, and nothing is changed.
+#     are turned down, and nothing is changed; on Arch the Arch backend
+#     decides (its own test is in checks/manager-backends-test.py).
 #   - Keep my files: added programs, services, desktops and settings go;
 #     removed programs come back; the accounts (sona-users.json), how
 #     people log in, the keyboard layout and the hardware fixes stay; the
@@ -229,7 +230,11 @@ m.PLAIN_SETUP = "/etc/nixos#sona"
 check("another setup name is turned down", bool(m.reset_problem()))
 m.PLAIN_SETUP = ETC + "#sona"
 m.on_arch = lambda: True
-check("an Arch computer is turned down", "NixOS" in (m.reset_problem() or ""))
+nixos_backend = m.backend
+m.backend = type("Arch", (), {"reset_problem": lambda self: "Arch's own reason"})()
+check("on Arch, the Arch backend says whether it can be reset (checks/manager-backends-test.py)",
+      m.reset_problem() == "Arch's own reason")
+m.backend = nixos_backend
 m.on_arch = lambda: False
 write("flake.nix", PLAIN.replace("modules = [ ./configuration.nix ];",
                                  "modules = [ ./configuration.nix ./kims-desktop.nix ];"))
@@ -505,6 +510,7 @@ check("a home folder outside /home is never removed", os.path.isdir(os.path.join
 # ---------- the first-start setup ----------
 
 os.environ["SONA_FIRST_START_ROOT"] = ROOT
+os.environ["SONA_FIRST_START_SYSTEM"] = "nixos"
 fs = load("sona_first_start", os.path.join(TOP, "sona-tools", "sona-first-start"))
 check("account names come from the person's name",
       fs.suggest_account("Zoë O'Neil") == "zoe" and fs.suggest_account("Sam Jones") == "sam"
@@ -596,6 +602,101 @@ check("what went wrong is said, and how to go on",
 with open(os.path.join(ROOT, "var", "lib", "sona", "first-start.json")) as f:
     check("the system made is noted, for a restart cut short",
           json.load(f).get("system") == "/nix/store/kims-system")
+
+# ---------- the first-start setup on Sona on Arch ----------
+# No system is built: the account gets its login from sona-setup (as the Arch installer's
+# last step), the computer its name, and the speed goes into the new account's own Linda and
+# Speech Dispatcher settings, written as that account.
+
+os.environ["SONA_FIRST_START_SYSTEM"] = "arch"
+arch_home = os.path.join(scratch, "arch-home")
+os.makedirs(arch_home)
+LINDA_START = "[speech]\n\tsynth = openevv\n\t[[openevv]]\n\t\trate = 19\n[general]\n"
+with open(os.path.join(scratch, "linda-start.ini"), "w") as f:
+    f.write(LINDA_START)
+os.environ["SONA_FIRST_START_LINDA_INI"] = os.path.join(scratch, "linda-start.ini")
+os.makedirs(os.path.join(ROOT, "etc", "speech-dispatcher"), exist_ok=True)
+with open(os.path.join(ROOT, "etc", "speech-dispatcher", "speechd.conf"), "w") as f:
+    f.write("DefaultModule openevv\nDefaultRate 0\n")
+fsa = load("sona_first_start_arch", os.path.join(TOP, "sona-tools", "sona-first-start"))
+fsa.LINDA_INI = os.path.join(scratch, "linda-start.ini")
+ran_arch = []
+login_works = {"ok": True}
+
+
+def arch_run(cmd, **kw):
+    ran_arch.append(cmd)
+    import subprocess
+    if cmd[:1] == ["runuser"]:
+        # As the account: here the scratch home folder stands in for its own.
+        return subprocess.run(cmd[cmd.index("--") + 1:], env=dict(os.environ, HOME=arch_home), **kw)
+    if cmd[0] == fsa.SONA_SETUP:
+        return subprocess.CompletedProcess(cmd, 0 if login_works["ok"] else 1,
+                                           "Done: LightDM is the login screen.\n" if login_works["ok"]
+                                           else "sona-setup: there is no user called kim\n", "")
+    return subprocess.CompletedProcess(cmd, 1, "", "no hostnamectl here")
+
+
+fsa.run = arch_run
+check("on Arch nothing is built, and a setup that got that far is finished",
+      fsa.build_system(lambda *a, **k: None) == ("arch", "") and fsa.booted_system() == "arch")
+fsa.write_setup({"name": "Kim Lee", "account": "kim", "autologin": True, "hostname": "kims-pc",
+                 "rate": {"percent": 30, "linda_rate": 30, "speechd_rate": -40}})
+check("the login is set up as the Arch installer's last step does, logging kim in",
+      [fsa.SONA_SETUP, "--replace-login", "kim"] in ran_arch)
+with open(os.path.join(ROOT, "etc", "hostname")) as f:
+    check("the computer's name is written when hostnamectl can't", f.read() == "kims-pc\n")
+with open(os.path.join(arch_home, ".config", "linda", "nvda.ini"), newline="") as f:
+    linda_text = f.read()
+check("Linda starts with Sona's settings at the speed chosen",
+      "\t\trate = 30\r\n" in linda_text and "synth = openevv" in linda_text
+      and oct(os.stat(os.path.join(arch_home, ".config", "linda", "nvda.ini")).st_mode & 0o777) == "0o600")
+with open(os.path.join(arch_home, ".config", "speech-dispatcher", "speechd.conf")) as f:
+    sd_text = f.read()
+with open(os.path.join(arch_home, ".config", "sona", "speechd.json")) as f:
+    check("Speech Dispatcher too, as Sona Manager's Speech category writes it",
+          "DefaultRate -40\n" in sd_text and "DefaultRate 0" not in sd_text
+          and json.load(f) == {"DefaultRate": "-40"})
+with open(os.path.join(arch_home, ".config", "linda", "nvda.ini"), "w") as f:
+    f.write("mine")
+ran_arch.clear()
+fsa.write_setup({"name": "Kim Lee", "account": "kim", "autologin": False, "hostname": "kims-pc",
+                 "rate": {"percent": 50, "linda_rate": 50, "speechd_rate": 0}})
+with open(os.path.join(arch_home, ".config", "linda", "nvda.ini")) as f:
+    check("a settings file already there is never written over", f.read() == "mine")
+check("with automatic login off, the talking login screen asks",
+      [fsa.SONA_SETUP, "--replace-login", "--no-autologin", "kim"] in ran_arch)
+login_works["ok"] = False
+try:
+    fsa.write_setup({"name": "Kim Lee", "account": "kim", "autologin": True, "hostname": "kims-pc"})
+    refused = ""
+except RuntimeError as e:
+    refused = str(e)
+check("a login that can't be set up is said, so the setup asks again",
+      "there is no user called kim" in refused)
+
+# The second half alone (apply_answers, sona-first-start apply): what a graphical front end
+# calls with the answers it collected.
+login_works["ok"] = True
+made_arch = []
+fsa.make_account = lambda a, pw: made_arch.append((a["account"], pw))
+fsa.remove_account = lambda name: made_arch.append(("removed", name))
+good = {"name": "Kim Lee", "account": "kim", "autologin": True, "hostname": "kims-pc",
+        "rate": {"percent": 30, "linda_rate": 30, "speechd_rate": -40}}
+check("bad answers are said, and nothing is made",
+      fsa.apply_answers(dict(good, account="Kim"), "pw")[0] is None
+      and fsa.apply_answers(good, "")[1] == "The password can't be empty."
+      and fsa.apply_answers(dict(good, autologin="yes"), "pw")[0] is None and made_arch == [])
+check("good answers make the account and its setup",
+      fsa.apply_answers(good, "pw") == ("arch", "") and made_arch == [("kim", "pw")])
+with open(os.path.join(ROOT, "var", "lib", "sona", "first-start.json")) as f:
+    check("and the setup is noted as done, for a restart cut short", json.load(f).get("system") == "arch")
+login_works["ok"] = False
+made_arch.clear()
+result = fsa.apply_answers(good, "pw")
+check("a login that can't be set up takes the account out again, and says why",
+      result[0] is None and "there is no user called kim" in result[1]
+      and ("removed", "kim") in made_arch)
 
 print()
 if failures:
