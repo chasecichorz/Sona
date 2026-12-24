@@ -103,6 +103,11 @@
     # desktop (sona-desktop.nix has its Super+Alt keys).
     sona-magnifier.url = "github:sona-linux/sona-magnifier";
     sona-magnifier.flake = false;
+    # Sona Virtual Machines: Chase's QEMU and KVM virtual machines in a
+    # window made for screen readers. Offered in All Software, not
+    # installed by itself (sona.nix turns on what it needs with it).
+    sona-virtual-machines.url = "github:sona-linux/sona-virtual-machines";
+    sona-virtual-machines.flake = false;
     # Devin Prater's pack (github.com/devinprater/retro-tts-pack), from
     # Sona's copy, and so are the two small flakes it uses.
     retro-tts-pack.url = "github:sona-linux/retro-tts-pack";
@@ -135,7 +140,7 @@
       lib = nixpkgs.lib;
 
       # The programs above that are not a core part of Sona, by name.
-      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" "retro-tts-pack" "sona-magnifier" ] inputs;
+      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" "retro-tts-pack" "sona-magnifier" "sona-virtual-machines" ] inputs;
       # The apps among the inputs: the ones a computer may update every day,
       # without waiting for the weekly release of the core (app-pins.nix,
       # "sona update apps"). Every input above that is a program of its
@@ -182,6 +187,7 @@
         cp -r ${sonaApps.coderabbit} $out/coderabbit
         cp -r ${sonaApps.sound-packs} $out/sound-packs
         cp -r ${sonaApps.sona-media-center} $out/sona-media-center
+        cp -r ${sonaApps.sona-virtual-machines} $out/sona-virtual-machines
         chmod -R u+w $out
       '';
 
@@ -1145,6 +1151,50 @@
             };
             testScript = builtins.readFile ./checks/all-software-test.py;
           };
+          # Sona Virtual Machines on a whole Sona, installed the way Sona
+          # Manager installs it, in a virtual machine nobody sees: what it
+          # needs is there, a UEFI machine with Secure Boot and a TPM starts
+          # in the person's own libvirt session, and Linda reads its window
+          # (checks/virtual-machines-test.py). By hand:
+          #     env -u DISPLAY -u WAYLAND_DISPLAY nix build -L .#sona-virtual-machines-test
+          sona-virtual-machines-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-virtual-machines";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testMachine ];
+              };
+              # As "sona add sona-virtual-machines" writes sona-programs.json.
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "sona-virtual-machines" ]; };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/virtual-machines-test.py;
+          };
           sona-desktop-keys-test = nixpkgs.lib.nixos.runTest {
             name = "sona-desktop-keys";
             hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
@@ -1587,6 +1637,7 @@
           brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
           google-voice = pkgs.callPackage ./google-voice.nix { };
           sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
+          sona-virtual-machines = pkgs.callPackage "${sonaApps.sona-virtual-machines}/package.nix" { };
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage "${sonaApps.coderabbit}/package.nix" { };
           barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
@@ -1714,6 +1765,15 @@
           vmAppsOff = cfg:
             !cfg.virtualisation.waydroid.enable && !cfg.virtualisation.libvirtd.enable
             && !lib.any (n: builtins.elem n (namesIn cfg)) [ "accessible-waydroid" "vmctl" ];
+          # Sona Virtual Machines (sona.nix): offered, never installed by
+          # itself. Installed, it brings the helper that hands USB devices
+          # to a machine, and no system libvirt (its machines run in the
+          # person's own libvirt session). Removed, both are gone again.
+          vmsOn = vmApps "minimal" [ "sona-virtual-machines" ] [ ];
+          vmsRemoved = vmApps "full" [ "sona-virtual-machines" ] [ "sona-virtual-machines" ];
+          vmsOff = cfg: !cfg.virtualisation.spiceUSBRedirection.enable
+            && !(cfg.security.wrappers ? spice-client-glib-usb-acl-helper)
+            && !builtins.elem "sona-virtual-machines" (namesIn cfg);
           removableChecked =
             assert lib.assertMsg (lib.all (n: builtins.elem n everything) removableNames)
               "A computer that removed nothing is missing one of: ${toString removableNames}";
@@ -1753,6 +1813,12 @@
                 && vmAppsOn.systemd.timers ? vmctl-snapshots
                 && lib.all (n: builtins.elem n (namesIn vmAppsOn)) [ "accessible-waydroid" "vmctl" ])
               "Installing or removing the optional Android and virtual machine apps did not switch their services";
+            assert lib.assertMsg (vmsOff vmAppsFull && vmsOff vmsRemoved
+                && builtins.elem "sona-virtual-machines" (namesIn vmsOn)
+                && vmsOn.virtualisation.spiceUSBRedirection.enable
+                && vmsOn.security.wrappers ? spice-client-glib-usb-acl-helper
+                && !vmsOn.virtualisation.libvirtd.enable)
+              "Sona Virtual Machines is installed without being chosen, its USB helper does not come and go with it, or it turns on the system libvirt";
             "removable programs: full and minimal defaults, popular add and remove, and raw removal work";
           # The desktops chosen in Sona Manager (desktops.nix): each is
           # built in only when chosen, and the login starts the right one.
