@@ -2,7 +2,8 @@
 Adding your own program to Sona? CONTRIBUTING.txt has every step.
 A contributed program's pull request changes only
 team-software/catalog.json, team-software/ID.nix and WHATS-NEW.txt.
-Anything else is a change to Sona itself, for a maintainer.
+Anything else is a change to Sona itself: CONTRIBUTING.txt, section 9,
+says how, and what to write below.
 -->
 
 What this pull request does, in a sentence or two:

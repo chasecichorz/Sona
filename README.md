@@ -66,6 +66,10 @@ Build the ISO with:
 nix build .#sona-iso
 ```
 
+## Contributing
+
+Anyone can help, and most ways need no programming: bug reports, ideas, testing, trying Sona on your hardware, the manual, your own programs, or Sona's code. [CONTRIBUTING.txt](CONTRIBUTING.txt) explains every way, step by step.
+
 ## Getting help and keeping in touch
 
 Sona is made by a small group of blind users. If you have a question, want to help, or hit a problem, get in touch:

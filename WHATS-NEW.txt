@@ -10,6 +10,12 @@ says.
 December 24, 2026
 -----------------
 
+- Want to help with Sona? CONTRIBUTING.txt now explains every way, in
+  plain text: reporting problems, asking for features, testing on daily
+  updates, trying Sona on your own computer, helping others, improving
+  the manual, sharing a program, and changing Sona itself. The manual has
+  a short "Helping with Sona" section that points to it.
+
 - Fixed: some laptops had Wi-Fi but no internet after the last update.
   The new Linux kernel 7.4 broke Realtek's newest Wi-Fi cards (RTL8922AE):
   they joined the network, but no web page or program could reach the
