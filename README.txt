@@ -2798,6 +2798,13 @@ straight onto Sona's server. It is not installed by default any more;
 Sona Chat's window does not need it. Both use the same servers,
 settings and certificate.
 
+On Sona on Arch both are Sona's own packages, built from the same Sona
+Chat as on NixOS: sona-chat (the window and its engine) and barnard
+(terminal Barnard, barnard-ui and sona-voice-chat, with Sona's changes;
+it takes the place of barnard-git). Sona Manager installs them by their
+usual names (Sona Chat, and Barnard (terminal Mumble client)), and they
+update with Sona's other apps.
+
 Scripts and shortcuts: "sona-chat --talk" turns talking on or off in the
 open window. To talk from any program, give it a key in Sona Manager,
 Keyboard Shortcuts, Add a shortcut, with the command sona-chat --talk; "sona-chat --command 'say Hello'" gives the window a

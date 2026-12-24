@@ -93,8 +93,10 @@ KIDS_FILES = (Path("/usr/bin/sona-kids"), Path("/etc/dconf/db/sona-kids"),
 HOWDY = Path("/usr/bin/howdy")
 HOWDY_CONFIGS = (Path("/etc/howdy/config.ini"), Path("/lib/security/howdy/config.ini"))
 # The catalog owns names and descriptions. Only package names differ.
-PACKAGES = {"brave": "brave-bin", "codex": "openai-codex", "barnard": "barnard-git",
-            "barnard-terminal": "barnard-git",
+# Sona Chat (the catalog's "barnard") and terminal Barnard are Sona's own packages, from Sona Chat's
+# repository with Sona's changes; Sona's barnard replaces Stormux's and the AUR's barnard-git.
+PACKAGES = {"brave": "brave-bin", "codex": "openai-codex", "barnard": "sona-chat",
+            "barnard-terminal": "barnard",
             "iphone": "ifuse", "appimage": "fuse2",
             "spotify": "spotify-launcher", "bluetooth-pairing": "sona-bt-pair",
             "dictation": "sona-dictate", "talking-clock": "sona-clock",
@@ -123,7 +125,7 @@ BOOL_SETTINGS = {"services.timesyncd.enable", "time.hardwareClockInLocalTime"}
 APP_PACKAGES = frozenset("""
     postroom sona-jukebox sona-media-center sona-sonobus sona-sound-packs talking-maps
     virtual-cables fun-with-language the-killer mega-city sona-studio sona-mud
-    sona-magnifier audiovault-desktop sona-chat storyshelf purple-desserts
+    sona-magnifier audiovault-desktop sona-chat barnard storyshelf purple-desserts
 """.split())
 SONA_REPO_SERVER = "sonalinux.com/arch"
 
