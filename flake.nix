@@ -1991,6 +1991,33 @@
                 && lib.getName (made ./. { }).users.users.sona.shell == "zsh")
               "The terminal shell chosen in Sona Manager (sona-users.json) is not the login shell";
             "accounts: the terminal shell chosen in Sona Manager is the login shell";
+          # The first-start setup's account, its session entry and its
+          # automatic-login link only on a computer with nobody's account on it
+          # (after Remove everything); a computer with people clears them.
+          nobody = (sonaSystem {
+            dir = ./checks/removed-all;
+            users = [ ];
+            modules = [ {
+              fileSystems."/" = { device = "/dev/disk/by-label/root"; fsType = "ext4"; };
+              boot.loader.grub.enable = false;
+              system.stateVersion = "26.11";
+            } ];
+          }).config;
+          person = made ./. { };
+          setupLink = r: lib.hasInfix "90-sona-first-start.conf - - - - /run/sona-first-start/lightdm.conf" r;
+          setupAccountChecked =
+            assert lib.assertMsg (nobody.users.users ? sona-setup
+                && nobody.users.users.sona-setup.uid == 29999
+                && lib.any setupLink nobody.systemd.tmpfiles.rules
+                && lib.any (p: lib.hasInfix "sona-first-start-xsession" "${p}") nobody.services.displayManager.sessionPackages)
+              "The first-start setup's account, session or automatic-login link is missing where there is nobody's account";
+            assert lib.assertMsg (!(person.users.users ? sona-setup)
+                && !(lib.any setupLink person.systemd.tmpfiles.rules)
+                && lib.elem "R /var/lib/sona-setup" person.systemd.tmpfiles.rules
+                && !(lib.any (p: lib.hasInfix "sona-first-start-xsession" "${p}") person.services.displayManager.sessionPackages)
+                && person.systemd.services ? sona-first-start-graphical)
+              "A computer with people still has the first-start setup's account, session or automatic login";
+            "first start: the setup account only where there is nobody's account";
           speechdLines = lib.splitString "\n" (made ./. { }).services.speechd.config;
           speechdChecked =
             assert lib.assertMsg (!lib.any (l: builtins.match "[[:space:]]*AudioOutputMethod.*pipewire.*" l != null) speechdLines)
@@ -2014,6 +2041,7 @@
               echo "${desktopsChecked}"
               echo "${speechdChecked}"
               echo "${shellChecked}"
+              echo "${setupAccountChecked}"
               # Choosing the terminal shell, NixOS and Arch, with no real
               # account touched (checks/user-shell-test.py).
               python3 ${./checks/user-shell-test.py} ${sonaTestRoot}

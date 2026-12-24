@@ -3271,8 +3271,9 @@ shortcuts for those same buttons.
   makes it. Every page has buttons as well as keys: Use the text setup
   (Alt+T), Back (Alt+B or Escape), Repeat question (Alt+R or F1) and Next
   (Alt+N or Enter). The window runs in an account of the setup's own,
-  sona-setup, which never has a password and is logged in by itself only
-  while the setup waits. If the graphics or Linda don't come up (when the
+  sona-setup, which never has a password, is logged in by itself only
+  while the setup waits, and is taken away with its folder once your
+  account is made. If the graphics or Linda don't come up (when the
   login screen fails, or after 45 seconds), or after Alt+T, the talking
   text setup takes over on the first text screen: it asks the same
   questions, F1 says the question again, and Escape goes back. A computer

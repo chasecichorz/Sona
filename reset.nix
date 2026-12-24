@@ -37,6 +37,11 @@ let
   '';
   hmUsers = lib.optionals (options ? home-manager) (lib.attrNames config.home-manager.users);
   lightdm = config.services.xserver.displayManager.lightdm.enable;
+  # A computer with nobody's account on it: after Remove everything, until
+  # the first-start setup has made one. Only then is the setup account
+  # there; a computer with people has none (NixOS takes it away), and its
+  # home folder and automatic-login link are cleared at the start.
+  noPeople = hmUsers == [ ];
 
   python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
   sona-first-start-graphical = pkgs.stdenv.mkDerivation {
@@ -86,26 +91,33 @@ in
   # itself only accounts numbered 1000 or more, and 1000 stays the
   # person's. (An older one keeps its number, as NixOS never changes it;
   # the setup's root part gives it 29999 when the setup starts.)
-  users.users.sona-setup = {
-    isSystemUser = true;
-    uid = 29999;
-    group = "sona-setup";
-    # Sound, the graphics, and Wi-Fi from the setup window.
-    extraGroups = [ "audio" "video" "networkmanager" ];
-    home = "/var/lib/sona-setup";
-    createHome = true;
-    description = "Sona first-start setup voice";
+  users.users = lib.mkIf noPeople {
+    sona-setup = {
+      isSystemUser = true;
+      uid = 29999;
+      group = "sona-setup";
+      # Sound, the graphics, and Wi-Fi from the setup window.
+      extraGroups = [ "audio" "video" "networkmanager" ];
+      home = "/var/lib/sona-setup";
+      createHome = true;
+      description = "Sona first-start setup voice";
+    };
   };
-  users.groups.sona-setup = { };
+  users.groups = lib.mkIf noPeople { sona-setup = { }; };
 
-  services.displayManager.sessionPackages = lib.mkIf lightdm [ setupSession ];
+  services.displayManager.sessionPackages = lib.mkIf (lightdm && noPeople) [ setupSession ];
   # The setup account's automatic login: a link that LightDM reads, to a
   # file that only exists while the setup waits (and /run is empty at every
   # start). Without the file the link leads nowhere, and LightDM goes on.
-  systemd.tmpfiles.rules = lib.mkIf lightdm [
-    "d /etc/lightdm/lightdm.conf.d 0755 root root -"
-    "L+ /etc/lightdm/lightdm.conf.d/90-sona-first-start.conf - - - - /run/sona-first-start/lightdm.conf"
-  ];
+  systemd.tmpfiles.rules =
+    if noPeople then lib.optionals lightdm [
+      "d /etc/lightdm/lightdm.conf.d 0755 root root -"
+      "L+ /etc/lightdm/lightdm.conf.d/90-sona-first-start.conf - - - - /run/sona-first-start/lightdm.conf"
+    ] else [
+      # Once the setup has made an account: nothing of it is left.
+      "r /etc/lightdm/lightdm.conf.d/90-sona-first-start.conf"
+      "R /var/lib/sona-setup"
+    ];
 
   systemd.services = {
     sona-reset-finish = {
