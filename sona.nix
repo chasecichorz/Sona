@@ -48,12 +48,16 @@ let
   virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
   teamtalk = pkgs.callPackage ./teamtalk.nix { };
   rsgames = pkgs.callPackage ./rsgames.nix { };
+  elten = pkgs.callPackage ./elten.nix { };
   # Tux Typing, Tux4Kids' typing game, with Sona's speech patch.
   tuxtype-accessible = pkgs.callPackage ./tuxtype-accessible.nix { };
   brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
   google-voice = pkgs.callPackage ./google-voice.nix { };
   # Sona Magnifier, the screen magnifier (its keys: sona-desktop.nix).
   sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
+  # Sona Virtual Machines (github.com/sona-linux/sona-virtual-machines),
+  # offered in All Software; see "Virtual machines" below.
+  sona-virtual-machines = pkgs.callPackage "${sonaApps.sona-virtual-machines}/package.nix" { };
   coderabbit = pkgs.callPackage "${sonaApps.coderabbit}/package.nix" { };
   barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
   # Sona Chat: its window (barnard-window.nix) and the engine under it, the
@@ -1033,6 +1037,19 @@ in
   # Wine Access once; kept, as other programs' helpers are found there now.
   environment.pathsToLink = [ "/libexec" ];
 
+  # ===== Virtual machines =====
+
+  # Sona Virtual Machines, when it is installed (Sona Manager, All
+  # Software, or "sona add sona-virtual-machines"). Its machines run in
+  # the person's own libvirt session (qemu:///session), which the program
+  # starts itself, with the QEMU, libvirt, UEFI firmware (Secure Boot
+  # with Microsoft's keys too) and TPM emulator it brings. So no system
+  # service and no group are needed, and no password is asked. What it
+  # cannot bring: the helper that lets a person hand a USB device to a
+  # machine (spice-client-glib-usb-acl-helper, a setuid program in
+  # /run/wrappers/bin). Removing the program takes that away again.
+  virtualisation.spiceUSBRedirection.enable = lib.mkIf (have "sona-virtual-machines") true;
+
   # ===== Virtual Cables =====
 
   # The background services that keep each virtual cable running
@@ -1102,6 +1119,8 @@ in
   # RS Games, accessible online games, from its official Linux build
   # (rsgames.nix).
   ++ lib.optional (have "rs-games") rsgames
+  # Elten, the EltenLink client: not installed unless added (elten.nix).
+  ++ lib.optional (have "elten") elten
   # Tux Typing (talking): Tux4Kids' typing game for children, made to
   # speak through Speech Dispatcher (tuxtype-accessible.nix).
   ++ lib.optional (have "tux-typing") tuxtype-accessible
@@ -1115,6 +1134,9 @@ in
   # focus, reading highlighted text aloud. Waits for Super+Alt+M; nothing
   # runs until then (the desktop's key starts it).
   ++ lib.optional (have "magnifier") sona-magnifier
+  # Sona Virtual Machines: QEMU and KVM machines in a window made for
+  # screen readers (offered, not installed by default).
+  ++ lib.optional (have "sona-virtual-machines") sona-virtual-machines
   # iPhone and iPad tools: idevicepair (pairing) and ifuse (the phone's
   # files).
   ++ lib.optionals (have "iphone") [ pkgs.libimobiledevice pkgs.ifuse ]

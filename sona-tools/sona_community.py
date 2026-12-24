@@ -691,6 +691,22 @@ def gh_command():
     return GH
 
 
+def _gh_error(r):
+    """What went wrong, from a gh that failed. gh says its error first and
+    then often its whole help text: keep the error, not the end of the help."""
+    text = (r.stderr or "").strip() or (r.stdout or "").strip()
+    lines = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith(("Usage:", "USAGE", "Flags:", "FLAGS")):
+            break
+        if line:
+            lines.append(line)
+        if len(lines) == 3:
+            break
+    return " ".join(lines)[:300] or "it didn't work"
+
+
 def _gh(args, **kw):
     return subprocess.run(gh_command() + args, capture_output=True, text=True, **kw)
 
@@ -789,10 +805,11 @@ def open_pull_request(entry, log=print):
         repo = CATALOG_REPO
     else:
         log("Progress: Making your own copy (fork) of Sona Community on GitHub.")
-        r = _gh(["repo", "fork", CATALOG_REPO, "--clone=false", "--remote=false"])
+        # No --remote: with a repository named, gh adds no remote anyway, and
+        # gh 2.108 (December 2026) refuses --remote together with a name.
+        r = _gh(["repo", "fork", CATALOG_REPO, "--clone=false"])
         if r.returncode != 0 and "already exists" not in (r.stdout + r.stderr):
-            raise RuntimeError("Couldn't make your copy of Sona Community: "
-                               + (r.stderr.strip() or r.stdout.strip())[-300:])
+            raise RuntimeError("Couldn't make your copy of Sona Community: " + _gh_error(r))
         repo = f"{me}/{CATALOG_REPO.split('/')[1]}"
         _gh(["api", "-X", "POST", f"repos/{repo}/merge-upstream", "-f", "branch=main"])
     base = ""

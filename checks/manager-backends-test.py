@@ -118,6 +118,71 @@ with tempfile.TemporaryDirectory() as tmp:
             query.side_effect = [["vim"], ["42"]]
             arch.change("add", ["vim"], lambda _: None)
             transaction.assert_called_once()
+
+
+# Arch renames a package by giving the new one "replaces" (sdl2 became sdl2-compat in December
+# 2026), and pacman -Syu removes the old one. Sona's guard stopped every Arch update then, on
+# every computer with sdl2 (found by tools/test-arch.py). Now the full upgrade runs again with
+# just that removal allowed, when Arch's or Sona's signed repositories ask for it; a replacement
+# from another or an unsigned source, of a package Sona protects, a second stop, or a stop while
+# removing still ends it.
+def fake_pacman(replies, hooks_seen):
+    def run(command, **kw):
+        folder = command[command.index("--hookdir") + 1]
+        hooks_seen.append(Path(folder, "00-sona-protect.hook").read_text())
+        text, code = replies.pop(0)
+        kw["stdout"].write(text)
+        return subprocess.CompletedProcess(command, code)
+    return run
+
+
+blocked = (":: Replace sdl2 with extra/sdl2-compat? [Y/n] \n:: Running pre-transaction hooks...\n"
+           "(1/1) Sona blocked an unexpected package removal\nerror: command failed to execute correctly\n"
+           "error: failed to commit transaction (failed to run transaction hooks)\n", 1)
+
+
+def pacman_conf(command, *rest, **kw):
+    # As Arch writes pacman.conf: [options] requires signatures and Arch's sources have no SigLevel
+    # of their own (pacman-conf --repo extra SigLevel says nothing); Sona's says it again; Jenux's
+    # and an unsigned one do not require them.
+    if command[:2] == ["pacman-conf", "--repo"]:
+        return {"extra": [], "sona": ["Required", "DatabaseOptional"],
+                "jenux": ["Optional", "TrustAll"]}.get(command[2], ["Optional"])
+    if command == ["pacman-conf", "SigLevel"]:
+        return ["Required", "DatabaseOptional"]
+    return []
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    log = Path(tmp) / "pacman.log"
+    with patch.dict(arch.transaction.__globals__, {"PACMAN_OUTPUT": log, "HOOK_SCRATCH": tmp}), \
+            patch.object(arch, "holds", return_value=set()), patch.object(arch, "query", side_effect=pacman_conf):
+        said, hooks = [], []
+        with patch("subprocess.run", side_effect=fake_pacman([blocked, ("upgraded\n", 0)], hooks)) as run:
+            assert arch.transaction("update", [], said.append) is False
+        # The second try: only sdl2 may go, and the same package lists (-Su, no new -y).
+        assert [c.args[0][1] for c in run.call_args_list] == ["-Syu", "-Su"], run.call_args_list
+        assert "Target = !sdl2\n" not in hooks[0] and "Target = !sdl2\n" in hooks[1], hooks
+        assert any("sdl2 is replaced by sdl2-compat" in line for line in said), said
+        assert "Replace sdl2" in log.read_text() and "upgraded" in log.read_text(), "the log keeps both tries"
+        for refused, why in ((blocked[0].replace("extra/", "jenux/"), "replacing sdl2 with jenux/sdl2-compat"),
+                             (blocked[0].replace("sdl2 with extra/sdl2-compat", "sdl2 with unsigned/sdl2-compat"),
+                              "unsigned/sdl2-compat"),
+                             (blocked[0].replace("sdl2 with", "speech-dispatcher with"),
+                              "replacing speech-dispatcher with extra/sdl2-compat")):
+            with patch("subprocess.run", side_effect=fake_pacman([(refused, 1)], hooks)) as run:
+                refuses(lambda: arch.transaction("update", [], print), why)
+            assert run.call_count == 1
+        with patch.dict(arch.transaction.__globals__, {"REPLACERS": frozenset({"unsigned"})}), \
+                patch("subprocess.run", side_effect=fake_pacman(
+                    [(blocked[0].replace("extra/", "unsigned/"), 1)], hooks)) as run:
+            refuses(lambda: arch.transaction("update", [], print), "unsigned/sdl2-compat")
+        with patch("subprocess.run", side_effect=fake_pacman([blocked, blocked], hooks)) as run:
+            refuses(lambda: arch.transaction("add", ["vim"], print), "Sona stopped the transaction")
+        assert run.call_count == 2
+        with patch("subprocess.run", side_effect=fake_pacman([blocked], hooks)) as run:
+            refuses(lambda: arch.transaction("remove", ["vim"], print), "Sona stopped the transaction")
+        assert run.call_count == 1
 assert not hasattr(arch, "run_window"), "Arch must use the shared keyboard-accessible window"
 assert invoke("arch", ["service"], "sshd.service enabled disabled\n")[1].startswith("ssh: SSH, on")
 assert invoke("arch", ["service", "--all", "cups"], "cups.service disabled disabled\n")[1].startswith(
@@ -736,6 +801,131 @@ with tempfile.TemporaryDirectory() as tmp:
 with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1, "", "")):
     assert arch.question("firewall", ["sona"]) == (
         "Open Sona's own ports: 5353/udp (finding printers and AirPlay on the network)?")
+
+
+# Reset this computer on Sona on Arch: the programs, services and settings back to the note of
+# how the computer was set up (sona reset-record), at today's versions; the accounts' settings,
+# or the accounts, at the next start (sona-reset finish, the sona package's service).
+class FakePacman:
+    """pacman's packages: name -> (explicit, needs)."""
+    def __init__(self, packages, repo):
+        self.packages, self.repo, self.calls = dict(packages), set(repo), []
+
+    def query(self, cmd, empty_code=None, timeout=120):
+        self.calls.append(cmd)
+        explicit = sorted(n for n, (e, _) in self.packages.items() if e)
+        if cmd == ["pacman", "-Qqe"]:
+            return explicit
+        if cmd == ["pacman", "-Qq"]:
+            return sorted(self.packages)
+        if cmd == ["pacman", "-Slq"]:
+            return sorted(self.repo)
+        if cmd == ["pacman", "-Qdtq"]:
+            needed = {d for _, needs in self.packages.values() for d in needs}
+            return sorted(n for n, (e, _) in self.packages.items() if not e and n not in needed)
+        if cmd[:3] == ["pacman", "-D", "--asdeps"] or cmd[:3] == ["pacman", "-D", "--asexplicit"]:
+            for n in cmd[4:]:
+                self.packages[n] = (cmd[2] == "--asexplicit", self.packages[n][1])
+            return []
+        if cmd[:1] == ["systemctl"]:
+            return []
+        raise AssertionError(cmd)
+
+    def transaction(self, action, args, log):
+        self.calls.append([action, *args])
+        for n in args:
+            if action == "remove":
+                needed = {d for m, (_, needs) in self.packages.items() if m not in args for d in needs}
+                assert n not in needed, f"pacman would refuse to remove {n}"
+                del self.packages[n]
+            else:
+                self.packages[n] = (True, ())
+        return False
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    (tmp / "usr").mkdir()
+    for name in ("sona-setup", "sona-reset"):
+        (tmp / "usr" / name).write_text("")
+    paths = {"INSTALLED": tmp / "installed.json", "RESET_PENDING": tmp / "reset-pending.json",
+             "FIRST_START": tmp / "first-start", "SONA_RESET": tmp / "usr" / "sona-reset",
+             "SONA_SETUP": tmp / "usr" / "sona-setup", "STATE": tmp / "state", "ETC": tmp / "etc",
+             "PENDING": tmp / "rollback", "SNAP_CONFIG": tmp / "no-snapper"}
+    (tmp / "etc").mkdir()
+    fake = FakePacman({"base": (True, ()), "sona": (True, ("linda",)), "linda": (False, ()),
+                       "gnome-calculator": (True, ()), "nvidia-open-dkms": (True, ()),
+                       "fenrir": (True, ()), "steam": (True, ("lib32-glibc",)),
+                       "lib32-glibc": (False, ()), "vim": (True, ("vim-runtime",)),
+                       "vim-runtime": (False, ()), "python-shared": (True, ()),
+                       "postroom": (False, ("python-shared",))},
+                      repo={"base", "sona", "linda", "gnome-calculator", "evolution", "vim"})
+    states = {"ssh": False, "printing": True}
+    with patch.dict(arch_globals, paths), \
+            patch.object(arch, "query", side_effect=fake.query), \
+            patch.object(arch, "transaction", side_effect=fake.transaction), \
+            patch.object(arch, "service_states", side_effect=lambda: dict(states)), \
+            patch.object(arch, "units", return_value={"sshd.service": True, "cups.service": True}), \
+            patch.object(arch, "pacman_running", return_value=[]):
+        (tmp / "usr" / "sona-setup").unlink()
+        refuses(lambda: arch.reset("keep-files", print, restart=False), "part of Sona on Arch")
+        (tmp / "usr" / "sona-setup").write_text("")
+        refuses(lambda: arch.reset("keep-files", print, restart=False), "no note yet")
+        # The note, as the installer makes it; then the person changes things.
+        fake.packages["evolution"] = (True, ())
+        fake.packages["postroom"] = (True, ("python-shared",))
+        del fake.packages["steam"], fake.packages["lib32-glibc"]
+        del fake.packages["vim"], fake.packages["vim-runtime"]
+        del fake.packages["nvidia-open-dkms"], fake.packages["fenrir"], fake.packages["python-shared"]
+        fake.packages["python-shared"] = (False, ())
+        print(arch.record_install("disc"))
+        record = json.loads(paths["INSTALLED"].read_text())
+        assert record["how"] == "disc" and "evolution" in record["packages"] and "linda" not in record["packages"]
+        assert record["services"]["printing"] is True and record["services"]["ssh"] is False
+        assert "kept as it was" in arch.record_install("update")
+        assert json.loads(paths["INSTALLED"].read_text())["how"] == "disc"
+        del fake.packages["evolution"]
+        fake.packages.update({"steam": (True, ("lib32-glibc",)), "lib32-glibc": (False, ()),
+                              "vim": (True, ("vim-runtime",)), "vim-runtime": (False, ()),
+                              "nvidia-open-dkms": (True, ()), "fenrir": (True, ()),
+                              "python-shared": (True, ())})
+        fake.packages["postroom"] = (False, ("python-shared",))
+        states["ssh"] = True
+        assert "when Sona was installed" in arch.reset_words("keep-files")
+        assert "Your files stay" in arch.reset_words("keep-files")
+        assert "Every account on this computer is removed" in arch.reset_words("everything")
+        with patch.object(arch, "changed", return_value={"time.timeZone": {"value": "Asia/Tokyo",
+                                                                           "previous": "UTC"},
+                                                        "services.xserver.xkb.layout": {"value": "de",
+                                                                                        "previous": "us"}}), \
+                patch.object(arch, "set_setting", return_value="Changed the setting.") as setting:
+            done = arch.reset("keep-files", print, restart=False)
+        # Added since: steam and vim go, with what only they needed; the driver and Fenrir stay;
+        # postroom, now installed by name, goes back to being a dependency and stays (it was one).
+        assert "steam" not in fake.packages and "lib32-glibc" not in fake.packages
+        assert "vim" not in fake.packages and "vim-runtime" not in fake.packages
+        assert fake.packages["nvidia-open-dkms"][0] and fake.packages["fenrir"][0]
+        assert "python-shared" in fake.packages and "postroom" in fake.packages
+        assert fake.packages["evolution"] == (True, ()), "a removed program comes back"
+        assert ["add", "evolution"] in fake.calls
+        assert ["systemctl", "disable", "--", "sshd.service"] in fake.calls
+        setting.assert_called_once_with("time.timeZone", None, undo=True)
+        pending = json.loads(paths["RESET_PENDING"].read_text())
+        assert pending["mode"] == "keep-files" and pending["keepWifi"] and "system" not in pending
+        assert not paths["FIRST_START"].exists()
+        assert "Removed 4 programs, put back 1" in done and "before anyone logs in" in done, done
+        refuses(lambda: arch.reset("everything", print, restart=False), "already waiting")
+        paths["RESET_PENDING"].unlink()
+        (tmp / "etc" / "kids-users").write_text("kim\n")
+        with patch.object(arch, "changed", return_value={}):
+            done = arch.reset("everything", print, restart=False, keep_wifi=False)
+        assert paths["FIRST_START"].exists() and not (tmp / "etc" / "kids-users").exists()
+        pending = json.loads(paths["RESET_PENDING"].read_text())
+        assert pending["mode"] == "everything" and pending["keepWifi"] is False
+        assert "first-start setup makes a new account" in done
+    # sona reset-record is for root only, and says how.
+    status, text, _ = invoke("sona", ["reset-record", "disc"])
+    assert status == 2 and "as root" in text
 
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],

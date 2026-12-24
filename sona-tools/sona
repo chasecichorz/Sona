@@ -1715,6 +1715,7 @@ APP_INPUTS = {
     "purple-desserts": ("Purple Desserts", ("purple-desserts",)),
     "storyshelf": ("StoryShelf", ("storyshelf",)),
     "sona-magnifier": ("Sona Magnifier", ("sona-magnifier",)),
+    "sona-virtual-machines": ("Sona Virtual Machines", ("sona-virtual-machines",)),
     "postroom": ("Postroom", ("postroom",)),
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
@@ -2845,6 +2846,9 @@ DESKTOP_CHOICES = [
 ]
 DESKTOPS_FILE = "/etc/nixos/sona-desktops.json"
 DESKTOPS_STATE = "/etc/sona/desktops.json"
+# On Arch each desktop is a package, installed and removed in Sona Manager's Desktops page
+# (the Sona desktop, and i3 with I38: sona-i3). MATE is Arch's own group of packages.
+ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3"}
 
 
 def desktop_name(ident):
@@ -2872,8 +2876,10 @@ def desktops_state():
             return installed, start
     except (OSError, ValueError, AttributeError):
         pass
-    # A system from before desktops.nix: the Sona desktop, and MATE.
-    return ["sona"] + (["mate"] if mate_installed() else []), "x"
+    # A system from before desktops.nix, or Sona on Arch: the Sona desktop, and MATE and i3
+    # with I38 where they are installed.
+    return (["sona"] + (["mate"] if mate_installed() else [])
+            + (["i3"] if shutil.which("sona-i3-session") else [])), "x"
 
 
 def desktops_installed():
@@ -5272,6 +5278,41 @@ def do_user_accessibility(name, on, log):
     return json_change(USERS_FILE, new, log, done)
 
 
+# The shells a person can choose for their terminals (Accounts, Terminal
+# shell), as said.
+SHELL_WORDS = {"zsh": "Zsh", "bash": "Bash"}
+
+
+def login_shell(name):
+    """The shell an account's terminals start, by its program's name
+    ("zsh", "bash"), or "" for nobody by that name."""
+    try:
+        return os.path.basename(pwd.getpwnam(name).pw_shell or "")
+    except KeyError:
+        return ""
+
+
+def do_user_shell(name, shell, log):
+    """Choose the shell a person's terminals start: Zsh (Sona's usual on
+    NixOS) or Bash. On NixOS it goes in sona-users.json ("shell"), which
+    sona-extra.nix makes their login shell, also over one written in
+    configuration.nix (chsh alone was undone by the next rebuild). It used
+    to need chsh or configuration.nix in a terminal."""
+    if shell not in SHELL_WORDS:
+        raise RuntimeError("Choose zsh or bash.")
+    if not any(n == name for n, *_ in people()):
+        raise RuntimeError(f"There is nobody called {name}.")
+    users = load_json(USERS_FILE, {})
+    info = dict(users.get(name, {}))
+    if login_shell(name) == shell and info.get("shell", shell) == shell:
+        return f"{name}'s terminal shell is already {SHELL_WORDS[shell]}."
+    info["shell"] = shell
+    new = dict(users, **{name: info})
+    return json_change(USERS_FILE, new, log,
+                       f"{name}'s terminal shell is {SHELL_WORDS[shell]} now. Terminals "
+                       "opened from now on start it.")
+
+
 def do_user_add(name, full, admin, password, log, accessibility=True):
     import re
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", name):
@@ -5412,6 +5453,55 @@ def do_kids_add(name, full, password, accessibility, log):
                          f"Added {full} ({name}) as a Sona Kids account.")
     set_password(name, password)
     return result + " They can log in to Sona Kids now."
+
+
+def is_kids_account(name):
+    """True for an account that logs in to Sona Kids: on the computer's
+    own list (/etc/sona/kids-users, both systems), or made one in Sona
+    Manager (sona-users.json)."""
+    return name in kids_users() or bool(kids_accounts().get(name, {}).get("kids"))
+
+
+def do_kids_tiles(name, action, text=None):
+    """Sona Kids' tiles for one kids account, for Sona Manager's Family
+    page: what they are now (action None), a new list to save (action
+    "save", the list as JSON in text), or Sona's tiles back ("reset").
+    The list is the child's own ~/.config/sona/kids-tiles.json, which only
+    the child can read. So, run as root, it asks sona-kids, run as the
+    child, to do it: root never reads or writes a file in someone else's
+    home folder, where a link could point anywhere. Returns what sona-kids
+    says (JSON)."""
+    if os.geteuid() != 0:
+        raise RuntimeError("This needs to run as root: sona kids tiles NAME.")
+    if not is_kids_account(name):
+        raise RuntimeError(f"{name} is not a kids account. Turn Sona Kids on for them first.")
+    try:
+        who = pwd.getpwnam(name)
+    except KeyError:
+        raise RuntimeError(f"There is nobody called {name} on this computer yet. If the "
+                           "account is new, wait for that change to finish.") from None
+    program = shutil.which("sona-kids")
+    if not program:
+        raise RuntimeError("Sona Kids is not on this computer yet. If the kids account is "
+                           "new, wait for that change to finish, then try again.")
+    env = {"HOME": who.pw_dir, "USER": name, "LOGNAME": name,
+           "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8",
+           "NO_AT_BRIDGE": "1"}
+    try:
+        got = subprocess.run([program, "tiles", *([action] if action else [])],
+                             input=text or "", capture_output=True, text=True,
+                             user=who.pw_uid, group=who.pw_gid, extra_groups=[],
+                             env=env, cwd="/", timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"Sona Kids couldn't be asked: {e}") from None
+    if got.returncode != 0:
+        said = [ln for ln in got.stderr.splitlines() if ln.strip()
+                and not ln.lstrip().startswith(("Gtk-", "(sona-kids", "Gdk-"))]
+        raise RuntimeError(said[-1] if said else "Sona Kids couldn't change the tiles.")
+    answer = next((ln for ln in got.stdout.splitlines() if ln.startswith("{")), "")
+    if not answer:
+        raise RuntimeError("Sona Kids gave no answer about the tiles.")
+    return answer
 
 
 ADMIN_PASSWORD = "security.sudo.wheelNeedsPassword"
@@ -7280,6 +7370,122 @@ def applications():
     return sorted(out, key=lambda x: x[1].lower())
 
 
+def exec_command(line):
+    """A menu entry's Exec line as a command to type: its field codes (%U,
+    %f and the others, for files it is given) left out, %% made %. Empty
+    when there is no program in it."""
+    import shlex
+    try:
+        words = shlex.split(line)
+    except ValueError:
+        return ""
+    out = []
+    for w in words:
+        if re.fullmatch(r"%[fFuUdDnNickvm]", w):
+            continue
+        w = re.sub(r"%[fFuUdDnNickvm]", "", w).replace("%%", "%")
+        if w:
+            out.append(w)
+    return shlex.join(out) if out else ""
+
+
+def tile_words(tile):
+    """What makes two Sona Kids tiles the same: their program."""
+    import shlex
+    command = tile.get("command") if isinstance(tile, dict) else None
+    if isinstance(command, list):
+        return tuple(str(w) for w in command)
+    try:
+        return tuple(shlex.split(str(command or "")))
+    except ValueError:
+        return (str(command),)
+
+
+def kids_tile_installed(tile):
+    """Whether a tile's program is on this computer (as sona-kids sees it)."""
+    words = tile_words(tile)
+    if not words:
+        return False
+    if os.path.isabs(words[0]):
+        return os.access(words[0], os.X_OK)
+    return shutil.which(words[0]) is not None
+
+
+# ---------- Password Manager's key ----------
+
+def password_store_dir():
+    """Where pass, and so Storm Dragon's Password Manager, keeps the
+    passwords."""
+    return os.environ.get("PASSWORD_STORE_DIR") or os.path.expanduser("~/.password-store")
+
+
+def password_store_key():
+    """The key Password Manager's store is locked with, as its .gpg-id
+    names it, or "" while it has none."""
+    try:
+        with open(os.path.join(password_store_dir(), ".gpg-id")) as f:
+            return " ".join(line.strip() for line in f if line.strip())
+    except OSError:
+        return ""
+
+
+def gpg_key_words(key):
+    """A key's name and email address, as GnuPG has them, or the key."""
+    gpg = shutil.which("gpg")
+    if not gpg or not key:
+        return key
+    try:
+        got = subprocess.run([gpg, "--batch", "--with-colons", "--list-keys", "--", key.split()[0]],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return key
+    for line in got.stdout.splitlines():
+        fields = line.split(":")
+        if fields[0] == "uid" and len(fields) > 9 and fields[9]:
+            return fields[9].replace("\\x3a", ":")
+    return key
+
+
+def make_password_key(name, email, passphrase):
+    """Make a GnuPG key for "name <email>", locked with passphrase, and lock
+    Password Manager's store (pass) with it, as "pass init" does for an
+    empty store. It used to be "gpg --quick-generate-key" in a terminal.
+    The passphrase goes to gpg on its input, never on a command line.
+    Returns the key's fingerprint."""
+    gpg = shutil.which("gpg")
+    if not gpg:
+        raise RuntimeError("GnuPG (gpg) is not on this computer, so no key can be made. "
+                           "Install gnupg in All Software first.")
+    if password_store_key():
+        raise RuntimeError("Password Manager has a key already, so nothing was made.")
+    store = password_store_dir()
+    for _root, _dirs, files in os.walk(store):
+        if any(f.endswith(".gpg") for f in files):
+            raise RuntimeError("Password Manager's folder has passwords in it but no key named "
+                               "for them, so nothing was made. Get Support can help.")
+    try:
+        got = subprocess.run(
+            [gpg, "--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0",
+             "--status-fd", "1", "--quick-generate-key", f"{name} <{email}>",
+             "default", "default", "never"],
+            input=passphrase + "\n", capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"GnuPG couldn't make the key: {e}") from None
+    fingerprint = next((line.split()[-1] for line in got.stdout.splitlines()
+                        if line.startswith("[GNUPG:] KEY_CREATED ")), "")
+    if got.returncode != 0 or not re.fullmatch(r"[0-9A-F]{40,64}", fingerprint):
+        said = [ln for ln in got.stderr.splitlines() if ln.strip()]
+        raise RuntimeError("GnuPG couldn't make the key"
+                           + (f": {said[-1].removeprefix('gpg: ')}" if said else "."))
+    os.makedirs(store, mode=0o700, exist_ok=True)
+    tmp = os.path.join(store, ".gpg-id.new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(fingerprint + "\n")
+    os.replace(tmp, os.path.join(store, ".gpg-id"))
+    return fingerprint
+
+
 def startup_add(path):
     os.makedirs(USER_AUTOSTART, exist_ok=True)
     target = os.path.join(USER_AUTOSTART, os.path.basename(path))
@@ -9025,10 +9231,10 @@ def reset_problem():
     plain installed Sona can: one whose /etc/nixos is still the one the
     installer made, with Sona Manager's files. A computer set up by hand
     (more files of its own, a flake.nix with more in it) would lose what
-    its person made, so it is turned down, and nothing is changed."""
+    its person made, so it is turned down, and nothing is changed. On Sona
+    on Arch the Arch backend says (sona_arch.py)."""
     if on_arch():
-        return ("Reset this computer is for Sona on NixOS. On this computer, use your "
-                "distribution's own way to start again.")
+        return backend.reset_problem()
     if not flake():
         return "This is the live system. There is nothing to reset."
     if flake() != PLAIN_SETUP:
@@ -9150,9 +9356,18 @@ def start_next_with(system, log):
     return False
 
 
+def reset_words(mode):
+    """What Reset this computer does, said before it asks."""
+    return backend.reset_words(mode) if on_arch() else RESET_WORDS[mode]
+
+
 def do_reset(mode, log, restart=True, keep_wifi=True):
     import time
     global REBUILT
+    if on_arch():
+        # Sona on Arch has no system to make again: its programs and services go back to the
+        # note of how it was set up (sona_arch.py, reset).
+        return backend.reset(mode, log, restart=restart, keep_wifi=keep_wifi)
     problem = reset_problem()
     if problem:
         raise RuntimeError(problem)
@@ -9232,7 +9447,7 @@ def reset_cli(args, log):
               "(with --no-wifi to remove the Wi-Fi networks too)")
         return 2
     problem = reset_problem()
-    if not problem and mode == "everything":
+    if not problem and mode == "everything" and not on_arch():
         try:
             reset_files(mode)
         except RuntimeError as e:
@@ -9241,7 +9456,7 @@ def reset_cli(args, log):
         print(problem)
         return 1
     if "--confirmed" not in flags:
-        print(RESET_WORDS[mode])
+        print(reset_words(mode))
         if mode == "everything":
             print("The Wi-Fi networks are removed too." if "--no-wifi" in flags else
                   "The Wi-Fi networks are kept (add --no-wifi to remove them too).")
@@ -12177,7 +12392,9 @@ def one_change_at_a_time(argv):
     global LOCK
     import fcntl
     import time
-    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] == ["face", "add"] or (
+    # A child's Sona Kids tiles are in their home folder, not the system,
+    # so choosing them goes on also while an update is building.
+    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] in (["face", "add"], ["kids", "tiles"]) or (
             argv[0] in ("sighted-help", "sightedhelp") and argv[1:2] in (["stop"], ["off"])):
         return
     try:
@@ -12875,6 +13092,7 @@ def cli(argv):
         "user-remove": (1, "sona user-remove USERNAME"),
         "user-admin": (2, "sona user-admin USERNAME on (or off)"),
         "user-accessibility": (2, "sona user-accessibility USERNAME on (or off)"),
+        "user-shell": (2, "sona user-shell USERNAME zsh (or bash)"),
         "passwd": (1, "sona passwd USERNAME, then the password on a line by itself"),
         "autologin": (1, "sona autologin USERNAME (or off)"),
         "admin-password": (1, "sona admin-password on (or off)"),
@@ -12890,7 +13108,8 @@ def cli(argv):
                          # and int() then failed after the password.
                          or (cmd == "revert" and not re.fullmatch(r"[0-9]+", args[0]))
                          or (cmd in ("user-admin", "user-accessibility")
-                             and args[1] not in ("on", "off"))):
+                             and args[1] not in ("on", "off"))
+                         or (cmd == "user-shell" and args[1] not in SHELL_WORDS)):
         print("Say it like this: " + wants[cmd][1])
         return 2
     try:
@@ -12945,7 +13164,7 @@ def cli(argv):
             print("Use sona password USER.")
             return 2
         elif on_arch() and cmd in ("user-add", "user-admin", "user-remove", "user-accessibility",
-                                  "passwd", "password") and args:
+                                  "user-shell", "passwd", "password") and args:
             code = as_root(argv)
             if code is not None:
                 return code
@@ -12959,6 +13178,14 @@ def cli(argv):
             except ValueError:
                 value = args[1]
             result_out(backend.set_setting(args[0], value, undo=cmd == "unset"))
+        elif on_arch() and cmd == "reset-record":
+            # Run as root by the installer (disc), convert.sh (convert) and the sona package's
+            # first update with it (update): the note Reset This Computer goes back to.
+            if os.geteuid() != 0 or len(args) not in (1, 2) or args[1:] not in ([], ["--again"]):
+                print("Say it like this, as root: sona reset-record disc (or convert, or update), "
+                      "with --again to make the note again.")
+                return 2
+            print(backend.record_install(args[0], again=args[1:] == ["--again"]))
         elif on_arch() and cmd == "clean":
             if args not in ([], ["all"]):
                 raise RuntimeError("Use sona clean or sona clean all.")
@@ -13175,8 +13402,8 @@ def cli(argv):
             else:
                 print(printer_remove(args[0]))
         elif cmd in ("set", "unset", "user-add", "user-remove", "user-admin",
-                     "user-accessibility", "passwd", "autologin", "admin-password", "set-time",
-                     "tailscale-operator"):
+                     "user-accessibility", "user-shell", "passwd", "autologin", "admin-password",
+                     "set-time", "tailscale-operator"):
             code = as_root(argv)
             if code is not None:
                 return code
@@ -13204,6 +13431,8 @@ def cli(argv):
                 result_out(do_user_admin(args[0], args[1] == "on", log))
             elif cmd == "user-accessibility":
                 result_out(do_user_accessibility(args[0], args[1] == "on", log))
+            elif cmd == "user-shell":
+                result_out(do_user_shell(args[0], args[1], log))
             elif cmd == "set-time":
                 result_out(do_set_time(args[0], log))
             elif cmd == "tailscale-operator":
@@ -13242,6 +13471,17 @@ def cli(argv):
                 if code is not None:
                     return code
                 result_out(do_kids_reader(args[1], args[2] == "on", log))
+            elif sub == "tiles" and (len(args) == 2 or
+                                     (len(args) == 3 and args[2] in ("save", "reset"))):
+                # Sona Kids' tiles for one child (the Family page's Choose
+                # the tiles): the list now as JSON, or a new list (JSON on
+                # the input) saved, or Sona's tiles back.
+                code = as_root(argv)
+                if code is not None:
+                    return code
+                action = args[2] if len(args) == 3 else None
+                print(do_kids_tiles(args[1], action,
+                                    sys.stdin.read() if action == "save" else None))
             elif sub == "add" and (len(args) == 3 or
                                    (len(args) == 4 and args[3] in ("reader", "noreader"))):
                 code = as_root(argv)
@@ -13251,7 +13491,8 @@ def cli(argv):
                 result_out(do_kids_add(args[1], args[2], read_password(), reader, log))
             else:
                 print("sona kids list | add USERNAME \"FULL NAME\" [reader] | "
-                      "on USERNAME | off USERNAME | reader USERNAME on (or off)")
+                      "on USERNAME | off USERNAME | reader USERNAME on (or off) | "
+                      "tiles USERNAME [save | reset]")
                 return 2
         elif cmd == "restore-system":
             code = as_root(argv)
@@ -13647,11 +13888,18 @@ only switch on what you know you need.
 
 Accounts: the people who can log in. Add a person, change a password,
 make someone an administrator or not, turn accessibility on or off,
-choose who logs in automatically, or remove a person you added (their
-files stay). Accessibility on means the screen reader starts when that
+choose who logs in automatically, choose the shell their terminals start
+(Zsh or Bash), or remove a person you added (their files stay). Accessibility on means the screen reader starts when that
 person logs in. It is on for everyone unless you turn it off, for
 someone who doesn't need it. Control+Alt+N still starts the screen
 reader when it's off.
+
+Family: Sona Kids, a locked, safe mode for a small child. Make a new kids
+account, turn Sona Kids on or off for an account, have the screen reader
+start in it, or log out and show the list of people. Choose the tiles for
+the selected account chooses what the child can open: Space turns a tile
+on or off, Add a program adds one from the menu, Move up and Move down
+change the order, and Save keeps them.
 
 Date and Time: the date and time now, the time zone, whether the time is
 set from the internet (or by hand, with the button for it), whether the
@@ -13738,7 +13986,8 @@ your programs, services and Linda settings.
 Control+Q: quit.
 Set Up Fingerprint (in the Actions menu, and in Sign-in and Security): talks
 you through it here, step by step. Sign-in and Security also has Test my
-fingerprint and Remove my fingerprints.
+fingerprint and Remove my fingerprints, and Make a key for Password
+Manager, which makes the key Password Manager locks your passwords with.
 F1: this help.
 
 When you log in, Sona checks for updates once a day and asks in a window
@@ -14042,6 +14291,9 @@ def run_gui(update=False, tab=None, fix=None):
                               ("Change pass_word...", self.change_password),
                               ("Ma_ke administrator, or not", self.toggle_admin),
                               ("Acc_essibility on or off", self.toggle_accessibility),
+                              # No letter of its own: none of its letters is
+                              # free (LESSONS.md, section 11).
+                              ("Terminal shell: Zsh or Bash...", self.choose_shell),
                               ("Au_tomatic login...", self.autologin),
                               ("Keyring _password question...", self.keyring_blank),
                               ("Password for s_ystem changes...", self.admin_password),
@@ -14098,6 +14350,10 @@ def run_gui(update=False, tab=None, fix=None):
                                self.kids_toggle),
                               ("Screen _reader in Sona Kids on or off (for a blind parent)",
                                self.kids_reader_toggle),
+                              # No letter of its own: the free ones are not
+                              # in its words (LESSONS.md, section 11).
+                              ("Choose the tiles for the selected account...",
+                               self.kids_tiles),
                               ("Log out and show the list of people", self.family_logout)):
                 if cb == self.family_logout and not shutil.which("sona-session"):
                     continue
@@ -14339,15 +14595,7 @@ def run_gui(update=False, tab=None, fix=None):
             self.add_tab(self.scrolled(self.messages), "Log", [self.messages], "log")
             self.connect("key-press-event", self.on_tab_key)
             self.finish_tabs()
-            if os.environ.get("SONA_DEBUG_FOCUS"):
-                # For testing: say where the focus goes.
-                def focus_log(win, widget):
-                    if widget is not None:
-                        acc = widget.get_accessible()
-                        print("focus:", acc.get_role().value_nick if acc else "", "|",
-                              acc.get_name() if acc else "", "| page:", self.current_id(),
-                              flush=True)
-                self.connect("set-focus", focus_log)
+            self.log_focus(self)
 
             self.connect("delete-event", self.on_close)
             self.connect("destroy", Gtk.main_quit)
@@ -14511,6 +14759,20 @@ def run_gui(update=False, tab=None, fix=None):
                                 if "_" in title else GLib.markup_escape_text(title))
             self.page_of[tab_id] = child
             return self.tabs.append_page(child, label)
+
+        def log_focus(self, win):
+            """With SONA_DEBUG_FOCUS, for tests: say where the focus goes in
+            win (this window, or one of its dialogs)."""
+            if not os.environ.get("SONA_DEBUG_FOCUS"):
+                return
+
+            def focus_log(_win, widget):
+                if widget is not None:
+                    acc = widget.get_accessible()
+                    print("focus:", acc.get_role().value_nick if acc else "", "|",
+                          acc.get_name() if acc else "", "| page:", self.current_id(),
+                          flush=True)
+            win.connect("set-focus", focus_log)
 
         def on_tab_key(self, widget, event):
             key = Gdk.keyval_name(event.keyval)
@@ -16115,11 +16377,20 @@ def run_gui(update=False, tab=None, fix=None):
                 return ""
             keep = self.selected(self.people)
             users = load_json(USERS_FILE, {})
+            usual = "bash" if on_arch() else "zsh"
+
+            def shell_words(name):
+                # Only when it isn't the usual one, which every line would
+                # otherwise repeat.
+                shell = login_shell(name)
+                return (f", terminal shell {SHELL_WORDS.get(shell, shell)}"
+                        if shell and shell != usual else "")
             self.fill(self.people, [
                 (name, f"{full} ({name})"
                        f"{', administrator' if admin else ''}"
                        f"{auto_words(name)}"
-                       f", accessibility {'on' if reader_at_login(users.get(name, {})) else 'off'}")
+                       f", accessibility {'on' if reader_at_login(users.get(name, {})) else 'off'}"
+                       f"{shell_words(name)}")
                 for name, full, admin, added in people()])
             self.reselect(self.people, keep)
 
@@ -16305,6 +16576,28 @@ def run_gui(update=False, tab=None, fix=None):
                 self.work("Changing it. You may be asked for your password.",
                           self.as_root(["user-admin", name, "off" if admin else "on"]),
                           self.after_people)
+
+        def choose_shell(self):
+            """The shell the selected person's terminals start: Zsh or Bash
+            (sona user-shell). It used to need chsh, or configuration.nix."""
+            name = self.person()
+            if not name or not self.free() or not self.need_installed():
+                return
+            now = login_shell(name)
+            usual = "bash" if on_arch() else "zsh"
+            labels = {k: SHELL_WORDS[k] + (", Sona's usual" if k == usual else "")
+                      for k in ("zsh", "bash")}
+            # Opens on the one there is now (", now"); choosing it again, or
+            # Cancel, changes nothing.
+            got = self.choose_from(f"Terminal shell for {name}", list(labels), labels,
+                                   current=now if now in labels else None)
+            if not got:
+                self.say(f"Nothing changed: {name}'s terminal shell is "
+                         f"{SHELL_WORDS.get(now, now or 'not known')}.")
+                return
+            self.work(f"Changing {name}'s terminal shell to {SHELL_WORDS[got]}. You may be "
+                      "asked for your password.",
+                      self.as_root(["user-shell", name, got]), self.after_people)
 
         def toggle_accessibility(self):
             name = self.person()
@@ -16529,6 +16822,242 @@ def run_gui(update=False, tab=None, fix=None):
                 self.work("Changing it. You may be asked for your password.",
                           self.as_root(["kids", "reader", name, "off" if on else "on"]),
                           self.after_family)
+
+        def kids_tiles(self):
+            """Choose the tiles on the selected child's Sona Kids screen:
+            each of Sona's tiles on or off, programs from the menu added, and
+            their order. It used to mean editing the child's own
+            ~/.config/sona/kids-tiles.json by hand. Read and saved as root
+            (sona kids tiles NAME), as the child's home folder is theirs."""
+            user = self.kids_person()
+            if not user or not self.free():
+                return
+            # Said and shown by the child's own name; the user name is for
+            # sona kids tiles.
+            name = {n: full for n, full, *_ in people()}.get(user) or user
+            if not is_kids_account(user):
+                self.say(f"{name} is not a kids account. Turn Sona Kids on for them first, "
+                         "with Turn Sona Kids on or off for the selected account.")
+                return
+
+            def got(lines, error):
+                if error:
+                    self.tell(lines, True)
+                    return
+                try:
+                    data = json.loads(next(ln for ln in lines if ln.startswith("{")))
+                except (StopIteration, ValueError):
+                    self.tell("Sona Kids gave no answer about the tiles.", True)
+                    return
+                self.kids_tiles_window(user, name, data)
+            self.work(f"Reading {name}'s tiles. You may be asked for your password.",
+                      self.as_root(["kids", "tiles", user], keep_all=True), got)
+
+        def kids_tiles_window(self, user, name, data, rows=None):
+            """The window of kids_tiles, for the account user, called name.
+            data is what sona-kids said: Sona's
+            tiles ("sona") and the child's own list ("own", or None). rows,
+            when the window opens again after a save that didn't work: the
+            lines as they were left."""
+            sona = [t for t in data.get("sona") or [] if isinstance(t, dict)]
+            own = data.get("own")
+
+            def same(a, b):
+                return tile_words(a) == tile_words(b)
+
+            if rows is None:
+                rows = []
+                for t in (own if isinstance(own, list) else sona):
+                    rows.append({"tile": t, "on": True,
+                                 "sona": any(same(t, s) for s in sona)})
+                for t in sona:
+                    if not any(same(t, r["tile"]) for r in rows):
+                        rows.append({"tile": t, "on": False, "sona": True})
+            d = Gtk.Dialog(title=f"Tiles for {name}'s Sona Kids", transient_for=self,
+                           modal=True)
+            d.set_default_size(560, 520)
+            cancel = d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+            save = d.add_button("_Save", Gtk.ResponseType.OK)
+            box = d.get_content_area()
+            box.set_spacing(6)
+            box.set_border_width(8)
+            note = Gtk.Label(xalign=0, label=(
+                f"Each line is a tile on {name}'s Sona Kids screen, in the order they "
+                "are shown. Space or Enter turns the selected tile on or off, Delete "
+                "takes off one you added. Save keeps the tiles; they show the next "
+                "time Sona Kids has the screen."))
+            note.set_line_wrap(True)
+            box.pack_start(note, False, False, 0)
+            lb = self.make_list("Tiles", None, "No tiles.")
+            box.pack_start(self.titled("Tiles", lb), True, True, 0)
+
+            def words(r):
+                t = r["tile"]
+                text = f"{t.get('label')}: {'on' if r['on'] else 'off'}"
+                if not r["sona"]:
+                    text += ", added by you"
+                if not kids_tile_installed(t):
+                    text += ", not installed, so it can't be opened"
+                return text
+
+            def refill(keep=None):
+                self.fill(lb, [(str(i), words(r)) for i, r in enumerate(rows)])
+                if keep is not None:
+                    self.reselect(lb, str(keep))
+
+            def here():
+                at = self.selected(lb)
+                if at is None:
+                    self.say("There are no tiles.")
+                    return None
+                return int(at)
+
+            def toggle():
+                i = here()
+                if i is None:
+                    return
+                rows[i]["on"] = not rows[i]["on"]
+                refill(i)
+                self.say(words(rows[i]))
+
+            def move(step):
+                i = here()
+                if i is None:
+                    return
+                j = i + step
+                if not 0 <= j < len(rows):
+                    self.say(f"{rows[i]['tile'].get('label')} is already "
+                               f"{'first' if step < 0 else 'last'}.")
+                    return
+                rows[i], rows[j] = rows[j], rows[i]
+                refill(j)
+                self.say(f"{rows[j]['tile'].get('label')} is number {j + 1} of {len(rows)} "
+                           "now.")
+
+            def add():
+                chosen = self.kids_tile_from_menu(d)
+                if not chosen:
+                    return
+                for i, r in enumerate(rows):
+                    if same(r["tile"], chosen):
+                        r["on"] = True
+                        refill(i)
+                        self.say(f"{r['tile'].get('label')} is a tile already. It is on.")
+                        return
+                rows.append({"tile": chosen, "on": True, "sona": False})
+                refill(len(rows) - 1)
+                self.say(f"Added {chosen['label']}, at the end, on.")
+
+            def remove():
+                i = here()
+                if i is None:
+                    return
+                label = rows[i]["tile"].get("label")
+                if rows[i]["sona"]:
+                    self.say(f"{label} is one of Sona's tiles, so it can only be "
+                               "turned off. Space turns it off.")
+                    return
+                del rows[i]
+                refill(min(i, len(rows) - 1) if rows else None)
+                self.say(f"Took {label} off.")
+
+            def sona_back():
+                rows[:] = [{"tile": t, "on": True, "sona": True} for t in sona]
+                refill(0)
+                self.say("Sona's tiles are back in the list, all on, and the ones you "
+                           "added are off it. Save keeps that.")
+
+            self.keyed(lb, {"space": toggle, "Return": toggle, "KP_Enter": toggle,
+                            "Delete": remove})
+            buttons = []
+            for label, fn in (("Turn the selected tile on or off", toggle),
+                              ("Move up", lambda: move(-1)),
+                              ("Move down", lambda: move(1)),
+                              ("Add a program...", add),
+                              ("Remove the selected tile", remove),
+                              ("Put back Sona's tiles", sona_back)):
+                b = Gtk.Button.new_with_label(label)
+                b.connect("clicked", lambda _w, f=fn: f())
+                buttons.append(b)
+            flow = Gtk.FlowBox()
+            flow.set_selection_mode(Gtk.SelectionMode.NONE)
+            flow.set_max_children_per_line(3)
+            for b in buttons:
+                flow.add(b)
+                b.get_parent().set_can_focus(False)
+            box.pack_start(flow, False, False, 0)
+            d.connect("key-press-event", lambda w, e: cycle_focus(
+                d, [lb] + buttons + [cancel, save], e))
+            self.log_focus(d)
+            refill()
+            d.show_all()
+            (lb.get_row_at_index(0) or lb).grab_focus()
+            while True:
+                if d.run() != Gtk.ResponseType.OK:
+                    d.destroy()
+                    self.say(f"Nothing changed in {name}'s tiles.")
+                    return
+                chosen = [r["tile"] for r in rows if r["on"]]
+                if chosen:
+                    break
+                self.tell("Turn on at least one tile. With none, the child would have "
+                          "nothing to open.", True)
+            d.destroy()
+            reset = (len(chosen) == len(sona)
+                     and all(same(a, b) for a, b in zip(chosen, sona)))
+            labels = [t.get("label") for t in chosen]
+            listed = (", ".join(labels[:-1]) + " and " + labels[-1]) if len(labels) > 1 \
+                else labels[0]
+
+            def saved(result, error):
+                if error:
+                    self.tell(result, True)
+                    self.kids_tiles_window(user, name, data, rows)
+                    return
+                self.tell((f"{name} has Sona's tiles again: {listed}." if reset else
+                           f"Saved. {name}'s Sona Kids shows {len(chosen)} "
+                           f"tile{'s' if len(chosen) != 1 else ''}: {listed}.")
+                          + " They show the next time Sona Kids has the screen.")
+            if reset:
+                self.work(f"Putting back Sona's tiles for {name}.",
+                          self.as_root(["kids", "tiles", user, "reset"]), saved)
+            else:
+                self.work(f"Saving {name}'s tiles.",
+                          self.as_root(["kids", "tiles", user, "save"],
+                                       json.dumps(chosen) + "\n"), saved)
+
+        def kids_tile_from_menu(self, parent):
+            """A program from the menu as a tile ({label, command, icon}), or
+            None. Programs that open in a terminal can't be tiles (there is
+            none in Sona Kids), and a web browser is asked about first."""
+            home = os.path.expanduser("~")
+            apps = [a for a in applications() if not a[0].startswith(home + os.sep)]
+            labels = {path: f"{name}{': ' + comment if comment else ''}"
+                      for path, name, comment in apps}
+            path = self.choose_from("Add which program as a tile?",
+                                    [p for p, _, _ in apps], labels, parent=parent)
+            if not path:
+                return None
+            entry = desktop_entry(path)
+            label = (entry.get("Name") or os.path.basename(path)).strip()[:60]
+            if entry.get("Terminal", "").lower() == "true":
+                self.tell(f"{label} opens in a terminal, and Sona Kids has none, so it "
+                          "can't be a tile.", True)
+                return None
+            command = exec_command(entry.get("Exec", ""))
+            if not command:
+                self.tell(f"{label} has no command to open it with, so it can't be a "
+                          "tile.", True)
+                return None
+            if "WebBrowser" in entry.get("Categories", "").split(";") and not self.ask(
+                    f"{label} is a web browser. From that tile the child could reach "
+                    "the whole web. Add it anyway?"):
+                return None
+            tile = {"label": label, "command": command}
+            icon = entry.get("Icon", "").strip()
+            if icon and len(icon) <= 300:
+                tile["icon"] = icon
+            return tile
 
         # ----- the System category and the Settings category -----
         def refresh_system(self):
@@ -17008,12 +17537,12 @@ def run_gui(update=False, tab=None, fix=None):
             self.refresh_popular()
             self.after_setting(result, error)
 
-        def choose_from(self, title, choices, labels, current=None):
+        def choose_from(self, title, choices, labels, current=None, parent=None):
             """A list to pick from, with a search box. Returns the choice.
             With current, the list opens on that choice, which is marked
             ", now"; choosing it again returns None, as there is nothing
-            to change."""
-            d = Gtk.Dialog(title=title, transient_for=self, modal=True)
+            to change. parent: the window it is over, when not this one."""
+            d = Gtk.Dialog(title=title, transient_for=parent or self, modal=True)
             d.set_default_size(480, 460)
             d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
             d.add_button("C_hoose", Gtk.ResponseType.OK)
@@ -20514,7 +21043,7 @@ def run_gui(update=False, tab=None, fix=None):
             chosen, running = desktop_choice(), desktop_running()
             rows = []
             for ident, name, about in DESKTOP_CHOICES:
-                if on_arch() and ident not in installed:
+                if on_arch() and ident not in installed and ident not in ARCH_DESKTOP_PACKAGES:
                     continue
                 state = ["installed" if ident in installed else "not installed"]
                 if ident == chosen:
@@ -20554,10 +21083,10 @@ def run_gui(update=False, tab=None, fix=None):
             ident = self.need(self.desktops, "No desktop is selected.")
             if not ident or not self.free() or not self.need_installed():
                 return
-            if on_arch():
-                self.tell("On Arch, desktops are installed with the package manager.", True)
-                return
             name = desktop_name(ident)
+            if on_arch():
+                self.arch_desktop_change(action, ident, name)
+                return
             try:
                 desktops_after(action, ident)
             except RuntimeError as e:
@@ -20597,6 +21126,33 @@ def run_gui(update=False, tab=None, fix=None):
             verb = {"add": "Installing", "remove": "Removing", "start": "Choosing"}[action]
             self.work(f"{verb} {name}. You may be asked for your password.",
                       self.as_root(["desktop", action, ident]), done)
+
+        def arch_desktop_change(self, action, ident, name):
+            """On Arch a desktop is a package: Sona Manager installs it (with the update of
+            the whole system that Arch needs) or removes it, as any program."""
+            package = ARCH_DESKTOP_PACKAGES.get(ident)
+            if action == "start" or not package:
+                self.tell("On Arch, " + name + (" is installed with the package manager." if not
+                          package else " starts for each person: Use the selected desktop."), True)
+                return
+            if action == "remove" and desktop_choice() == ident:
+                self.tell(f"{name} starts when you log in. Choose another desktop to use "
+                          "first, then remove it.", True)
+                return
+            question = (f"Install {name}? Sona Manager installs {package} and updates the "
+                        "whole Arch system, which needs the internet." if action == "add" else
+                        f"Remove {name}? Your settings for it stay in your home folder, so "
+                        "installing it again finds them.")
+            if not self.ask(question):
+                return
+
+            def done(result, error):
+                self.refresh_desktops()
+                self.tell(result + ("" if error or action == "remove" else
+                                    " To use it: Use the selected desktop, then log out."), error)
+            self.work(f"{'Installing' if action == 'add' else 'Removing'} {name}. You may be "
+                      "asked for your password.",
+                      self.as_root([action, package]), done)
 
         def build_menu(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -21103,6 +21659,7 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Set up face recognition", self.face_setup),
                 ("Turn face recognition off", self.face_off),
                 ("Change my password", self.change_my_password),
+                ("Make a key for Password Manager...", self.make_pass_key),
             ])
             if on_arch():
                 btns += self.buttons(page, [("Firewall...", self.manage_firewall)])
@@ -21111,17 +21668,22 @@ def run_gui(update=False, tab=None, fix=None):
 
         def refresh_security(self):
             def read_state():
-                return fingerprint_reader(), ir_camera(), backend.face_status() if on_arch() else face_state()
+                key = password_store_key()
+                return (fingerprint_reader(), ir_camera(),
+                        backend.face_status() if on_arch() else face_state(),
+                        gpg_key_words(key) if key else "")
 
             def done(result, error):
                 if error:
                     self.say("Couldn't read the sign-in settings: " + str(result))
                     return
-                finger, cam, face = result
+                finger, cam, face, key = result
                 rows = [("finger", "Fingerprint reader: " + (finger or "none found")),
                         ("camera", "IR camera for face recognition: "
                                    + (cam[0] if cam else "none found")),
-                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off")))]
+                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off"))),
+                        ("pass-key", "Password Manager's key: " + (
+                            key or "none yet. Make a key for Password Manager makes one."))]
                 keep = self.selected(self.sec_list)
                 self.fill(self.sec_list, rows)
                 self.reselect(self.sec_list, keep)
@@ -21169,6 +21731,52 @@ def run_gui(update=False, tab=None, fix=None):
                         else "Turn face recognition off?"):
                 self.work("Turning face recognition off.", self.as_root(["face", "off"]),
                           lambda r, e: (self.tell(r, e), self.refresh_security()))
+
+        def make_pass_key(self):
+            """Make the GnuPG key Storm Dragon's Password Manager locks the
+            passwords with, and set its store to use it. It used to be
+            "gpg --quick-generate-key" in a terminal."""
+            if not self.free():
+                return
+            have = password_store_key()
+            if have:
+                self.tell(f"Password Manager has a key already: {gpg_key_words(have)}. Its "
+                          "passwords are locked with it, so no other is made.")
+                return
+            me = pwd.getpwuid(os.getuid())
+            full = (me.pw_gecos or "").split(",")[0].strip()
+
+            def check(v):
+                if not v[0].strip() or any(c in v[0] for c in "<>()\n"):
+                    return "Type your name, with no < > or brackets in it."
+                if not re.fullmatch(r"[^@\s<>()]+@[^@\s<>()]+\.[^@\s<>()]+", v[1].strip()):
+                    return "Type your email address, like pat@example.com."
+                if not v[2]:
+                    return "Type a passphrase. It unlocks your passwords."
+                if v[2] != v[3]:
+                    return "The two passphrases are different. Type them again."
+                return None
+            v = self.form("Make a key for Password Manager", [
+                ("Your _name:", "text", full),
+                ("Your _email address:", "text", ""),
+                ("_Passphrase (it unlocks your passwords):", "password", ""),
+                ("Passphrase a_gain:", "password", ""),
+            ], "_Make the key", check)
+            if not v:
+                return
+            name, email, passphrase = v[0].strip(), v[1].strip(), v[2]
+
+            def done(result, error):
+                self.refresh_security()
+                if error:
+                    self.tell(result, True)
+                    return
+                self.tell(f"Made your key, for {name} <{email}>, and Password Manager locks "
+                          "your passwords with it now: it opens straight to them. Keep the "
+                          "passphrase safe. Without it nobody, you too, can read the passwords. "
+                          "A window asks for it when Password Manager needs it.")
+            self.work("Making your key. This takes a few seconds.",
+                      lambda log: make_password_key(name, email, passphrase), done)
 
         def change_my_password(self):
             if not self.free():
@@ -23194,12 +23802,13 @@ def run_gui(update=False, tab=None, fix=None):
                 self.tell(problem, True)
                 return
             try:
-                reset_files("everything")
+                if not on_arch():
+                    reset_files("everything")
             except (RuntimeError, OSError) as e:
                 self.tell(str(e), True)
                 return
             keep = self.reset_wifi.get_active()
-            words = RESET_WORDS["everything"] + (
+            words = reset_words("everything") + (
                 " The Wi-Fi networks are kept." if keep else
                 " The Wi-Fi networks are removed too.")
             if not self.ask(words + " Do you want to remove everything?"):
@@ -23226,7 +23835,7 @@ def run_gui(update=False, tab=None, fix=None):
             if problem:
                 self.tell(problem, True)
                 return
-            if not self.ask(RESET_WORDS["keep-files"] + " Reset this computer now?"):
+            if not self.ask(reset_words("keep-files") + " Reset this computer now?"):
                 self.say("Nothing was changed.")
                 return
             self.work("Resetting this computer, keeping your files. This takes some "

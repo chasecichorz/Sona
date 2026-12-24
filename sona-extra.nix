@@ -5,7 +5,8 @@
 #   sona-settings.json        settings changed in the System and Settings
 #                             tabs: { "name": { "loc": [ ... ], "value": ... } }
 #   sona-users.json           people added in the Accounts tab, who is an
-#                             administrator, and who has accessibility off
+#                             administrator, who has accessibility off, and
+#                             the shell each one's terminals start
 #   sona-hardware.json        fixes from the Hardware category, like
 #                             { "nvidia": { "package": "stable", "open": true,
 #                               "prime": { "nvidia": "PCI:1:0:0", "intel": ... } } }
@@ -41,6 +42,12 @@ in
           extraGroups = [ "networkmanager" "audio" "video" "brlapi" ];
         })
         { extraGroups = lib.optional (p.admin or false) "wheel"; }
+        # The shell chosen in the Accounts tab (Terminal shell: Zsh or Bash).
+        # Over one written in configuration.nix too, as it is the newer
+        # choice; chsh alone is undone by the next rebuild.
+        (lib.mkIf (p ? shell) {
+          shell = lib.mkOverride 90 (if p.shell == "bash" then pkgs.bashInteractive else pkgs.zsh);
+        })
       ]) people;
       # Sona Kids accounts (Sona Manager's Family tab, kids.nix): a child's
       # account logs in to the locked kids launcher. "accessibility" starts

@@ -499,6 +499,17 @@ try:
 except RuntimeError:
     refused = True
 check("Arch: only app packages can be updated this way", refused)
+check("Arch: Sona Virtual Machines updates with the apps", "sona-virtual-machines" in arch.APP_PACKAGES)
+
+# Every app input of flake.nix (sonaApps, but the Retro TTS Pack, which
+# moves with the core) is one Sona Manager can name and wait for while it
+# is open (APP_INPUTS).
+with open(os.path.join(TOP, "flake.nix")) as f:
+    flake_text = f.read()
+start = flake_text.index("sonaApps = lib.getAttrs [")
+app_inputs = set(flake_text[start:flake_text.index("]", start)].split("[", 1)[1].replace('"', "").split())
+check(f"every app input is in Sona Manager's app updates ({sorted(app_inputs - set(m.APP_INPUTS))})",
+      app_inputs - {"retro-tts-pack"} <= set(m.APP_INPUTS) and "sona-virtual-machines" in app_inputs)
 
 
 # ----- tools/app-pins.py -----

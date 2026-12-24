@@ -20,8 +20,27 @@ display, read from where the focus goes and what is said (SONA_DEBUG_FOCUS):
   Tailscale in (sona tailscale-operator, through the password window), runs
   tailscale up, opens the address it gives in the web browser and shows it
   with Open and Copy buttons.
+- Sign-in and Security: Make a key for Password Manager makes a real GnuPG
+  key in the test's home folder, locked with the passphrase typed twice,
+  sets Password Manager's store to use it, and says so; asked again, it
+  says there is a key already;
+- Accounts: Terminal shell: Zsh or Bash asks which, with Zsh as the usual,
+  and runs sona user-shell through the password window;
+- Family: Choose the tiles for the selected account reads the child's
+  tiles (sona kids tiles NAME, through the password window), names its
+  lines and buttons in order, turns a tile off, moves one, adds a program
+  from the menu (with its field codes left out) and refuses one that needs
+  a terminal, saves them as the child's own list, and puts Sona's back.
 
-    bwrap ... dbus-run-session -- PYTHON checks/manager-no-terminal-test.py SONA XVFB XDOTOOL WORK STANDINS
+It is the manager-window check (flake.nix), which runs it in Nix's sandbox:
+
+    nix build -L .#checks.x86_64-linux.manager-window
+
+    bwrap --bind ETC /etc ... dbus-run-session -- PYTHON checks/manager-no-terminal-test.py SONA XVFB XDOTOOL WORK STANDINS ETC
+
+ETC is a private folder bound over /etc, where the test writes the made-up
+accounts (people.json, sona-users.json, Sona Kids' lists); it checks that
+/etc really is that folder before it writes anything.
 
 Sona Manager puts /run/wrappers/bin and /run/current-system/sw/bin first on
 its own PATH, so stand-ins on PATH are not enough: run this in bubblewrap,
@@ -39,7 +58,7 @@ import subprocess
 import sys
 import time
 
-SONA, XVFB, XDOTOOL, WORK, STANDINS = sys.argv[1:6]
+SONA, XVFB, XDOTOOL, WORK, STANDINS, ETC = sys.argv[1:7]
 SONA_BIN = os.path.join(SONA, "sona-tools", "sona")
 OUT, HOME, RUN = (os.path.join(WORK, n) for n in ("out", "home", "run"))
 for folder in (OUT, HOME, RUN):
@@ -65,6 +84,50 @@ for name in ("sona-session", "sona-sound", "sona-tray", "sona-wifi", "fprintd-ve
              "tailscale", "xdg-open"):
     if not shutil.which(name, path=STANDINS):
         sys.exit(f"No stand-in for {name}")
+
+# ----- the made-up accounts, in the private /etc -----
+import json
+import pwd
+ME = pwd.getpwuid(os.getuid()).pw_name
+for folder in ("sona", "nixos"):
+    os.makedirs(os.path.join(ETC, folder), exist_ok=True)
+marker = os.path.join(ETC, "sona", "private-etc-for-the-test")
+open(marker, "w").close()
+if not os.path.exists("/etc/sona/private-etc-for-the-test"):
+    sys.exit("/etc is not the private folder, so the test does not start: " + ETC)
+SONA_TILES = [
+    {"label": "Learn and Play", "command": "gcompris-qt --fullscreen", "icon": "gcompris",
+     "color": "#1565c0"},
+    {"label": "Draw", "command": "tuxpaint", "icon": "tuxpaint", "color": "#2e7d32"},
+    {"label": "Music", "command": "sona-kids music", "icon": "folder-music",
+     "color": "#e65100"},
+]
+for path, data in (
+        ("sona/people.json", [{"name": ME, "description": "Parent", "admin": True},
+                              {"name": "conner", "description": "Conner", "admin": False}]),
+        ("nixos/sona-users.json", {"conner": {"kids": True}}),
+        ("sona/kids.json", {"parent": ME, "tiles": SONA_TILES})):
+    with open(os.path.join(ETC, path), "w") as f:
+        json.dump(data, f)
+with open(os.path.join(ETC, "sona", "kids-users"), "w") as f:
+    f.write("conner\n")
+# An installed Sona, not the live disc (Sona Manager's flake()).
+with open(os.path.join(ETC, "sona", "flake"), "w") as f:
+    f.write("/etc/nixos#sona\n")
+# Programs in the menu, for Add a program: one with a field code, one that
+# opens in a terminal.
+APPS = os.path.join(WORK, "share", "applications")
+os.makedirs(APPS, exist_ok=True)
+for file, text in (
+        ("calc.desktop", "[Desktop Entry]\nType=Application\nName=Calculator\n"
+                         "Exec=gnome-calculator %U\nIcon=accessories-calculator\n"),
+        ("top.desktop", "[Desktop Entry]\nType=Application\nName=Task Watcher\n"
+                        "Exec=top\nTerminal=true\n")):
+    with open(os.path.join(APPS, file), "w") as f:
+        f.write(text)
+KIDS_HOMES = os.path.join(WORK, "kids-homes")
+os.makedirs(os.path.join(KIDS_HOMES, "conner"), exist_ok=True)
+CHILD_TILES = os.path.join(KIDS_HOMES, "conner", ".config", "sona", "kids-tiles.json")
 
 failures = []
 
@@ -110,7 +173,19 @@ def calls():
         return f.read()
 
 
-PATH = STANDINS + ":" + os.path.dirname(sys.executable) + ":" + os.path.dirname(XDOTOOL)
+# sona-kids itself (not a stand-in: it only changes the made-up child's
+# home folder), so that the Music tile's program is there.
+BIN = os.path.join(WORK, "bin")
+os.makedirs(BIN, exist_ok=True)
+if not os.path.lexists(os.path.join(BIN, "sona-kids")):
+    os.symlink(os.path.join(SONA, "sona-tools", "sona-kids"), os.path.join(BIN, "sona-kids"))
+PATH = (STANDINS + ":" + BIN + ":" + os.path.dirname(sys.executable) + ":"
+        + os.path.dirname(XDOTOOL))
+# Real programs that only change the test's own home folder (GnuPG, for
+# Password Manager's key), from SONA_TEST_EXTRA_PATH.
+if os.environ.get("SONA_TEST_EXTRA_PATH"):
+    PATH += ":" + os.environ["SONA_TEST_EXTRA_PATH"]
+GPG = shutil.which("gpg", path=PATH)
 try:
     read_fd, write_fd = os.pipe()
     start([XVFB, "-displayfd", str(write_fd), "-screen", "0", "1280x900x24", "-nolisten", "tcp"],
@@ -119,7 +194,10 @@ try:
     os.close(write_fd)
     number = os.read(read_fd, 32).decode().strip()
     os.close(read_fd)
-    assert number.isdigit() and number != "0", f"Xvfb gave display {number!r}"
+    # Inside Nix's sandbox Xvfb often gets :0, which there is the
+    # sandbox's own (LESSONS.md, section 4); anywhere else never :0.
+    assert number.isdigit() and (number != "0" or os.environ.get("NIX_BUILD_TOP")), \
+        f"Xvfb gave display {number!r}"
     display = f":{number}"
     env = {
         "PATH": PATH, "HOME": HOME, "XDG_RUNTIME_DIR": RUN, "USER": "tester",
@@ -130,8 +208,10 @@ try:
         "NO_AT_BRIDGE": "1", "GDK_BACKEND": "x11", "GSETTINGS_BACKEND": "memory",
         "LANG": "C.UTF-8", "SONA_DEBUG_FOCUS": "1", "XDG_CURRENT_DESKTOP": "Sona",
         "STANDIN_CALLS": CALLS,
+        "STANDIN_SONA_KIDS": os.path.join(SONA, "sona-tools", "sona-kids"),
+        "STANDIN_KIDS_HOMES": KIDS_HOMES,
         "GI_TYPELIB_PATH": os.environ.get("GI_TYPELIB_PATH", ""),
-        "XDG_DATA_DIRS": os.environ.get("XDG_DATA_DIRS", ""),
+        "XDG_DATA_DIRS": os.path.join(WORK, "share") + ":" + os.environ.get("XDG_DATA_DIRS", ""),
         "PULSE_SERVER": "unix:/nonexistent",
         "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + os.path.join(RUN, "no-system-bus"),
     }
@@ -156,7 +236,7 @@ try:
         return line.split("|")[1].strip() if "|" in line else line
 
     def xdo(*args):
-        assert display != ":0"
+        assert display != ":0" or os.environ.get("NIX_BUILD_TOP")
         subprocess.run([XDOTOOL, *args], env={"DISPLAY": display, "PATH": PATH}, check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.35)
@@ -351,11 +431,231 @@ try:
     check("terminator" not in calls(), "no terminal window was opened for Tailscale")
     key("Escape")
     stop(m)
+
+    # ----- Sign-in and Security: Password Manager's key -----
+    if GPG:
+        m = open_on("security")
+        check(tab_to("Make a key for Password Manager...", 30),
+              "Sign-in and Security: Tab reaches Make a key for Password Manager", last_focus())
+        mark = len(log())
+        key("space")
+        time.sleep(1.5)
+        key("ctrl+a")
+        xdo("type", "--delay", "20", "Pat Tester")
+        key("Tab")
+        xdo("type", "--delay", "20", "pat@example.com")
+        key("Tab")
+        xdo("type", "--delay", "20", "correct horse")
+        key("Tab")
+        xdo("type", "--delay", "20", "correct horse")
+        key("Return")
+        gpg_id = os.path.join(HOME, ".password-store", ".gpg-id")
+        check(wait(lambda: any("Made your key, for Pat Tester <pat@example.com>" in x
+                               for x in said_since(mark)), 60),
+              "it makes the key and says so", repr(said_since(mark)))
+        fingerprint = open(gpg_id).read().strip() if os.path.exists(gpg_id) else ""
+        check(len(fingerprint) >= 40 and all(c in "0123456789ABCDEF" for c in fingerprint),
+              "Password Manager's store is locked with the new key (.gpg-id)", fingerprint)
+        check(oct(os.stat(gpg_id).st_mode & 0o777) == "0o600" if fingerprint else False,
+              "and only its owner can read which key it is")
+        genv = {"HOME": HOME, "PATH": PATH, "GNUPGHOME": os.path.join(HOME, ".gnupg")}
+
+        def gpg(*args, given=None):
+            return subprocess.run([GPG, "--batch", *args], env=genv, input=given,
+                                  capture_output=True, text=True, timeout=60)
+        listed = gpg("--with-colons", "--list-secret-keys").stdout
+        check("Pat Tester <pat@example.com>" in listed, "the key has the name and email typed")
+        # The passphrase is the one typed: with GnuPG's agent stopped (so it
+        # remembers nothing), it opens a message locked with the key, and
+        # another passphrase does not.
+        locked = gpg("--armor", "--trust-model", "always", "-e", "-r", fingerprint,
+                     given="a secret\n").stdout
+        subprocess.run([os.path.join(os.path.dirname(GPG), "gpgconf"), "--kill", "gpg-agent"],
+                       env=genv, capture_output=True)
+        wrong = gpg("--pinentry-mode", "loopback", "--passphrase-fd", "0", "-d",
+                    given="wrong words\n" + locked)
+        subprocess.run([os.path.join(os.path.dirname(GPG), "gpgconf"), "--kill", "gpg-agent"],
+                       env=genv, capture_output=True)
+        right = gpg("--pinentry-mode", "loopback", "--passphrase-fd", "0", "-d",
+                    given="correct horse\n" + locked)
+        check(locked and "a secret" in right.stdout and "a secret" not in wrong.stdout,
+              "the passphrase typed unlocks it, and another does not", right.stderr[-300:])
+        time.sleep(1)
+        key("Return")
+        time.sleep(1)
+        check(tab_to("Make a key for Password Manager...", 30), "Tab reaches the button again")
+        mark = len(log())
+        key("space")
+        check(wait(lambda: any("Password Manager has a key already: Pat Tester <pat@example.com>"
+                               in x for x in said_since(mark)), 20),
+              "asked again, it says there is a key already, by its name", repr(said_since(mark)))
+        time.sleep(1)
+        key("Return")
+        stop(m)
+        subprocess.run([os.path.join(os.path.dirname(GPG), "gpgconf"), "--kill", "gpg-agent"],
+                       env=genv, capture_output=True)
+    else:
+        check(False, "GnuPG is there for Password Manager's key (SONA_TEST_EXTRA_PATH)")
+
+    # ----- Accounts: the terminal shell -----
+    m = open_on("accounts")
+    check(tab_to("Terminal shell: Zsh or Bash...", 30),
+          "Accounts: Tab reaches Terminal shell: Zsh or Bash", last_focus())
+    mark = len(log())
+    key("space")
+    time.sleep(1.5)
+    xdo("type", "--delay", "30", "bash")
+    key("Return")
+    time.sleep(0.8)
+    key("Return")
+    check(wait(lambda: f"user-shell {ME} bash" in calls(), 15),
+          "choosing Bash runs sona user-shell through the password window", calls()[-300:])
+    check(wait(lambda: any("terminal shell is Bash now" in x for x in said_since(mark)), 15),
+          "and says the terminal shell is Bash now", repr(said_since(mark)))
+    check("chsh" not in calls() and "usermod" not in calls(),
+          "and changes no account itself (that is root's part)")
+    time.sleep(1)
+    key("Return")
+    stop(m)
+
+    # ----- Family: Sona Kids' tiles -----
+    def child_tiles():
+        try:
+            with open(CHILD_TILES) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def focus_is(words, seconds=10):
+        return wait(lambda: name_of(last_focus()) == words, seconds)
+
+    m = open_on("family")
+    choose = "Choose the tiles for the selected account..."
+    check(tab_to(f"Parent ({ME}): normal account", 30), "Family: Tab reaches the list of accounts",
+          last_focus())
+    mark = len(log())
+    check(tab_to(choose), "Tab reaches Choose the tiles for the selected account", last_focus())
+    key("space")
+    check(wait(lambda: any("Parent is not a kids account" in x for x in said_since(mark)), 10),
+          "for a grown-up's account it says it is not a kids account", repr(said_since(mark)))
+    check(tab_to(f"Parent ({ME}): normal account", back=True), "Shift+Tab goes back to the list")
+    key("Down")
+    check(focus_is("Conner (conner): Sona Kids account, screen reader off"),
+          "Down selects Conner, a Sona Kids account", last_focus())
+    check(tab_to(choose), "Tab reaches Choose the tiles again")
+    key("space")
+    first = "Learn and Play: on, not installed, so it can't be opened"
+    check(focus_is(first, 20), "the tiles window opens on Sona's first tile, on", last_focus())
+    check("pkexec" in calls() and "kids tiles conner" in calls(),
+          "it read Conner's tiles through the password window (sona kids tiles conner)",
+          calls()[-300:])
+    names = [name_of(last_focus())]
+    for _ in range(8):
+        key("Tab")
+        names.append(name_of(last_focus()))
+    want = [first, "Turn the selected tile on or off", "Move up", "Move down", "Add a program...",
+            "Remove the selected tile", "Put back Sona's tiles", "Cancel", "Save"]
+    check(names == want, "Tab goes through the tiles, then each button, by name, in order",
+          repr(names))
+    key("Tab")
+    check(focus_is(first), "and Tab after Save comes back to the tiles", last_focus())
+    mark = len(log())
+    key("Down")
+    check(focus_is("Draw: on, not installed, so it can't be opened"), "Down reads Draw: on",
+          last_focus())
+    key("space")
+    check(wait(lambda: any(x.startswith("Draw: off") for x in said_since(mark)), 10),
+          "Space turns Draw off, and says so", repr(said_since(mark)))
+    key("Down")
+    check(focus_is("Music: on"), "Down reads Music: on (its program is there)", last_focus())
+    check(tab_to("Move up"), "Tab reaches Move up")
+    mark = len(log())
+    key("space")
+    check(wait(lambda: any("Music is number 2 of 3 now." in x for x in said_since(mark)), 10),
+          "Move up moves Music up, and says where it is now", repr(said_since(mark)))
+    check(tab_to("Add a program..."), "Tab reaches Add a program")
+    key("space")
+    time.sleep(1.5)
+    xdo("type", "--delay", "30", "watcher")
+    key("Return")
+    time.sleep(0.8)
+    mark = len(log())
+    key("Return")
+    check(wait(lambda: any("opens in a terminal" in x for x in said_since(mark)), 10),
+          "a program that opens in a terminal can't be a tile, and it says why",
+          repr(said_since(mark)))
+    time.sleep(1)
+    key("Return")
+    time.sleep(1)
+    check(tab_to("Add a program..."), "the focus comes back to the tiles window")
+    key("space")
+    time.sleep(1.5)
+    xdo("type", "--delay", "30", "calculator")
+    key("Return")
+    time.sleep(0.8)
+    mark = len(log())
+    key("Return")
+    check(wait(lambda: any("Added Calculator, at the end, on." in x for x in said_since(mark)), 10),
+          "Add a program adds Calculator from the menu, at the end", repr(said_since(mark)))
+    check(child_tiles() is None, "nothing is saved before Save")
+    check(tab_to("Save"), "Tab reaches Save")
+    mark = len(log())
+    key("space")
+    saved = wait(lambda: child_tiles(), 20)
+    check([t.get("label") for t in saved or []] == ["Learn and Play", "Music", "Calculator"],
+          "Save makes Conner's own list: Learn and Play, Music, Calculator (Draw is off)",
+          repr(saved))
+    calc = [t for t in saved or [] if t.get("label") == "Calculator"]
+    check(calc and calc[0].get("command") == "gnome-calculator"
+          and calc[0].get("icon") == "accessories-calculator",
+          "the added tile runs the program without its field code, with its icon", repr(calc))
+    check(wait(lambda: any("Saved. Conner's Sona Kids shows 3 tiles: Learn and Play, Music and "
+                           "Calculator." in x for x in said_since(mark)), 10),
+          "and says which tiles Conner has now", repr(said_since(mark)))
+    time.sleep(1)
+    key("Return")
+    time.sleep(1)
+    check(tab_to(choose), "the focus is back on the Family page", last_focus())
+    key("space")
+    check(focus_is("Learn and Play: on, not installed, so it can't be opened", 20),
+          "opened again, it shows Conner's own list", last_focus())
+    key("Down")
+    key("Down")
+    check(focus_is("Calculator: on, added by you, not installed, so it can't be opened"),
+          "the added one says added by you", last_focus())
+    key("Down")
+    check(focus_is("Draw: off, not installed, so it can't be opened"),
+          "and Draw, turned off, is still offered at the end", last_focus())
+    key("Up")
+    mark = len(log())
+    key("Delete")
+    check(wait(lambda: any("Took Calculator off." in x for x in said_since(mark)), 10),
+          "Delete takes an added tile off", repr(said_since(mark)))
+    check(tab_to("Put back Sona's tiles"), "Tab reaches Put back Sona's tiles")
+    key("space")
+    check(tab_to("Save"), "Tab reaches Save")
+    mark = len(log())
+    key("space")
+    check(wait(lambda: not os.path.exists(CHILD_TILES), 20),
+          "Sona's tiles back takes Conner's own list away (sona kids tiles conner reset)")
+    check(wait(lambda: any("Conner has Sona's tiles again: Learn and Play, Draw and Music." in x
+                           for x in said_since(mark)), 10),
+          "and says Conner has Sona's tiles again", repr(said_since(mark)))
+    time.sleep(1)
+    key("Return")
+    check("kids tiles conner reset" in calls(), "through sona kids tiles conner reset")
+    stop(m)
 finally:
     for p in reversed(started):
         stop(p)
     with open(os.path.join(OUT, "calls-copy"), "w") as f:
         f.write(calls())
 
+if failures:
+    try:
+        with open(os.path.join(OUT, "sona.log"), errors="replace") as f:
+            print("\nSona Manager's output:\n" + f.read()[-30000:])
+    except OSError:
+        pass
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

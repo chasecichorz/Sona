@@ -382,6 +382,19 @@
     "name": "RS Games"
   },
   {
+    "about": "EltenLink, the social network for blind people: forums, blogs, messages and voice conferences. Elten 3 for Linux, which talks by itself and updates itself",
+    "by": "",
+    "commands": [
+      "elten"
+    ],
+    "id": "elten",
+    "mb": 1,
+    "minimal": false,
+    "name": "Elten",
+    "optional": true,
+    "with": "Elten's program files (about 100 MB) and your Elten settings stay in your home folder, in .local/share/sona-elten and .local/share/elten."
+  },
+  {
     "about": "Tux4Kids' typing game for children, with speech added by Sona: menus, lessons, Fish Cascade and Comet Zap all talk",
     "by": "",
     "commands": [
@@ -635,5 +648,18 @@
     "minimal": false,
     "name": "Magnifier",
     "with": "Its Super+Alt keys go too. Your magnifier settings in your home folder stay."
+  },
+  {
+    "about": "virtual machines with QEMU and KVM in a window made for screen readers, like VMware Workstation: Windows and Linux machines from an installer disc (Windows can install itself, with NVDA talking at the first sign-in), snapshots, shared folders, USB devices, and VMware machines imported",
+    "by": "Chase",
+    "commands": [
+      "sona-virtual-machines"
+    ],
+    "id": "sona-virtual-machines",
+    "mb": 1200,
+    "minimal": false,
+    "name": "Sona Virtual Machines",
+    "optional": true,
+    "with": "Your machines and their disks stay in ~/.local/share/sona-virtual-machines, ready for when you put it back."
   }
 ]

@@ -81,7 +81,10 @@ What you get
   (Mumble voice chat made for screen readers, with Sona's own server
   first in its list: Internet in the Main Menu, see "Sona Chat" below),
   RS Games
-  (accessible online games, under Games in the menu), Tux Typing
+  (accessible online games, under Games in the menu), Elten (the
+  EltenLink social network for blind people, Elten 3 for Linux, under
+  Internet; not installed unless added: Sona Manager, All Software, or
+  sona add elten; see "Elten" below), Tux Typing
   (talking) (Tux4Kids' typing game for children, with speech added by
   Sona, under Games; see "Tux Typing (talking)" below), BrailleBlaster
   (APH's braille transcription program, under Office; not installed
@@ -189,10 +192,22 @@ touchpad and touchscreen.
 
 The tiles Sona ships with are Learn and Play (GCompris), Draw (Tux Paint),
 Stickers (KTuberling), Memory Match (Carol's Purple Desserts) and Music (a
-simple offline player for songs in the child's Music folder). The list is
-a plain file a parent can edit: the child's own
+simple offline player for songs in the child's Music folder).
+
+To choose a child's tiles: Sona Manager, Family, select the child, then
+"Choose the tiles for the selected account". Each line is a tile, in the
+order Sona Kids shows them. Space or Enter turns the selected tile on or
+off. "Add a program" adds one from the menu (programs that open in a
+terminal can't be tiles, and a web browser is asked about first), Delete
+takes off one you added, and "Move up" and "Move down" change the order.
+"Put back Sona's tiles" goes back to the ones Sona ships with. Save keeps
+them; Sona Kids shows them the next time it has the screen. You may be
+asked for your password, as the list is in the child's home folder.
+
+For people who use a terminal: the list is the child's own
 ~/.config/sona/kids-tiles.json, or /etc/sona/kids.json for the whole
-computer. Each tile is a label, a command, and an icon and colour.
+computer, and each tile is a label, a command, and an icon and colour.
+"sona kids tiles NAME" shows a child's list.
 
 To make a kids account: Sona Manager, Family, "Make a new kids account".
 Or, for an account that already exists, select it there and "Turn Sona
@@ -202,6 +217,8 @@ account's. In a terminal:
   sona kids add conner "Conner" then a password
   sona kids on USERNAME        (or off)
   sona kids list
+  sona kids tiles USERNAME     (save takes a list on its input, reset puts
+                                back Sona's tiles)
 
 Leaving Sona Kids needs a grown-up: press Control+Alt+Shift+Q, or press
 and hold the top-left corner for two seconds, then type the parent's
@@ -236,11 +253,14 @@ his, as they are in I38, and get newer with it.
 - Notes: short notes, kept in .config/stormux/I38 in your home folder.
 - Password Manager: your passwords in pass, the standard Unix password
   store (.password-store in your home folder), locked with your own
-  GnuPG key. The first time, it asks for that key: its email address or
-  ID. If you have no key yet, make one in a terminal with
-  gpg --quick-generate-key "Your Name <you@example.com>". Copy password
-  puts it on the clipboard for 45 seconds. A window asks for the key's
-  password when it is needed.
+  GnuPG key. If you have no key yet: Sona Manager, Sign-in and Security,
+  "Make a key for Password Manager". Type your name, your email address
+  and a passphrase twice; it makes the key and sets Password Manager to
+  use it, so Password Manager opens straight to your passwords. (With a
+  key of your own already, Password Manager asks for it the first time:
+  its email address or ID.) Copy password puts it on the clipboard for 45
+  seconds. A window asks for the key's passphrase when it is needed. Keep
+  the passphrase safe: without it the passwords can't be read.
 - Reminders: reminders for one day and time, or every day, week or
   month, kept in the file .reminders in your home folder (for the remind
   program). When one is due it comes as a notification, which Sona says
@@ -598,8 +618,10 @@ graphics and so on.
   750, GTX 900 and GTX 1000 cards get NVIDIA's 580 driver, the last one
   made for them. On a laptop that also has Intel or AMD graphics, it sets
   up PRIME offload: the built-in graphics run the desktop, which saves
-  battery, and a program started with nvidia-offload (for example
-  "nvidia-offload steam") runs on the NVIDIA card.
+  battery. To run a program on the NVIDIA card (a game, say): in the Main
+  Menu, on the program, press the Menu key (or Shift+F10) and choose
+  "Open on the NVIDIA card". In a terminal: nvidia-offload PROGRAM, for
+  example "nvidia-offload steam".
 - NVIDIA cards older than the GTX 750 and GTX 900 series stay on the free
   nouveau driver. Their last NVIDIA driver no longer works with Sona's
   Linux kernel.
@@ -951,6 +973,18 @@ kde, sona desktop remove mate. In MATE, Sona's keys are MATE keyboard shortcuts,
 Super key opens MATE's menu, and USB drives are said aloud. Your
 settings in each desktop are kept apart. The login screen's list of
 sessions has "Sona desktop" and "MATE" too.
+
+On Sona on Arch, i3 with I38 is the sona-i3 package. The Desktops
+category lists it even before it is installed: Install the selected
+desktop installs it (with an update of the whole system, as Arch needs)
+and Remove the selected desktop removes it; then Use the selected desktop
+chooses it for your account, as on NixOS. MATE comes from Arch (sudo
+pacman -S mate). I38's setup, at your first log in to i3, writes a
+startup entry for the first screen reader it finds (Orca, if it is
+installed) into .config/autostart in your home folder, which every
+desktop reads, so Orca would talk over Linda. Sona takes that entry away
+again at once, on NixOS and Arch: the screen reader is the one you chose
+(Control+Alt+Shift+S switches).
 
 - The Desktop (Super+D) is one plain list of what is in your Desktop
   folder, with your home folder and the trash at the top. Enter opens
@@ -2848,6 +2882,32 @@ Sona Chat's settings, and the channel passwords that worked, stay in
 passwords are in it), and the window's own choices in
 ~/.config/sona/barnard.json.
 
+Elten
+-----
+
+Elten is the desktop client of EltenLink (elten.link), the social network
+for blind people, by Dawid Pieper and the Prowadnica Foundation: forums,
+blogs, private messages and voice conferences. It is not installed
+unless added: Sona Manager, All Software, or sona add elten. Open it
+from Internet in the menu, or type elten in a terminal.
+
+Sona gives you Elten 3 for Linux. The old Elten 2 ran in Wine, but its
+updater asks the Elten server for an address that no longer exists, so it
+cannot update any more.
+
+- The first start downloads Elten from the Elten server (about 200 MB)
+  and checks it against the server's own fingerprint of it. Sona says
+  so aloud, and Elten starts by itself when it is ready.
+- Elten talks by itself, through Speech Dispatcher, with its own keys and
+  sounds. The screen reader has nothing to read while it is open, and
+  stays quiet.
+- Elten updates itself, as on any computer. No password is asked: Elten
+  runs in a private view of the files in which its own folder in your
+  home is /opt/elten, where its updater puts the new version.
+- Its program files are in ~/.local/share/sona-elten, and your settings,
+  login and logs in ~/.local/share/elten. Removing Elten leaves both. To
+  start again from a fresh download, delete ~/.local/share/sona-elten.
+
 Tux Typing (talking)
 --------------------
 
@@ -3077,7 +3137,8 @@ shortcuts for those same buttons.
 - All Services (Alt+V): every service NixOS has, see below.
 - Accounts (Alt+U): the people who can log in. Add a person, change a
   password, make someone an administrator or not, choose who logs in
-  automatically, or remove a person you added (their files stay).
+  automatically, choose the shell their terminals start (Terminal shell:
+  Zsh or Bash), or remove a person you added (their files stay).
   Accessibility on or off (Alt+E) chooses whether the screen reader
   starts when the selected person logs in. Add a person asks the same
   thing. It is on unless you turn it off, for someone who doesn't need
@@ -3340,6 +3401,37 @@ separate mounts for /home and /.snapshots. On other layouts use manual
 recovery. Save your work and restart after selecting a point. Manager
 does not restart the computer. Recent Changes lists Sona restore points.
 
+Reset This Computer works on Sona on Arch too (the sona package; not on
+Arch with only Sona's programs). Arch can't make its system again from
+its settings as NixOS does, so Sona keeps a note of how the computer was
+set up: the programs installed by name, and the services. The installer
+makes it, so does convert.sh, and on a computer set up before December
+24, 2026 the first update that brings this makes it (the reset then says
+that day). "Reset, keeping my files" (sona reset keep-files) removes the
+programs added since then, with what only they needed, brings back the
+ones removed (with an update of the whole system, as Arch needs), turns
+the services back as they were and puts back the system settings changed
+in Sona Manager, except the keyboard layout. The kernels, drivers and
+firmware, the firewall, the software sources, the screen readers and the
+braille display stay as they are, and so do the accounts, passwords, how
+you log in and the Wi-Fi networks. With a Snapper root it makes a restore
+point first. Then the computer restarts, and before anyone logs in, each
+account's desktop, Sona and Linda settings go back to the ones a new
+account starts with, as on NixOS (on Arch that is Linda's own starting
+settings; Linda's voice and speed stay). "Remove everything" (sona reset
+everything, --no-wifi for the Wi-Fi networks too) does the same, then at
+the restart removes every account and its files, and the talking
+first-start setup on the first text screen makes a new account, as on
+NixOS. On Arch it gives the account its login as the installer does, the
+computer its name, and the speed chosen to the new account's Linda and
+Speech Dispatcher.
+
+The repair menu (sona-repair, and the console menu after logging in at a
+text console) works on Arch too. There its Undo choice is "Go back to a
+restore point": it lists Sona's Snapper restore points (with your
+password) and chooses one for the next start. Sona Assist is not offered,
+because it is part of Sona on NixOS only.
+
 In Accounts, choose Automatic login to set who LightDM signs in at the
 next start. Or run sona autologin USER or sona autologin off. Anyone at
 the computer can use an account that logs in automatically. LightDM may
@@ -3474,7 +3566,7 @@ Installed Programs, such as linda or yaru):
 - brave, dictation, orca, talking-clock, terminal, calculator,
   developer-tools, claude-code, codex, antigravity, postroom,
   thunderbird, evolution, vlc, spotify, sona-studio, virtual-cables,
-  teamtalk, barnard (Sona Chat), barnard-terminal, rs-games, tux-typing, wine, steam, appimage,
+  teamtalk, barnard (Sona Chat), barnard-terminal, rs-games, elten, tux-typing, wine, steam, appimage,
   cloud-storage, iphone, onboard, space-battles.
 
 - media-center: Sona Media Center, by Josh. Your music, recordings and
@@ -3546,6 +3638,10 @@ to take it away). It is Chase's talking word tool with word games
   and answers; in Settings it can speak everything, or nothing but the
   Spelling Bee's words. It uses Keynote Gold when Retro voices are
   installed, with its own rate, pitch and volume.
+- Two sound schemes: Soft, gentle tones (the usual), and 8-bit, like an
+  old game console. In Settings (E), Alt+C, Sound scheme, and the up and
+  down arrows choose; each choice plays a short sample and is kept. Alt+O
+  (Hear the sounds) plays the sample again, Alt+S turns the sounds off.
 - Word data: WordNet 3.0, the CMU Pronouncing Dictionary, Hunspell en_US
   and the en_US hyphenation patterns, all free; the licenses are in its
   README.
@@ -3635,8 +3731,29 @@ Both are optional under All Software, Made by the Sona team.
   password, which sudo vmctl info NAME shows.
   New connections default to this computer. Administrators can specify
   other allowed addresses as needed. The host CPU must support KVM.
+- Sona Virtual Machines is Chase's window for QEMU and KVM virtual
+  machines (github.com/sona-linux/sona-virtual-machines), made for screen
+  readers and laid out like VMware Workstation: a list of machines, with
+  menus. Install it with Sona Manager, All Software, Made by the Sona
+  team, Sona Virtual Machines (or sona add sona-virtual-machines), then
+  open it from the Main Menu or with sona-virtual-machines. Its machines
+  are your own: they run in your own libvirt session, with no
+  administrator password, and their disks are in
+  ~/.local/share/sona-virtual-machines/disks. Installing it also lets a
+  machine take a USB device you plug in (SPICE USB redirection). It makes
+  Windows and Linux machines from an installer disc (Windows can install
+  itself, with NVDA talking at the first sign-in), takes snapshots,
+  shares folders with a machine, imports VMware machines, OVA files and
+  disk images, and lists vmctl's machines too when vmctl is installed.
+  In the list: Enter starts a machine or opens its screen, Control+N
+  makes a new one, Alt+Enter opens its settings, Control+Shift+T takes a
+  snapshot, Control+Shift+H lists the snapshots, and F1 lists every key.
+  On a machine's screen, Control+Alt+G captures the keyboard and mouse,
+  so that every key goes to the machine, also the screen reader's;
+  Control and Alt pressed together, alone, let them go again, and
+  Shift+F12 goes back to the list.
 
-Removing either through All Software leaves its saved Android data
+Removing any of them through All Software leaves its saved Android data
 or virtual machine disks available for a later reinstall.
 
 
@@ -4079,9 +4196,11 @@ Good to know
   case-insensitive matching, matches shown on the first Tab press,
   shared history, and Up/Down history search by prefix. Bash stays
   installed with the same single-Tab and case-insensitive completion
-  fixes. To switch your account back to Bash (or back to Zsh), run
-  "chsh -s /run/current-system/sw/bin/bash" (or ".../zsh"), or set
-  users.users.YOURNAME.shell in /etc/nixos/configuration.nix.
+  fixes. To switch an account to Bash (or back to Zsh): Sona Manager,
+  Accounts, select the person, then "Terminal shell: Zsh or Bash".
+  Terminals opened after that start the one chosen. In a terminal: sona
+  user-shell YOURNAME bash (or zsh). (chsh alone does not last on NixOS:
+  the next update puts the shell back.)
 - Sona's own programs (Linda, the voices, Sona Manager and the others)
   are downloaded ready-built from Sona's own server, so an update does
   not have to build them on your computer. Each one is signed, and a

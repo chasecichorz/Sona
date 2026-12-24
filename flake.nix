@@ -103,6 +103,11 @@
     # desktop (sona-desktop.nix has its Super+Alt keys).
     sona-magnifier.url = "github:sona-linux/sona-magnifier";
     sona-magnifier.flake = false;
+    # Sona Virtual Machines: Chase's QEMU and KVM virtual machines in a
+    # window made for screen readers. Offered in All Software, not
+    # installed by itself (sona.nix turns on what it needs with it).
+    sona-virtual-machines.url = "github:sona-linux/sona-virtual-machines";
+    sona-virtual-machines.flake = false;
     # Devin Prater's pack (github.com/devinprater/retro-tts-pack), from
     # Sona's copy, and so are the two small flakes it uses.
     retro-tts-pack.url = "github:sona-linux/retro-tts-pack";
@@ -135,7 +140,7 @@
       lib = nixpkgs.lib;
 
       # The programs above that are not a core part of Sona, by name.
-      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" "retro-tts-pack" "sona-magnifier" ] inputs;
+      sonaApps = lib.getAttrs [ "sona-studio" "sona-mud" "sona-jukebox" "talking-maps" "audiovault-desktop" "virtual-cables" "sonobus-window" "sona-chat" "barnard-window" "teamtalk-bot" "codex-access" "coderabbit" "sound-packs" "sona-media-center" "purple-desserts" "storyshelf" "retro-tts-pack" "sona-magnifier" "sona-virtual-machines" ] inputs;
       # The apps among the inputs: the ones a computer may update every day,
       # without waiting for the weekly release of the core (app-pins.nix,
       # "sona update apps"). Every input above that is a program of its
@@ -182,6 +187,7 @@
         cp -r ${sonaApps.coderabbit} $out/coderabbit
         cp -r ${sonaApps.sound-packs} $out/sound-packs
         cp -r ${sonaApps.sona-media-center} $out/sona-media-center
+        cp -r ${sonaApps.sona-virtual-machines} $out/sona-virtual-machines
         chmod -R u+w $out
       '';
 
@@ -1145,6 +1151,50 @@
             };
             testScript = builtins.readFile ./checks/all-software-test.py;
           };
+          # Sona Virtual Machines on a whole Sona, installed the way Sona
+          # Manager installs it, in a virtual machine nobody sees: what it
+          # needs is there, a UEFI machine with Secure Boot and a TPM starts
+          # in the person's own libvirt session, and Linda reads its window
+          # (checks/virtual-machines-test.py). By hand:
+          #     env -u DISPLAY -u WAYLAND_DISPLAY nix build -L .#sona-virtual-machines-test
+          sona-virtual-machines-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-virtual-machines";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [ testMachine ];
+              };
+              # As "sona add sona-virtual-machines" writes sona-programs.json.
+              sona.programChoice = { base = "full"; removed = [ ]; added = [ "sona-virtual-machines" ]; };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                pkgs.xdotool
+              ];
+            };
+            testScript = builtins.readFile ./checks/virtual-machines-test.py;
+          };
           sona-desktop-keys-test = nixpkgs.lib.nixos.runTest {
             name = "sona-desktop-keys";
             hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
@@ -1560,10 +1610,12 @@
               pkgs = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
             });
           rsgames = pkgs.callPackage ./rsgames.nix { };
+          elten = pkgs.callPackage ./elten.nix { };
           tuxtype-accessible = pkgs.callPackage ./tuxtype-accessible.nix { };
           brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
           google-voice = pkgs.callPackage ./google-voice.nix { };
           sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
+          sona-virtual-machines = pkgs.callPackage "${sonaApps.sona-virtual-machines}/package.nix" { };
           # CodeRabbit's command line (not free software, like Claude Code).
           coderabbit = (import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; }).callPackage "${sonaApps.coderabbit}/package.nix" { };
           barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
@@ -1691,6 +1743,15 @@
           vmAppsOff = cfg:
             !cfg.virtualisation.waydroid.enable && !cfg.virtualisation.libvirtd.enable
             && !lib.any (n: builtins.elem n (namesIn cfg)) [ "accessible-waydroid" "vmctl" ];
+          # Sona Virtual Machines (sona.nix): offered, never installed by
+          # itself. Installed, it brings the helper that hands USB devices
+          # to a machine, and no system libvirt (its machines run in the
+          # person's own libvirt session). Removed, both are gone again.
+          vmsOn = vmApps "minimal" [ "sona-virtual-machines" ] [ ];
+          vmsRemoved = vmApps "full" [ "sona-virtual-machines" ] [ "sona-virtual-machines" ];
+          vmsOff = cfg: !cfg.virtualisation.spiceUSBRedirection.enable
+            && !(cfg.security.wrappers ? spice-client-glib-usb-acl-helper)
+            && !builtins.elem "sona-virtual-machines" (namesIn cfg);
           removableChecked =
             assert lib.assertMsg (lib.all (n: builtins.elem n everything) removableNames)
               "A computer that removed nothing is missing one of: ${toString removableNames}";
@@ -1730,6 +1791,12 @@
                 && vmAppsOn.systemd.timers ? vmctl-snapshots
                 && lib.all (n: builtins.elem n (namesIn vmAppsOn)) [ "accessible-waydroid" "vmctl" ])
               "Installing or removing the optional Android and virtual machine apps did not switch their services";
+            assert lib.assertMsg (vmsOff vmAppsFull && vmsOff vmsRemoved
+                && builtins.elem "sona-virtual-machines" (namesIn vmsOn)
+                && vmsOn.virtualisation.spiceUSBRedirection.enable
+                && vmsOn.security.wrappers ? spice-client-glib-usb-acl-helper
+                && !vmsOn.virtualisation.libvirtd.enable)
+              "Sona Virtual Machines is installed without being chosen, its USB helper does not come and go with it, or it turns on the system libvirt";
             "removable programs: full and minimal defaults, popular add and remove, and raw removal work";
           # The desktops chosen in Sona Manager (desktops.nix): each is
           # built in only when chosen, and the login starts the right one.
@@ -1790,6 +1857,17 @@
           # talk to: Fenrir's and the login screen's Speech Dispatcher went
           # silent with it, and the person's own went silent for good after
           # PipeWire restarted. Measured December 22, 2026.
+          # The shell chosen in Sona Manager's Accounts tab (sona user-shell,
+          # sona-users.json "shell"): Bash for that person, Zsh as before for
+          # everyone else, also over one written in configuration.nix.
+          shellBash = made ./checks/shell-choice { };
+          shellBashOver = made ./checks/shell-choice { users.users.sona.shell = pkgs.fish; };
+          shellChecked =
+            assert lib.assertMsg (lib.getName shellBash.users.users.sona.shell == "bash-interactive"
+                && lib.getName shellBashOver.users.users.sona.shell == "bash-interactive"
+                && lib.getName (made ./. { }).users.users.sona.shell == "zsh")
+              "The terminal shell chosen in Sona Manager (sona-users.json) is not the login shell";
+            "accounts: the terminal shell chosen in Sona Manager is the login shell";
           speechdLines = lib.splitString "\n" (made ./. { }).services.speechd.config;
           speechdChecked =
             assert lib.assertMsg (!lib.any (l: builtins.match "[[:space:]]*AudioOutputMethod.*pipewire.*" l != null) speechdLines)
@@ -1812,6 +1890,10 @@
               echo "${removableChecked}"
               echo "${desktopsChecked}"
               echo "${speechdChecked}"
+              echo "${shellChecked}"
+              # Choosing the terminal shell, NixOS and Arch, with no real
+              # account touched (checks/user-shell-test.py).
+              python3 ${./checks/user-shell-test.py} ${sonaTestRoot}
               python3 ${./checks/removable-programs-test.py} ${sonaTestRoot}
               # The Contributed program check (CONTRIBUTING.txt) on made-up
               # pull requests, with stand-ins for nix and GitHub
@@ -1821,6 +1903,10 @@
               # puts back and keeps, and the part done at the next start
               # (checks/reset-test.py).
               python3 ${./checks/reset-test.py} ${sonaTestRoot}
+              # The graphical first-start setup's root part: when the text
+              # setup takes over, the door, the answers applied once, and no
+              # password anywhere (checks/first-start-door-test.py).
+              python3 ${./checks/first-start-door-test.py} ${sonaTestRoot}
               # Weekly or daily updates: which computers move to weekly, the
               # newer Sona kept, sona track, and the update check against the
               # right branch (checks/update-track-test.py).
@@ -1857,6 +1943,11 @@
               # su asks for it, however slow su is, against stand-ins for su
               # (checks/kids-password-test.py).
               python3 ${./checks/kids-password-test.py} ${sonaTestRoot}
+              # Choosing a child's Sona Kids tiles in Sona Manager: sona-kids
+              # reads and saves the child's own list, and root runs it as the
+              # child, never as itself (checks/kids-tiles-test.py; the window
+              # is in the manager-window check).
+              python3 ${./checks/kids-tiles-test.py} ${sonaTestRoot}
               # Sona's Orca extension, with stand-ins for Orca: what is
               # said, what is kept quiet, and its socket
               # (checks/orca-extension-test.py).
@@ -2119,6 +2210,9 @@
                 python3 ${./checks/shell-completion-test.py} ${sonaTestRoot}
               # Talking text-console repair menu (checks/repair-menu-test.py).
               python3 ${./checks/repair-menu-test.py} ${sonaTestRoot}
+              # The start of i3 with I38: I38's settings at the first log in, without
+              # the Orca entry I38's setup writes (checks/i3-session-test.py).
+              python3 ${./checks/i3-session-test.py} ${sonaTestRoot}
               # Sound helpers in Sona Manager (checks/sound-helpers-test.py).
               python3 ${./checks/sound-helpers-test.py} ${sonaTestRoot}
               # Microphone effects in a private PipeWire with made-up
@@ -2387,6 +2481,72 @@
               ${pkgs.xdotool}/bin/xdotool $TMPDIR/m wm=${pkgs.mate.marco}/bin/marco
             touch $out
           '';
+          # Sona Manager without a terminal: what used to need one, typed with
+          # the keyboard on a hidden display and read from where the focus
+          # goes and what is said (checks/manager-no-terminal-test.py). Every
+          # program that would change something is a stand-in
+          # (checks/manager-standin.py). Sona Manager puts the real sudo and
+          # systemctl first on its own PATH; in Nix's sandbox there are none
+          # to find, and the test stops at once if there are. A private /etc
+          # (bubblewrap, inside the sandbox) holds the made-up accounts and
+          # says NixOS, as Sona Manager reads both from there.
+          #     nix build -L .#checks.x86_64-linux.manager-window
+          manager-window =
+            let python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
+            in pkgs.runCommand "sona-manager-window-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out pkgs.gobject-introspection ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}";
+            } ''
+              t=$TMPDIR/t
+              mkdir -p $t/standins $t/tree
+              sed '1s|.*|#!${python}/bin/python3|' ${./checks/manager-standin.py} > $t/standins/standin
+              chmod 755 $t/standins/standin
+              for n in sudo sona systemctl sona-session sona-sound sona-tray sona-wifi \
+                  fprintd-enroll fprintd-verify fprintd-delete pkexec spd-say linda \
+                  sona-reader loginctl terminator tailscale xdg-open; do
+                ln -s standin $t/standins/$n
+              done
+              # An executable copy, as Sona installs it.
+              cp -r ${./sona-tools} $t/tree/sona-tools
+              chmod -R u+w $t/tree
+              chmod 755 $t/tree/sona-tools/sona $t/tree/sona-tools/sona-kids
+              # There is no /usr/bin/env in the sandbox.
+              sed -i '1s|^#!/usr/bin/env python3$|#!${python}/bin/python3|' \
+                $t/tree/sona-tools/sona $t/tree/sona-tools/sona-kids
+              mkdir -p $t/etc
+              cp -rL /etc/. $t/etc/ || true
+              printf 'ID=nixos\nNAME=NixOS\n' > $t/etc/os-release
+              export HOME=$t/home
+              # Real programs that only change the test's own home folder.
+              export SONA_TEST_EXTRA_PATH=${pkgs.gnupg}/bin
+              ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --bind $t/etc /etc -- \
+                ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/manager-no-terminal-test.py} $t/tree \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $t/work $t/standins $t/etc
+              touch $out
+            '';
+          # The Main Menu's "Open on the NVIDIA card" (sona-menu), typed on a
+          # hidden display with a made-up program that writes down how it was
+          # started, with and without nvidia-offload there
+          # (checks/menu-nvidia-test.py).
+          #     nix build -L .#checks.x86_64-linux.menu-nvidia
+          menu-nvidia =
+            let python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
+            in pkgs.runCommand "sona-menu-nvidia-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out pkgs.gobject-introspection ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}";
+            } ''
+              mkdir -p $TMPDIR/t
+              export HOME=$TMPDIR/t/home
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/menu-nvidia-test.py} ${./.} \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $TMPDIR/t
+              touch $out
+            '';
           # Sona Task Manager (Control+Shift+Escape, sona-task-manager): stand-in
           # programs are listed, ended, force closed, seen not responding,
           # and one named like the screen reader is refused, on a hidden
