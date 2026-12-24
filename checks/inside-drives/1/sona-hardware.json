@@ -8,7 +8,9 @@
       "options": [
         "nofail",
         "x-systemd.device-timeout=10s",
-        "x-gvfs-show"
+        "x-gvfs-show",
+        "nosuid",
+        "nodev"
       ]
     },
     "11111111-2222-4333-8444-555555555551": {
@@ -19,7 +21,9 @@
       "options": [
         "nofail",
         "x-systemd.device-timeout=10s",
-        "x-gvfs-show"
+        "x-gvfs-show",
+        "nosuid",
+        "nodev"
       ]
     }
   }

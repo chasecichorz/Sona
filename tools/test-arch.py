@@ -442,6 +442,11 @@ class Test:
                 for word in (("photos", "erase", "music") if phase == "drives" else ("music",)):
                     if word not in low:
                         self.fail(f"start {name}: Linda was not heard saying {word!r} in Drives")
+                # The desktop's notice when a drive inside opens: never "Before you unplug
+                # it, press the Menu key and choose Safely remove" (whisper hears "unplug"
+                # as "look at it" too).
+                if any(w in low for w in ("menu key", "safely remove", "unplug")):
+                    self.fail(f"start {name}: the desktop said to unplug a drive inside the computer")
                 continue
             start = self.between(heard, marks, None, "support")
             manager = self.between(heard, marks, "support", "check-for-updates")

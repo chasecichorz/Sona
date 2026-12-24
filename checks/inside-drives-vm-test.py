@@ -4,7 +4,8 @@
 # machine nobody sees, set up like a Sona: Linux 7, NTFS, exFAT and Btrfs.
 #
 #   - The drive the computer runs from is never erased or used; neither is a
-#     part that is open, swap, or part of LVM; a wrong CHECK (the drive's
+#     part that is open, swap, or part of LVM, nor a Btrfs over two drives; an
+#     NTFS drive Windows left hibernated is not opened; a wrong CHECK (the drive's
 #     serial number or size, which the window passes on from what it showed)
 #     erases nothing.
 #   - A drive with photos on it is looked at (read only) and used as it is:
@@ -89,7 +90,8 @@ with subtest("A Sona's setup in /etc/nixos, with one drive set up before that is
     sh("""echo '{"sona.textConsoleLogin": {"loc": ["sona", "textConsoleLogin"], "value": true},
       "services.displayManager.autoLogin.enable": {"loc": [], "value": false}}'"""
        " > /etc/nixos/sona-settings.json")
-    for dev in ("/dev/vdb", "/dev/vdc", "/dev/vdd", "/dev/vde", "/dev/vdf", "/dev/vdg"):
+    for dev in ("/dev/vdb", "/dev/vdc", "/dev/vdd", "/dev/vde", "/dev/vdf", "/dev/vdg",
+                "/dev/vdh", "/dev/vdi"):
         machine.wait_until_succeeds(f"test -b {dev}", timeout=60)
     out = sh(f"{SONA} drives")
     assert "Not here now: Old Drive" in out and "/media/Old Drive" in out, out
@@ -117,6 +119,35 @@ with subtest("Swap, LVM and a part that is open are never erased"):
     fails(f"{AS_ROOT} drive-erase /dev/vdg ext4 Data {check}", "is open, at /mnt/x")
     sh("umount /mnt/x")
     assert blkid("/dev/vdg1", "TYPE") == "ext4"
+
+with subtest("A drive with a partition table and a file system on it is erased whole"):
+    sh("printf 'size=200M,type=linux\\ntype=linux\\n' | sfdisk -q -X gpt /dev/vdg && udevadm settle"
+       " && mkfs.ext4 -q /dev/vdg1 && mkfs.vfat /dev/vdg2 && udevadm settle")
+    look = sh(f"{AS_ROOT} drive-look /dev/vdg")
+    assert "Found vdg1: ext4" in look and "Found vdg2: FAT32" in look, look
+    check = json.loads(look.split("Drive: ", 1)[1])["identity"]
+    out = sh(f"{AS_ROOT} drive-erase /dev/vdg exfat Old {check}")
+    assert "Everything that was on it is gone." in out, out
+    sh("udevadm settle")
+    assert sh("lsblk -n -l -o NAME /dev/vdg").split() == ["vdg", "vdg1"], sh("lsblk /dev/vdg")
+    assert blkid("/dev/vdg1", "TYPE") == "exfat" and blkid("/dev/vdg1", "LABEL") == "Old"
+    assert "ext4" not in sh("wipefs -n /dev/vdg1"), "the old ext4 is still there"
+
+with subtest("An NTFS drive Windows left hibernated (Fast Startup) is not opened"):
+    sh("mkfs.ntfs -Q -L Win /dev/vdg1 && udevadm settle && mount -t ntfs3 /dev/vdg1 /mnt/x"
+       " && printf 'HIBR' > /mnt/x/hiberfil.sys && head -c 4092 /dev/zero >> /mnt/x/hiberfil.sys"
+       " && umount /mnt/x")
+    fails(f"{AS_ROOT} drive-use /dev/vdg1 Win", "Fast Startup")
+    sh("test ! -e /media/Win")
+    assert mounted("/media/Win") is None
+
+with subtest("A Btrfs over two drives, not open, is erased from neither"):
+    sh("mkfs.btrfs -q -f -d single /dev/vdh /dev/vdi && udevadm settle")
+    for disk in ("/dev/vdh", "/dev/vdi"):
+        look = sh(f"{AS_ROOT} drive-look {disk}")
+        check = json.loads(look.split("Drive: ", 1)[1])["identity"]
+        fails(f"{AS_ROOT} drive-erase {disk} ext4 Data {check}", "shares its file system")
+    assert blkid("/dev/vdh", "TYPE") == "btrfs" and blkid("/dev/vdi", "TYPE") == "btrfs"
 
 with subtest("A drive with photos on it: looked at, read only, and used as it is"):
     sh("echo 'type=linux' | sfdisk -q -X gpt /dev/vdb && udevadm settle")

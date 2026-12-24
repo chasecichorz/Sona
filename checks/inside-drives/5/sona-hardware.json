@@ -8,7 +8,9 @@
       "options": [
         "nofail",
         "x-systemd.device-timeout=10s",
-        "x-gvfs-show"
+        "x-gvfs-show",
+        "nosuid",
+        "nodev"
       ]
     },
     "11111111-2222-4333-8444-555555555551": {
@@ -19,7 +21,9 @@
       "options": [
         "nofail",
         "x-systemd.device-timeout=10s",
-        "x-gvfs-show"
+        "x-gvfs-show",
+        "nosuid",
+        "nodev"
       ]
     },
     "11111111-2222-4333-8444-555555555552": {
@@ -30,7 +34,9 @@
       "options": [
         "nofail",
         "x-systemd.device-timeout=10s",
-        "x-gvfs-show"
+        "x-gvfs-show",
+        "nosuid",
+        "nodev"
       ]
     },
     "11111111-2222-4333-8444-555555555553": {
@@ -41,7 +47,9 @@
       "options": [
         "nofail",
         "x-systemd.device-timeout=10s",
-        "x-gvfs-show"
+        "x-gvfs-show",
+        "nosuid",
+        "nodev"
       ]
     },
     "1122334455667788": {
@@ -53,6 +61,8 @@
         "nofail",
         "x-systemd.device-timeout=10s",
         "x-gvfs-show",
+        "nosuid",
+        "nodev",
         "uid=1000",
         "gid=100",
         "umask=022"
@@ -67,6 +77,8 @@
         "nofail",
         "x-systemd.device-timeout=10s",
         "x-gvfs-show",
+        "nosuid",
+        "nodev",
         "uid=1000",
         "gid=100",
         "umask=022"

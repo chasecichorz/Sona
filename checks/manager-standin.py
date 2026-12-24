@@ -103,7 +103,7 @@ elif name == "pkexec" and any(a.startswith("drive") for a in args):
         print(f"Done. {rest[0]} doesn't open at start any more.")
     elif what == "drive-look":
         print("Found sdb1: ext4, named Photos, 1.8 TB, 812.4 GB used, with Pictures and Music.")
-        print("Drive: " + json.dumps({"path": rest[0], "identity": "WD-WCC4M0000001",
+        print("Drive: " + json.dumps({"path": rest[0], "identity": "WD-WCC4M0000001-2000398934016",
                                       "busy": "", "parts": [
             {"name": "sdb1", "kind": "ext4", "label": "Photos", "size": 2000396746752,
              "used": 872000000000, "folders": ["Music", "Pictures"], "note": ""}]}))

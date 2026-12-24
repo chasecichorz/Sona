@@ -1583,7 +1583,7 @@
           };
           # Disk Space's Drives for drives inside the computer, the part that
           # runs as root (sona drive-use, drive-stop, drive-look, drive-erase),
-          # on six virtual drives in a machine set up like a Sona (Linux 7,
+          # on eight virtual drives in a machine set up like a Sona (Linux 7,
           # NTFS, exFAT, Btrfs; checks/inside-drives-vm-test.py). Nothing is
           # built in it: nixos-rebuild is a stand-in that switches, for real,
           # to the system built here for the drives Sona Manager wrote
@@ -1612,7 +1612,7 @@
                 system.switch.enable = true;
                 # No real nixos-rebuild, only the stand-in.
                 system.disableInstallerTools = true;
-                virtualisation.emptyDiskImages = [ 512 512 512 512 512 512 ];
+                virtualisation.emptyDiskImages = [ 512 512 512 512 512 512 256 256 ];
                 virtualisation.memorySize = 2048;
                 # One system for each step: the drives Sona Manager must have
                 # written by then.

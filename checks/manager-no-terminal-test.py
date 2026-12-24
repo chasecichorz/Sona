@@ -661,7 +661,7 @@ try:
     check("drive-erase" not in calls(), "(sona drive-erase was not run)")
     dismiss()
     mark = erase_photos("alt+y", "erase")
-    check(wait(lambda: "drive-erase /dev/sdb ext4 Data WD-WCC4M0000001" in calls(), 15),
+    check(wait(lambda: "drive-erase /dev/sdb ext4 Data WD-WCC4M0000001-2000398934016" in calls(), 15),
           "Yes, then the word erase, erases it as ext4 named Data (sona drive-erase, with the "
           "serial number of the drive that was shown)", calls()[-300:])
     time.sleep(2)
