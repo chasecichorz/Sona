@@ -10,6 +10,12 @@
 # scripts over (i38.sh -u). If the settings can't be made, the person is
 # told aloud and the Sona desktop starts instead, so nobody is left at an
 # empty screen.
+#
+# I38's setup also writes a startup entry for the first screen reader it
+# finds (Orca or Cthulhu) into ~/.config/autostart, which every desktop
+# reads: Orca would then talk over Linda, in i3 and on the Sona desktop. The
+# screen reader is Sona's to start (sona-reader, reader.nix), so an entry
+# that setup made is taken away again at once.
 
 set -u
 
@@ -38,11 +44,29 @@ run_i38() {
 
 if [ ! -s "$config/i3/config" ]; then
     echo "$(date): first log in to i3, making I38's settings" >> "$log"
-    if run_i38 -d && [ -s "$config/i3/config" ]; then
+    autostart="$config/autostart"
+    had=""
+    for reader in orca cthulhu; do
+        [ -e "$autostart/$reader.desktop" ] && had="$had $reader"
+    done
+    run_i38 -d
+    made=$?
+    for reader in orca cthulhu; do
+        case " $had " in *" $reader "*) continue ;; esac
+        if [ -f "$autostart/$reader.desktop" ] && grep -q "^Exec=.*$reader" "$autostart/$reader.desktop"; then
+            rm -f "$autostart/$reader.desktop"
+            echo "$(date): took away I38's startup entry for $reader: Sona starts the screen reader" >> "$log"
+        fi
+    done
+    if [ $made = 0 ] && [ -s "$config/i3/config" ]; then
         echo "$want" > "$have"
     else
-        if grep -q '"sona"' /etc/sona/desktops.json 2>/dev/null; then
+        # The Sona desktop: on NixOS when it is installed (desktops.nix), on Arch when its
+        # package is.
+        if grep -q '"sona"' /etc/sona/desktops.json 2>/dev/null \
+            || { [ ! -e /etc/sona/desktops.json ] && command -v sona-session >/dev/null; }; then
             spd-say -w "I 3 could not be set up, so the Sona desktop starts instead." 2>/dev/null
+            export XDG_CURRENT_DESKTOP=Sona XDG_SESSION_DESKTOP=sona DESKTOP_SESSION=sona
             exec sona-session
         elif command -v mate-session >/dev/null; then
             spd-say -w "I 3 could not be set up, so MATE starts instead." 2>/dev/null

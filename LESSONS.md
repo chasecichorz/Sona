@@ -864,6 +864,12 @@ a virtual machine.
   desktop it opens folders without covering sona-desktop's list. The
   menu's Places and the folder handler pass --no-desktop as well. The
   vm-test and the desktop keys test check that no desktop_window appears.
+- I38's setup (i38.sh), at a first log in to i3, finds the first screen
+  reader on the computer (Cthulhu or Orca) and writes a startup entry for
+  it into ~/.config/autostart with dex -c. Every desktop reads that
+  folder, so Orca then started beside Linda everywhere. sona-i3-session
+  takes that entry away again (checks/i3-session-test.py); the screen
+  reader is sona-reader's to start.
 - MATE, when it is chosen: its media-keys "power" key is Control+Alt+Delete
   and opens a shut down question that powers off by itself after 60
   seconds (Sona sets it to nothing); MATE ignores Logout while it is

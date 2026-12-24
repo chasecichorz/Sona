@@ -974,6 +974,18 @@ Super key opens MATE's menu, and USB drives are said aloud. Your
 settings in each desktop are kept apart. The login screen's list of
 sessions has "Sona desktop" and "MATE" too.
 
+On Sona on Arch, i3 with I38 is the sona-i3 package. The Desktops
+category lists it even before it is installed: Install the selected
+desktop installs it (with an update of the whole system, as Arch needs)
+and Remove the selected desktop removes it; then Use the selected desktop
+chooses it for your account, as on NixOS. MATE comes from Arch (sudo
+pacman -S mate). I38's setup, at your first log in to i3, writes a
+startup entry for the first screen reader it finds (Orca, if it is
+installed) into .config/autostart in your home folder, which every
+desktop reads, so Orca would talk over Linda. Sona takes that entry away
+again at once, on NixOS and Arch: the screen reader is the one you chose
+(Control+Alt+Shift+S switches).
+
 - The Desktop (Super+D) is one plain list of what is in your Desktop
   folder, with your home folder and the trash at the top. Enter opens
   the selected one. The Menu key or Shift+F10 shows what else can be
@@ -3715,8 +3727,29 @@ Both are optional under All Software, Made by the Sona team.
   password, which sudo vmctl info NAME shows.
   New connections default to this computer. Administrators can specify
   other allowed addresses as needed. The host CPU must support KVM.
+- Sona Virtual Machines is Chase's window for QEMU and KVM virtual
+  machines (github.com/sona-linux/sona-virtual-machines), made for screen
+  readers and laid out like VMware Workstation: a list of machines, with
+  menus. Install it with Sona Manager, All Software, Made by the Sona
+  team, Sona Virtual Machines (or sona add sona-virtual-machines), then
+  open it from the Main Menu or with sona-virtual-machines. Its machines
+  are your own: they run in your own libvirt session, with no
+  administrator password, and their disks are in
+  ~/.local/share/sona-virtual-machines/disks. Installing it also lets a
+  machine take a USB device you plug in (SPICE USB redirection). It makes
+  Windows and Linux machines from an installer disc (Windows can install
+  itself, with NVDA talking at the first sign-in), takes snapshots,
+  shares folders with a machine, imports VMware machines, OVA files and
+  disk images, and lists vmctl's machines too when vmctl is installed.
+  In the list: Enter starts a machine or opens its screen, Control+N
+  makes a new one, Alt+Enter opens its settings, Control+Shift+T takes a
+  snapshot, Control+Shift+H lists the snapshots, and F1 lists every key.
+  On a machine's screen, Control+Alt+G captures the keyboard and mouse,
+  so that every key goes to the machine, also the screen reader's;
+  Control and Alt pressed together, alone, let them go again, and
+  Shift+F12 goes back to the list.
 
-Removing either through All Software leaves its saved Android data
+Removing any of them through All Software leaves its saved Android data
 or virtual machine disks available for a later reinstall.
 
 

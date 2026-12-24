@@ -25,6 +25,30 @@ December 24, 2026
   chooses one for the next start. Sona Assist is no longer offered there,
   because it is part of Sona on NixOS only. Nothing changes on NixOS.
 
+- Sona on Arch: i3 with I38 can be chosen in Sona Manager's Desktops, as on
+  NixOS. Install the selected desktop installs it (the sona-i3 package),
+  then Use the selected desktop chooses it for your account from your next
+  log in. The Sona desktop stays the default; nothing changes unless you
+  choose i3.
+
+- i3 with I38: at your first log in to i3, I38's setup no longer leaves a
+  startup entry for Orca in your home folder, which made Orca talk over
+  Linda in every desktop. Your screen reader stays the one you chose.
+
+- Sona Virtual Machines, Chase's program for virtual machines, can now be
+  installed. It runs Windows and Linux in QEMU and KVM machines, in a
+  window made for screen readers and laid out like VMware Workstation:
+  Windows can install itself, with NVDA talking at the first sign-in, and
+  there are snapshots, shared folders and USB devices. The machines are
+  your own and need no administrator password. To install it: Sona
+  Manager, All Software, Made by the Sona team, Sona Virtual Machines,
+  Install, or in a terminal: sona add sona-virtual-machines. Installing it
+  also lets a machine take a USB device you plug in. It is not installed
+  unless you choose it. To remove it: Sona Manager, Installed Programs,
+  or sona remove sona-virtual-machines. Your machines and their disks stay
+  in ~/.local/share/sona-virtual-machines. It updates every day, like
+  Sona's other apps.
+
 - Make a key for Password Manager, on Sona Manager's Sign-in and Security
   page, makes the GnuPG key that Storm Dragon's Password Manager locks your
   passwords with, with no terminal: your name, your email address and a
