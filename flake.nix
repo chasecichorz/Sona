@@ -1858,6 +1858,11 @@
               # su asks for it, however slow su is, against stand-ins for su
               # (checks/kids-password-test.py).
               python3 ${./checks/kids-password-test.py} ${sonaTestRoot}
+              # Choosing a child's Sona Kids tiles in Sona Manager: sona-kids
+              # reads and saves the child's own list, and root runs it as the
+              # child, never as itself (checks/kids-tiles-test.py; the window
+              # is in the manager-window check).
+              python3 ${./checks/kids-tiles-test.py} ${sonaTestRoot}
               # Sona's Orca extension, with stand-ins for Orca: what is
               # said, what is kept quiet, and its socket
               # (checks/orca-extension-test.py).
@@ -2388,6 +2393,50 @@
               ${pkgs.xdotool}/bin/xdotool $TMPDIR/m wm=${pkgs.mate.marco}/bin/marco
             touch $out
           '';
+          # Sona Manager without a terminal: what used to need one, typed with
+          # the keyboard on a hidden display and read from where the focus
+          # goes and what is said (checks/manager-no-terminal-test.py). Every
+          # program that would change something is a stand-in
+          # (checks/manager-standin.py). Sona Manager puts the real sudo and
+          # systemctl first on its own PATH; in Nix's sandbox there are none
+          # to find, and the test stops at once if there are. A private /etc
+          # (bubblewrap, inside the sandbox) holds the made-up accounts and
+          # says NixOS, as Sona Manager reads both from there.
+          #     nix build -L .#checks.x86_64-linux.manager-window
+          manager-window =
+            let python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
+            in pkgs.runCommand "sona-manager-window-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out pkgs.gobject-introspection ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}";
+            } ''
+              t=$TMPDIR/t
+              mkdir -p $t/standins $t/tree
+              sed '1s|.*|#!${python}/bin/python3|' ${./checks/manager-standin.py} > $t/standins/standin
+              chmod 755 $t/standins/standin
+              for n in sudo sona systemctl sona-session sona-sound sona-tray sona-wifi \
+                  fprintd-enroll fprintd-verify fprintd-delete pkexec spd-say linda \
+                  sona-reader loginctl terminator tailscale xdg-open; do
+                ln -s standin $t/standins/$n
+              done
+              # An executable copy, as Sona installs it.
+              cp -r ${./sona-tools} $t/tree/sona-tools
+              chmod -R u+w $t/tree
+              chmod 755 $t/tree/sona-tools/sona $t/tree/sona-tools/sona-kids
+              # There is no /usr/bin/env in the sandbox.
+              sed -i '1s|^#!/usr/bin/env python3$|#!${python}/bin/python3|' \
+                $t/tree/sona-tools/sona $t/tree/sona-tools/sona-kids
+              mkdir -p $t/etc
+              cp -rL /etc/. $t/etc/ || true
+              printf 'ID=nixos\nNAME=NixOS\n' > $t/etc/os-release
+              export HOME=$t/home
+              ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --bind $t/etc /etc -- \
+                ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/manager-no-terminal-test.py} $t/tree \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $t/work $t/standins $t/etc
+              touch $out
+            '';
           # The Main Menu's "Open on the NVIDIA card" (sona-menu), typed on a
           # hidden display with a made-up program that writes down how it was
           # started, with and without nvidia-offload there
