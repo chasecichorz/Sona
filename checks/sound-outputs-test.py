@@ -30,6 +30,11 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
+
+# The check of watch waits for real; the other checks make sona-sound's
+# sleeps (time.sleep, the same module) do nothing.
+REAL_SLEEP = time.sleep
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOUND = os.path.join(ROOT, "sona-tools", "sona-sound")
@@ -121,6 +126,8 @@ json.dump(m, open(path, "w"))
 '''
 
 SILENT = "#!/bin/sh\nexit 0\n"
+# The stand-in loginctl: the session's state is in $FAKE_SESSION_STATE.
+LOGINCTL = '#!/bin/sh\ncat "$FAKE_SESSION_STATE" 2>/dev/null || echo active\n'
 SPD_SAY = '#!/bin/sh\necho "$@" >> "$FAKE_SAID"\n'
 
 
@@ -232,7 +239,7 @@ def run(scratch):
     bindir = os.path.join(scratch, "bin")
     os.makedirs(bindir)
     for name, text in (("pactl", PACTL), ("amixer", AMIXER), ("spd-say", SPD_SAY),
-                       ("paplay", SILENT), ("pw-metadata", SILENT)):
+                       ("paplay", SILENT), ("pw-metadata", SILENT), ("loginctl", LOGINCTL)):
         path = os.path.join(bindir, name)
         with open(path, "w") as f:
             f.write(text.replace("#!PYTHON", "#!" + sys.executable))
@@ -244,7 +251,7 @@ def run(scratch):
     os.environ.update(PATH=bindir + os.pathsep + os.environ.get("PATH", ""), HOME=home,
                       FAKE_SOUND=machine, FAKE_SAID=said,
                       XDG_RUNTIME_DIR=scratch, XDG_CONFIG_HOME=os.path.join(home, ".config"))
-    for name in ("pactl", "amixer", "spd-say", "paplay", "pw-metadata"):
+    for name in ("pactl", "amixer", "spd-say", "paplay", "pw-metadata", "loginctl"):
         check(shutil.which(name) == os.path.join(bindir, name), f"stand-in {name} is the one found")
     if FAILED:
         return
@@ -414,79 +421,94 @@ def gone(pid):
         return True
 
 
-def end(pid):
-    """Stop what a failed check left running (it may be ending already)."""
+def end(pid, mark):
+    """Stop what a failed check left running: only if it is still there
+    and is one of this check's own (its command line has mark in it)."""
     import signal
     try:
-        os.kill(pid, signal.SIGKILL)
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            line = f.read().decode("utf-8", "replace")
     except OSError:
-        pass
+        return
+    if mark in line and not gone(pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 def wait_for(test, seconds):
-    import time
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if test():
             return True
-        time.sleep(0.1)
+        REAL_SLEEP(0.1)
     return test()
 
 
 def watch_ends(scratch, load, acer):
     import signal
+    time.sleep = REAL_SLEEP
     pids = os.path.join(scratch, "subscribe.pids")
-    os.environ["FAKE_SUBSCRIBE"] = pids
+    state = os.path.join(scratch, "session-state")
+    stand_in = os.path.join(scratch, "bin", "pactl")
+    os.environ.update(FAKE_SUBSCRIBE=pids, FAKE_SESSION_STATE=state, XDG_SESSION_ID="7")
 
     def subscriber():
         with open(pids) as f:
             found = f.read().split()
         return int(found[-1]) if found else None
 
-    for how in ("asked to stop (the session ends)", "killed"):
+    def start():
         load(acer(stuck=False))
         open(pids, "w").close()
+        with open(state, "w") as f:
+            f.write("active\n")
         w = subprocess.Popen([sys.executable, SOUND, "watch"], stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        started = wait_for(lambda: subscriber() is not None, 15)
-        check(started, "watch runs pactl subscribe")
-        if not started:
+        running = wait_for(lambda: subscriber() is not None, 15)
+        check(running, "watch runs pactl subscribe")
+        if not running:
             w.kill()
+            w.wait()
+            return None, None
+        return w, subscriber()
+
+    for how in ("asked to stop (the desktop ends)", "killed",
+                "left behind by its session (logind says closing)"):
+        w, pid = start()
+        if not w:
             return
-        pid = subscriber()
         if how == "killed":
             w.kill()
-        else:
+        elif how.startswith("asked"):
             w.send_signal(signal.SIGTERM)
+        else:
+            with open(state, "w") as f:
+                f.write("closing\n")
+        try:
+            w.wait(timeout=25)
+            check(True, f"watch {how}: it ends")
+        except subprocess.TimeoutExpired:
+            check(False, f"watch {how}: it ends")
+            w.kill()
+            w.wait()
+        check(wait_for(lambda: gone(pid), 10), f"watch {how}: its pactl subscribe ends too")
+        end(pid, stand_in)
+
+    # And it keeps running while its session does.
+    w, pid = start()
+    if w:
+        REAL_SLEEP(12)
+        check(w.poll() is None and not gone(pid), "watch keeps running while its session is active")
+        w.send_signal(signal.SIGTERM)
         try:
             w.wait(timeout=10)
         except subprocess.TimeoutExpired:
             w.kill()
-            check(False, f"watch {how}: it ends")
-        check(wait_for(lambda: gone(pid), 10), f"watch {how}: its pactl subscribe ends too")
-        end(pid)
-
-    # The desktop that started watch ends without a word (as when MATE's
-    # session ends): watch notices, and ends with its pactl.
-    load(acer(stuck=False))
-    open(pids, "w").close()
-    started = os.path.join(scratch, "watch.pid")
-    # The shell ends once watch has started its pactl (so watch knew it as
-    # its parent).
-    subprocess.run(["sh", "-c", f'"{sys.executable}" "{SOUND}" watch </dev/null >/dev/null 2>&1 & '
-                    f'echo $! > "{started}"; n=0; '
-                    f'while [ ! -s "{pids}" ] && [ $n -lt 150 ]; do sleep 0.1; n=$((n+1)); done'],
-                   check=True)
-    with open(started) as f:
-        watcher = int(f.read())
-    running = wait_for(lambda: subscriber() is not None, 15)
-    check(running, "watch runs pactl subscribe")
-    if running:
-        pid = subscriber()
-        check(wait_for(lambda: gone(watcher), 20), "watch ends when the desktop that started it is gone")
-        check(wait_for(lambda: gone(pid), 10), "and its pactl subscribe ends too")
-        end(pid)
-    end(watcher)
+            w.wait()
+        wait_for(lambda: gone(pid), 10)
+        end(pid, stand_in)
 
 
 if __name__ == "__main__":

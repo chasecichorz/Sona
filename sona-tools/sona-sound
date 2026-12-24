@@ -785,29 +785,55 @@ def follow_unplugged(tried):
     speak(text, sink)
 
 
-# How often watch looks whether the desktop that started it is still there.
+# How often watch looks whether its session is still there.
 SESSION_LOOK = 10
 
 
 def die_with_parent():
-    """In a child, before it runs: it is ended when watch ends, however
-    watch ends (Linux's PR_SET_PDEATHSIG)."""
+    """For Popen's preexec_fn: the child is ended when watch ends, however
+    watch ends (Linux's PR_SET_PDEATHSIG). Made in watch, so that the child
+    does no more than call prctl, and leaves at once if watch has already
+    gone."""
+    import ctypes
+    import signal
     try:
-        import ctypes
-        import signal
-        ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGTERM, 0, 0, 0)
+        prctl = ctypes.CDLL(None, use_errno=True).prctl
     except (OSError, AttributeError):
-        pass
+        return None
+    parent = os.getpid()
+
+    def child():
+        prctl(1, signal.SIGTERM, 0, 0, 0)
+        if os.getppid() != parent:
+            os._exit(0)
+    return child
+
+
+def session_over():
+    """Whether the login session watch belongs to has ended (logind says
+    "closing", or no longer knows it). Not the process that started watch:
+    in i3, dex starts it and leaves at once."""
+    session = os.environ.get("XDG_SESSION_ID")
+    if not session:
+        return False
+    try:
+        done = subprocess.run(["loginctl", "show-session", session, "-p", "State", "--value"],
+                              capture_output=True, text=True, timeout=5,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    state = done.stdout.strip()
+    gone = "no session" in done.stderr.lower() or "not known" in done.stderr.lower()
+    return state == "closing" or (done.returncode != 0 and gone)
 
 
 def watch():
     """Watch the sound system for changes for as long as the session runs.
 
-    It ends with the desktop that started it. Its "pactl subscribe" ends
-    with it. Until December 24, 2026 that pactl stayed behind after a log
-    out: it kept the person's session open, so their sound server stayed
-    and kept the sound card, and the login screen (and the next person)
-    was silent."""
+    It ends with its session, and its "pactl subscribe" ends with it. Until
+    December 24, 2026 that pactl stayed behind after a log out: it kept the
+    person's session open, so their sound server stayed and kept the sound
+    card, and the login screen (and the next person) was silent."""
     import select
     import signal
 
@@ -816,37 +842,44 @@ def watch():
 
     for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(number, told_to_stop)
-    parent = os.getppid()
     keep_auto_mute_off()
     tried = {}
     events = None
     try:
         while True:
+            if session_over():
+                return 0
             try:
                 events = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE,
-                                          stderr=subprocess.DEVNULL, text=True,
-                                          preexec_fn=die_with_parent)
+                                          stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                          preexec_fn=die_with_parent())
             except OSError:
                 return 1
             follow_unplugged(tried)
             due = None
+            pipe = events.stdout.fileno()
+            got = b""
             while True:
-                # The desktop that started watch (sona-session, or MATE's)
-                # has ended: so does watch.
-                if os.getppid() != parent:
-                    return 0
                 wait = SESSION_LOOK if due is None else max(0.0, due - time.monotonic())
-                ready, _, _ = select.select([events.stdout], [], [], wait)
+                ready, _, _ = select.select([pipe], [], [], wait)
                 if ready:
-                    line = events.stdout.readline()
-                    if not line:
+                    # Straight from the pipe: lines that Python had kept in
+                    # a buffer would not wake select.
+                    chunk = os.read(pipe, 4096)
+                    if not chunk:
                         break           # the sound system stopped (or restarted)
-                    if " on card " in line or " on sink " in line or " on server " in line:
-                        due = time.monotonic() + SETTLE
+                    got += chunk
+                    *lines, got = got.split(b"\n")
+                    for line in lines:
+                        text = line.decode("utf-8", "replace")
+                        if " on card " in text or " on sink " in text or " on server " in text:
+                            due = time.monotonic() + SETTLE
                     continue
                 if due is not None and time.monotonic() >= due:
                     due = None
                     follow_unplugged(tried)
+                elif due is None and session_over():
+                    return 0
             events.wait()
             events = None
             if os.environ.get("SONA_SOUND_WATCH_ONCE"):

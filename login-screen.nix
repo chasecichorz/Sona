@@ -42,9 +42,8 @@ let
       # Speech Dispatcher's own Python library, to talk to it.
       gappsWrapperArgs+=(--prefix PYTHONPATH : "${speechd}/${python.sitePackages}")
       # systemctl: whether its voice helper is still starting, and to let go
-      # of the sound card when the helper takes over; pactl: whether its own
-      # sound server has an output yet (sona-tools/sona-login).
-      gappsWrapperArgs+=(--prefix PATH : "${lib.makeBinPath [ pkgs.systemd pkgs.pulseaudio ]}")
+      # of the sound card when the helper takes over (sona-tools/sona-login).
+      gappsWrapperArgs+=(--prefix PATH : "${lib.makeBinPath [ pkgs.systemd ]}")
     '';
   };
 
