@@ -20,7 +20,7 @@ let
 in
 stdenv.mkDerivation {
   pname = "sona-barnard";
-  version = "3.0";
+  version = "3.2";
 
   inherit src;
 
