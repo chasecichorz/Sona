@@ -118,6 +118,71 @@ with tempfile.TemporaryDirectory() as tmp:
             query.side_effect = [["vim"], ["42"]]
             arch.change("add", ["vim"], lambda _: None)
             transaction.assert_called_once()
+
+
+# Arch renames a package by giving the new one "replaces" (sdl2 became sdl2-compat in December
+# 2026), and pacman -Syu removes the old one. Sona's guard stopped every Arch update then, on
+# every computer with sdl2 (found by tools/test-arch.py). Now the full upgrade runs again with
+# just that removal allowed, when Arch's or Sona's signed repositories ask for it; a replacement
+# from another or an unsigned source, of a package Sona protects, a second stop, or a stop while
+# removing still ends it.
+def fake_pacman(replies, hooks_seen):
+    def run(command, **kw):
+        folder = command[command.index("--hookdir") + 1]
+        hooks_seen.append(Path(folder, "00-sona-protect.hook").read_text())
+        text, code = replies.pop(0)
+        kw["stdout"].write(text)
+        return subprocess.CompletedProcess(command, code)
+    return run
+
+
+blocked = (":: Replace sdl2 with extra/sdl2-compat? [Y/n] \n:: Running pre-transaction hooks...\n"
+           "(1/1) Sona blocked an unexpected package removal\nerror: command failed to execute correctly\n"
+           "error: failed to commit transaction (failed to run transaction hooks)\n", 1)
+
+
+def pacman_conf(command, *rest, **kw):
+    # As Arch writes pacman.conf: [options] requires signatures and Arch's sources have no SigLevel
+    # of their own (pacman-conf --repo extra SigLevel says nothing); Sona's says it again; Jenux's
+    # and an unsigned one do not require them.
+    if command[:2] == ["pacman-conf", "--repo"]:
+        return {"extra": [], "sona": ["Required", "DatabaseOptional"],
+                "jenux": ["Optional", "TrustAll"]}.get(command[2], ["Optional"])
+    if command == ["pacman-conf", "SigLevel"]:
+        return ["Required", "DatabaseOptional"]
+    return []
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    log = Path(tmp) / "pacman.log"
+    with patch.dict(arch.transaction.__globals__, {"PACMAN_OUTPUT": log, "HOOK_SCRATCH": tmp}), \
+            patch.object(arch, "holds", return_value=set()), patch.object(arch, "query", side_effect=pacman_conf):
+        said, hooks = [], []
+        with patch("subprocess.run", side_effect=fake_pacman([blocked, ("upgraded\n", 0)], hooks)) as run:
+            assert arch.transaction("update", [], said.append) is False
+        # The second try: only sdl2 may go, and the same package lists (-Su, no new -y).
+        assert [c.args[0][1] for c in run.call_args_list] == ["-Syu", "-Su"], run.call_args_list
+        assert "Target = !sdl2\n" not in hooks[0] and "Target = !sdl2\n" in hooks[1], hooks
+        assert any("sdl2 is replaced by sdl2-compat" in line for line in said), said
+        assert "Replace sdl2" in log.read_text() and "upgraded" in log.read_text(), "the log keeps both tries"
+        for refused, why in ((blocked[0].replace("extra/", "jenux/"), "replacing sdl2 with jenux/sdl2-compat"),
+                             (blocked[0].replace("sdl2 with extra/sdl2-compat", "sdl2 with unsigned/sdl2-compat"),
+                              "unsigned/sdl2-compat"),
+                             (blocked[0].replace("sdl2 with", "speech-dispatcher with"),
+                              "replacing speech-dispatcher with extra/sdl2-compat")):
+            with patch("subprocess.run", side_effect=fake_pacman([(refused, 1)], hooks)) as run:
+                refuses(lambda: arch.transaction("update", [], print), why)
+            assert run.call_count == 1
+        with patch.dict(arch.transaction.__globals__, {"REPLACERS": frozenset({"unsigned"})}), \
+                patch("subprocess.run", side_effect=fake_pacman(
+                    [(blocked[0].replace("extra/", "unsigned/"), 1)], hooks)) as run:
+            refuses(lambda: arch.transaction("update", [], print), "unsigned/sdl2-compat")
+        with patch("subprocess.run", side_effect=fake_pacman([blocked, blocked], hooks)) as run:
+            refuses(lambda: arch.transaction("add", ["vim"], print), "Sona stopped the transaction")
+        assert run.call_count == 2
+        with patch("subprocess.run", side_effect=fake_pacman([blocked], hooks)) as run:
+            refuses(lambda: arch.transaction("remove", ["vim"], print), "Sona stopped the transaction")
+        assert run.call_count == 1
 assert not hasattr(arch, "run_window"), "Arch must use the shared keyboard-accessible window"
 assert invoke("arch", ["service"], "sshd.service enabled disabled\n")[1].startswith("ssh: SSH, on")
 assert invoke("arch", ["service", "--all", "cups"], "cups.service disabled disabled\n")[1].startswith(

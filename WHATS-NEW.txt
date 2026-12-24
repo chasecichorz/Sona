@@ -16,6 +16,25 @@ December 24, 2026
   no terminal. The manual says CodeRabbit is a terminal tool for
   programmers that nothing else needs.
 
+- Sona on Arch: Sona Manager's updates go through again when Arch replaces
+  a package. Arch renamed sdl2 to sdl2-compat, and Sona Manager's guard
+  against programs being removed stopped the whole update, on every Arch
+  computer with sdl2, with "Pacman proposed removing other packages". Now
+  Sona Manager says "sdl2 is replaced by sdl2-compat, as its software
+  source says" and updates. It does that only for Arch's own sources and
+  Sona's, while they are signed, and never for speech, sound or the
+  desktop: a replacement from any other source still stops the update.
+  Nothing to change on your side. Nothing changes on NixOS.
+
+- Fun with Language 1.2.0 has 8-bit sounds, like an old game console:
+  square and pulse waves, a triangle bass, bursts of noise, a fast
+  arpeggio when you win and a quick falling sweep when a letter drops in
+  Letris. To pick them: open Settings (E on the main menu), press Alt+C
+  for Sound scheme, and press Down to choose "8-bit, like an old game
+  console". You hear a short sample at once, and the choice is kept. Up
+  goes back to the soft sounds, which stay the usual; Alt+O plays the
+  sample again. Update everything brings it if you have Fun with Language.
+
 - Sona on Arch: Reset This Computer (Sona Manager, Updates and Help), as on
   NixOS. Keep my files puts the programs, services and settings back to how
   Sona was set up, and each account's settings back to Sona's own at the

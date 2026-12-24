@@ -3643,6 +3643,10 @@ to take it away). It is Chase's talking word tool with word games
   and answers; in Settings it can speak everything, or nothing but the
   Spelling Bee's words. It uses Keynote Gold when Retro voices are
   installed, with its own rate, pitch and volume.
+- Two sound schemes: Soft, gentle tones (the usual), and 8-bit, like an
+  old game console. In Settings (E), Alt+C, Sound scheme, and the up and
+  down arrows choose; each choice plays a short sample and is kept. Alt+O
+  (Hear the sounds) plays the sample again, Alt+S turns the sounds off.
 - Word data: WordNet 3.0, the CMU Pronouncing Dictionary, Hunspell en_US
   and the en_US hyphenation patterns, all free; the licenses are in its
   README.

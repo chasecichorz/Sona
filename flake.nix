@@ -1903,6 +1903,10 @@
               # puts back and keeps, and the part done at the next start
               # (checks/reset-test.py).
               python3 ${./checks/reset-test.py} ${sonaTestRoot}
+              # The graphical first-start setup's root part: when the text
+              # setup takes over, the door, the answers applied once, and no
+              # password anywhere (checks/first-start-door-test.py).
+              python3 ${./checks/first-start-door-test.py} ${sonaTestRoot}
               # Weekly or daily updates: which computers move to weekly, the
               # newer Sona kept, sona track, and the update check against the
               # right branch (checks/update-track-test.py).
