@@ -46,13 +46,13 @@
     "name": "Fun with Language",
     "about": "a talking dictionary, thesaurus and spelling helper with sixteen word games",
     "by": "Chase",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "commands": [
       "fun-with-language"
     ],
     "repo": "sona-linux/fun-with-language",
-    "rev": "5592c75b5eec187dfb74f8f0f9a15a8336602583",
-    "hash": "sha256-IX8DBJbiEGT2uQIVzF7zAJleU4jbA7QJ97WbLYhtQi8="
+    "rev": "2141d24447fff0e05425504342e135a21047db29",
+    "hash": "sha256-LM+nevDiOuzGHYagIFCpLpLt2rKnTZLYFzYaKAgqaVA="
   },
   "gypsy-princess-rescue": {
     "name": "Gypsy Princess Rescue",
