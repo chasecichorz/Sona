@@ -1,5 +1,11 @@
 {
   "catalog": {
+    "berry-burst-radio": {
+      "hash": "sha256-h0lii2W3KS9mMOVCSJqMvfZEgN4Fn8x1gdW8wx/N/HM=",
+      "repo": "sona-linux/berry-burst-radio",
+      "rev": "a91ee66c8ad9d022343ef134eea7b3ac26a0d9d7",
+      "version": "1.0.0"
+    },
     "by-faith-not-by-sight": {
       "hash": "sha256-lxo4SU7hzc0LpjJ4HhhHbiGqWtjn7pyUjvsCCf5Ck8U=",
       "repo": "sona-groop/by-faith-not-by-sight",
@@ -13,10 +19,10 @@
       "version": "1.1.0"
     },
     "fun-with-language": {
-      "hash": "sha256-IX8DBJbiEGT2uQIVzF7zAJleU4jbA7QJ97WbLYhtQi8=",
+      "hash": "sha256-LM+nevDiOuzGHYagIFCpLpLt2rKnTZLYFzYaKAgqaVA=",
       "repo": "sona-linux/fun-with-language",
-      "rev": "5592c75b5eec187dfb74f8f0f9a15a8336602583",
-      "version": "1.1.0"
+      "rev": "2141d24447fff0e05425504342e135a21047db29",
+      "version": "1.2.0"
     },
     "gypsy-princess-rescue": {
       "hash": "sha256-wsbR5ecjb7zXnHRXJuz07W3cnqngWSECATaCOYTgTmo=",
@@ -146,8 +152,8 @@
     }
   },
   "from": {
-    "lastModified": 1798052237,
-    "rev": "70df7a9067fe5c9bd05ce7eec792f312f1229929"
+    "lastModified": 1798137179,
+    "rev": "04a6f62e341deb441339633180a9b8d8087541e5"
   },
   "inputs": {
     "audiovault-desktop": {
@@ -158,11 +164,11 @@
       "rev": "17a050251a8ae5463c5817bbea57d0c8bdf70677"
     },
     "barnard-window": {
-      "lastModified": 1798019965,
-      "narHash": "sha256-BwROECHt+udy58EK2VZJi8W8wWFtkI2RzDX7RiJcoo4=",
+      "lastModified": 1798106561,
+      "narHash": "sha256-1fSPt04vKqMNrLSDvWQyQQLGdIyQkzoE9uA8Ae3jlo8=",
       "owner": "sona-linux",
       "repo": "barnard-window",
-      "rev": "0d7c23ba9425c3123d1b8c26edd66a33c26f8866"
+      "rev": "f872c587b676bd02ad14e0f0c33f93e5a571b38d"
     },
     "coderabbit": {
       "lastModified": 1797884623,
@@ -179,11 +185,11 @@
       "rev": "4d23bc9b2764616bff7e998ef5f7cdd986848f20"
     },
     "postroom": {
-      "lastModified": 1798023631,
-      "narHash": "sha256-kVR0//gkXE4Fapf3bDeQCoEPO2WJ+VWt9i/UJatuCqY=",
+      "lastModified": 1798106255,
+      "narHash": "sha256-YGSTaJEFbymPlQIXj0mZqJh45LGnZHuiLgTx5MdITks=",
       "owner": "sona-linux",
       "repo": "postroom",
-      "rev": "898a8d43eb907eda954f4b5abddfe332166f5bdf"
+      "rev": "29e825257a3396a3a61bb272986c51f1ec9ce5ed"
     },
     "purple-desserts": {
       "lastModified": 1797642292,
@@ -193,11 +199,11 @@
       "rev": "e23b0e23cac9dd76ecf672d9e52e2b3ba97a1a18"
     },
     "sona-chat": {
-      "lastModified": 1798019960,
-      "narHash": "sha256-lAdVOkBpmjmabZ7G3gdiukH0uhW1KNgFXOfNeqpz64o=",
+      "lastModified": 1798106269,
+      "narHash": "sha256-b9YxJwxDLNtXFyHh5KxXOVsYDU/r3a+WoquR85X06Y0=",
       "owner": "sona-linux",
       "repo": "sona-chat",
-      "rev": "ba98c37430862e7c3d3fa009e68995b7a6b8dd6c"
+      "rev": "a3244a5dc30f9cb4259e0351929646cd45bad47b"
     },
     "sona-jukebox": {
       "lastModified": 1796569698,
@@ -234,19 +240,26 @@
       "repo": "sona-studio",
       "rev": "13a72f2744dc1f8cab85a8410be74efe27dd8c35"
     },
+    "sona-virtual-machines": {
+      "lastModified": 1798104696,
+      "narHash": "sha256-qeDsbMWLPtWe0Y+l1vOOYBo4AF+hBnkuJRgat9Xid6Y=",
+      "owner": "sona-linux",
+      "repo": "sona-virtual-machines",
+      "rev": "29f1e8fe8b14c11305a97747b4dbdd0127a9ef0a"
+    },
     "sonobus": {
-      "lastModified": 1796697077,
-      "narHash": "sha256-6Vr04BiECkLlSmhmdrZTO3du4/E0plz3G8xkFvwaxkA=",
+      "lastModified": 1798111014,
+      "narHash": "sha256-SlggGd+mU1ibN4G8Z1NCwNa4krbEOqlN2puxKQ9zesM=",
       "owner": "sona-linux",
       "repo": "sonobus",
-      "rev": "a0e1629ffecb6c2961b60c02c5a3814df89d399c"
+      "rev": "28e065171c16b1da461c4f9896728920a9327482"
     },
     "sonobus-window": {
-      "lastModified": 1797446821,
-      "narHash": "sha256-MFBqL3chAIOghqV33iEVtrZPJMbSvR8yQAKPkhfNQSU=",
+      "lastModified": 1798111017,
+      "narHash": "sha256-xfgCNgsoqKaxDPZetB42pHUgWjNPqnZXNwJXeEtPrcs=",
       "owner": "sona-linux",
       "repo": "sonobus-window",
-      "rev": "4acf038cb0d8bd5513baa44d51460bcbbf97ba0a"
+      "rev": "3f243eac7dca7494f70fc46109b44115cd090171"
     },
     "sound-packs": {
       "lastModified": 1797446822,
@@ -270,11 +283,11 @@
       "rev": "71d55daaad3e93e022c2dbfd0a301b0ee277ee2e"
     },
     "storyshelf": {
-      "lastModified": 1797975805,
-      "narHash": "sha256-+fbiig7hLT9B2MBZKQ4H2B9CzC4+yaXNw6P+/U5BZ+M=",
+      "lastModified": 1798058567,
+      "narHash": "sha256-oEKpAf1650ab6zm7N8zlRQQ2vfd3hnCENcMYhNR1uvA=",
       "owner": "sona-groop",
       "repo": "storyshelf",
-      "rev": "a88bba53e15e78dad739381e020f0e7311aac96f"
+      "rev": "e93ee606cea6a5951cfd75c3b8d011036cc5a027"
     },
     "talking-maps": {
       "lastModified": 1796570999,
