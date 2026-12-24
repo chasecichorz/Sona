@@ -1185,6 +1185,10 @@ def update_report(old_nodes, new_nodes, old_system, new_system, log):
                     f"system part{'s' if len(programs) != 1 else ''} have a newer "
                     f"version: {named}"
                     + (f", and {rest} more, listed in the Log category." if rest > 0 else "."))
+    if not said:
+        # The system is another one, with the same version numbers (a part
+        # built anew, with a fix): that is not "nothing changed".
+        said.append("Parts of Sona were built anew, with the same version numbers.")
     return " ".join(said)
 
 
@@ -12522,11 +12526,12 @@ def restart_reader(key, log, say=None, wait=wait_until_quiet):
     if find_reader(key) is None:
         return f"{name} was updated. {name} is not running, so it was not started."
     words = f"{name} was updated. Restarting."
-    if not to_screen_reader(words):
-        if say:
-            say(words)
-        else:
-            spd_say(words)
+    if to_screen_reader(words):
+        log(words)  # said by the screen reader itself; in the Log too
+    elif say:
+        say(words)
+    else:
+        spd_say(words)
     # Time to say it before it stops.
     time.sleep(3)
     since = time.time()

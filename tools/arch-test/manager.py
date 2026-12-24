@@ -278,14 +278,17 @@ def update():
         # started again before the report, and an open Postroom of an older build is named.
         check("linda was updated, and was started again with the new version" in said.lower(),
               "the report says Linda was started again with the new version", said)
-        if "postroom" in said.lower():
-            check("postroom is open and has a newer version now" in said.lower(),
-                  "the report names Postroom, open with a newer version", said)
+        if os.environ.get("SONA_TEST_OPEN_APP"):
+            # A program of an older build was open: the report names it, and Alt+R is
+            # Restart them now.
+            check("open and has a newer version now" in said.lower()
+                  or "open and have a newer version now" in said.lower(),
+                  "the report names the open program with a newer version", said)
             mark("restart-apps")
             press("alt+r")
             again = wait_dialog(300, ["started again", "still open", "could not"])
-            check(again is not None and "started again with the new version: postroom" in again.lower(),
-                  "Restart them now started Postroom again with its new version", again or "")
+            check(again is not None and "started again with the new version" in again.lower(),
+                  "Restart them now started it again with its new version", again or "")
             pump(6)
     press("return")
     pump(3)

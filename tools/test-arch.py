@@ -37,9 +37,10 @@ Options:
                         the same repository of its own, but is not installed before the checks.
                         With a newer build of Linda (linda-git) the test also checks what happens
                         after the update (Sona Manager, restart_after_update): Linda says "Linda
-                        was updated. Restarting." and runs again as the new one; with one of
-                        Postroom, Postroom is opened before the update, the update's report names
-                        it, and Restart them now (Alt+R) starts its new version.
+                        was updated. Restarting." and runs again as the new one.
+  --open-app PROGRAM    with --update-package: a program (its command) to open before the update,
+                        which the update brings a newer version of; the report must name it, and
+                        Restart them now (Alt+R) must start it again
   --sona-tools SOURCE   a Sona checkout's programs, put in place of the installed files made
                         from them before the checks, and again after every pacman run (so the
                         update runs with them too). SOURCE is a folder (". " for this one) or a
@@ -103,6 +104,7 @@ def parse():
     p.add_argument("--disc")
     p.add_argument("--package", action="append", default=[])
     p.add_argument("--update-package", action="append", default=[])
+    p.add_argument("--open-app")
     p.add_argument("--sona-tools")
     p.add_argument("--disk")
     p.add_argument("--keep", action="store_true")
@@ -205,6 +207,9 @@ class Test:
             for f in self.o.update_package:
                 shutil.copy(f, os.path.join(folder, "update-packages"))
                 self.say("local package for the update:", os.path.basename(f))
+        if self.o.open_app:
+            with open(os.path.join(folder, "open-app"), "w") as f:
+                f.write(self.o.open_app + "\n")
         if self.o.sona_tools:
             self.tools_tar(self.o.sona_tools, os.path.join(folder, "sona-tools.tar"))
         size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)

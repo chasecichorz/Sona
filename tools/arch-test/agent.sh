@@ -139,6 +139,8 @@ check | after)
 	fi
 	if [ -d "$state/repo" ]; then
 		for f in "$state"/repo/*.pkg.tar.zst; do
+			# One only the update brings in is not there before it.
+			if [ "$phase" = check ] && [ -f "$state/for-update/${f##*/}" ]; then continue; fi
 			want=$(pacman -Qp "$f" 2>/dev/null)
 			got=$(pacman -Q "${want% *}" 2>/dev/null)
 			[ "$want" = "$got" ] && say "local package in place: $got" || say "FAIL: the local package $want is now $got"
@@ -151,15 +153,18 @@ check | after)
 		linda_before=$(pgrep -u "$user" -f 'share/linda/linda[.]py$' | head -1)
 		notify_before=$(pgrep -u "$user" -f 'sona-notify daemon' | head -1)
 		say "restart: before the update, Linda is process $linda_before, notifications $notify_before"
-		if ls "$state"/for-update/postroom-*.pkg.tar.zst >/dev/null 2>&1; then
-			as_user setsid postroom >/dev/null 2>&1 &
-			for _ in $(seq 60); do pgrep -u "$user" -f 'bin/postroom' >/dev/null && break; sleep 1; done
+		# A program the update brings a newer version of, open before it
+		# (tools/test-arch.py --open-app).
+		app=$(cat "$drive/open-app" 2>/dev/null || true)
+		if [ -n "$app" ] && command -v "$app" >/dev/null; then
+			as_user setsid "$app" >/dev/null 2>&1 &
+			for _ in $(seq 60); do pgrep -u "$user" -f "bin/$app" >/dev/null && break; sleep 1; done
 			sleep 15
-			postroom_before=$(pgrep -u "$user" -f 'bin/postroom' | head -1)
-			say "restart: Postroom is open, process $postroom_before"
+			app_before=$(pgrep -u "$user" -f "bin/$app" | head -1)
+			say "restart: $app is open, process $app_before"
 		fi
 	fi
-	SONA_TEST_RESTART=$restart_test as_user python3 -u "$drive/manager.py" "$phase"
+	SONA_TEST_RESTART=$restart_test SONA_TEST_OPEN_APP=${app_before:+$app} as_user python3 -u "$drive/manager.py" "$phase"
 	rc=$?
 	if [ -n "$restart_test" ]; then
 		linda_after=$(pgrep -u "$user" -f 'share/linda/linda[.]py$' | head -1)
@@ -171,12 +176,12 @@ check | after)
 		else
 			say "FAIL: Linda was not started again as her new version (before $linda_before, after $linda_after)"
 		fi
-		if [ -n "${postroom_before:-}" ]; then
-			postroom_after=$(pgrep -u "$user" -f 'bin/postroom' | head -1)
-			if [ -n "$postroom_after" ] && [ "$postroom_after" != "$postroom_before" ]; then
-				say "restart: PASS: Postroom was started again with its new version (process $postroom_after)"
+		if [ -n "${app_before:-}" ]; then
+			app_after=$(pgrep -u "$user" -f "bin/$app" | head -1)
+			if [ -n "$app_after" ] && [ "$app_after" != "$app_before" ]; then
+				say "restart: PASS: $app was started again with its new version (process $app_after)"
 			else
-				say "FAIL: Postroom was not started again (before $postroom_before, after ${postroom_after:-none})"
+				say "FAIL: $app was not started again (before $app_before, after ${app_after:-none})"
 			fi
 		fi
 		tail -n 20 "/home/$user/.local/state/sona/session.log" 2>/dev/null | grep -i 'newer version' | sed 's/^/sona-arch-test: session.log: /'

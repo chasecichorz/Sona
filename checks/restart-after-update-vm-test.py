@@ -72,16 +72,34 @@ def update(number, target):
     machine.succeed(f"echo {target} > /tmp/next-system")
     log = TAKEN.format(number)
     machine.succeed(f"rm -f {log}")
-    machine.execute(person(f"SONA_DEBUG_FOCUS=1 sona gui --update > {log} 2>&1") + " &")
-    machine.wait_until_succeeds(f"grep -q 'said: Updating everything' {log}", timeout=120)
-    # The window has the keyboard, as when a person opens it.
-    machine.succeed(person("xdotool search --name '^Sona Manager$' windowactivate --sync"))
-    # The update's report: its first words are the update's own result.
+    machine.execute(person(f"SONA_DEBUG_FOCUS=1 sona gui --update > {log} 2>&1")
+                    + " >/dev/null 2>&1 &")
+    # (Without a password, as here, it starts by saying so.)
     machine.wait_until_succeeds(
-        f"grep -E -q 'said: (The update is done|Everything was already up to date)' {log}",
-        timeout=900)
+        f"grep -E -q 'said: (Updating everything|Passwordless mode)' {log}", timeout=120)
+    # The window has the keyboard, as when a person opens it.
+    machine.wait_until_succeeds(person(
+        "timeout 10 xdotool search --onlyvisible --name '^Sona Manager$' windowactivate"), timeout=60)
+    # The update's report: its first words are the update's own result.
+    try:
+        machine.wait_until_succeeds(
+            f"grep -E -q 'said: (The update is done|Everything was already up to date)' {log}",
+            timeout=420)
+    except Exception:
+        diagnose(number, log)
+        raise
     machine.succeed(f"test \"$(readlink -f /run/current-system)\" = {target}")
     return log
+
+
+def diagnose(number, log):
+    """What Sona Manager said, and what runs, when a step did not come."""
+    print("----- Sona Manager said:")
+    print(machine.execute(f"cat {log}")[1])
+    print("----- the person's programs:")
+    print(machine.execute("ps -u sona -o pid,ppid,etimes,args | cut -c1-220")[1])
+    print(machine.execute("tail -n 40 /home/sona/.local/state/linda/nvda.log")[1])
+    machine.screenshot(f"update-{number}")
 
 
 def manager_has_keyboard():
@@ -147,7 +165,7 @@ with subtest("Stand-ins for fetching and building; the switch is real"):
     """)
 
 with subtest("1. An update that changed Linda and the tray, with a program open"):
-    machine.execute(person("setsid sona-restart-test-app >/dev/null 2>&1 &"))
+    machine.execute(person("setsid sona-restart-test-app") + " >/dev/null 2>&1 &")
     machine.wait_for_window("Restart Test App one", timeout=120)
     app_before = pid_of("sona-restart-test-app-wrapped")
     machine.succeed(f"grep -qx one /tmp/test-app-{app_before}")
