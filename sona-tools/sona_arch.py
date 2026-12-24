@@ -100,6 +100,8 @@ FAMILY_FILES = ("kids-users", "kids-reader-users", "no-reader-users", "kids.json
 
 DATA = Path(__file__).resolve().parent
 ETC = Path("/etc/sona")
+# The shells a person may log in with (login_shell).
+SHELLS = Path("/etc/shells")
 # The firewall (nftables): one table of Sona's own, so other programs' rules (libvirt, containers)
 # are never flushed. What it allows is in ETC/firewall.json, readable without a password.
 NFT_CONF = Path("/etc/nftables.conf")
@@ -377,6 +379,7 @@ class ArchBackend:
                 "snapshots", "undo", "service", "services", "backup", "restore-files",
                 "save-setup", "restore-setup", "apply-setup", "info", "summary", "health",
                 "hardware", "autologin", "kids", "face", "user-add", "user-remove", "user-admin", "user-accessibility",
+                "user-shell",
                 "password", "passwd", "braille", "set", "unset", "set-time", "whats-new",
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
                 "manual", "tour", "support", "support-key", "sighted-help", "sightedhelp", "wifi", "wi-fi",
@@ -1590,6 +1593,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return set_password(name, read_password())
         if action == "user-accessibility":
             return self.accessibility(name, args[1] == "on")
+        if action == "user-shell":
+            return self.login_shell(name, args[1])
         if name in self.kids_names():
             raise RuntimeError("Turn Sona Kids off for this account first.")
         if action == "user-admin" and args[1] not in ("on", "off"):
@@ -1612,6 +1617,25 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return f"Removed {name}. Their home folder was kept."
         self.query(["gpasswd", "-a" if args[1] == "on" else "-d", name, "wheel"])
         return f"Changed {name}'s administrator group. Log in again for this to take effect."
+
+    def login_shell(self, name, shell):
+        """The shell an account's terminals start (Accounts, Terminal shell):
+        one that is installed and in /etc/shells, set with usermod."""
+        words = {"zsh": "Zsh", "bash": "Bash"}
+        if shell not in words:
+            raise RuntimeError("Choose zsh or bash.")
+        try:
+            listed = [line.strip() for line in SHELLS.read_text().splitlines()]
+        except OSError:
+            listed = []
+        path = next((p for p in (f"/usr/bin/{shell}", f"/bin/{shell}")
+                     if p in listed and os.access(p, os.X_OK)), None)
+        if path is None:
+            raise RuntimeError(f"{words[shell]} is not installed. Install the {shell} package "
+                               "in Sona Manager, All Software, first.")
+        self.query(["usermod", "-s", path, "--", name])
+        return (f"{name}'s terminal shell is {words[shell]} now. Terminals opened from now on "
+                "start it.")
 
     def system_state(self):
         def fields(cmd):
