@@ -829,10 +829,13 @@ in
   # with the kernel's own drivers already; this adds the tools to check,
   # format and name them in a terminal, and mounting them there too
   # (December 21, 2026: a Windows drive could not be opened in a terminal).
-  # mkDefault: one computer can still turn either off.
+  # mkDefault: one computer can still turn either off. Btrfs too, so
+  # Sona Manager's Drives can format a drive inside the computer as Btrfs
+  # and open one at every start (December 24, 2026).
   boot.supportedFilesystems = {
     ntfs = lib.mkDefault true;
     exfat = lib.mkDefault true;
+    btrfs = lib.mkDefault true;
   };
 
   # ===== Graphics =====

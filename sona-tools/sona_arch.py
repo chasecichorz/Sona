@@ -37,6 +37,7 @@ SNAP_CONFIG = Path("/etc/snapper/configs/root")
 LABEL = "Sona Manager - "
 PROGRAM = "/usr/bin/sona"
 PENDING = Path("/run/sona-manager-rollback")
+FSTAB = Path("/etc/fstab")
 # Software sources (pacman.conf's repositories), changed with no terminal. Arch's own keep
 # their place at the top: a source listed before them could replace Arch's own programs.
 PACMAN_CONF = Path("/etc/pacman.conf")
@@ -83,14 +84,18 @@ HOOK_SCRATCH = "/run"
 # still stops the update.
 REPLACERS = frozenset(ARCH_REPOS) | {"sona"}
 REPLACE_LINE = re.compile(r"^:: Replace (\S+) with ([^/\s]+)/(\S+)\?")
-# A package's name, as Arch allows it (what the removal guard is told, before it is said).
-PACKAGE_NAME = re.compile(r"[a-z0-9@_+][a-z0-9@_+.\-]*")
+# A package's name, as libalpm and makepkg allow it (what the removal guard is told, before it
+# is said).
+PACKAGE_NAME = re.compile(r"[A-Za-z0-9@_+][A-Za-z0-9@_+.\-]*")
 
 
-def say_list(names):
-    """a, b and c."""
+def say_list(names, most=10):
+    """a, b and c; past most names, the first ones and how many more."""
     names = list(names)
+    if len(names) > most:
+        return ", ".join(names[:most]) + f" and {len(names) - most} more"
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
 # Reset this computer on Sona on Arch. NixOS makes its system again from its settings; Arch can't,
 # so Sona keeps a note of how the computer was set up (the programs installed by name and the
 # services), made by the installer, by the conversion to Sona, or else at the first update that
@@ -399,6 +404,7 @@ class ArchBackend:
                 "save-setup", "restore-setup", "apply-setup", "info", "summary", "health",
                 "hardware", "autologin", "kids", "face", "user-add", "user-remove", "user-admin", "user-accessibility",
                 "user-shell", "drive-check", "drive-repair", "drive-format",
+                "drives", "drive-use", "drive-stop", "drive-look", "drive-erase",
                 "password", "passwd", "braille", "set", "unset", "set-time", "whats-new",
                 "whatsnew", "what-changed", "speech-rate", "speech-refresh", "display-restore",
                 "manual", "tour", "support", "support-key", "sighted-help", "sightedhelp", "wifi", "wi-fi",
@@ -983,7 +989,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                               if repo not in REPLACERS or not self.signed_source(repo)
                               or old in PROTECTED or old.startswith(PROTECTED_PREFIXES)]
                     try:
-                        named = sorted({n for n in going.read_text().split() if PACKAGE_NAME.fullmatch(n)})
+                        named = sorted({n.strip() for n in going.read_text().splitlines()
+                                        if PACKAGE_NAME.fullmatch(n.strip())})
                     except OSError:
                         named = []
                     # What would go with nothing in its place: no replacement was announced.
@@ -999,9 +1006,10 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                             "/var/log/sona-manager-pacman.log.")
                     if swaps and not others and not replaced and operation[0] == "-Syu":
                         # Nothing was installed or removed: the guard stops pacman before
-                        # its transaction starts (other hooks of that moment, a snapshot
-                        # tool's say, have run, and run again). The same change again,
-                        # with only those replacements allowed.
+                        # its transaction starts (pacman stops at the first hook that fails,
+                        # so the holds' guard and a snapshot tool's hook named after it run
+                        # only in the second try). The same change again, with only those
+                        # replacements allowed.
                         log("Progress: " + ", ".join(f"{old} is replaced by {new}" for old, _, new in swaps)
                             + ", as its software source says. Updating again with that.")
                         return self.transaction(action, args, log, [old for old, _, _ in swaps])
@@ -1966,6 +1974,23 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         flags = ["--user"] if home else []
         timer = "sona-clean-home.timer" if home else "sona-clean-system.timer"
         self.query(["systemctl", *flags, "enable" if enabled else "disable", "--now", timer])
+
+    @staticmethod
+    def write_fstab(text):
+        """Disk Space, Drives (sona drive-use and drive-stop): /etc/fstab with
+        a drive's line added or taken out. The text comes from Sona Manager
+        (fstab_with_drive, fstab_without_drive), which only ever adds or
+        takes out its own lines. Written in one step and to the disk before
+        it replaces the old one, since a broken fstab can stop the computer
+        starting; then systemd reads it again."""
+        with tempfile.NamedTemporaryFile(mode="w", dir=FSTAB.parent, prefix=".fstab.",
+                                         delete=False) as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(f.name, 0o644)
+        os.replace(f.name, FSTAB)
+        subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=120)
 
     @staticmethod
     def maker_pins(patch):

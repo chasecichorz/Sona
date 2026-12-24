@@ -250,5 +250,18 @@
     "commands": [
       "vmctl-view"
     ]
+  },
+  "berry-burst-radio": {
+    "name": "Berry Burst Radio",
+    "about": "live radio stations from all over the world, and any internet radio stream, with the sound of 3,991 real radios, police scanners and weather radios among them. It records what you listen to",
+    "by": "Jessica Mangan",
+    "version": "1.0.0",
+    "commands": [
+      "berry-burst-radio"
+    ],
+    "repo": "sona-linux/berry-burst-radio",
+    "rev": "a91ee66c8ad9d022343ef134eea7b3ac26a0d9d7",
+    "hash": "sha256-h0lii2W3KS9mMOVCSJqMvfZEgN4Fn8x1gdW8wx/N/HM=",
+    "fromCommunity": "berry-burst-radio"
   }
 }
