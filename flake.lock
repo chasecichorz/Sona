@@ -19,11 +19,11 @@
     "barnard-window": {
       "flake": false,
       "locked": {
-        "lastModified": 1798019965,
-        "narHash": "sha256-BwROECHt+udy58EK2VZJi8W8wWFtkI2RzDX7RiJcoo4=",
+        "lastModified": 1798106561,
+        "narHash": "sha256-1fSPt04vKqMNrLSDvWQyQQLGdIyQkzoE9uA8Ae3jlo8=",
         "owner": "sona-linux",
         "repo": "barnard-window",
-        "rev": "0d7c23ba9425c3123d1b8c26edd66a33c26f8866",
+        "rev": "f872c587b676bd02ad14e0f0c33f93e5a571b38d",
         "type": "github"
       },
       "original": {
@@ -292,11 +292,11 @@
     "sona-chat": {
       "flake": false,
       "locked": {
-        "lastModified": 1798019960,
-        "narHash": "sha256-lAdVOkBpmjmabZ7G3gdiukH0uhW1KNgFXOfNeqpz64o=",
+        "lastModified": 1798106269,
+        "narHash": "sha256-b9YxJwxDLNtXFyHh5KxXOVsYDU/r3a+WoquR85X06Y0=",
         "owner": "sona-linux",
         "repo": "sona-chat",
-        "rev": "ba98c37430862e7c3d3fa009e68995b7a6b8dd6c",
+        "rev": "a3244a5dc30f9cb4259e0351929646cd45bad47b",
         "type": "github"
       },
       "original": {
