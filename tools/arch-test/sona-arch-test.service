@@ -1,0 +1,9 @@
+[Unit]
+Description=Sona's Arch test (hidden test machines with a SONATEST drive only)
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/sona-arch-test
+
+[Install]
+WantedBy=multi-user.target
