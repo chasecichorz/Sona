@@ -14,6 +14,16 @@
                          a simple, offline music player with big buttons,
                          for the "Music" tile. Plays the sound files in
                          FOLDER (the child's Music folder by default).
+    sona-kids tiles      says, as JSON, this account's own tiles ("own",
+                         null when it has none) and Sona's ("sona").
+    sona-kids tiles save takes a list of tiles as JSON on its input and
+                         makes it this account's own list.
+    sona-kids tiles reset
+                         takes this account's own list away, so it has
+                         Sona's tiles again.
+                         Sona Manager's Family page runs these three as
+                         the child ("sona kids tiles NAME"), to choose a
+                         child's tiles without a terminal.
 
 Sona Kids is for a sighted small child (Chase's son). It shows only the
 programs a parent chose, each one full-screen; when a program closes, the
@@ -122,33 +132,138 @@ FALLBACK_COLORS = ["#1565c0", "#2e7d32", "#ad1457", "#6a1b9a", "#e65100",
                    "#00838f", "#4527a0", "#c62828", "#558b2f", "#00695c"]
 
 
+def own_tiles_path():
+    """The child's own list of tiles, which wins over Sona's."""
+    return os.path.join(
+        os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+        "sona", "kids-tiles.json")
+
+
+def read_tiles(path):
+    """The list of tiles in a file (a list, or a dictionary with "tiles"),
+    or None when there is none or the file can't be read."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict):
+        data = data.get("tiles")
+    return data if isinstance(data, list) and data else None
+
+
+def usable(chosen):
+    """Only the tiles that have a label and a command."""
+    return [item for item in chosen or []
+            if isinstance(item, dict) and item.get("command") and item.get("label")]
+
+
+def sona_tiles():
+    """The tiles Sona ships with on this computer: SYSTEM_CONFIG's, or the
+    built-in ones."""
+    return usable(read_tiles(SYSTEM_CONFIG)) or [dict(t) for t in DEFAULT_TILES]
+
+
 def tiles():
     """The tiles to show. The child's own list wins over Sona's, Sona's
     file wins over the built-in defaults. A tile with no command is left
     out, and one whose program is not installed is shown but cannot be
     opened (so a parent sees it is missing instead of a tile vanishing)."""
-    own = os.path.join(
-        os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
-        "sona", "kids-tiles.json")
-    chosen = None
-    for path in (own, SYSTEM_CONFIG):
-        try:
-            with open(path) as f:
-                data = json.load(f)
-        except (OSError, ValueError):
+    return usable(read_tiles(own_tiles_path())) or sona_tiles()
+
+
+# A tile a parent saves (sona-kids tiles save): the words it may have, and
+# how long they may be. The list is short and the words plain, so nothing
+# odd reaches the grid.
+TILE_WORDS = {"label": 60, "command": 400, "icon": 300, "color": 7}
+MOST_TILES = 30
+
+
+def clean_tile(item):
+    """One tile to save, checked: a dictionary with a label and a command,
+    and nothing else but an icon and a colour. Raises ValueError, in plain
+    words, for anything else."""
+    if not isinstance(item, dict):
+        raise ValueError("Each tile must have a name and a program.")
+    out = {}
+    for key, value in item.items():
+        if key not in TILE_WORDS:
             continue
-        if isinstance(data, dict):
-            data = data.get("tiles")
-        if isinstance(data, list) and data:
-            chosen = data
-            break
-    if not chosen:
-        chosen = DEFAULT_TILES
-    out = []
-    for item in chosen:
-        if isinstance(item, dict) and item.get("command") and item.get("label"):
-            out.append(item)
+        if key == "command" and isinstance(value, list):
+            if not value or not all(isinstance(w, str) and w for w in value):
+                raise ValueError("A tile's program is not right.")
+            value = shlex.join(value)
+        if not isinstance(value, str):
+            raise ValueError(f"A tile's {key} must be words.")
+        value = value.strip()
+        if len(value) > TILE_WORDS[key] or any(ch in value for ch in "\n\r\0"):
+            raise ValueError(f"A tile's {key} is too long, or has more than one line.")
+        if key == "color" and value and not (
+                value.startswith("#") and len(value) == 7
+                and all(ch in "0123456789abcdefABCDEF" for ch in value[1:])):
+            raise ValueError("A tile's colour must be like #1565c0.")
+        if value:
+            out[key] = value
+    if not out.get("label") or not out.get("command"):
+        raise ValueError("Each tile must have a name and a program.")
+    if not argv_of(out["command"]):
+        raise ValueError(f"The tile {out['label']} has no program to open.")
     return out
+
+
+def save_tiles(chosen):
+    """Makes chosen (a list of tiles) this account's own list, in one step:
+    a save that is cut short leaves the old list, never half a file.
+    Returns the tiles as saved."""
+    if not isinstance(chosen, list) or not chosen:
+        raise ValueError("Choose at least one tile. With none, the child would "
+                         "have nothing to open.")
+    if len(chosen) > MOST_TILES:
+        raise ValueError(f"That is too many tiles. Choose {MOST_TILES} at the most.")
+    clean = [clean_tile(item) for item in chosen]
+    path = own_tiles_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".new"
+    with open(tmp, "w") as f:
+        json.dump(clean, f, indent=1)
+        f.write("\n")
+    os.replace(tmp, path)
+    return clean
+
+
+def tiles_command(args):
+    """sona-kids tiles [save | reset], for Sona Manager (see the top)."""
+    if args == []:
+        own = read_tiles(own_tiles_path())
+        print(json.dumps({"own": usable(own) if own is not None else None,
+                          "sona": sona_tiles()}))
+        return 0
+    if args == ["save"]:
+        try:
+            chosen = json.loads(sys.stdin.read())
+            clean = save_tiles(chosen)
+        except ValueError as e:
+            print(e if not isinstance(e, json.JSONDecodeError)
+                  else "The list of tiles could not be read.", file=sys.stderr)
+            return 1
+        except OSError as e:
+            print(f"The tiles couldn't be saved: {e.strerror or e}.", file=sys.stderr)
+            return 1
+        print(json.dumps({"saved": clean}))
+        return 0
+    if args == ["reset"]:
+        try:
+            os.remove(own_tiles_path())
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            print(f"The own list couldn't be taken away: {e.strerror or e}.",
+                  file=sys.stderr)
+            return 1
+        print(json.dumps({"own": None, "sona": sona_tiles()}))
+        return 0
+    print("sona-kids tiles | tiles save | tiles reset", file=sys.stderr)
+    return 2
 
 
 def argv_of(command):
@@ -309,6 +424,9 @@ class Launcher(Gtk.Window):
         self.stick()
         self.connect("delete-event", lambda *_: True)   # cannot be closed
         self.connect("key-press-event", self.on_key)
+        # A parent who chose other tiles in Sona Manager (from the grown-up
+        # window, say) sees them when the grid has the keyboard again.
+        self.connect("focus-in-event", lambda *_: self.tiles_changed())
 
         screen = Gdk.Screen.get_default()
         css = Gtk.CssProvider()
@@ -374,11 +492,18 @@ class Launcher(Gtk.Window):
             pass
         self.hold.connect("pressed", lambda *_: self.begin_exit())
 
+    def tiles_changed(self):
+        """Shows the tiles again if the list has changed since it was shown."""
+        if self.running is None and tiles() != self.shown:
+            self.build_tiles()
+        return False
+
     def build_tiles(self):
         for child in self.flow.get_children():
             self.flow.remove(child)
         self.first_button = None
-        for i, tile in enumerate(tiles()):
+        self.shown = tiles()
+        for i, tile in enumerate(self.shown):
             button = self.make_tile(tile, i)
             self.flow.add(button)
             if self.first_button is None and button.get_sensitive():
@@ -787,6 +912,8 @@ def main():
     args = sys.argv[1:]
     if args == ["leave"]:
         return ask_launcher_to_leave()
+    if args and args[0] == "tiles":
+        return tiles_command(args[1:])
     if args and args[0] == "music":
         window = MusicPlayer(music_folder(args[1:]))
     elif args:

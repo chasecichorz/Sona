@@ -15,6 +15,9 @@
 #   - Leaving needs the parent's password: the parent account and the
 #     password check are in place, and Control+Alt+Shift+Q leaves from
 #     inside a game (and can close it).
+#   - A parent can choose the child's tiles (sona kids tiles, which Sona
+#     Manager's Family page uses): read and saved as the child, never
+#     written by root through a link in the child's home folder.
 #
 # Run it with:   nix build -L .#sona-kids-vm-test
 #
@@ -218,6 +221,33 @@ def ok(pw):
 sys.exit(0 if (ok("parentpw") and not ok("wrongpw")) else 1)
 '''
     machine.succeed(kid("python3 -c " + "'" + check.replace("'", "'\\''") + "'"), timeout=60)
+
+with subtest("A parent chooses the tiles without a terminal (sona kids tiles)"):
+    # Sona Manager's Family page, Choose the tiles for the selected account,
+    # runs these as root through the password window. Root asks sona-kids,
+    # run as the child, so root never writes in the child's home folder.
+    import json
+    own = "/home/kid/.config/sona/kids-tiles.json"
+    now = json.loads(machine.succeed("sona kids tiles kid").strip().splitlines()[-1])
+    assert now["own"] is None, now
+    assert [t["label"] for t in now["sona"]][:2] == ["Calculator", "Memory Match"], now
+    machine.fail("sona kids tiles parent")
+    # A link the child left where the list goes, to a file only root may
+    # change: saving replaces the link and never writes through it.
+    machine.succeed(kid(f"mkdir -p /home/kid/.config/sona && ln -sfn /etc/sona/kids-users {own}"))
+    users_before = machine.succeed("cat /etc/sona/kids-users")
+    chosen = json.dumps([{"label": "Memory Match", "command": "purple-desserts"},
+                         {"label": "Calculator", "command": "gnome-calculator",
+                          "icon": "accessories-calculator"}])
+    machine.succeed(f"echo '{chosen}' | sona kids tiles kid save")
+    assert machine.succeed("cat /etc/sona/kids-users") == users_before
+    machine.succeed(f"test -f {own} && test ! -L {own}")
+    assert machine.succeed(f"stat -c %U {own}").strip() == "kid"
+    seen = json.loads(machine.succeed(kid("sona-kids tiles")).strip().splitlines()[-1])
+    assert [t["label"] for t in seen["own"]] == ["Memory Match", "Calculator"], seen
+    machine.fail("echo '[]' | sona kids tiles kid save")
+    machine.succeed("sona kids tiles kid reset")
+    machine.fail(f"test -e {own}")
 
 with subtest("Nothing that matters failed to start"):
     failed = machine.succeed("systemctl --failed --no-legend --plain | awk '{print $1}'").split()
