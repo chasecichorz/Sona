@@ -22,8 +22,10 @@ from this checkout's nixpkgs ("nix shell --inputs-from"). It took 6 minutes on D
 4. Updates the whole computer with Sona Manager's Updates category: Check for updates, Install
    now, the password typed into the Sona desktop's password window, then pacman -Syu from
    Arch's mirrors and sonalinux.com/arch, as on a person's computer. The disc is older than the
-   repositories, so there is always something to update. (Without --sona-tools it uses the
-   Sona Manager of the published packages.)
+   repositories, so there is always something to update. (Without --sona-tools the update is
+   made by the Sona Manager the disc installed, which can be older than the published one; the
+   disc of December 23, 2026 has one that stops at Arch's sdl2-compat. Use --sona-tools to test
+   today's.)
 5. Starts the updated computer again: Linda must be heard, and Sona Manager's Check for updates
    must say that nothing is left to install.
 

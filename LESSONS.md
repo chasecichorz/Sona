@@ -609,6 +609,15 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
      follow it inside the mount instead.
   4. Linda's welcome dialog comes back at every start until someone
      presses OK in it. That is what is heard first after every restart.
+  5. Without --sona-tools, the update is made by the Sona Manager that the
+     published disc installed, not today's. The disc of December 23 has
+     one from before the fix in point 1, so a run without --sona-tools
+     (with only --package, for example) stops at sdl2-compat, whatever the
+     packages under test are. That is a finding about computers installed
+     from that disc, not about the change being tested. Run with
+     "--sona-tools ." to test today's Sona Manager; when a run fails at
+     the update, its log now shows pacman's questions and its list of
+     packages ("pacman asked"), with any "[removal]", from every try.
 
 
 ## 6. Made-up hardware

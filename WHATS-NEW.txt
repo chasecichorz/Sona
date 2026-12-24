@@ -10,6 +10,13 @@ says.
 December 24, 2026
 -----------------
 
+- Sona on Arch: when Sona Manager stops a change because pacman would
+  remove a program and nothing would take its place, it now says which
+  programs, and what to do: remove them in Installed Programs first, then
+  try again. Before, it only said "Pacman proposed removing other
+  packages". A package that Arch or Sona renames (Arch's sdl2 became
+  sdl2-compat) is still replaced by itself during an update.
+
 - After Reset this computer, Remove everything, the first-start setup
   that makes the new account now opens in a window that Linda reads,
   instead of a text screen that talks by itself. It asks the same
