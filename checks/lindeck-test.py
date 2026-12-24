@@ -66,8 +66,8 @@ with subtest("Linda runs, started once, by Sona"):
     # Long enough for a second start (LinDeck's own waited two seconds).
     machine.sleep(30)
     machine.succeed(person("linda -k"))
-    log = machine.succeed("cat /home/sona/.local/state/linda/nvda.log")
-    starts = log.count("Starting NVDA")
+    linda_log = machine.succeed("cat /home/sona/.local/state/linda/nvda.log")
+    starts = linda_log.count("Starting NVDA")
     print(f"Linda's log has {starts} start(s).")
     assert starts == 1, f"Linda was started {starts} times."
     machine.fail("test -e /home/sona/.local/state/linda/nvda-old.log")
@@ -114,8 +114,9 @@ with subtest("Add or Remove Programs installs through Sona Manager"):
       mkdir -p /tmp/standin
       cat > /tmp/standin/sona <<'EOF'
 #!/bin/sh
-# STAND-IN for Sona Manager: what it was asked, and as whom.
-echo "$(id -u) $*" >> /tmp/sona-ran
+# STAND-IN for Sona Manager: what it was asked, a file for each account
+# that ran it (root may not write into a file of someone else's in /tmp).
+echo "$*" >> /tmp/sona-ran-$(id -u)
 case "$1" in
   find) echo "Searching. The first search takes about 15 seconds."
         echo "hello: A program that produces a familiar, friendly greeting" ;;
@@ -134,14 +135,17 @@ EOF
     machine.send_key("alt-f")
     machine.sleep(1)
     machine.send_chars("hello\n")
-    machine.wait_until_succeeds("grep -q ' find hello$' /tmp/sona-ran", timeout=30)
+    machine.wait_until_succeeds("grep -qx 'find hello' /tmp/sona-ran-1000", timeout=30)
     machine.sleep(3)
     # The list of what was found has the focus: Enter installs the first.
     machine.send_key("ret")
-    machine.wait_until_succeeds("grep -q '^0 add hello$' /tmp/sona-ran", timeout=60)
+    # As root (sudo, as Sona Manager's own window does when no password is
+    # needed), and the result is said in a message box of its own.
+    machine.wait_until_succeeds("grep -qx 'add hello' /tmp/sona-ran-0", timeout=60)
     machine.sleep(4)
     machine.screenshot("lindeck-installed")
-    print(machine.succeed("cat /tmp/sona-ran"))
+    print(machine.succeed("cat /tmp/sona-ran-*"))
+    print(machine.succeed(person("xdotool search --onlyvisible --name . getwindowname %@ || true")))
     print(machine.succeed("cat /tmp/addremove.log || true"))
 
 with subtest("Nothing that matters failed to start"):

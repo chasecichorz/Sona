@@ -958,9 +958,9 @@ what you chose there (the look, the sounds, keyboard, mouse and power
 settings, keys you made) was carried over.
 
 MATE is still installed, as a second choice, and i3 with I38 (Stormux's
-accessible setup for the i3 window manager) and KDE Plasma can be
-installed too. Sona Manager's Desktops category (in the System group)
-lists the four, says which are installed, and chooses which one starts
+accessible setup for the i3 window manager), KDE Plasma and LinDeck
+Classic can be installed too. Sona Manager's Desktops category (in the
+System group) lists the five, says which are installed, and chooses which one starts
 when you log in. Install the selected desktop and Remove the selected
 desktop rebuild Sona with only the desktops you keep (any one can go,
 even the Sona desktop, as long as one stays; Sona Kids accounts keep the
@@ -989,6 +989,48 @@ installed) into .config/autostart in your home folder, which every
 desktop reads, so Orca would talk over Linda. Sona takes that entry away
 again at once, on NixOS and Arch: the screen reader is the one you chose
 (Control+Alt+Shift+S switches).
+
+LinDeck Classic
+---------------
+
+LinDeck Classic is Aaron's desktop that works as Windows XP and 7 do, for
+screen reader users: a taskbar with the Start button, Explorer, Notepad,
+Calculator, Command Prompt, Picture Viewer, Task Manager and Control
+Panel. It is not installed unless you choose it: Sona Manager, Desktops,
+LinDeck Classic, Install the selected desktop (in a terminal: sona
+desktop add lindeck), then Use the selected desktop (sona desktop
+lindeck), and log out. The login screen's list of sessions has "LinDeck
+Classic" too. Remove the selected desktop takes it away again.
+
+Its keys are Windows' own: the Windows key opens the Start menu,
+Windows+E Explorer, Windows+R Run, Windows+D the desktop, Alt+Tab
+switches windows, Windows+L locks the computer, Control+Alt+Delete opens
+LinDeck Security (Lock Computer, Log Off, Shut Down, Change Password, Task
+Manager), and Control+Shift+Escape opens Task Manager. Sona's own keys
+(such as the Super key menu and Control+Alt+N) are not in it; Linda's
+keys are.
+
+On Sona it works with Sona's own parts:
+- The screen reader is the one you chose in Sona Manager, Speech, started
+  by Sona as in its other desktops, so only one ever talks. An account
+  with accessibility off gets none.
+- The lock screen (Windows+L) asks for your password, if your account
+  has one; without one, Enter unlocks it.
+- Control Panel's Add or Remove Programs finds, installs and removes
+  programs with Sona Manager. Date and Time changes the time zone, and
+  Change Password your password, through Sona Manager too. Each may ask
+  for your password first, in Sona's password window, and each says in a
+  message box how it went.
+- Shut Down offers Log off, Shut down (the computer turns off) and
+  Restart.
+- Command Prompt is the terminal for programs that need one, but only in
+  LinDeck Classic: the other desktops keep MATE Terminal.
+
+On Sona on Arch, LinDeck Classic is the lindeck-classic package, which
+Sona installs; the Desktops category chooses it, as on NixOS. Sona builds
+it from Chase's copy of Aaron's work, with the changes listed in
+/usr/share/doc/lindeck-classic/SONA-CHANGES.txt (on NixOS in the package's
+share/doc folder).
 
 - The Desktop (Super+D) is one plain list of what is in your Desktop
   folder, with your home folder and the trash at the top. Enter opens
@@ -3210,7 +3252,7 @@ shortcuts for those same buttons.
   saved network (or Delete) forgets one. Also turns Wi-Fi on or off.
 - Main Menu: the Sona Main Menu's style, and how its Programs are shown.
 - Desktops: which desktops this computer has (the Sona desktop, MATE,
-  i3 with I38, KDE Plasma), and which starts when you log in. Enter (or Use the
+  i3 with I38, KDE Plasma, LinDeck Classic), and which starts when you log in. Enter (or Use the
   selected desktop) chooses one; it starts the next time you log in.
   Install the selected desktop and Remove the selected desktop (or
   Delete) rebuild Sona with only the desktops you keep. In a terminal:

@@ -130,7 +130,7 @@ Since December 5 Sona has had a desktop of its own (from December 18 to
 19 it was MATE again, then this desktop came back). Which desktops a
 computer has is chosen in Sona Manager's Desktops category and kept in
 /etc/nixos/sona-desktops.json (desktops.nix): the Sona desktop, MATE, i3
-with I38 and KDE Plasma are each built in only when chosen, and removing one rebuilds
+with I38, KDE Plasma and LinDeck Classic are each built in only when chosen, and removing one rebuilds
 without it. No file means the Sona desktop and MATE. Between the Sona
 desktop and MATE each person chooses: choosing MATE in Sona Manager,
 Desktops (or "sona desktop mate") writes "mate"
@@ -138,7 +138,13 @@ into ~/.config/sona/desktop, and the session's start (sona-desktop.nix)
 starts MATE instead, with Sona's keys as MATE keyboard shortcuts; "i3"
 starts sona-i3-session (i38.nix), which runs I38's setup with its
 defaults at the person's first log in to i3 and only copies I38's
-scripts over after that, then starts i3. KDE
+scripts over after that, then starts i3; "lindeck" starts LinDeck
+Classic's lindeck-session (lindeck-classic.nix, built from Chase's fork
+of Aaron's LinDeck OS, branch sona, by way of sona-linux/lindeck-os; its
+SONA-CHANGES.txt lists the changes). On Sona LinDeck starts no screen
+reader itself: Sona's linda.desktop (OnlyShowIn has LinDeck) starts the
+person's choice through sona-reader, and LinDeck's own autostart runs it,
+with Sona's password window and the reader guard (sona-desktop.nix). KDE
 runs on Wayland (Plasma 6.8 has no X11 session), so it is chosen for the
 whole computer ("start": "kde" makes "plasma" the login's session), and
 Linda takes its keys there through linda-keyd. Without MATE, the Sona
