@@ -10,6 +10,25 @@ says.
 December 24, 2026
 -----------------
 
+- SonoBus can now be set up as fully as in SonoBus's own window. You can
+  choose your send quality (Opus from 16 to 256 kilobits a second for
+  each channel, or PCM 16, 24 or 32 bit) with Control+Shift+S, and mono or
+  stereo with Control+Shift+O. For each person in the People list you can
+  set their pan (Shift+Left and Shift+Right), the quality you ask them to
+  send you (Q) and the quality you send them (Shift+Q), whether they get
+  your sound (D), and their jitter buffer, automatic or fixed in
+  milliseconds (B), with a reset (R). L says their level, delay and packet
+  loss when you ask, instead of the delay changing in their line all the
+  time. Alt+Enter or F4 shows all of one person's settings together. Also
+  new: a level for hearing yourself, everyone's volume and muting
+  everyone, the metronome, what is recorded and in which format (F7),
+  public groups (Control+G), copying a group's link (Control+K) and adding
+  a group from one, the sound device's buffer size and a fixed network
+  port. Every one of them has a control you can see and a key; F1 in
+  SonoBus lists them. Your choices are kept, and nothing you set before
+  changes. SonoBus is in Sona Manager's All Software, Made by the Sona
+  team, if it is not installed yet.
+
 - Linda, the screen reader, is at its newest version (December 24). Among
   what is new: Evolution's message text can be read and edited when you
   write an email, long text boxes in Chromium-based browsers are read
