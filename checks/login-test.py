@@ -169,7 +169,7 @@ with subtest("Someone else logs in, and they are heard"):
     said("Sona login. Who is logging in?")
     machine.sleep(3)
     for _ in range(3):
-        if machine.execute(f"{VOICE_LOG} | tail -n 3 | grep -qF 'Said: Jon Test'")[0] == 0:
+        if machine.execute(f"{VOICE_LOG} | tail -n 3 | grep -q 'Said: .*Jon Test,'")[0] == 0:
             break
         machine.send_key("down")
         machine.sleep(2)

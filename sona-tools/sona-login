@@ -855,10 +855,13 @@ class Screen:
         self.list.select_row(self.list.get_row_at_index(start))
         self.show("people", self.list.get_row_at_index(start))
         n = len(self.people)
+        # One message with the person the list is on: said as two, the
+        # second took the place of the first while Speech Dispatcher was
+        # still starting, and only the name was heard.
         self.set_prompt("Who is logging in? Choose with the arrow keys, then press Enter.",
                         f"Who is logging in? {n} people. Choose with the up and "
-                        f"down arrows, then press Enter.", first=first)
-        self.say(self.row_words(self.list.get_selected_row()), interrupt=False)
+                        f"down arrows, then press Enter.", first=first,
+                        more=" " + self.row_words(self.list.get_selected_row()) + ".")
 
     def row_words(self, row):
         if not row:
