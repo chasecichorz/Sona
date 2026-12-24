@@ -10,6 +10,13 @@ says.
 December 24, 2026
 -----------------
 
+- Fixed: some laptops had Wi-Fi but no internet after the last update.
+  The new Linux kernel 7.4 broke Realtek's newest Wi-Fi cards (RTL8922AE):
+  they joined the network, but no web page or program could reach the
+  internet. Sona stays on kernel 7.3 until a fixed 7.4 is out. If your
+  laptop has no internet, choose the earlier Sona version at startup,
+  then run Update everything again.
+
 - LinDeck Classic, Aaron's desktop that works as Windows XP and 7 do, is
   now one of the desktops in Sona Manager, Desktops: a taskbar with the
   Start button on the Windows key, Explorer, Notepad, Control Panel and
