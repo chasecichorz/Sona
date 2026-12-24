@@ -40,10 +40,12 @@ Options:
                         pacman.conf, whose address has sonalinux.com/arch in it, so that Sona
                         Manager takes it for Sona's (its app updates look only there) and the
                         update finds it. More than one may be given.
-  --apps-first          in Updates, press Update apps now first (with the password), wait for it
-                        and for what it brought to finish, then update as usual. That is what a
-                        person with an older Sona Manager is told to do (sona-manager-catch-up
-                        in the Arch packaging).
+  --apps-first          in Updates, first the update (which a Sona Manager from before December
+                        24, 2026 stops at Arch's sdl2-compat; it also fetches every repository's
+                        list, which Update apps now needs), then Update apps now with the
+                        password, a wait for what it brought to finish, and the update again.
+                        That is what a person with an older Sona Manager does and is then told
+                        (sona-manager-catch-up in the Arch packaging).
   --sona-tools SOURCE   a Sona checkout's programs, put in place of the installed files made
                         from them before the checks, and again after every pacman run (so the
                         update runs with them too). SOURCE is a folder (". " for this one) or a
@@ -454,10 +456,11 @@ class Test:
             if "support" not in manager.lower():
                 self.fail(f"start {name}: Linda did not read Get Support when Sona Manager opened")
             if phase == "check" and self.o.apps_first:
-                apps = self.between(heard, marks, "update-apps", "check-for-updates")
+                apps = self.between(heard, marks, "update-apps", "notice")
                 self.say(f"start {name}, heard in Update apps now and after: {apps[:700] or '(nothing)'}")
+                # Parts of the notice, since whisper mishears some ("brought up to read").
                 if "caught-up" in dict(marks) and not any(
-                        w in apps.lower() for w in ("this computer again", "brought up to date")):
+                        w in apps.lower() for w in ("computer again", "brought up", "then install now")):
                     self.fail(f"start {name}: the notice that Sona Manager caught up was not heard")
             if phase == "check":
                 for word in ("update", "speech", "install"):

@@ -8,9 +8,10 @@ into the machine's own X server, and what has the keyboard read from the accessi
                        goes into each. Then, in Updates: Check for updates, Install now, the
                        password in the password window, and the update's own result.
     manager.py check apps-first
-                       the same, but in Updates Update apps now first, with the password, and
-                       its result; then a wait for what it brought (sona-manager-catch-up, on an
-                       older Sona Manager) to finish, before Check for updates.
+                       the same, but in Updates first the update (which a Sona Manager from
+                       before December 24, 2026 stops), then Update apps now, with the
+                       password, and a wait for what it brought (sona-manager-catch-up) to
+                       finish; then the update again.
     manager.py after   the same start, then Check for updates must say that there is nothing
                        left to install.
 
@@ -259,11 +260,38 @@ def password():
 CATCH_UP_LOG = "/var/log/sona-manager-catch-up.log"
 CATCH_UP_END = ("up to date:", "nothing to do", "left as it is", "left for the full update",
                 "did not install", "could not", "no newer", "still busy")
+UPDATE_END = ["update completed", "error", "failed", "didn't", "not accepted", "nothing changed"]
+
+
+def catch_up_last():
+    try:
+        with open(CATCH_UP_LOG) as f:
+            return (f.read().strip().splitlines() or [""])[-1]
+    except OSError:
+        return ""
 
 
 def update_apps_first():
-    """Updates, Tab to Update apps now, press it, the password, its result. Then, while what it
-    brought finishes, the catch-up's own log (sona-manager-catch-up) until it says it ended."""
+    """What a person with a Sona Manager from before December 24, 2026 does: the update first
+    (that Sona Manager stops it at Arch's sdl2-compat), then Updates, Tab to Update apps now,
+    the password, and a wait for what it brought (sona-manager-catch-up) to end."""
+    said = check_for_updates()
+    if said is None:
+        return
+    if "updates are available" in said.lower():
+        # The full update also fetches every repository's list, which a computer fresh from
+        # the disc does not have yet; Update apps now needs them.
+        mark("first-update")
+        press("alt+i")
+        password()
+        said = wait_dialog(6000, UPDATE_END)
+        say("the first update said:", said or describe(focus["now"]))
+        pump(8)
+        press("return")
+        pump(3)
+    else:
+        press("return")
+        pump(3)
     node = go("t", "Updates")
     if node is None:
         return
@@ -275,26 +303,20 @@ def update_apps_first():
     mark("update-apps")
     press("space")
     password()
-    said = wait_dialog(1800, ["updated", "error", "no app", "nothing", "open", "tried again", "failed"])
-    check(said is not None and not said.lower().startswith("error"), "Update apps now finished",
-          said or describe(focus["now"]))
-    pump(8)
-    press("return")
-    end, last = time.time() + 900, ""
+    # Update apps now answers in Sona Manager's Log (not a dialog), which the accessibility bus
+    # did not show here, so the catch-up's own log says when it is over: it starts while the
+    # apps are updated. Linda's reading of its notice is checked by test-arch.py.
+    end, last = time.time() + 1800, ""
     while time.time() < end:
-        try:
-            with open(CATCH_UP_LOG) as f:
-                last = f.read().strip().splitlines()[-1:] or [""]
-                last = last[0]
-        except OSError:
-            last = ""
+        pump(5)
+        last = catch_up_last()
         if any(w in last for w in CATCH_UP_END):
             break
-        pump(5)
     mark("caught-up")
     check("up to date:" in last, "Sona Manager caught up after Update apps now", last or "(no catch-up log)")
     # Time for the desktop to read the catch-up's notice aloud.
     pump(20)
+    mark("notice")
 
 
 def update():
@@ -313,7 +335,7 @@ def update():
     password()
     mark("updating")
     started = time.time()
-    said = wait_dialog(6000, ["update completed", "error", "failed", "didn't", "not accepted", "nothing changed"])
+    said = wait_dialog(6000, UPDATE_END)
     minutes = round((time.time() - started) / 60)
     if said is None:
         check(False, "the update finished within 100 minutes", describe(focus["now"]))
