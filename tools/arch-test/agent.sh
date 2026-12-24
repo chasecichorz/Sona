@@ -227,7 +227,7 @@ check | after)
 	fi
 	pacman -Q > "$state/packages-$phase"
 	apps=
-	[ "$phase" = check ] && [ -f "$drive/apps-first" ] && apps=apps-first
+	[ "$phase" = check ] && [ -f "$drive/apps-first" ] && apps="apps-first"
 	as_user python3 -u "$drive/manager.py" "$phase" $apps
 	rc=$?
 	say "MARK manager-done"
