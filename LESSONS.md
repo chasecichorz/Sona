@@ -170,6 +170,14 @@ means a free hidden display number such as :91 or :93, never :0.
   This is how a MIDI rescan that stopped Sona Studio songs after about
   three seconds was found, and how Virtual Cables' on-air modes were
   checked tone by tone.
+- Several programs that each need their own microphone and speakers (a
+  group of SonoBus instances): give each a whole private PipeWire, with its
+  own XDG_RUNTIME_DIR, rather than sorting them out inside one. Each then
+  uses its default devices, as on a real computer, and what one sends is
+  measured at another's null sink. SonoBus's tests (tests/sbtest.py in
+  sona-linux/sonobus) do this for three instances on a connection server
+  of their own, inside bubblewrap with --unshare-net, so no real server or
+  group can be reached.
 - A voice chat test needs a microphone, and OpenAL Soft's "wave" backend
   (the usual way to keep a test silent) has none: talking then fails with
   "no microphone was found", and every check that only looked at chat
@@ -355,6 +363,20 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   in the private HOME's .libao. It splits text at full stops, so join the
   lines before comparing. LogLevel 5 also logs every message received
   and its priority. Tux Typing's speech was tested this way (2026-12-22).
+- Reading a window's controls with pyatspi: ask for STATE_VISIBLE, not
+  STATE_SHOWING. GTK 3 says "not showing" for a control scrolled out of
+  view, so a check of every control's name skipped the SonoBus window's
+  message box and found nothing wrong.
+- Two mnemonics with the same letter in one window (Alt+W for "WAV" and
+  for "The mix without you"): GTK then only moves between them, and
+  chooses neither. The menu bar's letters count too. Give each its own.
+- In a GTK 3 dialog, Enter on a check box or radio button toggles it and
+  does not press OK. Windows users expect OK. The SonoBus window catches
+  Enter on those in its dialogs and answers OK (enter_is_ok); Space still
+  toggles.
+- A label's mnemonic for a GtkListBox focuses the list box, not a line in
+  it, so the keys meant for a line go nowhere. Connect the list box's
+  "mnemonic-activate" and give the selected line the keyboard.
 - Xvfb -displayfd FD picks a free display number itself and writes it
   to FD. No number to guess, and no clash with :0 or another helper's.
   Inside a Nix build's sandbox it often picks :0, which there is the
@@ -510,6 +532,34 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   test script makes the file there before start_all()
   (checks/drives-vm-test.py). virtualisation.emptyDiskImages are drives
   inside the computer.
+- A NixOS test machine's own mounts (qemu-vm.nix) replace every other
+  fileSystems definition: it sets fileSystems with mkVMOverride. A
+  module's drives (sona-extra.nix's "drives") were silently left out of
+  the machine's /etc/fstab, and nothing said why. Give them again at the
+  same priority in the test (lib.mkVMOverride on each; flake.nix,
+  sona-inside-drives-test). A real Sona has no such override.
+- "Only one test driver at a time" (above) is about its network: the
+  driver puts its vde_switch socket in XDG_RUNTIME_DIR. Run outside the
+  sandbox, it used the person's real runtime folder, and a second driver
+  then hung at "start all VLans". Give each driver its own
+  (XDG_RUNTIME_DIR=/tmp/NAME/run, mode 700); then two run side by side.
+- Sona Manager in a test machine with no login screen thinks a change of
+  how it logs in waits for a restart (login_change_waiting), and runs
+  "nixos-rebuild boot", which opens nothing now. Tell it the machine
+  logs in at the text console (sona.textConsoleLogin in
+  /etc/nixos/sona-settings.json), as checks/inside-drives-vm-test.py does.
+- The test driver runs commands with pipefail: "yes | btrfstune" failed
+  although btrfstune worked, because yes lost its pipe. Use "echo y |".
+- Restart a test machine into another prebuilt system: set
+  os.environ["QEMU_KERNEL_PARAMS"] = "init=TOPLEVEL/init" before
+  machine.start(); the last init= on the kernel's line wins
+  (checks/inside-drives-vm-test.py, into a specialisation).
+- Sona's NixOS with Linux 7.1 or later gets the newer NTFS tools
+  (ntfsprogs-plus: ntfsck, mkntfs), and no ntfsfix and no ntfs-3g. Sona
+  Manager's NTFS check called ntfsfix, which was missing on every real
+  Sona, while the test machine, which added ntfs3g itself, passed. Set a
+  test machine up as Sona is (boot.kernelPackages, supportedFilesystems)
+  instead of adding the tools by hand.
 
 ### Hand-made QEMU, for the install discs
 
@@ -972,6 +1022,15 @@ a virtual machine.
   that runs against a stand-in website on 127.0.0.1 inside the test
   (checks/audiovault-test.py shows the pattern). Every message goes
   through self.say, so it is logged and spoken.
+- SonoBus (sona-linux/sonobus and sonobus-window): a person's volume is
+  applied twice on its way out, so -6 dB is heard 12 dB quieter, as in
+  SonoBus's own window (heard_gain_db). A person's pan follows their own
+  layout when they change between mono and stereo, again as in SonoBus's
+  window. SonoBus remembered each person's settings only for people who
+  had left; a headless SonoBus now also keeps them for those still there
+  when it quits (commitAllPeerCaches). "Reset Dropped" resets only the
+  dropped packets, so the control socket counts the received ones from
+  the reset itself (packet_loss_percent).
 - Many helpers changing one big file at once: give each helper one place
   for its new code and let it touch shared lines one line each. Keep
   README.txt and WHATS-NEW.txt out of their hands; the one who merges

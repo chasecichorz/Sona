@@ -700,7 +700,8 @@ from Sona's boot menu: save the key first, or turn BitLocker off.
 
 Sona opens Windows' drives (NTFS) and exFAT USB sticks, in Files and in
 the terminal. To check, repair or format one: Sona Manager, Disk Space,
-"Drives: check, repair or format". If Windows' drive opens read only, or can't be opened,
+"Drives: use, check, repair or format". The same window opens a drive
+inside the computer at every start ("Use this drive as it is"). If Windows' drive opens read only, or can't be opened,
 Windows didn't fully shut down (Fast Startup or hibernation). Start
 Windows and shut it down while holding Shift, or turn Fast Startup off
 for good: Control Panel, Power Options, "Choose what the power buttons
@@ -2764,30 +2765,60 @@ It is not installed by default. To add it: Sona Manager, All
 Software, Made by the Sona team, SonoBus. Or in a terminal: sona add
 sona-sonobus. It then appears in the menu under Sound and Video.
 
-The window has views; Tab moves between them: your saved Groups, the
-People in the group, your own sound (microphone volume, mute, hearing
-yourself, recording), the Chat, and Messages. F10 opens the menus, F1
-lists every key, and every action also has a button for the mouse.
+The window has seven parts, from top to bottom: your saved Groups, the
+People in the group, Sending, Receiving, Metronome and recording, the
+Chat, and Messages. Tab goes through everything, F6 from part to part,
+and Alt+1 to Alt+7 straight to one. F10 opens the menus, where each action
+has its key written next to it, and F1 lists every key. Every action also
+has a control you can see and click.
 
-- Control+N adds a group: a name for your list, the group name everyone
-  uses, the password, your name as the others see it, and the server
-  (normally aoo.sonobus.net, the free public SonoBus server). Enter on a
-  group joins it, or leaves it.
-- In People, each line says the person, their volume, whether you muted
-  them, and the delay to them. Left and Right arrows change their
-  volume, Control+M mutes them for you, S is solo, B their buffer
-  (Automatic is right almost always), P a private message.
-- Control+Shift+M mutes your microphone, Control+Shift+Up and Down make
-  it louder or quieter, Control+Shift+H lets you hear yourself.
+- Groups: Control+N adds a group: a name for your list, the group name
+  everyone uses, the password, your name as the others see it, the server
+  (normally aoo.sonobus.net, the free public SonoBus server), and whether
+  it is public (anyone on the server can find it). Enter on a group joins
+  it, or leaves it. Control+K copies the group's link to send to the
+  others (the password is in it), Control+Shift+N adds a group from a
+  link, and Control+G shows the public groups of a server.
+- People: each line says the person, their volume, their pan, and
+  whether you muted them, hear only them (solo) or do not send to them.
+  Left and Right change their volume, Shift+Left and Shift+Right their
+  pan, M mutes them for you, S is solo, D sends them your sound or not,
+  Q is the quality you ask them to send you (kept, and asked again the
+  next time), Shift+Q the quality you send them, B their jitter buffer
+  (automatic, or fixed in milliseconds), R resets it, P writes them a
+  private message. L says their level, delay and packet loss now; they
+  are not read out all the time. Alt+Enter or F4 shows all of one
+  person's settings together.
+- Sending: Control+Shift+S is your send quality: Opus, from 16 to 256
+  kilobits a second for each channel (96 is a good choice; less is not
+  recommended), or PCM 16, 24 or 32 bit, uncompressed, with the least
+  delay and the most network. Control+Shift+O sends in mono or stereo.
+  Control+Shift+M mutes your sending, Control+Shift+Up and Down make your
+  microphone louder or quieter, Control+Shift+H lets you hear yourself,
+  and Alt+Shift+Up and Down change how loud.
+- Receiving: Control+Shift+E mutes everyone, Control+Shift+Page Up and
+  Page Down make everyone louder or quieter, Control+Shift+B is the jitter
+  buffer for people who join, Control+Shift+R resets everyone's buffer,
+  and F5 says everyone's level, delay and packet loss.
+- Metronome and recording: Control+Shift+K turns the metronome on or off,
+  Alt+Shift+Right and Left change its tempo, Alt+Shift+Page Up and Page
+  Down its level, and Control+Shift+T lets the others hear it.
+  Control+R starts and stops recording, into Music, SonoBus; F7 chooses
+  the file format (FLAC, WAV or OGG), 16 or 24 bit, what is recorded (the
+  whole mix, the mix without you, only you, or each person in a file of
+  their own) and the folder.
 - Control+T goes to the message box; Enter sends. New messages are
-  spoken.
-- Control+R starts and stops recording, into Music, SonoBus.
+  spoken. Control+I says where you are and how you send.
 
-SonoBus uses your default microphone and speakers. Audio, Sound Device
-lets you choose devices for SonoBus alone, which can be a little faster.
-Use headphones: with speakers, the others hear themselves back. Your
-saved groups, with their passwords, are in ~/.config/sona/sonobus.json,
-which only you can read.
+SonoBus uses your default microphone and speakers. F8, Sound Device, lets
+you choose devices for SonoBus alone, which can be a little faster, and
+the buffer size. F9, Options, sets the volume new people start at and a
+fixed network port, for a router that forwards one. Use headphones: with
+speakers, the others hear themselves back. Your choices are kept: SonoBus
+keeps your send quality, levels, buffers, metronome, recording choices and
+each person's volume, pan and buffer, in ~/.config/sonobus. The window
+keeps your saved groups, with their passwords, and the quality you asked
+each person for, in ~/.config/sona/sonobus.json, which only you can read.
 
 For a group on your own network, sonobus-aooserver (installed with it)
 is a connection server of your own: run "sonobus-aooserver -p 10998" on
@@ -3211,13 +3242,35 @@ shortcuts for those same buttons.
   computer is running: use it when everything works and you want a
   short boot menu. Until the next change there is then no older version
   in the boot menu to fall back on.
-  "Drives: check, repair or format" lists USB drives, memory cards and
-  Windows drives. Check the selected drive looks for problems and changes
-  nothing; Repair fixes what it can; Format erases a USB drive or memory
-  card as exFAT (for Windows, Mac and Linux), NTFS or FAT32, with a name.
-  A drive that is open is closed first and opened again after. Drives
-  inside the computer are never formatted, and the parts the computer
-  starts and runs from are not listed.
+  "Drives: use, check, repair or format" lists USB drives, memory cards
+  and the drives inside the computer: each drive's model and size and
+  whether the computer runs from it, then each part's file system, name,
+  how full it is, whether it is open, and whether it opens at every
+  start. The buttons, in this order:
+  - Use this drive as it is: a drive inside the computer (one moved over
+    from another computer, say) opens at every start, with nothing on it
+    changed, in a folder you name in /media (the drive's own name is
+    offered), which the file manager shows. ext4, Btrfs, NTFS, exFAT and
+    FAT32. A drive that is gone never stops the computer starting.
+  - Stop opening it at start: takes that back; nothing on the drive is
+    changed. On Sona (NixOS), Undo in Recent Changes does the same. On
+    Arch it is a line in /etc/fstab, by UUID and with nofail, after a line
+    that says Sona Manager put it there.
+  - Check the selected drive looks for problems and changes nothing;
+    Repair fixes what it can (NTFS, exFAT and FAT32).
+  - Erase and format: a USB drive or memory card's part is formatted as
+    exFAT (for Windows, Mac and Linux), NTFS or FAT32, with a name. A
+    drive inside the computer is erased whole and formatted as ext4,
+    Btrfs, exFAT or NTFS, with a name: first Sona Manager says what is on
+    it (each part, how much is used and its first folders) and asks, with
+    No as the answer Enter gives; then you type the word erase, after a
+    last warning. Then it offers to open the drive at every start. The
+    drive the computer runs from, and a drive with a part that is open, in
+    use as swap, or part of LVM, RAID or encryption, are never erased.
+  A USB drive that is open is closed first and opened again after. The
+  parts the computer starts and runs from are not listed. In a terminal:
+  sona drives, sona drive-use PART NAME, sona drive-stop UUID, sona
+  drive-look DRIVE and sona drive-erase.
 - Health Check (Alt+K): checks the internet, sound, Linda, disk space,
   background services, battery, clock and updates, and says what to do
   about anything wrong. Copy the report gives it to you to paste into a

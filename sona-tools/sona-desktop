@@ -53,6 +53,17 @@ HOME, TRASH = "home", "trash"
 DRIVE = "drive:"
 
 
+def unpluggable(mount):
+    """Whether a drive is one to unplug (a USB drive, a memory card), and not one inside
+    the computer that opens at every start (Sona Manager's Drives, Use this drive as it is):
+    "Before you unplug it" and "was removed" are only said for the first kind."""
+    try:
+        drive = mount.get_drive()
+        return drive is None or drive.is_removable() or drive.can_eject()
+    except (AttributeError, GLib.Error):
+        return True
+
+
 def notify(summary, body=""):
     """A notification, which sona-notify says aloud and keeps in its list."""
     try:
@@ -320,7 +331,8 @@ class Desktop(Gtk.Window):
         if time.monotonic() - self.began > 20:
             notify(f"{mount.get_name()} is ready to use.",
                    "It is on the Desktop and in Files. Before you unplug it, press the "
-                   "Menu key on it on the Desktop and choose Safely remove.")
+                   "Menu key on it on the Desktop and choose Safely remove."
+                   if unpluggable(mount) else "It is on the Desktop and in Files.")
 
     def drive_went(self, _monitor, mount):
         self.fill_soon()
@@ -328,7 +340,8 @@ class Desktop(Gtk.Window):
         if uri in self.removing:
             self.removing.discard(uri)
         elif uri in self.mounts:
-            notify(f"{mount.get_name()} was removed.")
+            notify(f"{mount.get_name()} was removed." if unpluggable(mount) else
+                   f"{mount.get_name()} is closed.")
 
     def safely_remove(self):
         row = self.selected()
@@ -700,13 +713,15 @@ def watch_drives():
         known.add(uri)
         notify(f"{mount.get_name()} is ready to use.",
                "It is in Files. Before you unplug it, choose Eject in Files, "
-               "or Unmount on its icon on the Desktop.")
+               "or Unmount on its icon on the Desktop." if unpluggable(mount) else
+               "It is in Files.")
 
     def went(_monitor, mount):
         uri = mount.get_root().get_uri()
         if uri in known:
             known.discard(uri)
-            notify(f"{mount.get_name()} was removed.")
+            notify(f"{mount.get_name()} was removed." if unpluggable(mount) else
+                   f"{mount.get_name()} is closed.")
 
     volumes.connect("mount-added", came)
     volumes.connect("mount-removed", went)

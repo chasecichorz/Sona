@@ -978,6 +978,107 @@ with tempfile.TemporaryDirectory() as tmp:
     status, text, _ = invoke("sona", ["reset-record", "disc"])
     assert status == 2 and "as root" in text
 
+# Disk Space, Drives on Arch: a drive inside the computer opened at every start
+# is a line in /etc/fstab, by UUID and with nofail, after Sona Manager's own
+# line saying so; Stop opening it at start takes only that out again.
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    fstab = tmp / "fstab"
+    mine = "UUID=1111 / ext4 defaults 0 1\n# my own comment\nLABEL=data /data xfs defaults 0 2"
+    fstab.write_text(mine)
+    media = tmp / "media"
+    media.mkdir()
+    part = {"path": "/dev/sdb1", "name": "sdb1", "kind": "ext4", "label": "Photos",
+            "uuid": "44444444-0000-4000-8000-000000000004", "partuuid": "", "partlabel": "",
+            "size": 2000396746752, "mounts": [], "used": None, "member": "", "held": False,
+            "system": False, "elsewhere": False, "disk": "/dev/sdb", "model": "WDC WD20EZRZ",
+            "at_start": "", "sona": False}
+    drive = {"path": "/dev/sdb", "name": "sdb", "model": "WDC WD20EZRZ", "serial": "WD-1",
+             "size": 2000398934016, "identity": "WD-1", "system": False, "parts": [part],
+             "busy": ""}
+    mounts = []
+
+    def fake_run(argv, *a, **k):
+        mounts.append(argv)
+        if argv[:1] == ["mount"] and len(argv) == 2:
+            Path(argv[1]).joinpath(".mounted").write_text("")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    with patch.object(platform, "freedesktop_os_release", return_value={
+            "ID": "arch", "ID_LIKE": "arch"}):
+        manager["backend"] = manager["detect_backend"]()
+    arch = manager["backend"]
+    with patch.dict(manager, {"FSTAB": str(fstab), "MEDIA_DIR": str(media),
+                              "find_inside": lambda dev: (drive, part),
+                              "drive_trial_open": lambda *a: (
+                                  "ext4", manager["drive_options"]("ext4", 1000, 1000),
+                                  800 << 30, 1800 << 30, "")}), \
+            patch.dict(arch.write_fstab.__globals__, {"FSTAB": fstab}), \
+            patch("os.geteuid", return_value=0), patch("subprocess.run", side_effect=fake_run), \
+            patch("os.path.ismount", side_effect=lambda f: Path(f, ".mounted").exists()):
+        done = manager["drive_use"]("/dev/sdb1", "Photos", print)
+        text = fstab.read_text()
+        assert text.startswith(mine + "\n"), text
+        assert text.endswith("# Sona Manager, Disk Space, Drives: Photos\n"
+                             f"UUID={part['uuid']} {media}/Photos ext4 "
+                             "nofail,x-systemd.device-timeout=10s,x-gvfs-show,nosuid,nodev 0 2\n"), text
+        assert ["systemctl", "daemon-reload"] in mounts and ["mount", f"{media}/Photos"] in mounts
+        assert "Photos opens at every start now" in done and "Stop opening it at start" in done
+        assert "Undo is in Recent Changes" not in done, done
+        assert manager["drives_at_start"]() == {part["uuid"]: {
+            "folder": f"{media}/Photos", "kind": "ext4", "name": "Photos",
+            "options": ["nofail", "x-systemd.device-timeout=10s", "x-gvfs-show", "nosuid", "nodev"]}}
+        # Someone else's line for the same place, or a name with odd letters: refused.
+        refuses(lambda: manager["drive_use"]("/dev/sdb1", "a;b", print), "letters and numbers")
+        Path(f"{media}/Photos", ".mounted").unlink()
+        done = manager["drive_stop"](part["uuid"], print)
+        assert fstab.read_text() == mine + "\n", fstab.read_text()
+        assert "doesn't open at start any more" in done and not (media / "Photos").exists()
+        refuses(lambda: manager["drive_stop"](part["uuid"], print), "doesn't open that drive")
+        # A line that is not Sona Manager's is never taken out.
+        fstab.write_text(mine + "\nUUID=2222 /media/Other ext4 nofail 0 2\n")
+        refuses(lambda: manager["drive_stop"]("2222", print), "doesn't open that drive")
+        assert "UUID=2222" in fstab.read_text()
+    # What is never erased or used, from lsblk's tree alone: a drive that is wholly a RAID
+    # member (an md device on it), a Btrfs over two drives that is not open, a BIOS boot
+    # part; and a line in /etc/fstab with a quoted UUID counts as one.
+    fstab.write_text('UUID="7777" /data ext4 defaults 0 2\n')
+    disk = lambda name, **kw: dict({"name": name, "path": f"/dev/{name}", "type": "disk",
+                                    "size": 1000, "rm": False, "tran": "sata"}, **kw)
+    tree = [disk("sdb", fstype="linux_raid_member", uuid="5555",
+                 children=[{"name": "md127", "path": "/dev/md127", "type": "raid1",
+                            "fstype": "ext4", "mountpoints": ["/srv"]}]),
+            disk("sdc", fstype="btrfs", uuid="6666"), disk("sdd", fstype="btrfs", uuid="6666"),
+            disk("sde", children=[{"name": "sde1", "path": "/dev/sde1", "type": "part",
+                                   "parttype": "21686148-6449-6E6F-744E-656564454649"}]),
+            disk("sdf", children=[{"name": "sdf1", "path": "/dev/sdf1", "type": "part",
+                                   "fstype": "ext4", "uuid": "7777"}]),
+            disk("sdg", serial="S1", wwn="0x5000", size=2000)]
+    with patch.dict(manager, {"FSTAB": str(fstab)}):
+        found = {d["name"]: d for d in manager["inside_drives"](tree)}
+    assert "part of a RAID" in found["sdb"]["busy"], found["sdb"]
+    assert "Empty" not in manager["inside_drive_words"](found["sdb"])
+    assert "shares its file system" in found["sdc"]["busy"], found["sdc"]
+    assert "shares its file system" in found["sdd"]["busy"], found["sdd"]
+    assert "BIOS boot" in found["sde"]["busy"], found["sde"]
+    assert "set to open at every start, at /data" in found["sdf"]["busy"], found["sdf"]
+    assert found["sdg"]["busy"] == "" and found["sdg"]["identity"] == "S1-0x5000-2000"
+    # exFAT takes 11 letters at most (mkfs.exfat refuses more, after the erase).
+    assert manager["drive_label_problem"]("exfat", "Backup Drive")
+    assert manager["drive_label_problem"]("exfat", "Backup 2024") is None
+    # Every drive opened at every start: nosuid and nodev, as udisks does.
+    for kind in ("ext4", "btrfs", "ntfs3", "exfat", "vfat"):
+        assert {"nosuid", "nodev", "nofail"} <= set(manager["drive_options"](kind, 1000, 100))
+    # The fstab words, without the window: a folder with a space, and Sona's own line found.
+    entry = {"folder": "/media/My Music", "kind": "exfat", "name": "Music", "check": False,
+             "options": manager["drive_options"]("exfat", 1000, 1000)}
+    text = manager["fstab_with_drive"]("LABEL=x /x ext4 defaults 0 2", "ABCD-1234", entry)
+    assert "UUID=ABCD-1234 /media/My\\040Music exfat nofail,x-systemd.device-timeout=10s," \
+           "x-gvfs-show,nosuid,nodev,uid=1000,gid=1000,umask=022 0 0" in text, text
+    found = manager["fstab_entries"](text)
+    assert found[1]["where"] == "/media/My Music" and found[1]["sona"] == "Music"
+    assert found[0]["sona"] is None
+    assert manager["fstab_without_drive"](text, "ABCD-1234") == "LABEL=x /x ext4 defaults 0 2\n"
+
 assert invoke("unknown", ["find", "vim"])[0] == 1
 status, text, commands = invoke("nixos", ["find", "kate"],
     '{"legacyPackages.x.kdePackages.kate":{"description":"Editor"},'

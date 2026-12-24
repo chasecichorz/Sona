@@ -17,6 +17,45 @@ December 24, 2026
   packages". A package that Arch or Sona renames (Arch's sdl2 became
   sdl2-compat) is still replaced by itself during an update.
 
+- Drives inside the computer, in Sona Manager's Drives (Disk Space,
+  "Drives: use, check, repair or format"). A drive you moved into the
+  computer, with its files on it, opens at every start just as it is:
+  select it and press "Use this drive as it is". Nothing on it is
+  changed. It opens in a folder named after it, such as /media/Photos,
+  which the file manager shows. ext4, Btrfs, NTFS, exFAT and FAT32 drives
+  work. If the drive is ever gone, the computer still starts. Undo in
+  Recent Changes, or "Stop opening it at start", takes it back. The list
+  says each drive's model and size, each part's file system, name and
+  how full it is, whether it is open, and which drive the computer runs
+  from. "Erase and format" can now also erase a drive inside the
+  computer, as ext4, Btrfs, exFAT or NTFS, with a name you choose: it
+  first says what is on the drive and asks, then asks you to type the
+  word erase, and says a last warning. It never erases the drive the
+  computer runs from, or one that is open or in use as swap, LVM, RAID
+  or encryption. Afterwards it offers to open the drive at every start.
+  Checking and repairing Windows drives now works with Sona's newer NTFS
+  tools too. In a terminal: sona drives, drive-use, drive-stop,
+  drive-look and drive-erase.
+
+- SonoBus can now be set up as fully as in SonoBus's own window. You can
+  choose your send quality (Opus from 16 to 256 kilobits a second for
+  each channel, or PCM 16, 24 or 32 bit) with Control+Shift+S, and mono or
+  stereo with Control+Shift+O. For each person in the People list you can
+  set their pan (Shift+Left and Shift+Right), the quality you ask them to
+  send you (Q) and the quality you send them (Shift+Q), whether they get
+  your sound (D), and their jitter buffer, automatic or fixed in
+  milliseconds (B), with a reset (R). L says their level, delay and packet
+  loss when you ask, instead of the delay changing in their line all the
+  time. Alt+Enter or F4 shows all of one person's settings together. Also
+  new: a level for hearing yourself, everyone's volume and muting
+  everyone, the metronome, what is recorded and in which format (F7),
+  public groups (Control+G), copying a group's link (Control+K) and adding
+  a group from one, the sound device's buffer size and a fixed network
+  port. Every one of them has a control you can see and a key; F1 in
+  SonoBus lists them. Your choices are kept, and nothing you set before
+  changes. SonoBus is in Sona Manager's All Software, Made by the Sona
+  team, if it is not installed yet.
+
 - After Reset this computer, Remove everything, the first-start setup
   that makes the new account now opens in a window that Linda reads,
   instead of a text screen that talks by itself. It asks the same
