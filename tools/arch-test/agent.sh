@@ -27,7 +27,7 @@ finish() {
 fail() { say "FAIL: $*"; finish; }
 report() {
 	say "$1: os-release: $(. /etc/os-release; echo "$PRETTY_NAME, ID=$ID, ID_LIKE=${ID_LIKE:-}")"
-	say "$1: kernel $(uname -r); $(pacman -Q linux sona sona-manager sona-desktop linda 2>&1 | tr '\n' ';')"
+	say "$1: kernel $(uname -r); $(pacman -Q linux sona sona-manager sona-desktop linda 2>&1 | grep -v '^warning:' | tr '\n' ';')"
 }
 failed_units() { systemctl --failed --no-legend --plain | awk '{print $1}' | sort | tr '\n' ' '; }
 wait_network() {
@@ -141,7 +141,13 @@ check | after)
 		say "update: $changed packages are new or have a new version"
 		comm -13 <(sort "$state/packages-check") <(sort "$state/packages-updated") | grep -E '^(linux|linda|sona|sona-manager|sona-desktop|pacman|systemd|glibc|python|gtk3) ' |
 			sed 's/^/sona-arch-test: update: now /'
-		grep -E '^(error|warning):' /var/log/sona-manager-pacman.log 2>/dev/null | head -10 | sed 's/^/sona-arch-test: update: pacman said: /'
+		if [ "$rc" = 0 ]; then
+			grep -E '^(error|warning):' /var/log/sona-manager-pacman.log 2>/dev/null | head -10 | sed 's/^/sona-arch-test: update: pacman said: /'
+		else
+			# What pacman meant to do, and why it stopped (Sona Manager keeps its words here).
+			grep -v -E '^(downloading|checking|loading|\(|  )' /var/log/sona-manager-pacman.log 2>/dev/null | tail -40 |
+				sed 's/^/sona-arch-test: update: pacman said: /'
+		fi
 	else
 		new=$(comm -13 <(tr ' ' '\n' < "$state/failed-check" | sort) <(tr ' ' '\n' < "$state/failed-after" | sort) | tr '\n' ' ')
 		[ -n "${new// /}" ] && say "after: units that failed only after the update: $new"

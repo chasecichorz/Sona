@@ -8,18 +8,19 @@
 #   put-tools.sh FOLDER check    only say whether they are all still in place (exit 1 if not)
 #
 # FOLDER holds the checkout's sona-tools folder, installer/sona-hardware.py and
-# team-software/catalog.json. A file goes over an installed file of the same name from a
-# package of Sona's own repository ([sona]), in /usr/bin, /usr/lib/sona-NAME, /usr/share/sona,
-# the GSettings schemas or the menu's entries, and never over a link. The installed file's first
+# team-software/catalog.json. A file goes over an installed file of the same name that a
+# package put in /usr/bin, /usr/lib/sona-NAME, /usr/share/sona, the GSettings schemas or the
+# menu's entries, and never over a link. The installed file's first
 # line is kept when both start with "#!" (the packages give Python its -IB there). Other
 # changes the packaging makes when it builds a file are not made again.
 set -u
 src=${1:?say which folder}
 check=${2:-}
-mapfile -t pkgs < <(comm -12 <(pacman -Slq sona 2>/dev/null | sort -u) <(pacman -Qq | sort -u))
-[ "${#pkgs[@]}" -gt 0 ] || { echo "put-tools: no package from [sona] is installed"; exit 1; }
 list=$(mktemp)
-pacman -Qlq "${pkgs[@]}" 2>/dev/null |
+# Every installed package's files (a freshly installed system has no package lists yet, so
+# pacman cannot say which repository a package came from): the folders are what keeps this to
+# Sona's own programs.
+pacman -Qlq 2>/dev/null |
 	grep -E '^/usr/(bin|lib/sona-[^/]+|share/sona|share/glib-2.0/schemas|share/applications)/[^/]+$' > "$list"
 put=0 same=0 differ=0 schemas=0
 place() {  # the checkout's file, the installed file

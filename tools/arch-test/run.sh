@@ -43,7 +43,12 @@ root=/run/sonatest-root
 mkdir -p "$root"
 # Calamares unmounts lazily, so the file system may still be in use read-write: mount it the same way.
 if [ "$fstype" = btrfs ]; then mount -o subvol=@ "$part" "$root"; else mount "$part" "$root"; fi || { echo "sona-test: FAILED (the new system's disk does not mount)"; exit 1; }
-echo "installed: os-release: $(. "$root/etc/os-release"; echo "$PRETTY_NAME")"
+# /etc/os-release is a link; one that starts with / points into the new disk, not this one.
+osr=$root/etc/os-release
+link=$(readlink "$osr")
+[[ $link == /* ]] && osr=$root$link
+# shellcheck disable=SC1090 # the new system's os-release
+echo "installed: os-release: $(. "$osr"; echo "$PRETTY_NAME, ID=$ID")"
 # The starter: it runs agent.sh from the SONATEST drive at each start, and does nothing on a
 # computer without that drive.
 install -Dm755 /run/sonatest/starter.sh "$root/usr/local/sbin/sona-arch-test"

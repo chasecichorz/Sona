@@ -51,6 +51,7 @@ folder keeps everything: the serial log, what was heard (heard-*.txt), the recor
 picture of the screen at the end of each start (*.ppm).
 """
 import argparse
+import csv
 import hashlib
 import os
 import shutil
@@ -251,18 +252,20 @@ class Test:
         except OSError as e:
             self.say(f"monitor ({command}): {e}")
 
-    def follow(self, prefixes, until, limit, marks=None, start=0.0):
+    def follow(self, prefixes, until, limit, marks=None, wav=None):
         """Prints the machine's lines that start with prefixes, until a line holds one of until,
-        the machine stops, or limit seconds. Returns the whole serial text."""
+        the machine stops, or limit seconds. Returns the whole serial text. A "MARK" line goes
+        into marks with how far the recording (wav) had got: QEMU leaves out the time when
+        nothing plays, so the clock would not say where in the recording it is."""
         end, seen, text = time.time() + limit, 0, ""
         while time.time() < end:
-            time.sleep(1)
+            time.sleep(0.25)
             text = open(self.serial, errors="replace").read()
             lines = [line for line in text.splitlines() if line.startswith(prefixes)]
             for line in lines[seen:]:
                 self.say(line[:300])
                 if marks is not None and " MARK " in line:
-                    marks.append((line.split(" MARK ", 1)[1].strip(), time.time() - start))
+                    marks.append((line.split(" MARK ", 1)[1].strip(), self.recorded(wav)))
             seen = len(lines)
             if any(u in text for u in until) or self.vm.poll() is not None:
                 break
@@ -302,8 +305,6 @@ class Test:
         if "sona-test: INSTALLED" not in text:
             self.fail("the install did not finish" + (" (it reported a failure)" if "FAILED" in text else " in time"))
             return None
-        if "installed: os-release: Sona" not in text:
-            self.fail("the installed system's os-release does not say Sona")
         self.say(f"installed, after {self.minutes()} minutes")
         return disk
 
@@ -313,9 +314,9 @@ class Test:
         self.qemu(["-drive", f"file={disk},if=virtio", "-drive", f"file={drive},format=raw,if=virtio"], name, net=True)
         wav = os.path.join(self.work, name + ".wav")
         self.monitor(f"wavcapture {wav} a")
-        start, marks = time.time(), []
-        text = self.follow(("sona-arch-test:", "manager:", "put-tools:"), ("sona-arch-test: BOOT DONE",), limit, marks, start)
-        marks.append(("end", time.time() - start))
+        marks = []
+        text = self.follow(("sona-arch-test:", "manager:", "put-tools:"), ("sona-arch-test: BOOT DONE",), limit, marks, wav)
+        marks.append(("end", self.recorded(wav)))
         self.monitor("stopcapture 0")
         self.monitor(f"screendump {os.path.join(self.work, name)}.ppm")
         self.stop()
@@ -323,12 +324,24 @@ class Test:
             self.fail(f"start {name}: the machine did not do the step {expected}")
         if "sona-arch-test: BOOT DONE" not in text:
             self.fail(f"start {name}: the machine did not finish in {limit // 60} minutes")
+        # The disc may be older than Sona's name in os-release; after the update it says Sona.
+        if expected == "after" and "sona-arch-test: after: os-release: Sona" not in text:
+            self.fail(f"start {name}: os-release does not say Sona after the update")
         for line in text.splitlines():
             if line.startswith(("sona-arch-test: FAIL", "manager: FAIL")):
                 self.failures.append(f"start {name}: {line.split(': ', 1)[1]}")
-        heard = self.listen(wav, name)
+        # The local step has nothing to hear: it only puts the local changes in place.
+        heard = self.listen(wav, name) if expected != "local" else []
         self.boots.append((name, expected, marks, heard))
         return text
+
+    @staticmethod
+    def recorded(wav):
+        """How many seconds QEMU has written to the recording (44.1 kHz, 16 bits, stereo)."""
+        try:
+            return max(0, os.path.getsize(wav) - 44) / 176400
+        except OSError:
+            return 0.0
 
     def minutes(self):
         return round((time.time() - self.started) / 60)
@@ -336,8 +349,8 @@ class Test:
     # ----- what was heard -----
 
     def listen(self, wav, name):
-        """Whisper's text for each minute of the recording (two-second overlaps, so a word on
-        the edge is in one of them), as (start second, text); silent minutes are skipped."""
+        """What whisper heard, a minute of the recording at a time (two-second overlaps, so a
+        word on the edge is in one of them), as (second, phrase); silent minutes are skipped."""
         if not os.path.exists(wav) or os.path.getsize(wav) < 1000:
             self.fail(f"start {name}: nothing was recorded")
             return []
@@ -366,30 +379,39 @@ class Test:
         if not pieces:
             self.say(f"start {name}: the recording is silent")
             return []
-        args = ["whisper-cli", "-m", self.whisper, "-mc", "0", "-nt", "-np", "-otxt", "-t", "8"]
+        # Whisper's own times (its CSV file, in milliseconds) say when each phrase was said.
+        # Short phrases (-ml, split between words), so each one's time places it in its step.
+        args = ["whisper-cli", "-m", self.whisper, "-mc", "0", "-ml", "60", "-sow", "-np", "-ocsv", "-t", "8"]
         for _, piece in pieces:
             args += ["-f", piece]
         run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         heard = []
-        for second, piece in pieces:
+        for number, (second, piece) in enumerate(pieces):
             try:
-                said = " ".join(open(piece + ".txt").read().split())
+                rows = list(csv.reader(open(piece + ".csv")))[1:]
             except OSError:
-                said = ""
-            said = said.replace("[BLANK_AUDIO]", "").strip()
-            if said:
-                heard.append((second, said))
+                rows = []
+            for row in rows:
+                if len(row) < 3 or not row[0].isdigit():
+                    continue
+                at = int(row[0]) / 1000
+                # The last two seconds of a piece are the first two of the next one.
+                if at >= 58 and number + 1 < len(pieces) and pieces[number + 1][0] == second + 58:
+                    continue
+                said = " ".join(row[2].replace("[BLANK_AUDIO]", "").split())
+                if said:
+                    heard.append((second + at, said))
         with open(os.path.join(self.work, f"heard-{name}.txt"), "w") as f:
-            for second, said in heard:
-                f.write(f"[{second // 60:02d}:{second % 60:02d}] {said}\n")
+            for at, said in heard:
+                f.write(f"[{int(at) // 60:02d}:{int(at) % 60:02d}] {said}\n")
         return heard
 
     def between(self, heard, marks, first, last):
         """What was heard from mark first to mark last (a few seconds' margin on each side)."""
         times = dict(reversed(marks))
-        begin = times.get(first, 0) - 5 if first else 0
-        end = times.get(last, marks[-1][1]) + 5 if last else marks[-1][1] + 5
-        return " ".join(said for second, said in heard if second + 60 > begin and second < end)
+        begin = times.get(first, 0) - 3 if first else 0
+        end = times.get(last, marks[-1][1]) + 3 if last else marks[-1][1] + 3
+        return " ".join(said for at, said in heard if begin <= at < end)
 
     def judge_speech(self):
         for name, phase, marks, heard in self.boots:

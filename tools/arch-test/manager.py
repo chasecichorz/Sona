@@ -178,6 +178,24 @@ def rows(node):
     return 0
 
 
+def in_list(node, name):
+    """True when a node is the list called name, or one of its rows."""
+    return any(c is not None and info(c, "name") == name and info(c, "role") in (
+        Atspi.Role.LIST, Atspi.Role.LIST_BOX, Atspi.Role.TABLE, Atspi.Role.TREE_TABLE, Atspi.Role.TREE)
+        for c in (node, info(node, "parent") or None))
+
+
+def tab_to(name, most):
+    """Tab, up to most times, until the list called name has the keyboard."""
+    for _ in range(most):
+        press("tab")
+        node = wait_focus(lambda n: in_list(n, name), 3)
+        if node is not None:
+            pump(2)
+            return node
+    return None
+
+
 def dialog_words(node):
     window = window_of(node)
     if window is None or info(window, "role") not in (Atspi.Role.DIALOG, Atspi.Role.ALERT):
@@ -216,6 +234,8 @@ def check_for_updates():
     press("space")
     said = wait_dialog(600)
     check(said is not None, "Check for updates answered", said or describe(focus["now"]))
+    # Time for Linda to read the answer before a key cuts her off.
+    pump(6)
     return said
 
 
@@ -249,9 +269,10 @@ def update():
     if said is None:
         check(False, "the update finished within 100 minutes", describe(focus["now"]))
         return
+    mark("update-done")
     check("update completed" in said.lower() and not said.lower().startswith("error"),
           f"Sona Manager's update said it was done, after {minutes} minutes", said)
-    mark("update-done")
+    pump(8)
     press("return")
     pump(3)
 
@@ -271,11 +292,14 @@ def main():
                   f"{rows(node)} rows; {describe(node)}")
         node = go("i", "Installed Programs")
         if node is not None:
-            pump(5)
-            check(rows(node) > 5, "Installed Programs lists the installed programs", f"{rows(node)} rows")
+            # The search box, the two check boxes, then the list.
+            node = tab_to("Installed programs", 4)
+            check(node is not None and rows(node) > 5, "Installed Programs lists the installed programs",
+                  f"{rows(node) if node is not None else 0} rows; {describe(focus['now'])}")
         node = go("y", "System")
         if node is not None:
-            check(True, "System opened", describe(node))
+            check(in_list(node, "System settings") and rows(node) > 0, "System lists this computer's settings",
+                  f"{rows(node)} rows; {describe(node)}")
         update()
     else:
         said = check_for_updates()
