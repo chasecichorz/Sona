@@ -990,48 +990,6 @@ desktop reads, so Orca would talk over Linda. Sona takes that entry away
 again at once, on NixOS and Arch: the screen reader is the one you chose
 (Control+Alt+Shift+S switches).
 
-LinDeck Classic
----------------
-
-LinDeck Classic is Aaron's desktop that works as Windows XP and 7 do, for
-screen reader users: a taskbar with the Start button, Explorer, Notepad,
-Calculator, Command Prompt, Picture Viewer, Task Manager and Control
-Panel. It is not installed unless you choose it: Sona Manager, Desktops,
-LinDeck Classic, Install the selected desktop (in a terminal: sona
-desktop add lindeck), then Use the selected desktop (sona desktop
-lindeck), and log out. The login screen's list of sessions has "LinDeck
-Classic" too. Remove the selected desktop takes it away again.
-
-Its keys are Windows' own: the Windows key opens the Start menu,
-Windows+E Explorer, Windows+R Run, Windows+D the desktop, Alt+Tab
-switches windows, Windows+L locks the computer, Control+Alt+Delete opens
-LinDeck Security (Lock Computer, Log Off, Shut Down, Change Password, Task
-Manager), and Control+Shift+Escape opens Task Manager. Sona's own keys
-(such as the Super key menu and Control+Alt+N) are not in it; Linda's
-keys are.
-
-On Sona it works with Sona's own parts:
-- The screen reader is the one you chose in Sona Manager, Speech, started
-  by Sona as in its other desktops, so only one ever talks. An account
-  with accessibility off gets none.
-- The lock screen (Windows+L) asks for your password, if your account
-  has one; without one, Enter unlocks it.
-- Control Panel's Add or Remove Programs finds, installs and removes
-  programs with Sona Manager. Date and Time changes the time zone, and
-  Change Password your password, through Sona Manager too. Each may ask
-  for your password first, in Sona's password window, and each says in a
-  message box how it went.
-- Shut Down offers Log off, Shut down (the computer turns off) and
-  Restart.
-- Command Prompt is the terminal for programs that need one, but only in
-  LinDeck Classic: the other desktops keep MATE Terminal.
-
-On Sona on Arch, LinDeck Classic is the lindeck-classic package, which
-Sona installs; the Desktops category chooses it, as on NixOS. Sona builds
-it from Chase's copy of Aaron's work, with the changes listed in
-/usr/share/doc/lindeck-classic/SONA-CHANGES.txt (on NixOS in the package's
-share/doc folder).
-
 - The Desktop (Super+D) is one plain list of what is in your Desktop
   folder, with your home folder and the trash at the top. Enter opens
   the selected one. The Menu key or Shift+F10 shows what else can be
@@ -1114,6 +1072,49 @@ share/doc folder).
   is never changed. Keys written by hand work after you log in again.
   Keys you had made in MATE's Keyboard Shortcuts were put in that file
   for you.
+
+
+LinDeck Classic
+---------------
+
+LinDeck Classic is Aaron's desktop that works as Windows XP and 7 do, for
+screen reader users: a taskbar with the Start button, Explorer, Notepad,
+Calculator, Command Prompt, Picture Viewer, Task Manager and Control
+Panel. It is not installed unless you choose it: Sona Manager, Desktops,
+LinDeck Classic, Install the selected desktop (in a terminal: sona
+desktop add lindeck), then Use the selected desktop (sona desktop
+lindeck), and log out. The login screen's list of sessions has "LinDeck
+Classic" too. Remove the selected desktop takes it away again.
+
+Its keys are Windows' own: the Windows key opens the Start menu,
+Windows+E Explorer, Windows+R Run, Windows+D the desktop, Alt+Tab
+switches windows, Windows+L locks the computer, Control+Alt+Delete opens
+LinDeck Security (Lock Computer, Log Off, Shut Down, Change Password, Task
+Manager), and Control+Shift+Escape opens Task Manager. Sona's own keys
+(such as the Super key menu and Control+Alt+N) are not in it; Linda's
+keys are.
+
+On Sona it works with Sona's own parts:
+- The screen reader is the one you chose in Sona Manager, Speech, started
+  by Sona as in its other desktops, so only one ever talks. An account
+  with accessibility off gets none.
+- The lock screen (Windows+L) asks for your password, if your account
+  has one; without one, Enter unlocks it.
+- Control Panel's Add or Remove Programs finds, installs and removes
+  programs with Sona Manager. Date and Time changes the time zone, and
+  Change Password your password, through Sona Manager too. Each may ask
+  for your password first, in Sona's password window, and each says in a
+  message box how it went.
+- Shut Down offers Log off, Shut down (the computer turns off) and
+  Restart.
+- Command Prompt is the terminal for programs that need one, but only in
+  LinDeck Classic: the other desktops keep MATE Terminal.
+
+On Sona on Arch, LinDeck Classic is the lindeck-classic package, which
+Sona installs; the Desktops category chooses it, as on NixOS. Sona builds
+it from Chase's copy of Aaron's work, with the changes listed in
+/usr/share/doc/lindeck-classic/SONA-CHANGES.txt (on NixOS in the package's
+share/doc folder).
 
 
 The Claude Code Window
