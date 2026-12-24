@@ -119,7 +119,8 @@ check("Sona Manager lists Sona Virtual Machines as installed, optional, by Chase
 
 
 def what_it_needs():
-    machine.succeed("test -u /run/wrappers/bin/spice-client-glib-usb-acl-helper")
+    # A wrapper with the one capability it needs (cap_fowner), not setuid.
+    machine.succeed("test -x /run/wrappers/bin/spice-client-glib-usb-acl-helper")
     machine.fail("systemctl cat libvirtd.service")
     machine.fail("test -e /run/libvirt/libvirt-sock")
     return "the USB helper is set up; no system libvirt"
