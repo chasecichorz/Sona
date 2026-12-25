@@ -166,7 +166,7 @@ def item_words(item):
     the status line and F2. None for what needs no line."""
     kind = item.get("type")
     if kind == "commandExecution":
-        if item.get("source") not in (None, "agent"):
+        if item.get("source") == "userShell":
             return None      # one the person ran (Run a command)
         return command_words({"command": shown_command(item.get("command"),
                                                        item.get("commandActions"))})
@@ -858,7 +858,7 @@ class CodexBackend(Backend):
                 self.ui.finish_reply(self.ui.stream[1], False)
             self.stream = None
         elif kind == "commandExecution":
-            if item.get("source") not in (None, "agent"):
+            if item.get("source") == "userShell":
                 self.shell_done(item)
                 return
             failed = item.get("status") != "completed" or item.get("exitCode") not in (0, None)
