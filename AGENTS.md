@@ -78,9 +78,10 @@ that looks finished but is not read aloud is not finished.
   Pull requests still go to main; never push to stable or open pull
   requests against it.
 - Apps update daily, the core weekly. The apps are the app inputs in
-  flake.nix (lib.appInputNames) and the pinned entries of
-  team-software/catalog.json; the core is everything else (NixOS, Linda,
-  the desktop, Sona Manager). Every day .github/workflows/app-pins.yml
+  flake.nix (lib.appInputNames), the pinned entries of
+  team-software/catalog.json, and the programs of program-versions.nix
+  that don't say "part": "core"; the core is everything else (NixOS,
+  Linda, the desktop, Sona Manager). Every day .github/workflows/app-pins.yml
   checks main and publishes its app versions on the app-pins branch
   (tools/publish-app-pins.sh); computers take them with "sona update
   apps" into /etc/nixos/sona-app-pins.json (app-pins.nix), never into

@@ -10,6 +10,15 @@ says.
 December 25, 2026
 -----------------
 
+- More programs now update every day, also on weekly updates: Claude Code,
+  TeamTalk, BrailleBlaster, RS Games, Freight Fate, Arrow Shooter, Open
+  World, Mega City and The Killer. Before, they waited for the weekly
+  Sona. As with the other apps, one that is open is updated after you
+  close it (Claude Code at once: the new one runs the next time you start
+  it). And the notice after app updates only names programs that you have
+  on this computer. To choose for yourself: Sona Manager, Updates, Update
+  apps by myself every day.
+
 - No program in Sona is left behind any more. Every day, Sona looks for
   newer versions of everything it brings: NixOS, Linda, Sona's own
   programs, the team's games and programs, and other people's, such as

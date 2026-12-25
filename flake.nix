@@ -159,6 +159,7 @@
         pins = readJSON dir "sona-app-pins.json" { };
         coreTime = self.lastModified or 0;
         catalog = builtins.fromJSON (builtins.readFile ./team-software/catalog.json);
+        programs = import ./program-versions.nix lib;
       };
       # What Sona's files are handed (sonaArgs below), with those apps.
       sonaArgsFor = dir:
@@ -255,6 +256,7 @@
             # sources are kept too, so a later change needs no download.
             system.extraDependencies = sonaSources ++ appPins.pinnedSources;
             sona.appCatalogPins = appPins.catalog;
+            sona.appProgramPins = appPins.programs;
             # Which versions of the apps this system was built with, for
             # "sona update apps" (sona-tools/sona).
             environment.etc."sona/app-versions.json".text = builtins.toJSON appPins.versions;

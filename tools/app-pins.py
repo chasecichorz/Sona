@@ -21,9 +21,14 @@ The list (app-pins.json on the app-pins branch):
     { "version": 1,
       "from": { "rev": COMMIT, "lastModified": ITS TIME },
       "inputs": { NAME: { "owner", "repo", "rev", "narHash", "lastModified" } },
-      "catalog": { ID: { "repo", "rev", "hash", "version" } } }
+      "catalog": { ID: { "repo", "rev", "hash", "version" } },
+      "programs": { NAME: { "rev", "set" } } }
 Only GitHub inputs, and only catalog entries with a repo, rev and hash (the
-others are built by a recipe of their own in team-software/). It is made by
+others are built by a recipe of their own in team-software/). "programs" are
+the ones with a recipe in Sona (program-versions.nix), but not those of the
+core ("part": "core"): "set" is what the recipe reads, and "rev" tells two
+versions apart. A Sona from before December 25, 2026 passes over them. The
+list is made by
 .github/workflows/app-pins.yml (tools/publish-app-pins.sh) only after main
 passed Sona's checks, so a computer only ever moves an app to a version
 that passed them.
@@ -33,6 +38,23 @@ import json
 import os
 import subprocess
 import sys
+
+KINDS = ("inputs", "catalog", "programs")
+# What a recipe reads of its entry in program-versions.json. The rest of the
+# entry says where newer versions come from.
+READ = ("version", "rev", "hash", "vendorHash")
+
+
+def programs(top):
+    """What the recipes in program-versions.nix read, without the core's."""
+    listed = load(os.path.join(top, "program-versions.json")) or {}
+    sets = {name: {k: e[k] for k in READ if k in e}
+            for name, e in listed.items() if e.get("part") != "core"}
+    for name in ("claude-code", "open-world"):
+        alone = load(os.path.join(top, name + ".json"))
+        if alone:
+            sets[name] = alone
+    return {name: {"rev": s.get("rev") or s["version"], "set": s} for name, s in sorted(sets.items())}
 
 
 def make(top, names, drop=()):
@@ -44,7 +66,8 @@ def make(top, names, drop=()):
     nodes = lock["nodes"]
     root = nodes[lock["root"]]["inputs"]
     pins = {"version": 1, "from": {"rev": out[0], "lastModified": int(out[1])},
-            "inputs": {}, "catalog": {}}
+            "inputs": {}, "catalog": {},
+            "programs": {n: p for n, p in programs(top).items() if n not in drop}}
     for name in sorted(names):
         key = root.get(name)
         locked = nodes.get(key, {}).get("locked", {}) if isinstance(key, str) else {}
@@ -61,7 +84,7 @@ def make(top, names, drop=()):
 
 def versions(pins):
     return {kind: {k: v.get("rev") for k, v in (pins.get(kind) or {}).items()}
-            for kind in ("inputs", "catalog")}
+            for kind in KINDS}
 
 
 def load(path):
@@ -84,8 +107,8 @@ def main(argv):
         return 0 if old is not None and new is not None and versions(old) == versions(new) else 1
     if len(argv) == 4 and argv[0] == "only":
         old, new, name = load(argv[1]) or {}, load(argv[2]), argv[3]
-        one = {"version": 1, "from": new["from"], "inputs": {}, "catalog": {}}
-        for kind in ("inputs", "catalog"):
+        one = {"version": 1, "from": new["from"], **{kind: {} for kind in KINDS}}
+        for kind in KINDS:
             for key, pin in (old.get(kind) or {}).items():
                 one[kind][key] = pin
             if name in new.get(kind, {}):

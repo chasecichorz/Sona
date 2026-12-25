@@ -43,6 +43,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -174,23 +175,28 @@ current = {"version": 1, "core": {"lastModified": CORE_TIME}, "from": None,
            "inputs": {"sona-studio": {"rev": "s1", "lastModified": 900, "pinned": False},
                       "virtual-cables": {"rev": "v1", "lastModified": 900, "pinned": False},
                       "postroom": {"rev": "p1", "lastModified": 900, "pinned": False}},
-           "catalog": {"dice-dash-party": {"rev": "d1", "version": "1.0", "pinned": False}}}
+           "catalog": {"dice-dash-party": {"rev": "d1", "version": "1.0", "pinned": False}},
+           "programs": {"rsgames": {"rev": "2.3", "version": "2.3", "pinned": False},
+                        "open-world": {"rev": "o1", "version": "2.38.0", "pinned": False}}}
 published = {"version": 1, "from": {"rev": "main2", "lastModified": 2000},
              "inputs": {"sona-studio": pin("s2", 1900),
                         "virtual-cables": pin("v2", 1900, repo="virtual-cables"),
                         "postroom": pin("p1", 900, repo="postroom"),
                         "brand-new-app": pin("n1", 1900, repo="brand-new-app")},
              "catalog": {"dice-dash-party": {"repo": "sona-groop/dice-dash-party", "rev": "d2",
-                                             "hash": "sha256-d2", "version": "1.1"}}}
+                                             "hash": "sha256-d2", "version": "1.1"}},
+             "programs": {"rsgames": {"rev": "2.4", "set": {"version": "2.4", "hash": "sha256-r"}},
+                          "open-world": {"rev": "o1", "set": {"rev": "o1", "version": "2.38.0"}}}}
 plan = m.app_plan(published, current, {})
 check("apps with newer versions on the list move",
-      sorted(plan["update"]) == ["dice-dash-party", "sona-studio", "virtual-cables"])
+      sorted(plan["update"]) == ["dice-dash-party", "rsgames", "sona-studio", "virtual-cables"])
 check("the new list holds them, from main's commit",
       plan["pins"]["inputs"]["sona-studio"]["rev"] == "s2"
       and plan["pins"]["catalog"]["dice-dash-party"]["rev"] == "d2"
+      and plan["pins"]["programs"]["rsgames"]["set"]["version"] == "2.4"
       and plan["pins"]["from"]["rev"] == "main2")
 check("only apps are in it, nothing of the core",
-      set(plan["pins"]) == {"version", "from", "inputs", "catalog"}
+      set(plan["pins"]) == {"version", "from", "inputs", "catalog", "programs"}
       and not {"sona", "nixpkgs", "linda", "home-manager"} & set(plan["pins"]["inputs"]))
 check("an app this Sona does not know yet waits for the weekly release",
       plan["unknown"] == ["brand-new-app"] and "brand-new-app" not in plan["pins"]["inputs"])
@@ -213,13 +219,21 @@ check("an update that did not build here is not tried again",
 plan = m.app_plan(dict(published, inputs=dict(published["inputs"], **{"sona-studio": pin("s3", 1950)})),
                   current, {}, failed={"sona-studio": "s2"})
 check("until the list has a newer version of it", "sona-studio" in plan["update"])
+plan = m.app_plan(published, current, {}, here={"virtual-cables"})
+check("an app that is not installed here is not named, but its new version is ready",
+      plan["update"] == ["virtual-cables"] and plan["pins"]["programs"]["rsgames"]["rev"] == "2.4")
+plan = m.app_plan(published, current, {}, here=set())
+check("when only such apps moved, nothing is rebuilt", plan["pins"] is None and plan["update"] == [])
+plan = m.app_plan({k: v for k, v in published.items() if k != "programs"}, current, {})
+check("a list from before programs were on it still works", "rsgames" not in plan["update"]
+      and "sona-studio" in plan["update"])
 older = dict(published, **{"from": {"rev": "main0", "lastModified": CORE_TIME}})
 plan = m.app_plan(older, current, {})
 check("a list no newer than this computer's Sona changes nothing",
       plan["pins"] is None and plan["update"] == [])
 same = json.loads(json.dumps(published))
 same["inputs"] = {"sona-studio": pin("s1", 900)}
-same["catalog"] = {}
+same["catalog"] = same["programs"] = {}
 plan = m.app_plan(same, current, {})
 check("nothing newer: nothing to do", plan["pins"] is None)
 check("what is said: what was updated, and what waits to be closed",
@@ -227,6 +241,19 @@ check("what is said: what was updated, and what waits to be closed",
       == "Updated: Virtual Cables. Sona Studio is open, so it is updated after you close it.")
 check("and when there is nothing", m.app_result({"open": [], "failed": [], "update": []}, [])
       == "Your apps are up to date.")
+
+bins = os.path.join(scratch, "bin")
+os.makedirs(bins)
+for name in ("sona-studio", "teamtalk5", "claude", "sona-media-center"):
+    open(os.path.join(bins, name), "w").close()
+was = m.removable_programs
+m.removable_programs = lambda: [{"id": "dice-dash-party", "installed": False},
+                                {"id": "arrow-shooter", "installed": True}]
+check("which apps this computer has: by their commands, and the team's by Sona's list",
+      m.apps_here(["sona-studio", "postroom", "teamtalk", "claude-code", "mega-city", "teamtalk-sdk",
+                   "sound-packs", "dice-dash-party", "arrow-shooter", "never-heard-of"], bins=(bins,))
+      == {"sona-studio", "teamtalk", "claude-code", "teamtalk-sdk", "sound-packs", "arrow-shooter"})
+m.removable_programs = was
 
 
 # ----- sona update apps -----
@@ -240,7 +267,8 @@ with open(os.path.join(ETC, "flake.nix"), "w") as f:
     f.write(FLAKE_TEXT)
 with open(m.APP_VERSIONS, "w") as f:
     json.dump(current, f)
-world = {"published": published, "fetches": 0, "open": set(), "rebuild": [], "works": True}
+world = {"published": published, "fetches": 0, "open": set(), "rebuild": [], "works": True,
+         "not here": {"rsgames"}}
 
 
 def fake_fetch(log):
@@ -256,7 +284,7 @@ def fake_rebuild(log):
         m.REBUILT = True
         # What the new system was built with.
         now = json.loads(json.dumps(current))
-        for kind in ("inputs", "catalog"):
+        for kind in m.APP_KINDS:
             for key, p in world["rebuild"][-1][kind].items():
                 now[kind][key] = dict(now[kind][key], rev=p["rev"], pinned=True)
         with open(m.APP_VERSIONS, "w") as f:
@@ -267,6 +295,7 @@ def fake_rebuild(log):
 m.fetch_app_pins = fake_fetch
 m.rebuild = fake_rebuild
 m.apps_open = lambda apps, *a, **k: set(apps) & world["open"]
+m.apps_here = lambda keys: set(keys) - world["not here"]
 
 
 def run(*flags):
@@ -291,7 +320,8 @@ check("sona update apps writes the new versions of the apps that are not open",
       pins["inputs"]["virtual-cables"]["rev"] == "v2"
       and pins["catalog"]["dice-dash-party"]["rev"] == "d2"
       and "sona-studio" not in pins["inputs"])
-check("and says so, with the open one", "Updated: " in out and "Sona Studio is open" in out, )
+check("and says so, with the open one, but not what is not installed", "Updated: " in out
+      and "Sona Studio is open" in out and "RS Games" not in out)
 check("flake.lock and flake.nix, the core, are not touched",
       read(os.path.join(ETC, "flake.lock")) == LOCK_TEXT
       and read(os.path.join(ETC, "flake.nix")) == FLAKE_TEXT)
@@ -503,18 +533,35 @@ check("Arch: Sona Virtual Machines updates with the apps", "sona-virtual-machine
 
 # Every app input of flake.nix (sonaApps, but the Retro TTS Pack, which
 # moves with the core) is one Sona Manager can name and wait for while it
-# is open (APP_INPUTS).
+# is open (APPS). So is every program with a recipe in Sona that is not
+# part of the core (program-versions.nix), or it is in the team's catalog.
 with open(os.path.join(TOP, "flake.nix")) as f:
     flake_text = f.read()
 start = flake_text.index("sonaApps = lib.getAttrs [")
 app_inputs = set(flake_text[start:flake_text.index("]", start)].split("[", 1)[1].replace('"', "").split())
-check(f"every app input is in Sona Manager's app updates ({sorted(app_inputs - set(m.APP_INPUTS))})",
-      app_inputs - {"retro-tts-pack"} <= set(m.APP_INPUTS) and "sona-virtual-machines" in app_inputs)
+check(f"every app input is in Sona Manager's app updates ({sorted(app_inputs - set(m.APPS))})",
+      app_inputs - {"retro-tts-pack"} <= set(m.APPS) and "sona-virtual-machines" in app_inputs)
 
 
 # ----- tools/app-pins.py -----
 
 tool = os.path.join(TOP, "tools", "app-pins.py")
+pins_tool = load("app_pins_test", tool)
+listed = pins_tool.programs(TOP)
+with open(os.path.join(TOP, "program-versions.json")) as f:
+    recipes = json.load(f)
+with open(os.path.join(TOP, "program-versions.nix")) as f:
+    alone = set(re.findall(r"= lib\.importJSON \./([a-z-]+)\.json;", f.read()))
+with open(os.path.join(TOP, "team-software", "catalog.json")) as f:
+    team = json.load(f)
+core = {n for n, e in recipes.items() if e.get("part") == "core"}
+check("app-pins.py: every program with a recipe in Sona is on the list, but none of the core's",
+      set(listed) == (set(recipes) - core) | alone and "fenrir" in core and "claude-code" in alone)
+check(f"and Sona Manager knows each of them ({sorted(set(listed) - set(m.APPS) - set(team))})",
+      set(listed) <= set(m.APPS) | set(team))
+check("the list says only a program's version and fingerprints, not where it comes from",
+      not {"repo", "from", "tag", "why", "folder", "file"} & {k for p in listed.values() for k in p["set"]}
+      and all(p["rev"] and p["set"]["version"] for p in listed.values()))
 repo = os.path.join(scratch, "repo")
 os.makedirs(os.path.join(repo, "team-software"))
 lock = {"version": 7, "root": "root", "nodes": {
@@ -529,6 +576,9 @@ with open(os.path.join(repo, "flake.lock"), "w") as f:
 with open(os.path.join(repo, "team-software", "catalog.json"), "w") as f:
     json.dump({"pinned": {"repo": "a/b", "rev": "r", "hash": "sha256-h", "version": "1"},
                "own-recipe": {"version": "2"}}, f)
+with open(os.path.join(repo, "program-versions.json"), "w") as f:
+    json.dump({"speech": {"from": "commits", "part": "core", "version": "1", "rev": "s"},
+               "game": {"from": "releases", "repo": "a/g", "version": "3", "hash": "sha256-g"}}, f)
 env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="T",
            GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="T",
            GIT_COMMITTER_EMAIL="t@example.invalid", GIT_COMMITTER_DATE="2026-12-20T10:00:00Z")
@@ -543,6 +593,8 @@ made = json.loads(subprocess.run([sys.executable, tool, "make", repo,
 check("app-pins.py: the GitHub app inputs, not the core's (nixpkgs) and not local ones",
       list(made["inputs"]) == ["sona-studio"] and made["inputs"]["sona-studio"]["rev"] == "abc")
 check("app-pins.py: the pinned catalog entries only", list(made["catalog"]) == ["pinned"])
+check("app-pins.py: the programs with a recipe, without the core's",
+      made["programs"] == {"game": {"rev": "3", "set": {"version": "3", "hash": "sha256-g"}}})
 check("app-pins.py: from the commit, with its time",
       made["from"]["lastModified"] == 1797760800 and len(made["from"]["rev"]) == 40)
 with open(os.path.join(scratch, "a.json"), "w") as f:
@@ -560,6 +612,17 @@ differs = subprocess.run([sys.executable, tool, "same", os.path.join(scratch, "a
                           os.path.join(scratch, "b.json")]).returncode
 check("app-pins.py: the same versions from a later commit are nothing new, others are",
       same == 0 and differs == 1)
+moved = json.loads(json.dumps(made))
+moved["programs"]["game"] = {"rev": "4", "set": {"version": "4", "hash": "sha256-g4"}}
+with open(os.path.join(scratch, "b.json"), "w") as f:
+    json.dump(moved, f)
+differs = subprocess.run([sys.executable, tool, "same", os.path.join(scratch, "a.json"),
+                          os.path.join(scratch, "b.json")]).returncode
+one = json.loads(subprocess.run([sys.executable, tool, "only", os.path.join(scratch, "a.json"),
+                                 os.path.join(scratch, "b.json"), "game"],
+                                capture_output=True, text=True, check=True).stdout)
+check("app-pins.py: a newer program is something new, and can be tried alone",
+      differs == 1 and one["programs"]["game"]["rev"] == "4" and one["inputs"] == made["inputs"])
 
 if failures:
     print(f"{len(failures)} check(s) failed.")

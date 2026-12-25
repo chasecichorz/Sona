@@ -7,7 +7,8 @@
 #
 # GitHub is a stand-in inside the machine (checks/fake-github.py): a small
 # made-up Sona (main and stable branches) with one app input, sona-studio,
-# whose own repository is there too. The made-up Sona reads the computer's
+# whose own repository is there too, and three programs with a recipe in it
+# (program-versions.json). The made-up Sona reads the computer's
 # sona-app-pins.json with Sona's real app-pins.nix. The list of app
 # versions is published on the app-pins branch by the real
 # tools/publish-app-pins.sh (its checks are stand-ins). Building and
@@ -19,6 +20,8 @@
 #   - an app that is open (it runs in a terminal) is skipped, and the
 #     half-hourly service updates it after it was closed;
 #   - "sona revert" goes back from the app update;
+#   - a program with a recipe in Sona is updated the same way, one that is
+#     not installed is not spoken of, and one of the core waits;
 #   - with daily app updates turned off, the daily service does nothing;
 #   - the next weekly release brings the core and that app version
 #     together, and the list is then passed over.
@@ -51,7 +54,7 @@ with subtest("A stand-in GitHub, with a made-up Sona and its app"):
       cp /etc/sona-test/flake.nix installer/flake.nix
       cat > flake.nix <<'EOF'
 {{
-  inputs.sona-studio.url = "github:chasecichorz/sona-studio";
+  inputs.sona-studio.url = "github:sona-linux/sona-studio";
   inputs.sona-studio.flake = false;
   outputs = inputs@{{ self, ... }}:
     let
@@ -71,6 +74,7 @@ with subtest("A stand-in GitHub, with a made-up Sona and its app"):
           then builtins.fromJSON (builtins.readFile (dir + "/sona-app-pins.json")) else {{ }};
         coreTime = self.lastModified or 0;
         catalog = {{ }};
+        programs = builtins.fromJSON (builtins.readFile ./program-versions.json);
       }};
     in {{
       lib.appInputNames = [ "sona-studio" ];
@@ -82,9 +86,12 @@ with subtest("A stand-in GitHub, with a made-up Sona and its app"):
 }}
 EOF
       printf "What's new\\n\\n- One.\\n" > WHATS-NEW.txt
+      echo '{{ "rsgames": {{ "version": "1.0", "hash": "sha256-1" }},
+              "mega-city": {{ "version": "1.0", "hash": "sha256-1" }},
+              "fenrir": {{ "version": "1.0", "hash": "sha256-1", "part": "core" }} }}' > program-versions.json
     """)
     machine.wait_for_unit("fake-github.service")
-    machine.wait_until_succeeds("curl -sf https://api.github.com/repos/chasecichorz/sona-studio/commits/main | grep -q sha", timeout=120)
+    machine.wait_until_succeeds("curl -sf https://api.github.com/repos/sona-linux/sona-studio/commits/main | grep -q sha", timeout=120)
     machine.succeed(f"""
       set -e
       {GIT}
@@ -132,7 +139,7 @@ with subtest("A computer on weekly updates, installed from stable"):
       set -e
       mkdir -p /etc/nixos
       sed -e 's/@@username@@/sona/' /etc/sona-test/flake.nix > /etc/nixos/flake.nix
-      grep -q 'inputs.sona.url = "github:chasecichorz/Sona/stable";' /etc/nixos/flake.nix
+      grep -q 'inputs.sona.url = "github:sona-linux/Sona/stable";' /etc/nixos/flake.nix
       echo '{ ... }: { }' > /etc/nixos/configuration.nix
       echo '{ ... }: { }' > /etc/nixos/hardware-configuration.nix
       rm -f /etc/nixos/flake.lock /etc/nixos/sona-app-pins.json
@@ -167,7 +174,9 @@ machine.succeed(f"""
 """)
 core2 = machine.succeed("git -C /srv/Sona rev-parse main").strip()
 
-with subtest("main's app versions are published, after its checks"):
+
+
+def publish():
     out = machine.succeed(f"""
       set -e
       {GIT}
@@ -180,7 +189,11 @@ with subtest("main's app versions are published, after its checks"):
     """)
     print(out)
     assert "Published the app versions" in out, out
-    pins = json.loads(machine.succeed("git -C /srv/Sona show app-pins:app-pins.json"))
+    return json.loads(machine.succeed("git -C /srv/Sona show app-pins:app-pins.json"))
+
+
+with subtest("main's app versions are published, after its checks"):
+    pins = publish()
     assert pins["from"]["rev"] == core2, pins
     assert list(pins["inputs"]) == ["sona-studio"], pins
 
@@ -246,11 +259,34 @@ with subtest("Daily app updates turned off: the daily service does nothing"):
     assert built() == f"{core1} app 2", built()
     assert lock_hash() == before
 
+with subtest("A program with a recipe in Sona is updated too, but nothing of the core"):
+    machine.succeed(f"""
+      set -e
+      {GIT}
+      cd /srv/Sona
+      sed -i 's/"1.0"/"1.1"/' program-versions.json
+      git add -A
+      {at(7)} git commit --quiet -m three
+    """)
+    core3 = machine.succeed("git -C /srv/Sona rev-parse main").strip()
+    pins = publish()
+    assert sorted(pins["programs"]) == ["mega-city", "rsgames"], pins
+    machine.succeed("test -e /run/current-system/sw/bin/rsgames")
+    machine.fail("test -e /run/current-system/sw/bin/sona-mega-city")
+    out = machine.succeed("sona update apps 2>&1")
+    print(out)
+    assert "Updated: RS Games." in out and "Mega City" not in out, out
+    versions = json.loads(machine.succeed("cat /etc/sona/app-versions.json"))
+    assert versions["programs"]["rsgames"] == {"pinned": True, "rev": "1.1", "version": "1.1"}, versions
+    assert "fenrir" not in versions["programs"], versions
+    assert built() == f"{core1} app 2", built()
+    assert lock_hash() == before
+
 with subtest("The weekly release brings the core, and the list is passed over"):
     machine.succeed("git -C /srv/Sona branch -f stable main")
     out = machine.succeed("sona update 2>&1")
     print(out)
-    assert built() == f"{core2} app 2", built()
+    assert built() == f"{core3} app 2", built()
     versions = json.loads(machine.succeed("cat /etc/sona/app-versions.json"))
     assert versions["from"] is None and versions["inputs"]["sona-studio"]["pinned"] is False, versions
     out = machine.succeed("sona update apps 2>&1")

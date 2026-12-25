@@ -1697,7 +1697,8 @@ def do_track(name, log):
 # touched. An app that was open is updated after it has been closed: a
 # timer looks every half hour while one waits (sona-app-updates-waiting).
 # An app that the core does not know yet, or whose update did not build
-# with this core, waits for the weekly release.
+# with this core, waits for the weekly release. An app that is not
+# installed here is passed over: no rebuild for it, and no word of it.
 # On Arch: the installed Sona app packages, from Sona's repository only
 # (sona_arch.py, update_apps).
 APP_PINS_FILE = "/etc/nixos/sona-app-pins.json"
@@ -1705,7 +1706,7 @@ APP_VERSIONS = "/etc/sona/app-versions.json"
 APP_PINS_REF = "github:sona-linux/Sona/app-pins"
 # What an app is called, and the package or command names its processes
 # go by (a program in /nix/store/HASH-NAME-VERSION, or a command NAME).
-APP_INPUTS = {
+APPS = {
     "sona-studio": ("Sona Studio", ("sona-studio",)),
     "sona-mud": ("Sona MUD", ("sona-mud",)),
     "sona-jukebox": ("Sona Jukebox", ("sona-jukebox",)),
@@ -1728,10 +1729,29 @@ APP_INPUTS = {
     "postroom": ("Postroom", ("postroom",)),
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
+    # Programs with a recipe in Sona (program-versions.nix). The team's
+    # among them are named in Sona's list of programs. Claude Code is never
+    # waited for: people leave it running all day, and one that runs keeps
+    # its version until it is started again.
+    "brailleblaster": ("BrailleBlaster", ("brailleblaster",)),
+    "claude-code": ("Claude Code", ()),
+    "mega-city": ("Mega City", ("sona-mega-city",)),
+    "open-world": ("Open World", ("open-world",)),
+    "rsgames": ("RS Games", ("rsgames",)),
+    # (Two libraries, by the names of the apps that are built with them.)
+    "steam-audio": ("Steam Audio", ("sona-mud", "space-battles")),
+    "teamtalk": ("TeamTalk", ("teamtalk", "teamtalk5")),
+    "teamtalk-sdk": ("the TeamTalk library", ("sona-media-center", "sona-teamtalk-bot")),
+    "the-killer": ("The Killer", ("sona-the-killer",)),
 }
+# The kinds of apps in the list: flake inputs, the team's catalog, and
+# programs with a recipe in Sona.
+APP_KINDS = ("inputs", "catalog", "programs")
+# Parts of every Sona, with no command of their own.
+APPS_ALWAYS = ("codex-access", "sound-packs")
 APP_UPDATES_ON = (
-    "Apps update by themselves every day: Sona's own programs and the team's, "
-    "quietly, and never while one is open. Sona itself (NixOS, Linda and the "
+    "Apps update by themselves every day: Sona's own programs, the team's, and "
+    "others such as TeamTalk, quietly, and never while one is open. Sona itself (NixOS, Linda and the "
     "desktop) still updates as you chose")
 APP_UPDATES_OFF = (
     "Apps update only when you update them: Sona Manager, Updates, Update apps now")
@@ -1949,13 +1969,33 @@ def apps_open(apps, procs=None, windows=x_window_pids, match=names_match):
 
 # ----- which apps move -----
 
-def app_plan(published, current, local, open_apps=(), failed=None):
+def apps_here(keys, bins=("/run/current-system/sw/bin", "/etc/profiles/per-user/*/bin")):
+    """Which of these apps this computer has: their command is there. (The
+    team's programs: Sona's list of programs says whether they are installed.)"""
+    import glob
+    folders = [f for pattern in bins for f in glob.glob(pattern)]
+    installed = {p["id"] for p in removable_programs() if p.get("installed")}
+    here = set()
+    for key in keys:
+        commands = ("claude",) if key == "claude-code" else APPS.get(key, (key, ()))[1]
+        if key in APPS_ALWAYS or (key in installed if key not in APPS else any(
+                os.path.exists(os.path.join(f, c)) for f in folders for c in commands)):
+            here.add(key)
+    return here
+
+
+def app_kind(pins, key):
+    return next(kind for kind in APP_KINDS if key in pins[kind])
+
+
+def app_plan(published, current, local, open_apps=(), failed=None, here=None):
     """What "sona update apps" does, worked out without changing anything.
 
     published: the list from main (tools/app-pins.py); current: what this
     system was built with (/etc/sona/app-versions.json, app-pins.nix);
     local: this computer's sona-app-pins.json as it is; open_apps: the apps
-    in use now; failed: {app: rev} of updates that did not build here.
+    in use now; failed: {app: rev} of updates that did not build here;
+    here: the apps this computer has (None: all of them).
 
     Returns a dict:
       pins     the new sona-app-pins.json (None if nothing is to change)
@@ -1973,8 +2013,8 @@ def app_plan(published, current, local, open_apps=(), failed=None):
         # The Sona this computer runs is as new as the list: it has these
         # versions already, or newer ones.
         return result
-    pins = {"version": 1, "from": published["from"], "inputs": {}, "catalog": {}}
-    for kind in ("inputs", "catalog"):
+    pins = {"version": 1, "from": published["from"], **{kind: {} for kind in APP_KINDS}}
+    for kind in APP_KINDS:
         now = current.get(kind) or {}
         before = (local.get(kind) or {}) if isinstance(local, dict) else {}
         for key, pin in sorted((published.get(kind) or {}).items()):
@@ -2000,7 +2040,9 @@ def app_plan(published, current, local, open_apps=(), failed=None):
                     pins[kind][key] = dict(old, held=True)
                 continue
             pins[kind][key] = {k: v for k, v in pin.items() if k != "held"}
-            if moving:
+            # (One that is not installed gets its new version too, for the
+            # day it is, but that alone is no reason to rebuild.)
+            if moving and (here is None or key in here):
                 result["update"].append(key)
     if result["update"]:
         result["pins"] = pins
@@ -2008,8 +2050,8 @@ def app_plan(published, current, local, open_apps=(), failed=None):
 
 
 def app_label(key):
-    if key in APP_INPUTS:
-        return APP_INPUTS[key][0]
+    if key in APPS:
+        return APPS[key][0]
     for p in removable_programs():
         if p.get("id") == key:
             return p.get("name") or key
@@ -2020,8 +2062,8 @@ def app_process_names(keys):
     names = {}
     programs = {p.get("id"): p for p in removable_programs()}
     for key in keys:
-        if key in APP_INPUTS:
-            names[key] = set(APP_INPUTS[key][1])
+        if key in APPS:
+            names[key] = set(APPS[key][1])
         else:
             names[key] = {key} | set((programs.get(key) or {}).get("commands") or [])
     return names
@@ -2083,9 +2125,9 @@ def try_each_app(directory, plan, log):
     """After the update of several apps did not build: the ones that build
     on their own, each tried with what already worked. Nothing is switched
     to here. Returns (the pins that build, the apps they move)."""
-    kept = {"version": 1, "from": plan["pins"]["from"], "inputs": {}, "catalog": {}}
+    kept = {"version": 1, "from": plan["pins"]["from"], **{kind: {} for kind in APP_KINDS}}
     # The apps that don't move keep what they had.
-    for kind in ("inputs", "catalog"):
+    for kind in APP_KINDS:
         for key, pin in plan["pins"][kind].items():
             if key not in plan["update"]:
                 kept[kind][key] = pin
@@ -2093,7 +2135,7 @@ def try_each_app(directory, plan, log):
     target = flake().split("#", 1)
     attr = f"{directory}#nixosConfigurations.{target[1]}.config.system.build.toplevel"
     for key in plan["update"]:
-        kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
+        kind = app_kind(plan["pins"], key)
         trial = json.loads(json.dumps(kept))
         trial[kind][key] = plan["pins"][kind][key]
         write_file(APP_PINS_FILE, json.dumps(trial, indent=2) + "\n")
@@ -2157,9 +2199,9 @@ def do_update_apps(log, scheduled=False, waiting=False):
         local_text, local = None, {}
     failed = state.get("failed") or {}
     plan = app_plan(published, current, local, (), failed)
-    in_use = apps_open(app_process_names(plan["update"])) if plan["update"] else set()
-    if in_use:
-        plan = app_plan(published, current, local, in_use, failed)
+    here = apps_here(plan["update"])
+    in_use = apps_open(app_process_names(here)) if here else set()
+    plan = app_plan(published, current, local, in_use, failed, here)
     done = []
     if plan["pins"] is not None:
         log("Progress: Updating " + said_list(app_label(k) for k in plan["update"]) + ".")
@@ -2170,8 +2212,7 @@ def do_update_apps(log, scheduled=False, waiting=False):
             pins, good = try_each_app(directory, plan, log)
             bad = [k for k in plan["update"] if k not in good]
             for key in bad:
-                kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
-                failed[key] = plan["pins"][kind][key]["rev"]
+                failed[key] = plan["pins"][app_kind(plan["pins"], key)][key]["rev"]
             plan["failed"] += bad
             plan["update"] = good
             if good:
@@ -2187,8 +2228,7 @@ def do_update_apps(log, scheduled=False, waiting=False):
             else:
                 write_file(APP_PINS_FILE, local_text)
             for key in plan["update"]:
-                kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
-                failed[key] = plan["pins"][kind][key]["rev"]
+                failed[key] = plan["pins"][app_kind(plan["pins"], key)][key]["rev"]
             state["failed"] = failed
             state["waiting"] = plan["open"]
             save_app_state(state)
@@ -15201,9 +15241,9 @@ on one goes back to how things were before it.
 
 Updates: check for updates and install them, undo the last change,
 choose how Linda updates, and choose weekly or daily updates of Sona.
-Update apps now updates Sona's own programs and the team's, but not the
-ones that are open; Update apps by myself every day does that quietly
-every day (on unless you turn it off).
+Update apps now updates Sona's own programs, the team's, and others such as
+TeamTalk and Claude Code, but not the ones that are open; Update apps by
+myself every day does that quietly every day (on unless you turn it off).
 
 Get Support: every way of getting help from a person. Control+Alt+H, from
 anywhere on the computer, opens Sona Manager here. Ask a Sona helper to

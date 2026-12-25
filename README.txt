@@ -3420,9 +3420,10 @@ shortcuts for those same buttons.
   weekly updates, brings them in once and keeps weekly updates: the
   weekly versions that follow keep this newer Sona until one is newer
   than it. In a terminal: sona update early.
-  "Update apps now" updates only the apps: Sona's own programs and the
+  "Update apps now" updates only the apps: Sona's own programs, the
   team's (Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
-  programs and the rest), to the newest versions that passed Sona's
+  programs and the rest), and Claude Code, TeamTalk, BrailleBlaster, RS
+  Games and the online games, to the newest versions that passed Sona's
   checks, without the rest of Sona. An app that is open is left alone and
   updated after you close it. "Update apps by myself every day" does the
   same quietly every day, between noon and 4 PM (or at the next start if
@@ -4246,7 +4247,9 @@ writes the new address.
 Apps update every day, apart from the rest. The apps are Sona's own
 programs and the team's, each in a repository of its own (Sona Studio,
 Sona Media Center, Postroom, Virtual Cables and the others, and the team
-programs in Sona Manager's catalog). Everything else is the core: NixOS,
+programs in Sona Manager's catalog), and the programs from others whose
+versions Sona keeps itself (Claude Code, TeamTalk, BrailleBlaster, RS
+Games, Freight Fate and the online games). Everything else is the core: NixOS,
 Linda, the desktop and Sona Manager itself, which comes weekly or daily as
 chosen above. Every day, after main passed Sona's checks, a job on GitHub
 publishes main's app versions on Sona's app-pins branch. Each computer

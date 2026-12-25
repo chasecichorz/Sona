@@ -136,7 +136,7 @@ EOF
     if ! stable_evaluates "$computer"; then
       echo "A computer on stable does not evaluate with all of them. Trying each app."
       drop=()
-      for name in $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(" ".join(list(d["inputs"]) + list(d["catalog"])))' "$scratch/app-pins.json"); do
+      for name in $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(" ".join(list(d["inputs"]) + list(d["catalog"]) + list(d["programs"])))' "$scratch/app-pins.json"); do
         python3 "$here/app-pins.py" only /dev/null "$scratch/app-pins.json" "$name" > "$computer/sona-app-pins.json"
         if ! stable_evaluates "$computer"; then
           echo "$name needs a newer Sona than stable's; it waits for the weekly release."

@@ -3,7 +3,9 @@
 # Sona's apps (its optional and team programs: Sona Studio, Sona Media
 # Center, Postroom and the rest, each in a repository of its own) come in
 # as flake inputs (flake.nix) and as pins in team-software/catalog.json.
-# The versions in Sona's own flake.lock and catalog.json move with Sona,
+# Others have a recipe in Sona, with their version in program-versions.nix
+# (Claude Code, TeamTalk, BrailleBlaster, the online games and more).
+# The versions in Sona's own flake.lock and those lists move with Sona,
 # the "core": on most computers once a week (the stable branch).
 #
 # To get app fixes sooner, Sona Manager keeps a second, small list next to
@@ -18,7 +20,9 @@
 #                                  "narHash": ..., "lastModified": ...,
 #                                  "held": false }, ... },
 #     "catalog": { "dice-dash-party": { "rev": ..., "hash": ...,
-#                                       "version": ... }, ... } }
+#                                       "version": ... }, ... },
+#     "programs": { "claude-code": { "rev": WHAT TELLS TWO VERSIONS APART,
+#                                    "set": WHAT ITS RECIPE READS }, ... } }
 #
 # This file says which source each app is built from. The rules:
 #   - The list counts only while it is newer than the core: "from" (the
@@ -30,13 +34,17 @@
 #   - Only an app the core knows, from the same repository as the core's,
 #     and only exact versions (rev and narHash, or rev and hash), so the
 #     list can't bring in anything else, and Nix checks each download.
+#     Of a program with a recipe in Sona it says only the version and the
+#     fingerprints: where it is downloaded from is written in the recipe.
+#     Those that are part of the core (the speech programs and the
+#     desktops: "part": "core") are never taken from the list.
 #   - An app kept back because it was open ("held") counts only if it is
 #     not older than the core's own version.
 # Nothing else of the core changes: flake.lock is never touched here, and
 # only the apps' own builds differ, so an app update is quick. Each one is
 # still a NixOS generation, and the list is one of the files Recent
 # Changes and Undo put back (managed_files in sona-tools/sona).
-{ lib, lock, inputs, names, pins, coreTime, catalog }:
+{ lib, lock, inputs, names, pins, coreTime, catalog, programs ? { } }:
 
 let
   nodes = lock.nodes or { };
@@ -77,6 +85,14 @@ let
     && isText (p.rev or null) && isText (p.hash or null) && isText (p.version or null)
     && (p.repo or core.repo) == core.repo;
   pinnedEntries = lib.filter usableEntry (builtins.attrNames catalogPins);
+
+  appPrograms = lib.filterAttrs (_: p: (p.part or "") != "core") programs;
+  programPins = if fresh && builtins.isAttrs (pins.programs or null) then pins.programs else { };
+  usableProgram = name:
+    let p = programPins.${name}; in
+    appPrograms ? ${name} && builtins.isAttrs p && isText (p.rev or null)
+    && builtins.isAttrs (p.set or null) && isText (p.set.version or null);
+  pinnedPrograms = lib.filter usableProgram (builtins.attrNames programPins);
 in
 {
   # Every app input's source: the pinned one, or the core's own.
@@ -87,6 +103,8 @@ in
   catalog = lib.genAttrs pinnedEntries (id: {
     inherit (catalogPins.${id}) rev hash version;
   });
+  # program-versions.nix entries to use instead.
+  programs = lib.genAttrs pinnedPrograms (name: appPrograms.${name} // programPins.${name}.set);
   # What this system was built with, for Sona Manager (/etc/sona/app-versions.json).
   versions = {
     version = 1;
@@ -104,5 +122,11 @@ in
         version = if pinned then catalogPins.${id}.version else (e.version or "");
         inherit pinned;
       }) (lib.filterAttrs (_: e: isText (e.repo or null) && isText (e.rev or null)) catalog);
+    programs = lib.mapAttrs (name: core:
+      let pinned = builtins.elem name pinnedPrograms; in {
+        rev = if pinned then programPins.${name}.rev else core.rev or core.version;
+        version = if pinned then programPins.${name}.set.version else core.version;
+        inherit pinned;
+      }) appPrograms;
   };
 }
