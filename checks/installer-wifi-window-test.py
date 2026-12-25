@@ -68,6 +68,9 @@ def join(name, security, password, progress, job):
 m.connect = join
 
 
+NO_CARD = "This computer has no Wi-Fi card that Sona can use. " + m.CABLE + m.LATER
+
+
 def check(what, ok, more=""):
     print(("ok   " if ok else "FAIL ") + what + ("" if ok else f": {more}"))
     if not ok:
@@ -84,7 +87,7 @@ def open_window(full, nets, *steps):
     said, todo = [], list(steps)
     m.FULL_DISC = WORK if full else os.path.join(WORK, "none")
     m.scan = lambda progress=None: nets
-    m.trouble = lambda: "This computer has no Wi-Fi card that Sona can use."
+    m.trouble = lambda: NO_CARD
     started.clear(), joins.clear(), forgotten.clear()
 
     def window():
@@ -148,10 +151,14 @@ try:
           and "press Alt+I" in m.INTRO_FULL
           and seen["title"] == "Connect to the internet, or install Sona without it", (seen, said))
     check("Alt+I goes on to the installer", said[-1:] == [GO] and started == [["the installer"]], (said, started))
+    m.wifi_state = lambda: ""
     said = open_window(True, [], lambda window, said: any("no Wi-Fi card" in text for text in said)
-                       and alt(window, "i"))
-    check("without a Wi-Fi card it says so again", "This computer has no Wi-Fi card that Sona can use. Or press "
-          "Alt+I to install without the internet." in said and said[-1] == GO and len(started) == 1, said)
+                       and (seen.update(width=window.get_preferred_width().minimum_width), alt(window, "i"))[1])
+    check("without a Wi-Fi card it says so again", NO_CARD + " Or press Alt+I to install without the internet."
+          in said and said[-1] == GO and len(started) == 1, said)
+    check("and the long line about it doesn't make the window wider than a small screen",
+          seen["width"] <= 800, seen["width"])
+    m.wifi_state = lambda: "disconnected"
 
     def type_password(window, said):
         if not any("Found 1" in text for text in said):

@@ -955,6 +955,10 @@ def window_main(installer):
         def add_row(self, text, net):
             r = Gtk.ListBoxRow()
             lab = Gtk.Label(label=text, xalign=0)
+            # Why there is no network is a long line: it goes on below
+            # itself, and doesn't make the window wider than the screen.
+            lab.set_line_wrap(True)
+            lab.set_max_width_chars(60)
             lab.set_margin_top(6)
             lab.set_margin_bottom(6)
             r.add(lab)
