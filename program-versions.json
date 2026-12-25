@@ -1,0 +1,119 @@
+{
+  "arrow-shooter": {
+    "from": "releases",
+    "repo": "sona-groop/arrow-shooter",
+    "tag": "v@VERSION@",
+    "version": "1.9.0",
+    "hash": "sha256-U2NAHtaSmLufmGr/pvouojb4llbBt/JAxvlhMa1PBGQ="
+  },
+  "brailleblaster": {
+    "from": "releases",
+    "repo": "sona-linux/brailleblaster-releases",
+    "tag": "release/@VERSION@",
+    "version": "3.3.0",
+    "hash": "sha256-0X9rp6bYHPOdSk9OrwMiEwkQLbHKBWGUYN/RWGR2VtQ="
+  },
+  "cthulhu": {
+    "from": "commits",
+    "repo": "sona-linux/cthulhu",
+    "branch": "master",
+    "part": "core",
+    "version": "2026.12.09-unstable-2026-12-09",
+    "rev": "ce3e4c7aca1831d52254a086acd6d724f3a81e69",
+    "hash": "sha256-kPgNylOivSntPiyZf//zKJG4CZGCeIL0dVcV3QRT6k8=",
+    "vendorHash": "sha256-98YSHmfb73tDqUJlUFuIK1qsHBADkQFZ59WubtE0Fs4="
+  },
+  "dectalk": {
+    "from": "commits",
+    "repo": "sona-linux/dectalk",
+    "branch": "develop",
+    "part": "core",
+    "version": "4.99-unstable-2026-10-08",
+    "rev": "986ea12ec8dac85881394d7bd7daf1f1d5098b9a",
+    "hash": "sha256-/6IaMJoTeIAXopqVdo65Tgi+Ldtw768lFK9RiBMFhY4="
+  },
+  "dectalk-pc": {
+    "from": "tags",
+    "repo": "sona-linux/dtpc1",
+    "tag": "v@VERSION@",
+    "part": "core",
+    "version": "0.8.2",
+    "rev": "f4c5eb3185030a314b445d42e34c968d9563feff",
+    "hash": "sha256-vTGl371LxjttlS1etBc2YQ478ld6QL3w7HJWvjvOkwE="
+  },
+  "fenrir": {
+    "from": "commits",
+    "repo": "sona-linux/fenrir",
+    "branch": "master",
+    "part": "core",
+    "version": "2026.10.31-unstable-2026-11-08",
+    "rev": "def1a202362f6117dee1555619af84bb1e44165a",
+    "hash": "sha256-qccjP9wOhuovSjYiTa6fVTIoBphNrxr/Nlz7LCGyfa8=",
+    "vendorHash": "sha256-BCSB7EAmz1rPG9WFok9nVCt0Aldv/CmdkQr9Sd9Zak4="
+  },
+  "freight-fate": {
+    "from": "releases",
+    "repo": "sona-linux/freight-fate-releases",
+    "tag": "v@VERSION@",
+    "version": "1.9.9",
+    "hash": "sha256-rxrufftEWlbwTwuB0rA7BkEci2k0QVo+kVEF0dRC0QM="
+  },
+  "i38": {
+    "from": "commits",
+    "repo": "sona-linux/I38",
+    "branch": "master",
+    "part": "core",
+    "version": "1.4-unstable-2026-12-08",
+    "rev": "cea346f920e35c5a0e7ff4caec15aa060b684cf9",
+    "hash": "sha256-eumIZ6fiUqGl1i19nmf3fbqMQ0w/lLzyCvDupMCOw0U="
+  },
+  "lindeck-classic": {
+    "from": "commits",
+    "repo": "sona-linux/lindeck-os",
+    "branch": "sona",
+    "part": "core",
+    "version": "0.1.0-unstable-2026-12-24",
+    "rev": "1ad3fa8d4fc2cadbd55d0a567541fa5e04b9da44",
+    "hash": "sha256-c6zDStZ3cqBGlRRFBIdJFtOb4d1kSWtFY3s8vUS3wR8="
+  },
+  "mega-city": {
+    "from": "hand",
+    "why": "The game and its server on sonalinux.com must be the same build: whoever puts a new build on the server changes it here.",
+    "version": "1.95.0-20261224.1",
+    "hash": "sha256-pIUR22BBJ+ME86TVRHwwqZLJFn+9oKaEWB0/7awqpp4="
+  },
+  "rsgames": {
+    "from": "releases",
+    "repo": "sona-linux/rsgames-client-releases",
+    "tag": "v@VERSION@",
+    "version": "2.3",
+    "hash": "sha256-ZHxAnTkUzhgeZhmLJKpsAYF944/noskdKTfm1EmFfD4="
+  },
+  "steam-audio": {
+    "from": "releases",
+    "repo": "sona-linux/steam-audio-releases",
+    "tag": "v@VERSION@",
+    "version": "4.8.1",
+    "hash": "sha256-bVrQsP70sH7YDdJqcWqoGYKMh1J2uaXyX+znzp6dZMA="
+  },
+  "teamtalk": {
+    "from": "bearware",
+    "folder": "teamtalk",
+    "file": "teamtalk-v@VERSION@-ubuntu26-x86_64.tgz",
+    "version": "5.23",
+    "hash": "sha256-wqzjrNVsOcTjJ1J+6xdWFlfvdWxGe1gQQBdb8c3YEcM="
+  },
+  "teamtalk-sdk": {
+    "from": "bearware",
+    "folder": "teamtalksdk",
+    "file": "tt5sdk_v@VERSION@_ubuntu26_x86_64.7z",
+    "version": "5.23a",
+    "hash": "sha256-g3LTWNNKz4XCARBrHnuvN3O2Mus2TkcvLVrWznEGD8Y="
+  },
+  "the-killer": {
+    "from": "hand",
+    "why": "The game and its server on sonalinux.com must be the same build: whoever puts a new build on the server changes it here.",
+    "version": "1.95.0-20261217.12",
+    "hash": "sha256-rJa15UqDq5vZgXhdaH3jW28KgdFwehUo+jZvCA4a2Qo="
+  }
+}

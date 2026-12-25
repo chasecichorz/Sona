@@ -159,6 +159,7 @@
         pins = readJSON dir "sona-app-pins.json" { };
         coreTime = self.lastModified or 0;
         catalog = builtins.fromJSON (builtins.readFile ./team-software/catalog.json);
+        programs = import ./program-versions.nix lib;
       };
       # What Sona's files are handed (sonaArgs below), with those apps.
       sonaArgsFor = dir:
@@ -255,6 +256,7 @@
             # sources are kept too, so a later change needs no download.
             system.extraDependencies = sonaSources ++ appPins.pinnedSources;
             sona.appCatalogPins = appPins.catalog;
+            sona.appProgramPins = appPins.programs;
             # Which versions of the apps this system was built with, for
             # "sona update apps" (sona-tools/sona).
             environment.etc."sona/app-versions.json".text = builtins.toJSON appPins.versions;
@@ -368,6 +370,17 @@
         inherit appInputNames;
         teamPrograms = import ./team-software/packages.nix {
           inherit (systemWithPrograms [ ]) pkgs;
+        };
+        # What the daily version refresh moves, and what proves that a new
+        # version of each program works (refresh.nix,
+        # tools/refresh-programs.py).
+        refresh = import ./refresh.nix {
+          inherit lib inputs sonaApps;
+          inherit (systemWithPrograms [ ]) pkgs;
+          inherit ((systemWithPrograms [ ]).config.programs.nix-ld) libraries;
+          inherit (self.lib) teamPrograms;
+          packages = self.packages.x86_64-linux;
+          checks = self.checks.x86_64-linux;
         };
       };
 
@@ -2081,6 +2094,21 @@
             assert lib.assertMsg (!lib.any (l: builtins.match "[[:space:]]*AudioOutputMethod.*pipewire.*" l != null) speechdLines)
               "Speech Dispatcher's settings choose its PipeWire sound output, which goes silent without PipeWire and after PipeWire restarts";
             "speech-dispatcher: keeps libao, not its PipeWire output";
+          refreshChecked =
+            let refresh = self.lib.refresh; in
+            assert lib.assertMsg (refresh.unproven == [ ])
+              "The daily version refresh does not know what proves these work: ${lib.concatStringsSep "; " refresh.unproven}";
+            assert lib.assertMsg
+              (lib.all (x: lib.all lib.isDerivation (x.packages ++ x.tests)) (lib.attrValues refresh.proofs))
+              "refresh.nix names a proof that can't be built";
+            "the daily version refresh: every program has its proof";
+          # What a computer accepts of a list of app versions (app-pins.nix),
+          # on a made-up Sona (checks/app-pins-check.nix).
+          appPinsChecked =
+            let wrong = import ./checks/app-pins-check.nix { inherit lib; }; in
+            assert lib.assertMsg (wrong == [ ])
+              "app-pins.nix reads a list of app versions wrongly: ${lib.concatStringsSep "; " wrong}";
+            "app versions: only what this Sona knows, whole, harmless and newer";
         in
         {
           # Every Python program parses and uses no name that isn't there,
@@ -2122,12 +2150,21 @@
               # The weekly release's promotion of main to stable, against a
               # made-up repository (checks/promote-stable-test.sh).
               bash ${./checks/promote-stable-test.sh} ${sonaTestRoot}
-              # Apps update every day on their own, apart from the core: is
-              # it open, which apps move, sona update apps, revert, the choice,
-              # Arch (checks/app-updates-test.py), and the daily publishing
-              # of main's app versions (checks/publish-app-pins-test.sh).
+              # Apps update every day on their own, apart from the core: what a
+              # computer accepts of the list, is it open, which apps move,
+              # sona update apps, revert, the choice, cleaning, Arch
+              # (checks/app-updates-test.py), and the daily publishing of
+              # main's app versions (checks/publish-app-pins-test.sh).
+              echo "${appPinsChecked}"
               python3 ${./checks/app-updates-test.py} ${sonaTestRoot}
               bash ${./checks/publish-app-pins-test.sh} ${sonaTestRoot}
+              # The daily version refresh (tools/refresh-programs.py,
+              # refresh.nix): no program is left out, each moves in the
+              # right place, one that fails holds back no other, and what
+              # goes on GitHub (tools/publish-refresh.sh).
+              echo "${refreshChecked}"
+              python3 ${./checks/refresh-programs-test.py} ${sonaTestRoot}
+              bash ${./checks/publish-refresh-test.sh} ${sonaTestRoot}
               # Sona Voice Chat: Barnard onto Sona's Mumble server, with
               # Sona's starting settings (checks/voice-chat-test.sh).
               bash ${./checks/voice-chat-test.sh} ${sonaTestRoot}

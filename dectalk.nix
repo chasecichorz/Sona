@@ -12,18 +12,18 @@
 # and DECtalk.conf, and the say sample program, which can stream the
 # speech out (-fo stdout:raw).
 
-{ lib, stdenv, fetchFromGitHub, autoconf, automake, pkg-config, libpulseaudio, alsa-lib }:
+{ lib, stdenv, fetchFromGitHub, autoconf, automake, pkg-config, libpulseaudio, alsa-lib
+, sonaVersions ? import ./program-versions.nix lib }:
 
 stdenv.mkDerivation {
   pname = "dectalk";
-  version = "4.99-unstable-2026-10-08";
+  inherit (sonaVersions.dectalk) version;
 
   # From Sona's copy of github.com/dectalk/dectalk (tools/mirrors.conf).
   src = fetchFromGitHub {
     owner = "sona-linux";
     repo = "dectalk";
-    rev = "986ea12ec8dac85881394d7bd7daf1f1d5098b9a";
-    hash = "sha256-/6IaMJoTeIAXopqVdo65Tgi+Ldtw768lFK9RiBMFhY4=";
+    inherit (sonaVersions.dectalk) rev hash;
   };
 
   nativeBuildInputs = [ autoconf automake pkg-config ];

@@ -34,10 +34,11 @@
   libx11, libxcb, libxrender, libxext, libsm, libice, libxau, libxdmcp,
   libxscrnsaver, libxrandr, libxcb-util,
   libxcb-wm, libxcb-image, libxcb-keysyms, libxcb-render-util, libxcb-cursor,
+  sonaVersions ? import ./program-versions.nix lib,
 }:
 
 let
-  version = "5.23";
+  inherit (sonaVersions.teamtalk) version;
   qtVersion = "6.11.2";
 
   # Ubuntu's Qt 6.11.2, one .deb per part. The hash is each file's
@@ -64,11 +65,11 @@ stdenv.mkDerivation {
   pname = "teamtalk";
   inherit version;
 
-  # The official download from bearware.dk. When you update the version, set
-  # the hash to "" and rebuild, and Nix prints the new one.
+  # The official download from bearware.dk. The version is in
+  # program-versions.json; the daily refresh moves it.
   src = fetchurl {
     url = "https://bearware.dk/teamtalk/v${version}/teamtalk-v${version}-ubuntu26-x86_64.tgz";
-    hash = "sha256-wqzjrNVsOcTjJ1J+6xdWFlfvdWxGe1gQQBdb8c3YEcM=";
+    inherit (sonaVersions.teamtalk) hash;
   };
 
   nativeBuildInputs = [ autoPatchelfHook dpkg makeWrapper ];

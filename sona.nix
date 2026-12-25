@@ -673,13 +673,16 @@ in
     (_: prev: {
       mbrola-voices = prev.mbrola-voices.override { languages = [ "*1" ]; };
     })
+    # The versions of the programs whose recipes are in this folder
+    # (program-versions.nix). The recipes ask for them by this name.
+    (_: _: { sonaVersions = import ./program-versions.nix lib // config.sona.appProgramPins; })
     # Claude Code, the newest version. NixOS's stable branch moves it only
     # now and then, so Sona keeps its own copy of the version list that
     # NixOS's recipe is built from (claude-code.json), and the daily
     # version refresh brings it up to date (tools/update-claude-code.sh).
-    (_: prev: {
+    (final: prev: {
       claude-code = prev.claude-code.override {
-        manifest = lib.importJSON ./claude-code.json;
+        manifest = final.sonaVersions.claude-code;
       };
     })
     # Google Chrome (All Software in Sona Manager) only shows Linda its
@@ -1442,9 +1445,11 @@ in
   # Scheduled cleaning. Once a day a timer runs "sona clean-scheduled",
   # which cleans when it is due. Unless it was changed in Sona Manager
   # (Disk Space, Scheduled cleaning) that is once a week: keep the current
-  # system version and the two before it (for Undo and the boot menu) and
-  # delete the older ones, then delete anything nothing uses any more. Other
-  # old versions (per-person installs, desktop settings) go after 30 days.
+  # system version and the two before it (for Undo and the boot menu), the
+  # last one with the Sona from before this one and the one the computer was
+  # started with, delete the older ones, then delete anything nothing uses
+  # any more. Other old versions (per-person installs, desktop settings) go
+  # after 30 days.
   # Each person's trash and cache have their own timer (home.nix).
   systemd.services.sona-clean = {
     description = "Sona's scheduled cleaning";
