@@ -2194,6 +2194,12 @@
               # pauses, and the graphics card used only when it has shown
               # it works (checks/dictate-test.py).
               python3 ${./checks/dictate-test.py} ${sonaTestRoot}
+              # Linda's Pocket TTS voice (pockettts-linda.nix): the real
+              # driver and helper against a stand-in pocket-tts, with the
+              # add-on's own test (checks/pockettts-addon-test.py).
+              ${pkgs.python3.withPackages (p: [ p.numpy ])}/bin/python3 ${./checks/pockettts-addon-test.py} \
+                ${pkgs.callPackage ./pockettts-linda.nix { }}/share/linda/addons/pocketTTS \
+                ${(pkgs.callPackage ./pockettts-linda.nix { }).src}
               # Sona Media Center's Audio Vault part, against a stand-in
               # for the website (checks/audiovault-test.py).
               python3 ${./checks/audiovault-test.py} ${sonaTestRoot}

@@ -10,6 +10,19 @@ says.
 December 25, 2026
 -----------------
 
+- Pocket TTS, Kyutai's small neural voice, is a voice for Linda itself.
+  Add the pocket-tts program in Sona Manager's All Software, and Pocket
+  TTS is in Linda's Select Synthesizer (Linda+Control+S) the next time
+  Linda starts. It has 27 voices, and Jason's voice, shared by its
+  speaker. Choosing it takes about five seconds while the model loads,
+  and the first time it downloads the model, about 400 MB. Rate, pitch
+  and volume work as usual. Your own voices: put a recording of 15 to 30
+  seconds in the folder pocket-tts-voices in ~/.local/share. A recording
+  needs Kyutai's voice cloning model, which is free but needs a Hugging
+  Face account; without it, Linda says so and Alba speaks instead. To
+  stop it, choose another voice, or remove pocket-tts in Installed
+  Programs, which takes the voice out of Linda too.
+
 - Claude Code now stays at its newest version. Before, it waited for
   NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was
   out). Now Sona looks for a new Claude Code every day and brings it in

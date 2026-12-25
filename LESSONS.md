@@ -136,6 +136,37 @@ means a free hidden display number such as :91 or :93, never :0.
   That is in OpenEVV or sd_openevv (Linda's OpenEVV), not in Sona's
   settings.
 
+- A voice that needs a Python of its own (Pocket TTS needs another Python
+  version and PyTorch) cannot be loaded into Linda. Run it as a helper
+  process with that program's Python, and talk through pipes: lines of
+  JSON in, sound frames out (pockettts-linda.nix). Find the Python by
+  reading the installed program; on NixOS it is the .NAME-wrapped script
+  next to it, with its site folders. Let the helper end when its stdin
+  closes, so it is never left behind when Linda stops or crashes.
+- Measure a neural voice on a modest processor before trusting it. Pocket
+  TTS on a four-core Core i5 of 2014 made speech slower than real time,
+  so it would stutter. With int8 quantization (quantize=True) it made one
+  second of speech in 0.42 seconds, and spoke within a tenth of a second.
+- Neural voices make up sounds for text with nothing to say in it.
+  Pocket TTS turned "?!" and "..." into noises. Send no text without a
+  letter or digit. A letter alone is read as a word ("a" as "uh"); send
+  it as a capital with a full stop, so it is read by its name.
+- whisper.cpp cannot follow speech four times as fast. Prove a rate
+  setting by the length of the sound, and the words at normal speed.
+- A check has no internet, so it cannot download a voice model. A
+  stand-in program shaped like the real one (the same wrapper lines, a
+  stand-in module that makes a tone as long as the text) still tests
+  the driver, the helper, the pipes, cancelling and the index marks
+  (checks/pockettts-addon-test.py).
+- Hugging Face's sign-up page is behind Amazon's bot check (AWS WAF). Its
+  audio puzzle said only "Error" to a screen reader user, again and
+  again, in Chrome. What helps: focus mode before typing, every word
+  heard in order in small letters, Tab to the confirm button and Space
+  instead of Enter, and an answer within a minute. Otherwise, a sighted
+  helper (Be My Eyes, Aira), or Hugging Face's support. A Hugging Face
+  token can be saved from the clipboard into ~/.cache/huggingface/token
+  without being shown (xclip -o -selection clipboard), so it never has
+  to be typed or pasted into a chat.
 
 ## 3. Sound
 
