@@ -2395,6 +2395,13 @@
               # carried over to the installed system) and 70% live disc volume
               # (checks/installer-speech-rate-test.py).
               python3 ${./checks/installer-speech-rate-test.py} ${sonaTestRoot}
+              # What the installer says aloud: each step, that it still works
+              # when its log stands still, and how it ended
+              # (checks/installer-speech-test.py).
+              python3 ${./checks/installer-speech-test.py} ${sonaTestRoot}
+              # A new computer starts with the newest Sona and apps, or with
+              # the disc's when they can't be had (checks/installer-newest-test.py).
+              python3 ${./checks/installer-newest-test.py} ${sonaTestRoot}
               # Speech engines in your own modules folder reach Speech Dispatcher
               # (checks/speechd-own-modules-test.py).
               python3 ${./checks/speechd-own-modules-test.py} ${sonaTestRoot}

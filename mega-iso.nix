@@ -23,5 +23,10 @@
     added = [ ];
   };
 
+  # Whoever takes this disc wants to install Sona without fetching it. So
+  # the installer does not look for a newer one here
+  # (installer/sona-nixos-install.py); the first update brings what is newer.
+  environment.etc."sona/full-disc".text = "";
+
   image.baseName = lib.mkOverride 40 "sona-full";
 }

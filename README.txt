@@ -588,13 +588,22 @@ Installing Sona
    Sona program except Evolution (which you can add later). Anything you
    don't want can be removed afterwards in Sona Manager, Installed
    Programs. The programs come from the internet while installing, so
-   the computer needs a connection; Sona's big disc (sona-full.iso)
-   installs without one.
+   the computer needs a connection. They are the newest ones, however old
+   your USB stick is: the installer looks for the newest weekly Sona and
+   the newest versions of the apps, and says so when it finds a newer
+   Sona than the one on the stick. If the newest can't be had, it
+   installs the one on the stick. Sona's big disc (sona-full.iso)
+   installs without a connection, exactly what is on it. The first update
+   then brings what is newer.
 3. Partitions: "Erase disk" removes everything on the chosen disk and
    installs Sona there. Check that it's the right disk: everything on it
    is gone afterwards. The pictures of the disk on this page (Current and
    After) have no labels; tab past them to reach the buttons.
-4. Install, then restart and take out the USB stick.
+4. Install. Each step is said, and then every ten percent. When there was
+   nothing to say for a minute, on a slow disk or a slow connection, you
+   hear that it is still working, for how long, and how far it is. At the
+   end you hear "All done. Sona is ready." Then restart and take out the
+   USB stick.
 
 On an Intel Mac, hold the Option key at the startup chime and choose
 "EFI Boot". Both install discs carry Broadcom's Wi-Fi driver, which most

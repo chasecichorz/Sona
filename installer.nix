@@ -4,12 +4,15 @@
 # Sona is chosen, it puts a small flake.nix (installer/flake.nix) and its
 # flake.lock in the new computer's /etc/nixos and installs from them. That
 # flake gets Sona from github:sona-linux/Sona/stable (the weekly
-# version), locked to the exact Sona this ISO was built from, and "Update
+# version). The new computer starts with the newest one there
+# (installer/sona-nixos-install.py), or with the exact Sona this ISO was
+# built from, when that is newer or the newest can't be had. "Update
 # everything" later brings new Sona versions. (The disc itself is built
 # from main, so it can be some days newer than stable; the first updates
-# then keep it until stable is newer: hold_back in sona-tools/sona.) Installing still needs the internet (the new computer's
-# system has parts the live disc doesn't carry), so "Install Sona" first
-# offers to join a Wi-Fi network (installer/sona-start-installer.py).
+# then keep it until stable is newer: hold_back in sona-tools/sona.)
+# Installing needs the internet (the new computer's system has parts the
+# live disc doesn't carry), so "Install Sona" first offers to join a Wi-Fi
+# network (installer/sona-start-installer.py).
 
 { config, lib, pkgs, sonaInputs, sonaSelf, ... }:
 
@@ -52,6 +55,13 @@ let
     cp ${./installer/flake.nix} $dest/flake.nix
     cp ${pkgs.writeText "flake.lock" (builtins.toJSON installLock)} $dest/flake.lock
     cp ${./README.txt} $dest/README.txt
+  '';
+
+  # nixos-install, with the newest Sona. Not only for the installer's own
+  # window: the Sona Linux Installer for Windows runs it too.
+  sona-nixos-install = pkgs.runCommand "sona-nixos-install" { } ''
+    install -Dm755 ${./installer/sona-nixos-install.py} $out/bin/sona-nixos-install
+    sed -i '1s|.*|#!${pkgs.python3}/bin/python3|' $out/bin/sona-nixos-install
   '';
 
   # What "Install Sona" runs: when the internet doesn't work yet, a window
@@ -121,7 +131,8 @@ in
     })
   ];
 
-  environment.systemPackages = [ sona-install sona-start-installer install-sona-menu test-computer-menu ];
+  environment.systemPackages = [ sona-install sona-nixos-install sona-start-installer install-sona-menu
+                                 test-computer-menu ];
 
   # NetworkManager's check for a sign-in page (a hotel's or school's Wi-Fi
   # that wants you to sign in on a web page first), on the live disc only,

@@ -187,6 +187,23 @@ s = s.replace(old, old + '''        try:
             libcalamares.utils.warning("Sona: the live disc's speech speed could not be carried over: {!r}".format(e))
 ''', 1)
 
+# 3d. sona-nixos-install (installer.nix) runs nixos-install: with the newest
+#     Sona when there is one newer than the disc's, and with the disc's when
+#     that can't be fetched or installed. Then it begins again, and so do
+#     the percentages.
+old = '''            "nixos-install",
+            "--no-root-passwd",
+'''
+assert s.count(old) == 1
+s = s.replace(old, old.replace('"nixos-install"', '"sona-nixos-install"'), 1)
+old = '''            was_json = progress.handle(line)
+'''
+assert s.count(old) == 1
+s = s.replace(old, '''            if line.strip() == "SONA-AGAIN":
+                progress, sona_said = NixProgress(), 0
+                continue
+''' + old, 1)
+
 # 4. Spoken progress while Sona installs. Each 10 percent, and the end,
 #    is written to the installer's log as a "SONA-SAY:" line, which
 #    sona-install-speech (installer.nix) reads and says.

@@ -974,6 +974,27 @@ a virtual machine.
   eSpeak NG is built, and the check linda-sources fails if it stops
   fitting Linda. Flake inputs are not the problem: the disc carries them,
   and Nix does take those from the disc.
+- A disc gets old. A computer installed from a disc of three weeks ago got
+  three weeks old programs, and its first update fetched nearly all of
+  them again. So the disc runs installer/sona-nixos-install.py in place of
+  nixos-install. It locks the newest commit of "stable" into the new
+  computer's flake.lock, puts the app-pins list beside it, and falls back
+  to what the disc has. Two things it had to get right: "nix flake lock
+  --override-input sona github:.../COMMIT" changes only "locked" and
+  leaves "original" (the branch), so later updates still follow the
+  branch; and GitHub's API allows only 60 questions an hour for a whole
+  address, so it asks the address git asks (info/refs), which has no such
+  limit.
+- A test disc is as new as your last commit, so it never finds a newer
+  Sona. To test that, build the disc from a commit with an old date
+  (GIT_COMMITTER_DATE), in a worktree of its own.
+- The installer's log can stand still for many minutes: on a slow disk, or
+  at the end, when the start menu is written. Whoever can't see the bar
+  hears nothing, and thinks the computer has stopped. Anything that takes
+  longer than a minute must say so every minute, and must notice when what
+  it waits for is gone (sona-install-speech.py: is the log still open in
+  another program?). Otherwise it goes on saying "still working" about a
+  program that crashed.
 - To find such a download: work the system out as the administrator with
   an empty download cache, and look for "unpacking ... into the Git
   cache". Nothing should be unpacked:

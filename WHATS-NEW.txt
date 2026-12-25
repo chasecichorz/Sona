@@ -10,6 +10,16 @@ says.
 December 25, 2026
 -----------------
 
+- Installing Sona: a new computer now starts with the newest Sona and the
+  newest apps, however old the install disc is. Before, it got the versions
+  from the day the disc was made, and the first update then fetched nearly
+  everything a second time. If the newest can't be had, the Sona on the
+  disc is installed, as before. And the installer is no longer silent for
+  long: when there was nothing to say for a minute, it says that it is
+  still working, for how long, and how far it is. It says when it is all
+  done, and if the installer closed by itself. This comes with the next
+  install disc; nothing changes on a computer that already runs Sona.
+
 - Claude Code now stays at its newest version. Before, it waited for
   NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was
   out). Now Sona looks for a new Claude Code every day and brings it in

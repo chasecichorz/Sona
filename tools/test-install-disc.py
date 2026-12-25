@@ -21,8 +21,10 @@ heard on this computer. On its serial line the script does what the
 installer does once Install is pressed: one partition on an empty virtual
 disk, nixos-generate-config, the files of /run/current-system/sw/share/
 sona-install in /etc/nixos with sona-programs.json for the choice, and then
-the installer's own command, nixos-install --flake /etc/nixos#sona. It does
-not click through the installer's windows.
+the installer's own command, sona-nixos-install --flake /etc/nixos#sona (or
+nixos-install, on a disc older than that). It does not click through the
+installer's windows. It says which Sona the new computer got: the disc's,
+or a newer one from GitHub.
 
 It ends with exit status 0 when Sona was installed and 1 when not, prints
 each step, and keeps everything the machine wrote in a log file whose name
@@ -259,9 +261,11 @@ def install(machine, line, choice, net, say, log, keep=False):
         if status != 0:
             say("FAIL at: " + step[:80] + "\n" + out[-1500:])
             return 1
-    say("Installing %s Sona, as the installer does (nixos-install --flake /mnt/etc/nixos#sona)" % choice.capitalize())
+    status, out = run("command -v sona-nixos-install")
+    program = "sona-nixos-install" if status == 0 else "nixos-install"
+    say("Installing %s Sona, as the installer does (%s --flake /mnt/etc/nixos#sona)" % (choice.capitalize(), program))
     began = time.time()
-    status, out = run("nixos-install --no-root-passwd --root /mnt --option build-dir /nix/var/nix/builds "
+    status, out = run(program + " --no-root-passwd --root /mnt --option build-dir /nix/var/nix/builds "
                       "--flake /mnt/etc/nixos#sona > /tmp/install.log 2>&1; r=$?; "
                       "grep -v '^copying path' /tmp/install.log | tail -n 25; (exit $r)", 3 * 3600)
     minutes = (time.time() - began) / 60
@@ -271,6 +275,13 @@ def install(machine, line, choice, net, say, log, keep=False):
         say("RESULT: %s Sona, %s: NOT INSTALLED" % (choice.capitalize(), net))
         return 1
     say("RESULT: %s Sona, %s: installed in %.0f minutes" % (choice.capitalize(), net, minutes))
+    status, out = run("grep SONA-SAY /tmp/install.log; nix --extra-experimental-features nix-command eval --impure "
+                      "--raw --expr 'let s = (builtins.fromJSON (builtins.readFile /mnt/etc/nixos/flake.lock))"
+                      ".nodes.sona.locked; in \"WHICH ${s.type} ${s.rev or s.path} of ${toString s.lastModified}.\"'")
+    which = re.search(r"WHICH (\S+) (\S+) of (\d+)\.", out)
+    say("The new computer's Sona: " + ("%s %s, from %s" % (which.group(1), which.group(2), time.strftime(
+        "%B %d %H:%M", time.gmtime(int(which.group(3))))) if which else "not found\n" + out[-600:]))
+    say("Said about it: " + (" ".join(line.strip() for line in re.findall(r"SONA-SAY: (.*)", out)) or "nothing"))
     if keep:
         # As the installer sets the person's password (and root's, for the
         # test's serial line).

@@ -59,6 +59,11 @@ the app versions that passed Sona's checks on main, which "sona update
 apps" takes every day without moving the rest (app-pins.nix). Once the
 weekly Sona is as new as that list, the list is passed over by itself.
 
+A new computer starts that way too: the installer writes the newest weekly
+Sona into flake.lock and puts the newest list beside it, however old the
+install disc is (installer/sona-nixos-install.py). Without the internet it
+installs the Sona that is on the disc.
+
 To see it for yourself:
   cat /etc/nixos/flake.nix
   nixos-rebuild list-generations      (every version you can go back to)
