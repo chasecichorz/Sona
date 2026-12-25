@@ -60,7 +60,7 @@ start_all()
 with subtest("The computer starts in the Sona desktop, and Linda runs"):
     machine.wait_for_unit("multi-user.target")
     machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?sona-session'", timeout=300)
-    machine.wait_until_succeeds("pgrep -u sona -x marco", timeout=300)
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=300)
     machine.wait_until_succeeds(person("linda -k"), timeout=240)
     machine.succeed(person("systemctl --user is-active graphical-session.target"))
 
@@ -70,7 +70,7 @@ with subtest("The system is switched to KDE, as sona desktop kde does"):
     print(out)
     assert "KDE Plasma starts" in out, out
     # Still the Sona desktop: nothing restarts under the person.
-    machine.succeed("pgrep -u sona -x marco")
+    machine.succeed("pgrep -u sona -f 'bin/[.]?marco'")
 
 with subtest("The desktop session ends without Sona's own Log out"):
     # As on the real computer: the desktop's X server goes away. (Sona's
@@ -85,7 +85,7 @@ with subtest("The desktop session ends without Sona's own Log out"):
 with subtest("The computer logs in to KDE by itself"):
     machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?kwin_wayland'", timeout=300)
     machine.wait_until_succeeds("pgrep -u sona -f plasmashell", timeout=300)
-    machine.fail("pgrep -u sona -x marco")
+    machine.fail("pgrep -u sona -f 'bin/[.]?marco'")
 
 with subtest("Linda starts once in KDE, and does not fall over"):
     machine.wait_until_succeeds(person("linda -k", wayland=True), timeout=240)
