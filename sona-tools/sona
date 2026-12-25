@@ -1696,8 +1696,14 @@ def do_track(name, log):
 # (app-pins.nix); then it rebuilds. flake.lock, and so the core, is never
 # touched. An app that was open is updated after it has been closed: a
 # timer looks every half hour while one waits (sona-app-updates-waiting).
-# An app that the core does not know yet, or whose update did not build
-# with this core, waits for the weekly release.
+# An app that the core does not know yet waits for the weekly release. One
+# whose update did not build here keeps the version it has and is tried
+# again two days later. An app that is not installed here is passed over:
+# no rebuild for it, and no word of it. A version the person took back
+# (Undo, Recent Changes) does not come again; the next newer one does. And
+# while this computer runs an older system version, or one that its files
+# do not name, the apps stay as they are: the rebuild would change more
+# than the apps (apps_must_wait).
 # On Arch: the installed Sona app packages, from Sona's repository only
 # (sona_arch.py, update_apps).
 APP_PINS_FILE = "/etc/nixos/sona-app-pins.json"
@@ -1705,7 +1711,8 @@ APP_VERSIONS = "/etc/sona/app-versions.json"
 APP_PINS_REF = "github:sona-linux/Sona/app-pins"
 # What an app is called, and the package or command names its processes
 # go by (a program in /nix/store/HASH-NAME-VERSION, or a command NAME).
-APP_INPUTS = {
+# A name whose command is there says that the app is installed, too.
+APPS = {
     "sona-studio": ("Sona Studio", ("sona-studio",)),
     "sona-mud": ("Sona MUD", ("sona-mud",)),
     "sona-jukebox": ("Sona Jukebox", ("sona-jukebox",)),
@@ -1728,11 +1735,47 @@ APP_INPUTS = {
     "postroom": ("Postroom", ("postroom",)),
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
+    # Programs with a recipe in Sona (program-versions.nix). The team's
+    # among them are named in Sona's list of programs. Claude Code, Codex and
+    # Antigravity are never waited for: people leave them running all day,
+    # and one that runs keeps its version until it is started again.
+    "antigravity-cli": ("Antigravity", ()),
+    "brailleblaster": ("BrailleBlaster", ("brailleblaster",)),
+    "claude-code": ("Claude Code", ()),
+    "codex": ("Codex", ()),
+    "mega-city": ("Mega City", ("sona-mega-city",)),
+    "open-world": ("Open World", ("open-world",)),
+    "rsgames": ("RS Games", ("rsgames",)),
+    "teamtalk": ("TeamTalk", ("teamtalk", "teamtalk5")),
+    "the-killer": ("The Killer", ("sona-the-killer",)),
 }
+# Libraries among them, and the apps each is for. A person knows only the
+# apps, so those stand for the library: it is installed, and open, when one
+# of them is, and it goes by the names of those that are here. (The last two
+# are packages on Arch.)
+APP_LIBRARIES = {
+    "steam-audio": ("sona-mud", "space-battles"),
+    "teamtalk-sdk": ("teamtalk-bot",),
+    "sonobus-control": ("sona-sonobus",),
+    "telegram-tdlib": ("sona-telegram",),
+}
+# The commands that say an app is installed, where its processes' names
+# can't: nobody waits for the AI helpers, and Codex Access comes with Codex.
+APP_COMMANDS = {"antigravity-cli": ("agy",), "claude-code": ("claude",),
+                "codex": ("codex",), "codex-access": ("codex",)}
+# The kinds of apps in the list: flake inputs, the team's catalog, and
+# programs with a recipe in Sona.
+APP_KINDS = ("inputs", "catalog", "programs")
+# Parts of every Sona, with no command of their own.
+APPS_ALWAYS = ("sound-packs",)
 APP_UPDATES_ON = (
-    "Apps update by themselves every day: Sona's own programs and the team's, "
-    "quietly, and never while one is open. Sona itself (NixOS, Linda and the "
-    "desktop) still updates as you chose")
+    "Apps update by themselves every day: Sona's own programs, the team's, and "
+    "others such as TeamTalk, quietly, and never while one is open. (Claude Code, Codex "
+    "and Antigravity are updated while they are open too: the one that runs keeps its "
+    "version until you start it again.) Sona itself (NixOS, Linda and the desktop) still "
+    "updates as you chose")
+# How long an app whose update did not build here is left alone.
+APP_FAILED_DAYS = 2
 APP_UPDATES_OFF = (
     "Apps update only when you update them: Sona Manager, Updates, Update apps now")
 
@@ -1789,21 +1832,33 @@ def do_app_updates_choice(on):
 # ----- which apps are open -----
 
 STORE_ITEM = re.compile(r"/nix/store/[0-9a-z]{32}-([^/]+)")
+# The version in a package's name starts at the first number after a "-":
+# sona-mega-city-1.95.0-20261224.1 is sona-mega-city. But a small number
+# right before it is still the name: sona-education-2-1.3.0 is
+# sona-education-2.
+STORE_VERSION = re.compile(r"-(?=[0-9])(?![0-9]{1,2}-[0-9]).*$")
 
 
 def process_names(argv, exe):
     """The names a process goes by: the packages its program and script
-    come from (/nix/store/HASH-sona-studio-0.1/... gives sona-studio) and
-    their file names (.sona-studio-wrapped gives sona-studio)."""
+    come from (/nix/store/HASH-sona-studio-0.1/... gives sona-studio),
+    their file names (.sona-studio-wrapped gives sona-studio), and the
+    part Python was told to run (python3 -m sona_telegram gives
+    sona-telegram)."""
     names = set()
     for item in [exe] + [a for a in argv[:4] if a.startswith("/")] + argv[:1]:
         if not item:
             continue
         m = STORE_ITEM.match(item)
         if m:
-            names.add(re.sub(r"-[0-9][^-]*$", "", m.group(1)))
+            names.add(STORE_VERSION.sub("", m.group(1)))
         base = os.path.basename(item)
         names.add(re.sub(r"^\.(.+)-wrapped$", r"\1", base))
+    if any(os.path.basename(item).startswith("python") for item in [exe] + argv[:1]):
+        for flag, module in zip(argv[1:4], argv[2:5]):
+            if flag == "-m":
+                names.add(module.split(".")[0].replace("_", "-"))
+                break
     names.discard("")
     return names
 
@@ -1949,79 +2004,167 @@ def apps_open(apps, procs=None, windows=x_window_pids, match=names_match):
 
 # ----- which apps move -----
 
-def app_plan(published, current, local, open_apps=(), failed=None):
+def apps_here(keys, bins=("/run/current-system/sw/bin", "/etc/profiles/per-user/*/bin")):
+    """Which of these apps this computer has: their command is there. (The
+    team's programs: Sona's list of programs says whether they are installed.)"""
+    import glob
+    folders = [f for pattern in bins for f in glob.glob(pattern)]
+    installed = {p["id"] for p in removable_programs() if p.get("installed")}
+
+    def here(key):
+        if key in APP_LIBRARIES:
+            return any(here(app) for app in APP_LIBRARIES[key])
+        if key not in APPS:
+            return key in installed
+        commands = APP_COMMANDS.get(key, APPS[key][1])
+        return key in APPS_ALWAYS or any(
+            os.path.exists(os.path.join(f, c)) for f in folders for c in commands)
+    return {key for key in keys if here(key)}
+
+
+def app_kind(pins, key):
+    return next(kind for kind in APP_KINDS if key in pins[kind])
+
+
+def app_rev(pins, key):
+    """The version (rev) of an app in a list of app versions, or None."""
+    for kind in APP_KINDS:
+        entry = (pins.get(kind) or {}).get(key)
+        if isinstance(entry, dict):
+            return entry.get("rev")
+    return None
+
+
+def pin_time(pin, listed):
+    """When main had the version a pin names (seconds since 1970): its own
+    "from", if it was kept from an earlier list; else its list's. None if
+    nobody knows: kept by a Sona from before 2027, which did not note it.
+    (app-pins.nix reads it the same way.)"""
+    when = pin.get("from")
+    if when is None and not pin.get("held"):
+        when = (listed.get("from") or {}).get("lastModified")
+    return when if isinstance(when, int) else None
+
+
+def kept_pin(pin, listed):
+    """A pin that an app keeps while the list around it moves on: marked as
+    held, with the time of the list it came from. Once the core is newer
+    than that it counts no more (app-pins.nix). Otherwise a held version
+    would one day be built by the recipe of a newer Sona, and if that
+    didn't work, no update of Sona itself would either."""
+    when = pin_time(pin, listed)
+    return dict(pin, held=True, **({} if when is None else {"from": when}))
+
+
+def app_plan(published, current, local, open_apps=(), failed=None, back=None, absent=()):
     """What "sona update apps" does, worked out without changing anything.
 
     published: the list from main (tools/app-pins.py); current: what this
     system was built with (/etc/sona/app-versions.json, app-pins.nix);
     local: this computer's sona-app-pins.json as it is; open_apps: the apps
-    in use now; failed: {app: rev} of updates that did not build here.
+    in use now; failed: {app: rev} of updates that did not build here
+    lately; back: {app: rev} of versions the person took back; absent: the
+    apps this computer does not have.
 
     Returns a dict:
       pins     the new sona-app-pins.json (None if nothing is to change)
       update   the apps that move now
       open     the apps that move once they are closed
-      failed   the apps whose update did not build here, which wait for
-               the next weekly release (or a newer version)
+      failed   the apps whose update did not build here, tried again later
+      back     the apps whose new version was taken back, which wait for a
+               newer one
       unknown  apps on main that this computer's Sona does not know yet,
                which come with the weekly release
-    Only apps move: the core's versions (flake.lock) are not part of it."""
-    failed = failed or {}
-    result = {"pins": None, "update": [], "open": [], "failed": [], "unknown": []}
+      keep     the pins the apps have now, by kind: what an app goes on with
+               when its update does not work out
+    Only apps move: the core's versions (flake.lock) are not part of it. An
+    app that doesn't move stays at the version it has, whatever the reason
+    (also when it is no longer on the list). One that this computer does not
+    have gets no pin: when it is installed one day it comes in the version
+    its Sona was tried with, and the next app update makes it newer."""
+    failed, back = failed or {}, back or {}
+    local = local if isinstance(local, dict) else {}
+    result = {"pins": None, "update": [], "open": [], "failed": [], "back": [], "unknown": [],
+              "keep": {kind: {} for kind in APP_KINDS}}
+    core = (current.get("core") or {}).get("lastModified", 0)
     when = (published.get("from") or {}).get("lastModified")
-    if not isinstance(when, int) or when <= (current.get("core") or {}).get("lastModified", 0):
+    if not isinstance(when, int) or when <= core:
         # The Sona this computer runs is as new as the list: it has these
         # versions already, or newer ones.
         return result
-    pins = {"version": 1, "from": published["from"], "inputs": {}, "catalog": {}}
-    for kind in ("inputs", "catalog"):
+    pins = {"version": 1, "from": published["from"], **{kind: {} for kind in APP_KINDS}}
+    for kind in APP_KINDS:
         now = current.get(kind) or {}
-        before = (local.get(kind) or {}) if isinstance(local, dict) else {}
-        for key, pin in sorted((published.get(kind) or {}).items()):
+        listed, before = published.get(kind) or {}, local.get(kind) or {}
+        for key in sorted({*listed, *before}):
+            pin, old = listed.get(key), before.get(key)
             if not isinstance(pin, dict) or not pin.get("rev"):
-                continue
+                pin = None
             if key not in now:
-                result["unknown"].append(key)
+                if pin:
+                    result["unknown"].append(key)
                 continue
             have = now[key].get("rev")
-            moving = pin["rev"] != have
-            stay = None
-            if moving and failed.get(key) == pin["rev"]:
-                result["failed"].append(key)
-                stay = True
-            elif moving and key in open_apps:
-                result["open"].append(key)
-                stay = True
-            if stay:
-                # Keep what it has: its own pin, if it runs one; else the
-                # core's version, which it gets with no pin at all.
-                old = before.get(key)
-                if now[key].get("pinned") and isinstance(old, dict) and old.get("rev") == have:
-                    pins[kind][key] = dict(old, held=True)
+            # Its own pin, if it runs one. (With no pin at all an app has the
+            # core's version.)
+            if now[key].get("pinned") and isinstance(old, dict) and old.get("rev") == have:
+                result["keep"][kind][key] = kept_pin(old, local)
+            own = result["keep"][kind].get(key)
+            if pin and (pin_time(pin, published) or 0) <= core:
+                pin = None  # one kept on the list from before this core
+            if pin and pin["rev"] == have:
+                if own:
+                    pins[kind][key] = {k: v for k, v in pin.items() if k != "held"}
                 continue
-            pins[kind][key] = {k: v for k, v in pin.items() if k != "held"}
-            if moving:
-                result["update"].append(key)
+            if pin and key not in absent:
+                if failed.get(key) == pin["rev"]:
+                    result["failed"].append(key)
+                elif back.get(key) == pin["rev"]:
+                    result["back"].append(key)
+                elif key in open_apps:
+                    result["open"].append(key)
+                else:
+                    pins[kind][key] = {k: v for k, v in pin.items() if k != "held"}
+                    result["update"].append(key)
+                    continue
+            if own:
+                pins[kind][key] = own
     if result["update"]:
         result["pins"] = pins
     return result
 
 
 def app_label(key):
-    if key in APP_INPUTS:
-        return APP_INPUTS[key][0]
+    if key in APPS:
+        return APPS[key][0]
     for p in removable_programs():
         if p.get("id") == key:
             return p.get("name") or key
     return key
 
 
+def app_names(keys):
+    """What to call these apps, each name once (a library goes by the names
+    of its apps, which may be among them)."""
+    names = []
+    for key in keys:
+        apps = APP_LIBRARIES.get(key)
+        if apps:
+            have = apps_here(apps)
+            names += [app_label(app) for app in apps if app in have or not have]
+        else:
+            names.append(app_label(key))
+    return list(dict.fromkeys(names))
+
+
 def app_process_names(keys):
     names = {}
     programs = {p.get("id"): p for p in removable_programs()}
     for key in keys:
-        if key in APP_INPUTS:
-            names[key] = set(APP_INPUTS[key][1])
+        if key in APP_LIBRARIES:
+            names[key] = set().union(*app_process_names(APP_LIBRARIES[key]).values())
+        elif key in APPS:
+            names[key] = set(APPS[key][1])
         else:
             names[key] = {key} | set((programs.get(key) or {}).get("commands") or [])
     return names
@@ -2064,43 +2207,106 @@ def app_result(plan, done):
     """What to say after "sona update apps"."""
     words = []
     if done:
-        words.append("Updated: " + said_list(app_label(k) for k in done) + ".")
+        words.append("Updated: " + said_list(app_names(done)) + ".")
     if plan["open"]:
-        names = said_list(app_label(k) for k in plan["open"])
-        words.append(f"{names} {'is' if len(plan['open']) == 1 else 'are'} open, so "
-                     + ("it is" if len(plan["open"]) == 1 else "they are")
-                     + " updated after you close "
-                     + ("it" if len(plan["open"]) == 1 else "them") + ".")
+        names = app_names(plan["open"])
+        words.append(said_list(names) + (" is open, so it is updated after you close it."
+                                         if len(names) == 1 else
+                                         " are open, so they are updated after you close them."))
     if plan["failed"]:
-        words.append(said_list(app_label(k) for k in plan["failed"]) + " could not be "
-                     "updated on this Sona yet, and waits for Sona's next weekly update.")
+        names = app_names(plan["failed"])
+        if on_arch():
+            words.append(said_list(names) + (" needs" if len(names) == 1 else " need")
+                         + " newer parts of the rest of the system, and "
+                         + ("comes" if len(names) == 1 else "come")
+                         + " when you update everything.")
+        else:
+            words.append(said_list(names) + " could not be updated on this Sona yet. Sona "
+                         "tries again in two days.")
+    if plan.get("back"):
+        words.append(taken_back_words(plan["back"]))
     if not words:
         words.append("Your apps are up to date.")
     return " ".join(words)
+
+
+def taken_back_words(keys):
+    names = app_names(keys)
+    if len(names) == 1:
+        return (f"The version of {names[0]} that you took back does not come again by itself. "
+                "The next newer one does.")
+    return (f"The versions of {said_list(names)} that you took back do not come again by "
+            "themselves. The next newer ones do.")
 
 
 def try_each_app(directory, plan, log):
     """After the update of several apps did not build: the ones that build
     on their own, each tried with what already worked. Nothing is switched
     to here. Returns (the pins that build, the apps they move)."""
-    kept = {"version": 1, "from": plan["pins"]["from"], "inputs": {}, "catalog": {}}
-    # The apps that don't move keep what they had.
-    for kind in ("inputs", "catalog"):
+    kept = {"version": 1, "from": plan["pins"]["from"], **{kind: {} for kind in APP_KINDS}}
+    # The apps that don't move keep what they have, and so does each of the
+    # others until its new version was tried.
+    for kind in APP_KINDS:
         for key, pin in plan["pins"][kind].items():
             if key not in plan["update"]:
                 kept[kind][key] = pin
+        kept[kind].update({key: pin for key, pin in plan["keep"][kind].items()
+                           if key in plan["update"]})
     good = []
     target = flake().split("#", 1)
     attr = f"{directory}#nixosConfigurations.{target[1]}.config.system.build.toplevel"
     for key in plan["update"]:
-        kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
+        kind = app_kind(plan["pins"], key)
         trial = json.loads(json.dumps(kept))
         trial[kind][key] = plan["pins"][kind][key]
         write_file(APP_PINS_FILE, json.dumps(trial, indent=2) + "\n")
-        log(f"Progress: Trying {app_label(key)} on its own.")
+        log(f"Progress: Trying {said_list(app_names([key]))} on its own.")
         if run_logged(["nix", "build", "--no-link", attr], log, timeout=3600):
             kept, good = trial, good + [key]
     return kept, good
+
+
+def apps_must_wait(current, directory):
+    """Why the apps can't be updated on their own just now, in a sentence,
+    or None. An app update builds the whole system again from the Sona this
+    computer's files name. So that must be the Sona it runs: someone who
+    chose an older version in the boot menu, because the newest one gave
+    them trouble, must not be taken back to the newest one by a timer."""
+    if not running_newest():
+        return NOT_NEWEST + " Until then the apps stay as they are."
+    nodes = lock_nodes(directory)
+    named = nodes.get(sona_key(nodes), {}).get("locked", {}).get("lastModified")
+    runs = (current.get("core") or {}).get("lastModified")
+    if named and runs and named != runs:
+        return ("The Sona this computer runs is not the one its files name, so updating the "
+                "apps would change Sona too. The apps stay as they are until Sona is updated: "
+                "Sona Manager, Updates, Check for updates.")
+    return None
+
+
+def failed_lately(state, now):
+    """{app: rev} of the updates that did not build here in the last days.
+    After that one is tried again: it may have been a download that didn't
+    get through, and nothing was wrong with the app."""
+    return {key: was["rev"] for key, was in (state.get("failed") or {}).items()
+            if isinstance(was, dict) and was.get("rev") and isinstance(was.get("time"), int)
+            and 0 <= now - was["time"] < APP_FAILED_DAYS * 86400}
+
+
+def note_failed(state, failed, now):
+    """Keep which updates did not build here, each with the time it was tried."""
+    was = state.get("failed") or {}
+    state["failed"] = {key: was[key] if isinstance(was.get(key), dict)
+                       and was[key].get("rev") == rev and key in failed_lately(state, now)
+                       else {"rev": rev, "time": now} for key, rev in failed.items()}
+
+
+def still_taken_back(back, published, current):
+    """Which of the app versions the person took back must still be kept
+    away: not one that has a newer version now, or that this computer has
+    again (with the weekly release)."""
+    return {key: rev for key, rev in back.items()
+            if app_rev(published, key) in (None, rev) and app_rev(current, key) != rev}
 
 
 def do_update_apps(log, scheduled=False, waiting=False):
@@ -2133,6 +2339,12 @@ def do_update_apps(log, scheduled=False, waiting=False):
     if not isinstance(current, dict):
         raise RuntimeError("This Sona can't update its apps on their own yet. Update Sona "
                            "first: Sona Manager, Updates, Check for updates.")
+    directory = flake().split("#")[0]
+    why = apps_must_wait(current, directory)
+    if why:
+        if scheduled or waiting:
+            return why
+        raise RuntimeError(why)
     if waiting:
         published = state.get("published")
         if not isinstance(published, dict) or not state.get("waiting"):
@@ -2148,21 +2360,25 @@ def do_update_apps(log, scheduled=False, waiting=False):
             # Quietly: the next day's run tries again.
             return str(e) + " The apps are tried again tomorrow."
         state["published"] = published
-    directory = flake().split("#")[0]
     try:
         with open(APP_PINS_FILE) as f:
             local_text = f.read()
         local = json.loads(local_text)
     except (OSError, ValueError):
         local_text, local = None, {}
-    failed = state.get("failed") or {}
-    plan = app_plan(published, current, local, (), failed)
-    in_use = apps_open(app_process_names(plan["update"])) if plan["update"] else set()
-    if in_use:
-        plan = app_plan(published, current, local, in_use, failed)
+    now = int(time.time())
+    failed = failed_lately(state, now)
+    back = still_taken_back(state.get("back") or {}, published, current)
+    # First every app that could move; then without the ones that this
+    # computer does not have, or that are open.
+    plan = app_plan(published, current, local, (), failed, back)
+    could = {*plan["update"], *plan["failed"], *plan["back"]}
+    here = apps_here(could)
+    in_use = apps_open(app_process_names(here)) if here else set()
+    plan = app_plan(published, current, local, in_use, failed, back, could - here)
     done = []
     if plan["pins"] is not None:
-        log("Progress: Updating " + said_list(app_label(k) for k in plan["update"]) + ".")
+        log("Progress: Updating " + said_list(app_names(plan["update"])) + ".")
         write_file(APP_PINS_FILE, json.dumps(plan["pins"], indent=2) + "\n")
         ok = rebuild(log)
         if not ok and len(plan["update"]) > 1:
@@ -2170,8 +2386,7 @@ def do_update_apps(log, scheduled=False, waiting=False):
             pins, good = try_each_app(directory, plan, log)
             bad = [k for k in plan["update"] if k not in good]
             for key in bad:
-                kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
-                failed[key] = plan["pins"][kind][key]["rev"]
+                failed[key] = app_rev(plan["pins"], key)
             plan["failed"] += bad
             plan["update"] = good
             if good:
@@ -2187,18 +2402,16 @@ def do_update_apps(log, scheduled=False, waiting=False):
             else:
                 write_file(APP_PINS_FILE, local_text)
             for key in plan["update"]:
-                kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
-                failed[key] = plan["pins"][kind][key]["rev"]
-            state["failed"] = failed
+                failed[key] = app_rev(plan["pins"], key)
+            note_failed(state, failed, now)
             state["waiting"] = plan["open"]
             save_app_state(state)
             raise RuntimeError("The app updates didn't work on this Sona, so nothing was "
-                               "changed. They wait for Sona's next weekly update, which may "
-                               "bring what they need. The log says why.")
-    # A failed update is tried again once main has a newer version of it.
-    state["failed"] = {k: v for k, v in failed.items() if k in plan["failed"]}
+                               "changed. Sona tries them again in two days. The log says why.")
+    note_failed(state, {k: v for k, v in failed.items() if k in plan["failed"]}, now)
+    state["back"] = still_taken_back(back, published, load_json(APP_VERSIONS, current))
     state["waiting"] = plan["open"]
-    state["last"] = int(time.time())
+    state["last"] = now
     if scheduled:
         note_app_news(state, done)
     save_app_state(state)
@@ -2228,7 +2441,7 @@ def note_app_news(state, done):
         last = state.get("news") if isinstance(state.get("news"), dict) else {}
         number = last.get("number") if isinstance(last.get("number"), int) else 0
         state["news"] = {"number": number + 1, "time": int(time.time()),
-                         "apps": [app_label(k) for k in done]}
+                         "apps": app_names(done)}
 
 
 def app_notices_on():
@@ -2291,8 +2504,7 @@ def app_updates_status():
     lines = [(APP_UPDATES_ON if app_updates_daily(state) else APP_UPDATES_OFF) + "."]
     lines.append((APP_NOTICES_ON_WORDS if app_notices_on() else APP_NOTICES_OFF_WORDS) + ".")
     if state.get("waiting"):
-        lines.append("Waiting to be closed: " + said_list(app_label(k) for k in state["waiting"])
-                     + ".")
+        lines.append("Waiting to be closed: " + said_list(app_names(state["waiting"])) + ".")
     if state.get("last"):
         import time
         lines.append("Last looked for app updates: "
@@ -2384,9 +2596,9 @@ def do_undo(log):
     need_flake()
     history = load_json(HISTORY, [])
     if history:
-        do_revert(history[-1]["id"], log)
+        more = go_back(history[-1], history, log)
         what = history[-1]["text"].split(". ")[0].rstrip(".")
-        return f"Done. Undid: {what}."
+        return f"Done. Undid: {what}." + more
     # Nothing recorded (changes made before Sona kept a list): switch back.
     log("Going back to the system before the last change.")
     if not run_logged(["nixos-rebuild", "switch", "--rollback"], log):
@@ -8762,8 +8974,12 @@ def system_versions():
     if on_arch():
         return []
     import glob
-    links = glob.glob("/nix/var/nix/profiles/system-*-link")
-    return sorted(links, key=lambda p: int(p.rsplit("-", 2)[-2]))
+    return sorted(glob.glob(SYSTEM_PROFILE + "-*-link"), key=version_number)
+
+
+def version_number(link):
+    """The number in the name of a system version's link: 12 in system-12-link."""
+    return int(link.rsplit("-", 2)[-2])
 
 
 def disk_report():
@@ -8852,6 +9068,34 @@ def running_newest():
     and rewriting the boot menu from the running system would make the old
     version the one that starts."""
     return os.path.realpath(SYSTEM_PROFILE) == os.path.realpath("/run/current-system")
+
+
+def core_of(system):
+    """Tells the Sona (the core) of one system version from another's: the
+    time of its commit, or the version itself where that isn't noted."""
+    apps = load_json(os.path.join(system, "etc/sona/app-versions.json"), {})
+    core = (apps.get("core") or {}).get("lastModified") if isinstance(apps, dict) else None
+    return core or system
+
+
+def versions_to_remove(versions, current, started):
+    """The numbers of the old system versions that scheduled cleaning takes
+    away. versions: {number: its folder in the store}; current: the number
+    of the running one; started: the folder of the one this computer was
+    started with.
+
+    What stays: the current one and the two before it; the one it was
+    started with, which works; and the newest one with the Sona before this
+    one. Apps are updated most days, so the three newest are soon the same
+    Sona three times, and if that Sona turned out bad there would be no
+    good one left in the boot menu."""
+    older = sorted(n for n in versions if n < current)
+    keep = set(older[-2:])
+    keep |= set([n for n in older if versions[n] == started][-1:])
+    if current in versions:
+        now = core_of(versions[current])
+        keep |= set([n for n in older if core_of(versions[n]) != now][-1:])
+    return [n for n in older if n not in keep]
 
 
 def last_line(text):
@@ -9021,13 +9265,17 @@ def clean_system_scheduled(log=print):
         backend.clean(False)
         done.append("old package downloads")
     elif s["system"]:
-        # Keep the current system version and the two before it (for Undo
-        # and the boot menu), then delete what nothing uses any more. Other
-        # old versions (per-person installs, desktop settings) go after 30
-        # days.
+        # Keep the system versions worth keeping (versions_to_remove), then
+        # delete what nothing uses any more. Other old versions (per-person
+        # installs, desktop settings) go after 30 days.
         log("Removing old system versions and files nothing uses.")
+        old = versions_to_remove({version_number(p): os.path.realpath(p)
+                                  for p in system_versions()},
+                                 version_number(os.readlink(SYSTEM_PROFILE)),
+                                 os.path.realpath("/run/booted-system"))
         steps = [
-            ["nix-env", "--profile", SYSTEM_PROFILE, "--delete-generations", "+3"],
+            *([["nix-env", "--profile", SYSTEM_PROFILE, "--delete-generations",
+                *map(str, old)]] if old else []),
             ["nix-collect-garbage", "--delete-older-than", f"{CLEAN_OLDER_THAN}d"],
             # Take the removed versions out of the boot menu.
             [SYSTEM_PROFILE + "/bin/switch-to-configuration", "boot"],
@@ -10332,13 +10580,66 @@ def do_revert(change_id, log):
     entry = next((h for h in history if h["id"] == change_id), None)
     if entry is None:
         raise RuntimeError("That change isn't in the list any more.")
+    more = go_back(entry, history, log)
+    return f"Went back to before: {entry['text']}" + more
+
+
+def go_back(entry, history, log):
+    """Put the system back to before a change. Returns what else is to be
+    said about it (a sentence with a space before it, or nothing)."""
     remember()
     log(f"Going back to before: {entry['text']}")
+    gone = apps_taken_back(entry, history, BEFORE)
     put_back(entry["before"])
-    if rebuild(log):
-        return f"Went back to before: {entry['text']}"
-    put_back(BEFORE)
-    raise RuntimeError("Going back didn't work, so nothing was changed. The log says why.")
+    if not rebuild(log):
+        put_back(BEFORE)
+        raise RuntimeError("Going back didn't work, so nothing was changed. The log says why.")
+    return note_taken_back(gone)
+
+
+def pinned_apps(text):
+    """{app: (rev, time)} of a sona-app-pins.json, from its text (None: no
+    file): each version on it, and when main had it (0 if nobody knows)."""
+    try:
+        pins = json.loads(text or "{}")
+        return {key: (pin["rev"], pin_time(pin, pins) or 0) for kind in APP_KINDS
+                for key, pin in (pins.get(kind) or {}).items() if pin.get("rev")}
+    except (ValueError, AttributeError, KeyError, TypeError):
+        return {}
+
+
+def apps_taken_back(entry, history, now):
+    """The versions of apps that the person takes back by going back to
+    before entry, as {app: rev}: what an update of the apps had brought, in
+    the version they have now. {} for any other kind of change: whoever
+    takes back a program they added did not mean the apps that were updated
+    since. And {} where going back brings newer versions, because the
+    change was itself a going back. now: the managed files as they are
+    (snapshot)."""
+    at = history.index(entry)
+    after = history[at + 1]["before"] if at + 1 < len(history) else now
+    before = entry["before"]
+    if any(before.get(path) != after.get(path) for path in {*before, *after} - {APP_PINS_FILE}):
+        return {}
+    was, then, have = (pinned_apps(files.get(APP_PINS_FILE)) for files in (before, after, now))
+    return {key: have.get(key, pin)[0] for key, pin in then.items()
+            if key not in was or was[key][0] != pin[0] and was[key][1] < pin[1]}
+
+
+def note_taken_back(gone):
+    """After going back: remember the app versions the person took back, so
+    that the next daily app update doesn't bring them again (app_plan). A
+    version that this computer has again, because the going back was itself
+    taken back, is forgotten."""
+    state = load_app_state()
+    was = state.get("back") or {}
+    has = pinned_apps(read(APP_PINS_FILE))
+    back = {key: rev for key, rev in {**was, **gone}.items() if has.get(key, ("",))[0] != rev}
+    if back != was:
+        state["back"] = back
+        save_app_state(state)
+    kept = [key for key in gone if key in back]
+    return " " + taken_back_words(kept) if kept else ""
 
 
 # ---------- Reset this computer ----------
@@ -15340,9 +15641,9 @@ on one goes back to how things were before it.
 
 Updates: check for updates and install them, undo the last change,
 choose how Linda updates, and choose weekly or daily updates of Sona.
-Update apps now updates Sona's own programs and the team's, but not the
-ones that are open; Update apps by myself every day does that quietly
-every day (on unless you turn it off).
+Update apps now updates Sona's own programs, the team's, and others such as
+TeamTalk and Claude Code, but not the ones that are open; Update apps by
+myself every day does that quietly every day (on unless you turn it off).
 
 Get Support: every way of getting help from a person. Control+Alt+H, from
 anywhere on the computer, opens Sona Manager here. Ask a Sona helper to
@@ -25552,8 +25853,9 @@ def run_gui(update=False, tab=None, fix=None):
             got = self.form("Scheduled cleaning", [
                 ("_How often Sona cleans up by itself:", "choice", (CLEAN_EVERY, every)),
                 ("Old package downloads (keep three versions)" if on_arch() else
-                 "Old system _versions and files nothing uses (keeps this version "
-                 "and the two before it, for Undo)", "check", system["system"]),
+                 "Old system _versions and files nothing uses (keeps the three newest, "
+                 "and the last one with the Sona before this one)",
+                 "check", system["system"]),
                 (f"System _logs older than {CLEAN_OLDER_THAN} days", "check", system["logs"]),
                 (f"Files that have been in my _trash more than {CLEAN_OLDER_THAN} days",
                  "check", home["trash"]),

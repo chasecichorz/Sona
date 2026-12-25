@@ -15,17 +15,19 @@
 #     is ahead, is left as it is and reported;
 #   - a tag upstream that the mirror lacks is added; a tag that points
 #     elsewhere in the mirror is left and reported.
-# For a release mirror: if the version a recipe names has no copy yet, the
-# file is downloaded from upstream, checked against the recipe's hash, and
-# put in a new release with the same tag. A file that does not match is
-# not copied, and is reported.
+# For a release mirror: if the version Sona has (program-versions.json) or
+# upstream's newest one has no copy yet, the file is downloaded from
+# upstream, checked, and put in a new release with the same tag. A file that
+# does not match its checksum is not copied, and is reported.
 #
 # It never force-pushes, never deletes a branch, tag, release or file, and
 # never pushes --mirror. Branches and tags only in a mirror (such as the
 # linda fork's ubuntu/build-and-test) are never touched.
 #
-# Pushing uses gh's login: on a developer's computer "gh auth login", in
-# GitHub Actions the GH_TOKEN environment variable
+# A timer on Chase's computer runs it twice a day, before and after the
+# daily version refresh (.github/workflows/refresh-versions.yml), which then
+# finds what is new. Pushing uses gh's login: on a developer's computer "gh
+# auth login", in GitHub Actions the GH_TOKEN environment variable
 # (.github/workflows/sync-mirrors.yml says which token).
 #
 # Exit status: 0 when every mirror is up to date or was brought up to date,
@@ -151,7 +153,7 @@ sync_git() {
 	echo "  pushed ${#specs[@]} refs"
 }
 
-# The SRI sha256 of a download, made the way the recipe's fetcher makes it.
+# The checksum of a download, written the way it is compared with.
 hash_of() {
 	local file=$1 kind=$2 tmp root
 	case $kind in
@@ -167,25 +169,49 @@ hash_of() {
 			fi
 			nixc hash path --sri --type sha256 "$root"
 			chmod -R u+w "$tmp"; rm -rf "$tmp" ;;
+		github) echo "sha256:$(sha256sum < "$file" | cut -d' ' -f1)" ;;
 		*) return 1 ;;
 	esac
 }
 
-sync_release() {
-	local name=$1 recipe=$2 tagt=$3 urlt=$4 kind=$5
-	local repo=$org/$name
-	echo "== $name (release files for $recipe)"
-	local version want tag url file tmp got
-	version=$(sed -n 's/^ *version = "\([^"]*\)";.*/\1/p' "$here/$recipe" | head -1)
-	[ -n "$version" ] || { problem "$name: no version in $recipe"; return; }
-	# The hash just after the recipe's own address for this mirror.
-	want=$(awk -v m="github.com/$repo/" 'index($0, m) { found = 1 }
-		found && match($0, /sha256-[A-Za-z0-9+\/=]+/) { print substr($0, RSTART, RLENGTH); exit }' \
-		"$here/$recipe")
-	[ -n "$want" ] || { problem "$name: $recipe does not download from github.com/$repo"; return; }
-	tag=${tagt//@VERSION@/$version}
-	url=${urlt//@VERSION@/$version}
-	file=${url##*/}
+# What program-versions.json says of a program: its version, or its hash.
+says() {
+	# shellcheck disable=SC2016
+	SONA_FILE=$here/program-versions.json SONA_PROGRAM=$1 SONA_FIELD=$2 \
+		nixc eval --impure --raw --expr 'with builtins;
+			(fromJSON (readFile (getEnv "SONA_FILE"))).${getEnv "SONA_PROGRAM"}.${getEnv "SONA_FIELD"}'
+}
+
+# Upstream's newest release that has the file: its version, and GitHub's own
+# checksum of the file. Drafts, pre-releases and versions that are not plain
+# numbers don't count.
+newest_release() {
+	local tagt=$1 urlt=$2 upstream asked tag file digest version url
+	upstream=${urlt#https://github.com/}
+	upstream=${upstream%%/releases/*}
+	# The one upstream calls its latest, and the last ones it made: the
+	# latest may lack the file, or be missing among many previews (Codex has
+	# dozens for each release).
+	for asked in releases/latest "releases?per_page=30"; do
+		# shellcheck disable=SC2016
+		gh api "repos/$upstream/$asked" --jq '(if type == "array" then .[] else . end)
+			| select((.draft or .prerelease) | not)
+			| .tag_name as $tag | .assets[] | [$tag, .name, .digest // "none"] | @tsv' 2>/dev/null
+	done |
+		while IFS=$'\t' read -r tag file digest; do
+			version=${tag#"${tagt%%@VERSION@*}"}
+			[[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || continue
+			[ "$tag" = "${tagt//@VERSION@/$version}" ] || continue
+			url=${urlt//@VERSION@/$version}
+			[ "$file" = "${url##*/}" ] && echo "$version $digest"
+		done | sort -V | tail -1
+}
+
+# Puts one version's file into the mirror, if it is not there yet and has the
+# checksum it should have.
+copy_release() {
+	local name=$1 version=$2 want=$3 kind=$4 tag=${5//@VERSION@/$2} url=${6//@VERSION@/$2}
+	local repo=$org/$name file=${url##*/} tmp got
 	if gh release view "$tag" -R "$repo" --json assets -q '.assets[].name' 2>/dev/null | grep -qxF "$file"; then
 		echo "  $file $version is there"; return
 	fi
@@ -198,10 +224,10 @@ sync_release() {
 	got=$(hash_of "$tmp/$file" "$kind")
 	if [ "$got" != "$want" ]; then
 		rm -rf "$tmp"
-		problem "$name: $file from upstream has hash $got, but $recipe says $want; not copied"
+		problem "$name: $file $version from upstream is $got, but should be $want; not copied"
 		return
 	fi
-	local notes="$file of version $version, unchanged, from $url (hash $want, as in Sona's $recipe)."
+	local notes="$file of version $version, unchanged, from $url ($want)."
 	if gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
 		gh release upload "$tag" "$tmp/$file" -R "$repo" || problem "$name: upload to $tag failed"
 	else
@@ -209,6 +235,22 @@ sync_release() {
 			problem "$name: making release $tag failed"
 	fi
 	rm -rf "$tmp"
+}
+
+sync_release() {
+	local name=$1 program=$2 tagt=$3 urlt=$4 kind=$5 version want newest checksum
+	echo "== $name (release files of $program)"
+	if ! version=$(says "$program" version) || ! want=$(says "$program" hash); then
+		problem "$name: program-versions.json has no version and hash of $program"; return
+	fi
+	copy_release "$name" "$version" "$want" "$kind" "$tagt" "$urlt"
+	read -r newest checksum <<<"$(newest_release "$tagt" "$urlt")"
+	if [ -z "$newest" ]; then
+		problem "$name: upstream's releases could not be read, or none has the file"; return
+	fi
+	if [ "$newest" != "$version" ] && [ "$(printf '%s\n' "$version" "$newest" | sort -V | tail -1)" = "$newest" ]; then
+		copy_release "$name" "$newest" "$checksum" github "$tagt" "$urlt"
+	fi
 }
 
 while read -r -u 3 kind name rest; do

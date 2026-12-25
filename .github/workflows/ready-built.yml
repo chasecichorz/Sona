@@ -8,7 +8,8 @@
 # where every Sona computer finds them (ready-built.nix says more, and
 # ready-built.py does the signing and uploading).
 #
-# It runs after every change to main, and after the daily version refresh.
+# It runs after every change to main. After the daily version refresh too,
+# which starts it for each part it merged.
 # Until it has finished, a computer that updates builds the changed parts
 # itself, as before: nothing waits for this job, and nothing breaks if it
 # fails.
@@ -37,12 +38,8 @@ permissions:
 on:
   push:
     branches: [ main ]
-  # The daily refresh merges with GitHub's own token, and a merge made
-  # that way starts no "push" job. So this job also starts when that one
-  # ends.
-  workflow_run:
-    workflows: [ "Refresh versions" ]
-    types: [ completed ]
+  # A merge made with GitHub's own token starts no "push" job, so
+  # refresh-versions.yml starts this one itself.
   workflow_dispatch:
 
 # One at a time, each to its end: two uploads at once could leave a part's
@@ -61,11 +58,8 @@ jobs:
     name: Build, sign and upload
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    # Only here, not in someone's copy of the repository (it has no keys),
-    # and not after a refresh that failed.
-    if: >-
-      github.repository == 'sona-linux/Sona' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    # Only here, not in someone's copy of the repository (it has no keys).
+    if: github.repository == 'sona-linux/Sona'
     steps:
       # Outside actions are named by their exact fingerprint, so a moved
       # version label can't swap in different code. These are v5 and v31.

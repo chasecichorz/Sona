@@ -151,7 +151,7 @@ def reply(words, phase="final_answer", pieces=5, pause=0.03):
 
 def command(cmd, exit_code=0, output="", status="completed"):
     it = item("commandExecution", command=f"/run/current-system/sw/bin/bash -lc '{cmd}'",
-              cwd=os.getcwd(), source="agent", status="inProgress",
+              cwd=os.getcwd(), source="unifiedExecStartup", status="inProgress",
               commandActions=[{"type": "unknown", "command": cmd}], aggregatedOutput=None,
               exitCode=None, processId=None)
     started(it)
