@@ -1180,7 +1180,14 @@ a virtual machine.
   next try then erases under them. sona-nixos-install.py sees that nobody
   reads its words any more, or that it is told to stop, and ends all that
   it started. Test it by closing the window in the middle, and look at what
-  still runs.
+  still runs. In every part of the middle: the first version stopped
+  nixos-install, but not the clearing up between two tries.
+- Read the whole plan before a disk is touched, not only the part that the
+  page shows. With two disks, a partition deleted by hand on the second one
+  stayed in the plan of "Erase disk" for the first; the page showed the
+  first disk only. Calamares cleared the plan of the chosen disk, and
+  nobody had tried two. So a test of the disk page has two disks and
+  changes its mind, and compares the plan for all of them.
 - What a person types ends up in a Nix file. A name such as Ann "Annie" Lee
   or Family: Smith ended the installation, when the disk was erased
   already. Let the real Nix read back a dozen odd names

@@ -595,9 +595,11 @@ Installing Sona
    that are not the same, it is said when you leave the field. Your
    password can be as short as you like. It is the administrator's
    (root's) too, unless you untick the box for that.
-3. Partitions: "Erase disk" removes everything on the chosen disk and
-   installs Sona there. Check that it's the right disk: everything on it
-   is gone afterwards. It needs at least 30 GB. Further on with Tab,
+3. Partitions: the page starts on the list of disks, with the first one
+   that is big enough for Sona. "Erase disk" removes everything on the
+   chosen disk and installs Sona there. Check that it's the right disk:
+   everything on it is gone afterwards. Sona needs a disk of 32 GB or
+   more; a smaller one says so. Further on with Tab,
    "Encrypt system" asks for a passphrase that you then type at each
    start, and "Current" and "After" tell what is on the disk now and what
    will be on it. When the disk has partitions already, there is more to

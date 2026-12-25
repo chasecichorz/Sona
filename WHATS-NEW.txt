@@ -44,6 +44,13 @@ December 25, 2026
   colon in it no longer makes an installation fail. This too comes with the
   next install disc.
 
+- "Erase disk" in the installer touches only the disk you chose. Before, if
+  you had first changed another disk under "Manual partitioning" and then
+  gone back, those changes were made too, and only the summary named them.
+  The first disk with enough room for Sona is now chosen when the page
+  opens. A disk that is too small says so, and "Erase disk" is not offered
+  there. This too comes with the next install disc.
+
 - Sona's big disc, the one with all of Sona on it, can now be installed
   without the internet. The window that looks for Wi-Fi has a button for
   that there: Install without the internet, Alt+I. Before, the installer

@@ -79,7 +79,7 @@ let
     sonobus-window = app "sonobus";
     space-battles = app "space-battles";
     # Only the install disc uses it, and the refresh works the disc out
-    # every time; building a disc for it would take an hour.
+    # when it moves; building a disc for it would take an hour.
     sona-linux-installer = elsewhere;
     sona-studio = tested [ c.studio c.studio-effects c.studio-instruments ] (app "sona-studio");
     sona-mud = app "sona-mud";

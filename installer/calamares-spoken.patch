@@ -783,7 +783,7 @@ index 3652c5c..aae11f4 100644
  
      if ( availableStorageB > advisedStorageB )
 diff --git a/src/modules/partition/gui/ChoicePage.cpp b/src/modules/partition/gui/ChoicePage.cpp
-index 382c1a7..a628efd 100644
+index 382c1a7..3640e22 100644
 --- a/src/modules/partition/gui/ChoicePage.cpp
 +++ b/src/modules/partition/gui/ChoicePage.cpp
 @@ -24,6 +24,7 @@
@@ -803,7 +803,26 @@ index 382c1a7..a628efd 100644
  
      m_drivesLayout->addWidget( m_drivesCombo );
  
-@@ -176,6 +179,23 @@ ChoicePage::init( PartitionCoreModule* core )
+@@ -168,6 +171,18 @@ setModelToComboBox( QComboBox* box, QAbstractItemModel* model )
+     }
+ }
+ 
++/** @brief Is there room for all of it on @p device ?
++ *
++ * As much as the welcome page asks for. There it is enough that one of the
++ * disks has it.
++ */
++static bool
++isBigEnough( const Device* device )
++{
++    const auto* gs = Calamares::JobQueue::instance()->globalStorage();
++    return device->capacity() >= Calamares::GiBtoBytes( gs->value( "requiredStorageGiB" ).toDouble() );
++}
++
+ void
+ ChoicePage::init( PartitionCoreModule* core )
+ {
+@@ -176,6 +191,23 @@ ChoicePage::init( PartitionCoreModule* core )
  
      setupChoices();
  
@@ -827,7 +846,24 @@ index 382c1a7..a628efd 100644
      // We need to do this because a PCM revert invalidates the deviceModel.
      connect( core,
               &PartitionCoreModule::reverted,
-@@ -461,13 +481,13 @@ ChoicePage::onActionChanged()
+@@ -186,6 +218,16 @@ ChoicePage::init( PartitionCoreModule* core )
+                  m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
+              } );
+     setModelToComboBox( m_drivesCombo, core->deviceModel() );
++    // Not a disk that is too small, and only the first by its name: mmcblk0
++    // comes before nvme0n1 and sda.
++    for ( int i = 0; i < m_drivesCombo->count(); ++i )
++    {
++        if ( isBigEnough( core->deviceModel()->deviceForIndex( core->deviceModel()->index( i ) ) ) )
++        {
++            m_drivesCombo->setCurrentIndex( i );
++            break;
++        }
++    }
+ 
+     connect( m_drivesCombo, qOverload< int >( &QComboBox::currentIndexChanged ), this, &ChoicePage::applyDeviceChoice );
+     connect( m_encryptWidget, &EncryptWidget::stateChanged, this, &ChoicePage::onEncryptWidgetStateChanged );
+@@ -461,13 +503,13 @@ ChoicePage::onActionChanged()
  {
      if ( m_enableEncryptionWidget )
      {
@@ -845,7 +881,27 @@ index 382c1a7..a628efd 100644
          }
      }
  
-@@ -651,6 +671,9 @@ ChoicePage::doAlongsideSetupSplitter( const QModelIndex& current, const QModelIn
+@@ -555,8 +597,9 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+                  &ChoicePage::onPartitionToReplaceSelected,
+                  Qt::UniqueConnection );
+ 
+-        // Maintain the selection for replace
+-        if ( priorSelection.isValid() )
++        // Maintain the selection for replace. But a partition that was picked
++        // to be made smaller, for "alongside", is one to keep.
++        if ( priorSelection.isValid() && m_appliedChoice == InstallChoice::Replace )
+         {
+             m_beforePartitionBarsView->selectionModel()->setCurrentIndex( priorSelection, QItemSelectionModel::Select );
+         }
+@@ -605,6 +648,7 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+     case InstallChoice::NoChoice:
+         break;
+     }
++    m_appliedChoice = choice;
+     updateNextEnabled();
+     updateActionChoicePreview( choice );
+ }
+@@ -651,6 +695,9 @@ ChoicePage::doAlongsideSetupSplitter( const QModelIndex& current, const QModelIn
          setupEfiSystemPartitionSelector();
      }
  
@@ -855,7 +911,7 @@ index 382c1a7..a628efd 100644
      cDebug() << "Partition selected for Alongside.";
  
      updateNextEnabled();
-@@ -720,7 +743,7 @@ ChoicePage::onLeave()
+@@ -720,7 +767,7 @@ ChoicePage::onLeave()
          else if ( efiSystemPartitions.count() > 1 && m_efiComboBox )
          {
              PartitionInfo::setMountPoint(
@@ -864,7 +920,7 @@ index 382c1a7..a628efd 100644
                  Calamares::JobQueue::instance()->globalStorage()->value( "efiSystemPartition" ).toString() );
          }
          else
-@@ -983,6 +1006,8 @@ ChoicePage::updateDeviceStatePreview()
+@@ -983,6 +1030,8 @@ ChoicePage::updateDeviceStatePreview()
  
      m_beforePartitionBarsView->setModel( model );
      m_beforePartitionLabelsView->setModel( model );
@@ -873,7 +929,7 @@ index 382c1a7..a628efd 100644
  
      // Make the bars and labels view use the same selectionModel.
      auto sm = m_beforePartitionLabelsView->selectionModel();
-@@ -1067,6 +1092,8 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
+@@ -1067,6 +1116,8 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
  
          m_afterPartitionSplitterWidget = new PartitionSplitterWidget( m_previewAfterFrame );
          m_afterPartitionSplitterWidget->init( selectedDevice(), mode == PartitionBarsView::DrawNestedPartitions );
@@ -882,7 +938,7 @@ index 382c1a7..a628efd 100644
          layout->addWidget( m_afterPartitionSplitterWidget );
  
          QLabel* sizeLabel = new QLabel( m_previewAfterFrame );
-@@ -1083,7 +1110,13 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
+@@ -1083,7 +1134,13 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
                   this,
                   [ this, sizeLabel ]( const QString& path, qint64 size, qint64 sizeNext )
                   {
@@ -897,7 +953,7 @@ index 382c1a7..a628efd 100644
                       sizeLabel->setText(
                           tr( "%1 will be shrunk to %2MiB and a new "
                               "%3MiB partition will be created for %4.",
-@@ -1134,6 +1167,8 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
+@@ -1134,6 +1191,8 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
          // see qDeleteAll above.
          m_afterPartitionBarsView->setModel( model );
          m_afterPartitionLabelsView->setModel( model );
@@ -906,7 +962,7 @@ index 382c1a7..a628efd 100644
          m_afterPartitionBarsView->setSelectionMode( QAbstractItemView::NoSelection );
          m_afterPartitionLabelsView->setSelectionMode( QAbstractItemView::NoSelection );
  
-@@ -1210,6 +1245,9 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
+@@ -1210,6 +1269,9 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
  
      m_beforePartitionBarsView->setSelectionMode( previewSelectionMode );
      m_beforePartitionLabelsView->setSelectionMode( previewSelectionMode );
@@ -916,7 +972,7 @@ index 382c1a7..a628efd 100644
  
      updateNextEnabled();
  }
-@@ -1218,6 +1256,10 @@ void
+@@ -1218,6 +1280,10 @@ void
  ChoicePage::setupEfiSystemPartitionSelector()
  {
      Q_ASSERT( m_isEfi );
@@ -927,7 +983,7 @@ index 382c1a7..a628efd 100644
  
      // Only the already existing ones:
      QList< Partition* > efiSystemPartitions = m_core->efiSystemPartitions();
-@@ -1243,6 +1285,9 @@ ChoicePage::setupEfiSystemPartitionSelector()
+@@ -1243,6 +1309,9 @@ ChoicePage::setupEfiSystemPartitionSelector()
      {
          m_efiComboBox->show();
          m_efiLabel->setText( tr( "EFI system partition:", "@label" ) );
@@ -937,7 +993,7 @@ index 382c1a7..a628efd 100644
          for ( int i = 0; i < efiSystemPartitions.count(); ++i )
          {
              Partition* efiPartition = efiSystemPartitions.at( i );
-@@ -1254,6 +1299,10 @@ ChoicePage::setupEfiSystemPartitionSelector()
+@@ -1254,6 +1323,10 @@ ChoicePage::setupEfiSystemPartitionSelector()
                  m_efiComboBox->setCurrentIndex( i );
              }
          }
@@ -948,7 +1004,91 @@ index 382c1a7..a628efd 100644
      }
  }
  
-@@ -1675,6 +1724,7 @@ ChoicePage::createBootloaderPanel()
+@@ -1334,6 +1407,7 @@ ChoicePage::setupActions()
+     bool atLeastOneIsMounted = false;  // Suppress 'erase' if so
+     bool isInactiveRAID = false;
+     bool matchTableType = false;
++    const bool isTooSmall = !isBigEnough( currentDevice );
+ 
+     if ( currentDevice->type() == Device::Type::SoftwareRAID_Device
+          && static_cast< SoftwareRAID* >( currentDevice )->status() == SoftwareRAID::Status::Inactive )
+@@ -1388,6 +1462,7 @@ ChoicePage::setupActions()
+         m_osproberOneEntryName.clear();
+     }
+     updateActionDescriptionsTr();
++    m_messageLabel->hide();  // It may be there because of the disk before
+ 
+ #ifdef DEBUG_PARTITION_UNSAFE
+ #ifdef DEBUG_PARTITION_BAIL_OUT
+@@ -1419,14 +1494,15 @@ ChoicePage::setupActions()
+         force_uncheck( m_grp, m_alongsideButton );
+     }
+ 
+-    if ( !atLeastOneIsMounted && !isInactiveRAID )
++    if ( !atLeastOneIsMounted && !isInactiveRAID && !isTooSmall )
+     {
+         m_eraseButton->show();  // None mounted
+     }
+     else
+     {
+         cDebug() << "No partitions ("
+-                 << "any-mounted?" << atLeastOneIsMounted << "is-raid?" << isInactiveRAID << ") for erase-action.";
++                 << "any-mounted?" << atLeastOneIsMounted << "is-raid?" << isInactiveRAID << "too-small?" << isTooSmall
++                 << ") for erase-action.";
+         force_uncheck( m_grp, m_eraseButton );
+     }
+ 
+@@ -1461,8 +1537,18 @@ ChoicePage::setupActions()
+         force_uncheck( m_grp, m_replaceButton );
+     }
+ 
+-    if ( m_somethingElseButton->isHidden() && m_alongsideButton->isHidden() && m_replaceButton->isHidden()
+-         && m_eraseButton->isHidden() )
++    if ( isTooSmall && m_eraseButton->isHidden() )
++    {
++        const auto* gs = Calamares::JobQueue::instance()->globalStorage();
++        m_messageLabel->setText(
++            tr( "This disk is too small for %1: it has %2, and %3 are needed.", "@info, %2 and %3 are sizes" )
++                .arg( Calamares::Branding::instance()->shortProductName(),
++                      formatByteSize( currentDevice->capacity() ),
++                      formatByteSize( Calamares::GiBtoBytes( gs->value( "requiredStorageGiB" ).toDouble() ) ) ) );
++        m_messageLabel->show();
++    }
++    else if ( m_somethingElseButton->isHidden() && m_alongsideButton->isHidden() && m_replaceButton->isHidden()
++              && m_eraseButton->isHidden() )
+     {
+         if ( atLeastOneIsMounted )
+         {
+@@ -1480,6 +1566,9 @@ ChoicePage::setupActions()
+                    << "replaced?" << atLeastOneCanBeReplaced << "resized?" << atLeastOneCanBeResized
+                    << "erased? (not-mounted and not-raid)" << !atLeastOneIsMounted << "and" << !isInactiveRAID;
+     }
++    // The Tab key does not come to this text, so a screen reader says it with the disk.
++    m_drivesCombo->setAccessibleDescription(
++        m_messageLabel->isHidden() ? QString() : Calamares::plainText( m_messageLabel->text() ) );
+ }
+ 
+ OsproberEntryList
+@@ -1636,7 +1725,17 @@ void
+ ChoicePage::setLastSelectedDeviceIndex( int index )
+ {
+     m_lastSelectedDeviceIndex = index;
+-    m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
++    if ( m_drivesCombo->currentIndex() != index )
++    {
++        m_drivesCombo->setCurrentIndex( index );  // Calls applyDeviceChoice()
++    }
++    else if ( m_core->isDirty() )
++    {
++        // What was planned by hand goes, on every disk. A choice that is made
++        // next clears only the disk that is selected, and what was planned for
++        // another one would be done together with it.
++        applyDeviceChoice();
++    }
+ }
+ 
+ QWidget*
+@@ -1675,6 +1774,7 @@ ChoicePage::createBootloaderPanel()
  
      connect( m_core->bootLoaderModel(),
               &QAbstractItemModel::modelReset,
@@ -956,6 +1096,18 @@ index 382c1a7..a628efd 100644
               [ this ]()
               {
                   if ( !m_bootloaderComboBox.isNull() )
+diff --git a/src/modules/partition/gui/ChoicePage.h b/src/modules/partition/gui/ChoicePage.h
+index 6a777e2..be455d7 100644
+--- a/src/modules/partition/gui/ChoicePage.h
++++ b/src/modules/partition/gui/ChoicePage.h
+@@ -169,6 +169,7 @@ private:
+     QPointer< QComboBox > m_efiComboBox;
+ 
+     int m_lastSelectedDeviceIndex = -1;
++    Config::InstallChoice m_appliedChoice = Config::InstallChoice::NoChoice;  ///< See applyActionChoice()
+     int m_osproberEntriesCount = -1;
+     QString m_osproberOneEntryName;
+ 
 diff --git a/src/modules/partition/gui/CreatePartitionDialog.cpp b/src/modules/partition/gui/CreatePartitionDialog.cpp
 index 213f5c7..79adf51 100644
 --- a/src/modules/partition/gui/CreatePartitionDialog.cpp
@@ -1209,7 +1361,7 @@ index 9b5a277..23e0c03 100644
  };
  
 diff --git a/src/modules/partition/gui/PartitionPage.cpp b/src/modules/partition/gui/PartitionPage.cpp
-index 84e0e73..4b550d4 100644
+index 84e0e73..b4e75b1 100644
 --- a/src/modules/partition/gui/PartitionPage.cpp
 +++ b/src/modules/partition/gui/PartitionPage.cpp
 @@ -67,6 +67,10 @@ PartitionPage::PartitionPage( PartitionCoreModule* core, const Config & config,
@@ -1248,7 +1400,7 @@ index 84e0e73..4b550d4 100644
      m_core->deletePartition( model->device(), partition );
  }
  
-@@ -457,19 +465,32 @@ PartitionPage::onDeleteClicked()
+@@ -457,19 +465,33 @@ PartitionPage::onDeleteClicked()
  void
  PartitionPage::onRevertClicked()
  {
@@ -1277,7 +1429,8 @@ index 84e0e73..4b550d4 100644
 +        [ this, oldIndex ]
          {
 +            // Here, and not in the other thread: windows belong to this one.
-+            m_ui->deviceComboBox->setCurrentIndex( ( oldIndex < 0 ) ? 0 : oldIndex );
++            // A volume group that was only planned is no longer in the list.
++            m_ui->deviceComboBox->setCurrentIndex( qBound( 0, oldIndex, m_ui->deviceComboBox->count() - 1 ) );
 +            updateFromCurrentDevice();
 +            if ( const auto* model = m_ui->partitionTreeView->model() )
 +            {
@@ -1286,7 +1439,7 @@ index 84e0e73..4b550d4 100644
              m_lastSelectedBootLoaderIndex = -1;
              if ( m_ui->bootLoaderComboBox->currentIndex() < 0 )
              {
-@@ -519,6 +540,7 @@ PartitionPage::updatePartitionToCreate( Device* device, Partition* partition )
+@@ -519,6 +541,7 @@ PartitionPage::updatePartitionToCreate( Device* device, Partition* partition )
      if ( dlg->exec() == QDialog::Accepted )
      {
          Partition* newPartition = dlg->getNewlyCreatedPartition();
@@ -1294,7 +1447,7 @@ index 84e0e73..4b550d4 100644
          m_core->deletePartition( device, partition );
          m_core->createPartition( device, newPartition, dlg->newFlags() );
      }
-@@ -535,6 +557,7 @@ PartitionPage::editExistingPartition( Device* device, Partition* partition )
+@@ -535,6 +558,7 @@ PartitionPage::editExistingPartition( Device* device, Partition* partition )
          = new EditExistingPartitionDialog( m_core, device, partition, mountPoints, this );
      if ( dlg->exec() == QDialog::Accepted )
      {
@@ -1302,7 +1455,7 @@ index 84e0e73..4b550d4 100644
          dlg->applyChanges( m_core );
      }
      delete dlg;
-@@ -599,6 +622,10 @@ PartitionPage::updateFromCurrentDevice()
+@@ -599,6 +623,10 @@ PartitionPage::updateFromCurrentDevice()
      }
  
      PartitionModel* model = m_core->partitionModelForDevice( device );
@@ -1313,7 +1466,7 @@ index 84e0e73..4b550d4 100644
      m_ui->partitionBarsView->setModel( model );
      m_ui->partitionLabelsView->setModel( model );
      m_ui->partitionTreeView->setModel( model );
-@@ -639,14 +666,55 @@ PartitionPage::updateFromCurrentDevice()
+@@ -639,14 +667,55 @@ PartitionPage::updateFromCurrentDevice()
      // model changes
      connect( m_ui->partitionTreeView->selectionModel(),
               &QItemSelectionModel::currentChanged,
@@ -1566,7 +1719,7 @@ index 53f5b0b..94f0cb7 100644
      void drawPartitions( QPainter* painter, const QRect& rect, const QVector< PartitionSplitterItem >& itemList );
      void drawSection( QPainter* painter, const QRect& rect_, int x, int width, const PartitionSplitterItem& item );
 diff --git a/src/modules/partition/gui/ScanningDialog.cpp b/src/modules/partition/gui/ScanningDialog.cpp
-index ce8de22..2ef5ff8 100644
+index ce8de22..0cb26a3 100644
 --- a/src/modules/partition/gui/ScanningDialog.cpp
 +++ b/src/modules/partition/gui/ScanningDialog.cpp
 @@ -10,13 +10,99 @@
@@ -1669,7 +1822,7 @@ index ce8de22..2ef5ff8 100644
  
  ScanningDialog::ScanningDialog( const QString& text, const QString& windowTitle, QWidget* parent )
      : QDialog( parent )
-@@ -43,22 +129,23 @@ ScanningDialog::run( const QFuture< void >& future,
+@@ -43,22 +129,24 @@ ScanningDialog::run( const QFuture< void >& future,
                       const std::function< void() >& callback,
                       QWidget* parent )
  {
@@ -1697,12 +1850,13 @@ index ce8de22..2ef5ff8 100644
 +    Q_UNUSED( windowTitle )
 +    QElapsedTimer waited;
 +    waited.start();
-+    for ( bool said = false; !future.isFinished(); QThread::msleep( 5 ) )
++    for ( qint64 next = 1000; !future.isFinished(); QThread::msleep( 5 ) )
 +    {
-+        if ( !said && waited.elapsed() > 1000 )
++        if ( waited.elapsed() > next )
 +        {
++            // Again and again, for a disk that has to wake up, or that is failing.
 +            Calamares::announce( parent, text );
-+            said = true;
++            next += 15000;
 +        }
 +    }
 +    AfterScan::add( parent, callback );
@@ -1832,10 +1986,10 @@ index b6867bf..994bae5 100644
      reportUserPasswordStatus( up.first, up.second );
      const auto rp = m_config->rootPasswordStatus();
 diff --git a/src/modules/welcome/checker/ResultsListWidget.cpp b/src/modules/welcome/checker/ResultsListWidget.cpp
-index 92e6668..3d2f9c3 100644
+index 92e6668..32559f2 100644
 --- a/src/modules/welcome/checker/ResultsListWidget.cpp
 +++ b/src/modules/welcome/checker/ResultsListWidget.cpp
-@@ -84,6 +84,24 @@ ResultsListWidget::requirementsComplete()
+@@ -84,8 +84,34 @@ ResultsListWidget::requirementsComplete()
          m_countdown->stop();
          m_countdown->hide();
      }
@@ -1859,7 +2013,17 @@ index 92e6668..3d2f9c3 100644
 +    }
      if ( requirementsSatisfied )
      {
++        if ( m_centralWidget && !m_announced.isEmpty() )
++        {
++            Calamares::announce( this, tr( "Nothing is missing any more.", "@info" ) );
++        }
++        if ( m_centralWidget )
++        {
++            m_centralWidget->hide();  // This gives the focus to the next widget; deleting alone does not
++        }
          delete m_centralWidget;
+         m_centralWidget = nullptr;
+ 
 diff --git a/src/modules/welcome/checker/ResultsListWidget.h b/src/modules/welcome/checker/ResultsListWidget.h
 index 1f2f630..f91008c 100644
 --- a/src/modules/welcome/checker/ResultsListWidget.h
