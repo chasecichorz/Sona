@@ -10,6 +10,12 @@ says.
 December 25, 2026
 -----------------
 
+- An accent color: Sona Manager, Display, Look, Accent color colors the
+  highlights and the selected item: blue, teal, green, yellow, orange,
+  red, pink, purple or slate. Programs started after the change show it.
+  Every account keeps the theme's own until you pick one; lines you wrote
+  yourself in ~/.config/gtk-3.0/gtk.css stay as they are.
+
 - Night light: Sona Manager, Display, Look, Night light makes the screen
   warmer in the evenings and at night (8 PM to 7 AM), or always, in the
   Sona desktop. "Night light warmth" picks a little warm, warm or very
