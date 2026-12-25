@@ -806,6 +806,32 @@ a virtual machine.
 - "nix eval" of the system and the ISO catches most mistakes in .nix
   files in a minute. It does not catch a program that starts and then
   says nothing. That is what the virtual machine tests are for.
+- LightDM reads lightdm.conf only when it starts, and NixOS never restarts
+  display-manager.service in a rebuild. So a rebuild that changes the
+  desktop that starts ("sona desktop kde") does nothing at the next log
+  out unless LightDM starts again. On December 25, 2026 the Sona desktop
+  ended without Sona's own Log out after "sona desktop kde" removed it,
+  and LightDM started the removed desktop: no window manager. Since then
+  LightDM notes the settings it read (/run/sona-login-settings) and its
+  session cleanup starts it again when they changed (login-screen.nix).
+  To check by hand: compare that file with readlink -f
+  /etc/lightdm/lightdm.conf.
+- The Sona desktop, MATE and i3 are not "systemd-aware" to NixOS, so
+  their start marks the graphical session as running
+  (nixos-fake-graphical-session.target), and nothing took the mark away at
+  the end. The person's systemd keeps running between logins (linger), so
+  in the next desktop, KDE's startup programs (they wait only for
+  graphical-session.target) all started before KDE's screen was there,
+  Linda too ("Unable to access the X Display"). LightDM's session cleanup
+  now stops the mark (login-screen.nix). When a startup program falls over
+  at once in one desktop and not another, look at
+  "systemctl --user show graphical-session.target -p ActiveEnterTimestamp"
+  first.
+- Restarting display-manager by hand while KDE runs: KDE runs as the
+  person's own systemd services, which outlive LightDM, and its Xwayland
+  keeps display :0. The new LightDM's X server then cannot start ("server
+  already running"), and after 3 tries systemd gives up (start-limit-hit),
+  leaving no screen and no speech. End KDE first, or restart the computer.
 
 
 ## 8. Updates, GitHub and the store of ready-built parts
