@@ -2301,6 +2301,11 @@
               # person's own GNOME theme, icons or font are never overwritten
               # (checks/shared-settings-test.py).
               python3 ${./checks/shared-settings-test.py} ${sonaTestRoot}
+              # A whole look in one choice (Display, Look): only looks whose
+              # themes are installed, set together, light or dark told to
+              # programs without writing over a GNOME choice
+              # (checks/whole-look-test.py).
+              python3 ${./checks/whole-look-test.py} ${sonaTestRoot}
               # Turning automatic login off or on, when the old hidden
               # sona.consoleLogin setting has to be taken out
               # (checks/autologin-off-test.py).

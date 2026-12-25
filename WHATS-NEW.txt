@@ -10,6 +10,15 @@ says.
 December 25, 2026
 -----------------
 
+- A whole look in one choice: Sona Manager, Display, Look, Whole look.
+  Pick Windows XP (the look Sona has had), Light, Dark, High contrast black
+  on white, or High contrast white on black, and the buttons and menus,
+  icons and window borders change together. The dark looks also ask web
+  browsers and newer programs to use their dark style. For sighted and
+  low-vision people mostly; Linda reads the same either way. Nothing
+  changes until you choose one, and each part can still be changed on its
+  own in the same list.
+
 - Changing desktops (Sona Manager, Desktops, or sona desktop) works at
   the next log out however the desktop ends. Before, the login screen
   kept its old settings unless you logged out with Control+Alt+Delete and

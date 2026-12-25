@@ -591,6 +591,16 @@ class Daemon:
                            ("font-name", g("interface", "font-name"))):
             value = str(value).replace("'", "")
             share_setting(f"/org/gnome/desktop/interface/{key}", f"'{value}'", value)
+        # Light or dark for the programs that have both (web browsers, GTK 4
+        # programs): they ask GNOME's setting, through the desktop portal.
+        # Settings without it (MATE's): nothing is said then. (Asking for a
+        # setting that isn't there stops the whole program, so ask first.)
+        schema = getattr(getattr(self.groups.get("interface"), "props", None),
+                         "settings_schema", None)
+        scheme = (g("interface", "color-scheme")
+                  if schema is not None and schema.has_key("color-scheme") else None)
+        if scheme in ("default", "prefer-dark", "prefer-light"):
+            share_setting("/org/gnome/desktop/interface/color-scheme", f"'{scheme}'", scheme)
 
     def has_window_theme(self, name):
         if not name:

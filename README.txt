@@ -1022,7 +1022,11 @@ again at once, on NixOS and Arch: the screen reader is the one you chose
   and the battery: Sona Manager. Open windows: Alt+Tab (hold Alt, and
   each Tab reads the next window).
 - The look (theme, icons, window borders, text size) is in Sona
-  Manager's Display category. High Contrast themes are there.
+  Manager's Display category. Its first row, Whole look, changes them all
+  in one step: Windows XP (Sona's own), Light, Dark, High contrast black on
+  white, and High contrast white on black. The dark ones also ask web
+  browsers and newer programs for their dark style. Each part can still
+  be changed on its own below it.
 - The programs: Pluma for text files, Atril for PDFs, Eye of MATE for
   pictures, Engrampa for archives such as .zip files, MATE Terminal
   (Control+Alt+T; Terminator is still installed), and Calculator. They
