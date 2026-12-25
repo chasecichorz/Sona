@@ -914,6 +914,14 @@ a virtual machine.
   the update. Give the newer one a name of its own in sona.nix (codex.nix),
   and a helper that needs it a small wrapper that says where it is
   (codex-acp.nix).
+- No file may change when Git checks it out. daily-updater had "eol=crlf"
+  in its .gitattributes, so four files had other line endings in a
+  checkout than inside Git. Nix keeps one fingerprint for each version,
+  whichever way it reads it: after "nix build .#..." in a clean checkout,
+  "git+file://...?rev=" of the same version stopped with "the contents
+  have changed" or "NAR hash mismatch". The daily app list would not have
+  gone out on a day when main and stable are the same version. Use
+  "-text", and keep the file as it is used (checks/programs.sh looks).
 - A maker can swap a download without a new version number. Google handed
   out another build of Antigravity 1.6.5 under the same number. Compare all
   that names the download (version and build, or the fingerprint), not only
