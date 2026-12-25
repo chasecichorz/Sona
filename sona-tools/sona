@@ -1747,12 +1747,15 @@ APPS = {
     "teamtalk": ("TeamTalk", ("teamtalk", "teamtalk5")),
     "the-killer": ("The Killer", ("sona-the-killer",)),
 }
-# Libraries on the list, and the apps each is built into. A person knows
-# only the apps, so those stand for the library: it is installed, and open,
-# when one of them is, and it goes by the names of those that are here.
+# Libraries among them, and the apps each is for. A person knows only the
+# apps, so those stand for the library: it is installed, and open, when one
+# of them is, and it goes by the names of those that are here. (The last two
+# are packages on Arch.)
 APP_LIBRARIES = {
     "steam-audio": ("sona-mud", "space-battles"),
     "teamtalk-sdk": ("teamtalk-bot",),
+    "sonobus-control": ("sona-sonobus",),
+    "telegram-tdlib": ("sona-telegram",),
 }
 # The commands that say an app is installed, where its processes' names
 # can't: nobody waits for Claude Code, and Codex Access comes with Codex.
@@ -2155,7 +2158,7 @@ def app_process_names(keys):
     programs = {p.get("id"): p for p in removable_programs()}
     for key in keys:
         if key in APP_LIBRARIES:
-            names[key] = {name for app in APP_LIBRARIES[key] for name in APPS[app][1]}
+            names[key] = set().union(*app_process_names(APP_LIBRARIES[key]).values())
         elif key in APPS:
             names[key] = set(APPS[key][1])
         else:

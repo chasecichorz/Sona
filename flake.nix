@@ -2102,6 +2102,13 @@
               (lib.all (x: lib.all lib.isDerivation (x.packages ++ x.tests)) (lib.attrValues refresh.proofs))
               "refresh.nix names a proof that can't be built";
             "the daily version refresh: every program has its proof";
+          # What a computer accepts of a list of app versions (app-pins.nix),
+          # on a made-up Sona (checks/app-pins-check.nix).
+          appPinsChecked =
+            let wrong = import ./checks/app-pins-check.nix { inherit lib; }; in
+            assert lib.assertMsg (wrong == [ ])
+              "app-pins.nix reads a list of app versions wrongly: ${lib.concatStringsSep "; " wrong}";
+            "app versions: only what this Sona knows, whole, harmless and newer";
         in
         {
           # Every Python program parses and uses no name that isn't there,
@@ -2143,10 +2150,12 @@
               # The weekly release's promotion of main to stable, against a
               # made-up repository (checks/promote-stable-test.sh).
               bash ${./checks/promote-stable-test.sh} ${sonaTestRoot}
-              # Apps update every day on their own, apart from the core: is
-              # it open, which apps move, sona update apps, revert, the choice,
-              # Arch (checks/app-updates-test.py), and the daily publishing
-              # of main's app versions (checks/publish-app-pins-test.sh).
+              # Apps update every day on their own, apart from the core: what a
+              # computer accepts of the list, is it open, which apps move,
+              # sona update apps, revert, the choice, cleaning, Arch
+              # (checks/app-updates-test.py), and the daily publishing of
+              # main's app versions (checks/publish-app-pins-test.sh).
+              echo "${appPinsChecked}"
               python3 ${./checks/app-updates-test.py} ${sonaTestRoot}
               bash ${./checks/publish-app-pins-test.sh} ${sonaTestRoot}
               # The daily version refresh (tools/refresh-programs.py,

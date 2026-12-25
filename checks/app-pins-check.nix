@@ -110,6 +110,8 @@ let
     (same "but never a program of the core" ((sona full).versions.programs ? fenrir) false)
     (same "a list from before this Sona is passed over whole"
       (moved (with_ [ "from" "lastModified" ] 1000)) [ ])
+    (same "and is not written down as the one in use"
+      (sona (with_ [ "from" "lastModified" ] 1000)).versions.from null)
     (same "so is one without a time" (moved (full // { from = { }; })) [ ])
 
     # Each app by its own time.

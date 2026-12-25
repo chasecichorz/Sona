@@ -961,6 +961,24 @@ a virtual machine.
   apps' own builds change. The list carries the time of the main commit
   it was made from and is passed over once the core is as new, so a
   weekly update never takes an app back and the list needs no cleaning.
+- What a second pair of eyes found in those app updates, all on December
+  25, 2026, before anyone was hurt by it:
+  - A version that is kept while the list around it moves on (the app was
+    open, or its update failed) needs a time of its own. Without one, an
+    old version would one day be built by the recipe of a newer Sona, and
+    if that failed, no update of Sona itself would go in either.
+  - "Undo" of something that a timer did has to be remembered, or the
+    timer does it again the next day.
+  - A rebuild builds from the files, not from what runs. Someone who chose
+    an older version in the boot menu, because the newest gave them
+    trouble, would have been taken back to it by the app timer.
+  - "Keep the three newest versions" kept no way back any more once the
+    apps made a new version every day: all three had the same Sona.
+  - A computer must never wait for something it does not have: only the
+    apps that are installed there are spoken of, or rebuilt for.
+  - What a new version was proven with is part of the proof. A new version
+    built by main's new recipe says nothing about the weekly Sona's old
+    recipe, so the publisher builds and starts each one with that too.
 - Moving a source to a mirror changes nothing on any computer if the
   revs and hashes stay the same (December 23, 2026). A fixed-output
   download (fetchgit, fetchFromGitHub, fetchurl, fetchzip) is named only

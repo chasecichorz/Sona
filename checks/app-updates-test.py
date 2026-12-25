@@ -777,6 +777,20 @@ except RuntimeError:
     refused = True
 check("Arch: only app packages can be updated this way", refused)
 check("Arch: Sona Virtual Machines updates with the apps", "sona-virtual-machines" in arch.APP_PACKAGES)
+# The team's programs, from Sona's list of them (sona-manager's package
+# brings it as team.json).
+arch.DATA = arch.Path(scratch, "arch-data")
+arch.DATA.mkdir()
+shutil.copy(os.path.join(TOP, "team-software", "catalog.json"), arch.DATA / "team.json")
+check("Arch: so does each of the team's programs, without being typed in there",
+      {"gypsy-princess-rescue", "sona-telegram", "berry-burst-radio"} <= arch.app_packages()
+      and b.validate("update-apps", ["gypsy-princess-rescue", "brailleblaster"]) is None)
+m.apps_here = lambda keys: real_here(keys, bins=(bins,))
+was = m.removable_programs
+m.removable_programs = lambda: [{"id": "sona-telegram", "name": "Sona Telegram", "installed": True}]
+check("Arch: a library's package goes by the name of its app",
+      m.app_names(["telegram-tdlib", "sona-telegram"]) == ["Sona Telegram"])
+m.removable_programs = was
 
 # Every app input of flake.nix (sonaApps, but the Retro TTS Pack, which
 # moves with the core) is one Sona Manager can name and wait for while it
@@ -806,8 +820,8 @@ check("app-pins.py: every program with a recipe in Sona is on the list, but none
       set(listed) == (set(recipes) - core) | alone and "fenrir" in core and "claude-code" in alone)
 known = set(m.APPS) | set(m.APP_LIBRARIES) | set(team)
 check(f"and Sona Manager knows each of them ({sorted(set(listed) - known)})", set(listed) <= known)
-check("and the apps that each library is built into",
-      {app for apps in m.APP_LIBRARIES.values() for app in apps} <= set(m.APPS))
+check("and the apps that each library is for", {app for library, apps in m.APP_LIBRARIES.items()
+                                                 for app in apps if library in listed} <= set(m.APPS))
 check("the list says only a program's version and fingerprints, not where it comes from",
       not {"repo", "from", "tag", "why", "folder", "file"} & {k for p in listed.values() for k in p["set"]}
       and all(p["rev"] and p["set"]["version"] for p in listed.values()))

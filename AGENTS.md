@@ -88,7 +88,9 @@ that looks finished but is not read aloud is not finished.
   apps" into /etc/nixos/sona-app-pins.json (app-pins.nix), never into
   flake.lock. So a fix in an app's own repository reaches weekly
   computers the next day, but a change in this repository (including how
-  an app is built) waits for the weekly release. Never push to app-pins
+  an app is built) waits for the weekly release. The job builds and starts
+  each new version on stable first; an app whose new version needs a newer
+  recipe or core keeps the one it had until then. Never push to app-pins
   by hand. A fix that cannot wait a week gets the label
   "urgent": once merged, it sends all of main to stable after the same
   checks. A merge by a person starts that at once; a merge by GitHub's own
