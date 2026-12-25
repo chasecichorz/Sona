@@ -137,3 +137,22 @@ with subtest("Back from KDE to the Sona desktop, the same way"):
     journal = machine.succeed(f"journalctl --since '{since}' --no-pager -o cat || true")
     print("\n".join(l for l in journal.splitlines() if "sona-login" in l))
     assert "start-limit" not in journal, "The login screen could not start again."
+
+
+with subtest("With no desktop change, the end of a desktop does not start the login screen again"):
+    # After an update the settings file moves in the store, but the desktop
+    # that starts is the same: that alone is no reason to start LightDM
+    # again (the person would be logged straight back in, or the talking
+    # login screen cut off).
+    started = machine.succeed("systemctl show display-manager.service -p ActiveEnterTimestampMonotonic --value").strip()
+    since = machine.succeed("date '+%Y-%m-%d %H:%M:%S'").strip()
+    session = machine.succeed(
+        "loginctl list-sessions --no-legend | awk '$3 == \"sona\" && $4 == \"seat0\" {print $1}' | head -n 1"
+    ).strip()
+    machine.succeed(f"loginctl terminate-session {session}")
+    machine.wait_until_fails("pgrep -u sona -f 'bin/[.]?marco'", timeout=60)
+    machine.sleep(10)
+    journal = machine.succeed(f"journalctl --since '{since}' --no-pager -o cat || true")
+    assert "it starts again" not in journal, "The login screen started again with no desktop change."
+    now = machine.succeed("systemctl show display-manager.service -p ActiveEnterTimestampMonotonic --value").strip()
+    assert now == started, "LightDM was started again with no desktop change."
