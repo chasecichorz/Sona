@@ -4372,6 +4372,16 @@ Good to know
   versions, such as per-person installs and desktop settings, are deleted
   after 30 days.
 
+Helping with Sona
+-----------------
+
+Anyone can help, and most ways need no programming: reporting a
+problem, asking for a feature, testing on daily updates, trying Sona on
+your own computer, helping other people, improving this manual, sharing
+a program you made, or changing Sona itself. CONTRIBUTING.txt explains
+each way, step by step, in plain text:
+https://github.com/sona-linux/Sona/blob/main/CONTRIBUTING.txt
+
 Adding your own program to Sona
 -------------------------------
 
