@@ -130,7 +130,18 @@ What you get
   unless added: in Sona Manager's All Software, under Speech and
   voices, or sona add dectalk-pc; its voices are in Speech Dispatcher at
   once, without logging out; to hear one, Sona Manager, Speech, Speech
-  Dispatcher engine; in a terminal: spd-say -o dtpc1-46-us hello), Sona MUD (an
+  Dispatcher engine; in a terminal: spd-say -o dtpc1-46-us hello), Pocket TTS (Kyutai's small neural voice, which runs on the processor,
+  as a voice for Linda itself: after the pocket-tts program is added in
+  Sona Manager's All Software, Pocket TTS is in Linda's Select
+  Synthesizer, Linda+Control+S, the next time Linda starts; choosing it
+  takes about five seconds while the model loads, and the first time it
+  downloads the model, about 400 MB; 27 voices, and Jason's voice, shared
+  by its speaker; your own voices, from a recording of 15 to 30 seconds,
+  go in the folder pocket-tts-voices in ~/.local/share, and need a free
+  Hugging Face account for Kyutai's voice cloning model; it uses about
+  1.1 GB of memory; on Sona for Arch it is not put in place by itself
+  yet: the add-on's page, github.com/kb3icc/pockettts-linda, says how to
+  install it there, and how to make your own voices), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall

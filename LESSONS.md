@@ -153,6 +153,57 @@ means a free hidden display number such as :91 or :93, never :0.
   That is in OpenEVV or sd_openevv (Linda's OpenEVV), not in Sona's
   settings.
 
+- A voice that needs a Python of its own (Pocket TTS needs another Python
+  version and PyTorch) cannot be loaded into Linda. Run it as a helper
+  process with that program's Python, and talk through pipes: lines of
+  JSON in, sound frames out (pockettts-linda.nix). Find the Python by
+  reading the installed program; on NixOS it is the .NAME-wrapped script
+  next to it, with its site folders. Let the helper end when its stdin
+  closes, so it is never left behind when Linda stops or crashes.
+- Measure a neural voice on a modest processor before trusting it. Pocket
+  TTS on a four-core Core i5 of 2014 made speech slower than real time,
+  so it would stutter. With int8 quantization (quantize=True) it made one
+  second of speech in 0.42 seconds, and spoke within a tenth of a second.
+- Neural voices make up sounds for text with nothing to say in it.
+  Pocket TTS turned "?!" and "..." into noises. Send no text without a
+  letter or digit. A letter alone is read as a word ("a" as "uh"); send
+  it as a capital with a full stop, so it is read by its name.
+- whisper.cpp cannot follow speech four times as fast. Prove a rate
+  setting by the length of the sound, and the words at normal speed.
+- A check has no internet, so it cannot download a voice model. A
+  stand-in program shaped like the real one (the same wrapper lines, a
+  stand-in module that makes a tone as long as the text) still tests
+  the driver, the helper, the pipes, cancelling and the index marks
+  (checks/pockettts-addon-test.py).
+- Hugging Face's sign-up page is behind Amazon's bot check (AWS WAF). Its
+  audio puzzle said only "Error" to a screen reader user, again and
+  again, in Chrome. What helps: focus mode before typing, every word
+  heard in order in small letters, Tab to the confirm button and Space
+  instead of Enter, and an answer within a minute. Otherwise, a sighted
+  helper (Be My Eyes, Aira), or Hugging Face's support. A Hugging Face
+  token can be saved from the clipboard into ~/.cache/huggingface/token
+  without being shown (xclip -o -selection clipboard), so it never has
+  to be typed or pasted into a chat.
+- PyTorch's int8 quantization (FBGEMM) needs AVX2. On an older processor
+  the helper does not raise an error: it dies with "Illegal instruction"
+  as soon as it speaks. Choose by torch.backends.cpu.get_cpu_capability()
+  ("AVX2" or "AVX512"), speak one unheard sentence at the start to prove
+  it, and have the driver start the helper once more without quantization
+  if it dies while starting. An older processor can be tried without
+  another computer: qemu-x86_64 -cpu Nehalem PROGRAM (QEMU's user mode,
+  nixpkgs#qemu-user) runs one program on an emulated processor of 2008.
+- pocket-tts 4.0.1 from pip asks for "tokenizers 0.21 or newer", and
+  tokenizers 1.0 broke it ("no attribute 'get_vocab_size'"). nixpkgs has
+  0.23. On Arch: pipx runpip pocket-tts install "tokenizers<1" ("pipx
+  inject" does not change a library that is already there).
+- Something that should also work on Arch can be tried in Arch without a
+  virtual machine: Arch's bootstrap image (archlinux-bootstrap-x86_64,
+  from an Arch mirror, checked against its sha256sums.txt), unpacked into
+  /tmp/NAME and entered with bubblewrap as root of a private user
+  namespace (--uid 0 --unshare-all --share-net, with no display, sound or
+  session bus). pacman needs --disable-sandbox there. It has Arch's own
+  Python and C library and no /nix, so it shows what a NixOS check
+  cannot: a library or a path that only exists on NixOS.
 
 ## 3. Sound
 

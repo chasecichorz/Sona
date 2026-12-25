@@ -22,6 +22,21 @@ December 25, 2026
   it is now. If Linda has been too fast for you since you picked one, pick
   it once more.
 
+- Pocket TTS, Kyutai's small neural voice, is a voice for Linda itself.
+  Add the pocket-tts program in Sona Manager's All Software, and Pocket
+  TTS is in Linda's Select Synthesizer (Linda+Control+S) the next time
+  Linda starts. It has 27 voices, and Jason's voice, shared by its
+  speaker. Choosing it takes about five seconds while the model loads,
+  and the first time it downloads the model, about 400 MB. Rate, pitch
+  and volume work as usual. Your own voices: put a recording of 15 to 30
+  seconds in the folder pocket-tts-voices in ~/.local/share. A recording
+  needs Kyutai's voice cloning model, which is free but needs a Hugging
+  Face account; without it, Linda says so and Alba speaks instead. To
+  stop it, choose another voice, or remove pocket-tts in Installed
+  Programs, which takes the voice out of Linda too. It uses about 1.1 GB
+  of memory while chosen. On Sona for Arch it is not put in place by
+  itself yet; github.com/kb3icc/pockettts-linda says how to install it.
+
 - Fixed: in Sona Manager, the keys the Sound, Power and Display pages
   name for their lists now work while Linda runs. On a speaker or a
   microphone, Plus and Minus change its volume, M mutes or unmutes it,
