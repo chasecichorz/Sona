@@ -569,6 +569,28 @@ def super_arrows():
 
 check("Super with the arrows: left half, right half, maximize, restore, each said",
       super_arrows)
+
+
+def super_f():
+    editor_open()
+    run("xdotool mousemove 300 300")
+    m = mark()
+    key("super+f")
+    # The square's four sides are small windows of sona-switch's own.
+    seen = machine.succeed(person(
+        "for i in $(seq 30); do n=$(xdotool search --onlyvisible --name '^Sona pointer square$' "
+        "| wc -l); [ $n -ge 4 ] && break; sleep 0.1; done; echo $n")).split()
+    assert seen and int(seen[-1]) >= 4, f"After Super+F no square was drawn ({seen})"
+    got = said(m, "Pointer shown")
+    time.sleep(3)
+    left = int(run("xdotool search --onlyvisible --name '^Sona pointer square$' | wc -l").split()[-1])
+    assert left == 0, f"The square stayed on the screen ({left} sides left)"
+    assert count("^Sona Main Menu$") == 0, "Super+F also opened the Main Menu"
+    wait_active("keys-test")
+    return got
+
+
+check("Super+F shows where the pointer is, and goes away again", super_f)
 close_all(["keys-test"])
 to_desktop()
 
