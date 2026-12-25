@@ -1,3 +1,523 @@
+Contributing to Sona
+====================
+
+Thank you for wanting to help. Sona is a Linux for blind people, made
+by blind people, and every kind of help counts: a good bug report, an
+hour of testing on your own laptop, a clearer sentence in the manual, a
+program you wrote, or a fix to Sona itself. You do not need to be a
+programmer for most of what is below.
+
+This file is plain text, so it reads well with a screen reader. Each
+way to help has its own heading, underlined with dashes. The second
+half of the file, "Adding your program to Sona", is the full guide for
+people who made a program and want Sona to offer it.
+
+The ways to help, from no setup at all to changing Sona's code:
+
+1.  Tell us about a problem
+2.  Ask for a feature or share an idea
+3.  Test Sona before everyone else gets it
+4.  Try Sona on your own hardware
+5.  Help other people use Sona
+6.  Improve the manual, What's new and the website
+7.  Share a program you made
+8.  Improve one of Sona's programs
+9.  Change Sona itself
+10. Work with an AI helper on Sona
+
+After those: the rules every change follows, how to test without
+breaking your own screen reader, licenses and credit, and where to talk
+with the team.
+
+
+Who Sona is for, and the one rule above all
+-------------------------------------------
+
+Sona is built on NixOS, and also ships as packages for Arch Linux. It
+starts talking from the first second, with the Linda screen reader, and
+everything in it must work by keyboard and by speech. Most of its
+developers use screen readers themselves.
+
+The one rule above all: if a person who cannot see the screen can't do
+it, it isn't done. A window that looks finished but is not read aloud is
+not finished. A feature that only works with a mouse is not finished. A
+key that works in a test but is eaten by the screen reader is not
+finished.
+
+Some things follow from that:
+
+- Every action needs a key and also a visible button, so it can be found
+  by Tab as well as by a shortcut.
+- Every control needs a name the screen reader can read: a label for
+  every field, a name for every button.
+- Messages are said, not only shown.
+- Plain words: short sentences, no jargon where an everyday word works.
+- A change never takes away a choice someone already made. New things
+  are offered, never forced.
+
+
+1. Tell us about a problem
+--------------------------
+
+This is the most useful thing most people can do. A problem nobody
+reports is a problem nobody fixes.
+
+How to send a report, with no account needed:
+
+- In Sona Manager, open the Feedback category (Control+J, then type
+  feedback or bug). Choose Report a problem.
+- Or in a terminal: sona feedback
+- Or, if you have a GitHub account, open an issue at
+  https://github.com/sona-linux/Sona/issues
+
+The Feedback category can add basic details about your computer: the
+versions of Sona, Linda and Linux, and the main hardware. It shows you
+exactly what it sends, and never sends your name, your files or your
+network addresses. Leave it checked: it often saves a day of guessing.
+
+A public report becomes a GitHub issue within about 15 minutes. If yours
+holds something private, check "This is private: send it only to the
+Sona team".
+
+What makes a report easy to fix:
+
+- What you did, step by step, from a place everyone can find. For
+  example: "I opened Sona Manager, went to Network, pressed Connect on my
+  Wi-Fi network."
+- What you expected to happen, and what happened instead.
+- What the screen reader said, word for word if you can. "Linda said
+  nothing" is useful too.
+- Whether it happens every time, or only sometimes.
+- When it started: after an update, after you changed a setting, or
+  always.
+- What you already tried.
+
+One problem per report. Two problems in one report usually get one of
+them fixed.
+
+If your computer is not usable at all (no speech, no internet), see
+"Getting help when you are stuck: Sona Assist" in README.txt, or call
+for voice help in the Support channel of Sona Chat. Then send the report
+afterwards.
+
+
+2. Ask for a feature or share an idea
+-------------------------------------
+
+- In Sona Manager, Feedback, choose Request a feature. Or: sona feedback
+- Or talk about it with the team and other users on Sona Chat (see
+  "Where to talk", near the end).
+
+Say what you want to do, not only how. "I want to know my battery level
+without opening a window" leads to a better answer than "add a battery
+key". If you know another program or system that does it well, say
+which, and what you like about it.
+
+Ideas are welcome even when they are big. Sona's developers keep a list
+of ideas and come back to it. A big change that reaches every Sona user
+is talked over with the team first.
+
+
+3. Test Sona before everyone else gets it
+-----------------------------------------
+
+Most Sona computers get Weekly updates: Sona's changes arrive once a
+week, on Monday, after automatic checks pass. Testers choose Daily
+updates instead, and get every change the day it is made. That way
+problems are found by people who expect them, before they reach
+everyone.
+
+To become a tester:
+
+- In Sona Manager, open Updates, then Weekly or daily updates, and
+  choose Daily updates. Or in a terminal: sona track daily
+- To go back at any time: choose Weekly updates (sona track weekly).
+- Then update as usual. Sona Manager's What changed in Sona window, or
+  sona whats-new, tells you what is new each time.
+
+What to do as a tester:
+
+- Use your computer normally. Most problems are found that way.
+- Try what What's new lists, especially what you use every day.
+- Report what broke, as in "Tell us about a problem". Say that you are on
+  daily updates, and which day it started.
+
+If an update leaves your computer in a bad state, choose the earlier
+Sona version in the menu at startup. Everything comes back as it was
+before that update. Then report it.
+
+Weekly or daily updates is a choice for Sona on NixOS. Sona on Arch
+follows Arch's own updates.
+
+
+4. Try Sona on your own hardware
+--------------------------------
+
+Sona has to work on computers its developers have never touched. Every
+laptop, Wi-Fi card, sound card and braille display someone tries helps.
+
+- The install disc is at https://sonalinux.com/sona.iso. Put it on a USB
+  stick and start the computer from it. Sona starts talking on the live
+  disc, so you can try it without installing anything.
+- Things worth trying: does it start talking? Does sound come out of
+  the right speakers or headphones? Does Wi-Fi find and join your
+  network? Does sleep and waking up work? Does the braille display work?
+  Do the special keys work (volume, brightness, Wi-Fi switch)?
+- Report what worked as well as what didn't, with the computer's maker
+  and model. "Everything worked on my Dell Latitude 5420" is useful too.
+
+If you already use Arch Linux, Sona's packages are at
+https://sonalinux.com/arch. Trying them on your own Arch computer helps
+as much.
+
+
+5. Help other people use Sona
+-----------------------------
+
+- Answer questions on Sona Chat. Many questions are "how do I...", and
+  anyone who has used Sona a while can answer them.
+- Tell others what worked for you, and point them to the manual
+  (README.txt; on a Sona computer it is the Sona Manual, on the Desktop:
+  Super+D).
+- Become a Sona Assist helper. With Sona Assist, a person whose computer
+  is broken asks for help, and a trusted helper connects to their
+  computer. Helpers can read and change anything on that computer, so
+  this is by invitation from Sona's developer only. If you would like to
+  help this way, ask the team. assist/README.txt says how it works.
+
+
+6. Improve the manual, What's new and the website
+-------------------------------------------------
+
+Sona's written words are part of the product. A blind person who can't
+find how to do something in the manual is stuck.
+
+- README.txt is the Sona Manual. The website's manual pages and the
+  manual on every Sona computer are made from it.
+- WHATS-NEW.txt is what people hear after each update.
+- HOW-SONA-WORKS.txt explains Sona's insides for curious people.
+- The website is in the website folder. sonalinux.com is rebuilt from
+  Sona's main branch every few minutes.
+
+Good things to fix: a step that is wrong or missing, a key that changed,
+a sentence that is hard to follow, a word only programmers know.
+
+How Sona writes:
+
+- Short sentences and plain words. Say "the screen reader says" rather
+  than "the AT announces".
+- Say exactly what to press and where: "In Sona Manager, open Updates,
+  then press Check for updates."
+- Plain text that reads well aloud: headings underlined with dashes,
+  simple lists, no tables, no decorative symbols.
+- In What's new: say what changed for the person, and how to turn it off
+  or change it.
+
+You can change these files on GitHub's website without installing
+anything (see "Your first pull request" in section 9), or send what you
+would change through Sona Manager's Feedback, and the team will put it
+in.
+
+
+7. Share a program you made
+---------------------------
+
+There are two ways for a program you made to reach Sona users.
+
+Sona Community, for anyone, with no review:
+
+- Sona Community is like Arch's AUR: a list of programs made by people
+  in Sona's community. It is at https://github.com/sona-linux/sona-community
+  and in Sona Manager under Software, Community Programs.
+- To add yours: in Sona Manager, Community Programs, press Submit a
+  program. Fill in its name, a line about it, your name and its public
+  GitHub repository. Sona Manager checks the license, tries the build and
+  opens the pull request for you. When the automatic checks pass, it is
+  merged by itself.
+- Your program must be free software, build from its own repository, and
+  be a plain program: no system service, nothing that runs as root.
+- People see it labelled "Community program, not checked by the Sona
+  team".
+
+Sona's own programs, reviewed by the team:
+
+- A program can be offered as one of Sona's own, under All Software,
+  Made by the Sona team, after a trusted Sona reviewer approves it.
+- The second half of this file, "Adding your program to Sona", has every
+  step.
+- A community program can also be promoted later into Sona's own
+  programs.
+
+Either way, before you share it, try it with a screen reader from
+start to end, using only the keyboard.
+
+
+8. Improve one of Sona's programs
+---------------------------------
+
+Many of Sona's programs live in repositories of their own, in the
+sona-linux organization on GitHub (https://github.com/sona-linux). Among
+them: Sona Studio (music), Sona Media Center, Postroom (email), Sona
+Telegram, Sona Chat and its window, Sona Virtual Machines, Virtual
+Cables, Talking Maps, Sona MUD, Sona Jukebox, the SonoBus window, Fun
+with Language, Station (radio), the sound packs and the Windows
+installer (sona-linux-installer). Carol and Josh's programs are at
+https://github.com/sona-groop.
+
+- Change a program in its own repository, by pull request there. Each
+  one has its own README that says how to build and test it.
+- Sona's daily version refresh brings the new version into Sona. App
+  updates reach every Sona computer the next day, even those on weekly
+  updates.
+- Linda, the screen reader, has its own repository too:
+  https://github.com/sona-linux/linda. Fixes to how Linda reads
+  something usually belong there, not in Sona.
+- Repositories marked "Mirror of ..." are unchanged copies of other
+  people's work. Send changes to the real project named there, not to the
+  mirror.
+
+
+9. Change Sona itself
+---------------------
+
+Sona itself is this repository: what a Sona computer is made of, Sona
+Manager, the desktop, the installer, updates, Sona Assist, the checks
+and the manual.
+
+Where things are
+
+- sona.nix: what every Sona computer has (services, settings, the
+  kernel, the programs). flake.nix ties everything together and holds
+  the checks.
+- sona-tools/sona: Sona Manager and the sona command. sona_arch.py is
+  its Arch side.
+- sona-desktop.nix and desktops.nix: the Sona desktop and the other
+  desktops.
+- installer and installer.nix: the install disc's installer. iso.nix:
+  the install disc.
+- team-software: the programs added by the team and contributors
+  (section 7).
+- checks: the automatic tests. tools: scripts for testing, releases and
+  mirrors.
+- README.txt (the manual), WHATS-NEW.txt, HOW-SONA-WORKS.txt.
+- AGENTS.md and LESSONS.md: the rules and lessons for everyone who
+  works on Sona, people and AI helpers alike. Read the parts of
+  LESSONS.md that touch your change before you start: they are what went
+  wrong before, and how to avoid it.
+
+What you need
+
+- A GitHub account.
+- git, and the gh command (on Sona: both are there). Sign in once with:
+  gh auth login
+- Nix, for the checks. Every Sona computer has it. On another Linux, see
+  https://nixos.org/download
+
+Your first pull request
+
+A pull request is how a change is offered: you make your own copy of
+Sona, change it, and ask for the change to be taken in. Nothing reaches
+anyone until a maintainer merges it.
+
+In a terminal:
+
+1. Make your own copy (a fork) and download it:
+     gh repo fork sona-linux/Sona --clone
+     cd Sona
+2. Start a branch for your change, from Sona's newest main. (gh named
+   your copy "origin" and Sona's own "upstream".)
+     git fetch upstream
+     git checkout -b my-change upstream/main
+3. Make the change. Add an entry to WHATS-NEW.txt if a user can notice
+   it, and fix README.txt if keys, programs or behaviour changed.
+4. Run the checks (see "Testing", below).
+5. Save the change in git, and send it:
+     git add -A
+     git commit -m "What a user notices, in plain words"
+     git push -u origin my-change
+6. Open the pull request:
+     gh pr create --repo sona-linux/Sona --base main
+
+On GitHub's website instead, for small changes such as a word in the
+manual: open the file on github.com/sona-linux/Sona, press the Edit
+button (the pencil), make the change, press Commit changes, and choose
+"Create a new branch" and Propose changes. GitHub makes the fork and the
+pull request for you.
+
+Writing the pull request
+
+The pull request's text is filled in from a template. Say:
+
+- What it does, in a sentence or two a user would understand. Name it
+  that way too: "Wi-Fi passwords that start with a space now work", not
+  "Fix strip() in nm helper".
+- What "done" means: what works, on which systems, and which test shows
+  it.
+- What you tested, and on what: the checks, a hidden virtual machine,
+  your own computer, with which screen reader.
+- What you did not test. Saying so is never a mistake; leaving it out
+  is.
+
+One goal per pull request. Two unrelated fixes get two pull requests,
+so each one can be checked, merged or undone alone.
+
+Testing
+
+The checks every pull request must pass, run from your copy of Sona:
+
+  nix build --no-link .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware .#checks.x86_64-linux.installer .#checks.x86_64-linux.linda-sources
+
+And that a whole Sona computer and the install disc still come together:
+
+  nix eval --raw .#sona-system.drvPath
+  nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath
+
+GitHub runs the same checks on every pull request, and says in the pull
+request whether they passed. Running them yourself first saves a round
+trip.
+
+Bigger changes need more. AGENTS.md, under "Before you call something
+done", lists them:
+
+- Changes to startup, the desktop, keys or speech: a whole Sona in a
+  hidden virtual machine, which must reach the desktop and speak
+  (nix build -L --no-link .#sona-vm-test).
+- Changes to the installer: a real install from the disc in a hidden
+  virtual machine (tools/test-install-disc.py).
+- Changes to anything that also ships on Arch, such as Sona Manager:
+  the hidden Arch machine (tools/test-arch.py), or at least the Arch
+  stand-in tests in the checks folder.
+- Where speech matters, record what was said and turn it back into
+  text. "It ran without an error" doesn't prove anything was said.
+- Write the test first, see it fail, then make the fix and see it pass.
+
+New tests go in the checks folder, next to the others. Each check's top
+says what it proves.
+
+Review, merging, and when people get your change
+
+- A maintainer reads your pull request and may ask for changes. Push
+  more commits to the same branch; the pull request follows.
+- Only Sona's owner (Chase) decides that a change to Sona goes in. Some
+  team members merge too, with his agreement.
+- Once merged, the change is on main. Computers on daily updates get it
+  at their next update. Computers on weekly updates get it the next
+  Monday, after the checks pass again. Apps from their own repositories
+  arrive the next day.
+- A fix that can't wait a week (people losing speech, internet or their
+  files) gets the label "urgent". Once merged, that sends all of main to
+  the weekly computers the same day.
+- "Merged" doesn't mean a computer has it yet: it has it once it updated.
+
+
+10. Work with an AI helper on Sona
+----------------------------------
+
+Many of Sona's developers work with an AI helper, such as Claude Code,
+Codex, Gemini or Antigravity. That is welcome.
+
+- AGENTS.md is the rulebook for AI helpers. CLAUDE.md and GEMINI.md
+  point to it, so every helper reads the same rules. Give your helper the
+  repository, and it finds them.
+- ai-rules/on-a-sona-computer.md is for any helper that works on a Sona
+  computer: how not to break the screen reader of the person it works
+  with, and how to fix it if it does. Every Sona computer already loads
+  it for its helpers.
+- LESSONS.md holds what helpers learned the hard way. When yours learns
+  something new, add it there, by pull request, so every helper learns
+  it.
+- You are responsible for what your helper sends. Read its pull request
+  before you open it, and make sure it says what was and wasn't tested.
+- A good job for a helper says what "done" means. AGENTS.md has an
+  example under "How to take on a job".
+
+
+The rules every change follows
+------------------------------
+
+Whoever makes it, a person or an AI helper:
+
+- Changes go in by pull request to main. Never push to main or to stable.
+- Every change a user can notice gets a plain entry at the top of
+  WHATS-NEW.txt, under the day's heading, newest first. Say what changed
+  and how to turn it off or change it.
+- Update README.txt when keys, programs or behaviour change.
+- Never change a choice a person already made: their sound pack, their
+  screen reader, a switch they turned off.
+- Sona also runs on Arch, next to other desktops. Never write over
+  settings the person made outside Sona, never start again something
+  they closed, and don't take NixOS for granted in code that runs on
+  Arch too.
+- Before giving a key to anything, make sure Linda, Orca and the Sona
+  desktop don't already use it. Control+Alt with the arrow keys belongs
+  to the screen reader.
+- Big changes that reach every Sona user (taking a program out,
+  swapping a part of the desktop) are talked over with the team first.
+- Never commit passwords, keys, tokens or anyone's personal details.
+- Sona downloads its sources only from Sona's own organizations on
+  GitHub (sona-linux and sona-groop), plus NixOS and Home Manager.
+  Someone else's program comes in through a mirror in sona-linux, which
+  the team sets up (tools/mirrors.conf).
+
+
+Testing safely on your own computer
+-----------------------------------
+
+If you use a screen reader, a test that goes wrong can leave you in
+silence, unable to read what happened. These come from things that
+really went wrong. ai-rules/on-a-sona-computer.md has the full list.
+
+- Never stop programs by name (pkill, killall). The screen reader and
+  the desktop run programs with ordinary names, such as python3. Stop
+  only the process numbers you started.
+- Never start a second Linda on your desktop, not even
+  "linda --version". The running one quits. To ask whether Linda runs,
+  use sona-reader.
+- Test windows on a hidden display of their own (Xvfb), never on your
+  real one, and give tests their own folders, their own D-Bus session
+  and their own accessibility bus. A test that shared the real ones has
+  silenced the screen reader before.
+- Hidden virtual machines: unset DISPLAY and WAYLAND_DISPLAY first, or a
+  window opens on your screen.
+- Before trying your own change on your real computer, run it in a
+  hidden virtual machine first. If you do try it for real and it goes
+  wrong, choose the earlier Sona version in the menu at startup.
+
+If the screen reader goes silent: speech-dispatcher usually still
+works (spd-say "test"). Restart the screen reader with:
+setsid -f sona-reader restart
+
+
+Licenses and credit
+-------------------
+
+- Sona is free software, under the GNU General Public License, version
+  3 (the LICENSE file). What you contribute to Sona is under the same
+  license.
+- Programs offered through Sona must have a free license, and a license
+  file in their repository.
+- Give credit. When something comes from someone else's work, say whose,
+  with a link, in the code and in the manual. Credits and homepages stay
+  with the real authors, also when Sona keeps a mirror.
+- Contribute only what you have the right to: your own work, or work
+  whose license allows it.
+
+
+Where to talk
+-------------
+
+- Sona Chat is where the Sona team and Sona's users talk. Sona's own
+  Mumble server at sonalinux.com is first in Sona Chat's list (Internet,
+  in the Main Menu). Come in, say hello, ask, and talk about what you
+  would like to work on. The Support channel is for voice help.
+- GitHub: issues and pull requests at https://github.com/sona-linux/Sona
+- Sona Manager's Feedback category, which needs no account.
+- Email: support@sonalinux.com
+
+Welcome, and thank you.
+
+
+
 Adding your program to Sona
 ===========================
 

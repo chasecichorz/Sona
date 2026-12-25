@@ -28,6 +28,10 @@ that looks finished but is not read aloud is not finished.
 
 ## How changes go in
 
+- CONTRIBUTING.txt is the guide for people: every way to help, and the
+  same rules as here, in plain words. When a rule here changes in a way
+  a person contributing would notice (how changes go in, the checks,
+  where things are), change CONTRIBUTING.txt in the same pull request.
 - Programs that are not a core part of Sona live in repositories of
   their own (since December 16, 2026), and Sona builds them from there:
   Sona Studio, Sona Media Center, Sona MUD, Sona Jukebox, Talking Maps,

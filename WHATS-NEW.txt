@@ -16,6 +16,12 @@ December 25, 2026
   Sona's changes (sona add barnard-terminal), in place of barnard-git. Both
   update with Sona's other apps. Nothing changes unless you install them.
 
+- Want to help with Sona? CONTRIBUTING.txt now explains every way, in
+  plain text: reporting problems, asking for features, testing on daily
+  updates, trying Sona on your own computer, helping others, improving
+  the manual, sharing a program, and changing Sona itself. The manual has
+  a short "Helping with Sona" section that points to it.
+
 - Ho ho ho! On Christmas Day, Sona says "Merry Christmas from the Sona
   team" once, in your screen reader's voice, about a minute after you log
   in. If your computer was already on through the night, it waits until
