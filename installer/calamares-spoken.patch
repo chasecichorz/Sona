@@ -7,8 +7,8 @@ nothing, and the disk was shown as a picture. This patch adds no page and no
 question, and changes nothing about what is installed.
 
 - A page that opens is said by its name, and the focus goes to its first
-  question (ViewManager.cpp). The Tab key visits every question, in the
-  order in which they stand on the page.
+  question, once the page is filled in (ViewManager.cpp). The Tab key visits
+  every question, in the order in which they stand on the page.
 - Every box, list, field and button has a name of its own. "Change..." says
   what it changes, and the progress bar whose progress it shows. The choices
   of the disk page say which of how many they are (PrettyRadioButton.cpp).
@@ -105,7 +105,7 @@ index bcd43b4..24ec74b 100644
      bottomLayout->addSpacing( 12 );
      {
 diff --git a/src/libcalamaresui/ViewManager.cpp b/src/libcalamaresui/ViewManager.cpp
-index a618cb4..489de16 100644
+index a618cb4..692ea98 100644
 --- a/src/libcalamaresui/ViewManager.cpp
 +++ b/src/libcalamaresui/ViewManager.cpp
 @@ -27,6 +27,7 @@
@@ -116,7 +116,7 @@ index a618cb4..489de16 100644
  #include <QApplication>
  #include <QBoxLayout>
  #include <QClipboard>
-@@ -54,6 +55,40 @@ namespace Calamares
+@@ -54,6 +55,56 @@ namespace Calamares
  
  ViewManager* ViewManager::s_instance = nullptr;
  
@@ -135,12 +135,28 @@ index a618cb4..489de16 100644
 +                                                        : nullptr;
 +}
 +
++/** @brief Opens a page, without the keyboard focus
++ *
++ * From a widget of the page before, the focus would go into the new page at
++ * once. A screen reader would then ask for names that are not there yet:
++ * most pages are filled in only in onActivate().
++ */
++static void
++openPage( QStackedWidget* pages, int index )
++{
++    QWidget* now = QApplication::focusWidget();
++    if ( now && index < pages->count() && pages->isAncestorOf( now ) )
++    {
++        now->clearFocus();
++    }
++    pages->setCurrentIndex( index );  // Does nothing if out of range
++}
++
 +/** @brief Moves the keyboard focus into the page that has just opened
 + *
-+ * When the pages change, the focus stays on the button "Next", or is nowhere
-+ * when that button is off on the new page. A page that wants the focus on
-+ * one of its widgets sets that widget as its focus proxy, or gives it the
-+ * focus in onActivate().
++ * It is nowhere now, or still on the button "Next". A page that wants the
++ * focus on one of its widgets sets that widget as its focus proxy, or gives
++ * it the focus in onActivate().
 + */
 +static void
 +enterPage( ViewStep* step )
@@ -157,7 +173,7 @@ index a618cb4..489de16 100644
  ViewManager*
  ViewManager::instance()
  {
-@@ -76,6 +111,8 @@ ViewManager::ViewManager( QObject* parent )
+@@ -76,6 +127,8 @@ ViewManager::ViewManager( QObject* parent )
  {
      Q_ASSERT( !s_instance );
  
@@ -166,7 +182,7 @@ index a618cb4..489de16 100644
      QBoxLayout* mainLayout = new QVBoxLayout;
      mainLayout->setContentsMargins( 0, 0, 0, 0 );
      m_widget->setObjectName( "viewManager" );
-@@ -144,6 +181,7 @@ ViewManager::insertViewStep( int before, ViewStep* step )
+@@ -144,6 +197,7 @@ ViewManager::insertViewStep( int before, ViewStep* step )
              layout->setContentsMargins( margins.width(), margins.height(), margins.width(), margins.height() );
          }
  
@@ -174,7 +190,7 @@ index a618cb4..489de16 100644
          m_stack->insertWidget( before, step->widget() );
          m_stack->setCurrentIndex( 0 );
          step->widget()->setFocus();
-@@ -224,6 +262,7 @@ ViewManager::onInitComplete()
+@@ -224,6 +278,7 @@ ViewManager::onInitComplete()
      if ( m_steps.count() > 0 )
      {
          m_steps.first()->onActivate();
@@ -182,7 +198,14 @@ index a618cb4..489de16 100644
      }
  
      emit currentStepChanged();
-@@ -372,6 +411,7 @@ ViewManager::next()
+@@ -366,12 +421,13 @@ ViewManager::next()
+ 
+         m_currentStep++;
+ 
+-        m_stack->setCurrentIndex( m_currentStep );  // Does nothing if out of range
++        openPage( m_stack, m_currentStep );
+         step->onLeave();
+ 
          if ( m_currentStep < m_steps.count() )
          {
              m_steps.at( m_currentStep )->onActivate();
@@ -190,7 +213,7 @@ index a618cb4..489de16 100644
              executing = qobject_cast< ExecutionViewStep* >( m_steps.at( m_currentStep ) ) != nullptr;
              emit currentStepChanged();
          }
-@@ -388,6 +428,7 @@ ViewManager::next()
+@@ -388,6 +444,7 @@ ViewManager::next()
      else
      {
          step->next();
@@ -198,8 +221,12 @@ index a618cb4..489de16 100644
      }
  
      if ( m_currentStep < m_steps.count() )
-@@ -472,11 +513,13 @@ ViewManager::back()
-         m_stack->setCurrentIndex( m_currentStep );
+@@ -469,14 +526,16 @@ ViewManager::back()
+     if ( step->isAtBeginning() && m_currentStep > 0 )
+     {
+         m_currentStep--;
+-        m_stack->setCurrentIndex( m_currentStep );
++        openPage( m_stack, m_currentStep );
          step->onLeave();
          m_steps.at( m_currentStep )->onActivate();
 +        enterPage( m_steps.at( m_currentStep ) );
