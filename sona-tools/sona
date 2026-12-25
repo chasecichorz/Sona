@@ -241,7 +241,8 @@ MANAGER_TOPICS = [
     ("teamtalk", "TeamTalk Sounds",
      "teamtalk sound packs chat sounds"),
     ("sound", "Sound",
-     "sound volume speaker speakers headphones microphone mic audio mute unmute balance left right mono bluetooth music call mode sound card per app volume apps playing sound"),
+     "sound volume speaker speakers headphones microphone mic audio mute unmute balance left right mono bluetooth music call mode sound card per app volume apps playing sound "
+     "sound pack event sounds captions deaf hard of hearing visual bell flash"),
     ("miceffects", "Microphone Effects",
      "microphone effects mic effects noise noise removal noise suppression noise cancelling "
      "background noise echo echo removal echo cancellation even volume automatic gain "
@@ -254,7 +255,9 @@ MANAGER_TOPICS = [
     ("shortcuts", "Keyboard Shortcuts",
      "keyboard shortcuts hotkeys hot keys key bindings keybindings keys change key own shortcut"),
     ("display", "Display",
-     "display monitor screen resolution font size scaling zoom magnifier dark mode light mode high contrast theme look"),
+     "display monitor screen resolution font size scaling zoom magnifier dark mode light mode high contrast theme look "
+     "whole look colors colour bigger text bigger everything text scale pointer cursor mouse pointer "
+     "night light blue light warm screen"),
     ("bluetooth", "Bluetooth",
      "bluetooth pair device earbuds headphones speaker phone iphone android"),
     ("braille", "Braille",
@@ -3718,8 +3721,147 @@ def look_choices(what):
     return sorted(found, key=str.lower)
 
 
-LOOK_ROWS = [("gtk-theme", "Buttons and menus"), ("icon-theme", "Icons"),
-             ("window-theme", "Window borders and title bars"), ("font-name", "Text size")]
+LOOK_ROWS = [("whole-look", "Whole look"),
+             ("gtk-theme", "Buttons and menus"), ("icon-theme", "Icons"),
+             ("window-theme", "Window borders and title bars"), ("font-name", "Text size"),
+             ("window-scaling-factor", "Make everything bigger"),
+             ("font-dpi", "Text scale"), ("cursor-theme", "Pointer"),
+             ("night-when", "Night light"), ("night-warmth", "Night light warmth"),
+             ("accent-color", "Accent color")]
+# The accent color's choices (sona-settings: ACCENTS).
+ACCENT_CHOICES = [("default", "The theme's own"), ("blue", "Blue"), ("teal", "Teal"),
+                  ("green", "Green"), ("yellow", "Yellow"), ("orange", "Orange"),
+                  ("red", "Red"), ("pink", "Pink"), ("purple", "Purple"), ("slate", "Slate")]
+# Night light (sona-settings warms the screens; the Sona desktop only).
+NIGHT_WHEN = [("off", "Off"), ("night", "Evenings and nights, 8 PM to 7 AM"),
+              ("always", "Always on")]
+NIGHT_WARMTH = [("5000", "A little warm"), ("4000", "Warm"), ("3000", "Very warm")]
+
+
+def night_settings():
+    """Gio.Settings of night light, in the Sona desktop (where sona-settings
+    runs, which does it); None elsewhere."""
+    return settings_if_there("org.sona.desktop.night-light") if in_sona_desktop() else None
+
+
+def night_words(key, st):
+    """What a night light row says, from its settings st."""
+    if key == "night-when":
+        when = st.get_string("when")
+        if when == "night":
+            return (f"Evenings and nights, {hour_words(st.get_int('from-hour'))} to "
+                    f"{hour_words(st.get_int('to-hour'))}")
+        return dict(NIGHT_WHEN).get(when, "Off")
+    k = str(st.get_int("warmth"))
+    return dict(NIGHT_WARMTH).get(k, f"{k} kelvin")
+
+
+def hour_words(hour):
+    hour = int(hour) % 24
+    if hour == 0:
+        return "midnight"
+    if hour == 12:
+        return "noon"
+    return f"{hour % 12} {'AM' if hour < 12 else 'PM'}"
+# Pointers whose names say little: their look in words. Others are listed
+# by name.
+POINTER_NAMES = {
+    "Adwaita": "Adwaita, black",
+    "Bibata-Modern-Classic": "Bibata, black, rounded",
+    "Bibata-Modern-Ice": "Bibata, white, rounded",
+    "Bibata-Modern-Amber": "Bibata, amber, rounded",
+    "Bibata-Original-Classic": "Bibata, black, pointed",
+    "Bibata-Original-Ice": "Bibata, white, pointed",
+    "Bibata-Original-Amber": "Bibata, amber, pointed",
+}
+
+
+def pointer_choices():
+    """The mouse pointers installed: icon themes with a cursors folder."""
+    found = set()
+    for d in theme_dirs("icons"):
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for name in names:
+            if name != "default" and os.path.isdir(os.path.join(d, name, "cursors")):
+                found.add(name)
+    return sorted(found, key=lambda n: POINTER_NAMES.get(n, n).lower())
+
+
+def pointer_name(name):
+    return POINTER_NAMES.get(name, name) if name else "the standard one"
+# Make everything bigger: windows, buttons, pointer and text drawn this many
+# times bigger (0 lets Sona choose: 2 on a very sharp screen).
+SCALES = [("0", "Automatic"), ("1", "Normal size"), ("2", "Twice as big")]
+# Text scale: dots per inch for text, as a percentage of the usual 96.
+TEXT_SCALES = [("0", "Normal, 100 percent"), ("120", "125 percent"),
+               ("144", "150 percent"), ("168", "175 percent"), ("192", "200 percent")]
+
+
+def has_setting(st, key):
+    """Whether the settings st have this key (Sona's own do; MATE's, through
+    MateLook, have only the look's names)."""
+    schema = getattr(getattr(st, "props", None), "settings_schema", None)
+    return schema is not None and schema.has_key(key)
+
+
+def scale_name(key, value):
+    """The words for a scaling setting's value."""
+    if key == "window-scaling-factor":
+        return dict(SCALES).get(str(int(value)), f"{int(value)} times")
+    dpi = round(float(value))
+    if dpi <= 0 or dpi == 96:
+        return dict(TEXT_SCALES)["0"]
+    return dict(TEXT_SCALES).get(str(dpi), f"{round(dpi * 100 / 96)} percent")
+
+# Whole looks: buttons and menus, icons and window borders chosen together,
+# and whether programs with a dark style of their own use it. Offered in
+# Display, Look; nothing changes a look someone already chose. Windows XP is
+# the look Sona starts with (org.sona.desktop.gschema.xml).
+WHOLE_LOOKS = [
+    ("xp", "Windows XP", {"gtk-theme": "Windows XP Luna", "icon-theme": "Windows XP",
+                          "window-theme": "Windows XP Luna", "color-scheme": "default"}),
+    ("light", "Light", {"gtk-theme": "Menta", "icon-theme": "menta",
+                        "window-theme": "Menta", "color-scheme": "prefer-light"}),
+    ("dark", "Dark", {"gtk-theme": "BlackMATE", "icon-theme": "mate",
+                      "window-theme": "BlackMATE", "color-scheme": "prefer-dark"}),
+    ("contrast", "High contrast, black on white",
+     {"gtk-theme": "HighContrast", "icon-theme": "HighContrast",
+      "window-theme": "HighContrast", "color-scheme": "prefer-light"}),
+    ("contrast-dark", "High contrast, white on black",
+     {"gtk-theme": "HighContrastInverse", "icon-theme": "HighContrast",
+      "window-theme": "HighContrastInverse", "color-scheme": "prefer-dark"}),
+]
+THEME_KEYS = ("gtk-theme", "icon-theme", "window-theme")
+
+
+def whole_looks():
+    """The whole looks this computer can show: every theme they name is
+    installed."""
+    have = {key: set(look_choices(key)) for key in THEME_KEYS}
+    return [(ident, name, values) for ident, name, values in WHOLE_LOOKS
+            if all(values[key] in have[key] for key in THEME_KEYS)]
+
+
+def whole_look_now(get):
+    """The name of the whole look the settings now are (get(key) reads one),
+    or "" when they are a mix of the person's own."""
+    for _, name, values in WHOLE_LOOKS:
+        if all(get(key) == values[key] for key in THEME_KEYS):
+            return name
+    return ""
+
+
+def set_whole_look(st, values):
+    """Set one whole look into the settings st (Sona's own, or MateLook in
+    MATE, which has no light or dark setting: that part is left out)."""
+    for key in THEME_KEYS:
+        st.set_string(key, values[key])
+    schema = getattr(getattr(st, "props", None), "settings_schema", None)
+    if schema is not None and schema.has_key("color-scheme"):
+        st.set_string("color-scheme", values["color-scheme"])
 TEXT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32]
 
 
@@ -9940,8 +10082,15 @@ SOUND_ROWS = [
     ("usb", "USB plug-in and pull-out sounds", ["device-added"]),
     ("windows", "Window open and close sounds",
      ["window-new", "window-open", "window-unminimized", "window-maximized"]),
+    # For deaf and hard of hearing people: what the sounds say, shown.
+    ("visual-bell", "Flash the window when a program rings the bell", ["bell"]),
+    ("captions", "Show a note on screen for Sona's sounds (log in, USB and power)",
+     ["device-added"]),
 ]
-SOUNDS_OFF_BY_DEFAULT = {"windows"}
+SOUNDS_OFF_BY_DEFAULT = {"windows", "captions"}
+# The rows that are settings of the desktop's own (org.sona.desktop.sound),
+# not switches in ~/.config/sona/sounds.json.
+SOUND_SETTINGS = ("event-sounds", "input-feedback-sounds", "visual-bell")
 # What sona-sound remembers: the chosen output, the ones seen, and whether
 # it may ask at login.
 SOUND_CHOOSER = os.path.expanduser("~/.config/sona/sound.json")
@@ -19788,14 +19937,16 @@ def run_gui(update=False, tab=None, fix=None):
             rows = [("pack", "Sound pack: " + packs.get(theme, theme or "none"))]
             event_sounds_off = st is not None and not st.get_boolean("event-sounds")
             for key, what, _ in SOUND_ROWS:
-                if key in ("event-sounds", "input-feedback-sounds"):
-                    on = st.get_boolean(key) if st else False
+                if key in SOUND_SETTINGS:
+                    if st is None or not st.props.settings_schema.has_key(key):
+                        continue
+                    on = st.get_boolean(key)
                 elif key in SOUNDS_OFF_BY_DEFAULT:
                     on = switches.get(key, False) is True
                 else:
                     on = switches.get(key, True) is not False
                 state = "on" if on else "off"
-                if on and event_sounds_off and key not in ("event-sounds", "input-feedback-sounds"):
+                if on and event_sounds_off and key not in SOUND_SETTINGS + ("captions",):
                     state = "on, but not played while Event sounds is off"
                 rows.append((key, f"{what}: {state}"))
             # The sound card chooser that opens at login (sona-sound).
@@ -19852,7 +20003,7 @@ def run_gui(update=False, tab=None, fix=None):
                                    timeout=10)
                 except (OSError, subprocess.TimeoutExpired):
                     pass
-            elif key in ("event-sounds", "input-feedback-sounds"):
+            elif key in SOUND_SETTINGS:
                 if st:
                     st.set_boolean(key, not st.get_boolean(key))
                     Gio.Settings.sync()
@@ -23017,6 +23168,31 @@ def run_gui(update=False, tab=None, fix=None):
             rows = []
             if st:
                 for key, what in LOOK_ROWS:
+                    if key == "whole-look":
+                        rows.append((key, f"{what}: "
+                                     + (whole_look_now(st.get_string) or "your own mix")))
+                        continue
+                    if key == "accent-color":
+                        if has_setting(st, key):
+                            now = st.get_string(key)
+                            rows.append((key, f"{what}: {dict(ACCENT_CHOICES).get(now, now)}"))
+                        continue
+                    if key in ("night-when", "night-warmth"):
+                        night = night_settings()
+                        if night is not None:
+                            rows.append((key, f"{what}: {night_words(key, night)}"))
+                        continue
+                    if key == "cursor-theme":
+                        mouse = desktop_settings("mouse")
+                        if mouse is not None and has_setting(mouse, key):
+                            rows.append((key, f"{what}: {pointer_name(mouse.get_string(key))}"))
+                        continue
+                    if key in ("window-scaling-factor", "font-dpi"):
+                        if has_setting(st, key):
+                            value = (st.get_int(key) if key == "window-scaling-factor"
+                                     else st.get_double(key))
+                            rows.append((key, f"{what}: {scale_name(key, value)}"))
+                        continue
                     value = st.get_string(key)
                     if key == "font-name":
                         value = f"{font_size(value)[1]} points"
@@ -23033,6 +23209,90 @@ def run_gui(update=False, tab=None, fix=None):
             if not key or not st:
                 return
             what = dict(LOOK_ROWS)[key]
+            if key == "whole-look":
+                looks = whole_looks()
+                if not looks:
+                    self.say("No whole looks are installed on this computer.")
+                    return
+                names = [name for _, name, _ in looks]
+                now = whole_look_now(st.get_string)
+                got = self.choose_from(what, names, {}, current=now or None)
+                if not got:
+                    return
+                set_whole_look(st, dict((n, v) for _, n, v in looks)[got])
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {got}. Buttons and menus, icons and window borders "
+                         "changed together.")
+                return
+            if key == "accent-color":
+                now = st.get_string(key)
+                got = self.choose_from(what, [c for c, _ in ACCENT_CHOICES], dict(ACCENT_CHOICES),
+                                       current=now if now in dict(ACCENT_CHOICES) else None)
+                if not got:
+                    return
+                st.set_string(key, got)
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {dict(ACCENT_CHOICES)[got]}. Programs started from now on "
+                         "show it.")
+                return
+            if key in ("night-when", "night-warmth"):
+                night = night_settings()
+                if night is None:
+                    return
+                if key == "night-when":
+                    choices, now = NIGHT_WHEN, night.get_string("when")
+                else:
+                    choices, now = NIGHT_WARMTH, str(night.get_int("warmth"))
+                got = self.choose_from(what, [c for c, _ in choices], dict(choices),
+                                       current=now if now in dict(choices) else None)
+                if not got:
+                    return
+                if key == "night-when":
+                    night.set_string("when", got)
+                else:
+                    night.set_int("warmth", int(got))
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {night_words(key, night)}.")
+                return
+            if key == "cursor-theme":
+                mouse = desktop_settings("mouse")
+                names = pointer_choices()
+                if mouse is None or not names:
+                    self.say("No other pointers are installed on this computer.")
+                    return
+                now = mouse.get_string(key)
+                got = self.choose_from(what, names, {n: pointer_name(n) for n in names},
+                                       current=now if now in names else None)
+                if not got:
+                    return
+                mouse.set_string(key, got)
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {pointer_name(got)}. Some programs show it once they "
+                         "are started again.")
+                return
+            if key in ("window-scaling-factor", "font-dpi"):
+                choices = SCALES if key == "window-scaling-factor" else TEXT_SCALES
+                value = (st.get_int(key) if key == "window-scaling-factor"
+                         else st.get_double(key))
+                now = str(int(round(value)))
+                if key == "font-dpi" and now == "96":
+                    now = "0"
+                got = self.choose_from(what, [c for c, _ in choices], dict(choices),
+                                       current=now if now in dict(choices) else None)
+                if not got:
+                    return
+                if key == "window-scaling-factor":
+                    st.set_int(key, int(got))
+                else:
+                    st.set_double(key, float(got))
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {dict(choices)[got]}.")
+                return
             now = st.get_string(key)
             if key == "font-name":
                 family, size = font_size(now)

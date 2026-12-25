@@ -34,6 +34,10 @@ What you get
   https://github.com/sona-linux/sound-packs), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
   pack. The log in, log out and USB plug-in sounds follow your choice. To
   add your own pack, put a sound theme folder in ~/.local/share/sounds.
+- For deaf and hard of hearing people, in the same Sound category: the
+  window can flash when a program rings the bell, and a short notice can
+  show what Sona's own sounds mean (log in and out, USB, power). Both are
+  off unless switched on.
 - Linda, the screen reader. Linda is NVDA made to run on Linux, with the
   openevv voice. It starts by itself when you log in. Sona is made for
   Linda: its own programs and keys are built around it. Orca, the GNOME
@@ -912,7 +916,10 @@ Start menu:
   FTP, WebDAV); what you connect to is then in Caja and in Network.
 - Search: one list of everything with a "Type to search" box. Type a few
   letters; when you stop, the best match is said. Enter starts it, and
-  Down Arrow goes into the list.
+  Down Arrow goes into the list. Sona Manager's categories are found too,
+  by everyday words: "night light", "uninstall" or "captions" finds
+  "Display, in Sona Manager" and the like, and Enter opens Sona Manager
+  there.
 - Help, Run, Log Out, and Shut Down or Restart.
 
 Arrow keys move. Right Arrow or Enter opens a submenu and Left Arrow goes
@@ -1023,7 +1030,20 @@ again at once, on NixOS and Arch: the screen reader is the one you chose
   and the battery: Sona Manager. Open windows: Alt+Tab (hold Alt, and
   each Tab reads the next window).
 - The look (theme, icons, window borders, text size) is in Sona
-  Manager's Display category. High Contrast themes are there.
+  Manager's Display category. Its first row, Whole look, changes them all
+  in one step: Windows XP (Sona's own), Light, Dark, High contrast black on
+  white, and High contrast white on black. The dark ones also ask web
+  browsers and newer programs for their dark style. Each part can still
+  be changed on its own below it. "Make everything bigger" draws windows,
+  buttons and the pointer twice as big, and "Text scale" makes all text
+  bigger, from 125 to 200 percent. "Pointer" picks the mouse pointer's
+  look: black, white or amber Bibata pointers come with Sona. Its size is
+  in the Keyboard category. "Night light" makes the screen warmer, easier
+  on the eyes, in the evenings and at night (8 PM to 7 AM) or always, in
+  the Sona desktop; "Night light warmth" says how warm.
+  "Accent color" picks the color of highlights and the selected item:
+  blue, teal, green, yellow, orange, red, pink, purple or slate, or the
+  theme's own. Programs started after the change show it.
 - The programs: Pluma for text files, Atril for PDFs, Eye of MATE for
   pictures, Engrampa for archives such as .zip files, MATE Terminal
   (Control+Alt+T; Terminator is still installed), and Calculator. They

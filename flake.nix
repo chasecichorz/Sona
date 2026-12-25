@@ -307,6 +307,11 @@
       # question took the keyboard in the middle of the tests.
       testMachine = lib.recursiveUpdate testPerson {
         services.qemuGuest.enable = true;
+        # Never Christmas in a test machine: on December 25 Sona says its
+        # Christmas greeting 45 seconds after login (sona-sounds.py), and
+        # sona-vm-test's "Silence measures as silence" heard it (December
+        # 25, 2026). The greeting has its own check (checks/christmas-test.py).
+        environment.sessionVariables.SONA_XMAS_DATE = "07-01";
       };
 
       # A computer set up for Sona Kids (kids.nix): a child's account "kid"
@@ -645,6 +650,68 @@
               ];
             };
             testScript = builtins.readFile ./checks/kde-test.py;
+          };
+          # Switching from the Sona desktop to KDE without restarting the
+          # computer, in a virtual machine nobody sees
+          # (checks/desktop-switch-test.py). The machine starts in the Sona
+          # desktop; the test switches the system to KDE, as "sona desktop
+          # kde" does, and the desktop session ends. KDE must then start by
+          # itself, and Linda must start once there, without falling over,
+          # and be heard. On December 25, 2026 the login screen kept its old
+          # settings and started the Sona desktop that had just been
+          # removed, and later every startup program in KDE, Linda too,
+          # started before KDE's screen was there. By hand:
+          #     nix build -L .#sona-desktop-switch-test
+          sona-desktop-switch-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-desktop-switch-without-restart";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [
+                  testMachine
+                  # Both desktops installed, the Sona desktop starting
+                  # (Sona Manager, Desktops; desktops.nix).
+                  { sona.desktopChoice = lib.mkForce { desktops = [ "sona" "kde" ]; }; }
+                ];
+              };
+              # The same system with KDE starting: what "sona desktop kde"
+              # builds and switches to.
+              specialisation.kde.configuration = {
+                sona.desktopChoice = lib.mkForce { desktops = [ "sona" "kde" ]; start = "kde"; };
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              # A sound card that leads nowhere, so what is played can be
+              # recorded.
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                # As in sona-kde-test: a command as the logged-in person.
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                (pkgs.writeShellScriptBin "sona-test-loudness" ''
+                  ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
+                '')
+              ];
+            };
+            testScript = builtins.readFile ./checks/desktop-switch-test.py;
           };
           # Sona with i3 and I38 chosen by the person who logs in, in a
           # virtual machine nobody sees: it must log in to i3 with I38's
@@ -2234,6 +2301,24 @@
               # person's own GNOME theme, icons or font are never overwritten
               # (checks/shared-settings-test.py).
               python3 ${./checks/shared-settings-test.py} ${sonaTestRoot}
+              # The Main Menu's search finds Sona Manager's categories by
+              # everyday words, only in the search
+              # (checks/menu-settings-search-test.py).
+              python3 ${./checks/menu-settings-search-test.py} ${sonaTestRoot}
+
+              # A whole look in one choice (Display, Look): only looks whose
+              # themes are installed, set together, light or dark told to
+              # programs without writing over a GNOME choice
+              # (checks/whole-look-test.py).
+              python3 ${./checks/whole-look-test.py} ${sonaTestRoot}
+              # Night light: off leaves the screens alone; in its hours the
+              # connected screens are warmer, and their own colors come back
+              # after (checks/night-light-test.py).
+              python3 ${./checks/night-light-test.py} ${sonaTestRoot}
+              # The accent color: GNOME's setting and Sona's lines in the
+              # GTK 3 style file, the person's own lines kept
+              # (checks/accent-color-test.py).
+              python3 ${./checks/accent-color-test.py} ${sonaTestRoot}
               # Turning automatic login off or on, when the old hidden
               # sona.consoleLogin setting has to be taken out
               # (checks/autologin-off-test.py).
@@ -2414,6 +2499,10 @@
               # Sona's Christmas greeting: December 25 only, once a year, in
               # the screen reader's voice (checks/christmas-test.py).
               python3 ${./checks/christmas-test.py} ${sonaTestRoot}
+              # Sounds shown on screen for deaf and hard of hearing people:
+              # captions for Sona's sounds and the visual bell, off unless
+              # switched on (checks/sounds-you-can-see-test.py).
+              python3 ${./checks/sounds-you-can-see-test.py} ${sonaTestRoot}
               # The Talking Clock's recorded voices and chimes from Steve's
               # Talking Clock's packs: his ten methods, adding packs from zips,
               # and what is played at the chimes, Control+Alt+K and alarms
