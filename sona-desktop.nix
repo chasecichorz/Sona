@@ -250,6 +250,11 @@ let
       move-to-workspace-right = "<Mod4><Shift>Page_Down";
       move-to-workspace-up = wmOff;
       move-to-workspace-down = wmOff;
+      # Super with the arrow keys are Sona's (sona-switch, which says where
+      # the window went), not Marco's MATE copies of them.
+      tile-to-side-w = wmOff;
+      tile-to-side-e = wmOff;
+      maximize = wmOff;
     };
   };
 
@@ -322,6 +327,18 @@ let
     # Alt+F9 does the same (the window manager's own key).
     super + h
         sona-switch minimize
+
+    # Super with the arrow keys, as on Windows: the window you are in goes
+    # to the left or right half of its screen, fills it (Up), or goes back
+    # to the size it had (Down). Each is said aloud (sona-switch).
+    super + Left
+        sona-switch left
+    super + Right
+        sona-switch right
+    super + Up
+        sona-switch maximize
+    super + Down
+        sona-switch restore
 
     # Alt+F2: run a command.
     alt + F2
@@ -545,6 +562,13 @@ let
       move-to-workspace-right = "<Mod4><Shift>Page_Down";
       move-to-workspace-up = none;
       move-to-workspace-down = none;
+      # Super with the arrow keys, as on Windows: Marco's own tiling in
+      # MATE (the Sona desktop uses sona-switch, which also says it).
+      # (Super+Down is not here: Marco has one key for "unmaximize", and it
+      # is Alt+F5, which stays.)
+      tile-to-side-w = "<Mod4>Left";
+      tile-to-side-e = "<Mod4>Right";
+      maximize = "<Mod4>Up";
     };
     "org/mate/marco/keybinding-commands" =
       lib.listToAttrs (map (c: lib.nameValuePair "command-${toString c.n}" c.run) numbered);
