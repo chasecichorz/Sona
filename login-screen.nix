@@ -89,6 +89,78 @@ let
     exit 0
   '';
 
+  # Where Sona notes which settings LightDM read when it started. LightDM
+  # reads /etc/lightdm/lightdm.conf only then, and NixOS does not restart
+  # it in a rebuild (it would end the desktop someone is working in). So
+  # after "sona desktop kde" (or any change to what the login screen
+  # starts) LightDM keeps the old settings until it starts again.
+  settingsSeen = "/run/sona-login-settings";
+
+  # What LightDM runs, as root, when a desktop starts ("setup") and ends
+  # ("cleanup"): the sound card handed over (handOver, for anyone but the
+  # person), and at the end of a desktop:
+  #   - The leaving person's graphical session is marked as over, when
+  #     they have no other one. The Sona desktop, MATE and i3 mark it as
+  #     running (nixos-fake-graphical-session.target) and nothing took the
+  #     mark away: on December 25, 2026, KDE started after the Sona desktop
+  #     on the same computer, and every startup program in it (Linda too)
+  #     started at once, before KDE's screen was there, and fell over.
+  #   - LightDM is started again when its settings changed since it
+  #     started, so the next login starts the desktop now chosen. On
+  #     December 25, 2026 the Sona desktop ended without Sona's own Log out
+  #     after "sona desktop kde", and LightDM started the Sona desktop that
+  #     had just been removed: no window manager. (Sona's own Log out with
+  #     automatic login starts LightDM again anyway: sona-session relogin.)
+  # LightDM runs "cleanup" after a wrong password too; the mark "setup"
+  # leaves tells the two apart.
+  sessionStep = step: pkgs.writeShellScript "sona-login-session-${step}" ''
+    PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.util-linux pkgs.systemd ]}
+    ${lib.optionalString (person != null) "${handOver step} || true"}
+    [ -n "''${USER:-}" ] || exit 0
+    uid=$(id -u "$USER") || exit 0
+    mark=/run/sona-login-session-$uid
+    ${if step == "setup" then ''
+      : > "$mark"
+    '' else ''
+      [ -e "$mark" ] || exit 0
+      rm -f "$mark"
+      # Another desktop of theirs still open (a second seat): leave it be.
+      # The one that just ended can still be listed; it is the one on this
+      # display (LightDM gives the script the display; a Wayland desktop
+      # has none).
+      still=""
+      for s in $(loginctl show-user "$USER" -p Sessions --value 2>/dev/null); do
+        case "$(loginctl show-session "$s" -p Type --value 2>/dev/null)" in
+          x11|wayland) ;;
+          *) continue ;;
+        esac
+        [ "$(loginctl show-session "$s" -p Display --value 2>/dev/null)" = "''${DISPLAY:-}" ] && continue
+        leader=$(loginctl show-session "$s" -p Leader --value 2>/dev/null)
+        [ -n "$leader" ] && [ -e "/proc/$leader" ] || continue
+        case "$(loginctl show-session "$s" -p State --value 2>/dev/null)" in
+          active|online) still=yes ;;
+        esac
+      done
+      if [ -z "$still" ] && [ -S "/run/user/$uid/bus" ]; then
+        echo "sona-login: $USER's desktop ended; their graphical session is marked as over"
+        runuser -u "$USER" -- env XDG_RUNTIME_DIR="/run/user/$uid"           DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"           systemctl --user stop nixos-fake-graphical-session.target graphical-session.target || true
+      fi
+      # LightDM is stopping or starting again already (Sona's Log out, a
+      # restart of the computer): nothing more to do.
+      [ "$(systemctl is-active display-manager.service)" = active ] || exit 0
+      case "$(systemctl is-system-running 2>/dev/null)" in
+        stopping) exit 0 ;;
+      esac
+      seen=$(cat ${settingsSeen} 2>/dev/null || true)
+      now=$(readlink -f /etc/lightdm/lightdm.conf 2>/dev/null || true)
+      if [ -n "$seen" ] && [ -n "$now" ] && [ "$seen" != "$now" ]; then
+        echo "sona-login: the login screen's settings changed since it started; it starts again with the new ones"
+        systemctl --no-block restart display-manager.service || true
+      fi
+    ''}
+    exit 0
+  '';
+
   # What LightDM looks in for its login screen: a folder with one entry.
   greeter = pkgs.writeTextDir "sona-login.desktop" ''
     [Desktop Entry]
@@ -131,11 +203,16 @@ in
       # The desktop the login screen starts: Sona's.
       services.xserver.displayManager.lightdm.extraSeatDefaults =
         lib.optionalString (dm.defaultSession != null) "user-session = ${dm.defaultSession}\n"
-        # Someone else logging in gets the sound card (see handOver below).
-        + lib.optionalString (person != null) ''
-          session-setup-script = ${handOver "setup"}
-          session-cleanup-script = ${handOver "cleanup"}
+        # The sound card handed over, the end of a desktop (sessionStep).
+        + ''
+          session-setup-script = ${sessionStep "setup"}
+          session-cleanup-script = ${sessionStep "cleanup"}
         '';
+
+      # Which settings LightDM read when it started (settingsSeen).
+      systemd.services.display-manager.preStart = lib.mkAfter ''
+        ${pkgs.coreutils}/bin/readlink -f /etc/lightdm/lightdm.conf > ${settingsSeen} || true
+      '';
 
       # The login screen's voice (see "Its voice" in sona-tools/sona-login).
       # Only the lightdm account (the login screen) and the person can open
