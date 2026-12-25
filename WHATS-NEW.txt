@@ -10,6 +10,12 @@ says.
 December 25, 2026
 -----------------
 
+- Sona on Arch: Sona Chat, Mumble voice chat in a window made for screen
+  readers, is there as on NixOS: Sona Manager, Find New Software, Sona Chat
+  (or sona add barnard). Barnard in the terminal is Sona's own too, with
+  Sona's changes (sona add barnard-terminal), in place of barnard-git. Both
+  update with Sona's other apps. Nothing changes unless you install them.
+
 - Want to help with Sona? CONTRIBUTING.txt now explains every way, in
   plain text: reporting problems, asking for features, testing on daily
   updates, trying Sona on your own computer, helping others, improving

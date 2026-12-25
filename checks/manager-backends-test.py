@@ -853,6 +853,11 @@ with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1, "",
     assert arch.question("firewall", ["sona"]) == (
         "Open Sona's own ports: 5353/udp (finding printers and AirPlay on the network)?")
 
+# Sona Chat and terminal Barnard are Sona's own Arch packages, which update with Sona's apps.
+arch_globals = arch.change.__globals__
+assert arch_globals["package"]("barnard") == "sona-chat"
+assert arch_globals["package"]("barnard-terminal") == "barnard"
+assert {"sona-chat", "barnard"} <= arch_globals["APP_PACKAGES"]
 
 # Reset this computer on Sona on Arch: the programs, services and settings back to the note of
 # how the computer was set up (sona reset-record), at today's versions; the accounts' settings,
