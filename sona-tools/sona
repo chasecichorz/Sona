@@ -101,6 +101,7 @@ to remove Talking Maps and "sona add talking-maps" to put it back.
 """
 
 import json
+import math
 import re
 import os
 import pwd
@@ -9517,8 +9518,10 @@ def linda_speech():
     }
 
 
-# The lowest volume and speed Linda can be given here, as the speed picker.
-LINDA_LOWEST = 10
+# The lowest volume Linda can be given here: at 0 she is silent. (At a speed
+# of 0 she still speaks, 65 to 146 words a minute, which depends on the
+# voice, and the speed chooser's 10 percent is such a 0.)
+LINDA_LOWEST_VOLUME = 10
 # Speech Dispatcher's volume (speechd.conf DefaultVolume, spd-say -i) runs
 # from -100 (softest) to 100 (loudest, the engine's own volume). -80 is the
 # same 10 percent as Linda's lowest, so Orca and the rest are never silenced.
@@ -9533,10 +9536,10 @@ def set_linda_speech(values, log):
         for key in ("rate", "pitch", "volume"):
             if key in values:
                 value = int(values[key])
-                if key in ("rate", "volume"):
-                    # Never silent or too slow to undo: at 0 Linda restarts
-                    # with no voice, and a blind person cannot set it back.
-                    value = max(LINDA_LOWEST, value)
+                if key == "volume":
+                    # Never silent: at 0 Linda restarts with no voice, and a
+                    # blind person cannot set it back.
+                    value = max(LINDA_LOWEST_VOLUME, value)
                 ini_set(["speech", synth], key, str(value))
         if "punctuation" in values:
             ini_set(["speech"], "symbolLevel", str(int(values["punctuation"])))
@@ -9577,12 +9580,25 @@ def openevv_speed(speechd_rate):
     return 50 + speechd_rate * (0.5 if speechd_rate < 0 else 0.9)
 
 
-def reader_rates(speechd_rate):
-    """{voice: percent} for Linda, so that she speaks as fast as Speech
-    Dispatcher does at speechd_rate. Meant with her rate boost off."""
-    words = 170 + speechd_rate * (0.9 if speechd_rate < 0 else 2.79)
-    return {"openevv": min(100, max(0, round((openevv_speed(speechd_rate) - 40) / 1.16))),
-            "espeak": min(100, max(0, round((words - 80) / 3.69)))}
+def reader_rates(speechd_rate, engine="openevv"):
+    """{Linda's voice: (percent, rate boost)}, so that she speaks as fast as
+    Speech Dispatcher does at speechd_rate with this engine of its own. (Rate
+    boost None: that voice has none.)"""
+    if engine.startswith("espeak"):
+        words = 1.29 * (170 + speechd_rate * (0.9 if speechd_rate < 0 else 2.79)) - 19
+    else:
+        words = 66.4 * math.exp(0.0197 * openevv_speed(speechd_rate))
+    espeak = (words + 19) / 1.29
+    boost = espeak > 449
+    if boost:
+        espeak = words / 1.21 / 3
+
+    def percent(number, low, high):
+        return min(100, max(0, round((number - low) * 100 / (high - low))))
+    return {"openevv": (percent(math.log(words / 66.4) / 0.0197, 40, 156), False),
+            "espeak": (percent(espeak, 80, 449), boost),
+            # Through Speech Dispatcher itself, at that very speed.
+            "speechDispatcher": (percent(speechd_rate, -100, 100), None)}
 
 
 def set_default_speech_rate(percent, log=print):
@@ -9590,13 +9606,14 @@ def set_default_speech_rate(percent, log=print):
     Linda, and record it so the live installer carries it over."""
     linda_rate, speechd_rate = speech_rate_values(percent)
     percent = int(percent)
-    rates = reader_rates(speechd_rate)
+    rates = reader_rates(speechd_rate, speechd_settings()["DefaultModule"])
     set_speechd({"DefaultRate": speechd_rate})
 
     def change_linda():
-        for voice, rate in rates.items():
+        for voice, (rate, boost) in rates.items():
             ini_set(["speech", voice], "rate", str(rate))
-            ini_set(["speech", voice], "rateBoost", "False")
+            if boost is not None:
+                ini_set(["speech", voice], "rateBoost", str(boost))
         synth = ini_get(["speech"], "synth", "openevv")
         if synth not in rates:
             # Another voice, which counts in a way of its own.
@@ -24557,7 +24574,7 @@ def run_gui(update=False, tab=None, fix=None):
                 choices = SYNTHS if key == "synth" else (
                     [(v, l) for v, l in PUNCTUATION] if key == "punctuation" else None)
                 got = self.pick_value(titles[key], linda[key], choices,
-                                      LINDA_LOWEST if key in ("rate", "volume") else 0)
+                                      LINDA_LOWEST_VOLUME if key == "volume" else 0)
                 if got is None or str(got) == str(linda[key]):
                     return
                 value = got if key == "synth" else int(got)

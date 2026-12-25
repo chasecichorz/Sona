@@ -650,8 +650,8 @@ with open(os.path.join(ROOT, "etc", "hostname")) as f:
 with open(os.path.join(arch_home, ".config", "linda", "nvda.ini"), newline="") as f:
     linda_text = f.read()
 check("Linda starts with Sona's settings at the speed chosen",
-      f"\t\trate = {installer.reader_rates(7)['openevv']}\r\n" in linda_text
-      and "\t\trateBoost = False\r\n" in linda_text and "synth = openevv" in linda_text
+      f"\t\trate = {installer.reader_rates(7)['openevv'][0]}\r\n\t\trateBoost = False\r\n" in linda_text
+      and "= 19" not in linda_text and "= True" not in linda_text and "synth = openevv" in linda_text
       and oct(os.stat(os.path.join(arch_home, ".config", "linda", "nvda.ini")).st_mode & 0o777) == "0o600")
 with open(os.path.join(arch_home, ".config", "speech-dispatcher", "speechd.conf")) as f:
     sd_text = f.read()
