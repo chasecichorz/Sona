@@ -2364,6 +2364,11 @@
               # Sona's Christmas greeting: December 25 only, once a year, in
               # the screen reader's voice (checks/christmas-test.py).
               python3 ${./checks/christmas-test.py} ${sonaTestRoot}
+              # The Talking Clock's recorded voices and chimes from Steve's
+              # Talking Clock's packs: his ten methods, adding packs from zips,
+              # and what is played at the chimes, Control+Alt+K and alarms
+              # (checks/clock-voice-test.py).
+              python3 ${./checks/clock-voice-test.py} ${sonaTestRoot}
               # Play an Address: only web addresses (checks/play-address-test.py).
               python3 ${./checks/play-address-test.py} ${sonaTestRoot}
               # Sona Media Center's Show Queue and Crossfade: saving and
