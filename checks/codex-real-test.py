@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""Does the real Codex still understand Sona's Codex Window?
+"""Does the real Codex still understand Sona's Codex Window and GPT Window?
 
-    codex-real-test.py ROOT CODEX [SETTINGS]
+    codex-real-test.py ROOT CODEX [SETTINGS [CODEX_ACP]]
 
-ROOT is Sona's folder, CODEX a codex program, and SETTINGS Sona's settings
-for it (/etc/codex/config.toml). Run by Nix as the check "codex-window",
-without a network and without an account.
+ROOT is Sona's folder, CODEX a codex program, SETTINGS Sona's settings for
+it (/etc/codex/config.toml), and CODEX_ACP the program that the GPT Window
+talks with Codex by. Run by Nix as the check "codex-window", without a
+network and without an account.
 
 Codex moves to its newest version by itself (program-versions.json, the
 daily version refresh), and its app server, the language the Codex Window
 (sona-tools/sona-codex) speaks with it, still changes. The window's other
 tests use a stand-in Codex, which never changes. So here the window's own
-code starts the real one and asks it everything the window ever asks. What
-needs an account may be refused; a question Codex does not know, or does
-not understand, stops the new version. Then Codex answers a message and
-asks to run a command, with a make-believe model on this computer."""
+code starts the real one, and this asks it each question that is in the
+window. What needs an account may be refused; a question Codex does not
+know, or does not understand, stops the new version. Codex says nothing
+about a field it does not know, so those are looked up in its own
+description, and the permission mode must be the one in force. The settings
+Sona and the windows give it are read once more in its strict way, which
+stops at an unknown one. Then Codex answers a message and asks to run a
+command, with a make-believe model on this computer; and once more by way
+of the GPT Window."""
 
+import ast
 import http.server
 import importlib.machinery
 import importlib.util
@@ -95,10 +102,15 @@ if made.returncode:
 check("codex writes down its language", made.returncode == 0, made.stderr[-500:])
 
 
+def described(name):
+    """One of the files of that description."""
+    with open(os.path.join(schema, name + ".json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
 def words(name):
     """The methods in one of the schema's files."""
-    with open(os.path.join(schema, name + ".json"), encoding="utf-8") as f:
-        text = json.load(f)
+    text = described(name)
     found = set()
 
     def walk(x):
@@ -125,6 +137,54 @@ check("this test finds the window's words", len(asked) > 15 and len(heard) > 12,
 says = words("ServerNotification") | words("ServerRequest")
 check("Codex still says everything the window listens for", not heard - says,
       ", ".join(sorted(heard - says)))
+# The fields of its questions. (With "approvalPolicy" misspelled, Codex went
+# on in a permission mode of its own, and said nothing.)
+language = described("ClientRequest")
+shapes = {question["properties"]["method"]["enum"][0]: question["properties"].get("params") or {}
+          for question in language["oneOf"]}
+
+
+def fields_known(shape):
+    while "$ref" in shape:
+        shape = language["definitions"][shape["$ref"].split("/")[-1]]
+    return set(shape.get("properties") or {}).union(
+        *(fields_known(x) for key in ("allOf", "anyOf", "oneOf") for x in shape.get(key) or []))
+
+
+program = ast.parse(source)
+
+
+def fields_in(node, place):
+    """The fields of a dict in the window's program: written out, or put
+    into it by name (params["model"] = ...)."""
+    if isinstance(node, ast.Dict):
+        return set().union(*(fields_in(value, place) if key is None else {key.value}
+                             for key, value in zip(node.keys, node.values)))
+    found, name = set(), ast.unparse(node)
+    if isinstance(node, (ast.Name, ast.Attribute)):
+        for x in ast.walk(program if isinstance(node, ast.Attribute) else place):
+            for target in x.targets if isinstance(x, ast.Assign) else []:
+                if ast.unparse(target) == name and isinstance(x.value, ast.Dict):
+                    found |= fields_in(x.value, place)
+                elif isinstance(target, ast.Subscript) and ast.unparse(target.value) == name:
+                    found.add(target.slice.value)
+    return found
+
+
+sent = {}
+for place in ast.walk(program):
+    for call in ast.walk(place) if isinstance(place, ast.FunctionDef) else []:
+        if isinstance(call, ast.Call) and ast.unparse(call.func).endswith("server.request") and len(call.args) > 1:
+            sent.setdefault(call.args[0].value, set()).update(fields_in(call.args[1], place))
+check("this test finds the fields the window sends", set(sent) == asked
+      and {"approvalPolicy", "sandbox", "model", "excludeTurns", "config"} <= sent["thread/resume"]
+      and {"approvalPolicy", "sandboxPolicy", "effort", "input"} <= sent["turn/start"], str(sent))
+unknown = [f"{field} in {method}" for method, fields in sorted(sent.items()) if method in shapes
+           for field in sorted(fields - fields_known(shapes[method]))]
+check("Codex still knows every field the window sends", not unknown, ", ".join(unknown))
+# (An old question that Codex answers and does not describe: it is asked below.)
+check("and describes the questions with them", set(sent) - set(shapes) <= {"gitDiffToRemote"},
+      ", ".join(sorted(set(sent) - set(shapes))))
 # The kinds of things Codex does while it works ("commandExecution").
 kinds = set(re.findall(r"kind == \"([a-z]+[A-Z][A-Za-z]+)\"", source))
 with open(os.path.join(schema, "ServerNotification.json"), encoding="utf-8") as f:
@@ -213,7 +273,7 @@ def on_message(server, kind, message):
 server = cx.AppServer(lambda function, *a: inbox.put((function, a)), on_message, lambda s, code: None)
 
 
-def wait(done, seconds=60):
+def wait(done, seconds=60, alive=lambda: server.alive()):
     """Runs what the app server posts, as the window's own loop does."""
     end = time.time() + seconds
     while not done():
@@ -223,7 +283,7 @@ def wait(done, seconds=60):
         try:
             function, a = inbox.get(timeout=min(left, 1))
         except queue.Empty:
-            if not server.alive() and inbox.empty():
+            if not alive() and inbox.empty():
                 return done()
             continue
         function(*a)
@@ -265,16 +325,30 @@ check("each model has a name and its reasoning efforts", models and all(
     and all(isinstance(e.get("reasoningEffort"), str) for e in m["supportedReasoningEfforts"])
     for m in models) and any(m.get("isDefault") for m in models), json.dumps(models)[:400])
 understood("account/rateLimits/read", None)
+
+
+def in_force(answer, mode, how):
+    """The permission mode that Codex says it is in must be the chosen one."""
+    policy, sandbox = cx.POLICY[mode]
+    wanted = {"approvalPolicy": policy, "sandbox": cx.sandbox_policy(sandbox, {"dirs": [HOME]})}
+    got = {name: answer.get(name) for name in wanted}
+    check(f"{how}, Codex is in the permission mode chosen ({mode})", got == wanted, f"{got}, not {wanted}")
+
+
 thread = None
-for mode, (policy, sandbox) in cx.POLICY.items():
+webs = [web for web, *_ in cx.WEB if web != "default"]
+check("this test finds the window's choices for searching the web", 1 < len(webs) <= len(cx.POLICY), str(webs))
+for number, (mode, (policy, sandbox)) in enumerate(cx.POLICY.items()):
     result = understood("thread/start", {
         "cwd": WORK, "approvalPolicy": policy, "sandbox": sandbox, "serviceTier": "priority",
-        "config": {"model_reasoning_effort": "low", "web_search": "disabled",
+        "config": {"model_reasoning_effort": "low", "web_search": webs[number % len(webs)],
                    **({"sandbox_workspace_write.writable_roots": [HOME]}
                       if sandbox == "workspace-write" else {})}},
         must=True, what=f" ({mode})")
+    in_force(result, mode, "from the start")
     thread = (result.get("thread") or {}).get("id") or thread
 check("a conversation has a number", isinstance(thread, str), str(thread))
+check("and thinks as long as was chosen", result.get("reasoningEffort") == "low", str(result.get("reasoningEffort")))
 
 understood("skills/list", {"cwds": [WORK]}, must=True)
 understood("mcpServerStatus/list", {"detail": "toolsAndAuthOnly", "threadId": thread}, must=True)
@@ -286,15 +360,16 @@ mine = [m["params"]["item"] for _, m in told if m.get("method") == "item/complet
 check("a command the person runs is told apart from Codex's own", len(mine) == 1
       and mine[0].get("type") == "commandExecution" and mine[0].get("aggregatedOutput") == "hello\n"
       and cx.item_words(mine[0]) is None, json.dumps(mine)[:600])
-policy, sandbox = cx.POLICY["auto"]
 
 
-def turn(text):
+def turn(text, mode="auto"):
     """One message to Codex, until it is done: what it said meanwhile."""
     del told[:]
+    policy, sandbox = cx.POLICY[mode]
     result = understood("turn/start", {
         "threadId": thread, "input": [{"type": "text", "text": text, "text_elements": []}],
-        "approvalPolicy": policy, "sandboxPolicy": cx.SANDBOX[sandbox]}, must=True, what=f" ({text})")
+        "approvalPolicy": policy, "sandboxPolicy": cx.sandbox_policy(sandbox, {"dirs": [HOME]})},
+        must=True, what=f" ({text}, {mode})")
     number = (result.get("turn") or {}).get("id") or "none"
     answered = set()
 
@@ -318,7 +393,10 @@ def items(method):
     return [m["params"]["item"] for _, m in told if m.get("method") == method]
 
 
-number = turn("Say hello")
+for mode in cx.POLICY:
+    number = turn("Say hello", mode)
+    in_force(understood("thread/resume", {"threadId": thread, "excludeTurns": True}, must=True, what=f" ({mode})"),
+             mode, "with a message")
 replies = [i for i in items("item/completed") if i.get("type") == "agentMessage"]
 check("Codex's reply comes as the window reads it", [r.get("text") for r in replies]
       == ["Hello from the make-believe model."], json.dumps(replies)[:400])
@@ -361,9 +439,11 @@ check("and can be read again, both sides of it", all(words in whole for words in
 copy = understood("thread/fork", {"threadId": thread, "excludeTurns": True}, must=True).get("thread") or {}
 check("a copy is a conversation of its own", copy.get("id") not in (None, thread), json.dumps(copy)[:300])
 understood("thread/unsubscribe", {"threadId": thread}, must=True)
+policy, sandbox = cx.POLICY["read-only"]
 back = understood("thread/resume", {"threadId": thread, "excludeTurns": True, "cwd": WORK,
                                     "approvalPolicy": policy, "sandbox": sandbox}, must=True)
 check("it can be carried on later", (back.get("thread") or {}).get("id") == thread, json.dumps(back)[:300])
+in_force(back, "read-only", "carried on")
 understood("thread/archive", {"threadId": thread}, must=True)
 understood("account/login/start", {"type": "chatgpt"})
 understood("account/logout", None)
@@ -380,11 +460,31 @@ bad = [words for words in bad if "bubblewrap" not in words]
 check("Codex has nothing to say against Sona's settings", not bad, " ".join(bad)[:600])
 
 # ----- what it is started with otherwise -----
+def strictly(*more):
+    """Codex answers a message, and would stop at a setting it doesn't know."""
+    return subprocess.run(["codex", "exec", "--strict-config", "--ephemeral", "--skip-git-repo-check",
+                           *(word for setting in more for word in ("-c", setting)), "Say hello"], cwd=WORK,
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+
+
+# What the two windows hand to Codex, in its questions and when they start it.
+values = {"notify": "[]", "model_reasoning_effort": '"low"', "web_search": '"disabled"',
+          "sandbox_workspace_write.writable_roots": json.dumps([HOME])}
+with open(os.path.join(ROOT, "sona-tools", "sona-gpt"), encoding="utf-8") as f:
+    both = source + f.read()
+handed = set(re.findall(r"\"-c\", [\"']([\w.]+)=", both)) | set(re.findall(r"\bconfig\[\"([\w.]+)\"\] =", both))
+check("this test knows every setting the windows hand to Codex", handed == set(values), str(sorted(handed)))
+ran = strictly("sona_nonsense=1")
+check("a setting Codex does not know is told apart", ran.returncode != 0 and "sona_nonsense" in ran.stderr,
+      ran.stderr[-600:])
+ran = strictly(*(f"{name}={value}" for name, value in values.items()))
+check("Codex knows these" + (", and each of Sona's own settings for it" if settings else ""),
+      ran.returncode == 0 and "Hello from the make-believe model." in ran.stdout, ran.stderr[-600:])
 if settings:
     listed = subprocess.run(["codex", "features", "list"], stdin=subprocess.DEVNULL, capture_output=True,
                             text=True, timeout=120).stdout
-    switches = re.findall(r"^(\w+) = false$", settings, re.M)
-    check("Codex knows the switches Sona turns off, and they are off", switches and all(
+    switches = re.findall(r"^(\w+) = false$", settings.partition("[features]")[2].partition("\n[")[0], re.M)
+    check("the parts of Codex that Sona turns off are off", switches and all(
         re.search(rf"^{name}\s.*\sfalse\s*$", listed, re.M) for name in switches),
         "\n".join(line for line in listed.splitlines() if line.split()[:1] and line.split()[0] in switches)
         or "not in its list: " + ", ".join(switches))
@@ -399,6 +499,84 @@ status = subprocess.run(["codex", "login", "status"], stdin=subprocess.DEVNULL, 
 check("codex login status says that nobody is signed in", status.returncode != 0
       and "not logged in" in (status.stdout + status.stderr).lower(), status.stdout + status.stderr)
 
+
+# ----- the GPT Window -----
+# It talks with Codex by way of codex-acp, which brings an older Codex of
+# its own. The window must have it use this one, and the two must get along.
+class Window:
+    """The window, as far as the part that talks with Codex sees it. It
+    writes down what it is told, and allows what it is asked."""
+
+    class Gtk:
+        class ResponseType:
+            NONE = -1
+
+    def __init__(self, agent):
+        self.agent, self.folder, self.settings = agent, WORK, agent_window.load_settings(agent)
+        self.models, self.session, self.busy, self.last_prompt = list(agent.models), None, False, ""
+        self.mode_now, self.told = self.settings["mode"], []
+        self.backend = agent.backend(self)
+
+    def post(self, function, *a):
+        inbox.put((function, a))
+
+    def request(self, message):
+        self.backend.handle_request(message)
+
+    def session_started(self, number):
+        self.session = number
+
+    def permission_dialog(self, _number, head, details, *_):
+        self.told.append(("asks", f"{head} {details}"))
+        return 1
+
+    def __getattr__(self, name):
+        return lambda *a, **_: self.told.append((name, *a))
+
+    def heard(self, kind):
+        return [t[1:] for t in self.told if t[0] == kind]
+
+
+if len(sys.argv) > 4:
+    calls = os.path.join(SCRATCH, "calls")
+    os.remove(os.path.join(BIN, "codex"))
+    with open(os.path.join(BIN, "codex"), "w", encoding="utf-8") as f:
+        f.write(f"#!/bin/sh\necho \"$1\" >> '{calls}'\nexec '{CODEX}' \"$@\"\n")
+    os.chmod(os.path.join(BIN, "codex"), 0o755)
+    os.symlink(os.path.abspath(sys.argv[4]), os.path.join(BIN, "codex-acp"))
+    gpt = load("sona_gpt", os.path.join(ROOT, "sona-tools", "sona-gpt"))
+    from sonaagent import window as agent_window
+    w = Window(gpt.GPT)
+
+    def wait_for(done, seconds=120):
+        return wait(done, seconds, lambda: w.backend.running() or not w.session)
+
+    wrong = w.backend.start(WORK)
+    check("GPT Window: codex-acp opens a conversation", wrong is None and wait_for(lambda: w.session),
+          f"{wrong} {w.told[-5:]} {list(w.backend.server.errors)[-3:] if w.backend.server else ''}")
+    called = ""
+    if os.path.exists(calls):
+        with open(calls, encoding="utf-8") as f:
+            called = f.read()
+    check("GPT Window: it uses the Codex that is on the computer", "app-server" in called, called or "never called")
+    for text in ("Say hello", "Make a file"):
+        if os.path.exists(os.path.join(WORK, "made-by-codex")):
+            os.remove(os.path.join(WORK, "made-by-codex"))
+        del w.told[:]
+        w.busy = True
+        w.backend.send(text)
+        done = wait_for(lambda: w.heard("turn_done"))
+        check(f"GPT Window: the turn is completed ({text})", done and w.heard("turn_done") == [()], str(w.told[-6:]))
+        # (Before it, codex-acp warns that it does not know the model.)
+        said = "".join(r[0] for r in w.heard("finish_reply"))
+        check(f"GPT Window: the reply is read ({text})", said.endswith("Hello from the make-believe model."), said)
+    asks = w.heard("asks")
+    check("GPT Window: the person is asked before the command runs", len(asks) == 1 and Model.COMMAND in asks[0][0],
+          str(asks))
+    print("     It asks: " + " | ".join(" ".join(a).replace("\n", " | ") for a in asks))
+    check("GPT Window: allowed, it runs", os.path.exists(os.path.join(WORK, "made-by-codex")))
+    w.backend.server.stop()
+
 shutil.rmtree(SCRATCH, ignore_errors=True)
 print()
 if failures:
@@ -406,4 +584,4 @@ if failures:
     for what in failures:
         print("  " + what)
     sys.exit(1)
-print("Codex and the Codex Window understand each other.")
+print("Codex and Sona's windows for it understand each other.")

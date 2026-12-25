@@ -877,6 +877,11 @@ a virtual machine.
     "claude" in its name inside Sona Manager's closure would push Sona
     Manager out of the store. That is why the Claude Code Window talks to
     the "claude" program instead of using a Python package with that name.
+  - The list also catches what is free. "steam", meant for Steam, kept out
+    Valve's free Steam Audio library and with it Sona MUD, so each computer
+    fetched 180 MB for one file of 40 MB, for two weeks. Such names go into
+    FREE beside it. The job says "Left out:" and why; read those lines
+    after you add something to sona.readyBuilt.
   - The secret signing key is only in GitHub's secrets. Never in the
     repository, never in a log.
   - "nix copy" refuses a part whose needs are not in the same store.
@@ -889,11 +894,30 @@ a virtual machine.
 - Claude Code, Codex and the other agents are updated by the daily
   refresh. The agent windows (sona-claude, sona-codex, sona-antigravity)
   depend on their headless modes (flags and message shapes), and a change
-  there breaks a window. For Codex a check notices it: the window's own
-  code asks the real Codex everything it ever asks, without an account,
-  with a make-believe model (checks/codex-real-test.py). The others have
-  only stand-ins. When one of those windows stops working after an
-  update, look there first.
+  there breaks a window. For Codex a check notices it: the code of the
+  Codex Window and the GPT Window talks with the real Codex, without an
+  account, with a make-believe model (checks/codex-real-test.py). The
+  others have only stand-ins. When one of those windows stops working
+  after an update, look there first.
+- "It answered without an error" does not mean that it did what was asked.
+  Codex says nothing about a field it does not know: with "approvalPolicy"
+  misspelled it went on in a permission mode of its own choice, and the
+  check was green. So look up each field in the program's own description
+  of its language (codex app-server generate-json-schema), let it say
+  which mode it is in, and compare. For its settings it has a strict way
+  of reading (--strict-config). Then break the window on purpose, once for
+  each promise the check makes, and see it fail.
+- Do not put a newer program over NixOS's own in an overlay when other
+  packages are built with it. Codex in the overlay made codex-acp, and all
+  else that names it, another package at every new Codex: each computer
+  would have built those for minutes, and one that fails would have stopped
+  the update. Give the newer one a name of its own in sona.nix (codex.nix),
+  and a helper that needs it a small wrapper that says where it is
+  (codex-acp.nix).
+- A maker can swap a download without a new version number. Google handed
+  out another build of Antigravity 1.6.5 under the same number. Compare all
+  that names the download (version and build, or the fingerprint), not only
+  the version.
 - A stand-in never changes. A test with one proves that two halves of
   Sona agree, not that Sona agrees with the real program. Codex marks a
   command it runs itself "unifiedExecStartup"; the stand-in said "agent",

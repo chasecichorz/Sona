@@ -1839,7 +1839,8 @@
           # Claude Code as Sona builds it (claude-code.json, in sona.nix), and
           # Codex and Antigravity (program-versions.json).
           claude-code = pkgs.claude-code;
-          codex = pkgs.codex;
+          codex = pkgs.callPackage ./codex.nix { };
+          codex-acp = pkgs.callPackage ./codex-acp.nix { };
           antigravity-cli = pkgs.antigravity-cli;
           virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
           xp-theme = pkgs.callPackage ./xp-theme.nix { };
@@ -2168,6 +2169,12 @@
               echo "${refreshChecked}"
               python3 ${./checks/refresh-programs-test.py} ${sonaTestRoot}
               bash ${./checks/publish-refresh-test.sh} ${sonaTestRoot}
+              # What may go into Sona's store of ready-built parts
+              # (checks/ready-built-test.py).
+              python3 ${./checks/ready-built-test.py} ${sonaTestRoot}
+              # The Codex Window and the GPT Window with the real Codex:
+              # checks.x86_64-linux.codex-window, below.
+              echo "With the real Codex: ${self.checks.x86_64-linux.codex-window}"
               # Sona Voice Chat: Barnard onto Sona's Mumble server, with
               # Sona's starting settings (checks/voice-chat-test.sh).
               bash ${./checks/voice-chat-test.sh} ${sonaTestRoot}
@@ -2701,10 +2708,11 @@
             touch $out
           '';
           # The real Codex, without a network or an account, still
-          # understands the Codex Window (checks/codex-real-test.py), and its
-          # voice part still finds the speaker and the microphone
-          # (checks/codex-voice-test.py). The daily refresh runs it for every
-          # new Codex (refresh.nix).
+          # understands the Codex Window and the GPT Window
+          # (checks/codex-real-test.py), and its voice part still finds the
+          # speaker and the microphone (checks/codex-voice-test.py). The
+          # daily refresh runs it for every new Codex (refresh.nix), and the
+          # check "programs" needs it, for every change to the windows.
           codex-window = pkgs.runCommand "sona-codex-window-check" {
             nativeBuildInputs = [ pkgs.python3 pkgs.git ];
             # Sona's settings for Codex, as on a computer. (Only the words:
@@ -2716,7 +2724,8 @@
             export HOME=$PWD/home
             mkdir -p $HOME
             python3 ${./checks/codex-real-test.py} ${./.} \
-              ${self.packages.x86_64-linux.codex}/bin/codex $settingsPath
+              ${self.packages.x86_64-linux.codex}/bin/codex $settingsPath \
+              ${self.packages.x86_64-linux.codex-acp}/bin/codex-acp
             python3 ${./checks/codex-voice-test.py} \
               ${self.packages.x86_64-linux.codex} ${pkgs.pipewire}
             touch $out

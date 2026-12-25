@@ -504,7 +504,7 @@ class Recipe(Program):
                     return {"version": v}
             return None
         if kind == "antigravity":
-            return newest_antigravity(e["version"])
+            return newest_antigravity(e)
         refs = ls_remote(e["repo"])
         if kind == "commits":
             commit = refs.get("refs/heads/" + e["branch"])
@@ -555,7 +555,7 @@ class Recipe(Program):
         if self.name in catalog:
             catalog[self.name]["version"] = e["version"]
             write_json(CATALOG, catalog)
-        return f"{before} → {self.now()}"
+        return f"{before} → {self.now()}" if self.now() != before else f"{before} → another build of {before}"
 
 
 class Script(Program):
@@ -587,19 +587,26 @@ class Script(Program):
         return None if self.known == before[1] else f"{before[0]} → {self.now()}"
 
 
+def makers_newest(maker, address, now):
+    """The version the maker's own page names as the newest."""
+    version = web(address).strip()
+    if not re.fullmatch(r"\d+(\.\d+)+", version):
+        raise Trouble("the newest version could not be read")
+    if newer(now, version):
+        raise Trouble(f"{maker} names {version} as the newest, but Sona has {now}. If {maker} took {now} back, "
+                      f"a person has to put {version} into Sona")
+    return version
+
+
 def newest_claude():
-    version = web("https://downloads.claude.ai/claude-code-releases/latest").strip()
-    if not re.fullmatch(r"\d+(\.\d+)+", version):
-        raise Trouble("the newest version could not be read")
-    return version if newer(version, read_json(CLAUDE)["version"]) else None
+    now = read_json(CLAUDE)["version"]
+    version = makers_newest("Anthropic", "https://downloads.claude.ai/claude-code-releases/latest", now)
+    return version if version != now else None
 
 
-def newest_antigravity(now):
-    version = web(f"{ANTIGRAVITY}/latest").strip()
-    if not re.fullmatch(r"\d+(\.\d+)+", version):
-        raise Trouble("the newest version could not be read")
-    if not newer(version, now):
-        return None
+def newest_antigravity(e):
+    now = e["version"]
+    version = makers_newest("Google", f"{ANTIGRAVITY}/latest", now)
     try:
         url = json.loads(web(f"{ANTIGRAVITY}/{version}/manifest.json"))["platforms"]["linux-x64"]["url"]
     except (ValueError, KeyError, TypeError):
@@ -609,7 +616,9 @@ def newest_antigravity(now):
     if not m:
         raise Trouble(f"Google keeps version {version} at an address of another form now ({str(url)[:200]}). "
                       "Mend antigravity-cli in sona.nix, and newest_antigravity in tools/refresh-programs.py")
-    return {"version": version, "build": m[1]}
+    # Google also replaces a version by another build of the same number.
+    # (1.6.5 of December 24, 2026 was, a day later.)
+    return {"version": version, "build": m[1]} if (version, m[1]) != (now, e["build"]) else None
 
 
 def newest_world():
@@ -637,8 +646,9 @@ def mirrors():
 
 
 def behind():
-    """The copies that have fallen behind their originals, in words. In such
-    a copy nothing newer is found, and nothing else would say so."""
+    """The copies that have fallen behind their originals, or whose newest
+    version its maker took back, in words. In such a copy nothing newer is
+    found, and nothing else would say so."""
     def look_at(copy, words):
         kind, name = words[:2]
         if kind == "git":
@@ -656,7 +666,10 @@ def behind():
             newest = next(v for v in sorted(theirs, key=version_key, reverse=True)
                           if v in ours or web(url.replace("@VERSION@", v), only_ask=True))
             if newest in ours:
-                return None
+                if web(url.replace("@VERSION@", newest), only_ask=True):
+                    return None
+                return (f"{original} does not hand out version {newest} any more, the newest in Sona's copy, "
+                        f"github.com/{copy}. Did its maker take it back?")
             ref = "refs/tags/" + tag.replace("@VERSION@", newest)
         late = time.time() - commit_time(original, ref)
         if late < LATE:
@@ -1169,6 +1182,7 @@ def main():
             if p.name in targets:
                 t = targets[p.name]
                 t = t if isinstance(t, str) else t.get("version") or f"{t['rev'][:7]}"
+                t = t if t != p.now() else "another build of it"
                 print(f"{p.name}: {p.now()} → {t[:7] if re.fullmatch('[0-9a-f]{40}', t) else t}")
             elif p.name in trouble:
                 print(f"{p.name}: {trouble[p.name]}")

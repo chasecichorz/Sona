@@ -52,6 +52,12 @@ let
   # Tux Typing, Tux4Kids' typing game, with Sona's speech patch.
   tuxtype-accessible = pkgs.callPackage ./tuxtype-accessible.nix { };
   brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
+  # Codex, as OpenAI builds it, and so as new as OpenAI's. Not in place of
+  # NixOS's own (pkgs.codex): what NixOS builds with that would then be
+  # built on each computer at every new Codex. And codex-acp, by which the
+  # GPT Window talks with it.
+  codex = pkgs.callPackage ./codex.nix { };
+  codex-acp = pkgs.callPackage ./codex-acp.nix { };
   google-voice = pkgs.callPackage ./google-voice.nix { };
   # Sona Magnifier, the screen magnifier (its keys: sona-desktop.nix).
   sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
@@ -685,20 +691,16 @@ in
         manifest = final.sonaVersions.claude-code;
       };
     })
-    # Codex, as OpenAI builds it, and so as new as OpenAI's (codex.nix).
-    (final: _: { codex = final.callPackage ./codex.nix { }; })
-    # Antigravity (agy), the newest version, with NixOS's own recipe: that
-    # says where Google keeps the program, and only the folder of the
-    # version is another.
+    # Antigravity (agy), the newest version, with NixOS's own recipe.
+    # Google numbers each build of a version, and the number is part of its
+    # address (newest_antigravity in tools/refresh-programs.py finds both).
     (final: prev: {
-      antigravity-cli = prev.antigravity-cli.overrideAttrs (old:
-        let
-          new = final.sonaVersions.antigravity-cli;
-          address = builtins.match "(.*/antigravity-cli/)[^/]+(/.*)" old.src.url;
-        in {
+      antigravity-cli = prev.antigravity-cli.overrideAttrs (_:
+        let new = final.sonaVersions.antigravity-cli; in {
           inherit (new) version;
           src = final.fetchurl {
-            url = lib.concatStringsSep "${new.version}-${new.build}" address;
+            url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/"
+              + "${new.version}-${new.build}/linux-x64/cli_linux_x64.tar.gz";
             inherit (new) hash;
           };
         });
@@ -1128,6 +1130,7 @@ in
     sona-dictate
     sona-reader
     sona-assist
+    codex-acp.bare
     pkgs.sona-station
     pkgs.sona-sonobus
     sonaXkb
@@ -1323,12 +1326,12 @@ in
   ++ lib.optional (have "claude-code") pkgs.claude-code
   # (bubblewrap: Codex keeps the commands it runs in a sandbox with it, and
   # complains at each start when it isn't there.)
-  ++ lib.optionals (have "codex") [ pkgs.codex pkgs.bubblewrap ]
+  ++ lib.optionals (have "codex") [ codex pkgs.bubblewrap ]
   ++ lib.optional (have "antigravity") pkgs.antigravity-cli
   # The helpers behind the Gemini, GPT and Grok Windows (sona-gemini,
   # sona-gpt and sona-grok, in sona-tools.nix), each with its catalog entry:
   # Google's Gemini CLI; codex-acp, which lets the GPT Window drive OpenAI's
-  # Codex (it brings its own codex); and OpenCode, which the Grok Window
+  # Codex (the same one as above); and OpenCode, which the Grok Window
   # runs with xAI's models only. They are offered in Sona Manager, not
   # installed by themselves: each needs an account or a key that costs
   # money. Gemini CLI is marked for removal in nixpkgs (since June 2026
@@ -1336,7 +1339,7 @@ in
   # the Gemini Window says it is not installed, and the system still builds.
   ++ lib.optional (have "gemini-cli" && pkgs ? gemini-cli
                    && (builtins.tryEval pkgs.gemini-cli.outPath).success) pkgs.gemini-cli
-  ++ lib.optional (have "gpt-window") pkgs.codex-acp
+  ++ lib.optional (have "gpt-window") codex-acp
   ++ lib.optional (have "grok-window") pkgs.opencode
   ++ lib.optionals (have "developer-tools") [ coderabbit ]
   ++ [

@@ -4,16 +4,20 @@
 # NixOS builds Codex from its source. That takes hours, and its stable
 # branch brings a new one only now and then: it had 0.171.0 while 0.180.0
 # was out. OpenAI's own download is complete in itself, so it needs nothing
-# from NixOS, takes about half the room, and can be as new as OpenAI's.
-# It comes from Sona's copy (tools/mirrors.conf); its version is in
-# program-versions.json, and the daily refresh moves it. The check
+# from NixOS, takes a quarter less room (518 MB, not 691), and can be as new
+# as OpenAI's. It comes from Sona's copy (tools/mirrors.conf); its version
+# is in program-versions.json, and the daily refresh moves it. The check
 # "codex-window" (checks/codex-real-test.py) proves each new one: Sona's
-# Codex Window must still be able to talk with it.
+# Codex Window and GPT Window must still be able to talk with it.
 #
-# Codex would start a service of its own in the background and look after
-# its own updates. NixOS's build leaves the first out, and Sona does the
-# updating, so both are off in /etc/codex/config.toml (sona-tools.nix); a
-# person can switch them on again in their own ~/.codex/config.toml.
+# Codex would start a service of its own in the background, and say at its
+# start that a newer Codex is out. NixOS's build leaves the first out, and
+# Sona does the updating, so both are off in /etc/codex/config.toml
+# (sona-tools.nix); a person can switch them on again in their own
+# ~/.codex/config.toml. What no setting stops: the command "codex agents"
+# puts a copy of Codex (494 MB) into ~/.codex, and leaves a service and
+# something that updates that copy running ("codex app-server daemon stop"
+# ends only the first; "codex agents --no-daemon" starts neither).
 
 { lib, stdenv, fetchurl, writeText, zstd, autoPatchelfHook, makeBinaryWrapper
 , installShellFiles, versionCheckHook, pipewire

@@ -14,9 +14,17 @@ December 25, 2026
   their newest versions too, and update every day like Claude Code.
   Before, they waited for NixOS's stable branch: Codex was at 0.171.0
   while 0.180.0 was out, and Antigravity at 1.5.13 while 1.6.5 was out.
-  Codex is now the program that OpenAI itself hands out, and takes about
-  half the room. Each new Codex is first tried with the Codex Window.
-  Your sign-in and conversations stay. Nothing to turn on.
+  Codex is now the program that OpenAI itself hands out, and a quarter
+  smaller. The GPT Window uses the same Codex now, and no longer brings an
+  older one of 700 MB. Each new Codex is first tried with both windows.
+  Your sign-in and conversations stay. Codex itself does not look for new
+  versions any more, as Sona does that; to have it look too, write
+  check_for_update_on_startup = true at the top of config.toml in the
+  folder .codex.
+
+- Sona MUD needs a much smaller download. Each computer fetched 180 MB
+  from Valve for one part of it, Steam Audio, of 40 MB. That part now
+  comes ready made from Sona's own server.
 
 - The Codex Window tells you about every command that Codex runs. Before,
   it took many of them for yours: it said nothing when one started, and

@@ -131,7 +131,7 @@ let
     arrow-shooter = teamPrograms.arrow-shooter;
     brailleblaster = recipe ./brailleblaster.nix;
     claude-code = pkgs.claude-code;
-    codex = pkgs.codex;
+    codex = recipe ./codex.nix;
     cthulhu = recipe ./cthulhu.nix;
     dectalk = recipe ./dectalk.nix;
     dectalk-pc = recipe ./dectalk-pc.nix;
@@ -189,6 +189,11 @@ in
   inherit proofs;
   # The package whose build fetches a program's downloads.
   inherit recipes;
+  # NAME = [ ]: the tests of a program with a recipe in Sona besides that it
+  # starts. Before a new version goes to the weekly Sona ahead of the rest,
+  # that Sona's own tests try it too (tools/publish-app-pins.sh): its Codex
+  # Window, say, is older than the one the version was tried with here.
+  inherit moreTests;
   # What is in Sona but has no proof here, in words; empty when all is well.
   unproven =
     map (name: "the flake input ${name} (inputProofs in refresh.nix)")

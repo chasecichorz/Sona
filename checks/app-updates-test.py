@@ -922,6 +922,40 @@ check("app-pins.py: it leaves the list once the weekly Sona is newer than that",
 kept = json.loads(pins_py("keep", os.path.join(scratch, "none.json"), new, 0, "game"))
 check("app-pins.py: one that was never on the list is left out", "game" not in kept["programs"])
 
+# Google replaced Antigravity 1.6.5 by another build of 1.6.5. (Told apart
+# by the version alone, that would not have reached a weekly computer.)
+check("app-pins.py: another build of the same version is another version",
+      listed["antigravity-cli"]["rev"] == "{version}-{build}".format(**recipes["antigravity-cli"]))
+
+# The weekly Sona's own tests, with the versions of a list.
+weekly = os.path.join(scratch, "weekly")
+os.makedirs(weekly)
+entries = {"game": {"from": "releases", "repo": "a/g", "version": "3", "hash": "sha256-g"},
+           "speech": {"from": "commits", "part": "core", "version": "1", "rev": "s"}}
+claude = {"version": "2.1.0", "commit": "c", "platforms": {"linux-x64": {"checksum": "1"}}}
+
+
+def weekly_tries(programs):
+    """What "into" says and does with a list of these programs."""
+    for name, text in (("program-versions.json", entries), ("claude-code.json", claude)):
+        with open(os.path.join(weekly, name), "w") as f:
+            json.dump(text, f)
+    with open(new, "w") as f:
+        json.dump({"programs": {n: {"rev": "x", "set": s} for n, s in programs.items()}}, f)
+    said = pins_py("into", weekly, new).split()
+    return said, *(json.loads(read(os.path.join(weekly, n))) for n in ("program-versions.json", "claude-code.json"))
+
+
+check("app-pins.py: a program's new version goes into a checkout, and nothing else there changes",
+      weekly_tries({"game": {"version": "4", "hash": "sha256-g4", "build": "new here"}})
+      == (["game"], {**entries, "game": {**entries["game"], "version": "4", "hash": "sha256-g4"}}, claude))
+later = {"version": "2.1.1", "commit": "d", "platforms": {"linux-x64": {"checksum": "2"}}}
+check("app-pins.py: so does one that has a file of its own",
+      weekly_tries({"claude-code": later}) == (["claude-code"], entries, later))
+check("app-pins.py: the versions it has already, and programs it doesn't have, change nothing",
+      weekly_tries({"claude-code": claude, "game": {"version": "3", "hash": "sha256-g"},
+                    "other": {"version": "1"}}) == ([], entries, claude))
+
 # Every field that a recipe reads of its entry is on the list. If one were
 # missing, the version would be new and that field the old one.
 fields = {}

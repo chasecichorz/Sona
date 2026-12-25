@@ -301,8 +301,10 @@ def web(url, only_ask=False):
         return url.endswith("/v5.24/talk-v5.24.tgz")
     if url == m.ANTIGRAVITY + "/latest":
         return google["latest"]
-    if url == m.ANTIGRAVITY + "/1.6.10/manifest.json":
-        return json.dumps({"version": "1.6.10", "platforms": {"linux-x64": {"url": google["file"]}}})
+    if url == f"{m.ANTIGRAVITY}/{google['latest'].strip()}/manifest.json":
+        return json.dumps({"platforms": {"linux-x64": {"url": google["file"]}}})
+    if "claude" in url:
+        return "2.1.9\n"
     return '<a href="v5.9/"><a href="v5.23/"><a href="v5.24/"><a href="v5.25/">'
 
 
@@ -357,14 +359,22 @@ for file in (m.ANTIGRAVITY + "/1.6.10-22/linux64/cli.zip", "https://elsewhere.ex
         said = "Trouble: " + str(e)
     check(f"Antigravity at an address of another form is trouble, in words ({file})",
           said.startswith("Trouble: ") and "another form" in said, said)
-google["latest"] = "1.6.5\n"
+google.update(latest="1.6.5\n", file=m.ANTIGRAVITY + "/1.6.5-11/linux-x64/cli_linux_x64.tar.gz")
 check("and Antigravity at its newest version stays", m.Recipe("agy").newest() is None)
-google["latest"] = "<html>Sorry</html>"
-try:
-    said = str(m.Recipe("agy").newest())
-except m.Trouble as e:
-    said = "Trouble: " + str(e)
-check("something that is no version is trouble", said.startswith("Trouble: "), said)
+google["file"] = m.ANTIGRAVITY + "/1.6.5-12/linux-x64/cli_linux_x64.tar.gz"
+moves(m.Recipe("agy"), {"version": "1.6.5", "build": "12", "hash": "sha256-new-hash"}, [m.VERSIONS])
+m.put_back(start)
+p = m.Recipe("agy")
+check("another build of the same version is one to move to, and is called that",
+      "another build of 1.6.5" in p.move(p.newest()))
+m.put_back(start)
+for latest, words in (("<html>Sorry</html>", "could not be read"), ("1.6.4\n", "Google took 1.6.5 back")):
+    google["latest"] = latest
+    try:
+        said = str(m.Recipe("agy").newest())
+    except m.Trouble as e:
+        said = "Trouble: " + str(e)
+    check(f"trouble, in words: {words}", said.startswith("Trouble: ") and words in said, said)
 check("one that a person moves stays", m.Recipe("game").newest() is None)
 check("the speech programs belong to the core", m.Recipe("speech").part == "core"
       and m.Recipe("arrows").part == "programs")
@@ -378,6 +388,15 @@ def trouble(do):
         return str(e)
 
 
+m.write_json(m.CLAUDE, {"version": "2.1.8"})
+check("a newer Claude Code is found", m.newest_claude() == "2.1.9")
+m.write_json(m.CLAUDE, {"version": "2.1.9"})
+check("the newest Claude Code stays", m.newest_claude() is None)
+m.write_json(m.CLAUDE, {"version": "2.1.10"})
+said = trouble(m.newest_claude)
+check("a Claude Code that Anthropic took back is trouble, not \"nothing newer\"",
+      "names 2.1.9 as the newest, but Sona has 2.1.10" in said, said)
+m.put_back(start)
 GITHUB["sona-groop/arrows"] = {"refs/tags/v1.4.0": "1" * 40, "refs/tags/v1.5.0": "1" * 40}
 check("it never goes back to an older version", m.Recipe("arrows").newest() is None)
 GITHUB["sona-groop/arrows"] = {"refs/tags/release-1.6.0": "1" * 40}
@@ -753,8 +772,13 @@ there = {"sona-linux/radio": {"HEAD": "1" * 40}, "https://github.com/someone/rad
          "https://github.com/someone/player": {"refs/tags/v1.0": "1" * 40}}
 m.ls_remote = lambda repo: there[repo]
 m.commit_time = lambda where, ref: time.time() - age[where]
-m.web = lambda url, only_ask=False: url == "https://github.com/someone/player/releases/download/v1.1/p-1.1.zip"
+files = {f"https://github.com/someone/player/releases/download/v{v}/p-{v}.zip" for v in ("1.0", "1.1")}
+m.web = lambda url, only_ask=False: url in files
 check("copies that have what their originals have are fine", m.behind() == {}, str(m.behind()))
+files.clear()
+check("a version that its maker took back, though the copy has it, is named",
+      list(m.behind()) == ["player-releases"] and "take it back?" in m.behind()["player-releases"], str(m.behind()))
+files |= {f"https://github.com/someone/player/releases/download/v{v}/p-{v}.zip" for v in ("1.0", "1.1")}
 there["https://github.com/someone/radio.git"] = {"HEAD": "2" * 40}
 there["https://github.com/someone/player"]["refs/tags/v1.2"] = "3" * 40
 check("a copy that is five days behind is named; a release whose file is not out yet is not",

@@ -21,9 +21,11 @@
 #   4. If origin's stable branch (what most computers run) already reads
 #      such lists, a computer on stable must work with this one: it must
 #      evaluate, and each app that has a new version must build there, and
-#      start (program-starts.nix). An app that does not (its new version
-#      needs a newer recipe, or a newer core) stays on the list in the
-#      version it had there, and comes with the weekly release instead.
+#      start (program-starts.nix). If stable has tests of its own for it
+#      (moreTests in its refresh.nix: its Codex Window with the real Codex),
+#      it must pass them. An app that does not (its new version needs a
+#      newer recipe, or a newer core) stays on the list in the version it
+#      had there, and comes with the weekly release instead.
 #      Another command can be given in SONA_PINS_STABLE_CHECK (for tests);
 #      it gets a folder with flake.nix, configuration.nix,
 #      sona-programs.json and sona-app-pins.json.
@@ -130,10 +132,68 @@ starts() (
       [ $(sed 's/.*/"&"/' "$2" | tr '\n' ' ') ])" | sort -u
 )
 
+# own_tests LIST NAME...: the tests that stable has of its own for these
+# programs, with the versions of LIST: NAME DERIVATION on each line.
+own_tests() (
+  set -o pipefail
+  local tree=$scratch/tree
+  rm -rf "$tree"
+  mkdir "$tree"
+  git archive "$stable" | tar -x -C "$tree" || exit
+  # (A stable from before 2027 does not say which they are.)
+  grep -q "inherit moreTests;" "$tree/refresh.nix" 2>/dev/null || exit 0
+  python3 "$here/app-pins.py" into "$tree" "$1" > "$scratch/changed" || exit
+  shift
+  nix eval --raw "path:$tree#lib.refresh.moreTests" --apply "tests:
+    builtins.concatStringsSep \"\n\" (builtins.concatMap
+      (name: map (test: \"\${name}/\${test.name} \${test.drvPath}\") (tests.\${name} or [ ]))
+      [ $(printf '"%s" ' "$@") ])" | sort -u
+)
+
+# tests_on_stable LIST: whether the programs that this list moves pass those.
+tests_on_stable() {
+  local moved name proof old
+  mapfile -t moved < <(python3 "$here/app-pins.py" moved "$before" "$1")
+  if [ ${#moved[@]} -eq 0 ]; then return; fi
+  if ! own_tests "$1" "${moved[@]}" > "$scratch/new.tests"; then
+    if own_tests "$before" "${moved[@]}" > /dev/null; then return 1; fi
+    echo "Stable's own tests can't be worked out with the versions from before either, so they do not count."
+    return 0
+  fi
+  while read -r name proof; do
+    # A second time, and then with the version from before: if it fails with
+    # that too, it says nothing about the new one.
+    if nix build --no-link --print-build-logs "$proof^*" < /dev/null \
+      || nix build --no-link --print-build-logs "$proof^*" < /dev/null; then continue; fi
+    old=$(own_tests "$before" "${moved[@]}" | sed -n "s|^$name ||p" | head -n 1)
+    if [ -z "$old" ] || [ "$old" = "$proof" ] || nix build --no-link "$old^*" < /dev/null; then return 1; fi
+    echo "$name: it fails with the version from before too, so that does not count."
+  done < "$scratch/new.tests"
+}
+
+# start_on_stable FOLDER: whether the new packages of that computer start.
+start_on_stable() {
+  local name proof old
+  starts "$1" "$scratch/new.packages" > "$scratch/new.starts" || return
+  # shellcheck disable=SC2046
+  if nix build --no-link --print-build-logs --keep-going $(sed 's/.* //; s/$/^*/' "$scratch/new.starts"); then
+    return
+  fi
+  # Each one that did not start once more, alone. One that did not start in
+  # the version from before either says nothing about the new one.
+  starts "$scratch/before" "$scratch/gone.packages" > "$scratch/gone.starts" || return
+  while read -r name proof; do
+    if nix build --no-link --print-build-logs "$proof^*" < /dev/null; then continue; fi
+    old=$(sed -n "s|^$name ||p" "$scratch/gone.starts" | head -n 1)
+    if [ -z "$old" ] || nix build --no-link "$old^*" < /dev/null; then return 1; fi
+    echo "$name: the version from before does not start here either, so that does not count."
+  done < "$scratch/new.starts"
+}
+
 before=""
-# works_on_stable FOLDER: whether that computer evaluates, and every package
+# works_on_stable FOLDER: whether that computer evaluates, every package
 # builds and starts that a computer with the list as it is out now does not
-# have.
+# have, and what the list moves passes stable's own tests.
 works_on_stable() {
   if [ -n "${SONA_PINS_STABLE_CHECK:-}" ]; then
     bash -c "$SONA_PINS_STABLE_CHECK" _ "$1"
@@ -154,21 +214,7 @@ works_on_stable() {
   echo "Building on stable: $(sed -e 's|^/nix/store/[a-z0-9]*-||' -e 's/[.]drv$//' "$scratch/new.packages" | tr '\n' ' ')"
   # shellcheck disable=SC2046
   nix build --no-link --print-build-logs $(sed 's/$/^*/' "$scratch/new.packages") || return
-  starts "$1" "$scratch/new.packages" > "$scratch/new.starts" || return
-  # shellcheck disable=SC2046
-  if nix build --no-link --print-build-logs --keep-going $(sed 's/.* //; s/$/^*/' "$scratch/new.starts"); then
-    return
-  fi
-  # Each one that did not start once more, alone. One that did not start in
-  # the version from before either says nothing about the new one.
-  starts "$scratch/before" "$scratch/gone.packages" > "$scratch/gone.starts" || return
-  local name proof old
-  while read -r name proof; do
-    if nix build --no-link --print-build-logs "$proof^*" < /dev/null; then continue; fi
-    old=$(sed -n "s|^$name ||p" "$scratch/gone.starts" | head -n 1)
-    if [ -z "$old" ] || nix build --no-link "$old^*" < /dev/null; then return 1; fi
-    echo "$name: the version from before does not start here either, so that does not count."
-  done < "$scratch/new.starts"
+  start_on_stable "$1" && tests_on_stable "$1/sona-app-pins.json"
 }
 
 app_names() {

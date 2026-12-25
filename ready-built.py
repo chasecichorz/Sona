@@ -58,6 +58,12 @@ NEVER = ("nvidia", "vmware", "spotify", "steam", "claude", "codex", "teamtalk",
          "rsgames", "windows-xp", "xp-theme", "unrar", "mbrola", "zoom", "discord",
          "brave", "chrome", "antigravity", "sangre", "nightjar", "audio-defence", "the-killer", "mega-city",
          "dectalk", "dtpc1")
+# Ours to pass on all the same, though their names have one of those words
+# (both Apache 2.0): Valve's Steam Audio library, and codex-acp, a program
+# of the Agent Client Protocol project, which codex-acp.nix builds with no
+# Codex in it. (One that has a Codex in it needs a part named codex, and so
+# stays out as before.)
+FREE = ("codex-acp-", "steam-audio-")
 
 
 def say(text):
@@ -126,7 +132,8 @@ def choose(parts, at_nixos, at_sona):
     new is in an order that never puts a part before something it needs."""
     kept_out = {}
     for path in parts:
-        if path not in at_nixos and any(word in name_of(path).lower() for word in NEVER):
+        name = name_of(path).lower()
+        if path not in at_nixos and any(word in name for word in NEVER) and not name.startswith(FREE):
             kept_out[path] = "it is not ours to pass on"
     # Whatever needs a part that is left out can't be fetched ready-built
     # anyway: a computer has to have everything a part needs.
