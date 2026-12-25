@@ -648,6 +648,11 @@ The two files you change
    (lib.licenses.gpl3Plus, lib.licenses.mit, lib.licenses.asl20 and so
    on). The check reads it.
 
+   The recipe downloads nothing itself. Whatever your program needs that
+   nixpkgs does not have goes in your repository. (The fingerprint of a
+   Go, Rust or Node program's parts, vendorHash, cargoHash or
+   npmDepsHash, may be in the recipe.)
+
    A menu entry: install a .desktop file to
    $out/share/applications/ID.desktop in installPhase, and Sona's Main
    Menu finds it.
@@ -751,7 +756,8 @@ push to your pull request. It tries, in this order:
 2. Your catalog entry has every field, in the right form: a full
    40-character rev, a hash that starts with sha256-, an id and commands
    nobody else uses, and the same repository as before (moving a program
-   to another repository needs a maintainer).
+   to another repository needs a maintainer). Your recipe downloads
+   nothing besides your program.
 3. That commit can be fetched from GitHub, and its hash matches. If not,
    it tells you the right hash.
 4. Your id and commands are not the names of packages Sona already has.
@@ -814,8 +820,19 @@ add ID" in a terminal.
 Updating your program
 ---------------------
 
-Push your new version to your own repository first. Then start a new
-branch of your Sona fork from Sona's newest main:
+If your program's repository is in sona-linux or sona-groop, push your
+new version there, and that is all. Sona's daily version refresh takes
+the newest commit of its main branch, and brings it into Sona if it
+builds, opens its window, and passes its tests. If it does not, the
+version before stays, and an issue on Sona's page (label "versions held
+back") says why.
+
+For a program in a repository of your own, push your new version there
+first. A person reads what changed before it goes into Sona. The same
+issue tells the team that a new version is waiting, so you can leave the
+rest to them. (That is so too when Sona keeps a copy of your repository in
+sona-linux.) To do it yourself, which is faster, start a new branch of
+your Sona fork from Sona's newest main:
 
   git fetch upstream
   git switch -c update-talking-dice upstream/main

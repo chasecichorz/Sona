@@ -81,7 +81,7 @@
   </ul>
   <p>Sona itself is a NixOS flake: a set of NixOS modules plus Sona's own programs. NixOS reads all of it and makes one finished system. Nothing is installed by hand.</p>
   <p>The exact version of everything (NixOS, Linda, Sona) is pinned in <code>/etc/nixos/flake.lock</code>. Two Sona computers with the same lock file are exactly the same.</p>
-  <p>Apart from that, Sona's apps (its own programs and the team's, each in a repository of its own) may be newer: <code>/etc/nixos/sona-app-pins.json</code> holds the app versions that passed Sona's checks on main, which <code>sona update apps</code> takes every day without moving the rest. Once the weekly Sona is as new as that list, the list is passed over by itself.</p>
+  <p>Apart from that, Sona's apps (its own programs, the team's, and others such as TeamTalk and Claude Code) may be newer: <code>/etc/nixos/sona-app-pins.json</code> holds the app versions that passed Sona's checks on main, which <code>sona update apps</code> takes every day without moving the rest. Once the weekly Sona is as new as that list, the list is passed over by itself.</p>
   <p>To see it for yourself:</p>
   <pre><code>cat /etc/nixos/flake.nix
 nixos-rebuild list-generations</code></pre>
