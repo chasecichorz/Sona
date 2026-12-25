@@ -1885,6 +1885,8 @@
           sona-dictate = pkgs.callPackage ./dictate.nix { };
           sona-reader = pkgs.callPackage ./reader.nix { };
           sona-assist = pkgs.callPackage ./assist.nix { };
+          # Claude Code as Sona builds it (claude-code.json, in sona.nix).
+          claude-code = pkgs.claude-code;
           virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
           xp-theme = pkgs.callPackage ./xp-theme.nix { };
           postroom = pkgs.callPackage ./postroom.nix { src = postroom; };

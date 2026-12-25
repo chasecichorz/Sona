@@ -12,7 +12,8 @@
 #
 #   1. The programs that have a GitHub home of their own: Postroom,
 #      Station, GitHub Notifier, Josh's two games, the Sona Linux
-#      Installer's part of the install disc, and CodeRabbit's command line. (Sona Media Center and Talking Maps
+#      Installer's part of the install disc, CodeRabbit's command line,
+#      and Claude Code (claude-code.json). (Sona Media Center and Talking Maps
 #      live in this repository, so they have no version to look up.) A
 #      fault in one of these is a fault in that program. They are built,
 #      and if they build, the new versions are merged.
@@ -92,7 +93,10 @@ jobs:
           # Open World is not a flake input (open-world.nix says why): its
           # commit and fingerprints are in open-world.json.
           tools/update-open-world.sh 2>&1 | tee -a update.log
-          if git diff --quiet flake.lock open-world.json; then
+          # Claude Code is not a flake input either: NixOS's recipe is
+          # built from Sona's copy of Anthropic's version list.
+          tools/update-claude-code.sh 2>&1 | tee -a update.log
+          if git diff --quiet flake.lock open-world.json claude-code.json; then
             echo "changed=no" >> "$GITHUB_OUTPUT"
             echo "The programs are already the newest versions."
           else
@@ -104,7 +108,7 @@ jobs:
           nix build --no-link --print-build-logs .#postroom .#station .#coderabbit .#space-battles \
             .#sona-studio .#sona-mud .#sona-jukebox .#talking-maps .#audiovault-desktop .#virtual-cables \
             .#sona-media-center .#open-world .#purple-desserts .#storyshelf .#sonobus .#sona-magnifier \
-            .#sona-virtual-machines
+            .#sona-virtual-machines .#claude-code
           nix eval --raw .#sona-system.drvPath
           # The Sona Linux Installer's part is only on the install disc.
           nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath
@@ -117,14 +121,14 @@ jobs:
           git config user.name "Sona version refresh"
           git config user.email "noreply@github.com"
           git checkout -B refresh-programs
-          git add flake.lock open-world.json
+          git add flake.lock open-world.json claude-code.json
           git commit -m "Refresh programs: $(date -u +'%B %-d, %Y')"
           git push --force origin refresh-programs
           {
             echo "The daily look for newer versions of Sona's own programs found these:"
             echo
             echo '```'
-            { grep -E "Updated input|→|CodeRabbit command line|update-open-world: (Open World|the sounds)" update.log || true; } | sed 's/?narHash=[^ ]*//'
+            { grep -E "Updated input|→|CodeRabbit command line|update-open-world: (Open World|the sounds)|update-claude-code: Claude Code " update.log || true; } | sed 's/?narHash=[^ ]*//'
             echo '```'
             echo
             echo "They build, and Sona's system evaluates with them, so this is merged by itself."
