@@ -14,9 +14,8 @@
 # (sona-barnard) drives; channel passwords, channel information, position
 # and links (channels.go).
 #
-# Sona's daily version refresh brings in new Sona Chat versions. When its
-# Go modules change, vendorHash must be set again: set it to "" and
-# rebuild; Nix prints the right one.
+# Sona's daily version refresh brings in new Sona Chat versions, and the
+# fingerprint of its Go modules with them (sona-chat-modules.nix).
 
 {
   lib,
@@ -43,7 +42,7 @@ buildGoModule {
   version = "sona-chat";
 
   inherit src;
-  vendorHash = "sha256-jIksvqa4zUesSIOzCPBK+Wj+3m6dhSrv13Bh/j9ESlU=";
+  vendorHash = import ./sona-chat-modules.nix { inherit lib src; };
 
   # barnard itself and barnard-ui, as Barnard's own build-barnard.sh builds.
   subPackages = [ "." "cmd/barnard-ui" ];

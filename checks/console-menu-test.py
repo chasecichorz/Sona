@@ -97,6 +97,11 @@ with subtest("Escape leaves the menu for a prompt that works"):
     machine.wait_until_tty_matches("2", "PROMPT-42", timeout=30)
 
 with subtest("sudo -i at the console gives a root prompt, not the menu"):
+    # From an empty screen: the menu that was open before left its title
+    # there, and since December 2026 its goodbye names it once more.
+    machine.send_chars("clear\n")
+    machine.sleep(2)
+    assert "Sona console menu" not in machine.get_tty_text("2")
     machine.send_chars("sudo -i\n")
     machine.sleep(4)
     if "password for sona" in machine.get_tty_text("2"):
@@ -105,7 +110,7 @@ with subtest("sudo -i at the console gives a root prompt, not the menu"):
     machine.send_chars("echo ROOT-$((6*7))-$(id -u)\n")
     machine.wait_until_tty_matches("2", "ROOT-42-0", timeout=30)
     text = machine.get_tty_text("2")
-    assert text.count("Sona console menu") <= 1, text
+    assert "Sona console menu" not in text, text
     machine.send_chars("exit\n")
 
 print(machine.get_tty_text("2"))
