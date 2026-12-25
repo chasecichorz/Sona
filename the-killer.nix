@@ -28,10 +28,11 @@
 { lib, stdenvNoCC, fetchurl, writeShellScript, makeDesktopItem, copyDesktopItems,
   stdenv, dbus, libarchive, speechd, alsa-lib, libpulseaudio, pipewire, libx11,
   libxext, libxcursor, libxi, libxrandr, libxfixes, libxrender, libxscrnsaver,
-  libxcb, libxkbcommon, wayland, libGL, libdecor, zlib, openssl, curl, libdrm, mesa }:
+  libxcb, libxkbcommon, wayland, libGL, libdecor, zlib, openssl, curl, libdrm, mesa,
+  sonaVersions ? import ./program-versions.nix lib }:
 
 let
-  version = "1.95.0-20261217.12";
+  inherit (sonaVersions.the-killer) version hash;
   libs = lib.makeLibraryPath [
     stdenv.cc.cc.lib dbus libarchive speechd alsa-lib libpulseaudio pipewire libx11 libxext
     libxcursor libxi libxrandr libxfixes libxrender libxscrnsaver libxcb libxkbcommon
@@ -43,7 +44,7 @@ stdenvNoCC.mkDerivation {
   inherit version;
   src = fetchurl {
     url = "https://sonalinux.com/games/the-killer-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-rJa15UqDq5vZgXhdaH3jW28KgdFwehUo+jZvCA4a2Qo=";
+    inherit hash;
   };
   sourceRoot = "the-killer";
   dontConfigure = true;

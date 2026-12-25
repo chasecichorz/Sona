@@ -11,8 +11,7 @@
 # only for people who want Barnard in the terminal). It keeps the person's
 # settings where Barnard keeps them (~/.barnard.toml), so both share them.
 #
-# vendorHash is the same as barnard.nix's (the same Go modules). When
-# they change, set it to "" and rebuild; Nix prints the right one.
+# Its Go modules are barnard.nix's (sona-chat-modules.nix).
 
 {
   lib,
@@ -33,7 +32,7 @@ buildGoModule {
   version = "sona-chat";
 
   inherit src;
-  vendorHash = "sha256-jIksvqa4zUesSIOzCPBK+Wj+3m6dhSrv13Bh/j9ESlU=";
+  vendorHash = import ./sona-chat-modules.nix { inherit lib src; };
 
   subPackages = [ "cmd/sona-chat-engine" ];
 
