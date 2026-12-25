@@ -10,6 +10,17 @@ says.
 December 25, 2026
 -----------------
 
+- The Talking Clock can say the time in a recorded voice, with the voice
+  packs of Steve's Talking Clock: the Sharp Talking Time, the Vox Clocks,
+  old speech synthesizers and many more. Add one in Sona Manager, Sound and
+  Speech, Clock Sounds, from its file (zip, 7z, rar or Steve's own .exe,
+  which is only unpacked, never run) or its folder, and choose Use the
+  selected pack. The chimes, Control+Alt+K and alarms then use that voice;
+  the date is still said by the screen reader. Big Ben, cuckoo and hourly
+  packs become the clock's chime. Nothing changes until you add a pack. To
+  go back, choose "Use the screen reader's voice again" there, or the
+  Talking Clock's own Voice setting.
+
 - Sona on Arch: Sona Chat, Mumble voice chat in a window made for screen
   readers, is there as on NixOS: Sona Manager, Find New Software, Sona Chat
   (or sona add barnard). Barnard in the terminal is Sona's own too, with
