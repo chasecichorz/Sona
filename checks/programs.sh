@@ -57,7 +57,7 @@ done < <(find . -type f \
   -not -path './checks/studio-keys-test.py' -not -path './checks/mud-keys-test.py' \
   -not -path './checks/sound-editor-keys-test.py' -not -path './checks/assist-login-test.py' \
   -not -path './checks/assist-desk-test.py' -not -path './checks/reset-keep-test.py' -not -path './checks/reset-everything-test.py' -not -path './checks/first-start-graphical-test.py' \
-  -not -path './checks/teamtalk-test.py' -not -path './checks/kde-test.py' -not -path './checks/i3-test.py' -not -path './checks/lindeck-test.py' -not -path './checks/all-software-test.py' -not -path './checks/update-track-vm-test.py' -not -path './checks/app-updates-vm-test.py' -not -path './checks/console-menu-test.py' \
+  -not -path './checks/teamtalk-test.py' -not -path './checks/kde-test.py' -not -path './checks/desktop-switch-test.py' -not -path './checks/i3-test.py' -not -path './checks/lindeck-test.py' -not -path './checks/all-software-test.py' -not -path './checks/update-track-vm-test.py' -not -path './checks/app-updates-vm-test.py' -not -path './checks/console-menu-test.py' \
   -not -path './checks/virtual-machines-test.py' -not -path './checks/drives-vm-test.py' \
   -not -path './checks/inside-drives-vm-test.py' \
   -not -path './teamtalk-bot/*' -not -path './daily-updater/*' -print0 | sort -z)
@@ -65,7 +65,7 @@ done < <(find . -type f \
 # checks/desktop-keys-test.py, checks/studio-keys-test.py, checks/mud-keys-test.py,
 # checks/sound-editor-keys-test.py, checks/assist-login-test.py, checks/assist-desk-test.py, checks/reset-keep-test.py, checks/reset-everything-test.py,
 # checks/first-start-graphical-test.py and
-# checks/teamtalk-test.py, checks/kde-test.py, checks/i3-test.py, checks/lindeck-test.py, checks/virtual-machines-test.py,
+# checks/teamtalk-test.py, checks/kde-test.py, checks/desktop-switch-test.py, checks/i3-test.py, checks/lindeck-test.py, checks/virtual-machines-test.py,
 # checks/update-track-vm-test.py and
 # checks/app-updates-vm-test.py, checks/console-menu-test.py, checks/drives-vm-test.py and
 # checks/inside-drives-vm-test.py are left out: each is the
