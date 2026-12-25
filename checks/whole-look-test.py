@@ -146,7 +146,7 @@ check("MATE's settings (MateLook) have no scaling rows here",
 # The pointer (Display, Look, Pointer): installed pointers only, in words.
 for name in ("Bibata-Modern-Amber", "Adwaita"):
     os.makedirs(os.path.join(SHARE, "icons", name, "cursors"), exist_ok=True)
-check("the pointer row is in the Look list", m.LOOK_ROWS[-1][0] == "cursor-theme")
+check("the pointer row is in the Look list", "cursor-theme" in {k for k, _ in m.LOOK_ROWS})
 pointers = m.pointer_choices()
 check("only icon themes with pointers are offered as pointers",
       pointers == ["Adwaita", "Bibata-Modern-Amber"])

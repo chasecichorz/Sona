@@ -2306,6 +2306,10 @@
               # programs without writing over a GNOME choice
               # (checks/whole-look-test.py).
               python3 ${./checks/whole-look-test.py} ${sonaTestRoot}
+              # Night light: off leaves the screens alone; in its hours the
+              # connected screens are warmer, and their own colors come back
+              # after (checks/night-light-test.py).
+              python3 ${./checks/night-light-test.py} ${sonaTestRoot}
               # Turning automatic login off or on, when the old hidden
               # sona.consoleLogin setting has to be taken out
               # (checks/autologin-off-test.py).
