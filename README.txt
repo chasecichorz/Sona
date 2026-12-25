@@ -373,6 +373,18 @@ These work anywhere on the desktop.
   started after the tray was, except the older kind, which shows up at
   once. Sona Manager, Desktops, "Offer programs the System Tray" turns
   the tray off and on (in a terminal: sona-tray off, sona-tray on).
+  After the programs come the lines the right end of the taskbar shows
+  on Windows, each only when the computer has it: the network ("Wi-Fi:
+  connected to Home, signal 53 percent, internet access"), the volume
+  and the microphone (their level or muted, and which speakers or
+  headset), the battery (its level, charging, or the time left),
+  Bluetooth (on or off, and what is connected, with its battery when it
+  says), and the time and date. Left and Right Arrow on the volume or
+  the microphone make it quieter or louder, 5 percent at a time, and
+  unmute it. Enter on a line opens what can be done with it: Mute or
+  Unmute, Turn Wi-Fi off or on, Turn Bluetooth off or on, and its page
+  in Sona Manager (the Open button opens that page too). The lines are
+  read afresh each time Super+B is pressed.
 - Control+Shift+Escape: the Task Manager, as on Windows, for a program
   that is stuck. It opens on the program you were in. The Programs tab
   lists the open programs, one line each: the name, the window's title,
@@ -3772,9 +3784,10 @@ Installed Programs, such as linda or yaru):
 - system-tray: the System Tray, by Kevin. Optional: it is installed only
   when added (All Software, Made by the Sona team, or "sona add
   system-tray"), and works from the next log in. Super+B, or System Tray
-  in the Main Menu, lists the programs running in the background (see
-  the Super+B key). Removed, Super+B does nothing and no tray is offered
-  to programs.
+  in the Main Menu, lists the programs running in the background, then
+  the network, the volume, the microphone, the battery, Bluetooth and
+  the time (see the Super+B key). Removed, Super+B does nothing and no
+  tray is offered to programs.
 
 Your choices (base, removed, added) are kept in
 /etc/nixos/sona-programs.json.
