@@ -47,6 +47,27 @@
     <key name="window-scaling-factor" type="i"><default>0</default></key>
     <!-- Dots per inch for text; 0 is the usual 96. -->
     <key name="font-dpi" type="d"><default>0</default></key>
+    <!-- Whether programs that have a light and a dark style of their own
+         (web browsers, GTK 4 programs) use the dark one: 'default' (their
+         own choice), 'prefer-dark' or 'prefer-light'. A whole look in Sona
+         Manager (Display, Look) sets it with the theme. -->
+    <key name="color-scheme" type="s"><default>'default'</default></key>
+    <!-- The color of highlights and the selected item (Sona Manager,
+         Display, Look, Accent color): 'default' (the theme's own), or
+         GNOME's names: blue, teal, green, yellow, orange, red, pink,
+         purple, slate. -->
+    <key name="accent-color" type="s"><default>'default'</default></key>
+  </schema>
+
+  <!-- Night light: a warmer screen in the evening, easier on the eyes
+       (Sona Manager, Display, Look). when: 'off', 'night' (from from-hour
+       to to-hour) or 'always'. warmth: the color temperature in kelvin,
+       lower is warmer (the screen's own is 6500). -->
+  <schema id="org.sona.desktop.night-light" path="/org/sona/desktop/night-light/">
+    <key name="when" type="s"><default>'off'</default></key>
+    <key name="warmth" type="i"><default>4000</default></key>
+    <key name="from-hour" type="i"><default>20</default></key>
+    <key name="to-hour" type="i"><default>7</default></key>
   </schema>
 
   <!-- Desktop sounds: the sound pack, and whether they play at all. -->

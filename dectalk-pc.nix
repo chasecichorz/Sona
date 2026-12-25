@@ -37,18 +37,18 @@
 #   share/linda/addons/dtpc1  the same card as a synthesizer add-on for
 #                             Linda (dectalk-pc-module.nix and home.nix)
 
-{ lib, stdenvNoCC, fetchFromGitHub, python3, runtimeShell }:
+{ lib, stdenvNoCC, fetchFromGitHub, python3, runtimeShell
+, sonaVersions ? import ./program-versions.nix lib }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "dectalk-pc";
-  version = "0.8.2";
+  inherit (sonaVersions.dectalk-pc) version;
 
   # From Sona's copy of github.com/kc0usm-collab/dtpc1 (tools/mirrors.conf).
   src = fetchFromGitHub {
     owner = "sona-linux";
     repo = "dtpc1";
-    rev = "f4c5eb3185030a314b445d42e34c968d9563feff";
-    hash = "sha256-vTGl371LxjttlS1etBc2YQ478ld6QL3w7HJWvjvOkwE=";
+    inherit (sonaVersions.dectalk-pc) rev hash;
   };
 
   dontBuild = true;

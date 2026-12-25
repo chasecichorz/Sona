@@ -170,11 +170,12 @@ ON_DEMAND = {"airplay": "uxplay", "scanning": "sane", "fingerprint": "fprintd", 
 BOOL_SETTINGS = {"services.timesyncd.enable", "time.hardwareClockInLocalTime"}
 # Sona's apps among its Arch packages: they update by themselves every day,
 # apart from the rest of the system (sona update apps, update_apps below).
+# The team's programs come to these by themselves (app_packages).
 APP_PACKAGES = frozenset("""
-    postroom sona-jukebox sona-media-center sona-sonobus sona-sound-packs talking-maps
-    virtual-cables fun-with-language the-killer mega-city sona-studio sona-mud
+    postroom sona-jukebox sona-media-center sona-sonobus sonobus-control sona-sound-packs
+    talking-maps virtual-cables the-killer mega-city space-battles sona-studio sona-mud
     sona-magnifier audiovault-desktop sona-chat barnard storyshelf purple-desserts
-    sona-virtual-machines
+    sona-virtual-machines brailleblaster telegram-tdlib
 """.split())
 SONA_REPO_SERVER = "sonalinux.com/arch"
 
@@ -212,6 +213,12 @@ def set_member(path, name, include):
 
 def package(name):
     return PACKAGES.get(name, name)
+
+
+def app_packages():
+    """APP_PACKAGES, and the package of every program of the team, which
+    Sona's own list of those names (team.json)."""
+    return APP_PACKAGES | {package(name) for name in read_json(DATA / "team.json", {})}
 
 
 def software():
@@ -642,7 +649,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             if args:
                 raise RuntimeError("Unexpected arguments. Run sona help.")
         elif action == "update-apps":
-            if not args or any(n not in APP_PACKAGES for n in args):
+            if not args or set(args) - app_packages():
                 raise RuntimeError("Only Sona's app packages are updated this way.")
         elif action not in ("update", "snapshot", "snapshots") or args:
             raise RuntimeError("Unexpected arguments. Run sona help.")
@@ -1347,7 +1354,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         "failed": [...]}."""
         if PENDING.exists():
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
-        mine = [n for n in self.query(["pacman", "-Qq"]) if n in APP_PACKAGES]
+        apps = app_packages()
+        mine = [n for n in self.query(["pacman", "-Qq"]) if n in apps]
         result = {"update": [], "open": [], "failed": []}
         if not mine:
             return result
@@ -1363,7 +1371,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         for name in [n for n in newer if n not in result["open"]]:
             planned = self.query(["pacman", "-S", "--print", "--print-format", "%n", "--needed",
                                   "--", name])
-            if name in held or any(p in installed and p not in APP_PACKAGES for p in planned):
+            if name in held or any(p in installed and p not in apps for p in planned):
                 result["failed"].append(name)
             else:
                 result["update"].append(name)
