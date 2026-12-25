@@ -23,6 +23,13 @@ every day, without waiting for the weekly release (app-pins.nix,
         passes over it. It is left out if that time is not later than
         SINCE, the time of the weekly Sona's commit: that Sona has it, or a
         newer one, already.
+    app-pins.py into DIR LIST SINCE
+        Writes the programs' versions of LIST into the Sona checkout in DIR
+        (its program-versions.json, and the files of the programs that have
+        one of their own), and the names of those that this changed to
+        standard output. So that checkout's own tests try these versions.
+        SINCE is the time of its commit: what LIST says from before that, a
+        computer with that Sona passes over, and so does this.
 
 The list (app-pins.json on the app-pins branch):
     { "version": 1,
@@ -51,7 +58,9 @@ KINDS = ("inputs", "catalog", "programs")
 # What a recipe reads of its entry in program-versions.json. The rest of the
 # entry says where newer versions come from. (checks/app-updates-test.py
 # looks whether a recipe reads anything else.)
-READ = ("version", "rev", "hash", "vendorHash")
+READ = ("version", "build", "rev", "hash", "vendorHash")
+# The programs whose version is in a file of their own (NAME.json).
+ALONE = ("claude-code", "open-world")
 
 
 def programs(top):
@@ -59,11 +68,12 @@ def programs(top):
     listed = load(os.path.join(top, "program-versions.json")) or {}
     sets = {name: {k: e[k] for k in READ if k in e}
             for name, e in listed.items() if e.get("part") != "core"}
-    for name in ("claude-code", "open-world"):
+    for name in ALONE:
         alone = load(os.path.join(top, name + ".json"))
         if alone:
             sets[name] = alone
-    return {name: {"rev": s.get("rev") or s["version"], "set": s} for name, s in sorted(sets.items())}
+    return {name: {"rev": s.get("rev") or "-".join(s[k] for k in ("version", "build") if k in s), "set": s}
+            for name, s in sorted(sets.items())}
 
 
 def make(top, names):
@@ -117,6 +127,33 @@ def keep(old, new, since, names):
     return out
 
 
+def into(top, pins, since):
+    """Writes the programs' versions into the checkout: those it changed. Of
+    the list only what counts on a computer whose Sona is from `since`
+    (app-pins.nix)."""
+    listed = os.path.join(top, "program-versions.json")
+    versions, changed = load(listed) or {}, []
+    when = (pins.get("from") or {}).get("lastModified") or 0
+    for name, pin in sorted((pins.get("programs") or {}).items()):
+        if when <= since or pin.get("from", 0 if pin.get("held") else when) <= since:
+            continue
+        file = os.path.join(top, name + ".json") if name in ALONE else listed
+        was = load(file) if name in ALONE else versions.get(name)
+        if was is None:
+            continue
+        # (Of its entry in program-versions.json, only what that has too.)
+        new = pin["set"] if name in ALONE else {**was, **{k: v for k, v in pin["set"].items() if k in was}}
+        if new == was:
+            continue
+        changed.append(name)
+        if name not in ALONE:
+            versions[name] = new
+        with open(file, "w") as f:
+            json.dump(new if name in ALONE else versions, f, indent=2)
+            f.write("\n")
+    return changed
+
+
 def load(path):
     try:
         with open(path) as f:
@@ -141,6 +178,10 @@ def main(argv):
     if len(argv) >= 4 and argv[0] == "keep":
         print(json.dumps(keep(load(argv[1]), load(argv[2]), int(argv[3]), argv[4:]),
                          indent=2, sort_keys=True))
+        return 0
+    if len(argv) == 4 and argv[0] == "into":
+        for name in into(argv[1], load(argv[2]) or {}, int(argv[3])):
+            print(name)
         return 0
     print(__doc__.strip(), file=sys.stderr)
     return 2

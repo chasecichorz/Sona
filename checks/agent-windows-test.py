@@ -329,6 +329,8 @@ check("tests are named as tests", any(a[0] == "running tests: pytest -q"
                                       for a in w.called("tool_line")))
 check("and their failure is told", any(a[1] is True for a in w.called("tool_finished")),
       str(w.called("tool_finished")))
+check("and none of them is taken for a command the person ran",
+      not any("Your command" in str(a[0]) for n, a in w.calls if n in ("entry", "announce")))
 w.send_and_wait("commentary")
 check("a note on the way and the answer are both replies",
       [a[0] for a in w.called("finish_reply")[-2:]] == ["I will look first.", "Here is the answer."])

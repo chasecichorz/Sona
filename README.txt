@@ -583,14 +583,18 @@ Installing Sona
    It also works with a mouse or a touchscreen: double click or double tap
    a network, or choose it and press Connect. The Wi-Fi network you join
    here is kept for the installed Sona, so it is online from its first
-   start.
+   start. On Sona's big disc (sona-full.iso) the window has one more
+   button, "Install without the internet" (Alt+I).
 2. The installer has one page for each question: your language, your
    location, your keyboard, and your name and password. Each page says its
    name when it opens and starts on its first question. Tab goes on to
-   the next one, Alt+N to the next page, Alt+B back. If something is
-   wrong, such as two passwords that are not the same, it is said when
-   you leave the field. Your password can be as short as you like. It is
-   the administrator's (root's) too, unless you untick the box for that.
+   the next one, Alt+N to the next page, Alt+B back. (These letters are
+   for English. In another language the screen reader says others with the
+   buttons.) While something is still missing on a page, Alt+N says that
+   Next is not available yet. If something is wrong, such as two passwords
+   that are not the same, it is said when you leave the field. Your
+   password can be as short as you like. It is the administrator's
+   (root's) too, unless you untick the box for that.
 3. Partitions: "Erase disk" removes everything on the chosen disk and
    installs Sona there. Check that it's the right disk: everything on it
    is gone afterwards. It needs at least 30 GB. Further on with Tab,
@@ -598,9 +602,10 @@ Installing Sona
    start, and "Current" and "After" tell what is on the disk now and what
    will be on it. When the disk has partitions already, there is more to
    choose from. "Replace a partition" puts Sona in the place of one: pick
-   it with the arrow keys under "Current". "Install alongside" makes one
-   smaller, and puts Sona beside it: pick it in the same way, then Tab
-   goes to the border between the two, and the arrow keys move it.
+   it with the arrow keys under "Current" (Tab alone picks nothing there).
+   "Install alongside" makes one smaller, and puts Sona beside it: pick it
+   in the same way, then Tab goes to the border between the two, and the
+   arrow keys move it.
    "Manual partitioning" is for making partitions, file systems and swap
    space yourself.
 4. Summary: all that is going to happen, read to you as a whole when the
@@ -613,6 +618,8 @@ Installing Sona
    Take out the USB stick while it starts again.
    If it fails, a window says why, and the arrow keys read the details.
    Close it, open Install Sona in the menu, and you can try again at once.
+   Cancel (Alt+C) stops it too, after asking. Whatever was on the disk
+   before may be gone by then.
 
 Sona installs every Sona program except Evolution (which you can add
 later). Anything you don't want can be removed afterwards in Sona Manager,
@@ -705,10 +712,9 @@ https://github.com/sona-linux/sona-linux-installer/releases.
    installer, a window opens that says what is going to happen and gives
    you 30 seconds to press Escape and stop before anything is changed.
    Then Sona installs from that partition by itself, says how far it is,
-   and restarts into Sona. A few small pieces still come from the
-   internet, so the disc connects first, by cable or to the Wi-Fi network
-   carried over from Windows; with no internet it stops before changing
-   anything.
+   and restarts into Sona. The newest Sona comes from the internet, so
+   the disc connects first, by cable or to the Wi-Fi network carried over
+   from Windows; with no internet it stops before changing anything.
 5. At Sona's first start, the SONAWIN partition is removed and Sona gets
    its space. (It can't go sooner: the install runs from it.)
 
@@ -1294,6 +1300,13 @@ too, with Codex in place of Claude. What is Codex's own:
   in Commands, which lists all of them with their keys.
 - If Codex is not signed in, its Sign in button opens ChatGPT's sign-in
   page in your web browser.
+- Codex is the program OpenAI itself hands out, and Sona brings each new
+  one. So Codex does not look for new versions itself, and nothing of it
+  keeps running after you close it. One command in a terminal is
+  different: codex agents, the list of all your conversations. It puts a
+  second Codex, 500 MB, into the folder .codex, which stays running and
+  updates itself. "codex agents --no-daemon" shows the same list without
+  that.
 
 The window and Sona's Codex overlay for the terminal don't get in each
 other's way, and a reply is never read twice. What you chose is kept in
@@ -1419,8 +1432,9 @@ GPT is OpenAI's AI. The GPT Window has it work through Codex, OpenAI's
 helper for code, as the Codex Window does, but by way of codex-acp,
 which lets Codex speak the same language as the Gemini and Grok Windows.
 It is not installed unless you add it: Sona Manager, All Software, Made
-by the Sona team, GPT Window (or "sona add gpt-window"). It is in the menu under Programming, or type
-sona-gpt.
+by the Sona team, GPT Window (or "sona add gpt-window"). It is in the
+menu under Programming, or type sona-gpt. Its Codex is the same one, and
+as new, as in the Codex Window.
 
 It signs in the way Codex does, and shares that with the Codex Window and
 Codex in a terminal: with your ChatGPT account (in your web browser, or
@@ -3450,10 +3464,12 @@ shortcuts for those same buttons.
   than it. In a terminal: sona update early.
   "Update apps now" updates only the apps: Sona's own programs, the
   team's (Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
-  programs and the rest), and Claude Code, TeamTalk, BrailleBlaster, RS
-  Games and the online games, to the newest versions that passed Sona's
-  checks, without the rest of Sona. An app that is open is left alone
-  and updated after you close it. One that can't be updated on this
+  programs and the rest), and Claude Code, Codex, Antigravity, TeamTalk,
+  BrailleBlaster, RS Games and the online games, to the newest versions
+  that passed Sona's checks, without the rest of Sona. An app that is
+  open is left alone and updated after you close it. (The AI helpers
+  Claude Code, Codex and Antigravity are not waited for: the new one
+  runs the next time you start it.) One that can't be updated on this
   computer keeps the version it has, and is tried again two days later.
   "Update apps by myself every day" does the same quietly every day,
   between noon and 4 PM (or at the next start if the computer was off);
@@ -4290,12 +4306,14 @@ Apps update every day, apart from the rest. The apps are Sona's own
 programs and the team's, each in a repository of its own (Sona Studio,
 Sona Media Center, Postroom, Virtual Cables and the others, and the team
 programs in Sona Manager's catalog), and the programs from others whose
-versions Sona keeps itself (Claude Code, TeamTalk, BrailleBlaster, RS
-Games, Freight Fate and the online games). Everything else is the core:
-NixOS, Linda, the desktop and Sona Manager itself, which comes weekly or
-daily as chosen above. Every day, after main passed Sona's checks, a job on
-GitHub builds and starts each new version on the weekly Sona, and
-publishes main's app versions on Sona's app-pins branch. Each computer
+versions Sona keeps itself (Claude Code, Codex, Antigravity, TeamTalk,
+BrailleBlaster, RS Games, Freight Fate and the online games). Everything
+else is the core: NixOS, Linda, the desktop and Sona Manager itself, which
+comes weekly or daily as chosen above. Every day, after main passed Sona's
+checks, a job on GitHub builds and starts each new version on the weekly
+Sona, runs the weekly Sona's own tests of it (the Codex Window with the
+new Codex, for one), and publishes main's app versions on Sona's app-pins
+branch. Each computer
 then takes them (sona update apps, by a timer every day unless the
 person turned it off): it writes them to /etc/nixos/sona-app-pins.json,
 which Sona reads next to flake.lock, and builds only the apps from it.

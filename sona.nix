@@ -52,6 +52,12 @@ let
   # Tux Typing, Tux4Kids' typing game, with Sona's speech patch.
   tuxtype-accessible = pkgs.callPackage ./tuxtype-accessible.nix { };
   brailleblaster = pkgs.callPackage ./brailleblaster.nix { };
+  # Codex, as OpenAI builds it, and so as new as OpenAI's. Not in place of
+  # NixOS's own (pkgs.codex): what NixOS builds with that would then be
+  # built on each computer at every new Codex. And codex-acp, by which the
+  # GPT Window talks with it.
+  codex = pkgs.callPackage ./codex.nix { };
+  codex-acp = pkgs.callPackage ./codex-acp.nix { };
   google-voice = pkgs.callPackage ./google-voice.nix { };
   # Sona Magnifier, the screen magnifier (its keys: sona-desktop.nix).
   sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
@@ -344,7 +350,12 @@ in
   # Sona Manager (sona-tools.nix).
   imports = [ ./sona-tools.nix ./reset.nix ./desktops.nix ./sona-desktop.nix ./login-screen.nix ./ready-built.nix ./braille.nix "${sonaApps.codex-access}/module.nix" ./kids.nix ./sona-programs.nix ./team-software/virtual-machines/module.nix ./secure-boot/installed.nix ./assist-login.nix ./retro-voices-module.nix ./dectalk-module.nix ./dectalk-pc-module.nix ];
 
-  sona.codexAccess.enable = lib.mkDefault (have "codex");
+  # In a terminal, "codex" is Codex Access, which speaks, and has this Codex
+  # behind it (not NixOS's own).
+  sona.codexAccess = {
+    enable = lib.mkDefault (have "codex");
+    codex = lib.mkDefault codex;
+  };
 
   # ===== Network, time and language =====
 
@@ -684,6 +695,20 @@ in
       claude-code = prev.claude-code.override {
         manifest = final.sonaVersions.claude-code;
       };
+    })
+    # Antigravity (agy), the newest version, with NixOS's own recipe.
+    # Google numbers each build of a version, and the number is part of its
+    # address (newest_antigravity in tools/refresh-programs.py finds both).
+    (final: prev: {
+      antigravity-cli = prev.antigravity-cli.overrideAttrs (_:
+        let new = final.sonaVersions.antigravity-cli; in {
+          inherit (new) version;
+          src = final.fetchurl {
+            url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/"
+              + "${new.version}-${new.build}/linux-x64/cli_linux_x64.tar.gz";
+            inherit (new) hash;
+          };
+        });
     })
     # Google Chrome (All Software in Sona Manager) only shows Linda its
     # web pages when it is told a screen reader is there, and it doesn't
@@ -1110,6 +1135,7 @@ in
     sona-dictate
     sona-reader
     sona-assist
+    codex-acp.bare
     pkgs.sona-station
     pkgs.sona-sonobus
     sonaXkb
@@ -1303,12 +1329,14 @@ in
   # (coderabbit/package.nix).
   ++ lib.optionals (have "developer-tools") [ pkgs.gh ]
   ++ lib.optional (have "claude-code") pkgs.claude-code
-  ++ lib.optional (have "codex") pkgs.codex
+  # (bubblewrap: Codex keeps the commands it runs in a sandbox with it, and
+  # complains at each start when it isn't there.)
+  ++ lib.optionals (have "codex") [ codex pkgs.bubblewrap ]
   ++ lib.optional (have "antigravity") pkgs.antigravity-cli
   # The helpers behind the Gemini, GPT and Grok Windows (sona-gemini,
   # sona-gpt and sona-grok, in sona-tools.nix), each with its catalog entry:
   # Google's Gemini CLI; codex-acp, which lets the GPT Window drive OpenAI's
-  # Codex (it brings its own codex); and OpenCode, which the Grok Window
+  # Codex (the same one as above); and OpenCode, which the Grok Window
   # runs with xAI's models only. They are offered in Sona Manager, not
   # installed by themselves: each needs an account or a key that costs
   # money. Gemini CLI is marked for removal in nixpkgs (since June 2026
@@ -1316,7 +1344,7 @@ in
   # the Gemini Window says it is not installed, and the system still builds.
   ++ lib.optional (have "gemini-cli" && pkgs ? gemini-cli
                    && (builtins.tryEval pkgs.gemini-cli.outPath).success) pkgs.gemini-cli
-  ++ lib.optional (have "gpt-window") pkgs.codex-acp
+  ++ lib.optional (have "gpt-window") codex-acp
   ++ lib.optional (have "grok-window") pkgs.opencode
   ++ lib.optionals (have "developer-tools") [ coderabbit ]
   ++ [

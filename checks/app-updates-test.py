@@ -313,15 +313,19 @@ check("and of one whose new version was taken back",
 
 bins = os.path.join(scratch, "bin")
 os.makedirs(bins)
-for name in ("sona-studio", "teamtalk5", "claude", "codex", "sona-media-center", "space-battles"):
+for name in ("sona-studio", "teamtalk5", "claude", "codex", "agy", "sona-media-center", "space-battles"):
     open(os.path.join(bins, name), "w").close()
 was = m.removable_programs
 m.removable_programs = lambda: [{"id": "dice-dash-party", "installed": False},
                                 {"id": "arrow-shooter", "installed": True}]
 check("which apps this computer has: by their commands, and the team's by Sona's list",
-      m.apps_here(["sona-studio", "postroom", "teamtalk", "claude-code", "mega-city", "codex-access",
-                   "sound-packs", "dice-dash-party", "arrow-shooter", "never-heard-of"], bins=(bins,))
-      == {"sona-studio", "teamtalk", "claude-code", "codex-access", "sound-packs", "arrow-shooter"})
+      m.apps_here(["sona-studio", "postroom", "teamtalk", "claude-code", "mega-city", "codex",
+                   "codex-access", "antigravity-cli", "sound-packs", "dice-dash-party", "arrow-shooter",
+                   "never-heard-of"], bins=(bins,))
+      == {"sona-studio", "teamtalk", "claude-code", "codex", "codex-access", "antigravity-cli",
+          "sound-packs", "arrow-shooter"})
+check("every app that is never waited for has a command it is known by",
+      {k for k, (_, commands) in m.APPS.items() if not commands} - {"sound-packs"} <= set(m.APP_COMMANDS))
 check("a library is here when an app that is built with it is",
       m.apps_here(["steam-audio", "teamtalk-sdk"], bins=(bins,)) == {"steam-audio"})
 m.removable_programs = was
@@ -917,6 +921,55 @@ check("app-pins.py: it leaves the list once the weekly Sona is newer than that",
       "game" not in kept["programs"] and "sona-studio" in kept["inputs"])
 kept = json.loads(pins_py("keep", os.path.join(scratch, "none.json"), new, 0, "game"))
 check("app-pins.py: one that was never on the list is left out", "game" not in kept["programs"])
+
+# Google replaced Antigravity 1.6.5 by another build of 1.6.5. (Told apart
+# by the version alone, that would not have reached a weekly computer.)
+check("app-pins.py: another build of the same version is another version",
+      listed["antigravity-cli"]["rev"] == "{version}-{build}".format(**recipes["antigravity-cli"]))
+# What a computer with this very Sona has (app-pins.nix writes it down).
+if len(sys.argv) > 2:
+    with open(sys.argv[2], encoding="utf-8") as f:
+        there = json.load(f)["programs"]
+    differ = sorted(n for n in set(there) | set(listed)
+                    if (there.get(n) or {}).get("rev") != (listed.get(n) or {}).get("rev"))
+    check(f"this Sona's own list has nothing to update on it ({differ or 'nothing'})", there and not differ)
+
+# The weekly Sona's own tests, with the versions of a list.
+weekly = os.path.join(scratch, "weekly")
+os.makedirs(weekly)
+entries = {"game": {"from": "releases", "repo": "a/g", "version": "3", "hash": "sha256-g"},
+           "speech": {"from": "commits", "part": "core", "version": "1", "rev": "s"}}
+claude = {"version": "2.1.0", "commit": "c", "platforms": {"linux-x64": {"checksum": "1"}}}
+
+
+def weekly_tries(programs, when=2000, **kept):
+    """What "into" says and does with a list of these programs, from the time
+    `when`. The weekly Sona is from 1000."""
+    for name, text in (("program-versions.json", entries), ("claude-code.json", claude)):
+        with open(os.path.join(weekly, name), "w") as f:
+            json.dump(text, f)
+    with open(new, "w") as f:
+        json.dump({"from": {"lastModified": when},
+                   "programs": {n: {"rev": "x", "set": s, **kept} for n, s in programs.items()}}, f)
+    said = pins_py("into", weekly, new, 1000).split()
+    return said, *(json.loads(read(os.path.join(weekly, n))) for n in ("program-versions.json", "claude-code.json"))
+
+
+check("app-pins.py: a program's new version goes into a checkout, and nothing else there changes",
+      weekly_tries({"game": {"version": "4", "hash": "sha256-g4", "build": "new here"}})
+      == (["game"], {**entries, "game": {**entries["game"], "version": "4", "hash": "sha256-g4"}}, claude))
+later = {"version": "2.1.1", "commit": "d", "platforms": {"linux-x64": {"checksum": "2"}}}
+check("app-pins.py: so does one that has a file of its own",
+      weekly_tries({"claude-code": later}) == (["claude-code"], entries, later))
+check("app-pins.py: the versions it has already, and programs it doesn't have, change nothing",
+      weekly_tries({"claude-code": claude, "game": {"version": "3", "hash": "sha256-g"},
+                    "other": {"version": "1"}}) == ([], entries, claude))
+# Else "the version from before" would be one that no computer has any more,
+# when that is tried to see whether a test fails for the new version alone.
+check("app-pins.py: what a computer with the weekly Sona passes over is not written either",
+      all(weekly_tries({"claude-code": later}, **old) == ([], entries, claude) for old in (
+          {"when": 1000}, {"held": True, "from": 1000}, {"held": True}))
+      and weekly_tries({"claude-code": later}, held=True, **{"from": 1001})[0] == ["claude-code"])
 
 # Every field that a recipe reads of its entry is on the list. If one were
 # missing, the version would be new and that field the old one.

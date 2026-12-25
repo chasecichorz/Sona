@@ -186,12 +186,18 @@ says() {
 # checksum of the file. Drafts, pre-releases and versions that are not plain
 # numbers don't count.
 newest_release() {
-	local tagt=$1 urlt=$2 upstream tag file digest version url
+	local tagt=$1 urlt=$2 upstream asked tag file digest version url
 	upstream=${urlt#https://github.com/}
 	upstream=${upstream%%/releases/*}
-	# shellcheck disable=SC2016
-	gh api "repos/$upstream/releases?per_page=50" --jq '.[] | select((.draft or .prerelease) | not)
-		| .tag_name as $tag | .assets[] | [$tag, .name, .digest // "none"] | @tsv' |
+	# The one upstream calls its latest, and the last ones it made: the
+	# latest may lack the file, or be missing among many previews (Codex has
+	# dozens for each release).
+	for asked in releases/latest "releases?per_page=30"; do
+		# shellcheck disable=SC2016
+		gh api "repos/$upstream/$asked" --jq '(if type == "array" then .[] else . end)
+			| select((.draft or .prerelease) | not)
+			| .tag_name as $tag | .assets[] | [$tag, .name, .digest // "none"] | @tsv' 2>/dev/null
+	done |
 		while IFS=$'\t' read -r tag file digest; do
 			version=${tag#"${tagt%%@VERSION@*}"}
 			[[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || continue

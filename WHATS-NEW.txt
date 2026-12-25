@@ -23,27 +23,53 @@ December 25, 2026
 - The installer's pages were made for screen readers. Each page now says
   its name and starts on its first question. Every box, list and button
   has a name: before, the fields for your name and password had none, and
-  two buttons were both called "Change". What is wrong is said, such as
-  "Your passwords do not match". The pictures of the disk are told in
-  words, and the arrow keys choose a partition there and set how much room
-  Sona gets beside another system. The summary, with the disk that will be
-  erased, is read to you when it opens; before, nothing was read there. The
-  percentages are true now: they stood at 90 for most of the time. The
-  installer asks for less: one password instead of two, as short as you
-  like, and nothing about swap space and file systems, unless you
-  partition by hand. At the end, Alt+D restarts the computer. And its name
-  is Sona, not NixOS. This too comes with the next install disc.
+  two buttons were both called "Change". What is wrong is said when you
+  leave a field, such as "Your passwords do not match", and Alt+N says so
+  when the next page is not available yet. The pictures of the disk are
+  told in words, and the arrow keys choose a partition there and set how
+  much room Sona gets beside another system. The summary, with the disk
+  that will be erased, is read to you when it opens; before, nothing was
+  read there. The percentages are true now: they stood at 90 for most of
+  the time. The installer asks for less: one password instead of two, as
+  short as you like, and nothing about swap space and file systems, unless
+  you partition by hand. At the end, Alt+D restarts the computer. And its
+  name is Sona, not NixOS. This too comes with the next install disc.
 
 - The installer no longer closes suddenly when you choose a partition with
-  the arrow keys. That happened only with a screen reader running. And if
-  an installation fails, the window says why in one sentence, and you can
-  try again at once. Before, only "Manual partitioning" was offered then,
-  until you restarted the computer. This too comes with the next install
-  disc.
+  the arrow keys. That happened only with a screen reader running. If an
+  installation fails, the window says why in one sentence, and you can try
+  again at once. Before, only "Manual partitioning" was offered then, until
+  you restarted the computer. Cancel ends an installation with everything
+  it was doing in the background. And a name with a quotation mark or a
+  colon in it no longer makes an installation fail. This too comes with the
+  next install disc.
+
+- Sona's big disc, the one with all of Sona on it, can now be installed
+  without the internet. The window that looks for Wi-Fi has a button for
+  that there: Install without the internet, Alt+I. Before, the installer
+  did not go on without a connection, although it needed none. This comes
+  with the next big disc.
 
 - An update or an installation goes on sooner after the internet dropped
   for a moment. A download that had died was only begun again after five
   minutes, with nothing to hear. Now it takes one.
+
+- Codex and Antigravity, the AI helpers of OpenAI and Google, now stay at
+  their newest versions too, and update every day like Claude Code.
+  Before, they waited for NixOS's stable branch: Codex was at 0.171.0
+  while 0.180.0 was out, and Antigravity at 1.5.13 while 1.6.5 was out.
+  Codex is now the program that OpenAI itself hands out, and a quarter
+  smaller. The GPT Window uses the same Codex now, and no longer brings an
+  older one of 700 MB. Each new Codex is first tried with both windows,
+  and in a terminal with Sona's shortcuts and speech.
+  Your sign-in and conversations stay. Codex itself does not look for new
+  versions any more, as Sona does that; to have it look too, write
+  check_for_update_on_startup = true at the top of config.toml in the
+  folder .codex.
+
+- The Codex Window tells you about every command that Codex runs. Before,
+  it took many of them for yours: it said nothing when one started, and
+  "Your command finished" when it ended.
 
 - More programs now update every day, also on weekly updates: Claude Code,
   TeamTalk, BrailleBlaster, RS Games, Freight Fate, Arrow Shooter, Open

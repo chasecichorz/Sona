@@ -1,2 +1,5 @@
-*.cmd text eol=crlf
-*.ps1 text eol=crlf
+# Git keeps these exactly as they are, with the line endings Windows wants.
+# (Not "text eol=crlf": the files then change when they are checked out, and
+# Nix sees two different Sonas in one version, and stops. See LESSONS.md.)
+*.cmd -text
+*.ps1 -text
