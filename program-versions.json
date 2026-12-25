@@ -46,10 +46,10 @@
     "repo": "sona-linux/fenrir",
     "branch": "master",
     "part": "core",
-    "version": "2026.10.31-unstable-2026-11-08",
-    "rev": "def1a202362f6117dee1555619af84bb1e44165a",
-    "hash": "sha256-qccjP9wOhuovSjYiTa6fVTIoBphNrxr/Nlz7LCGyfa8=",
-    "vendorHash": "sha256-BCSB7EAmz1rPG9WFok9nVCt0Aldv/CmdkQr9Sd9Zak4="
+    "version": "2026.12.01-unstable-2026-12-01",
+    "rev": "53699d00324a0c2b21cfb61e51c0fcb0822bea5c",
+    "hash": "sha256-CNsG+f9RoxNFi7MGKNERBR5RJoEqeS5BXMb0UvFjwtk=",
+    "vendorHash": "sha256-gbpToXWsVuE4hXwOIrRHSyb4dxWWjxpFgbyfmN3Mj0U="
   },
   "freight-fate": {
     "from": "releases",
