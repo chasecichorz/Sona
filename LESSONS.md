@@ -86,6 +86,14 @@ means a free hidden display number such as :91 or :93, never :0.
   (globalCommands.py and the add-ons' gestures). Do not guess from NVDA.
   Example: switching control in a Linda Remote session is Linda+Alt+Tab,
   not F11 (F11 was the old NVDA Remote add-on). Linda+Alt+R disconnects.
+- Linda's first-letter search in a GTK 3 list takes every key that types
+  a character, not only letters: Plus, Minus and Equals too (typedCharacter
+  in Linda's NVDAObjects/AtSpi/typeAhead.py: any printable character but
+  Space). So Plus and Minus on a line of such a list never reach the
+  window while Linda runs, and a test without Linda passes all the same.
+  The System Tray changes the volume with Left and Right Arrow, which
+  Linda leaves to the window; AGENTS.md, Keys, says what to do when a list
+  needs letters of its own.
 - Linda accepts only one Linda Remote session at a time. A helper session
   started while the person is already in one fails silently. Check for an
   existing connection first and say so in words.

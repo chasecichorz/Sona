@@ -287,13 +287,15 @@ the screen reader (tables).
 
 A window test that reads the window with no screen reader running cannot
 see a key the screen reader keeps for itself. Linda searches a GTK 3 list
-box by first letter (as Windows lists do) and takes every letter typed on
-its rows: L, M, S and the other letter keys of Sona Studio's lists never
-arrived, and every window test passed. A list whose rows have letter keys
-of their own gets the plain role "list" (own_letter_keys in
-sona-studio's sonastudio/a11y.py; the same in virtual-cables and in
-sona-tools/sona's make_list), which Linda reads the same and does not
-search. A key is only proven when it was typed with Linda running:
+box by first letter (as Windows lists do) and takes every key typed on
+its rows that types a character, letters and Plus, Minus and Equals alike
+(not Space): L, M, S and the other letter keys of Sona Studio's lists
+never arrived, nor Plus, Minus, M and T in Sona Manager's Sound page, and
+every window test passed. A list whose rows have such keys of their own
+gets the plain role "list" (own_letter_keys in sona-studio's
+sonastudio/a11y.py; the same in virtual-cables, and in sona-tools/sona's
+make_list(letter_keys=True) and keyed(), which does it for any list it
+gives such a key), which Linda reads the same and does not search. A key is only proven when it was typed with Linda running:
 checks/studio-keys-test.py does that, and also proves it can tell, by
 typing the same letters at the programs as they were before. Add new
 letter keys there.

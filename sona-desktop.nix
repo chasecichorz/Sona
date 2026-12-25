@@ -15,7 +15,8 @@
 #   sona-switch     Alt+Tab: the list of open windows, read by the screen
 #                   reader as you go   (sona-tools/sona-switch)
 #   sona-tray       the system tray, with no panel: Super+B lists the
-#                   programs running in the background   (sona-tools/sona-tray)
+#                   programs running in the background, then Wi-Fi, the
+#                   volume, the battery and the time    (sona-tools/sona-tray)
 #   sona-task-manager  Control+Shift+Escape: the open programs, and
 #                   ending one that is stuck   (sona-tools/sona-task-manager)
 #   sona-password   the password window for administrator tasks (polkit's
@@ -390,7 +391,8 @@ let
     # is installed: Sona Manager, Made by the Sona team). The programs that
     # keep running in the background after their window is closed (Zoom
     # Workplace, Discord...), each with its own menu, where Quit is, and
-    # "Quit completely" for one that won't (sona-tray).
+    # "Quit completely" for one that won't; then the network, the volume,
+    # the microphone, the battery, Bluetooth and the time (sona-tray).
     super + b
         sona-tray
 

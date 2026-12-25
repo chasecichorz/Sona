@@ -26,8 +26,9 @@
 #
 # Then the letter keys of Virtual Cables (L, H, S on a cable, M on a
 # device) and of Sona Manager (T on a program in Search results; "nix" is
-# a stand-in there, so nothing is fetched, tried or installed), each as it
-# is now and as it was before.
+# a stand-in there, so nothing is fetched, tried or installed; Plus, Minus
+# and M on a speaker and M on a microphone in Sound, M on a screen in
+# Display), each as it is now and as it was before.
 #
 # And how long a key takes from the keyboard to Sona Studio: with Linda as
 # Sona starts it, with Linda writing its log, and with no screen reader.
@@ -1947,6 +1948,114 @@ if part("manager"):
         return f"{where}; T was typed and did nothing; Linda got: {linda_keys(m) or 'no key'}"
 
     check("Sona Manager before the fix: T in Search results is lost", manager_before)
+    ended(MANAGER_PID)
+
+    # The keys the Sound, Power and Display pages name for their lists:
+    # Plus, Minus and M on a speaker or a microphone, M on a screen.
+    # keyed() makes a list given such a key a plain list.
+
+    def tab_to(list_name):
+        """Tab until the keyboard is on a line of the list called list_name.
+        Returns where it is."""
+        where = ""
+        for _ in range(40):
+            where = look("focus", ".sona-wrapped")
+            parts = where.split(" | ")
+            if len(parts) == 4 and parts[0] == "list item" and parts[3] == list_name:
+                return where
+            press("tab", pause=0.3)
+        raise AssertionError(f"{list_name} was not reached with Tab; the keyboard is on: {where}")
+
+    def manager_page(command, tab, list_name):
+        started(f"{command} gui --tab {tab}", WORK + "/manager.log", MANAGER_PID)
+        wait_active(MANAGER, timeout=90)
+        time.sleep(4)
+        return tab_to(list_name)
+
+    def said_any(start, *choices, timeout=30):
+        """Waits until Linda has said one of these since the mark."""
+        deadline = time.time() + timeout
+        text = ""
+        while time.time() < deadline:
+            text = spoken(start)
+            if any(c.lower() in text.lower() for c in choices):
+                return text
+            time.sleep(0.4)
+        raise AssertionError(f"Linda said none of {list(choices)}; it said: {text or 'nothing'}")
+
+    def levels(text, what):
+        return [int(n) for n in re.findall(rf"{what} volume (\d+)%", text)]
+
+    def manager_sound_keys():
+        where = manager_page("sona", "sound", "Speakers and headphones")
+        assert " | list | Speakers and headphones" in where, \
+            f"Speakers and headphones should be a plain list: {where}"
+        m = mark()
+        press("equal")
+        louder = said(m, "Speaker volume", timeout=30)
+        m = mark()
+        press("minus")
+        quieter = said(m, "Speaker volume", timeout=30)
+        up, down = levels(louder, "Speaker"), levels(quieter, "Speaker")
+        assert up and down and down[-1] == up[-1] - 5, \
+            f"Plus then Minus should go up 5 and back: Linda said {louder!r}, then {quieter!r}"
+        m = mark()
+        press("m")
+        muted = said(m, "Speaker muted", timeout=30)
+        m = mark()
+        press("m")
+        unmuted = said(m, "Speaker volume", timeout=30)
+        heard = [louder, quieter, muted, unmuted]
+        where_mic = tab_to("Microphones")
+        assert " | list | Microphones" in where_mic, f"Microphones should be a plain list: {where_mic}"
+        m = mark()
+        press("m")
+        heard.append(said(m, "Microphone muted", timeout=30))
+        m = mark()
+        press("m")
+        heard.append(said(m, "Microphone volume", timeout=30))
+        return f"{where}; {where_mic}; Linda: " + " // ".join(h[-60:] for h in heard)
+
+    check("Sona Manager, Sound: Plus, Minus and M on a speaker, M on a microphone", manager_sound_keys)
+    ended(MANAGER_PID)
+
+    def manager_display_m():
+        where = manager_page("sona", "display", "Screens")
+        assert " | list | Screens" in where, f"Screens should be a plain list: {where}"
+        m = mark()
+        press("m")
+        heard = said_any(m, "is the main screen", "didn't work", "isn't there any more",
+                         "can't be the main screen")
+        return f"{where}; Linda: {heard[-120:]}"
+
+    check("Sona Manager, Display: M on a screen makes it the main one", manager_display_m)
+    ended(MANAGER_PID)
+
+    def manager_power_list():
+        # No screen in the machine can be dimmed, so its Plus and Minus line
+        # is not there; what lets the keys through is that the list is plain.
+        where = manager_page("sona", "power", "Power settings")
+        assert " | list | Power settings" in where, f"Power settings should be a plain list: {where}"
+        return where
+
+    check("Sona Manager, Power: Power settings is a plain list, for Plus and Minus", manager_power_list)
+    ended(MANAGER_PID)
+
+    def manager_sound_before():
+        where = manager_page("sona-test-manager-before", "sound", "Speakers and headphones")
+        assert " | list box | Speakers and headphones" in where, \
+            f"Before the fix the keyboard should be on a list item in a list box: {where}"
+        m = mark()
+        press("equal")
+        press("m")
+        time.sleep(5)
+        heard = spoken(m)
+        assert "Speaker volume" not in heard and "Speaker muted" not in heard, \
+            ("Plus or M reached Sona Manager although Speakers and headphones is a list box: Linda "
+             "no longer takes them, so this test proves nothing now")
+        return f"{where}; Plus and M were typed and did nothing; Linda got: {linda_keys(m) or 'no key'}"
+
+    check("Sona Manager before the fix: Plus and M on a speaker are lost", manager_sound_before)
     ended(MANAGER_PID)
 
 # Run the same remapping path with both screen readers. Each gets a new

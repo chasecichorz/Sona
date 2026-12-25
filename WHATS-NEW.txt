@@ -22,6 +22,30 @@ December 25, 2026
   it is now. If Linda has been too fast for you since you picked one, pick
   it once more.
 
+- Fixed: in Sona Manager, the keys the Sound, Power and Display pages
+  name for their lists now work while Linda runs. On a speaker or a
+  microphone, Plus and Minus change its volume, M mutes or unmutes it,
+  and T tests it; in Apps playing sound, Plus, Minus and M; in Sounds, T
+  plays the sound; on the Power page, Plus and Minus change the screen
+  brightness; on the Display page, M makes the selected screen the main
+  one. Before, Linda took these keys for its own search by first letter,
+  and only the buttons worked. In these lists, typing a letter no longer
+  jumps to a line.
+
+- The System Tray (Super+B) now has what the right end of the taskbar
+  shows on Windows. After the programs come the network ("Wi-Fi:
+  connected to Home, signal 53 percent, internet access"), the volume and
+  the microphone (the level or muted, and which speakers or headset), the
+  battery (its level, charging, or the time left), Bluetooth (on or off,
+  and what is connected, with its battery when it says), and the time and
+  date. Each line is there only when the computer has it: no battery
+  line on a desktop computer. Left and Right Arrow on the volume or the
+  microphone make it quieter or louder, 5 percent at a time. Enter on a
+  line opens what can be done with it: Mute, Turn Wi-Fi off, Turn
+  Bluetooth off, and its page in Sona Manager. Nothing else changes, and
+  the System Tray is still only there if you installed it (Sona Manager,
+  All Software, Made by the Sona team).
+
 - The Sona Main Menu's search finds Sona Manager's settings too. Type
   everyday words, such as "dark mode", "uninstall" or "bluetooth", and
   "Display, in Sona Manager" (and so on) is in the list; Enter opens Sona
