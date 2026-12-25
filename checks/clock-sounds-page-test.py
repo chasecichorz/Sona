@@ -11,7 +11,10 @@ this folder's sona-clock (SONA_CLOCK) and a scratch home:
 - "Use the selected pack" makes the clock use it (clock.json), and the list
   says "in use";
 - Delete asks first, with No as Enter's answer; Alt+Y removes it, and the
-  clock is back on speech.
+  clock is back on speech;
+- "Get the list from Steve's Talking Clock" lists the packs on his page (a
+  stand-in of it on 127.0.0.1, SONA_STEVE_VOICES), and Enter on one
+  downloads and adds it, named as on his site.
 
     dbus-run-session -- python3 checks/clock-sounds-page-test.py SONA-FOLDER XVFB XDOTOOL WORK
 
@@ -76,6 +79,16 @@ with zipfile.ZipFile(ZIP, "w") as z:
         values[200 + i] = name.lower()
         z.write(part, f"Program Files/StevesClock/Test Voice/{name}")
 
+# A stand-in for Steve's page of voices, with a Big Ben pack.
+SITE = os.path.join(WORK, "site", "voices")
+os.makedirs(SITE)
+with zipfile.ZipFile(os.path.join(SITE, "Big Ben.zip"), "w") as z:
+    for name in ("00.wav", "15.wav", "30.wav", "45.wav", "chime.wav"):
+        z.write(os.path.join(WORK, "w.wav"), f"Program Files/StevesClock/Big Ben/{name}")
+with open(os.path.join(SITE, "index.html"), "w") as f:
+    f.write('<a href="mailto:steve@example.invalid">mail</a>\n'
+            '<a href="Big%20Ben.zip">Big Ben</a>\n<a href="../index.php">Back</a>\n')
+
 failures = []
 
 
@@ -139,6 +152,13 @@ def clock_setting(key):
 
 
 try:
+    import socket
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    start([sys.executable, "-m", "http.server", "--bind", "127.0.0.1", str(port)],
+          {"PATH": PATH}, cwd=os.path.join(WORK, "site"), stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL)
     read_fd, write_fd = os.pipe()
     start([XVFB, "-displayfd", str(write_fd), "-screen", "0", "1280x900x24", "-nolisten", "tcp"],
           {"PATH": PATH}, pass_fds=(write_fd,), stdout=subprocess.DEVNULL,
@@ -158,6 +178,7 @@ try:
         "NO_AT_BRIDGE": "1", "GDK_BACKEND": "x11", "GSETTINGS_BACKEND": "memory",
         "LANG": "C.UTF-8", "SONA_DEBUG_FOCUS": "1", "XDG_CURRENT_DESKTOP": "Sona",
         "SONA_CLOCK": os.path.join(BIN, "sona-clock"),
+        "SONA_STEVE_VOICES": f"http://127.0.0.1:{port}/voices/",
         "GI_TYPELIB_PATH": os.environ.get("GI_TYPELIB_PATH", ""),
         "XDG_DATA_DIRS": os.environ.get("XDG_DATA_DIRS", ""),
     }
@@ -266,6 +287,21 @@ try:
     check(wait(lambda: not os.path.isdir(folder), 15), "Alt+Y removes it")
     check(wait(lambda: clock_setting("voice") == "speech", 10), "the clock is back on speech",
           clock_setting("voice"))
+
+    key("Return")              # the message
+    time.sleep(0.5)
+
+    # ----- Steve's list -----
+    check(focus_to("Get the list from Steve's Talking Clock", 30),
+          "Tab reaches Get the list from Steve's Talking Clock", last_focus())
+    key("space")
+    check(wait(lambda: "1 packs on Steve's Talking Clock's site" in log(), 15),
+          "the list is got, and how many is said", log()[-800:])
+    check(focus_to("| Big Ben |", 30), "the site's pack is in the list", last_focus())
+    key("Return")
+    big = os.path.join(HOME, ".local", "share", "sona-clock", "voices", "big-ben")
+    check(wait(lambda: os.path.isdir(big), 20), "Enter downloads and adds it", log()[-800:])
+    check(wait(lambda: "Added Big Ben, a Big Ben chime" in log(), 10), "and says so")
 finally:
     stop_all()
 
