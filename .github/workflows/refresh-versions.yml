@@ -58,9 +58,10 @@ permissions:
   # To start app-pins.yml.
   actions: write
 
-# One run at a time: two would both write the version lists.
+# One run at a time: two would both write the version lists. (A try from
+# another branch writes nothing, so it does not hold up the real one.)
 concurrency:
-  group: refresh-versions
+  group: refresh-versions-${{ github.ref_name }}
   cancel-in-progress: false
 
 # Naming the shell makes GitHub run each step with "pipefail": a command
