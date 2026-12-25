@@ -6,21 +6,27 @@
 # reads a person's own voices from ~/.local/share/pocket-tts-voices.
 #
 # From Sona's copy of github.com/kb3icc/pockettts-linda (tools/mirrors.conf).
-# That repository has a build of Sonic in it; Sona uses its own instead.
+# Its version is in program-versions.json; the daily refresh moves it.
+# That repository has a build of Sonic in it; Sona uses its own instead. The
+# other one is taken out while fetching: it was made on a Sona computer and
+# names a folder of the Nix store (its glibc), and Nix refuses a download
+# with such a name in it ("fixed-output derivations must not reference
+# store paths"). Then nobody could add pocket-tts.
 #
 #   share/linda/addons/pocketTTS   the add-on, as Linda wants it
 #                                  (home.nix puts it in place)
-{ stdenvNoCC, fetchFromGitHub, sonic }:
+{ lib, stdenvNoCC, fetchFromGitHub, sonic
+, sonaVersions ? import ./program-versions.nix lib }:
 
 stdenvNoCC.mkDerivation {
   pname = "linda-addon-pockettts";
-  version = "0.3.0";
+  inherit (sonaVersions.pockettts-linda) version;
 
   src = fetchFromGitHub {
     owner = "sona-linux";
     repo = "pockettts-linda";
-    rev = "162d17b1f01ba1f05441216955153d1e9933243d";
-    hash = "sha256-1qSpCdubE59cQHxJSPoASy+KstHbrF38BmlVNDVWHnU=";
+    inherit (sonaVersions.pockettts-linda) rev hash;
+    postFetch = "rm -f $out/addon/synthDrivers/pockettts/libsonic.so";
   };
 
   dontBuild = true;
@@ -31,7 +37,6 @@ stdenvNoCC.mkDerivation {
     mkdir -p $out/share/linda/addons
     cp -r addon $addon
     chmod -R u+w $addon
-    rm $addon/synthDrivers/pockettts/libsonic.so
     install -m644 ${sonic}/lib/libsonic.so $addon/synthDrivers/pockettts/libsonic.so
     find $out -name __pycache__ -prune -exec rm -rf {} +
     test -f $addon/manifest.ini
