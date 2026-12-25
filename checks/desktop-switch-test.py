@@ -91,10 +91,10 @@ with subtest("Linda starts once in KDE, and does not fall over"):
     machine.wait_until_succeeds(person("linda -k", wayland=True), timeout=240)
     # Give the guard and the startup entries time to do whatever they do.
     machine.sleep(30)
-    log = machine.succeed(f"journalctl --since '{since}' --no-pager -o cat _UID=$(id -u sona) || true")
-    print("\n".join(l for l in log.splitlines() if "linda" in l.lower() or "display" in l.lower()))
-    assert "core failure" not in log, "Linda fell over when KDE started."
-    assert "Unable to access the X Display" not in log, "Linda started before KDE's screen was there."
+    journal = machine.succeed(f"journalctl --since '{since}' --no-pager -o cat _UID=$(id -u sona) || true")
+    print("\n".join(l for l in journal.splitlines() if "linda" in l.lower() or "display" in l.lower()))
+    assert "core failure" not in journal, "Linda fell over when KDE started."
+    assert "Unable to access the X Display" not in journal, "Linda started before KDE's screen was there."
     machine.succeed(person("linda -k", wayland=True))
 
 with subtest("Linda speaks in KDE"):
