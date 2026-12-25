@@ -10,6 +10,16 @@ says.
 December 25, 2026
 -----------------
 
+- Changing desktops (Sona Manager, Desktops, or sona desktop) works at
+  the next log out however the desktop ends. Before, the login screen
+  kept its old settings unless you logged out with Control+Alt+Delete and
+  automatic login was on: after a crash or another desktop's own Log out,
+  the old desktop came back, even one that had just been removed. And
+  after the Sona desktop, KDE's startup programs, Linda too, started
+  before KDE was ready and fell over, so KDE was silent for half a minute.
+  This works from the first restart of the computer after this update.
+  Nothing to turn on or off.
+
 - Codex and Antigravity, the AI helpers of OpenAI and Google, now stay at
   their newest versions too, and update every day like Claude Code.
   Before, they waited for NixOS's stable branch: Codex was at 0.171.0
