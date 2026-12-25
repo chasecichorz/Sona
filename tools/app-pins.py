@@ -42,7 +42,7 @@ import sys
 KINDS = ("inputs", "catalog", "programs")
 # What a recipe reads of its entry in program-versions.json. The rest of the
 # entry says where newer versions come from.
-READ = ("version", "rev", "hash", "vendorHash")
+READ = ("version", "build", "rev", "hash", "vendorHash")
 
 
 def programs(top):

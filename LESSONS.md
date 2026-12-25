@@ -859,9 +859,25 @@ a virtual machine.
     was added. Old discs build everything.
 - Claude Code, Codex and the other agents are updated by the daily
   refresh. The agent windows (sona-claude, sona-codex, sona-antigravity)
-  depend on their headless modes (flags and message shapes). A change
-  there breaks a window and no check notices yet. When an agent window
-  stops working after an update, look there first.
+  depend on their headless modes (flags and message shapes), and a change
+  there breaks a window. For Codex a check notices it: the window's own
+  code asks the real Codex everything it ever asks, without an account,
+  with a make-believe model (checks/codex-real-test.py). The others have
+  only stand-ins. When one of those windows stops working after an
+  update, look there first.
+- A stand-in never changes. A test with one proves that two halves of
+  Sona agree, not that Sona agrees with the real program. Codex marks a
+  command it runs itself "unifiedExecStartup"; the stand-in said "agent",
+  the window took every other word for the person, and so it was silent
+  about Codex's commands while all its tests passed. Let the real program
+  answer in at least one check, and test for the one word that means the
+  person ("userShell"), not for the words that mean the program.
+- A ready-made Linux program that speaks or listens may have ALSA built
+  in, which looks for its settings in /usr. On NixOS it then finds no
+  sound at all, and often says nothing about it. ALSA_CONFIG_PATH with a
+  small file shows it the way to PipeWire (codex.nix;
+  checks/codex-voice-test.py asks it for its devices beside a PipeWire of
+  the test's own).
 - GitHub's own checks take ten minutes or more and repeat what can be
   run locally. Run them locally on every pull request, also other
   people's, checked out in a worktree of your own.

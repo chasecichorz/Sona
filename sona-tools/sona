@@ -1730,11 +1730,13 @@ APPS = {
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
     # Programs with a recipe in Sona (program-versions.nix). The team's
-    # among them are named in Sona's list of programs. Claude Code is never
-    # waited for: people leave it running all day, and one that runs keeps
-    # its version until it is started again.
+    # among them are named in Sona's list of programs. Claude Code, Codex and
+    # Antigravity are never waited for: people leave them running all day,
+    # and one that runs keeps its version until it is started again.
+    "antigravity-cli": ("Antigravity", ()),
     "brailleblaster": ("BrailleBlaster", ("brailleblaster",)),
     "claude-code": ("Claude Code", ()),
+    "codex": ("Codex", ()),
     "mega-city": ("Mega City", ("sona-mega-city",)),
     "open-world": ("Open World", ("open-world",)),
     "rsgames": ("RS Games", ("rsgames",)),
@@ -1749,6 +1751,8 @@ APPS = {
 APP_KINDS = ("inputs", "catalog", "programs")
 # Parts of every Sona, with no command of their own.
 APPS_ALWAYS = ("codex-access", "sound-packs")
+# The commands of the ones that are never waited for.
+APP_COMMANDS = {"antigravity-cli": ("agy",), "claude-code": ("claude",), "codex": ("codex",)}
 APP_UPDATES_ON = (
     "Apps update by themselves every day: Sona's own programs, the team's, and "
     "others such as TeamTalk, quietly, and never while one is open. Sona itself (NixOS, Linda and the "
@@ -1977,7 +1981,7 @@ def apps_here(keys, bins=("/run/current-system/sw/bin", "/etc/profiles/per-user/
     installed = {p["id"] for p in removable_programs() if p.get("installed")}
     here = set()
     for key in keys:
-        commands = ("claude",) if key == "claude-code" else APPS.get(key, (key, ()))[1]
+        commands = APP_COMMANDS.get(key) or APPS.get(key, (key, ()))[1]
         if key in APPS_ALWAYS or (key in installed if key not in APPS else any(
                 os.path.exists(os.path.join(f, c)) for f in folders for c in commands)):
             here.add(key)

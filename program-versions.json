@@ -1,4 +1,10 @@
 {
+  "antigravity-cli": {
+    "from": "antigravity",
+    "version": "1.6.5",
+    "build": "6498778992214016",
+    "hash": "sha256-BEGpxrObFIHT7MYNhvY9eDEmXmLspEvl5OUbbiE+UjI="
+  },
   "arrow-shooter": {
     "from": "releases",
     "repo": "sona-groop/arrow-shooter",
@@ -12,6 +18,13 @@
     "tag": "release/@VERSION@",
     "version": "3.3.0",
     "hash": "sha256-0X9rp6bYHPOdSk9OrwMiEwkQLbHKBWGUYN/RWGR2VtQ="
+  },
+  "codex": {
+    "from": "releases",
+    "repo": "sona-linux/codex-releases",
+    "tag": "rust-v@VERSION@",
+    "version": "0.180.0",
+    "hash": "sha256-3Ml6vAo29XfJcF+ZBuP9+wQVYTidrPHh7Rjj8J8BKKE="
   },
   "cthulhu": {
     "from": "commits",

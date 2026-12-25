@@ -709,6 +709,14 @@ in
       environment.etc."codex/config.toml".text = ''
         # Sona: read each finished Codex reply aloud (sona-agent-speech).
         notify = ["${sona-manager}/bin/sona-agent-speech", "--codex"]
+
+        # Sona brings each new Codex itself, and Codex runs only while you
+        # use it: no service of its own in the background (codex.nix). To
+        # change that for you alone, put the same lines with "true" in the
+        # file .codex/config.toml in your home folder.
+        [features]
+        daemon_auto_start = false
+        in_app_updates = false
       '';
 
       # After login: the welcome window (once) and the update check (once a

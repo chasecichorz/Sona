@@ -1266,6 +1266,10 @@ too, with Codex in place of Claude. What is Codex's own:
   in Commands, which lists all of them with their keys.
 - If Codex is not signed in, its Sign in button opens ChatGPT's sign-in
   page in your web browser.
+- Codex is the program OpenAI itself hands out, and Sona updates it. So
+  Codex's own updates, and the service it would keep running in the
+  background, are off. To have them after all, write daemon_auto_start =
+  true or in_app_updates = true under [features] in config.toml in .codex.
 
 The window and Sona's Codex overlay for the terminal don't get in each
 other's way, and a reply is never read twice. What you chose is kept in
@@ -3422,10 +3426,12 @@ shortcuts for those same buttons.
   than it. In a terminal: sona update early.
   "Update apps now" updates only the apps: Sona's own programs, the
   team's (Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
-  programs and the rest), and Claude Code, TeamTalk, BrailleBlaster, RS
-  Games and the online games, to the newest versions that passed Sona's
-  checks, without the rest of Sona. An app that is open is left alone and
-  updated after you close it. "Update apps by myself every day" does the
+  programs and the rest), and Claude Code, Codex, Antigravity, TeamTalk,
+  BrailleBlaster, RS Games and the online games, to the newest versions
+  that passed Sona's checks, without the rest of Sona. An app that is open
+  is left alone and updated after you close it. (The AI helpers Claude
+  Code, Codex and Antigravity are not waited for: the new one runs the
+  next time you start it.) "Update apps by myself every day" does the
   same quietly every day, between noon and 4 PM (or at the next start if
   the computer was off); it is on unless you turn it off. App updates
   ask nothing and show no "update available"; each one is in Recent
@@ -4259,10 +4265,10 @@ Apps update every day, apart from the rest. The apps are Sona's own
 programs and the team's, each in a repository of its own (Sona Studio,
 Sona Media Center, Postroom, Virtual Cables and the others, and the team
 programs in Sona Manager's catalog), and the programs from others whose
-versions Sona keeps itself (Claude Code, TeamTalk, BrailleBlaster, RS
-Games, Freight Fate and the online games). Everything else is the core: NixOS,
-Linda, the desktop and Sona Manager itself, which comes weekly or daily as
-chosen above. Every day, after main passed Sona's checks, a job on GitHub
+versions Sona keeps itself (Claude Code, Codex, Antigravity, TeamTalk,
+BrailleBlaster, RS Games, Freight Fate and the online games). Everything
+else is the core: NixOS, Linda, the desktop and Sona Manager itself, which
+comes weekly or daily as chosen above. Every day, after main passed Sona's checks, a job on GitHub
 publishes main's app versions on Sona's app-pins branch. Each computer
 then takes them (sona update apps, by a timer every day unless the
 person turned it off): it writes them to /etc/nixos/sona-app-pins.json,

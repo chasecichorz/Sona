@@ -10,6 +10,18 @@ says.
 December 25, 2026
 -----------------
 
+- Codex and Antigravity, the AI helpers of OpenAI and Google, now stay at
+  their newest versions too, and update every day like Claude Code.
+  Before, they waited for NixOS's stable branch: Codex was at 0.171.0
+  while 0.180.0 was out, and Antigravity at 1.5.13 while 1.6.5 was out.
+  Codex is now the program that OpenAI itself hands out, and takes about
+  half the room. Each new Codex is first tried with the Codex Window.
+  Your sign-in and conversations stay. Nothing to turn on.
+
+- The Codex Window tells you about every command that Codex runs. Before,
+  it took many of them for yours: it said nothing when one started, and
+  "Your command finished" when it ended.
+
 - More programs now update every day, also on weekly updates: Claude Code,
   TeamTalk, BrailleBlaster, RS Games, Freight Fate, Arrow Shooter, Open
   World, Mega City and The Killer. Before, they waited for the weekly

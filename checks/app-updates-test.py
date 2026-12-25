@@ -244,15 +244,19 @@ check("and when there is nothing", m.app_result({"open": [], "failed": [], "upda
 
 bins = os.path.join(scratch, "bin")
 os.makedirs(bins)
-for name in ("sona-studio", "teamtalk5", "claude", "sona-media-center"):
+for name in ("sona-studio", "teamtalk5", "claude", "agy", "sona-media-center"):
     open(os.path.join(bins, name), "w").close()
 was = m.removable_programs
 m.removable_programs = lambda: [{"id": "dice-dash-party", "installed": False},
                                 {"id": "arrow-shooter", "installed": True}]
 check("which apps this computer has: by their commands, and the team's by Sona's list",
       m.apps_here(["sona-studio", "postroom", "teamtalk", "claude-code", "mega-city", "teamtalk-sdk",
-                   "sound-packs", "dice-dash-party", "arrow-shooter", "never-heard-of"], bins=(bins,))
-      == {"sona-studio", "teamtalk", "claude-code", "teamtalk-sdk", "sound-packs", "arrow-shooter"})
+                   "codex", "antigravity-cli", "sound-packs", "dice-dash-party", "arrow-shooter",
+                   "never-heard-of"], bins=(bins,))
+      == {"sona-studio", "teamtalk", "claude-code", "antigravity-cli", "teamtalk-sdk", "sound-packs",
+          "arrow-shooter"})
+check("every app that is never waited for has a command it is known by",
+      set(m.APP_COMMANDS) == {k for k, (_, commands) in m.APPS.items() if not commands} - {"sound-packs"})
 m.removable_programs = was
 
 

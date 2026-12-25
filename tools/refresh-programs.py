@@ -32,6 +32,8 @@ Where a program in program-versions.json gets newer versions ("from"):
     tags       the same, but the source at that tag ("rev")
     commits    the newest commit of "branch" in "repo"
     bearware   the newest folder on bearware.dk ("folder") that has "file"
+    antigravity  the version Google's download address names as the newest,
+               with its number there ("build")
     hand       a person moves it; "why" says why
 
 How one run goes:
@@ -108,6 +110,9 @@ BY_HAND = {
 
 # The team's own places on GitHub: what is in them, the team put there.
 OWN = ("sona-linux/", "sona-groop/")
+
+# Where Google keeps Antigravity's command line, and says which is newest.
+ANTIGRAVITY = "https://storage.googleapis.com/antigravity-public/antigravity-cli"
 
 # A fingerprint that is never right: Nix answers with the right one.
 FAKE = "sha256-" + "A" * 43 + "="
@@ -407,6 +412,8 @@ class Recipe(Program):
             return "a person moves it. " + e["why"]
         if kind == "bearware":
             return f"bearware.dk/{e['folder']}"
+        if kind == "antigravity":
+            return "Google's own list of versions"
         return {"releases": "the releases of ", "tags": "the version tags of ",
                 "commits": f"branch {e.get('branch')} of "}[kind] + f"github.com/{e['repo']}"
 
@@ -425,6 +432,8 @@ class Recipe(Program):
                 if web(f"https://bearware.dk/{e['folder']}/v{v}/{file}", only_ask=True):
                     return {"version": v}
             return None
+        if kind == "antigravity":
+            return newest_antigravity(e["version"])
         refs = ls_remote(e["repo"])
         if kind == "commits":
             commit = refs.get("refs/heads/" + e["branch"])
@@ -508,6 +517,24 @@ def newest_claude():
     if not re.fullmatch(r"\d+(\.\d+)+", version):
         raise Trouble("the newest version could not be read")
     return version if newer(version, read_json(CLAUDE)["version"]) else None
+
+
+def newest_antigravity(now):
+    version = web(f"{ANTIGRAVITY}/latest").strip()
+    if not re.fullmatch(r"\d+(\.\d+)+", version):
+        raise Trouble("the newest version could not be read")
+    if not newer(version, now):
+        return None
+    try:
+        url = json.loads(web(f"{ANTIGRAVITY}/{version}/manifest.json"))["platforms"]["linux-x64"]["url"]
+    except (ValueError, KeyError, TypeError):
+        raise Trouble(f"Google's list of the files of version {version} could not be read") from None
+    # The address is made from the version and its number (sona.nix).
+    m = re.fullmatch(re.escape(f"{ANTIGRAVITY}/{version}-") + r"(\d+)/linux-x64/cli_linux_x64\.tar\.gz", str(url))
+    if not m:
+        raise Trouble(f"Google keeps version {version} at an address of another form now ({str(url)[:200]}). "
+                      "Mend antigravity-cli in sona.nix, and newest_antigravity in tools/refresh-programs.py")
+    return {"version": version, "build": m[1]}
 
 
 def newest_world():

@@ -68,9 +68,11 @@ let
   # itself (its downloads are fetched through it, for their fingerprints),
   # and more to prove it with.
   recipes = {
+    antigravity-cli = pkgs.antigravity-cli;
     arrow-shooter = teamPrograms.arrow-shooter;
     brailleblaster = recipe ./brailleblaster.nix;
     claude-code = pkgs.claude-code;
+    codex = pkgs.codex;
     cthulhu = recipe ./cthulhu.nix;
     dectalk = recipe ./dectalk.nix;
     dectalk-pc = recipe ./dectalk-pc.nix;
@@ -87,6 +89,7 @@ let
     the-killer = recipe ./the-killer.nix;
   };
   moreProofs = {
+    codex = [ c.codex-window ];
     # Fenrir and Cthulhu speak in the core's own virtual machine test.
     fenrir = [ p.sona-console-menu-test ];
     dectalk-pc = [ c.dectalk-pc ];

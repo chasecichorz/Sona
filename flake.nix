@@ -1835,8 +1835,11 @@
           sona-dictate = pkgs.callPackage ./dictate.nix { };
           sona-reader = pkgs.callPackage ./reader.nix { };
           sona-assist = pkgs.callPackage ./assist.nix { };
-          # Claude Code as Sona builds it (claude-code.json, in sona.nix).
+          # Claude Code as Sona builds it (claude-code.json, in sona.nix), and
+          # Codex and Antigravity (program-versions.json).
           claude-code = pkgs.claude-code;
+          codex = pkgs.codex;
+          antigravity-cli = pkgs.antigravity-cli;
           virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
           xp-theme = pkgs.callPackage ./xp-theme.nix { };
           postroom = pkgs.callPackage ./postroom.nix { src = postroom; };
@@ -2684,6 +2687,27 @@
               ${self.packages.x86_64-linux.sona-chat-engine}/bin/sona-chat-engine \
               ${pkgs.murmur}/bin/mumble-server ${pkgs.xorg.xvfb}/bin/Xvfb \
               ${pkgs.pulseaudio}/bin ${pkgs.xdotool}/bin/xdotool ${./assist/sona-assist} $TMPDIR/t
+            touch $out
+          '';
+          # The real Codex, without a network or an account, still
+          # understands the Codex Window (checks/codex-real-test.py), and its
+          # voice part still finds the speaker and the microphone
+          # (checks/codex-voice-test.py). The daily refresh runs it for every
+          # new Codex (refresh.nix).
+          codex-window = pkgs.runCommand "sona-codex-window-check" {
+            nativeBuildInputs = [ pkgs.python3 pkgs.git ];
+            # Sona's settings for Codex, as on a computer. (Only the words:
+            # none of the programs they name is needed here.)
+            settings = builtins.unsafeDiscardStringContext
+              (made ./. { }).environment.etc."codex/config.toml".text;
+            passAsFile = [ "settings" ];
+          } ''
+            export HOME=$PWD/home
+            mkdir -p $HOME
+            python3 ${./checks/codex-real-test.py} ${./.} \
+              ${self.packages.x86_64-linux.codex}/bin/codex $settingsPath
+            python3 ${./checks/codex-voice-test.py} \
+              ${self.packages.x86_64-linux.codex} ${pkgs.pipewire}
             touch $out
           '';
           # The talking login screen takes a password typed before LightDM

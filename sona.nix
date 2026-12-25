@@ -685,6 +685,24 @@ in
         manifest = final.sonaVersions.claude-code;
       };
     })
+    # Codex, as OpenAI builds it, and so as new as OpenAI's (codex.nix).
+    (final: _: { codex = final.callPackage ./codex.nix { }; })
+    # Antigravity (agy), the newest version, with NixOS's own recipe: that
+    # says where Google keeps the program, and only the folder of the
+    # version is another.
+    (final: prev: {
+      antigravity-cli = prev.antigravity-cli.overrideAttrs (old:
+        let
+          new = final.sonaVersions.antigravity-cli;
+          address = builtins.match "(.*/antigravity-cli/)[^/]+(/.*)" old.src.url;
+        in {
+          inherit (new) version;
+          src = final.fetchurl {
+            url = lib.concatStringsSep "${new.version}-${new.build}" address;
+            inherit (new) hash;
+          };
+        });
+    })
     # Google Chrome (All Software in Sona Manager) only shows Linda its
     # web pages when it is told a screen reader is there, and it doesn't
     # notice Linda by itself, so pages read as nothing. This starts it with
@@ -1303,7 +1321,9 @@ in
   # (coderabbit/package.nix).
   ++ lib.optionals (have "developer-tools") [ pkgs.gh ]
   ++ lib.optional (have "claude-code") pkgs.claude-code
-  ++ lib.optional (have "codex") pkgs.codex
+  # (bubblewrap: Codex keeps the commands it runs in a sandbox with it, and
+  # complains at each start when it isn't there.)
+  ++ lib.optionals (have "codex") [ pkgs.codex pkgs.bubblewrap ]
   ++ lib.optional (have "antigravity") pkgs.antigravity-cli
   # The helpers behind the Gemini, GPT and Grok Windows (sona-gemini,
   # sona-gpt and sona-grok, in sona-tools.nix), each with its catalog entry:
