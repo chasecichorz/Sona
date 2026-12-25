@@ -307,6 +307,11 @@
       # question took the keyboard in the middle of the tests.
       testMachine = lib.recursiveUpdate testPerson {
         services.qemuGuest.enable = true;
+        # Never Christmas in a test machine: on December 25 Sona says its
+        # Christmas greeting 45 seconds after login (sona-sounds.py), and
+        # sona-vm-test's "Silence measures as silence" heard it (December
+        # 25, 2026). The greeting has its own check (checks/christmas-test.py).
+        environment.sessionVariables.SONA_XMAS_DATE = "07-01";
       };
 
       # A computer set up for Sona Kids (kids.nix): a child's account "kid"
