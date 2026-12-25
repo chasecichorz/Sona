@@ -168,7 +168,8 @@ check("method 4 has every 24-hour word", clock.voice_missing({n.lower(): n for n
 
 
 def words(method, h, m, h24=False):
-    return [w for w in clock.voice_words(method, h, m, h24) if not w.startswith("@")]
+    return [{"@00": "00.wav"}.get(w, w) for w in clock.voice_words(method, h, m, h24)
+            if w not in ("@h", "@m")]
 
 
 WANT = [
@@ -302,6 +303,27 @@ check("the alarm: announcement.wav, the time, alarm.wav",
       [os.path.basename(p) for p in clock.voice_sounds("test-voice", datetime(2026, 1, 1, 7, 15),
                                                        False, "alarm")],
       ["announcement.wav", "its.wav", "7.wav", "h.wav", "15.wav", "am.wav", "alarm.wav"])
+
+# A pack with no 00.wav ("o'clock"), as Steve's Vox Clocks: "It's 9 AM".
+os.rename(os.path.join(clock.VOICE_DIR, "test-voice", "00.wav"), os.path.join(TMP, "00.wav"))
+check("no 00.wav: the hour without o'clock",
+      [os.path.basename(p) for p in clock.voice_sounds("test-voice", datetime(2026, 1, 1, 9, 0),
+                                                       False)],
+      ["its.wav", "9.wav", "h.wav", "am.wav"])
+check("no 00.wav: still a complete pack",
+      clock.voice_missing(clock.voice_files(os.path.join(clock.VOICE_DIR, "test-voice")), 1), [])
+os.rename(os.path.join(TMP, "00.wav"), os.path.join(clock.VOICE_DIR, "test-voice", "00.wav"))
+
+# Two packs in one zip (Vox Clock III has a voice and a chime): each named.
+two = [(f"III/{n}", open(os.path.join(SRC, "voice", n), "rb").read())
+       for n in os.listdir(os.path.join(SRC, "voice"))]
+two += [(f"chimes/{n}", open(os.path.join(SRC, "voice", "1.wav"), "rb").read())
+        for n in METHODS[6]]
+got = clock.add_voice(zip_of(os.path.join(TMP, "Vox ClockIII.zip"), two))
+check("two packs in one zip, each named", sorted((k, n, m) for k, n, m, _ in got),
+      [("vox-clockiii-chimes", "Vox ClockIII, chimes", 6), ("vox-clockiii-iii", "Vox ClockIII, III", 1)])
+for k, *_ in got:
+    clock.remove_voice(k)
 
 # Control+Alt+K: the date in speech after the voice.
 clear()
