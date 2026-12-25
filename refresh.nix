@@ -141,6 +141,8 @@ let
     lindeck-classic = recipe ./lindeck-classic.nix;
     mega-city = recipe ./mega-city.nix;
     open-world = p.open-world;
+    # Its tests are in the "programs" check, which the refresh always runs.
+    pockettts-linda = recipe ./pockettts-linda.nix;
     rsgames = recipe ./rsgames.nix;
     steam-audio = recipe ./steam-audio.nix;
     teamtalk = recipe ./teamtalk.nix;

@@ -89,6 +89,27 @@ let
     exit 0
   '';
 
+  # The X server that LightDM starts, for the login screen or for the
+  # automatic login, always brings its own screen to the front as it
+  # starts (Xorg's xf86OpenConsole). Someone at a text console (Control+Alt+F2
+  # to F6) was taken away from it, and what they typed went into the login
+  # screen (December 24, 2026). So the X server, just before it starts,
+  # waits while one of those text consoles is in front, and starts once the
+  # first screen is (Control+Alt+F1), where the login screen then talks.
+  # LightDM waits for it as long as that takes. At a normal start of the
+  # computer the first screen is in front, and nothing waits. Not during
+  # the first-start setup (reset.nix), which has the first screen anyway.
+  xWaitsForScreen = pkgs.writeShellScript "X" ''
+    front() { ${pkgs.coreutils}/bin/cat /sys/class/tty/tty0/active 2>/dev/null; }
+    away() { case "$(front)" in tty[2-6]) return 0 ;; esac; return 1; }
+    if [ ! -e /var/lib/sona/first-start ] && away; then
+      ${pkgs.util-linux}/bin/logger -t sona-login "someone is at the text console $(front); the login screen starts when the first screen is in front (Control+Alt+F1)"
+      while away; do ${pkgs.coreutils}/bin/sleep 0.3; done
+      ${pkgs.util-linux}/bin/logger -t sona-login "$(front) is in front now; the login screen starts"
+    fi
+    exec ${pkgs.xorg.xorgserver.out}/bin/X "$@"
+  '';
+
   # Where Sona notes which settings LightDM read when it started. LightDM
   # reads /etc/lightdm/lightdm.conf only then, and NixOS does not restart
   # it in a rebuild (it would end the desktop someone is working in). So
@@ -241,6 +262,9 @@ in
         name = "sona-login";
       };
       services.xserver.displayManager.lightdm.greeters.gtk.enable = false;
+      # Not while someone is at another text console (xWaitsForScreen above).
+      # (NixOS names its X server here itself; this runs it after the wait.)
+      services.xserver.displayManager.xserverBin = lib.mkForce "${xWaitsForScreen}";
       # The desktop the login screen starts: Sona's.
       services.xserver.displayManager.lightdm.extraSeatDefaults =
         lib.optionalString (dm.defaultSession != null) "user-session = ${dm.defaultSession}\n"

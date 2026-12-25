@@ -204,6 +204,17 @@ means a free hidden display number such as :91 or :93, never :0.
   session bus). pacman needs --disable-sandbox there. It has Arch's own
   Python and C library and no /nix, so it shows what a NixOS check
   cannot: a library or a path that only exists on NixOS.
+- A library that was built on a Sona computer has the name of a folder of
+  the Nix store in it. In somebody's repository it keeps Sona from fetching
+  the repository at all: "fixed-output derivations must not reference
+  store paths". That was so with DECtalk PC, and two days later with Pocket
+  TTS. Take the file out while fetching (postFetch in pockettts-linda.nix).
+- Before you merge a recipe with a new source, make its mirror, and let Nix
+  fetch the source from there: nix build --rebuild with the recipe's "src".
+  What is in your own Nix store already is not fetched again, so nothing
+  tells you that it can't be. Pocket TTS went in without its mirror. No
+  other pull request could pass the checks then, and an update failed on
+  every computer that had pocket-tts.
 
 ## 3. Sound
 

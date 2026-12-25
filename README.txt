@@ -896,7 +896,12 @@ When nothing talks at all, press Control+Alt+H twice: Sona Assist opens
 speaking by itself, so a Sona helper can connect and fix the computer.
 
 The text consoles are still there: Control+Alt+F2 to F6, where Fenrir
-talks. After logging in at a text console, the Sona console menu opens by
+talks. While you are at one, the login screen (and the desktop that logs
+in by itself) does not take the screen away from you: if it was about to
+start, it waits, and starts when you come back with Control+Alt+F1. The
+login screen says nothing while another screen is in front, and says
+where you are each time you come back to it. After logging in at a text
+console, the Sona console menu opens by
 itself. Nothing has to be typed: Up and Down arrows go through the
 choices and Fenrir says each one, Enter picks it, and Escape goes back (a
 choice's number picks it at once too). Its choices: start the Sona

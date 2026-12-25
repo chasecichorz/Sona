@@ -216,6 +216,18 @@ December 25, 2026
 December 24, 2026
 -----------------
 
+- The login screen no longer takes the screen away from you when you are
+  at a text console. If you went to one (Control+Alt+F2) while the
+  computer was starting, the login screen brought itself to the front as
+  it started, and what you typed went into it. Now it waits while you are
+  at a text console, and starts when you come back to the first screen
+  with Control+Alt+F1. It says nothing while another screen is in front,
+  and says where you are each time you come back to it, with anything
+  that happened meanwhile (a wrong password, say). The same goes for the
+  desktop that logs in by itself. It cannot be turned off: Control+Alt+F1
+  is all it takes to go to the login screen. It works after the next
+  restart.
+
 - Mega City, Chase's online audio game, has its biggest update: it is now
   a whole city life, with everything from Open World. 14 towns to travel
   between by car, bus, train, plane or taxi, dollars and a bank with a
