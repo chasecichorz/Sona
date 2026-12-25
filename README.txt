@@ -4119,6 +4119,17 @@ device that was never paired asks before it connects. Blueman's own
 pairing pop-ups are switched off for this (in Blueman's plugin list,
 AuthAgent; switch it back on there if you prefer them).
 
+The same program can also look for devices itself. Open Your Phone on This
+Computer in the Main Menu, and in Pair headphones, keyboards, mice and
+braille displays choose the kind: Headphones or speakers, Keyboard, Mouse
+or trackpad, or Braille display. Put the device in pairing mode and choose
+Search for devices: it looks for 20 seconds and says each one it finds.
+Choose yours in Devices found, then Pair and connect. For a keyboard, type
+the code you hear on that keyboard and press Enter on it. After headphones
+it asks whether all sound should play through them (Play sound on this
+computer again goes back), and after a braille display whether the screen
+reader should use it. Forget this device removes one.
+
 Your phone on this computer (the button on the Bluetooth page, or Your
 Phone on This Computer in the Main Menu) opens the same program at that
 part. Choose My phone is an iPhone, or an Android phone, then:
