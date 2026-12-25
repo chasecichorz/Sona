@@ -130,7 +130,7 @@
       "sona-codex-access"
     ],
     "id": "codex",
-    "mb": 700,
+    "mb": 520,
     "minimal": false,
     "name": "Codex",
     "with": "The Codex Window and Codex's screen reader shortcuts go too."
@@ -144,7 +144,7 @@
       "sona-antigravity"
     ],
     "id": "antigravity",
-    "mb": 270,
+    "mb": 380,
     "minimal": false,
     "name": "Antigravity",
     "with": "The Antigravity Window goes too."
@@ -165,7 +165,7 @@
     "with": "The Gemini Window goes too."
   },
   {
-    "about": "OpenAI's GPT through Codex, in a window of its own. It needs a ChatGPT account or an OpenAI API key",
+    "about": "OpenAI's GPT through Codex, in a window of its own. It needs a ChatGPT account or an OpenAI API key, and 520 MB more if you have removed Codex",
     "by": "Brandon",
     "commands": [
       "codex-acp",

@@ -24,6 +24,127 @@ December 25, 2026
   the System Tray is still only there if you installed it (Sona Manager,
   All Software, Made by the Sona team).
 
+- The Sona Main Menu's search finds Sona Manager's settings too. Type
+  everyday words, such as "dark mode", "uninstall" or "bluetooth", and
+  "Display, in Sona Manager" (and so on) is in the list; Enter opens Sona
+  Manager there. Nothing to turn on.
+
+- Sounds you can see, for deaf and hard of hearing people: Sona Manager,
+  Sound and Speech, Sound has two new switches. "Flash the window when a
+  program rings the bell" flashes the window's frame for the bell.
+  "Show a note on screen for Sona's sounds" shows a short notice when you
+  log in or out, a USB device is plugged in or pulled out, or the power
+  cable is. Both are off unless you switch them on.
+
+- An accent color: Sona Manager, Display, Look, Accent color colors the
+  highlights and the selected item: blue, teal, green, yellow, orange,
+  red, pink, purple or slate. Programs started after the change show it.
+  Every account keeps the theme's own until you pick one; lines you wrote
+  yourself in ~/.config/gtk-3.0/gtk.css stay as they are.
+
+- Night light: Sona Manager, Display, Look, Night light makes the screen
+  warmer in the evenings and at night (8 PM to 7 AM), or always, in the
+  Sona desktop. "Night light warmth" picks a little warm, warm or very
+  warm. It is off unless you switch it on.
+
+- Mouse pointers in black, white and amber: Sona Manager, Display, Look,
+  Pointer. The Bibata pointers come with Sona now, for people who need
+  to see the pointer easily. Nothing changes until you pick one.
+
+- Bigger windows and text in one place: Sona Manager, Display, Look has
+  "Make everything bigger" (automatic, normal or twice as big) and "Text
+  scale" (100 to 200 percent). Sona had these settings, but only MATE's
+  own settings could change them. Nothing changes until you pick one;
+  some programs show the new size once they are started again.
+
+- A whole look in one choice: Sona Manager, Display, Look, Whole look.
+  Pick Windows XP (the look Sona has had), Light, Dark, High contrast black
+  on white, or High contrast white on black, and the buttons and menus,
+  icons and window borders change together. The dark looks also ask web
+  browsers and newer programs to use their dark style. For sighted and
+  low-vision people mostly; Linda reads the same either way. Nothing
+  changes until you choose one, and each part can still be changed on its
+  own in the same list.
+
+- Changing desktops (Sona Manager, Desktops, or sona desktop) works at
+  the next log out however the desktop ends. Before, the login screen
+  kept its old settings unless you logged out with Control+Alt+Delete and
+  automatic login was on: after a crash or another desktop's own Log out,
+  the old desktop came back, even one that had just been removed. And
+  after the Sona desktop, KDE's startup programs, Linda too, started
+  before KDE was ready and fell over, so KDE was silent for half a minute.
+  This works from the first restart of the computer after this update.
+  Nothing to turn on or off.
+
+- Codex and Antigravity, the AI helpers of OpenAI and Google, now stay at
+  their newest versions too, and update every day like Claude Code.
+  Before, they waited for NixOS's stable branch: Codex was at 0.171.0
+  while 0.180.0 was out, and Antigravity at 1.5.13 while 1.6.5 was out.
+  Codex is now the program that OpenAI itself hands out, and a quarter
+  smaller. The GPT Window uses the same Codex now, and no longer brings an
+  older one of 700 MB. Each new Codex is first tried with both windows,
+  and in a terminal with Sona's shortcuts and speech.
+  Your sign-in and conversations stay. Codex itself does not look for new
+  versions any more, as Sona does that; to have it look too, write
+  check_for_update_on_startup = true at the top of config.toml in the
+  folder .codex.
+
+- The Codex Window tells you about every command that Codex runs. Before,
+  it took many of them for yours: it said nothing when one started, and
+  "Your command finished" when it ended.
+
+- More programs now update every day, also on weekly updates: Claude Code,
+  TeamTalk, BrailleBlaster, RS Games, Freight Fate, Arrow Shooter, Open
+  World, Mega City and The Killer. Before, they waited for the weekly
+  Sona. As with the other apps, one that is open is updated after you
+  close it (Claude Code at once: the new one runs the next time you start
+  it). And the notice after app updates only names programs that you have
+  on this computer. To choose for yourself: Sona Manager, Updates, Update
+  apps by myself every day.
+
+- An app update that you take back (Undo last change, or Recent Changes)
+  stays away now. Before, the same version came again the next day. The
+  next newer version comes as usual. And an app that could not be updated
+  on your computer is tried again after two days.
+
+- The boot menu always keeps a way back. When old system versions are
+  cleaned up, Sona now also keeps the last one with the Sona from before,
+  and the one your computer was started with. With apps updating on most
+  days, the three that were kept would soon all have been the same Sona.
+  To choose what is cleaned: Sona Manager, Disk Space, Scheduled cleaning.
+
+- On Arch, all of Sona's programs update every day now: the team's games
+  and programs, BrailleBlaster, Space Battles and Sona Telegram too, not
+  only some of them. To choose for yourself: Sona Manager, Updates, Update
+  apps by myself every day.
+
+- Sona Bluetooth Pairing 1.3, by Carol: its window can now look for
+  headphones, speakers, keyboards, mice and braille displays, and pair the
+  one you choose. It says the name of each device it finds. After
+  headphones it asks whether all sound should play through them, and after
+  a braille display whether your screen reader should use it. Open Your
+  Phone on This Computer in the Main Menu, or pair as before in Sona
+  Manager, Devices, Bluetooth.
+
+- No program in Sona is left behind any more. Every day, Sona looks for
+  newer versions of everything it brings: NixOS, Linda, Sona's own
+  programs, the team's games and programs, and other people's, such as
+  Fenrir, Cthulhu, DECtalk, TeamTalk, BrailleBlaster, RS Games and Freight
+  Fate. Before, more than forty of them only got newer when someone
+  remembered to look. Each new version is built, started and tested
+  first. One that does not work stays at the version you have, and no
+  longer holds back the others. It all comes with your normal updates.
+  Nothing to turn on.
+
+- Health Access, Spell Buddy and Time For Gold Bible open from the Main
+  Menu now. Choosing them there did nothing before.
+
+- Claude Code now stays at its newest version. Before, it waited for
+  NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was
+  out). Now Sona looks for a new Claude Code every day and brings it in
+  with your normal updates. Claude Code's own self-updater stays off, as
+  Sona does the updating. Nothing to turn on.
+
 - The Talking Clock can say the time in a recorded voice, with the voice
   packs of Steve's Talking Clock: the Sharp Talking Time, the Vox Clocks,
   old speech synthesizers and many more. Add one in Sona Manager, Sound and
