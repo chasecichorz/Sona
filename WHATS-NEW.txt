@@ -7,7 +7,7 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
-December 24, 2026
+December 25, 2026
 -----------------
 
 - Want to help with Sona? CONTRIBUTING.txt now explains every way, in
@@ -15,6 +15,26 @@ December 24, 2026
   updates, trying Sona on your own computer, helping others, improving
   the manual, sharing a program, and changing Sona itself. The manual has
   a short "Helping with Sona" section that points to it.
+
+- Ho ho ho! On Christmas Day, Sona says "Merry Christmas from the Sona
+  team" once, in your screen reader's voice, about a minute after you log
+  in. If your computer was already on through the night, it waits until
+  8 in the morning. It is said once a year, on December 25 only, and
+  changes nothing else.
+
+
+December 24, 2026
+-----------------
+
+- Mega City, Chase's online audio game, has its biggest update: it is now
+  a whole city life, with everything from Open World. 14 towns to travel
+  between by car, bus, train, plane or taxi, dollars and a bank with a
+  card, jobs, college, homes, family and children, friends visiting, ride
+  share with real players, shops, music for each place, and the weather.
+  Characters you already have are kept, and coins become dollars once.
+  Its server on sonalinux.com is open again. Install it in Sona Manager,
+  All Software, Games, or with: sona add sona-mega-city. If you have it
+  already, Update everything brings the new version.
 
 - Fixed: some laptops had Wi-Fi but no internet after the last update.
   The new Linux kernel 7.4 broke Realtek's newest Wi-Fi cards (RTL8922AE):
