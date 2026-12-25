@@ -47,6 +47,11 @@
     <key name="window-scaling-factor" type="i"><default>0</default></key>
     <!-- Dots per inch for text; 0 is the usual 96. -->
     <key name="font-dpi" type="d"><default>0</default></key>
+    <!-- Whether programs that have a light and a dark style of their own
+         (web browsers, GTK 4 programs) use the dark one: 'default' (their
+         own choice), 'prefer-dark' or 'prefer-light'. A whole look in Sona
+         Manager (Display, Look) sets it with the theme. -->
+    <key name="color-scheme" type="s"><default>'default'</default></key>
   </schema>
 
   <!-- Desktop sounds: the sound pack, and whether they play at all. -->

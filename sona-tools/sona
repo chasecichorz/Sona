@@ -3505,8 +3505,56 @@ def look_choices(what):
     return sorted(found, key=str.lower)
 
 
-LOOK_ROWS = [("gtk-theme", "Buttons and menus"), ("icon-theme", "Icons"),
+LOOK_ROWS = [("whole-look", "Whole look"),
+             ("gtk-theme", "Buttons and menus"), ("icon-theme", "Icons"),
              ("window-theme", "Window borders and title bars"), ("font-name", "Text size")]
+
+# Whole looks: buttons and menus, icons and window borders chosen together,
+# and whether programs with a dark style of their own use it. Offered in
+# Display, Look; nothing changes a look someone already chose. Windows XP is
+# the look Sona starts with (org.sona.desktop.gschema.xml).
+WHOLE_LOOKS = [
+    ("xp", "Windows XP", {"gtk-theme": "Windows XP Luna", "icon-theme": "Windows XP",
+                          "window-theme": "Windows XP Luna", "color-scheme": "default"}),
+    ("light", "Light", {"gtk-theme": "Menta", "icon-theme": "menta",
+                        "window-theme": "Menta", "color-scheme": "prefer-light"}),
+    ("dark", "Dark", {"gtk-theme": "BlackMATE", "icon-theme": "mate",
+                      "window-theme": "BlackMATE", "color-scheme": "prefer-dark"}),
+    ("contrast", "High contrast, black on white",
+     {"gtk-theme": "HighContrast", "icon-theme": "HighContrast",
+      "window-theme": "HighContrast", "color-scheme": "prefer-light"}),
+    ("contrast-dark", "High contrast, white on black",
+     {"gtk-theme": "HighContrastInverse", "icon-theme": "HighContrast",
+      "window-theme": "HighContrastInverse", "color-scheme": "prefer-dark"}),
+]
+THEME_KEYS = ("gtk-theme", "icon-theme", "window-theme")
+
+
+def whole_looks():
+    """The whole looks this computer can show: every theme they name is
+    installed."""
+    have = {key: set(look_choices(key)) for key in THEME_KEYS}
+    return [(ident, name, values) for ident, name, values in WHOLE_LOOKS
+            if all(values[key] in have[key] for key in THEME_KEYS)]
+
+
+def whole_look_now(get):
+    """The name of the whole look the settings now are (get(key) reads one),
+    or "" when they are a mix of the person's own."""
+    for _, name, values in WHOLE_LOOKS:
+        if all(get(key) == values[key] for key in THEME_KEYS):
+            return name
+    return ""
+
+
+def set_whole_look(st, values):
+    """Set one whole look into the settings st (Sona's own, or MateLook in
+    MATE, which has no light or dark setting: that part is left out)."""
+    for key in THEME_KEYS:
+        st.set_string(key, values[key])
+    schema = getattr(getattr(st, "props", None), "settings_schema", None)
+    if schema is not None and schema.has_key("color-scheme"):
+        st.set_string("color-scheme", values["color-scheme"])
 TEXT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32]
 
 
@@ -22674,6 +22722,10 @@ def run_gui(update=False, tab=None, fix=None):
             rows = []
             if st:
                 for key, what in LOOK_ROWS:
+                    if key == "whole-look":
+                        rows.append((key, f"{what}: "
+                                     + (whole_look_now(st.get_string) or "your own mix")))
+                        continue
                     value = st.get_string(key)
                     if key == "font-name":
                         value = f"{font_size(value)[1]} points"
@@ -22690,6 +22742,22 @@ def run_gui(update=False, tab=None, fix=None):
             if not key or not st:
                 return
             what = dict(LOOK_ROWS)[key]
+            if key == "whole-look":
+                looks = whole_looks()
+                if not looks:
+                    self.say("No whole looks are installed on this computer.")
+                    return
+                names = [name for _, name, _ in looks]
+                now = whole_look_now(st.get_string)
+                got = self.choose_from(what, names, {}, current=now or None)
+                if not got:
+                    return
+                set_whole_look(st, dict((n, v) for _, n, v in looks)[got])
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {got}. Buttons and menus, icons and window borders "
+                         "changed together.")
+                return
             now = st.get_string(key)
             if key == "font-name":
                 family, size = font_size(now)

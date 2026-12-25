@@ -10,6 +10,15 @@ says.
 December 25, 2026
 -----------------
 
+- A whole look in one choice: Sona Manager, Display, Look, Whole look.
+  Pick Windows XP (the look Sona has had), Light, Dark, High contrast black
+  on white, or High contrast white on black, and the buttons and menus,
+  icons and window borders change together. The dark looks also ask web
+  browsers and newer programs to use their dark style. For sighted and
+  low-vision people mostly; Linda reads the same either way. Nothing
+  changes until you choose one, and each part can still be changed on its
+  own in the same list.
+
 - The Talking Clock can say the time in a recorded voice, with the voice
   packs of Steve's Talking Clock: the Sharp Talking Time, the Vox Clocks,
   old speech synthesizers and many more. Add one in Sona Manager, Sound and
