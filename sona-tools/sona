@@ -3509,7 +3509,39 @@ LOOK_ROWS = [("whole-look", "Whole look"),
              ("gtk-theme", "Buttons and menus"), ("icon-theme", "Icons"),
              ("window-theme", "Window borders and title bars"), ("font-name", "Text size"),
              ("window-scaling-factor", "Make everything bigger"),
-             ("font-dpi", "Text scale"), ("cursor-theme", "Pointer")]
+             ("font-dpi", "Text scale"), ("cursor-theme", "Pointer"),
+             ("night-when", "Night light"), ("night-warmth", "Night light warmth")]
+# Night light (sona-settings warms the screens; the Sona desktop only).
+NIGHT_WHEN = [("off", "Off"), ("night", "Evenings and nights, 8 PM to 7 AM"),
+              ("always", "Always on")]
+NIGHT_WARMTH = [("5000", "A little warm"), ("4000", "Warm"), ("3000", "Very warm")]
+
+
+def night_settings():
+    """Gio.Settings of night light, in the Sona desktop (where sona-settings
+    runs, which does it); None elsewhere."""
+    return settings_if_there("org.sona.desktop.night-light") if in_sona_desktop() else None
+
+
+def night_words(key, st):
+    """What a night light row says, from its settings st."""
+    if key == "night-when":
+        when = st.get_string("when")
+        if when == "night":
+            return (f"Evenings and nights, {hour_words(st.get_int('from-hour'))} to "
+                    f"{hour_words(st.get_int('to-hour'))}")
+        return dict(NIGHT_WHEN).get(when, "Off")
+    k = str(st.get_int("warmth"))
+    return dict(NIGHT_WARMTH).get(k, f"{k} kelvin")
+
+
+def hour_words(hour):
+    hour = int(hour) % 24
+    if hour == 0:
+        return "midnight"
+    if hour == 12:
+        return "noon"
+    return f"{hour % 12} {'AM' if hour < 12 else 'PM'}"
 # Pointers whose names say little: their look in words. Others are listed
 # by name.
 POINTER_NAMES = {
@@ -22780,6 +22812,11 @@ def run_gui(update=False, tab=None, fix=None):
                         rows.append((key, f"{what}: "
                                      + (whole_look_now(st.get_string) or "your own mix")))
                         continue
+                    if key in ("night-when", "night-warmth"):
+                        night = night_settings()
+                        if night is not None:
+                            rows.append((key, f"{what}: {night_words(key, night)}"))
+                        continue
                     if key == "cursor-theme":
                         mouse = desktop_settings("mouse")
                         if mouse is not None and has_setting(mouse, key):
@@ -22822,6 +22859,26 @@ def run_gui(update=False, tab=None, fix=None):
                 self.refresh_look()
                 self.say(f"{what}: {got}. Buttons and menus, icons and window borders "
                          "changed together.")
+                return
+            if key in ("night-when", "night-warmth"):
+                night = night_settings()
+                if night is None:
+                    return
+                if key == "night-when":
+                    choices, now = NIGHT_WHEN, night.get_string("when")
+                else:
+                    choices, now = NIGHT_WARMTH, str(night.get_int("warmth"))
+                got = self.choose_from(what, [c for c, _ in choices], dict(choices),
+                                       current=now if now in dict(choices) else None)
+                if not got:
+                    return
+                if key == "night-when":
+                    night.set_string("when", got)
+                else:
+                    night.set_int("warmth", int(got))
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {night_words(key, night)}.")
                 return
             if key == "cursor-theme":
                 mouse = desktop_settings("mouse")

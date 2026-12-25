@@ -1030,7 +1030,9 @@ again at once, on NixOS and Arch: the screen reader is the one you chose
   buttons and the pointer twice as big, and "Text scale" makes all text
   bigger, from 125 to 200 percent. "Pointer" picks the mouse pointer's
   look: black, white or amber Bibata pointers come with Sona. Its size is
-  in the Keyboard category.
+  in the Keyboard category. "Night light" makes the screen warmer, easier
+  on the eyes, in the evenings and at night (8 PM to 7 AM) or always, in
+  the Sona desktop; "Night light warmth" says how warm.
 - The programs: Pluma for text files, Atril for PDFs, Eye of MATE for
   pictures, Engrampa for archives such as .zip files, MATE Terminal
   (Control+Alt+T; Terminator is still installed), and Calculator. They
