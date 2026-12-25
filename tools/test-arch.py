@@ -22,8 +22,10 @@ from this checkout's nixpkgs ("nix shell --inputs-from"). It took 6 minutes on D
 4. Updates the whole computer with Sona Manager's Updates category: Check for updates, Install
    now, the password typed into the Sona desktop's password window, then pacman -Syu from
    Arch's mirrors and sonalinux.com/arch, as on a person's computer. The disc is older than the
-   repositories, so there is always something to update. (Without --sona-tools it uses the
-   Sona Manager of the published packages.)
+   repositories, so there is always something to update. (Without --sona-tools the update is
+   made by the Sona Manager the disc installed, which can be older than the published one; the
+   disc of December 23, 2026 has one that stops at Arch's sdl2-compat. Use --sona-tools to test
+   today's.)
 5. Starts the updated computer again: Linda must be heard, and Sona Manager's Check for updates
    must say that nothing is left to install.
 
@@ -33,6 +35,17 @@ Options:
   --package FILE        a locally built package (NAME-VERSION-x86_64.pkg.tar.zst), put in place
                         before the checks; more than one may be given. It goes into a repository
                         of its own, first in pacman.conf, so the update keeps it.
+  --offer FILE          a locally built package, offered as Sona's repository offers a new one:
+                        not installed first. It goes into a repository of its own, first in
+                        pacman.conf, whose address has sonalinux.com/arch in it, so that Sona
+                        Manager takes it for Sona's (its app updates look only there) and the
+                        update finds it. More than one may be given.
+  --apps-first          in Updates, first the update (which a Sona Manager from before December
+                        24, 2026 stops at Arch's sdl2-compat; it also fetches every repository's
+                        list, which Update apps now needs), then Update apps now with the
+                        password, a wait for what it brought to finish, and the update again.
+                        That is what a person with an older Sona Manager does and is then told
+                        (sona-manager-catch-up in the Arch packaging).
   --sona-tools SOURCE   a Sona checkout's programs, put in place of the installed files made
                         from them before the checks, and again after every pacman run (so the
                         update runs with them too). SOURCE is a folder (". " for this one) or a
@@ -100,6 +113,8 @@ def parse():
     p = argparse.ArgumentParser(description="Sona on Arch in a hidden virtual machine.")
     p.add_argument("--disc")
     p.add_argument("--package", action="append", default=[])
+    p.add_argument("--offer", action="append", default=[])
+    p.add_argument("--apps-first", action="store_true")
     p.add_argument("--sona-tools")
     p.add_argument("--disk")
     p.add_argument("--keep", action="store_true")
@@ -108,9 +123,9 @@ def parse():
     p.add_argument("--cache", default=os.path.join(
         os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "sona-test-arch"))
     o = p.parse_args()
-    for f in o.package:
+    for f in o.package + o.offer:
         if not (os.path.isfile(f) and f.endswith(".pkg.tar.zst")):
-            p.error(f"--package {f}: not a package file (NAME-VERSION-ARCH.pkg.tar.zst)")
+            p.error(f"{f}: not a package file (NAME-VERSION-ARCH.pkg.tar.zst)")
     if o.disk and not os.path.isfile(o.disk):
         p.error(f"--disk {o.disk}: there is no such file")
     if o.disc and not os.path.isfile(o.disc):
@@ -198,6 +213,14 @@ class Test:
             for f in self.o.package:
                 shutil.copy(f, os.path.join(folder, "packages"))
                 self.say("local package:", os.path.basename(f))
+        if self.o.offer:
+            os.makedirs(os.path.join(folder, "offered"))
+            for f in self.o.offer:
+                shutil.copy(f, os.path.join(folder, "offered"))
+                self.say("offered package:", os.path.basename(f))
+        if self.o.apps_first:
+            with open(os.path.join(folder, "apps-first"), "w") as f:
+                f.write("Update apps now first\n")
         if self.o.sona_tools:
             self.tools_tar(self.o.sona_tools, os.path.join(folder, "sona-tools.tar"))
         if self.o.drives:
@@ -462,6 +485,13 @@ class Test:
                 self.fail(f"start {name}: nothing was heard after the update")
             if "support" not in manager.lower():
                 self.fail(f"start {name}: Linda did not read Get Support when Sona Manager opened")
+            if phase == "check" and self.o.apps_first:
+                apps = self.between(heard, marks, "update-apps", "notice")
+                self.say(f"start {name}, heard in Update apps now and after: {apps[:700] or '(nothing)'}")
+                # Parts of the notice, since whisper mishears some ("brought up to read").
+                if "caught-up" in dict(marks) and not any(
+                        w in apps.lower() for w in ("computer again", "brought up", "then install now")):
+                    self.fail(f"start {name}: the notice that Sona Manager caught up was not heard")
             if phase == "check":
                 for word in ("update", "speech", "install"):
                     if word not in manager.lower():
@@ -503,7 +533,7 @@ class Test:
                 self.extra += ["-drive", f"file={image},if=none,id={serial.lower()},format=qcow2",
                                "-device", f"virtio-blk-pci,drive={serial.lower()},serial={serial}"]
         later = [("drives", 2400), ("drives-after", 1800)] if self.o.drives else [("check", 9000), ("after", 1800)]
-        steps = ([("local", 1800)] if self.o.package or self.o.sona_tools else []) + later
+        steps = ([("local", 1800)] if self.o.package or self.o.offer or self.o.sona_tools else []) + later
         for number, (phase, limit) in enumerate(steps, 2):
             self.say(f"{number}. {phase}, after {self.minutes()} minutes")
             text = self.boot(disk, drive, phase, limit)

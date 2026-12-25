@@ -12,8 +12,9 @@
 # passes; one that also changes a file of Sona itself is sent to a
 # maintainer, but only noted on a branch of Sona's own repository; a
 # short rev, a hash in the wrong form, a missing field or an unknown one,
-# a taken id or command, an orphan recipe and a program moved to another
-# repository are each caught; a wrong hash, no license file, an unfree
+# a taken id or command, an orphan recipe, a recipe that downloads
+# something else (however its fingerprint is written) and a program moved to
+# another repository are each caught; a wrong hash, no license file, an unfree
 # license and a failed build are each caught with what to fix; and the
 # merge gate merges a fork's pull request only when the check passed on
 # its newest commit, a trusted reviewer approved that very commit, nobody
@@ -227,6 +228,23 @@ for what, entry, words in cases:
     code, text = scenario(add(entry), offline=True)
     check(f"caught: {what}", code == 1 and words in text and "needs fixing" in text.splitlines()[0])
 
+# "fromCommunity" (a program promoted from Sona Community, sona_community.py):
+# an author's update may keep it as it was, but only a maintainer sets,
+# changes or drops it, because it hides that community program's own entry.
+promoted = dict(GOOD, fromCommunity="talking-dice")
+check("an update that keeps fromCommunity as it was is fine",
+      m.entry_problems("talking-dice", dict(promoted, version="1.0.1"), promoted, {}) == [])
+new_promoted = m.entry_problems("talking-dice", promoted, None, {})
+check("a new fromCommunity needs a maintainer",
+      len(new_promoted) == 1 and "needs a maintainer" in new_promoted[0])
+dropped = m.entry_problems("talking-dice", GOOD, promoted, {})
+check("dropping fromCommunity needs a maintainer",
+      len(dropped) == 1 and "needs a maintainer" in dropped[0])
+code, text = scenario(add(promoted), offline=True)
+check("a new program with fromCommunity goes to a maintainer, not back to its author",
+      code == 1 and "a maintainer must review this" in text.splitlines()[0]
+      and "is not a field" not in text)
+
 code, text = scenario(add(pid="spell-buddy"), offline=True)
 check("caught: changing an existing program to another repository needs a maintainer",
       code == 1 and "Moving a program to another repository needs a maintainer" in text
@@ -250,6 +268,16 @@ def orphan(cat):
         f.write(RECIPE)
 code, text = scenario(orphan, offline=True)
 check("caught: a recipe without its catalog entry", code == 1 and "has no new or changed entry" in text)
+
+SRI, NIX32 = "sha256-" + "A" * 43 + "=", "0" * 52
+for line, ok in ((f'hash = "{SRI}";', False), (f'sha256 = "{NIX32}";', False), (f'"hash" = "{SRI}";', False),
+                 (f"hash = ''{SRI}'';", False), (f'let print = "{NIX32}"; in {{ sha256 = print; }}', False),
+                 (f'sha1 = "{"0a" * 20}";', False), (f'fetchurl "x" "{SRI}"', False),
+                 (f'vendorHash = "{SRI}";', True), (f'"cargoHash" = "{SRI}";', True),
+                 ("inherit (app) hash;", True), ('version = "1.2.3"; about = "sha256 is a sum";', True)):
+    code, text = scenario(add(recipe=RECIPE + "\n# " + line + "\n"), offline=True)
+    check(f"{'fine' if ok else 'caught'}: a recipe with {line[:24]}... in it",
+          (code == 0) == ok and ("downloads something besides" in text) != ok)
 
 def update(cat):
     cat["spell-buddy"]["rev"] = "f" * 40

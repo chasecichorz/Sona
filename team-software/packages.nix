@@ -22,8 +22,23 @@ let
     inherit (app) hash;
   };
 
+  # A program's own files go in whole, so a file that its next version adds
+  # is there with no change here. Until December 2026 each program had a
+  # list of its files in this place; Gypsy Princess Rescue 3 reads three
+  # new ones, and would not have started. Only what can't matter on Linux
+  # stays out: the other systems' versions (up to 27 MB), and the tests.
+  copyProgram = id: ''
+    for one in *; do
+      case $one in
+        mobile|android|ios|windows|macos|make_mobile.py) ;;
+        tests|test_*|install-local.sh|flake.lock|*.nix) ;;
+        *) cp -r "$one" "$out/share/${id}/" ;;
+      esac
+    done
+  '';
+
   gtk = id: {
-    interpreter, files, entry, module ? null, desktop ? "", icon ? "", runtime ? [ ],
+    interpreter, entry, module ? null, desktop ? "", icon ? "", runtime ? [ ],
     libraries ? [ ], wrapperArgs ? "", extraInstall ? "", license ? lib.licenses.agpl3Plus,
   }:
     let app = catalog.${id}; in
@@ -38,9 +53,12 @@ let
       installPhase = ''
         runHook preInstall
         mkdir -p "$out/share/${id}"
-        cp -r ${files} "$out/share/${id}/"
+        ${copyProgram id}
         ${lib.optionalString (desktop != "") ''
           install -Dm644 ${desktop} "$out/share/applications/${baseNameOf desktop}"
+          # Some entries start the program in its author's own home folder
+          # (Exec=/home/...), which is on no other computer.
+          sed -E -i 's|^(Exec=)[^ ]*/|\1|' "$out/share/applications/${baseNameOf desktop}"
         ''}
         ${lib.optionalString (icon != "") ''
           install -Dm644 ${icon} "$out/share/icons/hicolor/scalable/apps/${baseNameOf icon}"
@@ -72,12 +90,10 @@ let
     interpreter = "${python (_: [ ])}/bin/python3";
     entry = lib.replaceStrings [ "-" ] [ "_" ] id + ".py";
     desktop = "${id}.desktop";
-    files = "app_voices.py " + (lib.replaceStrings [ "-" ] [ "_" ] id) + ".py";
   } // args);
   gstLibraries = with pkgs.gst_all_1; [ gstreamer gst-plugins-base gst-plugins-good ];
   jsApp = id: desktopId: args: gtk id ({
     interpreter = "${pkgs.gjs}/bin/gjs";
-    files = "www linux";
     entry = "linux/main.js";
     desktop = "data/${desktopId}.desktop";
     icon = "data/${desktopId}.svg";
@@ -88,7 +104,6 @@ let
   lessonApp = id: desktopId:
     let module = lib.replaceStrings [ "-" ] [ "_" ] id; in
     pythonApp id {
-      files = module;
       inherit module;
       desktop = "data/${desktopId}.desktop";
       icon = "data/${desktopId}.svg";
@@ -100,10 +115,10 @@ let
     libraries = [ enchant ];
     wrapperArgs = ''--set DICPATH ${hunspellDicts.en_US}/share/hunspell:${hunspellDicts.en_GB-ise}/share/hunspell'';
   };
-  helperApp = id: prefix: files: runtime:
+  helperApp = id: prefix: runtime:
     let upper = lib.toUpper prefix; in
     pythonApp id {
-      inherit files runtime;
+      inherit runtime;
       # Upstream does not specify redistribution terms. Users build from
       # the upstream source as with Sona's other unfree packages.
       license = lib.licenses.unfree;
@@ -131,19 +146,14 @@ let
 in
 withContributed {
   arrow-shooter = pkgs.callPackage ./arrow-shooter.nix { };
-  by-faith-not-by-sight = pythonApp "by-faith-not-by-sight" {
-    files = "app_voices.py by_faith.py bf_*.py";
-    entry = "by_faith.py";
-  };
+  by-faith-not-by-sight = pythonApp "by-faith-not-by-sight" { entry = "by_faith.py"; };
   dice-dash-party = pythonApp "dice-dash-party" { };
   gypsy-princess-rescue = pythonApp "gypsy-princess-rescue" {
-    files = "realm_game.py minigames.py profiles.py assets";
     entry = "realm_game.py";
     desktop = "";
     libraries = gstLibraries;
     license = lib.licenses.gpl3Plus;
     extraInstall = ''
-      install -Dm644 www/manual.js "$out/share/gypsy-princess-rescue/www/manual.js"
       install -Dm644 ${pkgs.makeDesktopItem {
         name = "gypsy-princess-rescue";
         desktopName = "Gypsy Princess Rescue";
@@ -174,18 +184,15 @@ withContributed {
   sona-kids-storybook = lessonApp "sona-kids-storybook" "org.sona.KidsStorybook";
   sona-kids-tv = jsApp "sona-kids-tv" "org.sona.KidsTV" { license = lib.licenses.agpl3Plus; };
   sona-quiz = pythonApp "sona-quiz" {
-    files = "sona_quiz.py quiz_core.py songs.json";
     wrapperArgs = ''--set SONA_QUIZ_DATA "$out/share/sona-quiz"'';
     license = lib.licenses.gpl3Plus;
   };
   spell-buddy = pythonApp "spell-buddy" spelling;
   thunder-ridge-heroes = jsApp "thunder-ridge-heroes" "org.sona.ThunderRidgeHeroes" { };
-  time-for-gold-bible = pythonApp "time-for-gold-bible" {
-    files = "app_voices.py time_for_gold_bible.py lamp_data.py data";
-  };
+  time-for-gold-bible = pythonApp "time-for-gold-bible" { };
   treetop-scramble = pythonApp "treetop-scramble" { };
-  uefi-settings = helperApp "uefi-settings" "uefi_settings" "uefi_*.py" [ ];
-  usb-utility = helperApp "usb-utility" "usb_utility" "usb_*.py" (with pkgs; [
+  uefi-settings = helperApp "uefi-settings" "uefi_settings" [ ];
+  usb-utility = helperApp "usb-utility" "usb_utility" (with pkgs; [
     util-linux dosfstools exfatprogs ntfs3g hfsprogs dmg2img _7zz ms-sys wimlib e2fsprogs coreutils systemd
   ]);
   orca-bridge = pkgs.stdenvNoCC.mkDerivation {

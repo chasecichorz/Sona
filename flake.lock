@@ -51,11 +51,11 @@
     "codex-access": {
       "flake": false,
       "locked": {
-        "lastModified": 1797446822,
-        "narHash": "sha256-FTavbvx94b4ytBU2LS3BVUQ7PzDgVrmzLwitgN7fpCY=",
+        "lastModified": 1798236141,
+        "narHash": "sha256-F331wu7biALXIaOPCBpF8LdHXuY5StavWzPQtu8kKTs=",
         "owner": "sona-linux",
         "repo": "codex-access",
-        "rev": "4d23bc9b2764616bff7e998ef5f7cdd986848f20",
+        "rev": "451b610774879c82567df8984f87e765ea4d8f82",
         "type": "github"
       },
       "original": {
@@ -207,11 +207,11 @@
     "purple-desserts": {
       "flake": false,
       "locked": {
-        "lastModified": 1797642292,
-        "narHash": "sha256-rubUY+hzVqPQDFirJDiJuccnQNKRx0c/g6sB5BKoKQo=",
+        "lastModified": 1798163574,
+        "narHash": "sha256-6CdF0GjWShXHuIj+mLJ7UYeaafOLukmv1E7bXu5Rd3M=",
         "owner": "sona-groop",
         "repo": "purple-desserts",
-        "rev": "e23b0e23cac9dd76ecf672d9e52e2b3ba97a1a18",
+        "rev": "c2f74f52df295fa39d10262cc788d8cfe5392d33",
         "type": "github"
       },
       "original": {
@@ -276,11 +276,11 @@
     "sona-bt-pair": {
       "flake": false,
       "locked": {
-        "lastModified": 1796969111,
-        "narHash": "sha256-pw5yF/KXDj9WmyXsKKDYER7skHhhIi78/ZFN9bhYPGg=",
+        "lastModified": 1797791523,
+        "narHash": "sha256-z697u61odj2wr7Hp1rDZiveJtc8day2+opT44u6cb78=",
         "owner": "sona-groop",
         "repo": "sona-bt-pair",
-        "rev": "0f5bbd607c5a94a081bd1e79ae6c66abbbc1f1d2",
+        "rev": "8b1189a3467cc77a2bbb1336d5567f0889dfca01",
         "type": "github"
       },
       "original": {
@@ -408,11 +408,11 @@
     "sona-virtual-machines": {
       "flake": false,
       "locked": {
-        "lastModified": 1798101499,
-        "narHash": "sha256-tX8oBjtsAmGdoNITkWcnMSUYgMKgMSGWXa4/EVRbRwE=",
+        "lastModified": 1798104696,
+        "narHash": "sha256-qeDsbMWLPtWe0Y+l1vOOYBo4AF+hBnkuJRgat9Xid6Y=",
         "owner": "sona-linux",
         "repo": "sona-virtual-machines",
-        "rev": "56a3b94e994cf435c599fe543778596d4efea639",
+        "rev": "29f1e8fe8b14c11305a97747b4dbdd0127a9ef0a",
         "type": "github"
       },
       "original": {
@@ -504,11 +504,11 @@
     "storyshelf": {
       "flake": false,
       "locked": {
-        "lastModified": 1797975805,
-        "narHash": "sha256-+fbiig7hLT9B2MBZKQ4H2B9CzC4+yaXNw6P+/U5BZ+M=",
+        "lastModified": 1798163001,
+        "narHash": "sha256-VClN1+e1NRfUiE3mss27cduj4+aR0eaLYUD37JudaJE=",
         "owner": "sona-groop",
         "repo": "storyshelf",
-        "rev": "a88bba53e15e78dad739381e020f0e7311aac96f",
+        "rev": "ad85556029f82041cc445b36b514f8668d9ab952",
         "type": "github"
       },
       "original": {

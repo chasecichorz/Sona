@@ -34,6 +34,10 @@ What you get
   https://github.com/sona-linux/sound-packs), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
   pack. The log in, log out and USB plug-in sounds follow your choice. To
   add your own pack, put a sound theme folder in ~/.local/share/sounds.
+- For deaf and hard of hearing people, in the same Sound category: the
+  window can flash when a program rings the bell, and a short notice can
+  show what Sona's own sounds mean (log in and out, USB, power). Both are
+  off unless switched on.
 - Linda, the screen reader. Linda is NVDA made to run on Linux, with the
   openevv voice. It starts by itself when you log in. Sona is made for
   Linda: its own programs and keys are built around it. Orca, the GNOME
@@ -71,7 +75,8 @@ What you get
   your Bandcamp purchases in FLAC, recording the radio, and CDs; F1 in
   it lists every key), Talking Maps (weather, places
   nearby, directions and weather alerts), the Talking Clock (chimes,
-  alarms and timers), Postroom (email, made for screen readers; it can
+  alarms and timers; it can say the time in a recorded voice from Steve's
+  Talking Clock's packs, added in Sona Manager, Clock Sounds), Postroom (email, made for screen readers; it can
   tell you about new mail while it is closed, a switch for each account
   in its File, Edit Account), Virtual
   Cables, the Claude Code Window, the Codex Window and the Antigravity
@@ -125,7 +130,18 @@ What you get
   unless added: in Sona Manager's All Software, under Speech and
   voices, or sona add dectalk-pc; its voices are in Speech Dispatcher at
   once, without logging out; to hear one, Sona Manager, Speech, Speech
-  Dispatcher engine; in a terminal: spd-say -o dtpc1-46-us hello), Sona MUD (an
+  Dispatcher engine; in a terminal: spd-say -o dtpc1-46-us hello), Pocket TTS (Kyutai's small neural voice, which runs on the processor,
+  as a voice for Linda itself: after the pocket-tts program is added in
+  Sona Manager's All Software, Pocket TTS is in Linda's Select
+  Synthesizer, Linda+Control+S, the next time Linda starts; choosing it
+  takes about five seconds while the model loads, and the first time it
+  downloads the model, about 400 MB; 27 voices, and Jason's voice, shared
+  by its speaker; your own voices, from a recording of 15 to 30 seconds,
+  go in the folder pocket-tts-voices in ~/.local/share, and need a free
+  Hugging Face account for Kyutai's voice cloning model; it uses about
+  1.1 GB of memory; on Sona for Arch it is not put in place by itself
+  yet: the add-on's page, github.com/kb3icc/pockettts-linda, says how to
+  install it there, and how to make your own voices), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall
@@ -368,6 +384,18 @@ These work anywhere on the desktop.
   started after the tray was, except the older kind, which shows up at
   once. Sona Manager, Desktops, "Offer programs the System Tray" turns
   the tray off and on (in a terminal: sona-tray off, sona-tray on).
+  After the programs come the lines the right end of the taskbar shows
+  on Windows, each only when the computer has it: the network ("Wi-Fi:
+  connected to Home, signal 53 percent, internet access"), the volume
+  and the microphone (their level or muted, and which speakers or
+  headset), the battery (its level, charging, or the time left),
+  Bluetooth (on or off, and what is connected, with its battery when it
+  says), and the time and date. Left and Right Arrow on the volume or
+  the microphone make it quieter or louder, 5 percent at a time, and
+  unmute it. Enter on a line opens what can be done with it: Mute or
+  Unmute, Turn Wi-Fi off or on, Turn Bluetooth off or on, and its page
+  in Sona Manager (the Open button opens that page too). The lines are
+  read afresh each time Super+B is pressed.
 - Control+Shift+Escape: the Task Manager, as on Windows, for a program
   that is stuck. It opens on the program you were in. The Programs tab
   lists the open programs, one line each: the name, the window's title,
@@ -915,7 +943,10 @@ Start menu:
   FTP, WebDAV); what you connect to is then in Caja and in Network.
 - Search: one list of everything with a "Type to search" box. Type a few
   letters; when you stop, the best match is said. Enter starts it, and
-  Down Arrow goes into the list.
+  Down Arrow goes into the list. Sona Manager's categories are found too,
+  by everyday words: "night light", "uninstall" or "captions" finds
+  "Display, in Sona Manager" and the like, and Enter opens Sona Manager
+  there.
 - Help, Run, Log Out, and Shut Down or Restart.
 
 Arrow keys move. Right Arrow or Enter opens a submenu and Left Arrow goes
@@ -963,9 +994,9 @@ what you chose there (the look, the sounds, keyboard, mouse and power
 settings, keys you made) was carried over.
 
 MATE is still installed, as a second choice, and i3 with I38 (Stormux's
-accessible setup for the i3 window manager) and KDE Plasma can be
-installed too. Sona Manager's Desktops category (in the System group)
-lists the four, says which are installed, and chooses which one starts
+accessible setup for the i3 window manager), KDE Plasma and LinDeck
+Classic can be installed too. Sona Manager's Desktops category (in the
+System group) lists the five, says which are installed, and chooses which one starts
 when you log in. Install the selected desktop and Remove the selected
 desktop rebuild Sona with only the desktops you keep (any one can go,
 even the Sona desktop, as long as one stays; Sona Kids accounts keep the
@@ -1026,7 +1057,20 @@ again at once, on NixOS and Arch: the screen reader is the one you chose
   and the battery: Sona Manager. Open windows: Alt+Tab (hold Alt, and
   each Tab reads the next window).
 - The look (theme, icons, window borders, text size) is in Sona
-  Manager's Display category. High Contrast themes are there.
+  Manager's Display category. Its first row, Whole look, changes them all
+  in one step: Windows XP (Sona's own), Light, Dark, High contrast black on
+  white, and High contrast white on black. The dark ones also ask web
+  browsers and newer programs for their dark style. Each part can still
+  be changed on its own below it. "Make everything bigger" draws windows,
+  buttons and the pointer twice as big, and "Text scale" makes all text
+  bigger, from 125 to 200 percent. "Pointer" picks the mouse pointer's
+  look: black, white or amber Bibata pointers come with Sona. Its size is
+  in the Keyboard category. "Night light" makes the screen warmer, easier
+  on the eyes, in the evenings and at night (8 PM to 7 AM) or always, in
+  the Sona desktop; "Night light warmth" says how warm.
+  "Accent color" picks the color of highlights and the selected item:
+  blue, teal, green, yellow, orange, red, pink, purple or slate, or the
+  theme's own. Programs started after the change show it.
 - The programs: Pluma for text files, Atril for PDFs, Eye of MATE for
   pictures, Engrampa for archives such as .zip files, MATE Terminal
   (Control+Alt+T; Terminator is still installed), and Calculator. They
@@ -1077,6 +1121,49 @@ again at once, on NixOS and Arch: the screen reader is the one you chose
   is never changed. Keys written by hand work after you log in again.
   Keys you had made in MATE's Keyboard Shortcuts were put in that file
   for you.
+
+
+LinDeck Classic
+---------------
+
+LinDeck Classic is Aaron's desktop that works as Windows XP and 7 do, for
+screen reader users: a taskbar with the Start button, Explorer, Notepad,
+Calculator, Command Prompt, Picture Viewer, Task Manager and Control
+Panel. It is not installed unless you choose it: Sona Manager, Desktops,
+LinDeck Classic, Install the selected desktop (in a terminal: sona
+desktop add lindeck), then Use the selected desktop (sona desktop
+lindeck), and log out. The login screen's list of sessions has "LinDeck
+Classic" too. Remove the selected desktop takes it away again.
+
+Its keys are Windows' own: the Windows key opens the Start menu,
+Windows+E Explorer, Windows+R Run, Windows+D the desktop, Alt+Tab
+switches windows, Windows+L locks the computer, Control+Alt+Delete opens
+LinDeck Security (Lock Computer, Log Off, Shut Down, Change Password, Task
+Manager), and Control+Shift+Escape opens Task Manager. Sona's own keys
+(such as the Super key menu and Control+Alt+N) are not in it; Linda's
+keys are.
+
+On Sona it works with Sona's own parts:
+- The screen reader is the one you chose in Sona Manager, Speech, started
+  by Sona as in its other desktops, so only one ever talks. An account
+  with accessibility off gets none.
+- The lock screen (Windows+L) asks for your password, if your account
+  has one; without one, Enter unlocks it.
+- Control Panel's Add or Remove Programs finds, installs and removes
+  programs with Sona Manager. Date and Time changes the time zone, and
+  Change Password your password, through Sona Manager too. Each may ask
+  for your password first, in Sona's password window, and each says in a
+  message box how it went.
+- Shut Down offers Log off, Shut down (the computer turns off) and
+  Restart.
+- Command Prompt is the terminal for programs that need one, but only in
+  LinDeck Classic: the other desktops keep MATE Terminal.
+
+On Sona on Arch, LinDeck Classic is the lindeck-classic package, which
+Sona installs; the Desktops category chooses it, as on NixOS. Sona builds
+it from Chase's copy of Aaron's work, with the changes listed in
+/usr/share/doc/lindeck-classic/SONA-CHANGES.txt (on NixOS in the package's
+share/doc folder).
 
 
 The Claude Code Window
@@ -1227,6 +1314,13 @@ too, with Codex in place of Claude. What is Codex's own:
   in Commands, which lists all of them with their keys.
 - If Codex is not signed in, its Sign in button opens ChatGPT's sign-in
   page in your web browser.
+- Codex is the program OpenAI itself hands out, and Sona brings each new
+  one. So Codex does not look for new versions itself, and nothing of it
+  keeps running after you close it. One command in a terminal is
+  different: codex agents, the list of all your conversations. It puts a
+  second Codex, 500 MB, into the folder .codex, which stays running and
+  updates itself. "codex agents --no-daemon" shows the same list without
+  that.
 
 The window and Sona's Codex overlay for the terminal don't get in each
 other's way, and a reply is never read twice. What you chose is kept in
@@ -1352,8 +1446,9 @@ GPT is OpenAI's AI. The GPT Window has it work through Codex, OpenAI's
 helper for code, as the Codex Window does, but by way of codex-acp,
 which lets Codex speak the same language as the Gemini and Grok Windows.
 It is not installed unless you add it: Sona Manager, All Software, Made
-by the Sona team, GPT Window (or "sona add gpt-window"). It is in the menu under Programming, or type
-sona-gpt.
+by the Sona team, GPT Window (or "sona add gpt-window"). It is in the
+menu under Programming, or type sona-gpt. Its Codex is the same one, and
+as new, as in the Codex Window.
 
 It signs in the way Codex does, and shares that with the Codex Window and
 Codex in a terminal: with your ChatGPT account (in your web browser, or
@@ -2859,6 +2954,13 @@ straight onto Sona's server. It is not installed by default any more;
 Sona Chat's window does not need it. Both use the same servers,
 settings and certificate.
 
+On Sona on Arch both are Sona's own packages, built from the same Sona
+Chat as on NixOS: sona-chat (the window and its engine) and barnard
+(terminal Barnard, barnard-ui and sona-voice-chat, with Sona's changes;
+it takes the place of barnard-git). Sona Manager installs them by their
+usual names (Sona Chat, and Barnard (terminal Mumble client)), and they
+update with Sona's other apps.
+
 Scripts and shortcuts: "sona-chat --talk" turns talking on or off in the
 open window. To talk from any program, give it a key in Sona Manager,
 Keyboard Shortcuts, Add a shortcut, with the command sona-chat --talk; "sona-chat --command 'say Hello'" gives the window a
@@ -3215,7 +3317,7 @@ shortcuts for those same buttons.
   saved network (or Delete) forgets one. Also turns Wi-Fi on or off.
 - Main Menu: the Sona Main Menu's style, and how its Programs are shown.
 - Desktops: which desktops this computer has (the Sona desktop, MATE,
-  i3 with I38, KDE Plasma), and which starts when you log in. Enter (or Use the
+  i3 with I38, KDE Plasma, LinDeck Classic), and which starts when you log in. Enter (or Use the
   selected desktop) chooses one; it starts the next time you log in.
   Install the selected desktop and Remove the selected desktop (or
   Delete) rebuild Sona with only the desktops you keep. In a terminal:
@@ -3374,22 +3476,28 @@ shortcuts for those same buttons.
   weekly updates, brings them in once and keeps weekly updates: the
   weekly versions that follow keep this newer Sona until one is newer
   than it. In a terminal: sona update early.
-  "Update apps now" updates only the apps: Sona's own programs and the
+  "Update apps now" updates only the apps: Sona's own programs, the
   team's (Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
-  programs and the rest), to the newest versions that passed Sona's
-  checks, without the rest of Sona. An app that is open is left alone and
-  updated after you close it. "Update apps by myself every day" does the
-  same quietly every day, between noon and 4 PM (or at the next start if
-  the computer was off); it is on unless you turn it off. App updates
-  ask nothing and show no "update available"; each one is in Recent
-  Changes, where it can be taken back. Afterwards a short notification
-  says which apps were updated ("Postroom was updated."); Do not disturb
-  keeps it silent, and "Tell me when apps were updated by themselves"
-  turns it off for you. In a terminal: sona update apps
-  updates the apps now, sona app-updates says whether they update by
-  themselves, sona app-updates off (or on) changes it, and sona
-  app-updates notices off (or on) the notification. sona update,
-  and sona update core, update Sona itself.
+  programs and the rest), and Claude Code, Codex, Antigravity, TeamTalk,
+  BrailleBlaster, RS Games and the online games, to the newest versions
+  that passed Sona's checks, without the rest of Sona. An app that is
+  open is left alone and updated after you close it. (The AI helpers
+  Claude Code, Codex and Antigravity are not waited for: the new one
+  runs the next time you start it.) One that can't be updated on this
+  computer keeps the version it has, and is tried again two days later.
+  "Update apps by myself every day" does the same quietly every day,
+  between noon and 4 PM (or at the next start if the computer was off);
+  it is on unless you turn it off. App updates ask nothing and show no
+  "update available"; each one is in Recent Changes, where it can be
+  taken back. A version you took back doesn't come again by itself; the
+  next newer one does. Afterwards a short notification says which apps
+  were updated ("Postroom was updated."); Do not disturb keeps it
+  silent, and "Tell me when apps were updated by themselves" turns it
+  off for you. In a terminal: sona update apps updates the apps now,
+  sona app-updates says whether they update by themselves, sona
+  app-updates off (or on) changes it, and sona app-updates notices off
+  (or on) the notification. sona update, and sona update core, update
+  Sona itself.
   When an update changes something that only takes effect after a
   restart, or after logging out and back in, the window at the end says
   what changed and offers to restart or log out now.
@@ -3692,9 +3800,10 @@ Installed Programs, such as linda or yaru):
 - system-tray: the System Tray, by Kevin. Optional: it is installed only
   when added (All Software, Made by the Sona team, or "sona add
   system-tray"), and works from the next log in. Super+B, or System Tray
-  in the Main Menu, lists the programs running in the background (see
-  the Super+B key). Removed, Super+B does nothing and no tray is offered
-  to programs.
+  in the Main Menu, lists the programs running in the background, then
+  the network, the volume, the microphone, the battery, Bluetooth and
+  the time (see the Super+B key). Removed, Super+B does nothing and no
+  tray is offered to programs.
 
 Your choices (base, removed, added) are kept in
 /etc/nixos/sona-programs.json.
@@ -3788,6 +3897,28 @@ of Telegram's work.
   not stay running.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text.
+
+Berry Burst Radio
+-----------------
+
+Optional: Sona Manager, All Software, Made by the Sona team, Berry Burst
+Radio, Install (Installed Programs, Uninstall, takes it away). In a
+terminal: sona add berry-burst-radio, and sona remove berry-burst-radio.
+It is Jessica Mangan's radio program
+(github.com/blindgamer/berry-burst-radio, GPL-3.0-or-later). Open it
+from the menu (Sound and Video, Berry Burst Radio) or with
+berry-burst-radio.
+
+- It plays live radio stations from all over the world and any internet
+  radio stream by its address, and can make a station sound like one of
+  3,991 real radios, police scanners and weather radios among them. It
+  records what you listen to.
+- Every control has a name your screen reader reads, and song titles
+  are announced. F6 and Shift+F6 move between the sidebar, the page and
+  the player bar; Control+1 to Control+9 open the pages; Control+P plays
+  or pauses; Control+I says what is playing; F1 opens its help.
+- Favorites and settings are in ~/.local/share/Berry Burst Radio, and
+  recordings in the Berry Burst Radio folder in your Music folder.
 
 Android and virtual machines
 ----------------------------
@@ -4051,6 +4182,17 @@ device that was never paired asks before it connects. Blueman's own
 pairing pop-ups are switched off for this (in Blueman's plugin list,
 AuthAgent; switch it back on there if you prefer them).
 
+The same program can also look for devices itself. Open Your Phone on This
+Computer in the Main Menu, and in Pair headphones, keyboards, mice and
+braille displays choose the kind: Headphones or speakers, Keyboard, Mouse
+or trackpad, or Braille display. Put the device in pairing mode and choose
+Search for devices: it looks for 20 seconds and says each one it finds.
+Choose yours in Devices found, then Pair and connect. For a keyboard, type
+the code you hear on that keyboard and press Enter on it. After headphones
+it asks whether all sound should play through them (Play sound on this
+computer again goes back), and after a braille display whether the screen
+reader should use it. Forget this device removes one.
+
 Your phone on this computer (the button on the Bluetooth page, or Your
 Phone on This Computer in the Main Menu) opens the same program at that
 part. Choose My phone is an iPhone, or an Android phone, then:
@@ -4178,10 +4320,15 @@ writes the new address.
 Apps update every day, apart from the rest. The apps are Sona's own
 programs and the team's, each in a repository of its own (Sona Studio,
 Sona Media Center, Postroom, Virtual Cables and the others, and the team
-programs in Sona Manager's catalog). Everything else is the core: NixOS,
-Linda, the desktop and Sona Manager itself, which comes weekly or daily as
-chosen above. Every day, after main passed Sona's checks, a job on GitHub
-publishes main's app versions on Sona's app-pins branch. Each computer
+programs in Sona Manager's catalog), and the programs from others whose
+versions Sona keeps itself (Claude Code, Codex, Antigravity, TeamTalk,
+BrailleBlaster, RS Games, Freight Fate and the online games). Everything
+else is the core: NixOS, Linda, the desktop and Sona Manager itself, which
+comes weekly or daily as chosen above. Every day, after main passed Sona's
+checks, a job on GitHub builds and starts each new version on the weekly
+Sona, runs the weekly Sona's own tests of it (the Codex Window with the
+new Codex, for one), and publishes main's app versions on Sona's app-pins
+branch. Each computer
 then takes them (sona update apps, by a timer every day unless the
 person turned it off): it writes them to /etc/nixos/sona-app-pins.json,
 which Sona reads next to flake.lock, and builds only the apps from it.
@@ -4189,8 +4336,10 @@ flake.lock, and so the core, is not touched. An app that is open is
 updated after it closes. An app whose new version needs a newer core
 waits for the weekly release. Each app update is a change in Recent
 Changes, so Undo, sona revert and the boot menu's older versions take it
-back like any other. On Arch, the same buttons update Sona's installed
-app packages from Sona's repository, apart from the rest of Arch.
+back like any other. While the computer runs an older version from the
+boot menu, the apps stay as they are too. On Arch, the same buttons update
+Sona's installed app packages from Sona's repository, apart from the rest
+of Arch.
 
 Your computer's own part is in /etc/nixos:
 
@@ -4307,10 +4456,21 @@ Good to know
 - Syncthing runs for your user. Open it from the menu (Syncthing Web UI).
   Only you can open its page; other accounts on the computer cannot.
 - Old system versions are cleaned up once a week (you can change this in
-  Sona Manager, Disk Space, Scheduled cleaning): the current version and
-  the two before it are kept, so the boot menu has those three. Other old
-  versions, such as per-person installs and desktop settings, are deleted
-  after 30 days.
+  Sona Manager, Disk Space, Scheduled cleaning). The current version and
+  the two before it are kept, and also the last one with the Sona from
+  before this one and the one the computer was started with, so the boot
+  menu always has a way back. Other old versions, such as per-person
+  installs and desktop settings, are deleted after 30 days.
+
+Helping with Sona
+-----------------
+
+Anyone can help, and most ways need no programming: reporting a
+problem, asking for a feature, testing on daily updates, trying Sona on
+your own computer, helping other people, improving this manual, sharing
+a program you made, or changing Sona itself. CONTRIBUTING.txt explains
+each way, step by step, in plain text:
+https://github.com/sona-linux/Sona/blob/main/CONTRIBUTING.txt
 
 Adding your own program to Sona
 -------------------------------

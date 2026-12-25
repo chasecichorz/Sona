@@ -28,6 +28,10 @@ that looks finished but is not read aloud is not finished.
 
 ## How changes go in
 
+- CONTRIBUTING.txt is the guide for people: every way to help, and the
+  same rules as here, in plain words. When a rule here changes in a way
+  a person contributing would notice (how changes go in, the checks,
+  where things are), change CONTRIBUTING.txt in the same pull request.
 - Programs that are not a core part of Sona live in repositories of
   their own (since December 16, 2026), and Sona builds them from there:
   Sona Studio, Sona Media Center, Sona MUD, Sona Jukebox, Talking Maps,
@@ -49,9 +53,21 @@ that looks finished but is not read aloud is not finished.
   mirror first (the top of tools/sync-mirrors.sh says how), then the
   recipe, flake input or catalog entry names the mirror. Credits and
   homepages stay with the real authors. Release files (fetchurl of
-  someone's GitHub release) go into sona-linux/NAME-releases: after
-  changing such a recipe's version and hash, run
-  tools/sync-mirrors.sh NAME-releases before the build can find it.
+  someone's GitHub release) go into sona-linux/NAME-releases, which
+  tools/sync-mirrors.sh fills with each new version.
+- No program is held at an old version (Chase, December 25, 2026; only
+  the Linux kernel may be, when a new one breaks something). A daily job
+  (.github/workflows/refresh-versions.yml, tools/refresh-programs.py)
+  moves everything Sona is made of to its newest version, and refresh.nix
+  says what proves that it works: it builds, it starts
+  (program-starts.nix), and its own tests pass. So don't type a version or a
+  fingerprint in a recipe: put them in program-versions.json, with where
+  newer ones come from ("from"; the top of tools/refresh-programs.py
+  explains each kind), read them in the recipe through sonaVersions, and
+  add the program to refresh.nix. A new flake input needs a line in
+  refresh.nix too. The "programs" check stops a program that is missing.
+  A version that did not work is held back alone, and an open issue with
+  the label "versions held back" says which and why.
 - Never push to main. Work on a branch, in a git worktree of your own
   (git worktree add), not in the person's main checkout.
 - Most Sona computers follow the stable branch (weekly updates), not
@@ -63,15 +79,18 @@ that looks finished but is not read aloud is not finished.
   Pull requests still go to main; never push to stable or open pull
   requests against it.
 - Apps update daily, the core weekly. The apps are the app inputs in
-  flake.nix (lib.appInputNames) and the pinned entries of
-  team-software/catalog.json; the core is everything else (NixOS, Linda,
-  the desktop, Sona Manager). Every day .github/workflows/app-pins.yml
+  flake.nix (lib.appInputNames), the pinned entries of
+  team-software/catalog.json, and the programs of program-versions.nix
+  that don't say "part": "core"; the core is everything else (NixOS,
+  Linda, the desktop, Sona Manager). Every day .github/workflows/app-pins.yml
   checks main and publishes its app versions on the app-pins branch
   (tools/publish-app-pins.sh); computers take them with "sona update
   apps" into /etc/nixos/sona-app-pins.json (app-pins.nix), never into
   flake.lock. So a fix in an app's own repository reaches weekly
   computers the next day, but a change in this repository (including how
-  an app is built) waits for the weekly release. Never push to app-pins
+  an app is built) waits for the weekly release. The job builds and starts
+  each new version on stable first; an app whose new version needs a newer
+  recipe or core keeps the one it had until then. Never push to app-pins
   by hand. A fix that cannot wait a week gets the label
   "urgent": once merged, it sends all of main to stable after the same
   checks. A merge by a person starts that at once; a merge by GitHub's own
@@ -268,13 +287,15 @@ the screen reader (tables).
 
 A window test that reads the window with no screen reader running cannot
 see a key the screen reader keeps for itself. Linda searches a GTK 3 list
-box by first letter (as Windows lists do) and takes every letter typed on
-its rows: L, M, S and the other letter keys of Sona Studio's lists never
-arrived, and every window test passed. A list whose rows have letter keys
-of their own gets the plain role "list" (own_letter_keys in
-sona-studio's sonastudio/a11y.py; the same in virtual-cables and in
-sona-tools/sona's make_list), which Linda reads the same and does not
-search. A key is only proven when it was typed with Linda running:
+box by first letter (as Windows lists do) and takes every key typed on
+its rows that types a character, letters and Plus, Minus and Equals alike
+(not Space): L, M, S and the other letter keys of Sona Studio's lists
+never arrived, nor Plus, Minus, M and T in Sona Manager's Sound page, and
+every window test passed. A list whose rows have such keys of their own
+gets the plain role "list" (own_letter_keys in sona-studio's
+sonastudio/a11y.py; the same in virtual-cables, and in sona-tools/sona's
+make_list(letter_keys=True) and keyed(), which does it for any list it
+gives such a key), which Linda reads the same and does not search. A key is only proven when it was typed with Linda running:
 checks/studio-keys-test.py does that, and also proves it can tell, by
 typing the same letters at the programs as they were before. Add new
 letter keys there.

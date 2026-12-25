@@ -25,7 +25,8 @@
 #                       repository; then that is only a note.)
 #                    2. each new or changed catalog entry has the right
 #                       fields: name, about, by, version, repo, a full
-#                       40-character rev, and hash.
+#                       40-character rev, and hash; and no recipe
+#                       downloads anything besides the program.
 #                    3. the commit can be fetched from GitHub and its
 #                       fingerprint is the hash given.
 #                    4. its id and commands are not names of packages
@@ -74,8 +75,23 @@ VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,39}$")
 COMMAND = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 FIELDS = {"name": 60, "about": 300, "by": 100}
 OPTIONAL = {"commands", "with"}
-KNOWN = set(FIELDS) | {"version", "repo", "rev", "hash"} | OPTIONAL
+# fromCommunity: the program's name in Sona Community, when it was promoted
+# from there (sona_community.py). Only a maintainer sets, changes or drops it.
+KNOWN = set(FIELDS) | {"version", "repo", "rev", "hash", "fromCommunity"} | OPTIONAL
 RECIPE_MAX = 20000
+# A fingerprint typed in a recipe: a download that nothing would ever move
+# to a newer version. It is known by how it looks, so it is found whatever
+# it is called and however it is quoted. The fingerprint of the parts a
+# program is built with (a Go, Rust or Node program's) is another thing: it
+# goes with the program's own version. checks/refresh-programs-test.py uses
+# this too.
+TYPED = re.compile(r"""(?:"?([\w-]+)"?\s*=\s*)?       # its name, if it has one here
+                       (?:"|'')\s*(?:
+                         (?:sha(?:1|256|512)|md5)[-:][A-Za-z0-9+/=]{16,}
+                         | [0-9a-f]{40} | [0-9a-f]{64} | [0-9a-f]{128}     # as sha1sum and the like say it
+                         | [0-9a-df-np-sv-z]{52}                          # Nix's own way
+                       )\s*(?:"|'')""", re.X)
+PARTS = {"vendorHash", "cargoHash", "npmDepsHash", "pnpmDepsHash"}
 WORKFLOW = "contributed-program-check.yml"
 TRUSTED = {"OWNER", "COLLABORATOR", "MEMBER"}
 NOTHING = "This pull request adds, changes or removes no program"
@@ -90,6 +106,11 @@ FREE_SPDX = ("MIT", "Apache-2.0", "AGPL-3.0", "GPL-2.0", "GPL-3.0", "LGPL-2.1",
 # Download progress in a build log says nothing about what went wrong.
 NOISE = re.compile(r"% Total|Dload|^\S*>\s+[0-9]+\s+[0-9.]+[kMG]?\s|^\S*>\s*$")
 LICENSE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|UNLICENSE)([._-].*)?$", re.I)
+
+
+def typed_download(recipe):
+    """Whether a team program's recipe downloads something besides it."""
+    return any(m.group(1) not in PARTS for m in TYPED.finditer(recipe))
 
 
 # 1. Scope
@@ -175,6 +196,10 @@ def entry_problems(pid, app, base_app, others):
                 say(f'the command "{c}" already belongs to {others[c]}.')
     if "with" in app and (not isinstance(app["with"], str) or len(app["with"]) > 300):
         say('"with" must be one short sentence.')
+    before = base_app if isinstance(base_app, dict) else {}
+    if app.get("fromCommunity") != before.get("fromCommunity"):
+        say('"fromCommunity" says this program replaces one in Sona Community, which then '
+            "points people here. Setting, changing or removing it needs a maintainer.")
     if base_app is not None and isinstance(base_app, dict) and base_app.get("repo") != app.get("repo"):
         say(f'the repository changed from {base_app.get("repo")} to {app.get("repo")}. '
             "Moving a program to another repository needs a maintainer.")
@@ -227,6 +252,10 @@ def compare(base_text, head_text, sona_catalog, recipe_files):
         elif len(text) > RECIPE_MAX:
             problems.append(f"team-software/{pid}.nix is longer than {RECIPE_MAX} characters. "
                             "Keep the build in the program's own repository instead.")
+        elif typed_download(text):
+            problems.append(f"team-software/{pid}.nix downloads something besides the program (it has a "
+                            "fingerprint typed in it). Nothing would tell Sona when there is a newer one. "
+                            "Put that file in the program's own repository instead.")
     if not changed and not removed:
         problems.append(f"{NOTHING} in {CATALOG}. There is nothing for this check to try.")
     return problems, maintainer, changed, removed, notes

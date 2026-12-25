@@ -234,10 +234,14 @@ MANAGER_TOPICS = [
      "default apps default browser default email file associations open with"),
     ("games", "Audio Games",
      "audio games windows games wine games play games"),
+    ("clocksounds", "Clock Sounds",
+     "clock sounds talking clock voices steve's talking clock steves clock voice pack sound pack "
+     "chime chimes big ben cuckoo recorded voice speaking clock alarm sound"),
     ("teamtalk", "TeamTalk Sounds",
      "teamtalk sound packs chat sounds"),
     ("sound", "Sound",
-     "sound volume speaker speakers headphones microphone mic audio mute unmute balance left right mono bluetooth music call mode sound card per app volume apps playing sound"),
+     "sound volume speaker speakers headphones microphone mic audio mute unmute balance left right mono bluetooth music call mode sound card per app volume apps playing sound "
+     "sound pack event sounds captions deaf hard of hearing visual bell flash"),
     ("miceffects", "Microphone Effects",
      "microphone effects mic effects noise noise removal noise suppression noise cancelling "
      "background noise echo echo removal echo cancellation even volume automatic gain "
@@ -250,7 +254,9 @@ MANAGER_TOPICS = [
     ("shortcuts", "Keyboard Shortcuts",
      "keyboard shortcuts hotkeys hot keys key bindings keybindings keys change key own shortcut"),
     ("display", "Display",
-     "display monitor screen resolution font size scaling zoom magnifier dark mode light mode high contrast theme look"),
+     "display monitor screen resolution font size scaling zoom magnifier dark mode light mode high contrast theme look "
+     "whole look colors colour bigger text bigger everything text scale pointer cursor mouse pointer "
+     "night light blue light warm screen"),
     ("bluetooth", "Bluetooth",
      "bluetooth pair device earbuds headphones speaker phone iphone android"),
     ("braille", "Braille",
@@ -1693,8 +1699,14 @@ def do_track(name, log):
 # (app-pins.nix); then it rebuilds. flake.lock, and so the core, is never
 # touched. An app that was open is updated after it has been closed: a
 # timer looks every half hour while one waits (sona-app-updates-waiting).
-# An app that the core does not know yet, or whose update did not build
-# with this core, waits for the weekly release.
+# An app that the core does not know yet waits for the weekly release. One
+# whose update did not build here keeps the version it has and is tried
+# again two days later. An app that is not installed here is passed over:
+# no rebuild for it, and no word of it. A version the person took back
+# (Undo, Recent Changes) does not come again; the next newer one does. And
+# while this computer runs an older system version, or one that its files
+# do not name, the apps stay as they are: the rebuild would change more
+# than the apps (apps_must_wait).
 # On Arch: the installed Sona app packages, from Sona's repository only
 # (sona_arch.py, update_apps).
 APP_PINS_FILE = "/etc/nixos/sona-app-pins.json"
@@ -1702,7 +1714,8 @@ APP_VERSIONS = "/etc/sona/app-versions.json"
 APP_PINS_REF = "github:sona-linux/Sona/app-pins"
 # What an app is called, and the package or command names its processes
 # go by (a program in /nix/store/HASH-NAME-VERSION, or a command NAME).
-APP_INPUTS = {
+# A name whose command is there says that the app is installed, too.
+APPS = {
     "sona-studio": ("Sona Studio", ("sona-studio",)),
     "sona-mud": ("Sona MUD", ("sona-mud",)),
     "sona-jukebox": ("Sona Jukebox", ("sona-jukebox",)),
@@ -1725,11 +1738,47 @@ APP_INPUTS = {
     "postroom": ("Postroom", ("postroom",)),
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
+    # Programs with a recipe in Sona (program-versions.nix). The team's
+    # among them are named in Sona's list of programs. Claude Code, Codex and
+    # Antigravity are never waited for: people leave them running all day,
+    # and one that runs keeps its version until it is started again.
+    "antigravity-cli": ("Antigravity", ()),
+    "brailleblaster": ("BrailleBlaster", ("brailleblaster",)),
+    "claude-code": ("Claude Code", ()),
+    "codex": ("Codex", ()),
+    "mega-city": ("Mega City", ("sona-mega-city",)),
+    "open-world": ("Open World", ("open-world",)),
+    "rsgames": ("RS Games", ("rsgames",)),
+    "teamtalk": ("TeamTalk", ("teamtalk", "teamtalk5")),
+    "the-killer": ("The Killer", ("sona-the-killer",)),
 }
+# Libraries among them, and the apps each is for. A person knows only the
+# apps, so those stand for the library: it is installed, and open, when one
+# of them is, and it goes by the names of those that are here. (The last two
+# are packages on Arch.)
+APP_LIBRARIES = {
+    "steam-audio": ("sona-mud", "space-battles"),
+    "teamtalk-sdk": ("teamtalk-bot",),
+    "sonobus-control": ("sona-sonobus",),
+    "telegram-tdlib": ("sona-telegram",),
+}
+# The commands that say an app is installed, where its processes' names
+# can't: nobody waits for the AI helpers, and Codex Access comes with Codex.
+APP_COMMANDS = {"antigravity-cli": ("agy",), "claude-code": ("claude",),
+                "codex": ("codex",), "codex-access": ("codex",)}
+# The kinds of apps in the list: flake inputs, the team's catalog, and
+# programs with a recipe in Sona.
+APP_KINDS = ("inputs", "catalog", "programs")
+# Parts of every Sona, with no command of their own.
+APPS_ALWAYS = ("sound-packs",)
 APP_UPDATES_ON = (
-    "Apps update by themselves every day: Sona's own programs and the team's, "
-    "quietly, and never while one is open. Sona itself (NixOS, Linda and the "
-    "desktop) still updates as you chose")
+    "Apps update by themselves every day: Sona's own programs, the team's, and "
+    "others such as TeamTalk, quietly, and never while one is open. (Claude Code, Codex "
+    "and Antigravity are updated while they are open too: the one that runs keeps its "
+    "version until you start it again.) Sona itself (NixOS, Linda and the desktop) still "
+    "updates as you chose")
+# How long an app whose update did not build here is left alone.
+APP_FAILED_DAYS = 2
 APP_UPDATES_OFF = (
     "Apps update only when you update them: Sona Manager, Updates, Update apps now")
 
@@ -1786,21 +1835,33 @@ def do_app_updates_choice(on):
 # ----- which apps are open -----
 
 STORE_ITEM = re.compile(r"/nix/store/[0-9a-z]{32}-([^/]+)")
+# The version in a package's name starts at the first number after a "-":
+# sona-mega-city-1.95.0-20261224.1 is sona-mega-city. But a small number
+# right before it is still the name: sona-education-2-1.3.0 is
+# sona-education-2.
+STORE_VERSION = re.compile(r"-(?=[0-9])(?![0-9]{1,2}-[0-9]).*$")
 
 
 def process_names(argv, exe):
     """The names a process goes by: the packages its program and script
-    come from (/nix/store/HASH-sona-studio-0.1/... gives sona-studio) and
-    their file names (.sona-studio-wrapped gives sona-studio)."""
+    come from (/nix/store/HASH-sona-studio-0.1/... gives sona-studio),
+    their file names (.sona-studio-wrapped gives sona-studio), and the
+    part Python was told to run (python3 -m sona_telegram gives
+    sona-telegram)."""
     names = set()
     for item in [exe] + [a for a in argv[:4] if a.startswith("/")] + argv[:1]:
         if not item:
             continue
         m = STORE_ITEM.match(item)
         if m:
-            names.add(re.sub(r"-[0-9][^-]*$", "", m.group(1)))
+            names.add(STORE_VERSION.sub("", m.group(1)))
         base = os.path.basename(item)
         names.add(re.sub(r"^\.(.+)-wrapped$", r"\1", base))
+    if any(os.path.basename(item).startswith("python") for item in [exe] + argv[:1]):
+        for flag, module in zip(argv[1:4], argv[2:5]):
+            if flag == "-m":
+                names.add(module.split(".")[0].replace("_", "-"))
+                break
     names.discard("")
     return names
 
@@ -1946,79 +2007,167 @@ def apps_open(apps, procs=None, windows=x_window_pids, match=names_match):
 
 # ----- which apps move -----
 
-def app_plan(published, current, local, open_apps=(), failed=None):
+def apps_here(keys, bins=("/run/current-system/sw/bin", "/etc/profiles/per-user/*/bin")):
+    """Which of these apps this computer has: their command is there. (The
+    team's programs: Sona's list of programs says whether they are installed.)"""
+    import glob
+    folders = [f for pattern in bins for f in glob.glob(pattern)]
+    installed = {p["id"] for p in removable_programs() if p.get("installed")}
+
+    def here(key):
+        if key in APP_LIBRARIES:
+            return any(here(app) for app in APP_LIBRARIES[key])
+        if key not in APPS:
+            return key in installed
+        commands = APP_COMMANDS.get(key, APPS[key][1])
+        return key in APPS_ALWAYS or any(
+            os.path.exists(os.path.join(f, c)) for f in folders for c in commands)
+    return {key for key in keys if here(key)}
+
+
+def app_kind(pins, key):
+    return next(kind for kind in APP_KINDS if key in pins[kind])
+
+
+def app_rev(pins, key):
+    """The version (rev) of an app in a list of app versions, or None."""
+    for kind in APP_KINDS:
+        entry = (pins.get(kind) or {}).get(key)
+        if isinstance(entry, dict):
+            return entry.get("rev")
+    return None
+
+
+def pin_time(pin, listed):
+    """When main had the version a pin names (seconds since 1970): its own
+    "from", if it was kept from an earlier list; else its list's. None if
+    nobody knows: kept by a Sona from before 2027, which did not note it.
+    (app-pins.nix reads it the same way.)"""
+    when = pin.get("from")
+    if when is None and not pin.get("held"):
+        when = (listed.get("from") or {}).get("lastModified")
+    return when if isinstance(when, int) else None
+
+
+def kept_pin(pin, listed):
+    """A pin that an app keeps while the list around it moves on: marked as
+    held, with the time of the list it came from. Once the core is newer
+    than that it counts no more (app-pins.nix). Otherwise a held version
+    would one day be built by the recipe of a newer Sona, and if that
+    didn't work, no update of Sona itself would either."""
+    when = pin_time(pin, listed)
+    return dict(pin, held=True, **({} if when is None else {"from": when}))
+
+
+def app_plan(published, current, local, open_apps=(), failed=None, back=None, absent=()):
     """What "sona update apps" does, worked out without changing anything.
 
     published: the list from main (tools/app-pins.py); current: what this
     system was built with (/etc/sona/app-versions.json, app-pins.nix);
     local: this computer's sona-app-pins.json as it is; open_apps: the apps
-    in use now; failed: {app: rev} of updates that did not build here.
+    in use now; failed: {app: rev} of updates that did not build here
+    lately; back: {app: rev} of versions the person took back; absent: the
+    apps this computer does not have.
 
     Returns a dict:
       pins     the new sona-app-pins.json (None if nothing is to change)
       update   the apps that move now
       open     the apps that move once they are closed
-      failed   the apps whose update did not build here, which wait for
-               the next weekly release (or a newer version)
+      failed   the apps whose update did not build here, tried again later
+      back     the apps whose new version was taken back, which wait for a
+               newer one
       unknown  apps on main that this computer's Sona does not know yet,
                which come with the weekly release
-    Only apps move: the core's versions (flake.lock) are not part of it."""
-    failed = failed or {}
-    result = {"pins": None, "update": [], "open": [], "failed": [], "unknown": []}
+      keep     the pins the apps have now, by kind: what an app goes on with
+               when its update does not work out
+    Only apps move: the core's versions (flake.lock) are not part of it. An
+    app that doesn't move stays at the version it has, whatever the reason
+    (also when it is no longer on the list). One that this computer does not
+    have gets no pin: when it is installed one day it comes in the version
+    its Sona was tried with, and the next app update makes it newer."""
+    failed, back = failed or {}, back or {}
+    local = local if isinstance(local, dict) else {}
+    result = {"pins": None, "update": [], "open": [], "failed": [], "back": [], "unknown": [],
+              "keep": {kind: {} for kind in APP_KINDS}}
+    core = (current.get("core") or {}).get("lastModified", 0)
     when = (published.get("from") or {}).get("lastModified")
-    if not isinstance(when, int) or when <= (current.get("core") or {}).get("lastModified", 0):
+    if not isinstance(when, int) or when <= core:
         # The Sona this computer runs is as new as the list: it has these
         # versions already, or newer ones.
         return result
-    pins = {"version": 1, "from": published["from"], "inputs": {}, "catalog": {}}
-    for kind in ("inputs", "catalog"):
+    pins = {"version": 1, "from": published["from"], **{kind: {} for kind in APP_KINDS}}
+    for kind in APP_KINDS:
         now = current.get(kind) or {}
-        before = (local.get(kind) or {}) if isinstance(local, dict) else {}
-        for key, pin in sorted((published.get(kind) or {}).items()):
+        listed, before = published.get(kind) or {}, local.get(kind) or {}
+        for key in sorted({*listed, *before}):
+            pin, old = listed.get(key), before.get(key)
             if not isinstance(pin, dict) or not pin.get("rev"):
-                continue
+                pin = None
             if key not in now:
-                result["unknown"].append(key)
+                if pin:
+                    result["unknown"].append(key)
                 continue
             have = now[key].get("rev")
-            moving = pin["rev"] != have
-            stay = None
-            if moving and failed.get(key) == pin["rev"]:
-                result["failed"].append(key)
-                stay = True
-            elif moving and key in open_apps:
-                result["open"].append(key)
-                stay = True
-            if stay:
-                # Keep what it has: its own pin, if it runs one; else the
-                # core's version, which it gets with no pin at all.
-                old = before.get(key)
-                if now[key].get("pinned") and isinstance(old, dict) and old.get("rev") == have:
-                    pins[kind][key] = dict(old, held=True)
+            # Its own pin, if it runs one. (With no pin at all an app has the
+            # core's version.)
+            if now[key].get("pinned") and isinstance(old, dict) and old.get("rev") == have:
+                result["keep"][kind][key] = kept_pin(old, local)
+            own = result["keep"][kind].get(key)
+            if pin and (pin_time(pin, published) or 0) <= core:
+                pin = None  # one kept on the list from before this core
+            if pin and pin["rev"] == have:
+                if own:
+                    pins[kind][key] = {k: v for k, v in pin.items() if k != "held"}
                 continue
-            pins[kind][key] = {k: v for k, v in pin.items() if k != "held"}
-            if moving:
-                result["update"].append(key)
+            if pin and key not in absent:
+                if failed.get(key) == pin["rev"]:
+                    result["failed"].append(key)
+                elif back.get(key) == pin["rev"]:
+                    result["back"].append(key)
+                elif key in open_apps:
+                    result["open"].append(key)
+                else:
+                    pins[kind][key] = {k: v for k, v in pin.items() if k != "held"}
+                    result["update"].append(key)
+                    continue
+            if own:
+                pins[kind][key] = own
     if result["update"]:
         result["pins"] = pins
     return result
 
 
 def app_label(key):
-    if key in APP_INPUTS:
-        return APP_INPUTS[key][0]
+    if key in APPS:
+        return APPS[key][0]
     for p in removable_programs():
         if p.get("id") == key:
             return p.get("name") or key
     return key
 
 
+def app_names(keys):
+    """What to call these apps, each name once (a library goes by the names
+    of its apps, which may be among them)."""
+    names = []
+    for key in keys:
+        apps = APP_LIBRARIES.get(key)
+        if apps:
+            have = apps_here(apps)
+            names += [app_label(app) for app in apps if app in have or not have]
+        else:
+            names.append(app_label(key))
+    return list(dict.fromkeys(names))
+
+
 def app_process_names(keys):
     names = {}
     programs = {p.get("id"): p for p in removable_programs()}
     for key in keys:
-        if key in APP_INPUTS:
-            names[key] = set(APP_INPUTS[key][1])
+        if key in APP_LIBRARIES:
+            names[key] = set().union(*app_process_names(APP_LIBRARIES[key]).values())
+        elif key in APPS:
+            names[key] = set(APPS[key][1])
         else:
             names[key] = {key} | set((programs.get(key) or {}).get("commands") or [])
     return names
@@ -2061,43 +2210,106 @@ def app_result(plan, done):
     """What to say after "sona update apps"."""
     words = []
     if done:
-        words.append("Updated: " + said_list(app_label(k) for k in done) + ".")
+        words.append("Updated: " + said_list(app_names(done)) + ".")
     if plan["open"]:
-        names = said_list(app_label(k) for k in plan["open"])
-        words.append(f"{names} {'is' if len(plan['open']) == 1 else 'are'} open, so "
-                     + ("it is" if len(plan["open"]) == 1 else "they are")
-                     + " updated after you close "
-                     + ("it" if len(plan["open"]) == 1 else "them") + ".")
+        names = app_names(plan["open"])
+        words.append(said_list(names) + (" is open, so it is updated after you close it."
+                                         if len(names) == 1 else
+                                         " are open, so they are updated after you close them."))
     if plan["failed"]:
-        words.append(said_list(app_label(k) for k in plan["failed"]) + " could not be "
-                     "updated on this Sona yet, and waits for Sona's next weekly update.")
+        names = app_names(plan["failed"])
+        if on_arch():
+            words.append(said_list(names) + (" needs" if len(names) == 1 else " need")
+                         + " newer parts of the rest of the system, and "
+                         + ("comes" if len(names) == 1 else "come")
+                         + " when you update everything.")
+        else:
+            words.append(said_list(names) + " could not be updated on this Sona yet. Sona "
+                         "tries again in two days.")
+    if plan.get("back"):
+        words.append(taken_back_words(plan["back"]))
     if not words:
         words.append("Your apps are up to date.")
     return " ".join(words)
+
+
+def taken_back_words(keys):
+    names = app_names(keys)
+    if len(names) == 1:
+        return (f"The version of {names[0]} that you took back does not come again by itself. "
+                "The next newer one does.")
+    return (f"The versions of {said_list(names)} that you took back do not come again by "
+            "themselves. The next newer ones do.")
 
 
 def try_each_app(directory, plan, log):
     """After the update of several apps did not build: the ones that build
     on their own, each tried with what already worked. Nothing is switched
     to here. Returns (the pins that build, the apps they move)."""
-    kept = {"version": 1, "from": plan["pins"]["from"], "inputs": {}, "catalog": {}}
-    # The apps that don't move keep what they had.
-    for kind in ("inputs", "catalog"):
+    kept = {"version": 1, "from": plan["pins"]["from"], **{kind: {} for kind in APP_KINDS}}
+    # The apps that don't move keep what they have, and so does each of the
+    # others until its new version was tried.
+    for kind in APP_KINDS:
         for key, pin in plan["pins"][kind].items():
             if key not in plan["update"]:
                 kept[kind][key] = pin
+        kept[kind].update({key: pin for key, pin in plan["keep"][kind].items()
+                           if key in plan["update"]})
     good = []
     target = flake().split("#", 1)
     attr = f"{directory}#nixosConfigurations.{target[1]}.config.system.build.toplevel"
     for key in plan["update"]:
-        kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
+        kind = app_kind(plan["pins"], key)
         trial = json.loads(json.dumps(kept))
         trial[kind][key] = plan["pins"][kind][key]
         write_file(APP_PINS_FILE, json.dumps(trial, indent=2) + "\n")
-        log(f"Progress: Trying {app_label(key)} on its own.")
+        log(f"Progress: Trying {said_list(app_names([key]))} on its own.")
         if run_logged(["nix", "build", "--no-link", attr], log, timeout=3600):
             kept, good = trial, good + [key]
     return kept, good
+
+
+def apps_must_wait(current, directory):
+    """Why the apps can't be updated on their own just now, in a sentence,
+    or None. An app update builds the whole system again from the Sona this
+    computer's files name. So that must be the Sona it runs: someone who
+    chose an older version in the boot menu, because the newest one gave
+    them trouble, must not be taken back to the newest one by a timer."""
+    if not running_newest():
+        return NOT_NEWEST + " Until then the apps stay as they are."
+    nodes = lock_nodes(directory)
+    named = nodes.get(sona_key(nodes), {}).get("locked", {}).get("lastModified")
+    runs = (current.get("core") or {}).get("lastModified")
+    if named and runs and named != runs:
+        return ("The Sona this computer runs is not the one its files name, so updating the "
+                "apps would change Sona too. The apps stay as they are until Sona is updated: "
+                "Sona Manager, Updates, Check for updates.")
+    return None
+
+
+def failed_lately(state, now):
+    """{app: rev} of the updates that did not build here in the last days.
+    After that one is tried again: it may have been a download that didn't
+    get through, and nothing was wrong with the app."""
+    return {key: was["rev"] for key, was in (state.get("failed") or {}).items()
+            if isinstance(was, dict) and was.get("rev") and isinstance(was.get("time"), int)
+            and 0 <= now - was["time"] < APP_FAILED_DAYS * 86400}
+
+
+def note_failed(state, failed, now):
+    """Keep which updates did not build here, each with the time it was tried."""
+    was = state.get("failed") or {}
+    state["failed"] = {key: was[key] if isinstance(was.get(key), dict)
+                       and was[key].get("rev") == rev and key in failed_lately(state, now)
+                       else {"rev": rev, "time": now} for key, rev in failed.items()}
+
+
+def still_taken_back(back, published, current):
+    """Which of the app versions the person took back must still be kept
+    away: not one that has a newer version now, or that this computer has
+    again (with the weekly release)."""
+    return {key: rev for key, rev in back.items()
+            if app_rev(published, key) in (None, rev) and app_rev(current, key) != rev}
 
 
 def do_update_apps(log, scheduled=False, waiting=False):
@@ -2130,6 +2342,12 @@ def do_update_apps(log, scheduled=False, waiting=False):
     if not isinstance(current, dict):
         raise RuntimeError("This Sona can't update its apps on their own yet. Update Sona "
                            "first: Sona Manager, Updates, Check for updates.")
+    directory = flake().split("#")[0]
+    why = apps_must_wait(current, directory)
+    if why:
+        if scheduled or waiting:
+            return why
+        raise RuntimeError(why)
     if waiting:
         published = state.get("published")
         if not isinstance(published, dict) or not state.get("waiting"):
@@ -2145,21 +2363,25 @@ def do_update_apps(log, scheduled=False, waiting=False):
             # Quietly: the next day's run tries again.
             return str(e) + " The apps are tried again tomorrow."
         state["published"] = published
-    directory = flake().split("#")[0]
     try:
         with open(APP_PINS_FILE) as f:
             local_text = f.read()
         local = json.loads(local_text)
     except (OSError, ValueError):
         local_text, local = None, {}
-    failed = state.get("failed") or {}
-    plan = app_plan(published, current, local, (), failed)
-    in_use = apps_open(app_process_names(plan["update"])) if plan["update"] else set()
-    if in_use:
-        plan = app_plan(published, current, local, in_use, failed)
+    now = int(time.time())
+    failed = failed_lately(state, now)
+    back = still_taken_back(state.get("back") or {}, published, current)
+    # First every app that could move; then without the ones that this
+    # computer does not have, or that are open.
+    plan = app_plan(published, current, local, (), failed, back)
+    could = {*plan["update"], *plan["failed"], *plan["back"]}
+    here = apps_here(could)
+    in_use = apps_open(app_process_names(here)) if here else set()
+    plan = app_plan(published, current, local, in_use, failed, back, could - here)
     done = []
     if plan["pins"] is not None:
-        log("Progress: Updating " + said_list(app_label(k) for k in plan["update"]) + ".")
+        log("Progress: Updating " + said_list(app_names(plan["update"])) + ".")
         write_file(APP_PINS_FILE, json.dumps(plan["pins"], indent=2) + "\n")
         ok = rebuild(log)
         if not ok and len(plan["update"]) > 1:
@@ -2167,8 +2389,7 @@ def do_update_apps(log, scheduled=False, waiting=False):
             pins, good = try_each_app(directory, plan, log)
             bad = [k for k in plan["update"] if k not in good]
             for key in bad:
-                kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
-                failed[key] = plan["pins"][kind][key]["rev"]
+                failed[key] = app_rev(plan["pins"], key)
             plan["failed"] += bad
             plan["update"] = good
             if good:
@@ -2184,18 +2405,16 @@ def do_update_apps(log, scheduled=False, waiting=False):
             else:
                 write_file(APP_PINS_FILE, local_text)
             for key in plan["update"]:
-                kind = "inputs" if key in plan["pins"]["inputs"] else "catalog"
-                failed[key] = plan["pins"][kind][key]["rev"]
-            state["failed"] = failed
+                failed[key] = app_rev(plan["pins"], key)
+            note_failed(state, failed, now)
             state["waiting"] = plan["open"]
             save_app_state(state)
             raise RuntimeError("The app updates didn't work on this Sona, so nothing was "
-                               "changed. They wait for Sona's next weekly update, which may "
-                               "bring what they need. The log says why.")
-    # A failed update is tried again once main has a newer version of it.
-    state["failed"] = {k: v for k, v in failed.items() if k in plan["failed"]}
+                               "changed. Sona tries them again in two days. The log says why.")
+    note_failed(state, {k: v for k, v in failed.items() if k in plan["failed"]}, now)
+    state["back"] = still_taken_back(back, published, load_json(APP_VERSIONS, current))
     state["waiting"] = plan["open"]
-    state["last"] = int(time.time())
+    state["last"] = now
     if scheduled:
         note_app_news(state, done)
     save_app_state(state)
@@ -2225,7 +2444,7 @@ def note_app_news(state, done):
         last = state.get("news") if isinstance(state.get("news"), dict) else {}
         number = last.get("number") if isinstance(last.get("number"), int) else 0
         state["news"] = {"number": number + 1, "time": int(time.time()),
-                         "apps": [app_label(k) for k in done]}
+                         "apps": app_names(done)}
 
 
 def app_notices_on():
@@ -2288,8 +2507,7 @@ def app_updates_status():
     lines = [(APP_UPDATES_ON if app_updates_daily(state) else APP_UPDATES_OFF) + "."]
     lines.append((APP_NOTICES_ON_WORDS if app_notices_on() else APP_NOTICES_OFF_WORDS) + ".")
     if state.get("waiting"):
-        lines.append("Waiting to be closed: " + said_list(app_label(k) for k in state["waiting"])
-                     + ".")
+        lines.append("Waiting to be closed: " + said_list(app_names(state["waiting"])) + ".")
     if state.get("last"):
         import time
         lines.append("Last looked for app updates: "
@@ -2381,9 +2599,9 @@ def do_undo(log):
     need_flake()
     history = load_json(HISTORY, [])
     if history:
-        do_revert(history[-1]["id"], log)
+        more = go_back(history[-1], history, log)
         what = history[-1]["text"].split(". ")[0].rstrip(".")
-        return f"Done. Undid: {what}."
+        return f"Done. Undid: {what}." + more
     # Nothing recorded (changes made before Sona kept a list): switch back.
     log("Going back to the system before the last change.")
     if not run_logged(["nixos-rebuild", "switch", "--rollback"], log):
@@ -2849,11 +3067,17 @@ DESKTOP_CHOICES = [
      "KDE's desktop, on Wayland, with its own menu, panel, keys and "
      "programs. Linda reads it through its key service. Sona's own keys, "
      "such as the Super key menu and Sona's Alt+Tab, are not in KDE"),
+    ("lindeck", "LinDeck Classic",
+     "Aaron's desktop that works as Windows XP and 7 do: a taskbar, the "
+     "Start menu on the Windows key, Explorer, Notepad, Control Panel and "
+     "Task Manager, with Windows' keys. Sona's own keys are not in it"),
 ]
 DESKTOPS_FILE = "/etc/nixos/sona-desktops.json"
 DESKTOPS_STATE = "/etc/sona/desktops.json"
 # On Arch each desktop is a package, installed and removed in Sona Manager's Desktops page
 # (the Sona desktop, and i3 with I38: sona-i3). MATE is Arch's own group of packages.
+# LinDeck Classic (lindeck-classic) comes with the sona package, so it is listed when it is
+# there, and is not installed or removed here.
 ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3"}
 
 
@@ -2876,7 +3100,7 @@ def desktops_state():
     try:
         with open(DESKTOPS_STATE) as f:
             data = json.load(f)
-        installed = [d for d in data.get("installed", []) if d in ("sona", "mate", "i3", "kde")]
+        installed = [d for d in data.get("installed", []) if d in ("sona", "mate", "i3", "kde", "lindeck")]
         start = "kde" if data.get("start") == "kde" else "x"
         if installed:
             return installed, start
@@ -2885,7 +3109,8 @@ def desktops_state():
     # A system from before desktops.nix, or Sona on Arch: the Sona desktop, and MATE and i3
     # with I38 where they are installed.
     return (["sona"] + (["mate"] if mate_installed() else [])
-            + (["i3"] if shutil.which("sona-i3-session") else [])), "x"
+            + (["i3"] if shutil.which("sona-i3-session") else [])
+            + (["lindeck"] if shutil.which("lindeck-session") else [])), "x"
 
 
 def desktops_installed():
@@ -2893,7 +3118,7 @@ def desktops_installed():
 
 
 def desktop_choice():
-    """"sona", "mate", "i3" or "kde": what starts at the next log in."""
+    """"sona", "mate", "i3", "kde" or "lindeck": what starts at the next log in."""
     installed, start = desktops_state()
     if start == "kde":
         return "kde"
@@ -2902,25 +3127,26 @@ def desktop_choice():
             word = f.readline().strip()
     except OSError:
         word = ""
-    if word in ("mate", "i3") and word in installed:
+    if word in ("mate", "i3", "lindeck") and word in installed:
         return word
     if "sona" in installed:
         return "sona"
     # The Sona desktop was removed: what the session's start picks then.
-    return "mate" if "mate" in installed else "i3"
+    return "mate" if "mate" in installed else "i3" if "i3" in installed else "lindeck"
 
 
 def desktop_running():
     """"mate", "sona", "i3", "kde", or "" for another desktop."""
     names = os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
     return ("sona" if "Sona" in names else "mate" if "MATE" in names
-            else "i3" if "i3" in names else "kde" if "KDE" in names else "")
+            else "i3" if "i3" in names else "kde" if "KDE" in names
+            else "lindeck" if "LinDeck" in names else "")
 
 
 def set_desktop_choice(which):
     """The Sona desktop, MATE or i3 for this person, from the next log in.
     KDE, or leaving KDE, is for the whole computer: sona desktop start."""
-    if which not in ("sona", "mate", "i3"):
+    if which not in ("sona", "mate", "i3", "lindeck"):
         raise ValueError(which)
     installed, start = desktops_state()
     if which not in installed:
@@ -2966,7 +3192,7 @@ def do_desktops(installed, start, log):
         raise RuntimeError("At least one desktop must stay installed.")
     if start == "kde" and "kde" not in installed:
         start = "x"
-    if start != "kde" and not any(d in installed for d in ("sona", "mate", "i3")):
+    if start != "kde" and not any(d in installed for d in ("sona", "mate", "i3", "lindeck")):
         start = "kde"
     if (installed, start) == desktops_state():
         return "Nothing to change: this computer already has those desktops."
@@ -3494,8 +3720,147 @@ def look_choices(what):
     return sorted(found, key=str.lower)
 
 
-LOOK_ROWS = [("gtk-theme", "Buttons and menus"), ("icon-theme", "Icons"),
-             ("window-theme", "Window borders and title bars"), ("font-name", "Text size")]
+LOOK_ROWS = [("whole-look", "Whole look"),
+             ("gtk-theme", "Buttons and menus"), ("icon-theme", "Icons"),
+             ("window-theme", "Window borders and title bars"), ("font-name", "Text size"),
+             ("window-scaling-factor", "Make everything bigger"),
+             ("font-dpi", "Text scale"), ("cursor-theme", "Pointer"),
+             ("night-when", "Night light"), ("night-warmth", "Night light warmth"),
+             ("accent-color", "Accent color")]
+# The accent color's choices (sona-settings: ACCENTS).
+ACCENT_CHOICES = [("default", "The theme's own"), ("blue", "Blue"), ("teal", "Teal"),
+                  ("green", "Green"), ("yellow", "Yellow"), ("orange", "Orange"),
+                  ("red", "Red"), ("pink", "Pink"), ("purple", "Purple"), ("slate", "Slate")]
+# Night light (sona-settings warms the screens; the Sona desktop only).
+NIGHT_WHEN = [("off", "Off"), ("night", "Evenings and nights, 8 PM to 7 AM"),
+              ("always", "Always on")]
+NIGHT_WARMTH = [("5000", "A little warm"), ("4000", "Warm"), ("3000", "Very warm")]
+
+
+def night_settings():
+    """Gio.Settings of night light, in the Sona desktop (where sona-settings
+    runs, which does it); None elsewhere."""
+    return settings_if_there("org.sona.desktop.night-light") if in_sona_desktop() else None
+
+
+def night_words(key, st):
+    """What a night light row says, from its settings st."""
+    if key == "night-when":
+        when = st.get_string("when")
+        if when == "night":
+            return (f"Evenings and nights, {hour_words(st.get_int('from-hour'))} to "
+                    f"{hour_words(st.get_int('to-hour'))}")
+        return dict(NIGHT_WHEN).get(when, "Off")
+    k = str(st.get_int("warmth"))
+    return dict(NIGHT_WARMTH).get(k, f"{k} kelvin")
+
+
+def hour_words(hour):
+    hour = int(hour) % 24
+    if hour == 0:
+        return "midnight"
+    if hour == 12:
+        return "noon"
+    return f"{hour % 12} {'AM' if hour < 12 else 'PM'}"
+# Pointers whose names say little: their look in words. Others are listed
+# by name.
+POINTER_NAMES = {
+    "Adwaita": "Adwaita, black",
+    "Bibata-Modern-Classic": "Bibata, black, rounded",
+    "Bibata-Modern-Ice": "Bibata, white, rounded",
+    "Bibata-Modern-Amber": "Bibata, amber, rounded",
+    "Bibata-Original-Classic": "Bibata, black, pointed",
+    "Bibata-Original-Ice": "Bibata, white, pointed",
+    "Bibata-Original-Amber": "Bibata, amber, pointed",
+}
+
+
+def pointer_choices():
+    """The mouse pointers installed: icon themes with a cursors folder."""
+    found = set()
+    for d in theme_dirs("icons"):
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for name in names:
+            if name != "default" and os.path.isdir(os.path.join(d, name, "cursors")):
+                found.add(name)
+    return sorted(found, key=lambda n: POINTER_NAMES.get(n, n).lower())
+
+
+def pointer_name(name):
+    return POINTER_NAMES.get(name, name) if name else "the standard one"
+# Make everything bigger: windows, buttons, pointer and text drawn this many
+# times bigger (0 lets Sona choose: 2 on a very sharp screen).
+SCALES = [("0", "Automatic"), ("1", "Normal size"), ("2", "Twice as big")]
+# Text scale: dots per inch for text, as a percentage of the usual 96.
+TEXT_SCALES = [("0", "Normal, 100 percent"), ("120", "125 percent"),
+               ("144", "150 percent"), ("168", "175 percent"), ("192", "200 percent")]
+
+
+def has_setting(st, key):
+    """Whether the settings st have this key (Sona's own do; MATE's, through
+    MateLook, have only the look's names)."""
+    schema = getattr(getattr(st, "props", None), "settings_schema", None)
+    return schema is not None and schema.has_key(key)
+
+
+def scale_name(key, value):
+    """The words for a scaling setting's value."""
+    if key == "window-scaling-factor":
+        return dict(SCALES).get(str(int(value)), f"{int(value)} times")
+    dpi = round(float(value))
+    if dpi <= 0 or dpi == 96:
+        return dict(TEXT_SCALES)["0"]
+    return dict(TEXT_SCALES).get(str(dpi), f"{round(dpi * 100 / 96)} percent")
+
+# Whole looks: buttons and menus, icons and window borders chosen together,
+# and whether programs with a dark style of their own use it. Offered in
+# Display, Look; nothing changes a look someone already chose. Windows XP is
+# the look Sona starts with (org.sona.desktop.gschema.xml).
+WHOLE_LOOKS = [
+    ("xp", "Windows XP", {"gtk-theme": "Windows XP Luna", "icon-theme": "Windows XP",
+                          "window-theme": "Windows XP Luna", "color-scheme": "default"}),
+    ("light", "Light", {"gtk-theme": "Menta", "icon-theme": "menta",
+                        "window-theme": "Menta", "color-scheme": "prefer-light"}),
+    ("dark", "Dark", {"gtk-theme": "BlackMATE", "icon-theme": "mate",
+                      "window-theme": "BlackMATE", "color-scheme": "prefer-dark"}),
+    ("contrast", "High contrast, black on white",
+     {"gtk-theme": "HighContrast", "icon-theme": "HighContrast",
+      "window-theme": "HighContrast", "color-scheme": "prefer-light"}),
+    ("contrast-dark", "High contrast, white on black",
+     {"gtk-theme": "HighContrastInverse", "icon-theme": "HighContrast",
+      "window-theme": "HighContrastInverse", "color-scheme": "prefer-dark"}),
+]
+THEME_KEYS = ("gtk-theme", "icon-theme", "window-theme")
+
+
+def whole_looks():
+    """The whole looks this computer can show: every theme they name is
+    installed."""
+    have = {key: set(look_choices(key)) for key in THEME_KEYS}
+    return [(ident, name, values) for ident, name, values in WHOLE_LOOKS
+            if all(values[key] in have[key] for key in THEME_KEYS)]
+
+
+def whole_look_now(get):
+    """The name of the whole look the settings now are (get(key) reads one),
+    or "" when they are a mix of the person's own."""
+    for _, name, values in WHOLE_LOOKS:
+        if all(get(key) == values[key] for key in THEME_KEYS):
+            return name
+    return ""
+
+
+def set_whole_look(st, values):
+    """Set one whole look into the settings st (Sona's own, or MateLook in
+    MATE, which has no light or dark setting: that part is left out)."""
+    for key in THEME_KEYS:
+        st.set_string(key, values[key])
+    schema = getattr(getattr(st, "props", None), "settings_schema", None)
+    if schema is not None and schema.has_key("color-scheme"):
+        st.set_string("color-scheme", values["color-scheme"])
 TEXT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32]
 
 
@@ -8612,8 +8977,12 @@ def system_versions():
     if on_arch():
         return []
     import glob
-    links = glob.glob("/nix/var/nix/profiles/system-*-link")
-    return sorted(links, key=lambda p: int(p.rsplit("-", 2)[-2]))
+    return sorted(glob.glob(SYSTEM_PROFILE + "-*-link"), key=version_number)
+
+
+def version_number(link):
+    """The number in the name of a system version's link: 12 in system-12-link."""
+    return int(link.rsplit("-", 2)[-2])
 
 
 def disk_report():
@@ -8702,6 +9071,34 @@ def running_newest():
     and rewriting the boot menu from the running system would make the old
     version the one that starts."""
     return os.path.realpath(SYSTEM_PROFILE) == os.path.realpath("/run/current-system")
+
+
+def core_of(system):
+    """Tells the Sona (the core) of one system version from another's: the
+    time of its commit, or the version itself where that isn't noted."""
+    apps = load_json(os.path.join(system, "etc/sona/app-versions.json"), {})
+    core = (apps.get("core") or {}).get("lastModified") if isinstance(apps, dict) else None
+    return core or system
+
+
+def versions_to_remove(versions, current, started):
+    """The numbers of the old system versions that scheduled cleaning takes
+    away. versions: {number: its folder in the store}; current: the number
+    of the running one; started: the folder of the one this computer was
+    started with.
+
+    What stays: the current one and the two before it; the one it was
+    started with, which works; and the newest one with the Sona before this
+    one. Apps are updated most days, so the three newest are soon the same
+    Sona three times, and if that Sona turned out bad there would be no
+    good one left in the boot menu."""
+    older = sorted(n for n in versions if n < current)
+    keep = set(older[-2:])
+    keep |= set([n for n in older if versions[n] == started][-1:])
+    if current in versions:
+        now = core_of(versions[current])
+        keep |= set([n for n in older if core_of(versions[n]) != now][-1:])
+    return [n for n in older if n not in keep]
 
 
 def last_line(text):
@@ -8871,13 +9268,17 @@ def clean_system_scheduled(log=print):
         backend.clean(False)
         done.append("old package downloads")
     elif s["system"]:
-        # Keep the current system version and the two before it (for Undo
-        # and the boot menu), then delete what nothing uses any more. Other
-        # old versions (per-person installs, desktop settings) go after 30
-        # days.
+        # Keep the system versions worth keeping (versions_to_remove), then
+        # delete what nothing uses any more. Other old versions (per-person
+        # installs, desktop settings) go after 30 days.
         log("Removing old system versions and files nothing uses.")
+        old = versions_to_remove({version_number(p): os.path.realpath(p)
+                                  for p in system_versions()},
+                                 version_number(os.readlink(SYSTEM_PROFILE)),
+                                 os.path.realpath("/run/booted-system"))
         steps = [
-            ["nix-env", "--profile", SYSTEM_PROFILE, "--delete-generations", "+3"],
+            *([["nix-env", "--profile", SYSTEM_PROFILE, "--delete-generations",
+                *map(str, old)]] if old else []),
             ["nix-collect-garbage", "--delete-older-than", f"{CLEAN_OLDER_THAN}d"],
             # Take the removed versions out of the boot menu.
             [SYSTEM_PROFILE + "/bin/switch-to-configuration", "boot"],
@@ -9639,8 +10040,15 @@ SOUND_ROWS = [
     ("usb", "USB plug-in and pull-out sounds", ["device-added"]),
     ("windows", "Window open and close sounds",
      ["window-new", "window-open", "window-unminimized", "window-maximized"]),
+    # For deaf and hard of hearing people: what the sounds say, shown.
+    ("visual-bell", "Flash the window when a program rings the bell", ["bell"]),
+    ("captions", "Show a note on screen for Sona's sounds (log in, USB and power)",
+     ["device-added"]),
 ]
-SOUNDS_OFF_BY_DEFAULT = {"windows"}
+SOUNDS_OFF_BY_DEFAULT = {"windows", "captions"}
+# The rows that are settings of the desktop's own (org.sona.desktop.sound),
+# not switches in ~/.config/sona/sounds.json.
+SOUND_SETTINGS = ("event-sounds", "input-feedback-sounds", "visual-bell")
 # What sona-sound remembers: the chosen output, the ones seen, and whether
 # it may ask at login.
 SOUND_CHOOSER = os.path.expanduser("~/.config/sona/sound.json")
@@ -10182,13 +10590,66 @@ def do_revert(change_id, log):
     entry = next((h for h in history if h["id"] == change_id), None)
     if entry is None:
         raise RuntimeError("That change isn't in the list any more.")
+    more = go_back(entry, history, log)
+    return f"Went back to before: {entry['text']}" + more
+
+
+def go_back(entry, history, log):
+    """Put the system back to before a change. Returns what else is to be
+    said about it (a sentence with a space before it, or nothing)."""
     remember()
     log(f"Going back to before: {entry['text']}")
+    gone = apps_taken_back(entry, history, BEFORE)
     put_back(entry["before"])
-    if rebuild(log):
-        return f"Went back to before: {entry['text']}"
-    put_back(BEFORE)
-    raise RuntimeError("Going back didn't work, so nothing was changed. The log says why.")
+    if not rebuild(log):
+        put_back(BEFORE)
+        raise RuntimeError("Going back didn't work, so nothing was changed. The log says why.")
+    return note_taken_back(gone)
+
+
+def pinned_apps(text):
+    """{app: (rev, time)} of a sona-app-pins.json, from its text (None: no
+    file): each version on it, and when main had it (0 if nobody knows)."""
+    try:
+        pins = json.loads(text or "{}")
+        return {key: (pin["rev"], pin_time(pin, pins) or 0) for kind in APP_KINDS
+                for key, pin in (pins.get(kind) or {}).items() if pin.get("rev")}
+    except (ValueError, AttributeError, KeyError, TypeError):
+        return {}
+
+
+def apps_taken_back(entry, history, now):
+    """The versions of apps that the person takes back by going back to
+    before entry, as {app: rev}: what an update of the apps had brought, in
+    the version they have now. {} for any other kind of change: whoever
+    takes back a program they added did not mean the apps that were updated
+    since. And {} where going back brings newer versions, because the
+    change was itself a going back. now: the managed files as they are
+    (snapshot)."""
+    at = history.index(entry)
+    after = history[at + 1]["before"] if at + 1 < len(history) else now
+    before = entry["before"]
+    if any(before.get(path) != after.get(path) for path in {*before, *after} - {APP_PINS_FILE}):
+        return {}
+    was, then, have = (pinned_apps(files.get(APP_PINS_FILE)) for files in (before, after, now))
+    return {key: have.get(key, pin)[0] for key, pin in then.items()
+            if key not in was or was[key][0] != pin[0] and was[key][1] < pin[1]}
+
+
+def note_taken_back(gone):
+    """After going back: remember the app versions the person took back, so
+    that the next daily app update doesn't bring them again (app_plan). A
+    version that this computer has again, because the going back was itself
+    taken back, is forgotten."""
+    state = load_app_state()
+    was = state.get("back") or {}
+    has = pinned_apps(read(APP_PINS_FILE))
+    back = {key: rev for key, rev in {**was, **gone}.items() if has.get(key, ("",))[0] != rev}
+    if back != was:
+        state["back"] = back
+        save_app_state(state)
+    kept = [key for key in gone if key in back]
+    return " " + taken_back_words(kept) if kept else ""
 
 
 # ---------- Reset this computer ----------
@@ -13198,6 +13659,125 @@ def game_remove(slug):
     return f"Removed {info['name']} and its Windows folder."
 
 
+# ---------- the Talking Clock's sound packs (Clock Sounds) ----------
+# Recorded voices and chimes for the Talking Clock, as Steve's Talking Clock
+# has them (sona-tools/sona-clock, "recorded voices"). The clock itself
+# adds, lists and removes them (sona-clock voices, add-voice, remove-voice,
+# use-voice, try-voice); this is Sona Manager's side of it.
+
+def clock_program():
+    # SONA_CLOCK: another sona-clock, for tests (checks/clock-sounds-page-test.py).
+    return os.environ.get("SONA_CLOCK") or shutil.which("sona-clock")
+
+
+def clock_run(*args, timeout=600):
+    clock = clock_program()
+    if not clock:
+        raise RuntimeError("The Talking Clock is not installed. Installed Programs puts it back.")
+    return subprocess.run([clock, *args], capture_output=True, text=True, timeout=timeout)
+
+
+def clock_packs():
+    """The clock's sound packs: dicts with key, name, kind, talking, in_use."""
+    try:
+        r = clock_run("voices", "--json", timeout=30)
+        packs = json.loads(r.stdout) if r.returncode == 0 else []
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+    return [p for p in packs if isinstance(p, dict) and isinstance(p.get("key"), str)]
+
+
+def clock_pack_text(p):
+    return f"{p.get('name', p['key'])}, {p.get('kind', 'a sound pack')}" + (
+        ", in use" if p.get("in_use") else "")
+
+
+def clock_pack_add(source, log=print):
+    log("Progress: Adding the sound pack.")
+    r = clock_run("add-voice", source)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout).strip().split(": ", 1)[-1]
+                           or "That sound pack could not be added.")
+    return (r.stdout.strip() + " Use the selected pack makes the Talking Clock use it.")
+
+
+# Steve's Talking Clock's own list of voices, about 80 (his site; its https
+# address has another site's certificate, so it is http: each file is only
+# unpacked, never run, and only its .wav files are kept). SONA_STEVE_VOICES:
+# another list, for tests.
+STEVE_VOICES = "http://clock.steve-audio.net/voices/"
+STEVE_MAX = 300 * 1024 * 1024
+
+
+def steve_voices():
+    """[(address, name)] of the packs on Steve's site, by name."""
+    import html
+    import re
+    import urllib.parse
+    import urllib.request
+    page = os.environ.get("SONA_STEVE_VOICES") or STEVE_VOICES
+    req = urllib.request.Request(page, headers={"User-Agent": "sona-manager"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            text = r.read(2 * 1024 * 1024).decode("utf-8", "replace")
+    except OSError as e:
+        raise RuntimeError("Steve's Talking Clock's site did not answer, so its list can't be "
+                           f"shown ({e}). Adding a pack from a file still works.")
+    here = urllib.parse.urlsplit(page)
+    out = {}
+    for href in re.findall(r'href="([^"]+)"', text, re.I):
+        url = urllib.parse.urljoin(page, html.unescape(href))
+        parts = urllib.parse.urlsplit(url)
+        name = urllib.parse.unquote(parts.path.rsplit("/", 1)[-1])
+        stem, ext = os.path.splitext(name)
+        if (parts.scheme in ("http", "https") and parts.netloc == here.netloc
+                and ext.lower() in (".exe", ".zip") and stem and "/" not in stem):
+            out.setdefault(stem, url)
+    return sorted(((url, stem) for stem, url in out.items()), key=lambda v: v[1].lower())
+
+
+def steve_voice_add(url, name, log=print):
+    """Downloads one of Steve's packs and adds it."""
+    import tempfile
+    import urllib.parse
+    import urllib.request
+    ext = os.path.splitext(urllib.parse.urlsplit(url).path)[1].lower()
+    if ext not in (".exe", ".zip") or "/" in name or name.startswith("."):
+        raise RuntimeError("That is not one of the site's packs.")
+    log(f"Progress: Downloading {name}.")
+    with tempfile.TemporaryDirectory(prefix="sona-clock-get-") as tmp:
+        path = os.path.join(tmp, name + ext)
+        req = urllib.request.Request(url, headers={"User-Agent": "sona-manager"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r, open(path, "wb") as f:
+                got = 0
+                while True:
+                    block = r.read(1024 * 1024)
+                    if not block:
+                        break
+                    got += len(block)
+                    if got > STEVE_MAX:
+                        raise RuntimeError(f"{name} is too big for a clock pack.")
+                    f.write(block)
+        except OSError as e:
+            raise RuntimeError(f"{name} could not be downloaded ({e}).")
+        return clock_pack_add(path, log)
+
+
+def clock_pack_remove(key):
+    r = clock_run("remove-voice", key, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "It could not be removed.")
+    return "Removed. If the Talking Clock used it, it speaks with the screen reader's voice again."
+
+
+def clock_pack_use(key):
+    r = clock_run("use-voice", key, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "That did not work.")
+    return r.stdout.strip()
+
+
 # ---------- TeamTalk sound packs ----------
 
 # TeamTalk lists the packs under Preferences, Sound Events, Sound pack from
@@ -14642,9 +15222,9 @@ def cli(argv):
                 installed, _ = desktops_state()
                 print("Installed: " + ", ".join(desktop_name(d) for d in installed) + ".")
                 print(f"{desktop_name(desktop_choice())} starts when you log in.")
-                print("sona desktop sona (or mate, i3 or kde) chooses the one that starts. "
+                print("sona desktop sona (or mate, i3, kde or lindeck) chooses the one that starts. "
                       "sona desktop add NAME or sona desktop remove NAME installs or "
-                      "removes one (sona, mate, i3 or kde).")
+                      "removes one (sona, mate, i3, kde or lindeck).")
                 return 0
             if args[0] in idents and len(args) == 1:
                 which = args[0]
@@ -14659,7 +15239,7 @@ def cli(argv):
                     return 0
             if len(args) != 2 or args[0] not in ("add", "remove", "start") \
                     or args[1] not in idents:
-                print("sona desktop: say sona, mate, i3 or kde, or add, remove or start "
+                print("sona desktop: say sona, mate, i3, kde or lindeck, or add, remove or start "
                       "and one of them, for example: sona desktop add kde")
                 return 2
             try:
@@ -15071,9 +15651,9 @@ on one goes back to how things were before it.
 
 Updates: check for updates and install them, undo the last change,
 choose how Linda updates, and choose weekly or daily updates of Sona.
-Update apps now updates Sona's own programs and the team's, but not the
-ones that are open; Update apps by myself every day does that quietly
-every day (on unless you turn it off).
+Update apps now updates Sona's own programs, the team's, and others such as
+TeamTalk and Claude Code, but not the ones that are open; Update apps by
+myself every day does that quietly every day (on unless you turn it off).
 
 Get Support: every way of getting help from a person. Control+Alt+H, from
 anywhere on the computer, opens Sona Manager here. Ask a Sona helper to
@@ -15559,6 +16139,7 @@ def run_gui(update=False, tab=None, fix=None):
             if mic_effects_usable():
                 self.build_mic_effects()
             self.build_speech()
+            self.build_clock_sounds()
             self.build_network()
             self.build_power()
             self.build_bluetooth()
@@ -15807,18 +16388,22 @@ def run_gui(update=False, tab=None, fix=None):
             combo.connect("realize", apply)
             combo.connect("changed", apply)
 
+        def own_letter_keys(self, lb):
+            """Linda searches a GTK 3 list box by first letter itself, and
+            takes every key typed on its items that types a character
+            (letters, and Plus, Minus and Equals too), so a list's own keys
+            (T: try a program; M: mute) never arrived while Linda ran.
+            With the plain role "list" Linda reads it the same and leaves
+            those keys to this window (checks/studio-keys-test.py). Lists
+            without such keys keep Linda's search by first letter."""
+            gi.require_version("Atk", "1.0")
+            from gi.repository import Atk
+            lb.get_accessible().set_role(Atk.Role.LIST)
+
         def make_list(self, name, on_key, placeholder, letter_keys=False):
             lb = Gtk.ListBox()
             if letter_keys:
-                # Linda searches a GTK 3 list box by first letter itself and
-                # takes every letter typed on its items, so a list's own
-                # letter keys (T: try a program) never arrived while Linda
-                # ran. With the plain role "list" Linda reads it the same
-                # and leaves the letters to this window. Lists without
-                # letter keys keep Linda's search by first letter.
-                gi.require_version("Atk", "1.0")
-                from gi.repository import Atk
-                lb.get_accessible().set_role(Atk.Role.LIST)
+                self.own_letter_keys(lb)
             lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
             if on_key:
                 lb.connect("key-press-event", on_key)
@@ -18821,7 +19406,7 @@ def run_gui(update=False, tab=None, fix=None):
             ("software", "Software", ["all-software", "find", "installed", "community",
                                       "advanced",
                                       "defaults", "games", "teamtalk"]),
-            ("soundspeech", "Sound and Speech", ["sound", "miceffects", "speech"]),
+            ("soundspeech", "Sound and Speech", ["sound", "miceffects", "speech", "clocksounds"]),
             ("devices", "Devices", ["keyboard", "shortcuts", "display", "bluetooth", "braille",
                                     "headset", "printers", "hardware", "tuning"]),
             ("network", "Network and Accounts", ["network", "cloud", "accounts",
@@ -19145,7 +19730,18 @@ def run_gui(update=False, tab=None, fix=None):
             return lab
 
         def keyed(self, lb, keys):
-            """keys: {key name: function}; plain keys only."""
+            """keys: {key name: function}; plain keys only. A list given a
+            key that types a character (M, T, Plus, Minus) is made a plain
+            list (own_letter_keys), or that key would never arrive while
+            Linda runs. Enter, Space and Delete type none, and leave it as
+            it is."""
+            def types_character(name):
+                code = Gdk.keyval_to_unicode(Gdk.keyval_from_name(name))
+                return bool(code) and chr(code).isprintable() and not chr(code).isspace()
+
+            if isinstance(lb, Gtk.ListBox) and any(types_character(k) for k in keys):
+                self.own_letter_keys(lb)
+
             def on_key(w, e):
                 if not self.plain(e):
                     return False
@@ -19314,14 +19910,16 @@ def run_gui(update=False, tab=None, fix=None):
             rows = [("pack", "Sound pack: " + packs.get(theme, theme or "none"))]
             event_sounds_off = st is not None and not st.get_boolean("event-sounds")
             for key, what, _ in SOUND_ROWS:
-                if key in ("event-sounds", "input-feedback-sounds"):
-                    on = st.get_boolean(key) if st else False
+                if key in SOUND_SETTINGS:
+                    if st is None or not st.props.settings_schema.has_key(key):
+                        continue
+                    on = st.get_boolean(key)
                 elif key in SOUNDS_OFF_BY_DEFAULT:
                     on = switches.get(key, False) is True
                 else:
                     on = switches.get(key, True) is not False
                 state = "on" if on else "off"
-                if on and event_sounds_off and key not in ("event-sounds", "input-feedback-sounds"):
+                if on and event_sounds_off and key not in SOUND_SETTINGS + ("captions",):
                     state = "on, but not played while Event sounds is off"
                 rows.append((key, f"{what}: {state}"))
             # The sound card chooser that opens at login (sona-sound).
@@ -19378,7 +19976,7 @@ def run_gui(update=False, tab=None, fix=None):
                                    timeout=10)
                 except (OSError, subprocess.TimeoutExpired):
                     pass
-            elif key in ("event-sounds", "input-feedback-sounds"):
+            elif key in SOUND_SETTINGS:
                 if st:
                     st.set_boolean(key, not st.get_boolean(key))
                     Gio.Settings.sync()
@@ -21409,6 +22007,140 @@ def run_gui(update=False, tab=None, fix=None):
             d.run()
             d.destroy()
 
+        # ----- Clock Sounds category -----
+
+        def build_clock_sounds(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.note(page, "Recorded voices and chimes for the Talking Clock, like the "
+                      "packs of Steve's Talking Clock. Add one from its file (zip, 7z, "
+                      "rar, or Steve's own .exe, which is only unpacked, never run) or "
+                      "its folder. A talking pack says the time in its own voice: on the "
+                      "chimes, with Control+Alt+K and when an alarm rings. A Big Ben, "
+                      "cuckoo or hourly pack becomes the clock's chime. Enter says the "
+                      "time with the selected pack; Delete removes it. Steve's own about "
+                      "80 packs can be downloaded from his site with the second list.")
+            self.clock_list = self.make_list("Clock sound packs", None,
+                                             "No sound packs yet. Use Add a sound pack.")
+            page.pack_start(self.titled("Clock sound packs", self.clock_list), True, True, 0)
+            self.keyed(self.clock_list, {"Return": self.clock_try, "KP_Enter": self.clock_try,
+                                         "Delete": self.clock_delete,
+                                         "KP_Delete": self.clock_delete})
+            self.steve_list = self.make_list("Packs on Steve's Talking Clock's site", None,
+                                             "Use Get the list from Steve's Talking Clock.")
+            self.keyed(self.steve_list, {"Return": self.steve_get, "KP_Enter": self.steve_get})
+            btns = self.buttons(page, [
+                ("Add a sound pack from a file (zip, 7z, rar or exe)", self.clock_from_file),
+                ("Add a sound pack from a folder", self.clock_from_folder),
+                ("Say the time with the selected pack", self.clock_try),
+                ("Use the selected pack", self.clock_use),
+                ("Use the screen reader's voice again", self.clock_use_speech),
+                ("Remove the selected pack", self.clock_delete),
+                ("Open the Talking Clock", self.clock_open),
+            ])
+            page.pack_start(self.titled("Packs on Steve's Talking Clock's site", self.steve_list),
+                            True, True, 0)
+            steve_btns = self.buttons(page, [
+                ("Get the list from Steve's Talking Clock", self.steve_list_get),
+                ("Download and add the selected pack from the site", self.steve_get),
+            ])
+            page.on_show = self.refresh_clock_sounds
+            self.add_tab(page, "Clock Sounds", [self.clock_list] + btns + [self.steve_list]
+                         + steve_btns, "clocksounds")
+
+        def refresh_clock_sounds(self):
+            keep = self.selected(self.clock_list)
+            if not clock_program():
+                self.fill(self.clock_list, [("", "The Talking Clock is not installed. "
+                                                 "Installed Programs puts it back.")])
+                return
+            self.fill(self.clock_list, [(p["key"], clock_pack_text(p)) for p in clock_packs()]
+                      or [("", "No sound packs yet. Use Add a sound pack.")])
+            if keep:
+                self.reselect(self.clock_list, keep)
+
+        def clock_from_file(self):
+            d = Gtk.FileChooserDialog(title="Add a sound pack for the Talking Clock",
+                                      transient_for=self,
+                                      action=Gtk.FileChooserAction.OPEN)
+            d.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Add", Gtk.ResponseType.OK)
+            filt = Gtk.FileFilter()
+            filt.set_name("Clock sound packs (zip, 7z, rar, exe)")
+            for ext in ("zip", "7z", "rar", "exe"):
+                filt.add_pattern("*." + ext)
+                filt.add_pattern("*." + ext.upper())
+            d.add_filter(filt)
+            d.set_current_folder(os.path.expanduser("~/Downloads"))
+            path = d.get_filename() if d.run() == Gtk.ResponseType.OK else None
+            d.destroy()
+            if path:
+                self.clock_add(path)
+
+        def clock_from_folder(self):
+            path = self.choose_folder("The sound pack's folder")
+            if path:
+                self.clock_add(path)
+
+        def clock_add(self, path):
+            self.work("Adding the sound pack.", lambda log: clock_pack_add(path, log),
+                      lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+
+        def clock_try(self):
+            key = self.need(self.clock_list, "Pick a sound pack first.")
+            if key and clock_program():
+                subprocess.Popen([clock_program(), "try-voice", key], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+
+        def clock_use(self):
+            key = self.need(self.clock_list, "Pick a sound pack first.")
+            if key:
+                self.work("Changing the Talking Clock.", lambda log: clock_pack_use(key),
+                          lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+
+        def clock_use_speech(self):
+            self.work("Changing the Talking Clock.", lambda log: clock_pack_use("speech"),
+                      lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+
+        def clock_delete(self):
+            key = self.need(self.clock_list, "Pick a sound pack first.")
+            if not key:
+                return True
+            name = next((p["name"] for p in clock_packs() if p["key"] == key), key)
+            if self.ask(f"Remove the clock sound pack {name}? Its sounds are deleted.",
+                        no_first=True):
+                self.work(f"Removing {name}.", lambda log: clock_pack_remove(key),
+                          lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+            return True
+
+        def steve_list_get(self):
+            def done(found, error):
+                if error:
+                    self.tell(found, error)
+                    return
+                self.steve_found = dict(found)
+                self.fill(self.steve_list, found or [("", "The site lists no packs now.")])
+                self.say(f"{len(found)} packs on Steve's Talking Clock's site. They are in the "
+                         "list after the buttons; Enter downloads and adds the selected one.")
+                self.steve_list.grab_focus()
+            self.work("Getting the list from Steve's Talking Clock.", lambda log: steve_voices(),
+                      done)
+
+        def steve_get(self):
+            url = self.need(self.steve_list, "Get the list first, then pick a pack.")
+            if not url:
+                return True
+            name = getattr(self, "steve_found", {}).get(url)
+            if not name:
+                return True
+            self.work(f"Downloading {name}.", lambda log: steve_voice_add(url, name, log),
+                      lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+            return True
+
+        def clock_open(self):
+            if clock_program():
+                subprocess.Popen([clock_program()], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
         # ----- TeamTalk category -----
 
         def build_teamtalk(self):
@@ -22409,6 +23141,31 @@ def run_gui(update=False, tab=None, fix=None):
             rows = []
             if st:
                 for key, what in LOOK_ROWS:
+                    if key == "whole-look":
+                        rows.append((key, f"{what}: "
+                                     + (whole_look_now(st.get_string) or "your own mix")))
+                        continue
+                    if key == "accent-color":
+                        if has_setting(st, key):
+                            now = st.get_string(key)
+                            rows.append((key, f"{what}: {dict(ACCENT_CHOICES).get(now, now)}"))
+                        continue
+                    if key in ("night-when", "night-warmth"):
+                        night = night_settings()
+                        if night is not None:
+                            rows.append((key, f"{what}: {night_words(key, night)}"))
+                        continue
+                    if key == "cursor-theme":
+                        mouse = desktop_settings("mouse")
+                        if mouse is not None and has_setting(mouse, key):
+                            rows.append((key, f"{what}: {pointer_name(mouse.get_string(key))}"))
+                        continue
+                    if key in ("window-scaling-factor", "font-dpi"):
+                        if has_setting(st, key):
+                            value = (st.get_int(key) if key == "window-scaling-factor"
+                                     else st.get_double(key))
+                            rows.append((key, f"{what}: {scale_name(key, value)}"))
+                        continue
                     value = st.get_string(key)
                     if key == "font-name":
                         value = f"{font_size(value)[1]} points"
@@ -22425,6 +23182,90 @@ def run_gui(update=False, tab=None, fix=None):
             if not key or not st:
                 return
             what = dict(LOOK_ROWS)[key]
+            if key == "whole-look":
+                looks = whole_looks()
+                if not looks:
+                    self.say("No whole looks are installed on this computer.")
+                    return
+                names = [name for _, name, _ in looks]
+                now = whole_look_now(st.get_string)
+                got = self.choose_from(what, names, {}, current=now or None)
+                if not got:
+                    return
+                set_whole_look(st, dict((n, v) for _, n, v in looks)[got])
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {got}. Buttons and menus, icons and window borders "
+                         "changed together.")
+                return
+            if key == "accent-color":
+                now = st.get_string(key)
+                got = self.choose_from(what, [c for c, _ in ACCENT_CHOICES], dict(ACCENT_CHOICES),
+                                       current=now if now in dict(ACCENT_CHOICES) else None)
+                if not got:
+                    return
+                st.set_string(key, got)
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {dict(ACCENT_CHOICES)[got]}. Programs started from now on "
+                         "show it.")
+                return
+            if key in ("night-when", "night-warmth"):
+                night = night_settings()
+                if night is None:
+                    return
+                if key == "night-when":
+                    choices, now = NIGHT_WHEN, night.get_string("when")
+                else:
+                    choices, now = NIGHT_WARMTH, str(night.get_int("warmth"))
+                got = self.choose_from(what, [c for c, _ in choices], dict(choices),
+                                       current=now if now in dict(choices) else None)
+                if not got:
+                    return
+                if key == "night-when":
+                    night.set_string("when", got)
+                else:
+                    night.set_int("warmth", int(got))
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {night_words(key, night)}.")
+                return
+            if key == "cursor-theme":
+                mouse = desktop_settings("mouse")
+                names = pointer_choices()
+                if mouse is None or not names:
+                    self.say("No other pointers are installed on this computer.")
+                    return
+                now = mouse.get_string(key)
+                got = self.choose_from(what, names, {n: pointer_name(n) for n in names},
+                                       current=now if now in names else None)
+                if not got:
+                    return
+                mouse.set_string(key, got)
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {pointer_name(got)}. Some programs show it once they "
+                         "are started again.")
+                return
+            if key in ("window-scaling-factor", "font-dpi"):
+                choices = SCALES if key == "window-scaling-factor" else TEXT_SCALES
+                value = (st.get_int(key) if key == "window-scaling-factor"
+                         else st.get_double(key))
+                now = str(int(round(value)))
+                if key == "font-dpi" and now == "96":
+                    now = "0"
+                got = self.choose_from(what, [c for c, _ in choices], dict(choices),
+                                       current=now if now in dict(choices) else None)
+                if not got:
+                    return
+                if key == "window-scaling-factor":
+                    st.set_int(key, int(got))
+                else:
+                    st.set_double(key, float(got))
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {dict(choices)[got]}.")
+                return
             now = st.get_string(key)
             if key == "font-name":
                 family, size = font_size(now)
@@ -25039,8 +25880,9 @@ def run_gui(update=False, tab=None, fix=None):
             got = self.form("Scheduled cleaning", [
                 ("_How often Sona cleans up by itself:", "choice", (CLEAN_EVERY, every)),
                 ("Old package downloads (keep three versions)" if on_arch() else
-                 "Old system _versions and files nothing uses (keeps this version "
-                 "and the two before it, for Undo)", "check", system["system"]),
+                 "Old system _versions and files nothing uses (keeps the three newest, "
+                 "and the last one with the Sona before this one)",
+                 "check", system["system"]),
                 (f"System _logs older than {CLEAN_OLDER_THAN} days", "check", system["logs"]),
                 (f"Files that have been in my _trash more than {CLEAN_OLDER_THAN} days",
                  "check", home["trash"]),

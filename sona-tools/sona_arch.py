@@ -84,6 +84,18 @@ HOOK_SCRATCH = "/run"
 # still stops the update.
 REPLACERS = frozenset(ARCH_REPOS) | {"sona"}
 REPLACE_LINE = re.compile(r"^:: Replace (\S+) with ([^/\s]+)/(\S+)\?")
+# A package's name, as libalpm and makepkg allow it (what the removal guard is told, before it
+# is said).
+PACKAGE_NAME = re.compile(r"[A-Za-z0-9@_+][A-Za-z0-9@_+.\-]*")
+
+
+def say_list(names, most=10):
+    """a, b and c; past most names, the first ones and how many more."""
+    names = list(names)
+    if len(names) > most:
+        return ", ".join(names[:most]) + f" and {len(names) - most} more"
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
 # Reset this computer on Sona on Arch. NixOS makes its system again from its settings; Arch can't,
 # so Sona keeps a note of how the computer was set up (the programs installed by name and the
 # services), made by the installer, by the conversion to Sona, or else at the first update that
@@ -129,8 +141,10 @@ KIDS_FILES = (Path("/usr/bin/sona-kids"), Path("/etc/dconf/db/sona-kids"),
 HOWDY = Path("/usr/bin/howdy")
 HOWDY_CONFIGS = (Path("/etc/howdy/config.ini"), Path("/lib/security/howdy/config.ini"))
 # The catalog owns names and descriptions. Only package names differ.
-PACKAGES = {"brave": "brave-bin", "codex": "openai-codex", "barnard": "barnard-git",
-            "barnard-terminal": "barnard-git",
+# Sona Chat (the catalog's "barnard") and terminal Barnard are Sona's own packages, from Sona Chat's
+# repository with Sona's changes; Sona's barnard replaces Stormux's and the AUR's barnard-git.
+PACKAGES = {"brave": "brave-bin", "codex": "openai-codex", "barnard": "sona-chat",
+            "barnard-terminal": "barnard",
             "iphone": "ifuse", "appimage": "fuse2",
             "spotify": "spotify-launcher", "bluetooth-pairing": "sona-bt-pair",
             "dictation": "sona-dictate", "talking-clock": "sona-clock",
@@ -156,11 +170,12 @@ ON_DEMAND = {"airplay": "uxplay", "scanning": "sane", "fingerprint": "fprintd", 
 BOOL_SETTINGS = {"services.timesyncd.enable", "time.hardwareClockInLocalTime"}
 # Sona's apps among its Arch packages: they update by themselves every day,
 # apart from the rest of the system (sona update apps, update_apps below).
+# The team's programs come to these by themselves (app_packages).
 APP_PACKAGES = frozenset("""
-    postroom sona-jukebox sona-media-center sona-sonobus sona-sound-packs talking-maps
-    virtual-cables fun-with-language the-killer mega-city sona-studio sona-mud
-    sona-magnifier audiovault-desktop sona-chat storyshelf purple-desserts
-    sona-virtual-machines
+    postroom sona-jukebox sona-media-center sona-sonobus sonobus-control sona-sound-packs
+    talking-maps virtual-cables the-killer mega-city space-battles sona-studio sona-mud
+    sona-magnifier audiovault-desktop sona-chat barnard storyshelf purple-desserts
+    sona-virtual-machines brailleblaster telegram-tdlib
 """.split())
 SONA_REPO_SERVER = "sonalinux.com/arch"
 
@@ -198,6 +213,12 @@ def set_member(path, name, include):
 
 def package(name):
     return PACKAGES.get(name, name)
+
+
+def app_packages():
+    """APP_PACKAGES, and the package of every program of the team, which
+    Sona's own list of those names (team.json)."""
+    return APP_PACKAGES | {package(name) for name in read_json(DATA / "team.json", {})}
 
 
 def software():
@@ -628,7 +649,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             if args:
                 raise RuntimeError("Unexpected arguments. Run sona help.")
         elif action == "update-apps":
-            if not args or any(n not in APP_PACKAGES for n in args):
+            if not args or set(args) - app_packages():
                 raise RuntimeError("Only Sona's app packages are updated this way.")
         elif action not in ("update", "snapshot", "snapshots") or args:
             raise RuntimeError("Unexpected arguments. Run sona help.")
@@ -921,10 +942,15 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         with tempfile.TemporaryDirectory(prefix="sona-hooks-", dir=HOOK_SCRATCH) as hooks:
             exclude = "".join(f"Target = !{n}\n" for n in args) if action == "remove" else ""
             exclude += "".join(f"Target = !{n}\n" for n in replaced)
+            # pacman hands the guard the names of the packages it would remove (NeedsTargets,
+            # one per line); the guard writes them down, so the person hears which, and stops.
+            going = Path(hooks, "removing")
+            stop = Path(hooks, "stop.sh")
+            stop.write_text(f"cat > '{going}'\nexit 1\n")
             Path(hooks, "00-sona-protect.hook").write_text(
                 "[Trigger]\nType = Package\nOperation = Remove\nTarget = *\n" + exclude +
-                "\n[Action]\nWhen = PreTransaction\nAbortOnFail\n"
-                "Description = Sona blocked an unexpected package removal\nExec = /usr/bin/false\n")
+                "\n[Action]\nWhen = PreTransaction\nAbortOnFail\nNeedsTargets\n"
+                f"Description = Sona blocked an unexpected package removal\nExec = /bin/sh {stop}\n")
             held = self.holds()
             if held:
                 # An ignore flag risks leaving Arch partly upgraded. Abort the
@@ -971,17 +997,40 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                     others = [f"{old} with {repo}/{new}" for old, repo, new in swaps
                               if repo not in REPLACERS or not self.signed_source(repo)
                               or old in PROTECTED or old.startswith(PROTECTED_PREFIXES)]
+                    try:
+                        named = sorted({n.strip() for n in going.read_text().splitlines()
+                                        if PACKAGE_NAME.fullmatch(n.strip())})
+                    except OSError:
+                        named = []
+                    # What would go with nothing in its place: no replacement was announced.
+                    lost = [n for n in named if n not in {old for old, _, _ in swaps}]
+                    if lost:
+                        many = len(lost) > 1
+                        raise RuntimeError(
+                            f"Pacman would remove {say_list(lost)}, and nothing would take "
+                            f"{'their' if many else 'its'} place. Sona stopped the transaction, "
+                            "so nothing was changed. To let " + ("them" if many else "it") +
+                            " go, remove " + ("them" if many else "it") + " in Installed Programs "
+                            "first, then try again. Pacman's words are in "
+                            "/var/log/sona-manager-pacman.log.")
                     if swaps and not others and not replaced and operation[0] == "-Syu":
                         # Nothing was installed or removed: the guard stops pacman before
-                        # its transaction starts (other hooks of that moment, a snapshot
-                        # tool's say, have run, and run again). The same change again,
-                        # with only those replacements allowed.
+                        # its transaction starts (pacman stops at the first hook that fails,
+                        # so the holds' guard and a snapshot tool's hook named after it run
+                        # only in the second try). The same change again, with only those
+                        # replacements allowed.
                         log("Progress: " + ", ".join(f"{old} is replaced by {new}" for old, _, new in swaps)
                             + ", as its software source says. Updating again with that.")
                         return self.transaction(action, args, log, [old for old, _, _ in swaps])
-                    raise RuntimeError("Pacman proposed removing other packages"
-                                       + (" (replacing " + ", ".join(others) + ")" if others else "")
-                                       + ". Sona stopped the transaction. Review the package replacements.")
+                    if others:
+                        raise RuntimeError(
+                            "Pacman proposed removing other packages (replacing " + ", ".join(others)
+                            + "). Sona stopped the transaction, so nothing was changed. Only Arch's "
+                            "and Sona's own signed software sources may replace a package, and never "
+                            "one the Sona desktop or the screen reader needs.")
+                    raise RuntimeError("Pacman proposed removing other packages. Sona stopped the "
+                                       "transaction, so nothing was changed. Pacman's words are in "
+                                       "/var/log/sona-manager-pacman.log.")
                 errors = [line for line in lines if line.startswith(("error:", ":: "))]
                 details = " ".join((errors or lines)[-3:])[:500]
                 raise RuntimeError(f"Pacman failed. {details} See /var/log/sona-manager-pacman.log.")
@@ -1305,7 +1354,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         "failed": [...]}."""
         if PENDING.exists():
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
-        mine = [n for n in self.query(["pacman", "-Qq"]) if n in APP_PACKAGES]
+        apps = app_packages()
+        mine = [n for n in self.query(["pacman", "-Qq"]) if n in apps]
         result = {"update": [], "open": [], "failed": []}
         if not mine:
             return result
@@ -1321,7 +1371,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         for name in [n for n in newer if n not in result["open"]]:
             planned = self.query(["pacman", "-S", "--print", "--print-format", "%n", "--needed",
                                   "--", name])
-            if name in held or any(p in installed and p not in APP_PACKAGES for p in planned):
+            if name in held or any(p in installed and p not in apps for p in planned):
                 result["failed"].append(name)
             else:
                 result["update"].append(name)

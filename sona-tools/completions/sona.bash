@@ -114,10 +114,10 @@ _sona_complete() {
     desktop)
       if [ "$COMP_CWORD" -eq 2 ]; then
         # shellcheck disable=SC2207
-        COMPREPLY=( $(compgen -W "sona mate i3 kde add remove start" -- "$cur") )
+        COMPREPLY=( $(compgen -W "sona mate i3 kde lindeck add remove start" -- "$cur") )
       elif [ "$COMP_CWORD" -eq 3 ]; then
         # shellcheck disable=SC2207
-        COMPREPLY=( $(compgen -W "sona mate i3 kde" -- "$cur") )
+        COMPREPLY=( $(compgen -W "sona mate i3 kde lindeck" -- "$cur") )
       fi
       ;;
     gui|window)

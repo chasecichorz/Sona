@@ -352,6 +352,30 @@ in
       fi
     '');
 
+  # Pocket TTS (pockettts-linda.nix) is a voice for Linda while the
+  # pocket-tts program is installed (Sona Manager, Installed Programs). Its
+  # add-on, pocketTTS, is put in Linda's add-ons, fresh each time so it
+  # follows Sona's updates, and taken out again when pocket-tts is
+  # removed. As with DECtalk PC above, Sona's copy has a mark in it
+  # (.sona-pockettts), and a pocketTTS the person installed themselves is
+  # never touched. The person's own voices are in
+  # ~/.local/share/pocket-tts-voices, which this never touches either.
+  # Linda picks it up the next time it starts.
+  home.activation.pocketTtsAddon = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+    let dest = "$HOME/.config/linda/addons/pocketTTS"; in
+    if lib.elem "pocket-tts" (osConfig.sona.apps or [ ]) then ''
+      if [ ! -e "${dest}" ] || [ -e "${dest}/.sona-pockettts" ]; then
+        mkdir -p "$HOME/.config/linda/addons"
+        rm -rf "${dest}"
+        cp -r --no-preserve=mode,ownership ${pkgs.callPackage ./pockettts-linda.nix { }}/share/linda/addons/pocketTTS "${dest}"
+        touch "${dest}/.sona-pockettts"
+      fi
+    '' else ''
+      if [ -e "${dest}/.sona-pockettts" ]; then
+        rm -rf "${dest}"
+      fi
+    '');
+
   # Since December 19, 2026 the desktops start the screen reader from
   # ordinary startup entries (sona.nix, reader.nix). Someone who chose
   # Orca before then has no entries of their own yet, so they are written

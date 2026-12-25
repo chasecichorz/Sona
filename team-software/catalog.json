@@ -16,16 +16,16 @@
     "name": "Arrow Shooter",
     "about": "an audio game about shooting bugs by ear",
     "by": "Carol Weeks and Josh",
-    "version": "1.5.0"
+    "version": "1.9.0"
   },
   "by-faith-not-by-sight": {
     "name": "By Faith, Not by Sight",
     "about": "an accessible frontier role-playing game",
     "by": "Carol Weeks and Josh",
-    "version": "1.4.1",
+    "version": "1.5.2",
     "repo": "sona-groop/by-faith-not-by-sight",
-    "rev": "bf1c5c0aa43c3b1e81578362e7ccadd621a2a57c",
-    "hash": "sha256-lxo4SU7hzc0LpjJ4HhhHbiGqWtjn7pyUjvsCCf5Ck8U="
+    "rev": "712c03a8270da371f4d63ffce72296e5c999e1ba",
+    "hash": "sha256-Fi2mVKu37tBWsFvmGjC+nQoy3hJbMYA37aXcuQWrXw0="
   },
   "dice-dash-party": {
     "name": "Dice Dash Party",
@@ -33,14 +33,14 @@
     "by": "Carol Weeks and Josh",
     "version": "1.1.0",
     "repo": "sona-groop/dice-dash-party",
-    "rev": "1df2e6a0b4ad8dd43c85941ca166335b4d181d55",
-    "hash": "sha256-bnGTF9pdYGBUtZLzjturBeAcUzqRQNfWDuiRsHtm5Cw="
+    "rev": "a039ecfd4c5b8404b8b068f52ce5f5541d94e0ad",
+    "hash": "sha256-mnwYHxvYs0S2Po53BPB8lr3pbeBy2LUqihUII49JI2U="
   },
   "freight-fate": {
     "name": "Freight Fate",
     "about": "an audio-first freight trucking simulator",
     "by": "Orinks and contributors",
-    "version": "1.9.8"
+    "version": "1.9.9"
   },
   "fun-with-language": {
     "name": "Fun with Language",
@@ -58,19 +58,19 @@
     "name": "Gypsy Princess Rescue",
     "about": "a story adventure with twenty minigames",
     "by": "Carol Weeks and Josh",
-    "version": "2.3.0",
+    "version": "3.3.0",
     "repo": "sona-groop/gypsy-princess-rescue",
-    "rev": "0c69b3de6a9bd31fc3c1c6c166a6e9272e9789e7",
-    "hash": "sha256-wsbR5ecjb7zXnHRXJuz07W3cnqngWSECATaCOYTgTmo="
+    "rev": "df1d545a58c4384fdad432f7bf4733e5da283c56",
+    "hash": "sha256-Jogk1nuM41XJ7Ss08jUEZUQHAOGdDGpIqA13hwY6nMU="
   },
   "health-access": {
     "name": "Health Access",
     "about": "track daily health goals and record readings",
     "by": "Carol Weeks",
-    "version": "5433631",
+    "version": "2078ab3",
     "repo": "sona-groop/health-access",
-    "rev": "543363152a31521162bbfcbfe114f5dc3dc5f70d",
-    "hash": "sha256-VTWzgsFqskc+Up7u6cfO1CTsYbrQkoFyV/JTvo4GCDo="
+    "rev": "2078ab35f5321bcdc034f274baba7ab6d5e7cff8",
+    "hash": "sha256-EGRCfIU86RrLoKKix2kuRkulAlbi1jZmzA+tX0Mi2Fs="
   },
   "museum-mystery": {
     "name": "Museum Mystery",
@@ -78,8 +78,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.1.0",
     "repo": "sona-groop/museum-mystery",
-    "rev": "145a2d3dfcfcd0b1b69b13008b0340040b07dea4",
-    "hash": "sha256-WQ8Xbd/YmoOysxMhSf2nbzG5JEi4fZBWqwO/iPP8vcQ="
+    "rev": "215388ed6311cb887ead914082b85d4a7f874d0d",
+    "hash": "sha256-+DitkEmNvvdz+B5Dl4B5SmHUAqacbkdJW5ZHTAZJkU8="
   },
   "orca-bridge": {
     "name": "Orca Bridge",
@@ -94,10 +94,10 @@
     "name": "Pink Rainbows Fantasy",
     "about": "an accessible fantasy story with baking, music and minigames",
     "by": "Carol Weeks and Josh",
-    "version": "1.1.0",
+    "version": "1.3.1",
     "repo": "sona-groop/pink-rainbows-fantasy",
-    "rev": "1e3b7d2289bfee1a8347373e8007fb135e2e0e18",
-    "hash": "sha256-o7IvqAkCYntqTpAFERgV6gjYq7JLFSMIMb1RbPYqRIo="
+    "rev": "72cbc82250619b2c0d9119b5e21d1863c17463d2",
+    "hash": "sha256-addZfq+GdaORiiE85+iW2zXWTB77tZVS4O/kcpu1gv0="
   },
   "sona-arcade": {
     "name": "Sona Arcade",
@@ -105,8 +105,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.5.0",
     "repo": "sona-groop/sona-arcade",
-    "rev": "46e183a20bd15c7308791bd1dcaa609c18dd7142",
-    "hash": "sha256-nFHI2citSP8Kd5WtBszzeqi/cgl6iozSScTW8nOCCoA="
+    "rev": "40cee56467a680db98a5fb2b76fb2373c28ce903",
+    "hash": "sha256-/viskSISPVxYMzFgQUJ3Ayiq3Xs7dFZcYTykjlt9G/Y="
   },
   "sona-education": {
     "name": "Sona Education",
@@ -114,8 +114,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.1.1",
     "repo": "sona-groop/sona-education",
-    "rev": "4950dfa56b8f5379afd2133815c2067e5601a111",
-    "hash": "sha256-dpKqiowNP9FoCO8GndNGUb8vVmC8B9udni2tsA9aI9w="
+    "rev": "22ef540e92e4a0a594842c1ce52c113063fe9516",
+    "hash": "sha256-kXEJ6lU5wMOrRCXIg+0DUvTRUTRHB9Q2YEWSCWiWogQ="
   },
   "sona-education-2": {
     "name": "Sona Education 2",
@@ -123,8 +123,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.3.0",
     "repo": "sona-groop/sona-education-2",
-    "rev": "1c91dfc015199590d6772ecbdf416a29aaab5388",
-    "hash": "sha256-C1VOKSx9kA5DkEacD+aYBs2dAHXigUSrDI0Odn290Ug="
+    "rev": "e441b13c8e1c7c3c1ded8e6742414344bc27e6a1",
+    "hash": "sha256-gAh+KVWtwWy1XGCYEfYF4d+PZ5qa79M32MWrb1vKaNg="
   },
   "sona-education-3": {
     "name": "Sona Education 3",
@@ -132,8 +132,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.0.0",
     "repo": "sona-groop/sona-education-3",
-    "rev": "91addfa412a67d8b9f1f63f1d3f87284418f38ca",
-    "hash": "sha256-QQPgaOtCiRtd/8vA70gQRdf+3qDeK0aHjFLZRgriG+A="
+    "rev": "1294ea41d3ca23453129d385fed7256e682c7344",
+    "hash": "sha256-f7Lka247HD1xowh2tuAxjxmu7gQ4Fkdum672jmZxOXM="
   },
   "sona-kids-education": {
     "name": "Sona Kids Education",
@@ -141,8 +141,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.9.0",
     "repo": "sona-groop/sona-kids-education",
-    "rev": "e956aef410cfc2570e8646f04928df4ad91996d1",
-    "hash": "sha256-X0HmtM/MLwsOG7sCak+V8NgJ2Yc96Y3ThTP8FXDIkW4="
+    "rev": "f529a6b11357630db3dd07763a6648e0f4b85626",
+    "hash": "sha256-r0IDdtEdhmke3yKBvlfwvjNI8JnM1gwVaCseFXFklWg="
   },
   "sona-kids-storybook": {
     "name": "Sona Kids Storybook",
@@ -150,8 +150,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.1.0",
     "repo": "sona-groop/sona-kids-storybook",
-    "rev": "844f37256716b0ea32647a8603972cbe9472a873",
-    "hash": "sha256-CTvWcB/1ejUaxmShFX5nBG6oTi7pxzgXkbXdRBRlaF0="
+    "rev": "12ec99b642ddfc25f88fb73035a8e43b7acbb912",
+    "hash": "sha256-gmEHP0rXaEw6Qgk51mrQb58xxdYA5KfcfbSWfJCfAvY="
   },
   "sona-kids-tv": {
     "name": "Sona Kids TV",
@@ -159,8 +159,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.4.0",
     "repo": "sona-groop/sona-kids-tv",
-    "rev": "d0270c787fbc45c0f4d14f627996dda300b3687b",
-    "hash": "sha256-ZZm/M1hVjrNr4AvG06R0viBZgifaUvQeRjmU1DH6p60="
+    "rev": "75047e2801e47c5784507cceeb51c9e5fd9f7cda",
+    "hash": "sha256-9yW5JlQsVJtGyqB+9y+KYdH5mNHgQFctqqXWHuBoIxI="
   },
   "sona-quiz": {
     "name": "Sona Quiz",
@@ -168,30 +168,30 @@
     "by": "Carol Weeks and Josh",
     "version": "1.0",
     "repo": "sona-groop/sona-quiz",
-    "rev": "24914af3557eabbf232ffa302e9c5249b23e7000",
-    "hash": "sha256-P7uteMA86au6Fxfq8HDlTKajDAasE91OQubvCdH5Gjs="
+    "rev": "e0cb7ccf14b1d5026f112de9cf9db0e2e35e58b1",
+    "hash": "sha256-XCB0W7tcA3fK0IovRLfUZfMzX7PsBADmSvlT28iWBVk="
   },
   "sona-telegram": {
     "name": "Sona Telegram",
     "about": "Telegram chats and voice messages in a window made for screen readers, with spoken notices of new messages, and each chat's shared photos, files, links, music and voice messages by kind. It gets Sona's Telegram API ID by itself",
     "by": "Chase",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "commands": [
       "sona-telegram"
     ],
     "repo": "sona-linux/sona-telegram",
-    "rev": "b9748b46f41da06cb9a20df2e4b52f100922c7d4",
-    "hash": "sha256-PLNG9iixiFQj18OM1ye2y0OEbxbFAWXAxTUkuiJBVeA=",
+    "rev": "7387b9bdb574b691abb1dee62a3c999fccf650b0",
+    "hash": "sha256-Xz42pzp1Fc3KYu4cg7WmDiNqsW66h4BZct+CQmnNHO4=",
     "with": "Sona Telegram and its login entry go. Your Telegram login and chats stay in ~/.local/share/sona-telegram."
   },
   "spell-buddy": {
     "name": "Spell Buddy",
     "about": "an accessible spelling and word practice app",
     "by": "Carol Weeks",
-    "version": "07e1289",
+    "version": "e577999",
     "repo": "sona-groop/spell-buddy",
-    "rev": "07e1289d227bbb5a0cc4c3bd4abf2768a44b15a1",
-    "hash": "sha256-hcuGd2aqHH3Bkrpk1jQwI5BESxSqwf4DxObLLkIpk9g="
+    "rev": "e577999bbfa1b6a76d5de9aafdec16addc28fcc6",
+    "hash": "sha256-/Xd2Bt5UFtghdyvAAURfZvLEIok31WCwLbm4w6Pu7GE="
   },
   "thunder-ridge-heroes": {
     "name": "Thunder Ridge Heroes",
@@ -199,8 +199,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.0.0",
     "repo": "sona-groop/thunder-ridge-heroes",
-    "rev": "30c59a40842a03d9bb4a3848e3e9827f8cbd817d",
-    "hash": "sha256-kHhJ8izaNtz2SjYbj/kav2m+N31kPAKFs5jvpnVBI4M="
+    "rev": "985901094c6e77535b6e96ffa9989c080f58af5d",
+    "hash": "sha256-rKQfwRRx3qjC8As/bluog7islkaBwFkvruTGWr1gY9s="
   },
   "time-for-gold-bible": {
     "name": "Time For Gold Bible",
@@ -208,8 +208,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.4.0",
     "repo": "sona-groop/time-for-gold-bible",
-    "rev": "2d5603e10e2f506649408bc2034c44a63b2bce27",
-    "hash": "sha256-1T097DhC4qDXJK8x8ToUsqrVu8U27thdt6OxnZ6vlgA="
+    "rev": "48984e754b3bcd1b22ec0f0ee90888e597f08d4c",
+    "hash": "sha256-wHktIMubfv9q2Pdgi+GIpymYvDXd1q2+GSvins7C2qA="
   },
   "treetop-scramble": {
     "name": "Treetop Scramble",
@@ -217,8 +217,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.1.0",
     "repo": "sona-groop/treetop-scramble",
-    "rev": "78314762a5ef77125b3f77886f557378d2f0dbfb",
-    "hash": "sha256-OdeAATxzqKw94Z8jfBPqz9f+7LvjOWCZ3zuUGmXBuIY="
+    "rev": "dfb84b55f076cab8936f9abd8fd9efc360055a78",
+    "hash": "sha256-HJrZh2kWDPrjr/1wt59IuyrfevNNozoRkFhUHgorZhE="
   },
   "uefi-settings": {
     "name": "UEFI Settings",
@@ -226,8 +226,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.0.0",
     "repo": "sona-groop/uefi-settings",
-    "rev": "4712468b9113d03b562463eb62c2a56ada11c0c7",
-    "hash": "sha256-gQ2Z9u6zJZ7xMcCi67gyYc4BSpF06hg1kQ6hS5T78WE="
+    "rev": "ba57b6ce583f02a856d4234c5b7a9cd7758a15e0",
+    "hash": "sha256-m7yqk6k/T4+xxD3FEPn5EVvd9MAmMGV51vwIXRw7Lwg="
   },
   "usb-utility": {
     "name": "USB Utility",
@@ -235,8 +235,8 @@
     "by": "Carol Weeks and Josh",
     "version": "1.1.0",
     "repo": "sona-groop/usb-utility",
-    "rev": "0f8d0f77a2a105141238b4f06d4f96bd894e2732",
-    "hash": "sha256-I8jXjwRXiuLbA8+AdNubKe+p57En64DwRVjpujzZDjU="
+    "rev": "85922c673f2677d9d546a73af78f2162df3b26f5",
+    "hash": "sha256-1isTGnF8iTBKgOankWD3oCvzqmqqKixOuTKUOt9rUlA="
   },
   "vmctl": {
     "name": "vmctl Accessible Virtual Machines",
@@ -250,5 +250,18 @@
     "commands": [
       "vmctl-view"
     ]
+  },
+  "berry-burst-radio": {
+    "name": "Berry Burst Radio",
+    "about": "live radio stations from all over the world, and any internet radio stream, with the sound of 3,991 real radios, police scanners and weather radios among them. It records what you listen to",
+    "by": "Jessica Mangan",
+    "version": "1.0.0",
+    "commands": [
+      "berry-burst-radio"
+    ],
+    "repo": "sona-linux/berry-burst-radio",
+    "rev": "a91ee66c8ad9d022343ef134eea7b3ac26a0d9d7",
+    "hash": "sha256-h0lii2W3KS9mMOVCSJqMvfZEgN4Fn8x1gdW8wx/N/HM=",
+    "fromCommunity": "berry-burst-radio"
   }
 }
