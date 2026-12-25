@@ -269,10 +269,11 @@ print("Why it failed, in the installer's window:")
 with open(os.path.join(TOP, "installer", "patch-calamares.py"), encoding="utf-8") as f:
     patch = f.read()
 check("the installer says a failure in the same words, so it is said once", speech.FAILED in patch)
-# The function that the patch adds to the installer.
+# The functions that the patch adds to the installer.
 its = {}
-exec(next(ast.literal_eval(part.value) for part in ast.parse(patch).body
-          if isinstance(part, ast.Assign) and part.targets[0].id == "why"), its)
+for part in ast.parse(patch).body:
+    if isinstance(part, ast.Assign) and part.targets[0].id in ("why", "names"):
+        exec(ast.literal_eval(part.value), its)
 
 
 def why(output):
@@ -291,6 +292,17 @@ check("without one, the last line", why("one\ntwo\n\n") == "The reason: two. ")
 check("nothing when there is nothing", why("") == "")
 check("nothing that looks like HTML", why("error: no <nixpkgs>") == "The reason: no &lt;nixpkgs>. ")
 check("and not a whole book", len(why("error: " + "x" * 5000)) < 330)
+
+print("Any name can be typed, and goes into the new computer's settings:")
+for typed, there in (
+        ("Anna Smith", "Anna Smith"), ("Zoë Müller-Lüdenscheidt", "Zoë Müller-Lüdenscheidt"),
+        ("O'Neil", "O'Neil"), ('Anna "Annie" Smith', 'Anna "Annie" Smith'), ("back\\slash\\", "back\\slash\\"),
+        ("${builtins.abort}", "${builtins.abort}"), ("$${x} $", "$${x} $"), ("\\${x}", "\\${x}"), ("''${x}''", "''${x}''"),
+        ("Smith: Anna", "Smith Anna"), ("  Anna \t Smith\n", "Anna Smith"), (":", ""), ("", "")):
+    written = '"' + its["sona_full_name"](typed) + '"'
+    done = subprocess.run(["nix-instantiate", "--store", "dummy://", "--eval", "--json", "-"], input=written,
+                          capture_output=True, encoding="utf-8", timeout=60)
+    check(f"{typed!r}", done.returncode == 0 and json.loads(done.stdout) == there, (written, done.stdout, done.stderr))
 folder.cleanup()
 if failures:
     sys.exit(f"{len(failures)} failed")

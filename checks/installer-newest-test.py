@@ -7,13 +7,15 @@ The program that the install disc runs in place of nixos-install, with a
 made-up GitHub on this computer and stand-ins for nix and nixos-install:
 which Sona, and which app versions, are installed when newer ones are out,
 when the disc's are as new, when GitHub does not answer, when the newest
-can't be installed, and from the full disc. And how far it says it is."""
+can't be installed, when the new disk is full, and from the full disc. That
+nothing goes on when the installer is gone. And how far it says it is."""
 
 import http.server
 import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -84,10 +86,12 @@ def note(**more):
         f.write(json.dumps({"me": me, "args": args} | more) + "\\n")
 if me == "nix":
     note()
+    if "gc" in args and plan["full"] == "for now":
+        os.chmod(os.environ["ETC"], 0o755)
     if "lock" in args:
         folder = [a for a in args if a.startswith("path:")][0][5:]
         if plan["lock"] is None:
-            sys.exit("nix: no such thing")
+            sys.exit("error: unable to download that")
         open(os.path.join(folder, "flake.lock"), "w").write(plan["lock"])
     sys.exit(0)
 runs = [l for l in open(os.environ["LOG"]) if '"nixos-install"' in l] if os.path.exists(os.environ["LOG"]) else []
@@ -100,18 +104,33 @@ if not os.path.lexists(link):
     os.symlink("/nix/store/made-by-run-%d" % n, link)
 print("building the flake...", flush=True)
 print(plan["messages"], end="", flush=True)
+if plan["full"] and n == 1:
+    os.chmod(etc, 0o555)
+if plan["goes on"]:
+    # As Nix does: a program that was started goes on, and says something now
+    # and then, or nothing at all. One of the two does not want to end.
+    words = ("import signal, sys, time\\n"
+             "signal.signal(signal.SIGTERM, signal.SIG_IGN if sys.argv[1] == 'deaf' else signal.SIG_DFL)\\n"
+             "while True:\\n    time.sleep(0.2)\\n    sys.argv[2] == 'loud' and print('still here', flush=True)")
+    child = subprocess.Popen([sys.executable, "-c", words, *plan["goes on"]])
+    note(running=[os.getpid(), child.pid])
+    child.wait()
 if plan["leaves"]:
     subprocess.Popen(["sleep", "20"])
 sys.exit(plan["install"][n - 1])
 '''
 
 
-def run(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pins=None, full=False, messages=b"",
-        leaves=False):
-    """One installation: its exit status, what it said, and what was called.
-    DISCS: the flake.lock on the disc; MADE: the one Nix writes; INSTALL: the
-    exit status of each nixos-install; PINS: the list of app versions;
-    MESSAGES: what Nix writes; LEAVES: a program goes on after it."""
+def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pins=None, full=False, messages=b"",
+          leaves=False, no_room=None, goes_on=None):
+    """Starts one installation. DISCS: the flake.lock on the disc; MADE: the
+    one Nix writes; INSTALL: the exit status of each nixos-install; PINS: the
+    list of app versions; FULL: from the full disc; MESSAGES: what Nix
+    writes; LEAVES: a program goes on after it; NO_ROOM: the first try leaves
+    the new disk full, "for now" (until it is cleared away) or "for good";
+    GOES_ON: it runs until it is stopped ("deaf" or not, "loud" or not)."""
+    if os.path.isdir(ETC):
+        os.chmod(ETC, 0o755)
     shutil.rmtree(ROOT, ignore_errors=True)
     if os.path.exists(LOG):
         os.remove(LOG)
@@ -125,20 +144,38 @@ def run(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pins=
     with open(os.path.join(ETC, "flake.lock"), "w") as f:
         f.write(discs)
     with open(os.path.join(SCRATCH, "plan"), "w") as f:
-        json.dump({"lock": made, "install": install, "messages": messages.decode(), "leaves": leaves}, f)
+        json.dump({"lock": made, "install": install, "messages": messages.decode(), "leaves": leaves,
+                   "full": no_room, "goes on": goes_on}, f)
     GitHub.commit, GitHub.pins, GitHub.asked = commit, pins, []
-    done = subprocess.run([sys.executable, PROGRAM, "--no-root-passwd", "--root", ROOT, "--log-format",
-                           "internal-json", *more], capture_output=True, text=True, timeout=60,
-                          env=os.environ | {"PATH": BIN + os.pathsep + os.environ["PATH"], "LOG": LOG, "ETC": ETC,
-                                            "PROFILES": PROFILES, "PLAN": os.path.join(SCRATCH, "plan"),
-                                            "SONA_GITHUB": f"http://127.0.0.1:{server.server_port}",
-                                            "SONA_GITHUB_FILES": f"http://127.0.0.1:{server.server_port}",
-                                            "SONA_FULL_DISC": SCRATCH if full else os.path.join(SCRATCH, "none"),
-                                            "SONA_INSTALL_WORK": os.path.join(SCRATCH, "work")})
+    return subprocess.Popen([sys.executable, PROGRAM, "--no-root-passwd", "--root", ROOT, "--log-format",
+                             "internal-json", *more], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            env=os.environ | {"PATH": BIN + os.pathsep + os.environ["PATH"], "LOG": LOG, "ETC": ETC,
+                                              "PROFILES": PROFILES, "PLAN": os.path.join(SCRATCH, "plan"),
+                                              "SONA_GITHUB": f"http://127.0.0.1:{server.server_port}",
+                                              "SONA_GITHUB_FILES": f"http://127.0.0.1:{server.server_port}",
+                                              "SONA_FULL_DISC": SCRATCH if full else os.path.join(SCRATCH, "none"),
+                                              "SONA_INSTALL_WORK": os.path.join(SCRATCH, "work"),
+                                              "SONA_STOP_WAIT": "1"})
+
+
+def called():
     with open(LOG) as f:
-        calls = [json.loads(line) for line in f]
+        return [json.loads(line) for line in f]
+
+
+def run(*args, **more):
+    """One installation: its exit status, what it said, and what was called."""
+    running = begin(*args, **more)
+    done = subprocess.CompletedProcess(running.args, 0, *running.communicate(timeout=60))
+    done.returncode = running.returncode
+    calls = called()
     said = [line.split("SONA-SAY: ")[1] for line in done.stdout.splitlines() if "SONA-SAY: " in line]
     return done, said, calls, [c for c in calls if c["me"] == "nixos-install"]
+
+
+def nix(**message):
+    """A message as Nix writes it."""
+    return b"@nix " + json.dumps(message, sort_keys=True, separators=(",", ":")).encode() + b"\n"
 
 
 def settings():
@@ -218,6 +255,55 @@ done, said, calls, installs = run(newer_disc, NEWEST, [1, 0], pins=PINS)
 check("the same when only the apps were newer", done.returncode == 0 and settings() == [newer_disc, None]
       and [(c["lock"], c["pins"]) for c in installs] == [(newer_disc, PINS), (newer_disc, None)], installs)
 
+print("The new disk is full after the first try:")
+done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, no_room="for now")
+check("it is cleared away first, and then the disc's Sona is put back and installed", done.returncode == 0
+      and [(c["lock"], c["pins"]) for c in installs] == [(NEWEST, PINS), (DISC, None)], done.stdout + done.stderr)
+done, said, calls, installs = run(DISC, NEWEST, [6, 0], pins=PINS, no_room="for good")
+check("when even that does not help, it ends as the first try did", done.returncode == 6 and len(installs) == 1
+      and "Traceback" not in done.stderr, done.stdout + done.stderr)
+check("and no file is empty, or half there", settings() == [NEWEST, PINS] and sorted(os.listdir(ETC)) == [
+    "flake.lock", "flake.nix", "secret.nix", "sona-app-pins.json"], os.listdir(ETC))
+
+print("Why it failed:")
+done, said, calls, installs = run(DISC, None, [5], messages=nix(action="msg", level=0, msg="error: no room"))
+check("what went wrong while looking for the newest Sona is not taken for the reason", [
+    line for line in (done.stdout + done.stderr).splitlines() if line.startswith("error:")] == ["error: no room"]
+      and "sona-nixos-install: error: unable to download that" in done.stdout, done.stdout + done.stderr)
+
+print("The installer is gone, or stops it:")
+
+
+def alive(numbers):
+    """Those of these programs that still run."""
+    return [n for n in numbers if os.path.exists(f"/proc/{n}") and "\nState:\tZ" not in open(f"/proc/{n}/status").read()]
+
+
+for what, kind in (("quiet", ["", ""]), ("loud", ["", "loud"]), ("deaf", ["deaf", ""]), ("deaf and loud", ["deaf", "loud"])):
+    for how in "is gone", "stops it":
+        running = begin(DISC, NEWEST, [0], pins=PINS, goes_on=kind)
+        while "building the flake" not in running.stdout.readline():
+            pass
+        while not (programs := [n for c in called() for n in c.get("running", [])]):
+            time.sleep(0.05)
+        both = alive(programs)
+        if how == "is gone":
+            running.stdout.close()
+            running.stderr.close()
+        else:
+            running.send_signal(signal.SIGTERM)
+        try:
+            status = running.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            running.kill()
+            status = "it did not end"
+        left = alive(programs)
+        for n in left:
+            os.kill(n, signal.SIGKILL)
+        check(f"the installer {how}, and Nix is {what}: nothing goes on", len(both) == 2 and not left
+              and status == (1 if how == "is gone" else 143) and len([
+                  c for c in called() if c["me"] == "nixos-install" and "lock" in c]) == 1, (both, left, status))
+
 print("The full disc:")
 done, said, calls, installs = run(DISC, NEWEST, [0], pins=PINS, full=True)
 check("installs what it carries, without asking anyone", done.returncode == 0 and not GitHub.asked
@@ -240,11 +326,6 @@ newest = importlib.util.module_from_spec(spec)
 sys.dont_write_bytecode = True
 spec.loader.exec_module(newest)
 GB = 1_000_000_000
-
-
-def nix(**message):
-    """A message as Nix writes it."""
-    return b"@nix " + json.dumps(message, sort_keys=True, separators=(",", ":")).encode() + b"\n"
 
 
 def result(number, kind, *fields):
@@ -322,8 +403,10 @@ with open(os.path.join(TOP, "installer", "patch-calamares.py"), encoding="utf-8"
     patch = f.read()
 check("the installer runs it in place of nixos-install", '"sona-nixos-install"' in patch and '"SONA-AGAIN"' in patch)
 check("and takes from it how far it is", '"SONA-DONE "' in patch)
-with open(os.path.join(TOP, "mega-iso.nix"), encoding="utf-8") as f:
-    check("the full disc has the mark that it looks for", 'environment.etc."sona/full-disc"' in f.read())
+with open(os.path.join(TOP, "mega-iso.nix"), encoding="utf-8") as f, \
+        open(os.path.join(TOP, "installer.nix"), encoding="utf-8") as g:
+    check("the full disc has the mark that it looks for", "sona.fullDisc = true;" in f.read()
+          and 'environment.etc."sona/full-disc" = lib.mkIf config.sona.fullDisc' in g.read())
 server.shutdown()
 shutil.rmtree(SCRATCH, ignore_errors=True)
 if failures:

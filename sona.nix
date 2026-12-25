@@ -1347,6 +1347,12 @@ in
 
   # Turns on flakes, the way this setup is organized.
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  # A download that died (the Wi-Fi dropped for a moment, a server hung)
+  # is begun again after one silent minute. Nix would wait for five: an
+  # update stood still that long for one file of 36 KB. (Measured on
+  # December 25, 2026: with 25 downloads at once on a line of 3 megabits,
+  # none was taken for dead by mistake.)
+  nix.settings.stalled-download-timeout = lib.mkDefault 60;
 
   # ===== More programs and services =====
 

@@ -41,6 +41,10 @@ December 25, 2026
   until you restarted the computer. This too comes with the next install
   disc.
 
+- An update or an installation goes on sooner after the internet dropped
+  for a moment. A download that had died was only begun again after five
+  minutes, with nothing to hear. Now it takes one.
+
 - More programs now update every day, also on weekly updates: Claude Code,
   TeamTalk, BrailleBlaster, RS Games, Freight Fate, Arrow Shooter, Open
   World, Mega City and The Killer. Before, they waited for the weekly

@@ -20,7 +20,8 @@
 #   gh workflow run app-pins.yml
 #
 # Each time, main's newest commit must pass the same checks every pull
-# request must pass (tools/publish-app-pins.sh). Then, if the stable branch
+# request must pass, but for those of the install disc
+# (tools/publish-app-pins.sh). Then, if the stable branch
 # already reads app lists, each app that has a new version must build and
 # start on a computer that runs stable. One that does not needs a newer
 # recipe, or a newer core: it stays on the list in the version it had, and

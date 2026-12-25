@@ -67,9 +67,10 @@ builds can still be silent. Do not weaken that.
 Two things do not hold back the core, only because so much more depends on
 it (the web browsers' security fixes come with NixOS): a program outside the
 core that still builds, but fails a test of its own with the new core; and
-the installer, which only the install disc has in it, when Sona's changes no
-longer fit a newer one of NixOS. The report names them, every day until they
-are mended (--noted: the ones that the last report named).
+the install disc, which no computer that runs Sona has in it: when Sona's
+changes no longer fit a newer installer of NixOS, or the disc can't be worked
+out. The report names them, every day until they are mended (--noted: the
+ones that the last report named).
 
 --report writes for the workflow: changed (yes or no), body.md (the pull
 request), held.md (only when something was held back, or needs a person).
@@ -108,11 +109,14 @@ CHECKS = [".#checks.x86_64-linux." + c for c in ("programs", "hardware", "linda-
 # when the core moves, and told, and holds back nobody.
 INSTALLER = "installer"
 INSTALLER_BUILDS = [".#checks.x86_64-linux.installer", ".#nixosConfigurations.sona-iso.pkgs.calamares-nixos"]
-# What must still be worked out (not built): a Sona computer, the install
-# disc, and what the installer for Windows takes from it.
-EVALUATED = [".#sona-system.drvPath",
-             ".#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath",
-             ".#sona-from-windows-files.drvPath"]
+# What must still be worked out (not built): a Sona computer.
+EVALUATED = [".#sona-system.drvPath"]
+# The same for the install disc, and for what the installer for Windows takes
+# from it. Asked with the installer, or when that program itself moves: it is
+# in nothing else.
+DISC = [".#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath",
+        ".#sona-from-windows-files.drvPath"]
+WINDOWS = "sona-linux-installer"
 # The core's proof: a whole Sona, and Sona started and heard.
 CORE_BUILDS = [".#sona-system", ".#checks.x86_64-linux.linda-sources"]
 CORE_TALKS = [".#sona-vm-test", ".#sona-login-test"]
@@ -759,6 +763,10 @@ class Prover:
                 print("    Once more.", flush=True)
         raise Trouble(f"{what} No.\n{reason(log)}")
 
+    def work_out(self, them):
+        for what in them:
+            self.step(f"Can {what[2:].removesuffix('.drvPath')} be worked out?", ["eval", "--raw", what], 1800)
+
     def make_room(self):
         if self.clean and shutil.disk_usage("/nix").free < 45e9:
             command(["nix-collect-garbage", "-d"], timeout=1800)
@@ -831,8 +839,9 @@ class Prover:
             if failure:
                 return failure
             self.step("Do Sona's own checks pass?", BUILD + CHECKS, 2 * 3600)
-            for what in EVALUATED:
-                self.step(f"Can {what[2:].removesuffix('.drvPath')} be worked out?", ["eval", "--raw", what], 1800)
+            self.work_out(EVALUATED)
+            if WINDOWS in names and (why := self.as_it_is(WINDOWS)):
+                return Failure(why, culprit=WINDOWS)
             if self.part == "core":
                 self.step("Does a whole Sona build?", BUILD + CORE_BUILDS, 4 * 3600)
                 self.step("Does it start and talk?", BUILD + CORE_TALKS, 2 * 3600)
@@ -855,6 +864,8 @@ class Prover:
         try:
             if name == INSTALLER:
                 self.step("Does the installer still take Sona's changes?", BUILD + INSTALLER_BUILDS, 2 * 3600)
+            if name in (INSTALLER, WINDOWS):
+                self.work_out(DISC)
                 return None
             kinds = proofs([name]).get(name, {})
             if drvs := [d + "^*" for kind in KINDS for d in kinds.get(kind, ())]:

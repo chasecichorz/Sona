@@ -447,11 +447,11 @@ for part in ("programs", "core"):
     check(f"the proof for the {part}: all that changed is tried at once, whoever moved",
           failure is None and sorted(nix.built[0]) == new_ones, str(nix.built))
     check("  with the checks that every pull request must pass",
-          nix.built[1] == m.CHECKS and nix.evaluated == m.EVALUATED)
+          nix.built[1] == m.CHECKS and nix.evaluated[:1] == m.EVALUATED)
     check("  and " + ("no more than that" if part == "programs" else
-                      "a whole Sona that starts and talks, and the installer"),
-          nix.built[2:] == ([] if part == "programs" else [m.CORE_BUILDS, m.CORE_TALKS, m.INSTALLER_BUILDS]),
-          str(nix.built))
+                      "a whole Sona that starts and talks, and the install disc"),
+          nix.built[2:] == ([] if part == "programs" else [m.CORE_BUILDS, m.CORE_TALKS, m.INSTALLER_BUILDS])
+          and nix.evaluated[1:] == ([] if part == "programs" else m.DISC), f"{nix.built} {nix.evaluated}")
 failure, _, nix = proven("programs", ["dice"], bad={"dice-2-starts": 1})
 check("a program that fails once is tried again, alone, and passes",
       failure is None and ["dice-2-starts"] in nix.built, str(nix.built))
@@ -483,7 +483,7 @@ check("but not when that was only once", failure is None, str(failure))
 failure, _, _ = proven("programs", ["dice"], no_eval={"voice": MORE})
 check("when none of them is at fault, none is named",
       failure and not failure.culprit and "is gone" in failure.why, str(failure))
-for what in (m.CHECKS[1], m.EVALUATED[1]):
+for what in (m.CHECKS[1], m.EVALUATED[0]):
     failure, _, _ = proven("programs", ["dice"], bad={what: 1})
     check(f"{what} fails once: tried again, all is well", failure is None, str(failure))
     failure, _, _ = proven("programs", ["dice"], bad={what: MORE})
@@ -494,13 +494,14 @@ check("a Sona that does not talk fails the core", failure and "talk" in failure.
 failure, _, nix = proven("core", [])
 check("Sona as it is: its checks, a whole Sona, and that it talks",
       failure is None and nix.built[:3] == [m.CHECKS, m.CORE_BUILDS, m.CORE_TALKS], str(nix.built))
-for what in m.INSTALLER_BUILDS:
+for what in m.INSTALLER_BUILDS + m.DISC:
     failure, prover, _ = proven("core", ["dice"], bad={what: MORE})
     check(f"{what} fails: that is noted, and holds back nobody", failure is None
-          and list(prover.notes) == [m.INSTALLER] and "did not work" in prover.notes[m.INSTALLER], f"{failure} {prover.notes}")
+          and list(prover.notes) == [m.INSTALLER] and re.search("did not work|error: no", prover.notes[m.INSTALLER]),
+          f"{failure} {prover.notes}")
 failure, prover, _ = proven("core", ["dice"], bad={m.INSTALLER_BUILDS[0]: 1})
 check("the installer fails once: tried again, all is well", failure is None and not prover.notes, str(prover.notes))
-failure, prover, _ = proven("core", ["dice"], until=8.01 * 3600, slow=True)     # eight questions come before it
+failure, prover, _ = proven("core", ["dice"], until=6.01 * 3600, slow=True)     # six questions come before it
 check("no time left for the installer: the core goes in, and it is asked again tomorrow",
       failure is None and prover.notes == {m.INSTALLER: m.NO_TIME}, f"{failure} {prover.notes}")
 with contextlib.redirect_stdout(io.StringIO()):
@@ -509,10 +510,22 @@ with contextlib.redirect_stdout(io.StringIO()):
     said = [prover.as_it_is(m.INSTALLER) for _ in range(2)]
 check("the installer is asked by its name, until it is mended", "did not work" in (said[0] or "") and said[1] is None,
       str(said))
-check("no automatic job lets the installer hold back what computers get",
-      not any(".installer" in " ".join(m.CHECKS + m.CORE_BUILDS + m.CORE_TALKS) or ".installer" in real(f)
-              for f in ("tools/promote-stable.sh", "tools/publish-app-pins.sh")))
-check("but every pull request has to pass its check", ".#checks.x86_64-linux.installer" in real("AGENTS.md"))
+failure, _, nix = proven("programs", [m.WINDOWS])
+check("the installer for Windows moves: the disc it is on must be worked out with it",
+      failure is None and nix.evaluated == m.EVALUATED + m.DISC, f"{failure} {nix.evaluated}")
+failure, _, _ = proven("programs", ["dice", m.WINDOWS], bad={m.DISC[1]: MORE})
+check("  and if it can't, that is the culprit", failure and failure.culprit == m.WINDOWS, str(failure))
+with contextlib.redirect_stdout(io.StringIO()):
+    _, prover, nix = proven("programs", ["dice"])
+    m.nix = Store(AFTER, bad={m.DISC[0]: 2}).nix
+    said = [prover.as_it_is(m.WINDOWS) for _ in range(2)]
+check("  unless it can't with the one Sona has either", "error: no" in (said[0] or "") and said[1] is None, str(said))
+check("no automatic job lets the installer or the disc hold back what computers get",
+      not any(re.search(r"\.installer\b|sona-iso|from-windows", text) for text in
+              (" ".join(m.CHECKS + m.EVALUATED + m.CORE_BUILDS + m.CORE_TALKS),
+               real("tools/promote-stable.sh"), real("tools/publish-app-pins.sh"))))
+check("but every pull request has to pass both", ".#checks.x86_64-linux.installer" in real("AGENTS.md")
+      and "sona-iso" in real("AGENTS.md"))
 failure, _, _ = proven("programs", ["dice"], until=1.5 * 3600, slow=True, bad={n: MORE for n in new_ones})
 check("out of time: that says nothing about any of them",
       failure and failure.late and not failure.culprit and failure.why == m.NO_TIME, str(failure))

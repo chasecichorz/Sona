@@ -12,9 +12,10 @@
 #
 # What it does, in this order, and it stops at the first that fails:
 #   1. COMMIT must be on origin's main: only what was merged goes out.
-#   2. The checks every pull request must pass (AGENTS.md), on COMMIT, as
-#      for the weekly release (tools/promote-stable.sh). Another command
-#      can be given in SONA_PINS_CHECKS (for tests).
+#   2. The checks every pull request must pass (AGENTS.md), on COMMIT, but
+#      for those of the install disc, as for the weekly release
+#      (tools/promote-stable.sh says why). Another command can be given in
+#      SONA_PINS_CHECKS (for tests).
 #   3. The list of app versions is made (tools/app-pins.py make). If it
 #      names the same versions as the one on the app-pins branch, there is
 #      nothing to do.
@@ -63,8 +64,7 @@ run_checks() {
   nix build --no-link --print-build-logs \
     .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware \
     .#checks.x86_64-linux.linda-sources &&
-    nix eval --raw .#sona-system.drvPath && echo &&
-    nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath && echo
+    nix eval --raw .#sona-system.drvPath && echo
 }
 
 # computer FOLDER LIST: a computer on stable with every program Sona offers

@@ -1,9 +1,11 @@
 # Adds Sona to the NixOS installer (Calamares). Run at build time by
-# installer.nix with the installer's folder as the only argument.
+# installer.nix with the installer's folder, sona-hardware.py (which finds
+# NVIDIA graphics and virtual machines), and, for the disc that has all of
+# Sona on it, "full-disc".
 import sys
 root = sys.argv[1]
-# sona-hardware.py, which finds NVIDIA graphics and virtual machines.
 hardware = open(sys.argv[2]).read().split('\nif __name__ == "__main__":')[0]
+full_disc = sys.argv[3:] == ["full-disc"]
 
 
 def settings(name, *changes):
@@ -47,6 +49,11 @@ settings("settings.conf",
 settings("modules/welcome.conf",
          ("showReleaseNotesUrl: true", "showReleaseNotesUrl: false"),
          ("requiredStorage: 10\n", "requiredStorage: 28\n"))
+#     The disc that has all of Sona on it installs without the internet too.
+if full_disc:
+    settings("modules/welcome.conf",
+             ("        - power\n        - internet\n", "        - power\n"),
+             ("        - ram\n        - internet\n", "        - ram\n"))
 #     One password: the administrator (root) gets the user's, unless the
 #     box for that is unticked. And any password will do. NixOS's installer
 #     asked for eight characters and more, but had a box to do without.
@@ -101,9 +108,22 @@ def sona_why(output):
     return ("Sona could not be installed. " + ("The reason: " + reason.replace("<", "&lt;") + " " if reason else "")
             + "To begin again, close this window, and open Install Sona in the menu.")
 '''
+# A person's full name can have any letter in it, and it stands between Nix's
+# quotes in the new computer's settings. Some letters mean something else
+# there, and NixOS takes no colon, which is what ends a column in the list of
+# accounts. One of them was enough to end the whole installation.
+names = r'''
+def sona_full_name(name):
+    """The full name as it is written in the new computer's settings."""
+    name = " ".join(name.replace(":", " ").split())
+    return name.replace("\\", "\\\\").replace('"', '\\"').replace("${", "\\${")
+'''
 anchor = "\ndef run():"
 assert s.count(anchor) == 1
-s = s.replace(anchor, cfgsona + "\n" + hardware + "\n" + why + "\n" + anchor, 1)
+s = s.replace(anchor, cfgsona + "\n" + hardware + "\n" + why + "\n" + names + "\n" + anchor, 1)
+old = 'catenate(variables, "fullname", fullname)'
+assert s.count(old) == 1
+s = s.replace(old, 'catenate(variables, "fullname", sona_full_name(fullname or ""))', 1)
 
 # A fault in finding the hardware must never stop an installation: then the
 # installer goes on without those lines and notes it in its log.

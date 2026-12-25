@@ -12,7 +12,8 @@
 # then keep it until stable is newer: hold_back in sona-tools/sona.)
 # Installing needs the internet (the new computer's system has parts the
 # live disc doesn't carry), so "Install Sona" first offers to join a Wi-Fi
-# network (installer/sona-start-installer.py).
+# network (installer/sona-start-installer.py). Not so on the big disc
+# (sona.fullDisc, mega-iso.nix), which has every part on it.
 
 { config, lib, pkgs, sonaInputs, sonaSelf, ... }:
 
@@ -106,12 +107,25 @@ let
   };
 in
 {
+  imports = [
+    {
+      options.sona.fullDisc = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Whether this install disc has every part of the new computer on it,
+          so that Sona can be installed without the internet.
+        '';
+      };
+    }
+  ];
+
   nixpkgs.overlays = [
     (final: prev: {
       calamares-nixos-extensions = prev.calamares-nixos-extensions.overrideAttrs (old: {
         postInstall = (old.postInstall or "") + ''
           cp -r ${./installer/branding} $out/share/calamares/branding/sona
-          ${final.python3}/bin/python3 ${./installer/patch-calamares.py} $out ${./installer/sona-hardware.py}
+          ${final.python3}/bin/python3 ${./installer/patch-calamares.py} $out ${./installer/sona-hardware.py} ${lib.optionalString config.sona.fullDisc "full-disc"}
         '';
       });
       # The installer's pages for a screen reader: every box and list has a
@@ -140,6 +154,10 @@ in
 
   environment.systemPackages = [ sona-install sona-nixos-install sona-start-installer install-sona-menu
                                  test-computer-menu ];
+
+  # What installer/sona-nixos-install.py and installer/sona-start-installer.py
+  # look for.
+  environment.etc."sona/full-disc" = lib.mkIf config.sona.fullDisc { text = ""; };
 
   # Not on the live disc: the welcome tour, which opened on top of the
   # installer's first question, and the look for updates. Both come on the

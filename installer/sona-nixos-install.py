@@ -54,6 +54,8 @@ FULL_DISC = os.environ.get("SONA_FULL_DISC", "/etc/sona/full-disc")
 PINS = "sona-app-pins.json"
 # Not on the new disk: this is the live disc's own memory.
 WORK = os.environ.get("SONA_INSTALL_WORK", "/run/sona-nixos-install")
+# So many seconds Nix has to stop by itself.
+STOP_WAIT = int(os.environ.get("SONA_STOP_WAIT", "15"))
 MONTHS = ("January February March April May June July August September October "
           "November December").split()
 
@@ -86,14 +88,22 @@ def text_of(folder, name):
 
 
 def put(folder, files):
-    """Writes {name: text} into FOLDER. A file whose text is None goes."""
+    """Writes {name: text} into FOLDER, each whole or not at all: the disk
+    may be full. A file whose text is None goes."""
     for name, text in files.items():
         path = os.path.join(folder, name)
-        if text is not None:
-            with open(path, "w", encoding="utf-8") as f:
+        if text is None:
+            if os.path.exists(path):
+                os.remove(path)
+            continue
+        try:
+            with open(path + ".new", "w", encoding="utf-8") as f:
                 f.write(text)
-        elif os.path.exists(path):
-            os.remove(path)
+            os.replace(path + ".new", path)
+        except OSError:
+            if os.path.exists(path + ".new"):
+                os.remove(path + ".new")
+            raise
 
 
 def sona_in(lock):
@@ -127,10 +137,16 @@ def newer_lock(folder, mine, commit):
     os.makedirs(WORK, mode=0o700)
     for name in ("flake.nix", "flake.lock"):
         shutil.copyfile(os.path.join(folder, name), os.path.join(WORK, name))
-    subprocess.run(["nix", "--extra-experimental-features", "nix-command flakes", "flake", "lock",
-                    "path:" + os.path.realpath(WORK), "--override-input", "sona",
-                    f"github:{source['owner']}/{source['repo']}/{commit}"],
-                   check=True, timeout=600, stdin=subprocess.DEVNULL)
+    looked = subprocess.run(["nix", "--extra-experimental-features", "nix-command flakes", "flake", "lock",
+                             "path:" + os.path.realpath(WORK), "--override-input", "sona",
+                             f"github:{source['owner']}/{source['repo']}/{commit}"],
+                            timeout=600, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, errors="replace", check=False)
+    # Not as Nix wrote it: the installer takes the first line that begins
+    # with "error:" for the reason why an installation failed.
+    for line in looked.stdout.splitlines():
+        log(line)
+    looked.check_returncode()
     text = text_of(WORK, "flake.lock")
     newer = sona_in(json.loads(text))
     if newer["original"] != source or newer["locked"].get("rev") != commit:
@@ -295,30 +311,69 @@ class Nix:
         self.done = max(self.done, min(done, 0.99))
 
 
+def told_to_stop(*_):
+    raise SystemExit(128 + signal.SIGTERM)
+
+
 def install(argv):
-    """nixos-install itself: its exit status. Being told to stop is passed on."""
+    """nixos-install itself: its exit status. When this program is told to
+    stop, or the installer that reads what it says is gone, nothing goes on."""
     program = shutil.which("nixos-install") or "/run/current-system/sw/bin/nixos-install"
     watched = after(argv, "--log-format") == "internal-json"
+    # In a group of its own, so that all it starts can be stopped with it. Not
+    # in a terminal, where it may ask for a password: only the terminal's own
+    # group can read what is typed.
     running = subprocess.Popen([program, *argv], stdout=subprocess.PIPE if watched else None,
-                               stderr=subprocess.STDOUT if watched else None)
-    before = signal.signal(signal.SIGTERM, lambda *_: running.terminate())
+                               stderr=subprocess.STDOUT if watched else None,
+                               process_group=0 if watched else None)
+    before = signal.signal(signal.SIGTERM, told_to_stop)
     try:
         if watched:
             watch(running)
         return running.wait()
+    except BaseException:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        stop(running, group=watched)
+        raise
     finally:
         signal.signal(signal.SIGTERM, before)
 
 
+def stop(running, group):
+    """Ends nixos-install, and Nix with it. Whoever cancels an installation
+    and begins again would otherwise have the first one still writing to the
+    disk that the second one erases."""
+    if not group:
+        running.terminate()
+        running.wait()
+        return
+    for how, seconds in (signal.SIGTERM, STOP_WAIT), (signal.SIGKILL, STOP_WAIT):
+        try:
+            os.killpg(running.pid, how)
+            for _ in range(seconds * 10):
+                running.poll()      # or the group is never empty
+                os.killpg(running.pid, 0)
+                time.sleep(0.1)
+        except ProcessLookupError:
+            return
+
+
 def watch(running):
-    """Passes on what matters of Nix's messages until nixos-install ends."""
+    """Passes on what matters of Nix's messages until nixos-install ends.
+    Raises BrokenPipeError when nobody reads them any more."""
     pipe, nix, told, at = running.stdout.fileno(), Nix(), 0.0, 0.0
     try:
         fcntl.fcntl(pipe, fcntl.F_SETPIPE_SZ, 1 << 20)      # fewer, larger pieces
     except OSError:
         pass
+    look = select.poll()
+    look.register(pipe, select.POLLIN)
+    look.register(1, 0)     # tells only that there is nobody at the other end
     while True:
-        if not select.select([pipe], [], [], 1)[0]:
+        ready = dict(look.poll(1000))
+        if 1 in ready:
+            raise BrokenPipeError("the installer is gone")
+        if not ready:
             if running.poll() is None:
                 continue
             break       # it ended, but a program that it started keeps the pipe
@@ -332,6 +387,16 @@ def watch(running):
             print(f"SONA-DONE {told:.3f}", flush=True)
 
 
+def put_back(folder, discs):
+    """Puts back what the disc had. False when that can't be done."""
+    try:
+        put(folder, discs)
+        return True
+    except OSError as trouble:
+        log(f"the disc's Sona could not be put back: {trouble}")
+        return False
+
+
 def main(argv):
     root = after(argv, "--root") or "/mnt"
     folder = (after(argv, "--flake") or "").split("#")[0].removeprefix("path:")
@@ -343,7 +408,7 @@ def main(argv):
             put(folder, files)
         except Exception as trouble:    # the same
             log(f"the disc's Sona is installed: {trouble!r}")
-            put(folder, discs)
+            put_back(folder, discs)
             files = {}
     there = generations(root)
     status = install(argv)
@@ -351,20 +416,26 @@ def main(argv):
         return status if status >= 0 else 128 - status
     say("The newest Sona could not be installed. Now the one on this disc is installed. Its first "
         "update brings what is newer.")
-    put(folder, discs)
     # What the first try left on the new disk goes, so that the start menu
-    # does not offer it and the second try has the room.
-    for link in generations(root) - there:
-        os.remove(link)
+    # does not offer it and the second try has the room. First of all: the
+    # disk may be full, and then not even a small file can be written.
     try:
+        for link in generations(root) - there:
+            os.remove(link)
         subprocess.run(["nix", "--extra-experimental-features", "nix-command", "store", "gc", "--store", root],
-                       timeout=900, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=False)
+                       timeout=900, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=False)
     except (OSError, subprocess.SubprocessError) as trouble:
         log(f"the first try could not be cleared away: {trouble}")
+    if not put_back(folder, discs):
+        return status
     print("SONA-AGAIN", flush=True)
     status = install(argv)
     return status if status >= 0 else 128 - status
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        os._exit(1)     # the installer is gone, and there is nobody to tell why
