@@ -62,7 +62,7 @@ run_checks() {
   fi
   nix build --no-link --print-build-logs \
     .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware \
-    .#checks.x86_64-linux.installer .#checks.x86_64-linux.linda-sources &&
+    .#checks.x86_64-linux.linda-sources &&
     nix eval --raw .#sona-system.drvPath && echo &&
     nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath && echo
 }

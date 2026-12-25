@@ -3001,8 +3001,21 @@
           # The installer still takes Sona's changes (installer.nix). Each
           # one is fitted to a line of the NixOS installer and stops this
           # build if that line has moved, and the installer that comes out
-          # must still be a program Python can read.
-          installer = self.nixosConfigurations.sona-iso.pkgs.calamares-nixos-extensions;
+          # must still be a program Python can read. The change to the pages
+          # of Calamares is applied here, but not compiled, which takes some
+          # minutes: that is part of making a disc, and the daily refresh
+          # does it with each new NixOS.
+          installer =
+            let
+              disc = self.nixosConfigurations.sona-iso.pkgs;
+            in
+            pkgs.runCommand "sona-installer-check"
+              {
+                parts = [
+                  disc.calamares-nixos-extensions
+                  (pkgs.applyPatches { name = "calamares-spoken"; inherit (disc.calamares) src patches; })
+                ];
+              } "echo $parts > $out";
         };
     };
 }

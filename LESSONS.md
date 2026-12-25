@@ -1039,6 +1039,14 @@ a virtual machine.
   Linda and the other mirrored programs stop getting newer, without any
   error. If a refresh finds nothing new for weeks, look at that timer, or
   run the sync by hand.
+- What stands between a new version and the computers must be about those
+  computers. The check of the installer stood before every daily refresh,
+  before the daily app list and before the weekly release. A new Calamares,
+  which only the install disc has in it, would have kept NixOS's security
+  fixes from everybody until somebody had mended Sona's changes to it. Such
+  a check is told (an issue, and a job that fails, so that GitHub sends an
+  email), and holds back nothing.
+
 
 ## 9. Install discs and releases
 

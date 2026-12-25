@@ -64,11 +64,12 @@ Manager, and the speech programs) all of that, for every program in Sona
 that it changes; and a whole Sona is built and started in a virtual machine,
 and it must talk (checks/vm-test.py, checks/login-test.py). A system that
 builds can still be silent. Do not weaken that.
-One thing does not hold back the core, only because so much more depends on
+Two things do not hold back the core, only because so much more depends on
 it (the web browsers' security fixes come with NixOS): a program outside the
-core that still builds, but fails a test of its own with the new core. The
-report names it, every day until it is mended (--noted: the ones that the
-last report named).
+core that still builds, but fails a test of its own with the new core; and
+the installer, which only the install disc has in it, when Sona's changes no
+longer fit a newer one of NixOS. The report names them, every day until they
+are mended (--noted: the ones that the last report named).
 
 --report writes for the workflow: changed (yes or no), body.md (the pull
 request), held.md (only when something was held back, or needs a person).
@@ -99,9 +100,14 @@ WORLD = "open-world.json"
 FILES = (LOCK, CATALOG, VERSIONS, CLAUDE, WORLD)
 MIRRORS = "tools/mirrors.conf"
 
-# The checks every pull request must pass (AGENTS.md).
-CHECKS = [".#checks.x86_64-linux." + c
-          for c in ("programs", "hardware", "installer", "linda-sources")]
+# The checks every pull request must pass (AGENTS.md), but for one.
+CHECKS = [".#checks.x86_64-linux." + c for c in ("programs", "hardware", "linda-sources")]
+# That one: the installer still takes Sona's changes, and it can be built.
+# They are fitted to single lines of NixOS's installer, which may move with
+# any new NixOS. No computer that runs Sona has it in it, so it is asked
+# when the core moves, and told, and holds back nobody.
+INSTALLER = "installer"
+INSTALLER_BUILDS = [".#checks.x86_64-linux.installer", ".#nixosConfigurations.sona-iso.pkgs.calamares-nixos"]
 # What must still be worked out (not built): a Sona computer, the install
 # disc, and what the installer for Windows takes from it.
 EVALUATED = [".#sona-system.drvPath",
@@ -711,7 +717,7 @@ class Prover:
     broken: programs that don't work whatever moves, so they hold back no
     other: {name: why}.
     notes: after a proof that went well, the programs that did not move and
-    don't pass their proof, but did not count: {name: why}."""
+    don't pass their proof, but did not count, and the installer: {name: why}."""
 
     def __init__(self, part, core=(), clean=False, until=None):
         self.part, self.core, self.clean, self.until = part, set(core), clean, until
@@ -834,12 +840,22 @@ class Prover:
             return Failure(str(e))
         except OutOfTime:
             return Failure(NO_TIME, late=True)
+        if self.part == "core":
+            try:
+                why = self.as_it_is(INSTALLER)
+            except OutOfTime:
+                why = NO_TIME
+            if why:
+                self.notes[INSTALLER] = why
         return None
 
     def as_it_is(self, name):
         """Why this program's own proof fails with the files as they are, or
         None. Asked when it is at the version Sona has."""
         try:
+            if name == INSTALLER:
+                self.step("Does the installer still take Sona's changes?", BUILD + INSTALLER_BUILDS, 2 * 3600)
+                return None
             kinds = proofs([name]).get(name, {})
             if drvs := [d + "^*" for kind in KINDS for d in kinds.get(kind, ())]:
                 self.step(f"Does {name} pass in the version Sona has?", [*BUILD, *drvs], 3 * 3600)
@@ -1061,8 +1077,10 @@ def report(folder, result, part, unread=(), copies=None):
     for name, why in sorted(result.held.items()):
         held += [f"**{name}** stays at the version it has.", *quoted(why)]
     for name, why in sorted(result.notes.items()):
+        then = ("no new install disc can be made until it is mended (installer.nix)" if name == INSTALLER else
+                "whoever has it may find it broken, so it has to be mended")
         held += [f"**{name}** does not pass its own tests with what is in Sona now. That held nothing back, "
-                 "but whoever has it may find it broken, so it has to be mended:", *quoted(why)]
+                 f"but {then}:", *quoted(why)]
     for name, words in sorted(dict(unread).items()):
         held += [f"**{name}** has a newer version that nobody on the team has read. {words}", ""]
     for name, words in sorted((copies or {}).items()):
