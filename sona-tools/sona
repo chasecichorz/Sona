@@ -3507,7 +3507,32 @@ def look_choices(what):
 
 LOOK_ROWS = [("whole-look", "Whole look"),
              ("gtk-theme", "Buttons and menus"), ("icon-theme", "Icons"),
-             ("window-theme", "Window borders and title bars"), ("font-name", "Text size")]
+             ("window-theme", "Window borders and title bars"), ("font-name", "Text size"),
+             ("window-scaling-factor", "Make everything bigger"),
+             ("font-dpi", "Text scale")]
+# Make everything bigger: windows, buttons, pointer and text drawn this many
+# times bigger (0 lets Sona choose: 2 on a very sharp screen).
+SCALES = [("0", "Automatic"), ("1", "Normal size"), ("2", "Twice as big")]
+# Text scale: dots per inch for text, as a percentage of the usual 96.
+TEXT_SCALES = [("0", "Normal, 100 percent"), ("120", "125 percent"),
+               ("144", "150 percent"), ("168", "175 percent"), ("192", "200 percent")]
+
+
+def has_setting(st, key):
+    """Whether the settings st have this key (Sona's own do; MATE's, through
+    MateLook, have only the look's names)."""
+    schema = getattr(getattr(st, "props", None), "settings_schema", None)
+    return schema is not None and schema.has_key(key)
+
+
+def scale_name(key, value):
+    """The words for a scaling setting's value."""
+    if key == "window-scaling-factor":
+        return dict(SCALES).get(str(int(value)), f"{int(value)} times")
+    dpi = round(float(value))
+    if dpi <= 0 or dpi == 96:
+        return dict(TEXT_SCALES)["0"]
+    return dict(TEXT_SCALES).get(str(dpi), f"{round(dpi * 100 / 96)} percent")
 
 # Whole looks: buttons and menus, icons and window borders chosen together,
 # and whether programs with a dark style of their own use it. Offered in
@@ -22726,6 +22751,12 @@ def run_gui(update=False, tab=None, fix=None):
                         rows.append((key, f"{what}: "
                                      + (whole_look_now(st.get_string) or "your own mix")))
                         continue
+                    if key in ("window-scaling-factor", "font-dpi"):
+                        if has_setting(st, key):
+                            value = (st.get_int(key) if key == "window-scaling-factor"
+                                     else st.get_double(key))
+                            rows.append((key, f"{what}: {scale_name(key, value)}"))
+                        continue
                     value = st.get_string(key)
                     if key == "font-name":
                         value = f"{font_size(value)[1]} points"
@@ -22757,6 +22788,25 @@ def run_gui(update=False, tab=None, fix=None):
                 self.refresh_look()
                 self.say(f"{what}: {got}. Buttons and menus, icons and window borders "
                          "changed together.")
+                return
+            if key in ("window-scaling-factor", "font-dpi"):
+                choices = SCALES if key == "window-scaling-factor" else TEXT_SCALES
+                value = (st.get_int(key) if key == "window-scaling-factor"
+                         else st.get_double(key))
+                now = str(int(round(value)))
+                if key == "font-dpi" and now == "96":
+                    now = "0"
+                got = self.choose_from(what, [c for c, _ in choices], dict(choices),
+                                       current=now if now in dict(choices) else None)
+                if not got:
+                    return
+                if key == "window-scaling-factor":
+                    st.set_int(key, int(got))
+                else:
+                    st.set_double(key, float(got))
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {dict(choices)[got]}.")
                 return
             now = st.get_string(key)
             if key == "font-name":

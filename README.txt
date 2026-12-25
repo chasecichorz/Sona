@@ -1026,7 +1026,9 @@ again at once, on NixOS and Arch: the screen reader is the one you chose
   in one step: Windows XP (Sona's own), Light, Dark, High contrast black on
   white, and High contrast white on black. The dark ones also ask web
   browsers and newer programs for their dark style. Each part can still
-  be changed on its own below it.
+  be changed on its own below it. "Make everything bigger" draws windows,
+  buttons and the pointer twice as big, and "Text scale" makes all text
+  bigger, from 125 to 200 percent.
 - The programs: Pluma for text files, Atril for PDFs, Eye of MATE for
   pictures, Engrampa for archives such as .zip files, MATE Terminal
   (Control+Alt+T; Terminator is still installed), and Calculator. They

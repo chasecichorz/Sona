@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# A whole look in one choice (Sona Manager, Display, Look, "Whole look";
+# A whole look in one choice, and the scaling rows (Sona Manager, Display,
+# Look, "Whole look", "Make everything bigger", "Text scale";
 # sona-tools/sona: WHOLE_LOOKS). In a scratch folder, with made-up themes:
 #   - Only the whole looks whose themes are all installed are offered.
 #   - The settings are named by their whole look, or "a mix of your own".
@@ -124,6 +125,23 @@ mate = SonaSettings(xp, set(m.THEME_KEYS))
 m.set_whole_look(mate, looks["Light"])
 check("in MATE, the themes are set and the missing light or dark setting is left out",
       mate.values["gtk-theme"] == "Menta" and mate.values["color-scheme"] == "default")
+
+# Make everything bigger, and the text scale (Display, Look): their words,
+# and that they are only offered where the settings have them.
+check("the scaling rows are in the Look list",
+      [k for k, _ in m.LOOK_ROWS][-2:] == ["window-scaling-factor", "font-dpi"])
+check("scaling 0 is said as Automatic", m.scale_name("window-scaling-factor", 0) == "Automatic")
+check("scaling 2 is said as Twice as big",
+      m.scale_name("window-scaling-factor", 2) == "Twice as big")
+check("text at 96 dots per inch, or 0, is normal",
+      m.scale_name("font-dpi", 96.0) == m.scale_name("font-dpi", 0.0) == "Normal, 100 percent")
+check("text at 144 dots per inch is 150 percent", m.scale_name("font-dpi", 144.0) == "150 percent")
+check("an unusual text scale is still said as a percentage",
+      m.scale_name("font-dpi", 110.0) == "115 percent")
+check("Sona's own settings have the scaling rows",
+      m.has_setting(SonaSettings({}, {"window-scaling-factor", "font-dpi"}), "font-dpi"))
+check("MATE's settings (MateLook) have no scaling rows here",
+      not m.has_setting(m.MateLook(None, None), "font-dpi"))
 
 # sona-settings: light or dark goes to GNOME's color-scheme, by share_setting.
 gi = types.ModuleType("gi")
