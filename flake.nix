@@ -2361,6 +2361,9 @@
               # a moo; Event sounds off still means silence
               # (checks/april-test.py).
               python3 ${./checks/april-test.py} ${sonaTestRoot}
+              # Sona's Christmas greeting: December 25 only, once a year, in
+              # the screen reader's voice (checks/christmas-test.py).
+              python3 ${./checks/christmas-test.py} ${sonaTestRoot}
               # Play an Address: only web addresses (checks/play-address-test.py).
               python3 ${./checks/play-address-test.py} ${sonaTestRoot}
               # Sona Media Center's Show Queue and Crossfade: saving and
