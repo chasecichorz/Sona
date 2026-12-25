@@ -200,6 +200,15 @@ check("one that another program has open is", speech.in_use(path))
 other.communicate(b"\n")
 check("until that program ends", not speech.in_use(path))
 
+for wrong in ([], ["--test"]):
+    try:
+        end = subprocess.run([sys.executable, os.path.join(TOP, "installer", "sona-install-speech.py"), *wrong],
+                             timeout=20, capture_output=True, text=True, check=False)
+    except subprocess.TimeoutExpired:
+        end = None
+    check(f"started with {wrong or 'nothing'}, it says how to use it, and does not wait for ever",
+          end and end.returncode and "Use: " in end.stderr, end)
+
 print("Who says it:")
 home = os.path.join(folder.name, "run")
 tools = os.path.join(folder.name, "tools")

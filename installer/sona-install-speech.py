@@ -234,9 +234,11 @@ class Installation:
 
 
 def main():
-    if sys.argv[1] == "--say":
+    if len(sys.argv) == 3 and sys.argv[1] == "--say":
         tell(sys.argv[2])
         return
+    if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+        sys.exit("Use: sona-install-speech USER [LOG...], or sona-install-speech --say TEXT")
     user = sys.argv[1]
     # The installer's log: the live user's when it opens by itself, root's
     # when it is started from the menu (pkexec).
