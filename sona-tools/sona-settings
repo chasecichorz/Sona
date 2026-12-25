@@ -257,6 +257,119 @@ def share_setting(path, value, source):
         log(f"the record of shared settings could not be written: {e}")
 
 
+# ---------- the accent color ----------
+
+# GNOME's accent colors (the ones libadwaita draws), for GTK 3 programs too.
+ACCENTS = {
+    "blue": "#3584e4", "teal": "#2190a4", "green": "#3a944a", "yellow": "#c88800",
+    "orange": "#ed5b00", "red": "#e62d42", "pink": "#d56199", "purple": "#9141ac",
+    "slate": "#6f8396",
+}
+ACCENT_START = "/* Sona: the accent color (Sona Manager, Display, Look; rewritten by Sona) */"
+ACCENT_END = "/* Sona: end of the accent color */"
+
+
+def accent_css(text, accent):
+    """The GTK 3 style file's text with Sona's accent lines put in, changed,
+    or taken out ('default'); everything else in it stays as it was."""
+    lines = text.splitlines()
+    if ACCENT_START in lines and ACCENT_END in lines[lines.index(ACCENT_START):]:
+        a = lines.index(ACCENT_START)
+        b = lines.index(ACCENT_END, a)
+        lines = lines[:a] + lines[b + 1:]
+    color = ACCENTS.get(accent)
+    if color:
+        lines += [ACCENT_START,
+                  f"@define-color theme_selected_bg_color {color};",
+                  f"@define-color selected_bg_color {color};",
+                  f"@define-color accent_bg_color {color};",
+                  f"@define-color accent_color {color};",
+                  "@define-color theme_selected_fg_color #ffffff;",
+                  ACCENT_END]
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
+def write_accent_css(accent):
+    """Put the accent lines into ~/.config/gtk-3.0/gtk.css (programs started
+    from now on read it). A file of the person's own keeps the rest; with no
+    accent and no file, nothing is made."""
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    path = os.path.join(config, "gtk-3.0", "gtk.css")
+    try:
+        with open(path) as f:
+            text = f.read()
+    except FileNotFoundError:
+        text = None
+    except OSError as e:
+        log(f"the accent color could not be read from {path}: {e}")
+        return
+    new = accent_css(text or "", accent)
+    if new == (text or "") or (text is None and not new.strip()):
+        return
+    if not new.strip():
+        # Only Sona's lines were in it: the file Sona made goes again.
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".sona-new", "w") as f:
+            f.write(new)
+        os.replace(path + ".sona-new", path)
+    except OSError as e:
+        log(f"the accent color could not be written to {path}: {e}")
+
+
+# ---------- night light ----------
+
+# Red, green and blue of a screen at a color temperature (kelvin), as
+# redshift and other night lights work them out, at a few points; between
+# them, in a straight line. 6500 is the screen's own.
+NIGHT_POINTS = [
+    (2500, (1.0, 0.61, 0.34)),
+    (3000, (1.0, 0.69, 0.43)),
+    (3500, (1.0, 0.75, 0.53)),
+    (4000, (1.0, 0.81, 0.62)),
+    (4500, (1.0, 0.86, 0.71)),
+    (5000, (1.0, 0.90, 0.79)),
+    (5500, (1.0, 0.94, 0.87)),
+    (6000, (1.0, 0.97, 0.94)),
+    (6500, (1.0, 1.0, 1.0)),
+]
+
+
+def night_gamma(kelvin):
+    """(red, green, blue) for xrandr --gamma at this color temperature."""
+    kelvin = max(NIGHT_POINTS[0][0], min(NIGHT_POINTS[-1][0], int(kelvin or 6500)))
+    for (k1, c1), (k2, c2) in zip(NIGHT_POINTS, NIGHT_POINTS[1:]):
+        if k1 <= kelvin <= k2:
+            f = (kelvin - k1) / (k2 - k1)
+            return tuple(round(a + (b - a) * f, 2) for a, b in zip(c1, c2))
+    return (1.0, 1.0, 1.0)
+
+
+def night_now(when, hour, start, end):
+    """Whether night light is on at this hour: 'always', or 'night' from the
+    start hour to the end hour (which may be after midnight)."""
+    if when == "always":
+        return True
+    if when != "night":
+        return False
+    if start == end:
+        return True
+    if start < end:
+        return start <= hour < end
+    return hour >= start or hour < end
+
+
+def connected_outputs(xrandr_text):
+    """The names of the screens xrandr lists as connected."""
+    return [line.split()[0] for line in xrandr_text.splitlines()
+            if " connected" in line and not line.startswith(" ")]
+
+
 # ---------- brightness ----------
 
 def backlight():
@@ -478,7 +591,9 @@ class Daemon:
         self.loop = GLib.MainLoop()
         self.groups = {name: settings(name) for name in (
             "interface", "sound", "keyboard", "typing-help", "mouse", "touchpad",
-            "power", "lock")}
+            "power", "lock", "night-light")}
+        self.night = None           # the screen colors night light last set
+        self.night_ticks = 0
         self.xsettingsd = None
         self.april = april_today()  # so the sounds change back at midnight
         self.pending = set()
@@ -502,6 +617,32 @@ class Daemon:
         if st is None:
             return None
         return st.get_value(key).unpack()
+
+    # ----- night light -----
+
+    def night_light(self, again=False):
+        """The screens a little warmer at night (or always), as chosen in
+        Sona Manager, Display, Look; their own colors again otherwise. Only
+        when something changed (or again), as xrandr is not free."""
+        if self.groups.get("night-light") is None:
+            return
+        g = self.get
+        hour = time.localtime().tm_hour
+        on = night_now(g("night-light", "when"), hour,
+                       g("night-light", "from-hour"), g("night-light", "to-hour"))
+        gamma = night_gamma(g("night-light", "warmth") if on else 6500)
+        # Off, and never set by Sona since login: the screens' colors are
+        # left as they are (another program may have set them).
+        if not on and self.night in (None, (1.0, 1.0, 1.0)):
+            self.night = (1.0, 1.0, 1.0)
+            return
+        if gamma == self.night and not again:
+            return
+        for output in connected_outputs(run(["xrandr"])):
+            ok(["xrandr", "--output", output, "--gamma", "%g:%g:%g" % gamma])
+        if gamma != self.night:
+            log("night light " + ("on" if on else "off"))
+        self.night = gamma
 
     # ----- the look -----
 
@@ -586,11 +727,39 @@ class Daemon:
         # its own (metacity-1).
         if self.has_window_theme(window_theme):
             share_setting("/org/mate/marco/general/theme", f"'{window_theme}'", window_theme)
+        # The visual bell (Sona Manager, Sound): Marco flashes the window
+        # when a program rings the bell. Shared like the theme, so a choice
+        # made in MATE stays. (A Sona older than the setting has none.)
+        sound = self.groups.get("sound")
+        schema = getattr(getattr(sound, "props", None), "settings_schema", None)
+        if schema is not None and schema.has_key("visual-bell"):
+            flash = "true" if g("sound", "visual-bell") else "false"
+            share_setting("/org/mate/marco/general/visual-bell", flash, flash)
+            if flash == "true":
+                share_setting("/org/mate/marco/general/visual-bell-type", "'frame-flash'", flash)
         for key, value in (("gtk-theme", g("interface", "gtk-theme")),
                            ("icon-theme", g("interface", "icon-theme")),
                            ("font-name", g("interface", "font-name"))):
             value = str(value).replace("'", "")
             share_setting(f"/org/gnome/desktop/interface/{key}", f"'{value}'", value)
+        # Light or dark for the programs that have both (web browsers, GTK 4
+        # programs): they ask GNOME's setting, through the desktop portal.
+        # Settings without it (MATE's): nothing is said then. (Asking for a
+        # setting that isn't there stops the whole program, so ask first.)
+        schema = getattr(getattr(self.groups.get("interface"), "props", None),
+                         "settings_schema", None)
+        scheme = (g("interface", "color-scheme")
+                  if schema is not None and schema.has_key("color-scheme") else None)
+        if scheme in ("default", "prefer-dark", "prefer-light"):
+            share_setting("/org/gnome/desktop/interface/color-scheme", f"'{scheme}'", scheme)
+        # The accent color: GNOME's own setting for the newer programs, and
+        # a few lines in the person's GTK 3 style file for the others.
+        accent = (g("interface", "accent-color")
+                  if schema is not None and schema.has_key("accent-color") else None)
+        if accent is not None:
+            if accent in ACCENTS:
+                share_setting("/org/gnome/desktop/interface/accent-color", f"'{accent}'", accent)
+            write_accent_css(accent)
 
     def has_window_theme(self, name):
         if not name:
@@ -799,6 +968,8 @@ class Daemon:
             jobs.append(self.typing_help)
         if groups & {"mouse", "touchpad"}:
             jobs.append(self.pointing)
+        if "night-light" in groups:
+            jobs.append(self.night_light)
         for job in jobs:
             try:
                 job()
@@ -940,6 +1111,10 @@ class Daemon:
             elif april_today() != self.april:
                 self.april = april_today()
                 self.look()
+            # Night light: at its hours, and every ten minutes again, in
+            # case the screens were set up anew (Display) since.
+            self.night_ticks = (self.night_ticks + 1) % 60
+            self.night_light(again=self.night_ticks == 0)
         except Exception as e:  # noqa: BLE001
             log(f"tick: {e}")
         return True
@@ -1029,7 +1204,7 @@ class Daemon:
         ok(["xset", "+dpms"])
         ok(["xset", "dpms", "0", "0", "0"])
         for job in (self.look, self.keyboard, self.numlock_at_login, self.typing_help,
-                    self.pointing, self.power_setup):
+                    self.pointing, self.power_setup, self.night_light):
             try:
                 job()
             except Exception as e:  # noqa: BLE001

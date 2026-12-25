@@ -34,6 +34,10 @@ What you get
   https://github.com/sona-linux/sound-packs), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
   pack. The log in, log out and USB plug-in sounds follow your choice. To
   add your own pack, put a sound theme folder in ~/.local/share/sounds.
+- For deaf and hard of hearing people, in the same Sound category: the
+  window can flash when a program rings the bell, and a short notice can
+  show what Sona's own sounds mean (log in and out, USB, power). Both are
+  off unless switched on.
 - Linda, the screen reader. Linda is NVDA made to run on Linux, with the
   openevv voice. It starts by itself when you log in. Sona is made for
   Linda: its own programs and keys are built around it. Orca, the GNOME
@@ -126,7 +130,18 @@ What you get
   unless added: in Sona Manager's All Software, under Speech and
   voices, or sona add dectalk-pc; its voices are in Speech Dispatcher at
   once, without logging out; to hear one, Sona Manager, Speech, Speech
-  Dispatcher engine; in a terminal: spd-say -o dtpc1-46-us hello), Sona MUD (an
+  Dispatcher engine; in a terminal: spd-say -o dtpc1-46-us hello), Pocket TTS (Kyutai's small neural voice, which runs on the processor,
+  as a voice for Linda itself: after the pocket-tts program is added in
+  Sona Manager's All Software, Pocket TTS is in Linda's Select
+  Synthesizer, Linda+Control+S, the next time Linda starts; choosing it
+  takes about five seconds while the model loads, and the first time it
+  downloads the model, about 400 MB; 27 voices, and Jason's voice, shared
+  by its speaker; your own voices, from a recording of 15 to 30 seconds,
+  go in the folder pocket-tts-voices in ~/.local/share, and need a free
+  Hugging Face account for Kyutai's voice cloning model; it uses about
+  1.1 GB of memory; on Sona for Arch it is not put in place by itself
+  yet: the add-on's page, github.com/kb3icc/pockettts-linda, says how to
+  install it there, and how to make your own voices), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall
@@ -369,6 +384,18 @@ These work anywhere on the desktop.
   started after the tray was, except the older kind, which shows up at
   once. Sona Manager, Desktops, "Offer programs the System Tray" turns
   the tray off and on (in a terminal: sona-tray off, sona-tray on).
+  After the programs come the lines the right end of the taskbar shows
+  on Windows, each only when the computer has it: the network ("Wi-Fi:
+  connected to Home, signal 53 percent, internet access"), the volume
+  and the microphone (their level or muted, and which speakers or
+  headset), the battery (its level, charging, or the time left),
+  Bluetooth (on or off, and what is connected, with its battery when it
+  says), and the time and date. Left and Right Arrow on the volume or
+  the microphone make it quieter or louder, 5 percent at a time, and
+  unmute it. Enter on a line opens what can be done with it: Mute or
+  Unmute, Turn Wi-Fi off or on, Turn Bluetooth off or on, and its page
+  in Sona Manager (the Open button opens that page too). The lines are
+  read afresh each time Super+B is pressed.
 - Control+Shift+Escape: the Task Manager, as on Windows, for a program
   that is stuck. It opens on the program you were in. The Programs tab
   lists the open programs, one line each: the name, the window's title,
@@ -564,12 +591,13 @@ Installing Sona
    First, a "Choose speech speed" window cycles from 10 percent to 100
    percent in steps of 10, speaking a sample at each speed. Press Enter to
    pick the speed you hear, Right arrow or F if it is too slow, Left arrow
-   or S if it is too fast, R to repeat, or Escape to keep the default. The
-   speed you choose applies to both Linda and Speech Dispatcher right away
-   and is carried over to your installed Sona computer. You can run the
-   same chooser anytime later in Sona Manager's Speech category ("Choose
-   speech speed by listening") or with "sona speech-rate pick" in a
-   terminal.
+   or S if it is too fast, R to repeat, or Escape to keep the default.
+   Linda then speaks as fast as the sample did, and so does Speech
+   Dispatcher, here and on your installed Sona computer. 10 percent is
+   about 145 words a minute, the slowest that Linda speaks, and 100
+   percent about 1,050. You can run the same chooser anytime later in Sona
+   Manager's Speech category ("Choose speech speed by listening") or with
+   "sona speech-rate pick" in a terminal.
    Installing needs the internet. If the computer isn't online yet, a
    window "Connect to the internet to install Sona" comes first, with the
    Wi-Fi networks in range, strongest first. Arrow to yours and press
@@ -904,7 +932,12 @@ When nothing talks at all, press Control+Alt+H twice: Sona Assist opens
 speaking by itself, so a Sona helper can connect and fix the computer.
 
 The text consoles are still there: Control+Alt+F2 to F6, where Fenrir
-talks. After logging in at a text console, the Sona console menu opens by
+talks. While you are at one, the login screen (and the desktop that logs
+in by itself) does not take the screen away from you: if it was about to
+start, it waits, and starts when you come back with Control+Alt+F1. The
+login screen says nothing while another screen is in front, and says
+where you are each time you come back to it. After logging in at a text
+console, the Sona console menu opens by
 itself. Nothing has to be typed: Up and Down arrows go through the
 choices and Fenrir says each one, Enter picks it, and Escape goes back (a
 choice's number picks it at once too). Its choices: start the Sona
@@ -947,7 +980,10 @@ Start menu:
   FTP, WebDAV); what you connect to is then in Caja and in Network.
 - Search: one list of everything with a "Type to search" box. Type a few
   letters; when you stop, the best match is said. Enter starts it, and
-  Down Arrow goes into the list.
+  Down Arrow goes into the list. Sona Manager's categories are found too,
+  by everyday words: "night light", "uninstall" or "captions" finds
+  "Display, in Sona Manager" and the like, and Enter opens Sona Manager
+  there.
 - Help, Run, Log Out, and Shut Down or Restart.
 
 Arrow keys move. Right Arrow or Enter opens a submenu and Left Arrow goes
@@ -1058,7 +1094,20 @@ again at once, on NixOS and Arch: the screen reader is the one you chose
   and the battery: Sona Manager. Open windows: Alt+Tab (hold Alt, and
   each Tab reads the next window).
 - The look (theme, icons, window borders, text size) is in Sona
-  Manager's Display category. High Contrast themes are there.
+  Manager's Display category. Its first row, Whole look, changes them all
+  in one step: Windows XP (Sona's own), Light, Dark, High contrast black on
+  white, and High contrast white on black. The dark ones also ask web
+  browsers and newer programs for their dark style. Each part can still
+  be changed on its own below it. "Make everything bigger" draws windows,
+  buttons and the pointer twice as big, and "Text scale" makes all text
+  bigger, from 125 to 200 percent. "Pointer" picks the mouse pointer's
+  look: black, white or amber Bibata pointers come with Sona. Its size is
+  in the Keyboard category. "Night light" makes the screen warmer, easier
+  on the eyes, in the evenings and at night (8 PM to 7 AM) or always, in
+  the Sona desktop; "Night light warmth" says how warm.
+  "Accent color" picks the color of highlights and the selected item:
+  blue, teal, green, yellow, orange, red, pink, purple or slate, or the
+  theme's own. Programs started after the change show it.
 - The programs: Pluma for text files, Atril for PDFs, Eye of MATE for
   pictures, Engrampa for archives such as .zip files, MATE Terminal
   (Control+Alt+T; Terminator is still installed), and Calculator. They
@@ -3788,9 +3837,10 @@ Installed Programs, such as linda or yaru):
 - system-tray: the System Tray, by Kevin. Optional: it is installed only
   when added (All Software, Made by the Sona team, or "sona add
   system-tray"), and works from the next log in. Super+B, or System Tray
-  in the Main Menu, lists the programs running in the background (see
-  the Super+B key). Removed, Super+B does nothing and no tray is offered
-  to programs.
+  in the Main Menu, lists the programs running in the background, then
+  the network, the volume, the microphone, the battery, Bluetooth and
+  the time (see the Super+B key). Removed, Super+B does nothing and no
+  tray is offered to programs.
 
 Your choices (base, removed, added) are kept in
 /etc/nixos/sona-programs.json.

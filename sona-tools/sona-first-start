@@ -200,24 +200,6 @@ def write_setup(answers):
     return write_setup_nixos(answers)
 
 
-def linda_with_rate(text, linda_rate):
-    """Linda's settings (nvda.ini) with the speed for OpenEVV and eSpeak, as sona-home.nix
-    gives a new account the speed chosen on the install disc."""
-    section, out = [], []
-    for line in text.splitlines():
-        m = re.match(r"^\s*(\[+)([^\]]+)(\]+)\s*$", line)
-        if m and len(m.group(1)) == len(m.group(3)):
-            depth = len(m.group(1))
-            section = section[:depth - 1] + [m.group(2).strip()]
-            out.append(line)
-            continue
-        if section in (["speech", "openevv"], ["speech", "espeak"]) and re.match(r"^\s*rate\s*=", line):
-            out.append(line[:len(line) - len(line.lstrip())] + f"rate = {linda_rate}")
-        else:
-            out.append(line)
-    return "\r\n".join(out) + "\r\n"
-
-
 def speechd_with_rate(text, speechd_rate):
     lines = [ln for ln in text.splitlines() if ln.split(None, 1)[:1] != ["DefaultRate"]]
     return "\n".join(lines + ["# Set by Sona Manager's Speech category",
@@ -226,15 +208,15 @@ def speechd_with_rate(text, speechd_rate):
 
 def give_rate(account, rate):
     """The speed chosen, for the new account's Linda and Speech Dispatcher (Sona on Arch).
-    Written as the account itself, into its own new home folder."""
+    Written as the account itself, into its own new home folder. On NixOS sona-home.nix does it."""
     try:
-        linda_rate, speechd_rate = int(rate["linda_rate"]), int(rate["speechd_rate"])
+        speechd_rate = int(rate["speechd_rate"])
     except (KeyError, TypeError, ValueError):
         return
     files = {}
     try:
         with open(LINDA_INI, newline="") as f:
-            files[".config/linda/nvda.ini"] = linda_with_rate(f.read(), linda_rate)
+            files[".config/linda/nvda.ini"] = load_installer().linda_with_rate(f.read(), speechd_rate)
     except OSError:
         pass
     files[".config/sona/speechd.json"] = json.dumps({"DefaultRate": str(speechd_rate)}, indent=2) + "\n"
@@ -835,10 +817,7 @@ class Setup:
                   "will ask a few questions, and you answer with the keyboard. It takes a "
                   "few minutes. First, how fast I speak.")
         voice.wait(20)
-        pct = self.speed()
-        if pct is None:
-            pct = 50
-            voice.set_rate(0)
+        pct = self.speed() or self.installer.SPEECH_RATE_USUAL
         linda_rate, sd_rate = self.installer.speech_rate_values(pct)
         voice.set_rate(sd_rate)
         self.answers["rate"] = {"percent": pct, "linda_rate": linda_rate, "speechd_rate": sd_rate}

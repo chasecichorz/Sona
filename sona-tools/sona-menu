@@ -402,9 +402,49 @@ def load_items(fresh=()):
             item.id = item_id
             items.append(item)
     items.sort(key=lambda i: i.low_name)
+    # Sona Manager's own categories, found by the same everyday words as
+    # its own search ("night light", "bigger text", "uninstall"): Enter
+    # opens Sona Manager there. Only the search finds them; the classic
+    # menu's Programs and Settings are made of programs (they have an id).
+    for tab, title, words in manager_topics():
+        items.append(Item(f"{title}, in Sona Manager", "Sona Manager", words,
+                          command=["sona", "gui", "--tab", tab]))
     for name, comment, command, words in SESSION:
         items.append(Item(name, comment, words, command=command))
     return items
+
+
+_TOPICS = None
+
+
+def manager_topics():
+    """Sona Manager's categories and their everyday words (MANAGER_TOPICS in
+    sona-tools/sona), read from its file without running it, so the menu
+    stays quick. Empty if Sona Manager isn't there or its list can't be
+    read."""
+    global _TOPICS
+    if _TOPICS is not None:
+        return _TOPICS
+    _TOPICS = []
+    path = os.environ.get("SONA_MANAGER_FILE") or shutil.which("sona")
+    if not path:
+        return _TOPICS
+    real = os.path.realpath(path)
+    # Nix wraps it: the program itself is .sona-wrapped beside it.
+    wrapped = os.path.join(os.path.dirname(real), ".sona-wrapped")
+    if os.path.isfile(wrapped):
+        real = wrapped
+    try:
+        with open(real, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        start = text.index("\nMANAGER_TOPICS = [") + len("\nMANAGER_TOPICS = ")
+        end = text.index("\n]\n", start) + 2
+        import ast
+        topics = ast.literal_eval(text[start:end])
+        _TOPICS = [(str(t), str(n), str(w)) for t, n, w in topics]
+    except (OSError, ValueError, SyntaxError, TypeError):
+        pass
+    return _TOPICS
 
 
 def entry_file(item_id):

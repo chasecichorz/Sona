@@ -250,8 +250,10 @@ def main():
         check("tester changes a desktop setting (the font)", ok and "Sans 20" in s, s)
         ok, s = m.ok(as_tester("sona speech-rate 70"), 180)
         check("tester sets the speech speed to 70", ok, s)
-        ok, s = m.ok("grep -A12 'openevv]]' /home/tester/.config/linda/nvda.ini | grep 'rate = 70'")
-        check("Linda's speed is 70", ok, s)
+        # 70 percent in the chooser: 60 for Speech Dispatcher, and the same
+        # speed is 55 for Linda's OpenEVV (installer/sona-start-installer.py).
+        ok, s = m.ok("grep -A12 'openevv]]' /home/tester/.config/linda/nvda.ini | grep 'rate = 55'")
+        check("Linda speaks at that speed", ok, s)
         say("sona add hello, for real (a real rebuild)")
         ok, s = m.ok("sona add hello > /tmp/add.log 2>&1; r=$?; tail -5 /tmp/add.log; (exit $r)", 5400)
         check("sona add hello works", ok, s)
@@ -276,13 +278,13 @@ def main():
         check("hello is gone from the running system", not ok, s)
         ok, s = m.ok(as_tester(f"dconf read {FONT}"))
         check("the desktop setting is back to Sona's", ok and "Sans 20" not in s, s)
-        ok, s = m.ok("grep -A12 'openevv]]' /home/tester/.config/linda/nvda.ini | grep 'rate = 70'")
-        if not check("Linda's speed of 70 is kept", ok, s):
+        ok, s = m.ok("grep -A12 'openevv]]' /home/tester/.config/linda/nvda.ini | grep 'rate = 55'")
+        if not check("Linda's speed is kept", ok, s):
             _, s = m.run("ls -la --time-style=full-iso /home/tester/.config/linda/; uptime -s; "
                          "sed -n '/^\\[speech\\]/,/^\\[[a-z]/p' /home/tester/.config/linda/nvda.ini; "
                          "journalctl -b -u sona-reset-finish -o cat")
             say(s)
-        ok, s = m.ok("grep -q '\"DefaultRate\": \"\\?40' /home/tester/.config/sona/speechd.json "
+        ok, s = m.ok("grep -q '\"DefaultRate\": \"\\?60' /home/tester/.config/sona/speechd.json "
                      "&& cat /home/tester/.config/sona/speechd.json")
         check("Speech Dispatcher's speed is kept", ok, s)
 

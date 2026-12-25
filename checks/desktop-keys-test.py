@@ -518,6 +518,79 @@ def super_h():
 
 
 check("Super+H hides a window, and the keyboard lands somewhere that is said", super_h)
+
+
+def geometry():
+    """(x, y, width, height) of the window that has the keyboard, and the
+    screen's (width, height)."""
+    out = run("eval $(xdotool getactivewindow getwindowgeometry --shell); "
+              "echo $X $Y $WIDTH $HEIGHT; xdotool getdisplaygeometry")
+    numbers = [int(n) for n in out.split()]
+    return tuple(numbers[:4]), tuple(numbers[4:6])
+
+
+def maximized():
+    state = run("xprop -id $(xdotool getactivewindow) _NET_WM_STATE")
+    return "MAXIMIZED_HORZ" in state and "MAXIMIZED_VERT" in state
+
+
+def super_arrows():
+    editor_open()
+    got = []
+    m = mark()
+    key("super+Left")
+    got.append(said(m, "Left half"))
+    time.sleep(1)
+    (x, _, w, _), (screen_w, _) = geometry()
+    assert x < screen_w // 4 and abs(w - screen_w // 2) < screen_w // 10, \
+        f"After Super+Left the window is at x {x}, {w} wide, on a screen {screen_w} wide"
+    m = mark()
+    key("super+Right")
+    got.append(said(m, "Right half"))
+    time.sleep(1)
+    (x, _, w, _), (screen_w, _) = geometry()
+    assert x >= screen_w // 2 - screen_w // 20 and abs(w - screen_w // 2) < screen_w // 10, \
+        f"After Super+Right the window is at x {x}, {w} wide, on a screen {screen_w} wide"
+    m = mark()
+    key("super+Up")
+    got.append(said(m, "Maximized"))
+    time.sleep(1)
+    assert maximized(), "After Super+Up the window is not maximized"
+    m = mark()
+    key("super+Down")
+    got.append(said(m, "Restored"))
+    time.sleep(1)
+    assert not maximized(), "After Super+Down the window is still maximized"
+    # None of them opened the Main Menu (the Super key held with another).
+    assert count("^Sona Main Menu$") == 0, "Super with an arrow also opened the Main Menu"
+    wait_active("keys-test")
+    return " / ".join(got)
+
+
+check("Super with the arrows: left half, right half, maximize, restore, each said",
+      super_arrows)
+
+
+def super_f():
+    editor_open()
+    run("xdotool mousemove 300 300")
+    m = mark()
+    key("super+f")
+    # The square's four sides are small windows of sona-switch's own.
+    seen = machine.succeed(person(
+        "for i in $(seq 30); do n=$(xdotool search --onlyvisible --name '^Sona pointer square$' "
+        "| wc -l); [ $n -ge 4 ] && break; sleep 0.1; done; echo $n")).split()
+    assert seen and int(seen[-1]) >= 4, f"After Super+F no square was drawn ({seen})"
+    got = said(m, "Pointer shown")
+    time.sleep(3)
+    left = int(run("xdotool search --onlyvisible --name '^Sona pointer square$' | wc -l").split()[-1])
+    assert left == 0, f"The square stayed on the screen ({left} sides left)"
+    assert count("^Sona Main Menu$") == 0, "Super+F also opened the Main Menu"
+    wait_active("keys-test")
+    return got
+
+
+check("Super+F shows where the pointer is, and goes away again", super_f)
 close_all(["keys-test"])
 to_desktop()
 
@@ -1392,6 +1465,67 @@ def system_tray():
 
 
 check("Super+B opens the System Tray, read", system_tray, tidy=["^System Tray$"])
+
+
+def tray_volume():
+    """In the System Tray, after the programs, the volume: Linda reads its
+    line, and the level and the device in it. Left Arrow makes it quieter
+    and Right Arrow louder, and Linda says the new level each time; from
+    its menu, Mute and Unmute, and Linda says so each time."""
+    def level():
+        found = re.search(r"(\d+)%", run("pactl get-sink-volume @DEFAULT_SINK@"))
+        assert found is not None, "pactl said no volume"
+        return int(found.group(1))
+
+    def muted():
+        return "yes" in run("pactl get-sink-mute @DEFAULT_SINK@")
+
+    to_desktop()
+    key("super+b")
+    wait_active("^System Tray$", timeout=30)
+    time.sleep(3)
+    before = level()
+    lines = []
+    for _ in range(12):
+        m = mark()
+        key("Down")
+        time.sleep(1.5)
+        lines.append(spoken(m))
+        if "volume:" in lines[-1].lower():
+            break
+    assert "volume:" in lines[-1].lower(), f"No volume line; Linda read: {' / '.join(lines)}"
+    assert f"{before} percent" in lines[-1], f"The level {before} is not in: {lines[-1]}"
+    m = mark()
+    key("Left")
+    quieter = max(0, before - 5)
+    said(m, f"volume: {quieter} percent")
+    assert level() == quieter, f"Left Arrow: the volume is {level()}, not {quieter}"
+    m = mark()
+    key("Right")
+    said(m, f"volume: {before} percent")
+    assert level() == before, f"Right Arrow: the volume is {level()}, not {before}"
+    m = mark()
+    key("Return")
+    said(m, "mute")
+    m = mark()
+    key("Return")
+    after_mute = said(m, "volume: muted")
+    assert muted(), "Mute did not mute the sound"
+    m = mark()
+    key("Return")
+    said(m, "unmute")
+    m = mark()
+    key("Return")
+    after_unmute = said(m, f"volume: {before} percent")
+    assert not muted(), "Unmute did not unmute the sound"
+    key("Escape")
+    wait_gone("^System Tray$")
+    return (f"read on the way: {' / '.join(lines)}; after Mute: {after_mute}; "
+            f"after Unmute: {after_unmute}")
+
+
+check("In the System Tray, Linda reads the volume, and Left, Right and Mute change it",
+      tray_volume, tidy=["^System Tray$"])
 
 
 def task_manager():
