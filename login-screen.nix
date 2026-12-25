@@ -135,7 +135,7 @@ let
   # leaves tells the two apart. Everything here has a time limit: LightDM
   # shows the login screen only once this has finished.
   sessionStep = step: pkgs.writeShellScript "sona-login-session-${step}" ''
-    PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.util-linux pkgs.systemd pkgs.procps ]}
+    PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.util-linux pkgs.systemd pkgs.procps pkgs.diffutils pkgs.gnugrep pkgs.gnused ]}
     ${lib.optionalString (person != null) "${handOver step} || true"}
     [ -n "''${USER:-}" ] || exit 0
     uid=$(id -u "$USER") || exit 0
@@ -192,6 +192,7 @@ let
         exit 0
       fi
       echo "sona-login: the desktop that starts changed since the login screen started; it starts again"
+      diff <(printf '%s\n' "$seen") <(printf '%s\n' "$now") | grep '^[<>]' | head -n 6 | sed 's/^/sona-login:   /' || true
       systemctl --no-block restart display-manager.service || true
     ''}
     exit 0
