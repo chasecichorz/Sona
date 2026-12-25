@@ -10,6 +10,11 @@ says.
 December 25, 2026
 -----------------
 
+- The Sona Main Menu's search finds Sona Manager's settings too. Type
+  everyday words, such as "dark mode", "uninstall" or "bluetooth", and
+  "Display, in Sona Manager" (and so on) is in the list; Enter opens Sona
+  Manager there. Nothing to turn on.
+
 - Claude Code now stays at its newest version. Before, it waited for
   NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was
   out). Now Sona looks for a new Claude Code every day and brings it in

@@ -240,7 +240,8 @@ MANAGER_TOPICS = [
     ("teamtalk", "TeamTalk Sounds",
      "teamtalk sound packs chat sounds"),
     ("sound", "Sound",
-     "sound volume speaker speakers headphones microphone mic audio mute unmute balance left right mono bluetooth music call mode sound card per app volume apps playing sound"),
+     "sound volume speaker speakers headphones microphone mic audio mute unmute balance left right mono bluetooth music call mode sound card per app volume apps playing sound "
+     "sound pack event sounds captions deaf hard of hearing visual bell flash"),
     ("miceffects", "Microphone Effects",
      "microphone effects mic effects noise noise removal noise suppression noise cancelling "
      "background noise echo echo removal echo cancellation even volume automatic gain "
@@ -253,7 +254,9 @@ MANAGER_TOPICS = [
     ("shortcuts", "Keyboard Shortcuts",
      "keyboard shortcuts hotkeys hot keys key bindings keybindings keys change key own shortcut"),
     ("display", "Display",
-     "display monitor screen resolution font size scaling zoom magnifier dark mode light mode high contrast theme look"),
+     "display monitor screen resolution font size scaling zoom magnifier dark mode light mode high contrast theme look "
+     "whole look colors colour bigger text bigger everything text scale pointer cursor mouse pointer "
+     "night light blue light warm screen"),
     ("bluetooth", "Bluetooth",
      "bluetooth pair device earbuds headphones speaker phone iphone android"),
     ("braille", "Braille",
