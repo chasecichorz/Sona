@@ -229,10 +229,12 @@ Part 6: how updates stay current
 - Your computer follows Sona's main branch on GitHub. "Update everything"
   in Sona Manager moves /etc/nixos/flake.lock to the newest Sona, which
   carries the newest NixOS 26.11, Linda and the rest.
-- On GitHub, a job runs every day (refresh-versions). It moves NixOS,
-  Linda, Postroom, the games and so on forward, builds a whole Sona, starts
-  it in a virtual machine, checks that it reaches the desktop and talks,
-  and only then puts the newer versions on main.
+- On GitHub, a job runs every day (refresh-versions). It looks for newer
+  versions of everything Sona is made of. The programs (Sona's own, the
+  games, TeamTalk and so on) are built and tested. For the core (NixOS,
+  Linda and the other speech programs) it builds a whole Sona, starts it
+  in a virtual machine, and checks that it reaches the desktop and talks.
+  Only what works goes on main; one that does not is held back alone.
 - Ready-built parts of Sona's own programs come from Sona's own store
   (sonalinux.com/sona-cache), so an update doesn't have to
   build them on your computer. Everything else comes ready-built from

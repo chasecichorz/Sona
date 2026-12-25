@@ -820,11 +820,26 @@ a virtual machine.
   says in plain words when the limit is the reason. Do not run several
   installs or "nix flake lock" in a row.
 - The daily refresh (.github/workflows/refresh-versions.yml) merges new
-  versions by itself. The programs part merges once they build. The
-  system part (nixpkgs, Linda, Home Manager) merges only if a whole system
-  builds and then starts and speaks in a virtual machine, because a system
-  that builds can still be silent. Do not weaken that gate. It can be run
-  by hand with: gh workflow run refresh-versions.yml
+  versions by itself. The programs part merges once they build and Sona's
+  checks pass. The core (nixpkgs, Linda, Home Manager, and the programs
+  that speak) merges only if a whole system builds and then starts and
+  speaks in a virtual machine, because a system that builds can still be
+  silent. Do not weaken that gate. It can be run by hand with: gh workflow
+  run refresh-versions.yml, or on a Sona computer, in a checkout, with
+  tools/refresh-programs.py (look: what has a newer version; run: move and
+  prove, committing nothing).
+- What the refresh taught us (December 2026): a typed list of names goes
+  out of date. Five flake inputs, the 25 team programs and 15 recipes were
+  not in it, and stayed old without a word; one game was at 1.5.0 while
+  1.9.0 was out. So the lists are worked out now, and a check stops what
+  is missing (refresh.nix, checks/refresh-programs-test.py). And one new
+  version that did not build held back all the others, for days: now each
+  is judged alone, and a fault in Sona itself is told apart from a fault
+  in a new version.
+- A Go or Rust program's fingerprint of its parts (vendorHash, cargoHash)
+  must travel with its source. Typed in Sona, it is wrong the day the
+  program changes its parts. Put it in program-versions.json, or read it
+  from the program's own repository (sona-chat-modules.nix).
 - Sona keeps a store of ready-built parts (ready-built.nix,
   ready-built.py, .github/workflows/ready-built.yml). Lessons from it:
   - Only free software may go in. ready-built.py has a list of words
@@ -931,10 +946,12 @@ a virtual machine.
   the right files, fetch from it with substitutes off
   (nix build --rebuild --option substitute false ...src), because a copy
   already in the store is never fetched again.
-- A mirror only moves when tools/sync-mirrors.sh runs. The daily version
+- A mirror only moves when tools/sync-mirrors.sh runs: twice a day, by a
+  timer on Chase's computer (sona-mirror-sync.timer). The daily version
   refresh (refresh-versions.yml) reads the mirrors, so if the sync stops,
-  Linda and the other mirrored inputs stop getting newer, without any
-  error. If a refresh finds nothing new for weeks, run the sync.
+  Linda and the other mirrored programs stop getting newer, without any
+  error. If a refresh finds nothing new for weeks, look at that timer, or
+  run the sync by hand.
 
 ## 9. Install discs and releases
 

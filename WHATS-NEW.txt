@@ -10,6 +10,16 @@ says.
 December 25, 2026
 -----------------
 
+- No program in Sona is left behind any more. Every day, Sona looks for
+  newer versions of everything it brings: NixOS, Linda, Sona's own
+  programs, the team's games and programs, and other people's, such as
+  Fenrir, Cthulhu, DECtalk, TeamTalk, BrailleBlaster, RS Games and Freight
+  Fate. Before, more than forty of them only got newer when someone
+  remembered to look. Each new version is built and tested first. One
+  that does not work stays at the version you have, and no longer holds
+  back the others. It all comes with your normal updates. Nothing to turn
+  on.
+
 - Claude Code now stays at its newest version. Before, it waited for
   NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was
   out). Now Sona looks for a new Claude Code every day and brings it in

@@ -55,11 +55,16 @@ def check(what, ok, more=""):
         failures.append(what)
 
 
-loader = importlib.machinery.SourceFileLoader("refresh_programs",
-                                              os.path.join(TOP, "tools", "refresh-programs.py"))
-m = importlib.util.module_from_spec(importlib.util.spec_from_loader("refresh_programs", loader))
+def tool(name):
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), os.path.join(TOP, "tools", name + ".py"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
 sys.dont_write_bytecode = True
-loader.exec_module(m)
+m = tool("refresh-programs")
+contributed = tool("contributed-program-check")
 
 
 def real(path):
@@ -71,7 +76,6 @@ def real(path):
 
 versions = json.loads(real("program-versions.json"))
 catalog = json.loads(real("team-software/catalog.json"))
-typed = re.compile(r'(?:hash|sha256|vendorHash|cargoHash|npmDepsHash)[A-Za-z]*\s*=\s*"sha(?:256|512)-')
 recipes, with_typed = {}, []
 for folder, folders, files in os.walk(TOP):
     # The programs with repositories of their own are only here for the
@@ -82,17 +86,13 @@ for folder, folders, files in os.walk(TOP):
         if name.endswith(".nix"):
             path = os.path.relpath(os.path.join(folder, name), TOP)
             recipes[path] = real(path)
-            if typed.search(recipes[path]):
+            # A team program's own recipe may have the fingerprint of the
+            # parts it is built with. The program itself moves in the
+            # catalog; should its parts change, it is held back, and the
+            # reason says the right fingerprint.
+            own = catalog.get(name[:-4], {}).get("rev") and path == f"team-software/{name}"
+            if contributed.typed_download(recipes[path]) if own else contributed.TYPED.search(recipes[path]):
                 with_typed.append(path)
-# A team program's own recipe may have the fingerprint of the parts it is
-# built with (a Go or Rust program's). The program itself is in the catalog,
-# and moves there; should its parts change, it is held back, and the reason
-# says the right fingerprint.
-parts = re.compile(r'(?:vendorHash|cargoHash|npmDepsHash)\s*=\s*"sha(?:256|512)-[^"]*"')
-for name, e in catalog.items():
-    path = f"team-software/{name}.nix"
-    if e.get("rev") and path in with_typed and not typed.search(parts.sub("", recipes[path])):
-        with_typed.remove(path)
 left_out = sorted(set(with_typed) - set(m.BY_HAND))
 check("every recipe with a typed fingerprint is one a person looks after on purpose", not left_out,
       ", ".join(left_out) + ". Put its version in program-versions.json, so that the daily refresh "

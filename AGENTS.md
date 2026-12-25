@@ -53,9 +53,20 @@ that looks finished but is not read aloud is not finished.
   mirror first (the top of tools/sync-mirrors.sh says how), then the
   recipe, flake input or catalog entry names the mirror. Credits and
   homepages stay with the real authors. Release files (fetchurl of
-  someone's GitHub release) go into sona-linux/NAME-releases: after
-  changing such a recipe's version and hash, run
-  tools/sync-mirrors.sh NAME-releases before the build can find it.
+  someone's GitHub release) go into sona-linux/NAME-releases, which
+  tools/sync-mirrors.sh fills with each new version.
+- No program is held at an old version (Chase, December 25, 2026; only
+  the Linux kernel may be, when a new one breaks something). A daily job
+  (.github/workflows/refresh-versions.yml, tools/refresh-programs.py)
+  moves everything Sona is made of to its newest version, and refresh.nix
+  says what proves that it works. So don't type a version or a
+  fingerprint in a recipe: put them in program-versions.json, with where
+  newer ones come from ("from"; the top of tools/refresh-programs.py
+  explains each kind), read them in the recipe through sonaVersions, and
+  add the program to refresh.nix. A new flake input needs a line in
+  refresh.nix too. The "programs" check stops a program that is missing.
+  A version that did not work is held back alone, and an open issue with
+  the label "versions held back" says which and why.
 - Never push to main. Work on a branch, in a git worktree of your own
   (git worktree add), not in the person's main checkout.
 - Most Sona computers follow the stable branch (weekly updates), not
