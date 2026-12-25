@@ -15,7 +15,8 @@
 #   sona-switch     Alt+Tab: the list of open windows, read by the screen
 #                   reader as you go   (sona-tools/sona-switch)
 #   sona-tray       the system tray, with no panel: Super+B lists the
-#                   programs running in the background   (sona-tools/sona-tray)
+#                   programs running in the background, then Wi-Fi, the
+#                   volume, the battery and the time    (sona-tools/sona-tray)
 #   sona-task-manager  Control+Shift+Escape: the open programs, and
 #                   ending one that is stuck   (sona-tools/sona-task-manager)
 #   sona-password   the password window for administrator tasks (polkit's
@@ -250,6 +251,11 @@ let
       move-to-workspace-right = "<Mod4><Shift>Page_Down";
       move-to-workspace-up = wmOff;
       move-to-workspace-down = wmOff;
+      # Super with the arrow keys are Sona's (sona-switch, which says where
+      # the window went), not Marco's MATE copies of them.
+      tile-to-side-w = wmOff;
+      tile-to-side-e = wmOff;
+      maximize = wmOff;
     };
   };
 
@@ -323,6 +329,23 @@ let
     super + h
         sona-switch minimize
 
+    # Super with the arrow keys, as on Windows: the window you are in goes
+    # to the left or right half of its screen, fills it (Up), or goes back
+    # to the size it had (Down). Each is said aloud (sona-switch).
+    super + Left
+        sona-switch left
+    super + Right
+        sona-switch right
+    super + Up
+        sona-switch maximize
+    super + Down
+        sona-switch restore
+
+    # Super+F: find the mouse pointer. A bright square closes in on it
+    # (sona-switch pointer).
+    super + f
+        sona-switch pointer
+
     # Alt+F2: run a command.
     alt + F2
         sona-desktop run
@@ -368,7 +391,8 @@ let
     # is installed: Sona Manager, Made by the Sona team). The programs that
     # keep running in the background after their window is closed (Zoom
     # Workplace, Discord...), each with its own menu, where Quit is, and
-    # "Quit completely" for one that won't (sona-tray).
+    # "Quit completely" for one that won't; then the network, the volume,
+    # the microphone, the battery, Bluetooth and the time (sona-tray).
     super + b
         sona-tray
 
@@ -545,6 +569,13 @@ let
       move-to-workspace-right = "<Mod4><Shift>Page_Down";
       move-to-workspace-up = none;
       move-to-workspace-down = none;
+      # Super with the arrow keys, as on Windows: Marco's own tiling in
+      # MATE (the Sona desktop uses sona-switch, which also says it).
+      # (Super+Down is not here: Marco has one key for "unmaximize", and it
+      # is Alt+F5, which stays.)
+      tile-to-side-w = "<Mod4>Left";
+      tile-to-side-e = "<Mod4>Right";
+      maximize = "<Mod4>Up";
     };
     "org/mate/marco/keybinding-commands" =
       lib.listToAttrs (map (c: lib.nameValuePair "command-${toString c.n}" c.run) numbered);
@@ -930,6 +961,9 @@ in
       # Contrast for low vision), next to MATE's own.
       gnome-themes-extra
       adwaita-icon-theme
+      # Mouse pointers in black, white and amber, easy to see for low vision
+      # (Sona Manager, Display, Look, Pointer).
+      bibata-cursors
       # The programs (Pluma, Atril, Eye of MATE, Engrampa, MATE Terminal and
       # Caja) come with MATE, or mateParts above.
     ]) ++ lib.optional config.sona.programs.calculator.enable pkgs.gnome-calculator;

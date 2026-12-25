@@ -116,7 +116,7 @@ gone = sorted(set(m.BY_HAND) - set(with_typed))
 check("and every one of those is still there", not gone, ", ".join(gone))
 
 NEEDS = {"releases": {"repo", "tag"}, "tags": {"repo", "tag", "rev"}, "commits": {"repo", "branch", "rev"},
-         "bearware": {"folder", "file"}, "hand": {"why"}}
+         "bearware": {"folder", "file"}, "antigravity": {"build"}, "hand": {"why"}}
 for name, e in versions.items():
     wrong = []
     if not {"from", "version", "hash"} <= set(e):
@@ -253,6 +253,7 @@ def fresh():
                  "version": "0.8.2", "rev": "1" * 40, "hash": "sha256-old"},
         "talk": {"from": "bearware", "folder": "teamtalk", "file": "talk-v@VERSION@.tgz",
                  "version": "5.23", "hash": "sha256-old"},
+        "agy": {"from": "antigravity", "version": "1.6.5", "build": "11", "hash": "sha256-old"},
         "game": {"from": "hand", "why": "With its server.", "version": "1.0", "hash": "sha256-old"}})
     m.write_json(m.CLAUDE, {"version": "2.1.0"})
     m.write_json(m.WORLD, {"version": "2.38.0", "rev": "1" * 40})
@@ -292,8 +293,22 @@ def nix(args, timeout=0):
 
 real_ls_remote, m.ls_remote = m.ls_remote, lambda repo: GITHUB[repo]
 m.fetch = lambda repo, rev: ("sha256-" + rev[:4], old if rev[0] == "1" else new, 1796515200)
-m.web = lambda url, only_ask=False: (url.endswith("/v5.24/talk-v5.24.tgz") if only_ask else
-                                     '<a href="v5.9/"><a href="v5.23/"><a href="v5.24/"><a href="v5.25/">')
+google = {"latest": "1.6.10\n", "file": m.ANTIGRAVITY + "/1.6.10-22/linux-x64/cli_linux_x64.tar.gz"}
+
+
+def web(url, only_ask=False):
+    if only_ask:
+        return url.endswith("/v5.24/talk-v5.24.tgz")
+    if url == m.ANTIGRAVITY + "/latest":
+        return google["latest"]
+    if url == f"{m.ANTIGRAVITY}/{google['latest'].strip()}/manifest.json":
+        return json.dumps({"platforms": {"linux-x64": {"url": google["file"]}}})
+    if "claude" in url:
+        return "2.1.9\n"
+    return '<a href="v5.9/"><a href="v5.23/"><a href="v5.24/"><a href="v5.25/">'
+
+
+m.web = web
 m.nix = nix
 fresh()
 start = m.snapshot()
@@ -334,7 +349,32 @@ moves(m.Recipe("speech"), {"rev": "2" * 40, "version": "2026.12.01-unstable-2026
                            "hash": "sha256-new-hash", "vendorHash": "sha256-new-vendorHash"}, [m.VERSIONS])
 moves(m.Recipe("card"), {"rev": "2" * 40, "version": "0.9.0", "hash": "sha256-new-hash"}, [m.VERSIONS])
 moves(m.Recipe("talk"), {"version": "5.24", "hash": "sha256-new-hash"}, [m.VERSIONS])
+moves(m.Recipe("agy"), {"version": "1.6.10", "build": "22", "hash": "sha256-new-hash"}, [m.VERSIONS])
 fresh()
+for file in (m.ANTIGRAVITY + "/1.6.10-22/linux64/cli.zip", "https://elsewhere.example/1.6.10-22/linux-x64/x", None):
+    google["file"] = file
+    try:
+        said = str(m.Recipe("agy").newest())
+    except m.Trouble as e:
+        said = "Trouble: " + str(e)
+    check(f"Antigravity at an address of another form is trouble, in words ({file})",
+          said.startswith("Trouble: ") and "another form" in said, said)
+google.update(latest="1.6.5\n", file=m.ANTIGRAVITY + "/1.6.5-11/linux-x64/cli_linux_x64.tar.gz")
+check("and Antigravity at its newest version stays", m.Recipe("agy").newest() is None)
+google["file"] = m.ANTIGRAVITY + "/1.6.5-12/linux-x64/cli_linux_x64.tar.gz"
+moves(m.Recipe("agy"), {"version": "1.6.5", "build": "12", "hash": "sha256-new-hash"}, [m.VERSIONS])
+m.put_back(start)
+p = m.Recipe("agy")
+check("another build of the same version is one to move to, and is called that",
+      "another build of 1.6.5" in p.move(p.newest()))
+m.put_back(start)
+for latest, words in (("<html>Sorry</html>", "could not be read"), ("1.6.4\n", "Google took 1.6.5 back")):
+    google["latest"] = latest
+    try:
+        said = str(m.Recipe("agy").newest())
+    except m.Trouble as e:
+        said = "Trouble: " + str(e)
+    check(f"trouble, in words: {words}", said.startswith("Trouble: ") and words in said, said)
 check("one that a person moves stays", m.Recipe("game").newest() is None)
 check("the speech programs belong to the core", m.Recipe("speech").part == "core"
       and m.Recipe("arrows").part == "programs")
@@ -348,6 +388,15 @@ def trouble(do):
         return str(e)
 
 
+m.write_json(m.CLAUDE, {"version": "2.1.8"})
+check("a newer Claude Code is found", m.newest_claude() == "2.1.9")
+m.write_json(m.CLAUDE, {"version": "2.1.9"})
+check("the newest Claude Code stays", m.newest_claude() is None)
+m.write_json(m.CLAUDE, {"version": "2.1.10"})
+said = trouble(m.newest_claude)
+check("a Claude Code that Anthropic took back is trouble, not \"nothing newer\"",
+      "names 2.1.9 as the newest, but Sona has 2.1.10" in said, said)
+m.put_back(start)
 GITHUB["sona-groop/arrows"] = {"refs/tags/v1.4.0": "1" * 40, "refs/tags/v1.5.0": "1" * 40}
 check("it never goes back to an older version", m.Recipe("arrows").newest() is None)
 GITHUB["sona-groop/arrows"] = {"refs/tags/release-1.6.0": "1" * 40}
@@ -712,7 +761,7 @@ check("a newer version that a person has to read: what changed, and what to do t
       f"/sona-groop/dice/compare/{'1' * 40}...{'2' * 40}" in found["dice"] and "--only dice" in found["dice"], str(found))
 out = reported(m.Result({}, {}, None), unread=found, copies={"radio": "It is old."})
 check("the report says that, and which copies are behind",
-      "**dice** has a newer version that nobody" in out["held.md"] and "**radio** may be old" in out["held.md"])
+      "**dice** has a newer version that nobody" in out["held.md"] and "**radio**: It is old." in out["held.md"])
 
 DAY = 86400
 age = {"https://github.com/someone/radio.git": 5 * DAY, "https://github.com/someone/player": 5 * DAY}
@@ -723,8 +772,17 @@ there = {"sona-linux/radio": {"HEAD": "1" * 40}, "https://github.com/someone/rad
          "https://github.com/someone/player": {"refs/tags/v1.0": "1" * 40}}
 m.ls_remote = lambda repo: there[repo]
 m.commit_time = lambda where, ref: time.time() - age[where]
-m.web = lambda url, only_ask=False: url == "https://github.com/someone/player/releases/download/v1.1/p-1.1.zip"
+files = {f"https://github.com/someone/player/releases/download/v{v}/p-{v}.zip" for v in ("1.0", "1.1")}
+m.web = lambda url, only_ask=False: url in files
 check("copies that have what their originals have are fine", m.behind() == {}, str(m.behind()))
+files.clear()
+check("a version that its maker took back, though the copy has it, is named",
+      list(m.behind()) == ["player-releases"] and "take it back?" in m.behind()["player-releases"], str(m.behind()))
+files |= {f"https://github.com/someone/player/releases/download/v{v}/p-{v}.zip" for v in ("0.9", "1.0", "1.1")}
+there["https://github.com/someone/player"] = {"refs/tags/v0.9": "1" * 40}
+check("also when it took the version's name away with it",
+      list(m.behind()) == ["player-releases"] and "version 1.0 any more" in m.behind()["player-releases"], str(m.behind()))
+there["https://github.com/someone/player"] = {"refs/tags/v1.0": "1" * 40}
 there["https://github.com/someone/radio.git"] = {"HEAD": "2" * 40}
 there["https://github.com/someone/player"]["refs/tags/v1.2"] = "3" * 40
 check("a copy that is five days behind is named; a release whose file is not out yet is not",

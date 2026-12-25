@@ -1,4 +1,10 @@
 {
+  "antigravity-cli": {
+    "from": "antigravity",
+    "version": "1.6.5",
+    "build": "6315821237141504",
+    "hash": "sha256-CvXeHk0oEV+nuGChIXqXXoAnj/x9mqxFrrVx7kspnwY="
+  },
   "arrow-shooter": {
     "from": "releases",
     "repo": "sona-groop/arrow-shooter",
@@ -12,6 +18,13 @@
     "tag": "release/@VERSION@",
     "version": "3.3.0",
     "hash": "sha256-0X9rp6bYHPOdSk9OrwMiEwkQLbHKBWGUYN/RWGR2VtQ="
+  },
+  "codex": {
+    "from": "releases",
+    "repo": "sona-linux/codex-releases",
+    "tag": "rust-v@VERSION@",
+    "version": "0.180.0",
+    "hash": "sha256-3Ml6vAo29XfJcF+ZBuP9+wQVYTidrPHh7Rjj8J8BKKE="
   },
   "cthulhu": {
     "from": "commits",
@@ -81,6 +94,15 @@
     "why": "The game and its server on sonalinux.com must be the same build: whoever puts a new build on the server changes it here.",
     "version": "1.95.0-20261224.1",
     "hash": "sha256-pIUR22BBJ+ME86TVRHwwqZLJFn+9oKaEWB0/7awqpp4="
+  },
+  "pockettts-linda": {
+    "from": "commits",
+    "repo": "sona-linux/pockettts-linda",
+    "branch": "main",
+    "part": "core",
+    "version": "0.3.0-unstable-2026-12-25",
+    "rev": "162d17b1f01ba1f05441216955153d1e9933243d",
+    "hash": "sha256-5ucTQemwJbdk3zxOwnlM5XXyUjpvrrTJxPXDlKDCnmY="
   },
   "rsgames": {
     "from": "releases",

@@ -168,7 +168,9 @@ in
       }) (lib.filterAttrs (_: e: builtins.isString (e.repo or null) && builtins.isString (e.rev or null)) catalog);
     programs = lib.mapAttrs (name: core:
       let pinned = builtins.elem name pinnedPrograms; in {
-        rev = if pinned then programPins.${name}.rev else core.rev or core.version;
+        # (What tells two versions apart, as tools/app-pins.py writes it.)
+        rev = if pinned then programPins.${name}.rev
+          else core.rev or (core.version + lib.optionalString (core ? build) "-${core.build}");
         version = if pinned then programPins.${name}.set.version else core.version;
         inherit pinned;
       }) appPrograms;

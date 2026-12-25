@@ -77,6 +77,14 @@ means a free hidden display number such as :91 or :93, never :0.
   (globalCommands.py and the add-ons' gestures). Do not guess from NVDA.
   Example: switching control in a Linda Remote session is Linda+Alt+Tab,
   not F11 (F11 was the old NVDA Remote add-on). Linda+Alt+R disconnects.
+- Linda's first-letter search in a GTK 3 list takes every key that types
+  a character, not only letters: Plus, Minus and Equals too (typedCharacter
+  in Linda's NVDAObjects/AtSpi/typeAhead.py: any printable character but
+  Space). So Plus and Minus on a line of such a list never reach the
+  window while Linda runs, and a test without Linda passes all the same.
+  The System Tray changes the volume with Left and Right Arrow, which
+  Linda leaves to the window; AGENTS.md, Keys, says what to do when a list
+  needs letters of its own.
 - Linda accepts only one Linda Remote session at a time. A helper session
   started while the person is already in one fails silently. Check for an
   existing connection first and say so in words.
@@ -136,6 +144,68 @@ means a free hidden display number such as :91 or :93, never :0.
   That is in OpenEVV or sd_openevv (Linda's OpenEVV), not in Sona's
   settings.
 
+- A voice that needs a Python of its own (Pocket TTS needs another Python
+  version and PyTorch) cannot be loaded into Linda. Run it as a helper
+  process with that program's Python, and talk through pipes: lines of
+  JSON in, sound frames out (pockettts-linda.nix). Find the Python by
+  reading the installed program; on NixOS it is the .NAME-wrapped script
+  next to it, with its site folders. Let the helper end when its stdin
+  closes, so it is never left behind when Linda stops or crashes.
+- Measure a neural voice on a modest processor before trusting it. Pocket
+  TTS on a four-core Core i5 of 2014 made speech slower than real time,
+  so it would stutter. With int8 quantization (quantize=True) it made one
+  second of speech in 0.42 seconds, and spoke within a tenth of a second.
+- Neural voices make up sounds for text with nothing to say in it.
+  Pocket TTS turned "?!" and "..." into noises. Send no text without a
+  letter or digit. A letter alone is read as a word ("a" as "uh"); send
+  it as a capital with a full stop, so it is read by its name.
+- whisper.cpp cannot follow speech four times as fast. Prove a rate
+  setting by the length of the sound, and the words at normal speed.
+- A check has no internet, so it cannot download a voice model. A
+  stand-in program shaped like the real one (the same wrapper lines, a
+  stand-in module that makes a tone as long as the text) still tests
+  the driver, the helper, the pipes, cancelling and the index marks
+  (checks/pockettts-addon-test.py).
+- Hugging Face's sign-up page is behind Amazon's bot check (AWS WAF). Its
+  audio puzzle said only "Error" to a screen reader user, again and
+  again, in Chrome. What helps: focus mode before typing, every word
+  heard in order in small letters, Tab to the confirm button and Space
+  instead of Enter, and an answer within a minute. Otherwise, a sighted
+  helper (Be My Eyes, Aira), or Hugging Face's support. A Hugging Face
+  token can be saved from the clipboard into ~/.cache/huggingface/token
+  without being shown (xclip -o -selection clipboard), so it never has
+  to be typed or pasted into a chat.
+- PyTorch's int8 quantization (FBGEMM) needs AVX2. On an older processor
+  the helper does not raise an error: it dies with "Illegal instruction"
+  as soon as it speaks. Choose by torch.backends.cpu.get_cpu_capability()
+  ("AVX2" or "AVX512"), speak one unheard sentence at the start to prove
+  it, and have the driver start the helper once more without quantization
+  if it dies while starting. An older processor can be tried without
+  another computer: qemu-x86_64 -cpu Nehalem PROGRAM (QEMU's user mode,
+  nixpkgs#qemu-user) runs one program on an emulated processor of 2008.
+- pocket-tts 4.0.1 from pip asks for "tokenizers 0.21 or newer", and
+  tokenizers 1.0 broke it ("no attribute 'get_vocab_size'"). nixpkgs has
+  0.23. On Arch: pipx runpip pocket-tts install "tokenizers<1" ("pipx
+  inject" does not change a library that is already there).
+- Something that should also work on Arch can be tried in Arch without a
+  virtual machine: Arch's bootstrap image (archlinux-bootstrap-x86_64,
+  from an Arch mirror, checked against its sha256sums.txt), unpacked into
+  /tmp/NAME and entered with bubblewrap as root of a private user
+  namespace (--uid 0 --unshare-all --share-net, with no display, sound or
+  session bus). pacman needs --disable-sandbox there. It has Arch's own
+  Python and C library and no /nix, so it shows what a NixOS check
+  cannot: a library or a path that only exists on NixOS.
+- A library that was built on a Sona computer has the name of a folder of
+  the Nix store in it. In somebody's repository it keeps Sona from fetching
+  the repository at all: "fixed-output derivations must not reference
+  store paths". That was so with DECtalk PC, and two days later with Pocket
+  TTS. Take the file out while fetching (postFetch in pockettts-linda.nix).
+- Before you merge a recipe with a new source, make its mirror, and let Nix
+  fetch the source from there: nix build --rebuild with the recipe's "src".
+  What is in your own Nix store already is not fetched again, so nothing
+  tells you that it can't be. Pocket TTS went in without its mirror. No
+  other pull request could pass the checks then, and an update failed on
+  every computer that had pocket-tts.
 
 ## 3. Sound
 
@@ -810,6 +880,32 @@ a virtual machine.
 - "nix eval" of the system and the ISO catches most mistakes in .nix
   files in a minute. It does not catch a program that starts and then
   says nothing. That is what the virtual machine tests are for.
+- LightDM reads lightdm.conf only when it starts, and NixOS never restarts
+  display-manager.service in a rebuild. So a rebuild that changes the
+  desktop that starts ("sona desktop kde") does nothing at the next log
+  out unless LightDM starts again. On December 25, 2026 the Sona desktop
+  ended without Sona's own Log out after "sona desktop kde" removed it,
+  and LightDM started the removed desktop: no window manager. Since then
+  LightDM notes the settings it read (/run/sona-login-settings) and its
+  session cleanup starts it again when they changed (login-screen.nix).
+  To check by hand: compare that file with readlink -f
+  /etc/lightdm/lightdm.conf.
+- The Sona desktop, MATE and i3 are not "systemd-aware" to NixOS, so
+  their start marks the graphical session as running
+  (nixos-fake-graphical-session.target), and nothing took the mark away at
+  the end. The person's systemd keeps running between logins (linger), so
+  in the next desktop, KDE's startup programs (they wait only for
+  graphical-session.target) all started before KDE's screen was there,
+  Linda too ("Unable to access the X Display"). LightDM's session cleanup
+  now stops the mark (login-screen.nix). When a startup program falls over
+  at once in one desktop and not another, look at
+  "systemctl --user show graphical-session.target -p ActiveEnterTimestamp"
+  first.
+- Restarting display-manager by hand while KDE runs: KDE runs as the
+  person's own systemd services, which outlive LightDM, and its Xwayland
+  keeps display :0. The new LightDM's X server then cannot start ("server
+  already running"), and after 3 tries systemd gives up (start-limit-hit),
+  leaving no screen and no speech. End KDE first, or restart the computer.
 
 
 ## 8. Updates, GitHub and the store of ready-built parts
@@ -877,6 +973,13 @@ a virtual machine.
     "claude" in its name inside Sona Manager's closure would push Sona
     Manager out of the store. That is why the Claude Code Window talks to
     the "claude" program instead of using a Python package with that name.
+  - The list also catches what is free. Such names go into FREE beside it
+    (codex-acp, which has no Codex in it). The job says "Left out:" and why;
+    read those lines after you add something to sona.readyBuilt.
+  - The license on a program's page is not all of it. Steam Audio is Apache
+    2.0, but the library that Valve hands out has a part of Intel's in it
+    (IPP) that is not free. So it stays out, and Sona MUD with it. Look for
+    a THIRDPARTY file in what you pass on.
   - The secret signing key is only in GitHub's secrets. Never in the
     repository, never in a log.
   - "nix copy" refuses a part whose needs are not in the same store.
@@ -888,9 +991,57 @@ a virtual machine.
     was added. Old discs build everything.
 - Claude Code, Codex and the other agents are updated by the daily
   refresh. The agent windows (sona-claude, sona-codex, sona-antigravity)
-  depend on their headless modes (flags and message shapes). A change
-  there breaks a window and no check notices yet. When an agent window
-  stops working after an update, look there first.
+  depend on their headless modes (flags and message shapes), and a change
+  there breaks a window. For Codex a check notices it: the code of the
+  Codex Window and the GPT Window, and Codex Access in a terminal, talk
+  with the real Codex, without an account, with a make-believe model
+  (checks/codex-real-test.py). The others have only stand-ins. When one of
+  those windows stops working after an update, look there first.
+- "It answered without an error" does not mean that it did what was asked.
+  Codex says nothing about a field it does not know: with "approvalPolicy"
+  misspelled it went on in a permission mode of its own choice, and the
+  check was green. So look up each field in the program's own description
+  of its language (codex app-server generate-json-schema), let it say
+  which mode it is in, and compare. For its settings it has a strict way
+  of reading (--strict-config). Then break the window on purpose, once for
+  each promise the check makes, and see it fail.
+- Test the command that a person types, as their computer has it. That
+  check was handed Codex itself, and passed. But on a computer the command
+  "codex" is Codex Access, which had taken NixOS's old Codex and would have
+  gone on running it. So take the programs from the computer's own list
+  (environment.systemPackages), and compare the version it says.
+- Do not put a newer program over NixOS's own in an overlay when other
+  packages are built with it. Codex in the overlay made codex-acp, and all
+  else that names it, another package at every new Codex: each computer
+  would have built those for minutes, and one that fails would have stopped
+  the update. Give the newer one a name of its own in sona.nix (codex.nix),
+  and a helper that needs it a small wrapper that says where it is
+  (codex-acp.nix).
+- No file may change when Git checks it out. daily-updater had "eol=crlf"
+  in its .gitattributes, so four files had other line endings in a
+  checkout than inside Git. Nix keeps one fingerprint for each version,
+  whichever way it reads it: after "nix build .#..." in a clean checkout,
+  "git+file://...?rev=" of the same version stopped with "the contents
+  have changed" or "NAR hash mismatch". The daily app list would not have
+  gone out on a day when main and stable are the same version. Use
+  "-text", and keep the file as it is used (checks/programs.sh looks).
+- A maker can swap a download without a new version number. Google handed
+  out another build of Antigravity 1.6.5 under the same number. Compare all
+  that names the download (version and build, or the fingerprint), not only
+  the version.
+- A stand-in never changes. A test with one proves that two halves of
+  Sona agree, not that Sona agrees with the real program. Codex marks a
+  command it runs itself "unifiedExecStartup"; the stand-in said "agent",
+  the window took every other word for the person, and so it was silent
+  about Codex's commands while all its tests passed. Let the real program
+  answer in at least one check, and test for the one word that means the
+  person ("userShell"), not for the words that mean the program.
+- A ready-made Linux program that speaks or listens may have ALSA built
+  in, which looks for its settings in /usr. On NixOS it then finds no
+  sound at all, and often says nothing about it. ALSA_CONFIG_PATH with a
+  small file shows it the way to PipeWire (codex.nix;
+  checks/codex-voice-test.py asks it for its devices beside a PipeWire of
+  the test's own).
 - GitHub's own checks take ten minutes or more and repeat what can be
   run locally. Run them locally on every pull request, also other
   people's, checked out in a worktree of your own.

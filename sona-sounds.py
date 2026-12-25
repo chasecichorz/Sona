@@ -144,7 +144,19 @@ SWITCHES = os.path.expanduser("~/.config/sona/sounds.json")
 
 
 # Off unless switched on.
-OFF_BY_DEFAULT = {"windows"}
+OFF_BY_DEFAULT = {"windows", "captions"}
+# Captions (Sona Manager, Sound: "Show a note on screen for Sona's
+# sounds"), for deaf and hard of hearing people: what a sound means, as a
+# short notice. Shown even while event sounds are off.
+CAPTIONS = {
+	"desktop-login": "You are logged in",
+	"desktop-logout": "Logging out",
+	"device-added": "A USB device was plugged in",
+	"device-removed": "A USB device was pulled out",
+	"power-plug": "The power cable is plugged in",
+	"power-unplug": "The power cable was pulled out",
+}
+NOTIFY = os.environ.get("SONA_NOTIFY_SEND", "notify-send")
 # Few packs have window open and close sounds, so the nearest ones they
 # have stand in (XP: Restore and Minimize).
 WINDOW_OPEN = ["window-new", "window-open", "window-unminimized", "window-maximized"]
@@ -162,7 +174,20 @@ def enabled(kind):
 		return default
 
 
+def caption(events):
+	"""The caption for these sounds, when captions are on."""
+	text = next((CAPTIONS[e] for e in events if e in CAPTIONS), None)
+	if not text or not enabled("captions"):
+		return
+	try:
+		subprocess.Popen([NOTIFY, "-a", "Sona", "-t", "4000", text],
+			stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+	except Exception:
+		pass
+
+
 def play(events, wait=True, limit=8):
+	caption(events)
 	if setting("event-sounds") == "false":
 		return
 	path = findSound(events)

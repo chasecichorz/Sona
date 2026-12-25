@@ -51,11 +51,11 @@
     "codex-access": {
       "flake": false,
       "locked": {
-        "lastModified": 1797446822,
-        "narHash": "sha256-FTavbvx94b4ytBU2LS3BVUQ7PzDgVrmzLwitgN7fpCY=",
+        "lastModified": 1798236141,
+        "narHash": "sha256-F331wu7biALXIaOPCBpF8LdHXuY5StavWzPQtu8kKTs=",
         "owner": "sona-linux",
         "repo": "codex-access",
-        "rev": "4d23bc9b2764616bff7e998ef5f7cdd986848f20",
+        "rev": "451b610774879c82567df8984f87e765ea4d8f82",
         "type": "github"
       },
       "original": {

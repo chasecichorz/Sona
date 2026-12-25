@@ -52,6 +52,7 @@ let
         platforms.linux = { checksum = print "D"; size = 5; };
       };
       open-world = { version = "2.38.0"; rev = commit "d"; codeHash = print "E"; soundsHash = print "F"; };
+      antigravity-cli = { version = "1.6.5"; build = "77"; hash = print "H"; };
       fenrir = { part = "core"; version = "1"; rev = commit "e"; hash = print "G"; };
     };
   };
@@ -172,6 +173,8 @@ let
       { rev = "2.4"; version = "2.4"; pinned = true; })
     (same "one that did not move with its own" (sona { }).versions.programs.open-world
       { rev = commit "d"; version = "2.38.0"; pinned = false; })
+    (same "two builds of one version are told apart" (sona full).versions.programs.antigravity-cli
+      { rev = "1.6.5-77"; version = "1.6.5"; pinned = false; })
     (same "and this Sona's own time" (sona full).versions.core.lastModified coreTime)
   ];
 in

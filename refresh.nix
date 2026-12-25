@@ -127,9 +127,11 @@ let
   # itself (its downloads are fetched through it, for their fingerprints),
   # and more to prove it with.
   recipes = {
+    antigravity-cli = pkgs.antigravity-cli;
     arrow-shooter = teamPrograms.arrow-shooter;
     brailleblaster = recipe ./brailleblaster.nix;
     claude-code = pkgs.claude-code;
+    codex = recipe ./codex.nix;
     cthulhu = recipe ./cthulhu.nix;
     dectalk = recipe ./dectalk.nix;
     dectalk-pc = recipe ./dectalk-pc.nix;
@@ -139,6 +141,8 @@ let
     lindeck-classic = recipe ./lindeck-classic.nix;
     mega-city = recipe ./mega-city.nix;
     open-world = p.open-world;
+    # Its tests are in the "programs" check, which the refresh always runs.
+    pockettts-linda = recipe ./pockettts-linda.nix;
     rsgames = recipe ./rsgames.nix;
     steam-audio = recipe ./steam-audio.nix;
     teamtalk = recipe ./teamtalk.nix;
@@ -146,6 +150,7 @@ let
     the-killer = recipe ./the-killer.nix;
   };
   moreTests = {
+    codex = [ c.codex-window ];
     # Fenrir and Cthulhu speak in the core's own virtual machine test.
     fenrir = [ p.sona-console-menu-test ];
     dectalk = [
@@ -186,6 +191,11 @@ in
   inherit proofs;
   # The package whose build fetches a program's downloads.
   inherit recipes;
+  # NAME = [ ]: the tests of a program with a recipe in Sona besides that it
+  # starts. Before a new version goes to the weekly Sona ahead of the rest,
+  # that Sona's own tests try it too (tools/publish-app-pins.sh): its Codex
+  # Window, say, is older than the one the version was tried with here.
+  inherit moreTests;
   # What is in Sona but has no proof here, in words; empty when all is well.
   unproven =
     map (name: "the flake input ${name} (inputProofs in refresh.nix)")

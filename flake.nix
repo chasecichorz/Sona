@@ -307,6 +307,11 @@
       # question took the keyboard in the middle of the tests.
       testMachine = lib.recursiveUpdate testPerson {
         services.qemuGuest.enable = true;
+        # Never Christmas in a test machine: on December 25 Sona says its
+        # Christmas greeting 45 seconds after login (sona-sounds.py), and
+        # sona-vm-test's "Silence measures as silence" heard it (December
+        # 25, 2026). The greeting has its own check (checks/christmas-test.py).
+        environment.sessionVariables.SONA_XMAS_DATE = "07-01";
       };
 
       # A computer set up for Sona Kids (kids.nix): a child's account "kid"
@@ -645,6 +650,68 @@
               ];
             };
             testScript = builtins.readFile ./checks/kde-test.py;
+          };
+          # Switching from the Sona desktop to KDE without restarting the
+          # computer, in a virtual machine nobody sees
+          # (checks/desktop-switch-test.py). The machine starts in the Sona
+          # desktop; the test switches the system to KDE, as "sona desktop
+          # kde" does, and the desktop session ends. KDE must then start by
+          # itself, and Linda must start once there, without falling over,
+          # and be heard. On December 25, 2026 the login screen kept its old
+          # settings and started the Sona desktop that had just been
+          # removed, and later every startup program in KDE, Linda too,
+          # started before KDE's screen was there. By hand:
+          #     nix build -L .#sona-desktop-switch-test
+          sona-desktop-switch-test = nixpkgs.lib.nixos.runTest {
+            name = "sona-desktop-switch-without-restart";
+            hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+            node.specialArgs = sonaArgs;
+            nodes.machine = { pkgs, ... }: {
+              imports = sonaModules {
+                dir = ./.;
+                users = [ "sona" ];
+                modules = [
+                  testMachine
+                  # Both desktops installed, the Sona desktop starting
+                  # (Sona Manager, Desktops; desktops.nix).
+                  { sona.desktopChoice = lib.mkForce { desktops = [ "sona" "kde" ]; }; }
+                ];
+              };
+              # The same system with KDE starting: what "sona desktop kde"
+              # builds and switches to.
+              specialisation.kde.configuration = {
+                sona.desktopChoice = lib.mkForce { desktops = [ "sona" "kde" ]; start = "kde"; };
+              };
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 4;
+              virtualisation.diskSize = 8192;
+              # A sound card that leads nowhere, so what is played can be
+              # recorded.
+              virtualisation.qemu.options = [
+                "-audiodev none,id=nowhere"
+                "-device intel-hda"
+                "-device hda-output,audiodev=nowhere"
+              ];
+              environment.systemPackages = [
+                # As in sona-kde-test: a command as the logged-in person.
+                (pkgs.writeShellScriptBin "sona-test-as" ''
+                  uid=$(id -u sona)
+                  file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                  {
+                    echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                    echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                    echo "rm -f $file"
+                    printf '%s\n' "$1"
+                  } > "$file"
+                  ${pkgs.coreutils}/bin/chown sona "$file"
+                  exec su - sona -c ". $file"
+                '')
+                (pkgs.writeShellScriptBin "sona-test-loudness" ''
+                  ${pkgs.sox}/bin/sox "$1" -n stat 2>&1 | ${pkgs.gawk}/bin/awk '/RMS +amplitude/ { print $3 }'
+                '')
+              ];
+            };
+            testScript = builtins.readFile ./checks/desktop-switch-test.py;
           };
           # Sona with i3 and I38 chosen by the person who logs in, in a
           # virtual machine nobody sees: it must log in to i3 with I38's
@@ -1836,8 +1903,12 @@
           sona-dictate = pkgs.callPackage ./dictate.nix { };
           sona-reader = pkgs.callPackage ./reader.nix { };
           sona-assist = pkgs.callPackage ./assist.nix { };
-          # Claude Code as Sona builds it (claude-code.json, in sona.nix).
+          # Claude Code as Sona builds it (claude-code.json, in sona.nix), and
+          # Codex and Antigravity (program-versions.json).
           claude-code = pkgs.claude-code;
+          codex = pkgs.callPackage ./codex.nix { };
+          codex-acp = pkgs.callPackage ./codex-acp.nix { };
+          antigravity-cli = pkgs.antigravity-cli;
           virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
           xp-theme = pkgs.callPackage ./xp-theme.nix { };
           postroom = pkgs.callPackage ./postroom.nix { src = postroom; };
@@ -2156,7 +2227,8 @@
               # (checks/app-updates-test.py), and the daily publishing of
               # main's app versions (checks/publish-app-pins-test.sh).
               echo "${appPinsChecked}"
-              python3 ${./checks/app-updates-test.py} ${sonaTestRoot}
+              python3 ${./checks/app-updates-test.py} ${sonaTestRoot} \
+                ${builtins.toFile "app-versions.json" (made ./. { }).environment.etc."sona/app-versions.json".text}
               bash ${./checks/publish-app-pins-test.sh} ${sonaTestRoot}
               # The daily version refresh (tools/refresh-programs.py,
               # refresh.nix): no program is left out, each moves in the
@@ -2165,6 +2237,12 @@
               echo "${refreshChecked}"
               python3 ${./checks/refresh-programs-test.py} ${sonaTestRoot}
               bash ${./checks/publish-refresh-test.sh} ${sonaTestRoot}
+              # What may go into Sona's store of ready-built parts
+              # (checks/ready-built-test.py).
+              python3 ${./checks/ready-built-test.py} ${sonaTestRoot}
+              # The Codex Window and the GPT Window with the real Codex:
+              # checks.x86_64-linux.codex-window, below.
+              echo "With the real Codex: ${self.checks.x86_64-linux.codex-window}"
               # Sona Voice Chat: Barnard onto Sona's Mumble server, with
               # Sona's starting settings (checks/voice-chat-test.sh).
               bash ${./checks/voice-chat-test.sh} ${sonaTestRoot}
@@ -2223,6 +2301,24 @@
               # person's own GNOME theme, icons or font are never overwritten
               # (checks/shared-settings-test.py).
               python3 ${./checks/shared-settings-test.py} ${sonaTestRoot}
+              # The Main Menu's search finds Sona Manager's categories by
+              # everyday words, only in the search
+              # (checks/menu-settings-search-test.py).
+              python3 ${./checks/menu-settings-search-test.py} ${sonaTestRoot}
+
+              # A whole look in one choice (Display, Look): only looks whose
+              # themes are installed, set together, light or dark told to
+              # programs without writing over a GNOME choice
+              # (checks/whole-look-test.py).
+              python3 ${./checks/whole-look-test.py} ${sonaTestRoot}
+              # Night light: off leaves the screens alone; in its hours the
+              # connected screens are warmer, and their own colors come back
+              # after (checks/night-light-test.py).
+              python3 ${./checks/night-light-test.py} ${sonaTestRoot}
+              # The accent color: GNOME's setting and Sona's lines in the
+              # GTK 3 style file, the person's own lines kept
+              # (checks/accent-color-test.py).
+              python3 ${./checks/accent-color-test.py} ${sonaTestRoot}
               # Turning automatic login off or on, when the old hidden
               # sona.consoleLogin setting has to be taken out
               # (checks/autologin-off-test.py).
@@ -2231,6 +2327,12 @@
               # pauses, and the graphics card used only when it has shown
               # it works (checks/dictate-test.py).
               python3 ${./checks/dictate-test.py} ${sonaTestRoot}
+              # Linda's Pocket TTS voice (pockettts-linda.nix): the real
+              # driver and helper against a stand-in pocket-tts, with the
+              # add-on's own test (checks/pockettts-addon-test.py).
+              ${pkgs.python3.withPackages (p: [ p.numpy ])}/bin/python3 ${./checks/pockettts-addon-test.py} \
+                ${pkgs.callPackage ./pockettts-linda.nix { }}/share/linda/addons/pocketTTS \
+                ${(pkgs.callPackage ./pockettts-linda.nix { }).src}
               # Sona Media Center's Audio Vault part, against a stand-in
               # for the website (checks/audiovault-test.py).
               python3 ${./checks/audiovault-test.py} ${sonaTestRoot}
@@ -2403,6 +2505,10 @@
               # Sona's Christmas greeting: December 25 only, once a year, in
               # the screen reader's voice (checks/christmas-test.py).
               python3 ${./checks/christmas-test.py} ${sonaTestRoot}
+              # Sounds shown on screen for deaf and hard of hearing people:
+              # captions for Sona's sounds and the visual bell, off unless
+              # switched on (checks/sounds-you-can-see-test.py).
+              python3 ${./checks/sounds-you-can-see-test.py} ${sonaTestRoot}
               # The Talking Clock's recorded voices and chimes from Steve's
               # Talking Clock's packs: his ten methods, adding packs from zips,
               # and what is played at the chimes, Control+Alt+K and alarms
@@ -2697,6 +2803,42 @@
               ${pkgs.pulseaudio}/bin ${pkgs.xdotool}/bin/xdotool ${./assist/sona-assist} $TMPDIR/t
             touch $out
           '';
+          # The real Codex, without a network or an account, still
+          # understands the Codex Window, the GPT Window and Codex Access
+          # (checks/codex-real-test.py), and its voice part still finds the
+          # speaker and the microphone (checks/codex-voice-test.py). The
+          # daily refresh runs it for every new Codex (refresh.nix), and the
+          # check "programs" needs it, for every change to the windows.
+          codex-window =
+            let
+              computer = made ./. {
+                sona.programChoice = { base = "full"; removed = [ ]; added = [ "gpt-window" ]; };
+              };
+              # The commands codex and codex-acp, as that computer has them.
+              # (Codex itself was here, not Codex Access with another, older
+              # Codex behind it, which was what a person got.)
+              commands = pkgs.buildEnv {
+                name = "sona-codex-commands";
+                paths = lib.filter (p: lib.hasInfix "codex" (lib.getName p)) computer.environment.systemPackages;
+                pathsToLink = [ "/bin" ];
+              };
+            in
+            pkgs.runCommand "sona-codex-window-check" {
+              nativeBuildInputs = [ pkgs.python3 pkgs.git ];
+              # Sona's settings for Codex, as on a computer. (Only the words:
+              # none of the programs they name is needed here.)
+              settings = builtins.unsafeDiscardStringContext
+                computer.environment.etc."codex/config.toml".text;
+              passAsFile = [ "settings" ];
+            } ''
+              export HOME=$PWD/home
+              mkdir -p $HOME
+              CODEX_TEST_TERMINAL=1 python3 ${./checks/codex-real-test.py} ${./.} \
+                ${commands}/bin/codex $settingsPath ${commands}/bin/codex-acp
+              python3 ${./checks/codex-voice-test.py} \
+                ${self.packages.x86_64-linux.codex} ${pkgs.pipewire}
+              touch $out
+            '';
           # The talking login screen takes a password typed before LightDM
           # asks for it (checks/login-screen-test.sh): its demo, on a hidden
           # display, with no speech.
@@ -2734,6 +2876,30 @@
               ${pkgs.xdotool}/bin/xdotool $TMPDIR/m wm=${pkgs.mate.marco}/bin/marco
             touch $out
           '';
+          # The System Tray's lines about the computer (sona-tray): the
+          # network, the volume, the microphone, the battery, Bluetooth and
+          # the time, read through the accessibility layer as a screen
+          # reader reads them, with Left and Right Arrow and each line's
+          # menu, on a hidden display with stand-ins for nmcli, pactl,
+          # UPower and BlueZ, and no speech (checks/tray-status-test.py).
+          #     nix build -L .#checks.x86_64-linux.tray-status
+          tray-status =
+            let python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.pyatspi ps.xlib ]);
+            in pkgs.runCommand "sona-tray-status-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out
+                  pkgs.gobject-introspection pkgs.at-spi2-core ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.marco}/share/gsettings-schemas/${pkgs.marco.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.mate-desktop}/share/gsettings-schemas/${pkgs.mate-desktop.name}";
+            } ''
+              mkdir -p $TMPDIR/t
+              export HOME=$TMPDIR/t/home
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/tray-status-test.py} ${./sona-tools/sona-tray} \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool ${pkgs.dbus}/bin/dbus-daemon \
+                ${pkgs.at-spi2-core} $TMPDIR/t wm=${pkgs.marco}/bin/marco
+              touch $out
+            '';
           # Sona Manager without a terminal: what used to need one, typed with
           # the keyboard on a hidden display and read from where the focus
           # goes and what is said (checks/manager-no-terminal-test.py). Every
