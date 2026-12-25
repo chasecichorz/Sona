@@ -14,8 +14,9 @@ December 25, 2026
   packs of Steve's Talking Clock: the Sharp Talking Time, the Vox Clocks,
   old speech synthesizers and many more. Add one in Sona Manager, Sound and
   Speech, Clock Sounds, from its file (zip, 7z, rar or Steve's own .exe,
-  which is only unpacked, never run) or its folder, and choose Use the
-  selected pack. The chimes, Control+Alt+K and alarms then use that voice;
+  which is only unpacked, never run) or its folder, or pick one of Steve's
+  76 packs from his site with "Get the list from Steve's Talking Clock",
+  and choose Use the selected pack. The chimes, Control+Alt+K and alarms then use that voice;
   the date is still said by the screen reader. Big Ben, cuckoo and hourly
   packs become the clock's chime. Nothing changes until you add a pack. To
   go back, choose "Use the screen reader's voice again" there, or the

@@ -13251,6 +13251,69 @@ def clock_pack_add(source, log=print):
     return (r.stdout.strip() + " Use the selected pack makes the Talking Clock use it.")
 
 
+# Steve's Talking Clock's own list of voices, about 80 (his site; its https
+# address has another site's certificate, so it is http: each file is only
+# unpacked, never run, and only its .wav files are kept). SONA_STEVE_VOICES:
+# another list, for tests.
+STEVE_VOICES = "http://clock.steve-audio.net/voices/"
+STEVE_MAX = 300 * 1024 * 1024
+
+
+def steve_voices():
+    """[(address, name)] of the packs on Steve's site, by name."""
+    import html
+    import re
+    import urllib.parse
+    import urllib.request
+    page = os.environ.get("SONA_STEVE_VOICES") or STEVE_VOICES
+    req = urllib.request.Request(page, headers={"User-Agent": "sona-manager"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            text = r.read(2 * 1024 * 1024).decode("utf-8", "replace")
+    except OSError as e:
+        raise RuntimeError("Steve's Talking Clock's site did not answer, so its list can't be "
+                           f"shown ({e}). Adding a pack from a file still works.")
+    here = urllib.parse.urlsplit(page)
+    out = {}
+    for href in re.findall(r'href="([^"]+)"', text, re.I):
+        url = urllib.parse.urljoin(page, html.unescape(href))
+        parts = urllib.parse.urlsplit(url)
+        name = urllib.parse.unquote(parts.path.rsplit("/", 1)[-1])
+        stem, ext = os.path.splitext(name)
+        if (parts.scheme in ("http", "https") and parts.netloc == here.netloc
+                and ext.lower() in (".exe", ".zip") and stem and "/" not in stem):
+            out.setdefault(stem, url)
+    return sorted(((url, stem) for stem, url in out.items()), key=lambda v: v[1].lower())
+
+
+def steve_voice_add(url, name, log=print):
+    """Downloads one of Steve's packs and adds it."""
+    import tempfile
+    import urllib.parse
+    import urllib.request
+    ext = os.path.splitext(urllib.parse.urlsplit(url).path)[1].lower()
+    if ext not in (".exe", ".zip") or "/" in name or name.startswith("."):
+        raise RuntimeError("That is not one of the site's packs.")
+    log(f"Progress: Downloading {name}.")
+    with tempfile.TemporaryDirectory(prefix="sona-clock-get-") as tmp:
+        path = os.path.join(tmp, name + ext)
+        req = urllib.request.Request(url, headers={"User-Agent": "sona-manager"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r, open(path, "wb") as f:
+                got = 0
+                while True:
+                    block = r.read(1024 * 1024)
+                    if not block:
+                        break
+                    got += len(block)
+                    if got > STEVE_MAX:
+                        raise RuntimeError(f"{name} is too big for a clock pack.")
+                    f.write(block)
+        except OSError as e:
+            raise RuntimeError(f"{name} could not be downloaded ({e}).")
+        return clock_pack_add(path, log)
+
+
 def clock_pack_remove(key):
     r = clock_run("remove-voice", key, timeout=60)
     if r.returncode != 0:
@@ -21487,13 +21550,17 @@ def run_gui(update=False, tab=None, fix=None):
                       "its folder. A talking pack says the time in its own voice: on the "
                       "chimes, with Control+Alt+K and when an alarm rings. A Big Ben, "
                       "cuckoo or hourly pack becomes the clock's chime. Enter says the "
-                      "time with the selected pack; Delete removes it.")
+                      "time with the selected pack; Delete removes it. Steve's own about "
+                      "80 packs can be downloaded from his site with the second list.")
             self.clock_list = self.make_list("Clock sound packs", None,
                                              "No sound packs yet. Use Add a sound pack.")
             page.pack_start(self.titled("Clock sound packs", self.clock_list), True, True, 0)
             self.keyed(self.clock_list, {"Return": self.clock_try, "KP_Enter": self.clock_try,
                                          "Delete": self.clock_delete,
                                          "KP_Delete": self.clock_delete})
+            self.steve_list = self.make_list("Packs on Steve's Talking Clock's site", None,
+                                             "Use Get the list from Steve's Talking Clock.")
+            self.keyed(self.steve_list, {"Return": self.steve_get, "KP_Enter": self.steve_get})
             btns = self.buttons(page, [
                 ("Add a sound pack from a file (zip, 7z, rar or exe)", self.clock_from_file),
                 ("Add a sound pack from a folder", self.clock_from_folder),
@@ -21503,8 +21570,15 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Remove the selected pack", self.clock_delete),
                 ("Open the Talking Clock", self.clock_open),
             ])
+            page.pack_start(self.titled("Packs on Steve's Talking Clock's site", self.steve_list),
+                            True, True, 0)
+            steve_btns = self.buttons(page, [
+                ("Get the list from Steve's Talking Clock", self.steve_list_get),
+                ("Download and add the selected pack from the site", self.steve_get),
+            ])
             page.on_show = self.refresh_clock_sounds
-            self.add_tab(page, "Clock Sounds", [self.clock_list] + btns, "clocksounds")
+            self.add_tab(page, "Clock Sounds", [self.clock_list] + btns + [self.steve_list]
+                         + steve_btns, "clocksounds")
 
         def refresh_clock_sounds(self):
             keep = self.selected(self.clock_list)
@@ -21569,6 +21643,30 @@ def run_gui(update=False, tab=None, fix=None):
                         no_first=True):
                 self.work(f"Removing {name}.", lambda log: clock_pack_remove(key),
                           lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+            return True
+
+        def steve_list_get(self):
+            def done(found, error):
+                if error:
+                    self.tell(found, error)
+                    return
+                self.steve_found = dict(found)
+                self.fill(self.steve_list, found or [("", "The site lists no packs now.")])
+                self.say(f"{len(found)} packs on Steve's Talking Clock's site. They are in the "
+                         "list after the buttons; Enter downloads and adds the selected one.")
+                self.steve_list.grab_focus()
+            self.work("Getting the list from Steve's Talking Clock.", lambda log: steve_voices(),
+                      done)
+
+        def steve_get(self):
+            url = self.need(self.steve_list, "Get the list first, then pick a pack.")
+            if not url:
+                return True
+            name = getattr(self, "steve_found", {}).get(url)
+            if not name:
+                return True
+            self.work(f"Downloading {name}.", lambda log: steve_voice_add(url, name, log),
+                      lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
             return True
 
         def clock_open(self):
