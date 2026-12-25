@@ -84,8 +84,19 @@ plan = json.load(open(os.environ["PLAN"]))
 def note(**more):
     with open(os.environ["LOG"], "a") as f:
         f.write(json.dumps({"me": me, "args": args} | more) + "\\n")
+def go_on(deaf, loud):
+    # As Nix does: a program that was started goes on, and says something now
+    # and then, or nothing at all. One of the two does not want to end.
+    words = ("import signal, sys, time\\n"
+             "signal.signal(signal.SIGTERM, signal.SIG_IGN if sys.argv[1] == 'deaf' else signal.SIG_DFL)\\n"
+             "while True:\\n    time.sleep(0.2)\\n    sys.argv[2] == 'loud' and print('still here', flush=True)")
+    child = subprocess.Popen([sys.executable, "-c", words, deaf, loud])
+    note(running=[os.getpid(), child.pid])
+    child.wait()
 if me == "nix":
     note()
+    if plan["slow"] in args:
+        go_on("deaf", "")
     if "gc" in args and plan["full"] == "for now":
         os.chmod(os.environ["ETC"], 0o755)
     if "lock" in args:
@@ -107,14 +118,7 @@ print(plan["messages"], end="", flush=True)
 if plan["full"] and n == 1:
     os.chmod(etc, 0o555)
 if plan["goes on"]:
-    # As Nix does: a program that was started goes on, and says something now
-    # and then, or nothing at all. One of the two does not want to end.
-    words = ("import signal, sys, time\\n"
-             "signal.signal(signal.SIGTERM, signal.SIG_IGN if sys.argv[1] == 'deaf' else signal.SIG_DFL)\\n"
-             "while True:\\n    time.sleep(0.2)\\n    sys.argv[2] == 'loud' and print('still here', flush=True)")
-    child = subprocess.Popen([sys.executable, "-c", words, *plan["goes on"]])
-    note(running=[os.getpid(), child.pid])
-    child.wait()
+    go_on(*plan["goes on"])
 if plan["leaves"]:
     subprocess.Popen(["sleep", "20"])
 sys.exit(plan["install"][n - 1])
@@ -122,13 +126,14 @@ sys.exit(plan["install"][n - 1])
 
 
 def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pins=None, full=False, messages=b"",
-          leaves=False, no_room=None, goes_on=None):
+          leaves=False, no_room=None, goes_on=None, slow=None):
     """Starts one installation. DISCS: the flake.lock on the disc; MADE: the
     one Nix writes; INSTALL: the exit status of each nixos-install; PINS: the
     list of app versions; FULL: from the full disc; MESSAGES: what Nix
     writes; LEAVES: a program goes on after it; NO_ROOM: the first try leaves
     the new disk full, "for now" (until it is cleared away) or "for good";
-    GOES_ON: it runs until it is stopped ("deaf" or not, "loud" or not)."""
+    GOES_ON: it runs until it is stopped ("deaf" or not, "loud" or not);
+    SLOW: the command of Nix ("lock" or "gc") that does so."""
     if os.path.isdir(ETC):
         os.chmod(ETC, 0o755)
     shutil.rmtree(ROOT, ignore_errors=True)
@@ -145,7 +150,7 @@ def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pin
         f.write(discs)
     with open(os.path.join(SCRATCH, "plan"), "w") as f:
         json.dump({"lock": made, "install": install, "messages": messages.decode(), "leaves": leaves,
-                   "full": no_room, "goes on": goes_on}, f)
+                   "full": no_room, "goes on": goes_on, "slow": slow}, f)
     GitHub.commit, GitHub.pins, GitHub.asked = commit, pins, []
     return subprocess.Popen([sys.executable, PROGRAM, "--no-root-passwd", "--root", ROOT, "--log-format",
                              "internal-json", *more], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -159,6 +164,8 @@ def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pin
 
 
 def called():
+    if not os.path.exists(LOG):
+        return []
     with open(LOG) as f:
         return [json.loads(line) for line in f]
 
@@ -244,7 +251,7 @@ check("the disc's is installed after it", done.returncode == 0
       and [(c["lock"], c["pins"]) for c in installs] == [(NEWEST, PINS), (DISC, None)])
 check("its lock is back, to the letter, and the list is gone", settings() == [DISC, None], settings())
 check("both are said", len(said) == 2 and said[1] == "The newest Sona could not be installed. Now the one on this "
-      "disc is installed. Its first update brings what is newer.", said)
+      "disc is tried. Its first update brings what is newer.", said)
 check("the installer counts its percentages anew", done.stdout.splitlines().count("SONA-AGAIN") == 1)
 check("what the first try left is gone before the second", "system-1-link" not in installs[1]["links"]
       and "per-user" in installs[1]["links"], installs[1]["links"])
@@ -254,6 +261,8 @@ check("when neither can be installed, that is the answer", done.returncode == 4 
 done, said, calls, installs = run(newer_disc, NEWEST, [1, 0], pins=PINS)
 check("the same when only the apps were newer", done.returncode == 0 and settings() == [newer_disc, None]
       and [(c["lock"], c["pins"]) for c in installs] == [(newer_disc, PINS), (newer_disc, None)], installs)
+check("and it says that it was the apps", said == ["The newest versions of the apps could not be installed. Now the "
+      "ones on this disc are tried. The first update brings what is newer."], said)
 
 print("The new disk is full after the first try:")
 done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, no_room="for now")
@@ -279,30 +288,39 @@ def alive(numbers):
     return [n for n in numbers if os.path.exists(f"/proc/{n}") and "\nState:\tZ" not in open(f"/proc/{n}/status").read()]
 
 
-for what, kind in (("quiet", ["", ""]), ("loud", ["", "loud"]), ("deaf", ["deaf", ""]), ("deaf and loud", ["deaf", "loud"])):
+def stopped(how, *args, **more):
+    """An installation that is stopped while a program goes on: the two that
+    ran, those of them that still do, its exit status, and how many times
+    nixos-install was called."""
+    running = begin(*args, pins=PINS, **more)
+    while not (programs := [n for c in called() for n in c.get("running", [])]):
+        time.sleep(0.05)
+    both = alive(programs)
+    if how == "is gone":
+        running.stdout.close()
+        running.stderr.close()
+    else:
+        running.send_signal(signal.SIGTERM)
+    try:
+        status = running.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        running.kill()
+        status = "it did not end"
+    left = alive(programs)
+    for n in left:
+        os.kill(n, signal.SIGKILL)
+    return both, left, status, len([c for c in called() if c["me"] == "nixos-install" and "lock" in c])
+
+
+for what, installs, more in (("Nix is quiet", [0], {"goes_on": ["", ""]}), ("Nix is loud", [0], {"goes_on": ["", "loud"]}),
+                             ("Nix is deaf", [0], {"goes_on": ["deaf", ""]}), ("Nix is deaf and loud", [0], {"goes_on": ["deaf", "loud"]}),
+                             ("the newest Sona is being looked up", [0], {"slow": "lock"}),
+                             ("the first try is being cleared away", [1, 0], {"slow": "gc"})):
     for how in "is gone", "stops it":
-        running = begin(DISC, NEWEST, [0], pins=PINS, goes_on=kind)
-        while "building the flake" not in running.stdout.readline():
-            pass
-        while not (programs := [n for c in called() for n in c.get("running", [])]):
-            time.sleep(0.05)
-        both = alive(programs)
-        if how == "is gone":
-            running.stdout.close()
-            running.stderr.close()
-        else:
-            running.send_signal(signal.SIGTERM)
-        try:
-            status = running.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            running.kill()
-            status = "it did not end"
-        left = alive(programs)
-        for n in left:
-            os.kill(n, signal.SIGKILL)
-        check(f"the installer {how}, and Nix is {what}: nothing goes on", len(both) == 2 and not left
-              and status == (1 if how == "is gone" else 143) and len([
-                  c for c in called() if c["me"] == "nixos-install" and "lock" in c]) == 1, (both, left, status))
+        both, left, status, times = stopped(how, DISC, NEWEST, installs, **more)
+        check(f"the installer {how}, and {what}: nothing goes on", len(both) == 2 and not left
+              and status == (1 if how == "is gone" else 143) and times == (0 if more.get("slow") == "lock" else 1),
+              (both, left, status, times))
 
 print("The full disc:")
 done, said, calls, installs = run(DISC, NEWEST, [0], pins=PINS, full=True)

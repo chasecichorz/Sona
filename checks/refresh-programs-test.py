@@ -573,6 +573,11 @@ check("no automatic job lets the installer or the disc hold back what computers 
       not any(re.search(r"\.installer\b|sona-iso|from-windows", text) for text in
               (" ".join(m.CHECKS + m.EVALUATED + m.CORE_BUILDS + m.CORE_TALKS),
                real("tools/promote-stable.sh"), real("tools/publish-app-pins.sh"))))
+nix = real("flake.nix")
+check("  nor the tests of the disc's own programs, which open windows, ask the real Nix and have to be in time",
+      all(nix.count(f"checks/installer-{name}-test.py}}") == 1
+          and nix.index(f"checks/installer-{name}-test.py}}") > nix.index('runCommand "sona-installer-check"')
+          for name in ("wifi-window", "speech", "newest")))
 check("but every pull request has to pass both", ".#checks.x86_64-linux.installer" in real("AGENTS.md")
       and "sona-iso" in real("AGENTS.md"))
 failure, _, _ = proven("programs", ["dice"], until=1.5 * 3600, slow=True, bad={n: MORE for n in new_ones})

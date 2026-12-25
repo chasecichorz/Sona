@@ -137,16 +137,10 @@ def newer_lock(folder, mine, commit):
     os.makedirs(WORK, mode=0o700)
     for name in ("flake.nix", "flake.lock"):
         shutil.copyfile(os.path.join(folder, name), os.path.join(WORK, name))
-    looked = subprocess.run(["nix", "--extra-experimental-features", "nix-command flakes", "flake", "lock",
-                             "path:" + os.path.realpath(WORK), "--override-input", "sona",
-                             f"github:{source['owner']}/{source['repo']}/{commit}"],
-                            timeout=600, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, errors="replace", check=False)
-    # Not as Nix wrote it: the installer takes the first line that begins
+    # Not as Nix writes it: the installer takes the first line that begins
     # with "error:" for the reason why an installation failed.
-    for line in looked.stdout.splitlines():
-        log(line)
-    looked.check_returncode()
+    ask_nix(600, "flake", "lock", "path:" + os.path.realpath(WORK), "--override-input", "sona",
+            f"github:{source['owner']}/{source['repo']}/{commit}")
     text = text_of(WORK, "flake.lock")
     newer = sona_in(json.loads(text))
     if newer["original"] != source or newer["locked"].get("rev") != commit:
@@ -315,34 +309,56 @@ def told_to_stop(*_):
     raise SystemExit(128 + signal.SIGTERM)
 
 
-def install(argv):
-    """nixos-install itself: its exit status. When this program is told to
-    stop, or the installer that reads what it says is gone, nothing goes on."""
-    program = shutil.which("nixos-install") or "/run/current-system/sw/bin/nixos-install"
-    watched = after(argv, "--log-format") == "internal-json"
-    # In a group of its own, so that all it starts can be stopped with it. Not
-    # in a terminal, where it may ask for a password: only the terminal's own
-    # group can read what is typed.
-    running = subprocess.Popen([program, *argv], stdout=subprocess.PIPE if watched else None,
-                               stderr=subprocess.STDOUT if watched else None,
-                               process_group=0 if watched else None)
+def run(command, follow, group=True, **how):
+    """Runs COMMAND, and FOLLOW(it), which reads what it says: its exit
+    status. When this program is told to stop, or the installer that reads
+    what is said here is gone, nothing goes on of all that it started."""
+    # In a group of its own, so that all of it can be stopped together.
+    running = subprocess.Popen(command, process_group=0 if group else None, **how)
     before = signal.signal(signal.SIGTERM, told_to_stop)
     try:
-        if watched:
-            watch(running)
+        follow(running)
         return running.wait()
     except BaseException:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        stop(running, group=watched)
+        stop(running, group)
         raise
     finally:
         signal.signal(signal.SIGTERM, before)
 
 
+def install(argv):
+    """nixos-install itself: its exit status."""
+    program = shutil.which("nixos-install") or "/run/current-system/sw/bin/nixos-install"
+    if after(argv, "--log-format") == "internal-json":
+        return run([program, *argv], watch, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    # In a terminal it may ask for a password, and only the terminal's own
+    # group can read what is typed.
+    return run([program, *argv], lambda running: running.wait(), group=False)
+
+
+def ask_nix(seconds, *command):
+    """A Nix command of at most so many SECONDS. Its words go into the log."""
+    until = time.monotonic() + seconds
+    said = []
+
+    def follow(running):
+        for piece in pieces(running):
+            said.append(piece)
+            if time.monotonic() > until:
+                raise subprocess.TimeoutExpired("nix " + command[0], seconds)
+    status = run(["nix", "--extra-experimental-features", "nix-command flakes", *command], follow,
+                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for line in b"".join(said).decode("utf-8", "replace").splitlines():
+        log(line)
+    if status:
+        raise subprocess.CalledProcessError(status, "nix " + command[0])
+
+
 def stop(running, group):
-    """Ends nixos-install, and Nix with it. Whoever cancels an installation
-    and begins again would otherwise have the first one still writing to the
-    disk that the second one erases."""
+    """Ends a program, and all that it started, such as Nix. Whoever cancels an
+    installation and begins again would otherwise have the first one still
+    writing to the disk that the second one erases."""
     if not group:
         running.terminate()
         running.wait()
@@ -358,10 +374,11 @@ def stop(running, group):
             return
 
 
-def watch(running):
-    """Passes on what matters of Nix's messages until nixos-install ends.
-    Raises BrokenPipeError when nobody reads them any more."""
-    pipe, nix, told, at = running.stdout.fileno(), Nix(), 0.0, 0.0
+def pieces(running):
+    """What a program says, as it comes, until it ends; nothing (b"") for a
+    second without a word. Raises BrokenPipeError when nobody reads any more
+    what is said here."""
+    pipe = running.stdout.fileno()
     try:
         fcntl.fcntl(pipe, fcntl.F_SETPIPE_SZ, 1 << 20)      # fewer, larger pieces
     except OSError:
@@ -373,18 +390,28 @@ def watch(running):
         ready = dict(look.poll(1000))
         if 1 in ready:
             raise BrokenPipeError("the installer is gone")
-        if not ready:
-            if running.poll() is None:
-                continue
-            break       # it ended, but a program that it started keeps the pipe
-        piece = os.read(pipe, 1 << 20)
-        for line in nix.read(piece or b"\n"):
+        if ready:
+            piece = os.read(pipe, 1 << 20)
+            if not piece:
+                return
+            yield piece
+        elif running.poll() is None:
+            yield b""
+        else:
+            return      # it ended, but a program that it started keeps the pipe
+
+
+def watch(running):
+    """Passes on what matters of Nix's messages until nixos-install ends."""
+    messages, told, at = Nix(), 0.0, 0.0
+    for piece in pieces(running):
+        for line in messages.read(piece):
             print(line, flush=True)
-        if not piece:
-            break
-        if nix.done >= told + 0.001 and time.monotonic() >= at + 0.5:
-            told, at = nix.done, time.monotonic()
+        if messages.done >= told + 0.001 and time.monotonic() >= at + 0.5:
+            told, at = messages.done, time.monotonic()
             print(f"SONA-DONE {told:.3f}", flush=True)
+    for line in messages.read(b"\n"):      # a last line without its end
+        print(line, flush=True)
 
 
 def put_back(folder, discs):
@@ -414,17 +441,19 @@ def main(argv):
     status = install(argv)
     if status <= 0 or not files:
         return status if status >= 0 else 128 - status
-    say("The newest Sona could not be installed. Now the one on this disc is installed. Its first "
-        "update brings what is newer.")
+    if "flake.lock" in files:
+        say("The newest Sona could not be installed. Now the one on this disc is tried. Its first "
+            "update brings what is newer.")
+    else:
+        say("The newest versions of the apps could not be installed. Now the ones on this disc are "
+            "tried. The first update brings what is newer.")
     # What the first try left on the new disk goes, so that the start menu
     # does not offer it and the second try has the room. First of all: the
     # disk may be full, and then not even a small file can be written.
     try:
         for link in generations(root) - there:
             os.remove(link)
-        subprocess.run(["nix", "--extra-experimental-features", "nix-command", "store", "gc", "--store", root],
-                       timeout=900, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, check=False)
+        ask_nix(900, "store", "gc", "--store", root)
     except (OSError, subprocess.SubprocessError) as trouble:
         log(f"the first try could not be cleared away: {trouble}")
     if not put_back(folder, discs):

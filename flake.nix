@@ -2438,24 +2438,11 @@
               # stand-in nmcli: no card, Wi-Fi off, a wrong password, a
               # network without internet (checks/installer-wifi-test.py).
               python3 ${./checks/installer-wifi-test.py} ${sonaTestRoot}
-              # Its window, on a hidden display. On the big disc it can go on
-              # without the internet (checks/installer-wifi-window-test.py).
-              GI_TYPELIB_PATH=${lib.makeSearchPath "lib/girepository-1.0" (map (p: p.out) (with pkgs; [ gtk3 glib gdk-pixbuf pango harfbuzz at-spi2-core gobject-introspection ]))} \
-                ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ])}/bin/python3 ${./checks/installer-wifi-window-test.py} ${sonaTestRoot} \
-                ${pkgs.xvfb}/bin/Xvfb $(mktemp -d)
               # "Install Sona" on the live disc choosing speech speed first
               # (10% to 100% in 10% steps across Linda and Speech Dispatcher,
               # carried over to the installed system) and 70% live disc volume
               # (checks/installer-speech-rate-test.py).
               python3 ${./checks/installer-speech-rate-test.py} ${sonaTestRoot}
-              # What the installer says aloud: each step, that it still works
-              # when its log stands still, and how it ended. And the names
-              # that can be typed there, read by the real Nix
-              # (checks/installer-speech-test.py).
-              PATH=${pkgs.nix}/bin:$PATH python3 ${./checks/installer-speech-test.py} ${sonaTestRoot}
-              # A new computer starts with the newest Sona and apps, or with
-              # the disc's when they can't be had (checks/installer-newest-test.py).
-              python3 ${./checks/installer-newest-test.py} ${sonaTestRoot}
               # Speech engines in your own modules folder reach Speech Dispatcher
               # (checks/speechd-own-modules-test.py).
               python3 ${./checks/speechd-own-modules-test.py} ${sonaTestRoot}
@@ -3057,7 +3044,9 @@
           # must still be a program Python can read. The change to the pages
           # of Calamares is applied here, but not compiled, which takes some
           # minutes: that is part of making a disc, and the daily refresh
-          # does it with each new NixOS.
+          # does it with each new NixOS. The tests of the disc's own programs
+          # are here too, and not in "programs": the disc must not hold back
+          # what installed computers get.
           installer =
             let
               disc = self.nixosConfigurations.sona-iso.pkgs;
@@ -3067,6 +3056,24 @@
             in
             pkgs.runCommand "sona-installer-check"
               {
+                tests = pkgs.runCommand "sona-installer-tests" { nativeBuildInputs = [ pkgs.python3 pkgs.nix ]; } ''
+                  # The window that joins Wi-Fi first, on a hidden display. On
+                  # the big disc it can go on without the internet
+                  # (checks/installer-wifi-window-test.py).
+                  GI_TYPELIB_PATH=${lib.makeSearchPath "lib/girepository-1.0" (map (p: p.out) (with pkgs; [ gtk3 glib gdk-pixbuf pango harfbuzz at-spi2-core gobject-introspection ]))} \
+                    ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ])}/bin/python3 ${./checks/installer-wifi-window-test.py} ${sonaTestRoot} \
+                    ${pkgs.xvfb}/bin/Xvfb $(mktemp -d)
+                  # What the installer says aloud: each step, that it still
+                  # works when its log stands still, and how it ended. And the
+                  # names that can be typed there, read by the real Nix
+                  # (checks/installer-speech-test.py).
+                  python3 ${./checks/installer-speech-test.py} ${sonaTestRoot}
+                  # A new computer starts with the newest Sona and apps, or
+                  # with the disc's when they can't be had
+                  # (checks/installer-newest-test.py).
+                  python3 ${./checks/installer-newest-test.py} ${sonaTestRoot}
+                  touch $out
+                '';
                 parts = [
                   disc.calamares-nixos-extensions
                   bigDisc.calamares-nixos-extensions
