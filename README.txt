@@ -915,7 +915,10 @@ Start menu:
   FTP, WebDAV); what you connect to is then in Caja and in Network.
 - Search: one list of everything with a "Type to search" box. Type a few
   letters; when you stop, the best match is said. Enter starts it, and
-  Down Arrow goes into the list.
+  Down Arrow goes into the list. Sona Manager's categories are found too,
+  by everyday words: "night light", "uninstall" or "captions" finds
+  "Display, in Sona Manager" and the like, and Enter opens Sona Manager
+  there.
 - Help, Run, Log Out, and Shut Down or Restart.
 
 Arrow keys move. Right Arrow or Enter opens a submenu and Left Arrow goes

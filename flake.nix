@@ -2301,6 +2301,11 @@
               # person's own GNOME theme, icons or font are never overwritten
               # (checks/shared-settings-test.py).
               python3 ${./checks/shared-settings-test.py} ${sonaTestRoot}
+              # The Main Menu's search finds Sona Manager's categories by
+              # everyday words, only in the search
+              # (checks/menu-settings-search-test.py).
+              python3 ${./checks/menu-settings-search-test.py} ${sonaTestRoot}
+
               # A whole look in one choice (Display, Look): only looks whose
               # themes are installed, set together, light or dark told to
               # programs without writing over a GNOME choice

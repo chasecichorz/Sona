@@ -10,6 +10,11 @@ says.
 December 25, 2026
 -----------------
 
+- The Sona Main Menu's search finds Sona Manager's settings too. Type
+  everyday words, such as "dark mode", "uninstall" or "bluetooth", and
+  "Display, in Sona Manager" (and so on) is in the list; Enter opens Sona
+  Manager there. Nothing to turn on.
+
 - Sounds you can see, for deaf and hard of hearing people: Sona Manager,
   Sound and Speech, Sound has two new switches. "Flash the window when a
   program rings the bell" flashes the window's frame for the bell.
