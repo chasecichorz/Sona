@@ -7,6 +7,16 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
+December 25, 2026
+-----------------
+
+- Ho ho ho! On Christmas Day, Sona says "Merry Christmas from the Sona
+  team" once, in your screen reader's voice, about a minute after you log
+  in. If your computer was already on through the night, it waits until
+  8 in the morning. It is said once a year, on December 25 only, and
+  changes nothing else.
+
+
 December 24, 2026
 -----------------
 
