@@ -340,6 +340,11 @@ let
     super + Down
         sona-switch restore
 
+    # Super+F: find the mouse pointer. A bright square closes in on it
+    # (sona-switch pointer).
+    super + f
+        sona-switch pointer
+
     # Alt+F2: run a command.
     alt + F2
         sona-desktop run

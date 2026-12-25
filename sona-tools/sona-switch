@@ -19,6 +19,8 @@
     sona-switch left       Super+Left: the window you are in fills the left
                            half of its screen; Super+Right, "right", the
                            right half
+    sona-switch pointer    Super+F: a bright square closes in on the mouse
+                           pointer, twice, to show where it is
     sona-switch maximize   Super+Up: it fills its screen
     sona-switch restore    Super+Down: back to the size it had before
                            (each of these says what it did, in the screen
@@ -99,6 +101,8 @@ def main():
         return show_desktop(minimize=True)
     if word in PLACES:
         return place_window(word)
+    if word == "pointer":
+        return show_pointer()
     print(f"sona-switch: I don't know \"{word}\".\n{__doc__}", file=sys.stderr)
     return 2
 
@@ -219,6 +223,85 @@ def place_window(word):
         window.set_geometry(Wnck.WindowGravity.STATIC, mask, nx, ny, nw, nh)
     Gdk.flush()
     tell(PLACES[word])
+    return 0
+
+
+# ---------- finding the pointer (Super+F) ----------
+
+# The square: how big it starts and ends (pixels, at the screen's scale),
+# how thick its sides are, how long it takes to close in, and how often.
+POINTER_FROM, POINTER_TO, POINTER_SIDE = 240, 36, 6
+POINTER_TIME, POINTER_TIMES = 0.7, 2
+
+
+def pointer_square(x, y, size, side):
+    """The four sides of a square of this size around (x, y), as
+    (x, y, width, height): top, bottom, left, right."""
+    half = size // 2
+    return [(x - half, y - half, size, side), (x - half, y + half - side, size, side),
+            (x - half, y - half, side, size), (x + half - side, y - half, side, size)]
+
+
+def show_pointer():
+    """Super+F: four small windows, the sides of a yellow and black square,
+    close in on the mouse pointer twice, then go. They take no keyboard and
+    no clicks. Said aloud too, for whoever pressed it without seeing."""
+    import time
+    import gi
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk
+    Gtk.init([])
+    display = Gdk.Display.get_default()
+    if display is None:
+        print("sona-switch: no display", file=sys.stderr)
+        return 1
+    pointer = display.get_default_seat().get_pointer()
+    css = Gtk.CssProvider()
+    css.load_from_data(b"window.sona-pointer { background-color: #ffd700; "
+                       b"border: 2px solid #000000; }")
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    sides = []
+    for _ in range(4):
+        w = Gtk.Window(type=Gtk.WindowType.POPUP)
+        w.set_title("Sona pointer square")
+        w.get_style_context().add_class("sona-pointer")
+        w.set_accept_focus(False)
+        w.set_skip_taskbar_hint(True)
+        w.set_app_paintable(False)
+        sides.append(w)
+    started = time.monotonic()
+    total = POINTER_TIME * POINTER_TIMES
+
+    def step():
+        gone = time.monotonic() - started
+        if gone >= total:
+            for w in sides:
+                w.destroy()
+            Gtk.main_quit()
+            return False
+        f = (gone % POINTER_TIME) / POINTER_TIME
+        size = int(POINTER_FROM + (POINTER_TO - POINTER_FROM) * f)
+        _, x, y = pointer.get_position()
+        for w, (sx, sy, sw, sh) in zip(sides, pointer_square(x, y, size, POINTER_SIDE)):
+            w.resize(max(sw, 1), max(sh, 1))
+            w.move(sx, sy)
+            if not w.get_visible():
+                w.show()
+                gdk_window = w.get_window()
+                if gdk_window is not None:
+                    # No clicks: they go to what is under the square.
+                    try:
+                        import cairo
+                        gdk_window.input_shape_combine_region(cairo.Region(), 0, 0)
+                    except (ImportError, TypeError):
+                        pass
+        return True
+
+    GLib.timeout_add(16, step)
+    tell("Pointer shown")
+    Gtk.main()
     return 0
 
 
