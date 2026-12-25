@@ -30,10 +30,11 @@
 { lib, stdenvNoCC, fetchurl, writeShellScript, makeDesktopItem, copyDesktopItems,
   stdenv, dbus, libarchive, speechd, alsa-lib, libpulseaudio, pipewire, libx11,
   libxext, libxcursor, libxi, libxrandr, libxfixes, libxrender, libxscrnsaver,
-  libxcb, libxkbcommon, wayland, libGL, libdecor, zlib, openssl, curl, libdrm, mesa }:
+  libxcb, libxkbcommon, wayland, libGL, libdecor, zlib, openssl, curl, libdrm, mesa,
+  sonaVersions ? import ./program-versions.nix lib }:
 
 let
-  version = "1.95.0-20261224.1";
+  inherit (sonaVersions.mega-city) version hash;
   libs = lib.makeLibraryPath [
     stdenv.cc.cc.lib dbus libarchive speechd alsa-lib libpulseaudio pipewire libx11 libxext
     libxcursor libxi libxrandr libxfixes libxrender libxscrnsaver libxcb libxkbcommon
@@ -45,7 +46,7 @@ stdenvNoCC.mkDerivation {
   inherit version;
   src = fetchurl {
     url = "https://sonalinux.com/games/mega-city-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-pIUR22BBJ+ME86TVRHwwqZLJFn+9oKaEWB0/7awqpp4=";
+    inherit hash;
   };
   sourceRoot = "mega-city";
   dontConfigure = true;

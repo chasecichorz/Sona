@@ -17,27 +17,27 @@
 # It is one of the desktops in Sona Manager's Desktops page (desktops.nix,
 # "lindeck"), and the login screen lists it too ("LinDeck Classic").
 #
-# To bring in a newer one: merge Aaron's work into the fork's branch sona,
-# push it, run tools/sync-mirrors.sh lindeck-os, then change rev and hash
-# below (nix flake prefetch github:sona-linux/lindeck-os/COMMIT).
+# To bring in a newer one: merge Aaron's work into the fork's branch sona
+# and push it. The mirrors (tools/sync-mirrors.sh) and the daily refresh
+# (program-versions.json) bring it here.
 
 { lib, stdenvNoCC, fetchFromGitHub, python3, gobject-introspection, wrapGAppsHook3
 , gtk3, vte, gdk-pixbuf, librsvg, pango, at-spi2-core, harfbuzz, glib
 , libdbusmenu-gtk3, adwaita-icon-theme, _7zz, libarchive, pulseaudio, xdg-utils
-, xdg-user-dirs, zstd, lz4, lzip, coreutils }:
+, xdg-user-dirs, zstd, lz4, lzip, coreutils
+, sonaVersions ? import ./program-versions.nix lib }:
 
 let
   python = python3.withPackages (ps: [ ps.pygobject3 ps.xlib ps.pycairo ]);
 in
 stdenvNoCC.mkDerivation {
   pname = "lindeck-classic";
-  version = "0.1.0-unstable-2026-12-24";
+  inherit (sonaVersions.lindeck-classic) version;
 
   src = fetchFromGitHub {
     owner = "sona-linux";
     repo = "lindeck-os";
-    rev = "1ad3fa8d4fc2cadbd55d0a567541fa5e04b9da44";
-    hash = "sha256-c6zDStZ3cqBGlRRFBIdJFtOb4d1kSWtFY3s8vUS3wR8=";
+    inherit (sonaVersions.lindeck-classic) rev hash;
   };
 
   nativeBuildInputs = [ gobject-introspection wrapGAppsHook3 ];
