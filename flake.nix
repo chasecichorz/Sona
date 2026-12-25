@@ -369,6 +369,16 @@
         teamPrograms = import ./team-software/packages.nix {
           inherit (systemWithPrograms [ ]) pkgs;
         };
+        # What the daily version refresh moves, and what proves that a new
+        # version of each program works (refresh.nix,
+        # tools/refresh-programs.py).
+        refresh = import ./refresh.nix {
+          inherit lib inputs sonaApps;
+          inherit (systemWithPrograms [ ]) pkgs;
+          inherit (self.lib) teamPrograms;
+          packages = self.packages.x86_64-linux;
+          checks = self.checks.x86_64-linux;
+        };
       };
 
       # The live ISO (iso.nix), with the installer (installer.nix).

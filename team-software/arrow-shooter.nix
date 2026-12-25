@@ -4,13 +4,15 @@
 # Speech goes to the running screen reader: Linda answers the Orca speak
 # service the game uses, and so does Orca. With no screen reader running,
 # it speaks through speech-dispatcher.
+# The version is in program-versions.json; the daily refresh moves it.
 { lib, stdenv, fetchurl, makeWrapper, bundle ? null
+, sonaVersions ? import ../program-versions.nix lib
 , dbus, libarchive, libx11, libxext, libxcursor, libxi, libxrandr, libxfixes
 , libxscrnsaver, libxrender, libxinerama, libxkbcommon, wayland, libGL
 , libpulseaudio, alsa-lib, pipewire, speechd-minimal, udev, libdecor }:
 
 let
-  version = "1.5.0";
+  inherit (sonaVersions.arrow-shooter) version hash;
   libs = [ dbus.lib libarchive.lib libx11 libxext libxcursor libxi libxrandr
     libxfixes libxscrnsaver libxrender libxinerama libxkbcommon wayland libGL
     libpulseaudio alsa-lib pipewire speechd-minimal udev.out libdecor ];
@@ -19,7 +21,7 @@ in stdenv.mkDerivation {
   inherit version;
   src = if bundle != null then bundle else fetchurl {
     url = "https://github.com/sona-groop/arrow-shooter/releases/download/v${version}/ArrowShooter-Linux.tar.gz";
-    hash = "sha256-352zlO/fu129Ttl2yag6cfDeSvZg6508Xfu9MiSi274=";
+    inherit hash;
   };
   sourceRoot = ".";
   nativeBuildInputs = [ makeWrapper ];

@@ -37,10 +37,11 @@
   alsa-lib,
   speechd,
   python3,
+  sonaVersions ? import ./program-versions.nix lib,
 }:
 
 let
-  version = "2.3";
+  inherit (sonaVersions.rsgames) version hash;
 
   # The system libraries it needs, in one folder for nix-ld.
   libs = symlinkJoin {
@@ -53,13 +54,11 @@ stdenv.mkDerivation {
   inherit version;
 
   # From Sona's copy (github.com/sona-linux/rsgames-client-releases, tools/mirrors.conf)
-  # of the release files of RS Games (github.com/rsgames-zgp/rsgames-client-releases). For a new version: change "version",
-  # put in the hash of upstream's file (nix store prefetch-file URL), then run
-  # tools/sync-mirrors.sh rsgames-client-releases, which copies the file there
-  # if its hash is the one here.
+  # of the release files of RS Games (github.com/rsgames-zgp/rsgames-client-releases).
+  # The version is in program-versions.json; the daily refresh moves it.
   src = fetchurl {
     url = "https://github.com/sona-linux/rsgames-client-releases/releases/download/v${version}/rsg-linux-x86_64.tar.gz";
-    hash = "sha256-ZHxAnTkUzhgeZhmLJKpsAYF944/noskdKTfm1EmFfD4=";
+    inherit hash;
   };
 
   # The program finds its parts through the folder it is in, so it is

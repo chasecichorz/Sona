@@ -1,34 +1,38 @@
-# Every day, looks for newer versions of what Sona is built from and, if
+# Every day, looks for newer versions of everything Sona is made of and, if
 # there are any, puts them into main by itself. Nobody has to merge
 # anything. It can also be run at any time from GitHub's Actions page
 # ("Run workflow"), or with: gh workflow run refresh-versions.yml
 #
 # Without this, Sona computers only get new programs, such as web browser
-# security fixes, when someone remembers to refresh the version list
-# (flake.lock) by hand.
+# security fixes, when someone remembers to refresh the version lists by
+# hand.
 #
-# It works in two parts, each with its own pull request, because the two
-# carry very different risks:
+# tools/refresh-programs.py does the work; refresh.nix says what there is,
+# and what proves that a new version works. There is no list of programs in
+# this file, so none can be missing from it. It works in two parts, each
+# with its own pull request, because the two carry very different risks:
 #
-#   1. The programs that have a GitHub home of their own: Postroom,
-#      Station, GitHub Notifier, Josh's two games, the Sona Linux
-#      Installer's part of the install disc, CodeRabbit's command line,
-#      and Claude Code (claude-code.json). (Sona Media Center and Talking Maps
-#      live in this repository, so they have no version to look up.) A
-#      fault in one of these is a fault in that program. They are built,
-#      and if they build, the new versions are merged.
+#   1. The programs: Sona's own, the team's, and others with a recipe in
+#      Sona. A fault in one of these is a fault in that program. They are
+#      built and tested, and what works is merged.
 #
-#   2. The system: NixOS and its programs, Linda and Home Manager. A
-#      fault here can take speech away or stop a computer starting, and
-#      would reach every Sona computer with its next update. So a whole
-#      installed Sona system is built first, and then started in a virtual
-#      machine, as a person logging in for the first time (checks/vm-test.py):
-#      it must reach the desktop by itself, the screen reader must be
-#      running, and speech must really come out, from the screen reader
-#      and from every Speech Dispatcher voice (the sound is recorded and
-#      measured). The new versions are only merged if all of that works.
-#      If it doesn't, the pull request is left open, saying so, for a
-#      person to look at, and this job fails so GitHub sends an email.
+#   2. The core: NixOS and its programs, Linda, Home Manager, and the other
+#      programs that speak. A fault here can take speech away or stop a
+#      computer starting, and would reach every Sona computer with its next
+#      update. So a whole installed Sona system is built first, and then
+#      started in a virtual machine, as a person logging in for the first
+#      time (checks/vm-test.py, checks/login-test.py): it must reach the
+#      desktop by itself, the screen reader must be running, and speech
+#      must really come out, from the screen reader and from every Speech
+#      Dispatcher voice (the sound is recorded and measured). The new
+#      versions are only merged if all of that works.
+#
+# One that does not work holds back no other: it alone stays at the version
+# it has, and an issue ("versions held back") says which and why. It is
+# tried again every day, and the issue closes by itself when it works.
+#
+# Right after the programs are merged, their versions go out to every Sona
+# computer (app-pins.yml).
 #
 # What it still can't check: real hardware (sound cards, graphics cards,
 # Wi-Fi), and whether what is spoken is right, only that something is. If
@@ -42,15 +46,19 @@ on:
   workflow_dispatch:
     inputs:
       build_anyway:
-        description: "Build the whole system even if nothing is newer (a test of this job; merges nothing extra)"
+        description: "Build and test Sona even if nothing is newer (a test of this job; merges nothing extra)"
         type: boolean
         default: false
 
 permissions:
   contents: write
   pull-requests: write
+  # The issue that says what was held back.
+  issues: write
+  # To start app-pins.yml.
+  actions: write
 
-# One run at a time: two would both write the version list.
+# One run at a time: two would both write the version lists.
 concurrency:
   group: refresh-versions
   cancel-in-progress: false
@@ -68,7 +76,7 @@ jobs:
   programs:
     name: Programs
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 355
     steps:
       # Outside actions are named by their exact fingerprint, so a moved
       # version label can't swap in different code. These are v5 and v31.
@@ -77,73 +85,53 @@ jobs:
           # main, except when this job is run by hand from another branch
           # to try a change to it: then it builds but opens and merges nothing.
           ref: ${{ github.ref_name }}
+      - name: Make room
+        # These are tools GitHub's computer comes with that this job doesn't use.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          df -h /
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Look for newer programs
-        id: update
+          # Sona's store of ready-built parts is asked first (the same
+          # address and key as in ready-built.nix and app-pins.yml).
+          extra_nix_config: |
+            extra-substituters = https://sonalinux.com/sona-cache
+            extra-trusted-public-keys = sona-cache-1:WsRLh2UQXZ6KZ7vphtecs3kJhcG93ymTOcyFo9JTdq0=
+            connect-timeout = 5
+      - name: Bring the programs up to date
+        env:
+          ANYWAY: ${{ inputs.build_anyway && '--anyway' || '' }}
         run: |
-          # The programs that are not a core part of Sona have repositories
-          # of their own since December 16, 2026 (flake.nix, sonaApps).
-          # CodeRabbit's repository keeps its newest version by itself.
-          nix flake update postroom station space-battles sona-linux-installer \
-            sona-studio sona-mud sona-jukebox talking-maps audiovault-desktop virtual-cables \
-            sonobus-window teamtalk-bot codex-access coderabbit sound-packs \
-            sona-media-center purple-desserts storyshelf sona-magnifier sona-virtual-machines 2>&1 | tee update.log
-          # Open World is not a flake input (open-world.nix says why): its
-          # commit and fingerprints are in open-world.json.
-          tools/update-open-world.sh 2>&1 | tee -a update.log
-          # Claude Code is not a flake input either: NixOS's recipe is
-          # built from Sona's copy of Anthropic's version list.
-          tools/update-claude-code.sh 2>&1 | tee -a update.log
-          if git diff --quiet flake.lock open-world.json claude-code.json; then
-            echo "changed=no" >> "$GITHUB_OUTPUT"
-            echo "The programs are already the newest versions."
-          else
-            echo "changed=yes" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Build the programs, and check that Sona still evaluates
-        if: steps.update.outputs.changed == 'yes'
-        run: |
-          nix build --no-link --print-build-logs .#postroom .#station .#coderabbit .#space-battles \
-            .#sona-studio .#sona-mud .#sona-jukebox .#talking-maps .#audiovault-desktop .#virtual-cables \
-            .#sona-media-center .#open-world .#purple-desserts .#storyshelf .#sonobus .#sona-magnifier \
-            .#sona-virtual-machines .#claude-code
-          nix eval --raw .#sona-system.drvPath
-          # The Sona Linux Installer's part is only on the install disc.
-          nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath
-          nix eval --raw .#sona-from-windows-files.drvPath
-      - name: Put the new versions into main
-        if: steps.update.outputs.changed == 'yes' && github.ref_name == 'main'
+          # shellcheck disable=SC2086
+          tools/refresh-programs.py run --part programs --hours 4.5 --report report $ANYWAY
+      - name: Put the new versions into main, and say what was held back
+        id: publish
+        if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config user.name "Sona version refresh"
-          git config user.email "noreply@github.com"
-          git checkout -B refresh-programs
-          git add flake.lock open-world.json claude-code.json
-          git commit -m "Refresh programs: $(date -u +'%B %-d, %Y')"
-          git push --force origin refresh-programs
-          {
-            echo "The daily look for newer versions of Sona's own programs found these:"
-            echo
-            echo '```'
-            { grep -E "Updated input|→|CodeRabbit command line|update-open-world: (Open World|the sounds)|update-claude-code: Claude Code " update.log || true; } | sed 's/?narHash=[^ ]*//'
-            echo '```'
-            echo
-            echo "They build, and Sona's system evaluates with them, so this is merged by itself."
-          } > body.md
-          gh pr create --base main --head refresh-programs \
-            --title "Refresh programs: $(date -u +'%B %-d, %Y')" --body-file body.md \
-            || gh pr edit refresh-programs --body-file body.md
-          gh pr merge refresh-programs --merge --delete-branch
+          tools/publish-refresh.sh programs report
+          echo "changed=$(cat report/changed)" >> "$GITHUB_OUTPUT"
+      - name: Send them to every Sona computer
+        # Its own schedule often comes round before this job is done
+        # (GitHub starts both hours late), and then a new version
+        # waited a day longer.
+        if: steps.publish.outputs.changed == 'yes'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run app-pins.yml --ref main
 
   system:
     name: System
-    # After the programs, so the two never write the version list at once.
+    # After the programs, so the two never write the version lists at once;
+    # but also when that part failed: a program must not hold back
+    # NixOS's security fixes, or Linda.
     needs: programs
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -166,21 +154,14 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
           # What this computer may be asked to do: run tests in virtual
-          # machines (nixos-test) with the processor's support (kvm).
+          # machines (nixos-test) with the processor's support (kvm). And
+          # Sona's store of ready-built parts, as above.
           extra_nix_config: |
             system-features = nixos-test benchmark big-parallel kvm
-      - name: Look for a newer system
-        id: update
-        run: |
-          nix flake update nixpkgs linda home-manager 2>&1 | tee update.log
-          if git diff --quiet flake.lock; then
-            echo "changed=no" >> "$GITHUB_OUTPUT"
-            echo "The system is already the newest version."
-          else
-            echo "changed=yes" >> "$GITHUB_OUTPUT"
-          fi
+            extra-substituters = https://sonalinux.com/sona-cache
+            extra-trusted-public-keys = sona-cache-1:WsRLh2UQXZ6KZ7vphtecs3kJhcG93ymTOcyFo9JTdq0=
+            connect-timeout = 5
       - name: Make room
-        if: steps.update.outputs.changed == 'yes' || inputs.build_anyway
         # A whole Sona system is over 20 GB, more than GitHub's computer
         # has free. These are tools it comes with that this job doesn't use.
         run: |
@@ -189,7 +170,6 @@ jobs:
           sudo docker image prune --all --force > /dev/null 2>&1 || true
           df -h /
       - name: Let a build use a sandbox of its own
-        if: steps.update.outputs.changed == 'yes' || inputs.build_anyway
         # VMware Workstation, while it was part of Sona (until 2026-12-20),
         # unpacked itself inside a small sandbox of its own (bubblewrap)
         # while it was built, and other programs may too. GitHub's Ubuntu forbids
@@ -201,71 +181,23 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
-      - name: Build a whole Sona system
-        id: build
-        if: steps.update.outputs.changed == 'yes' || inputs.build_anyway
-        continue-on-error: true
+      - name: Bring the core up to date
+        # (--clean: only one whole system fits on this computer.)
+        env:
+          ANYWAY: ${{ inputs.build_anyway && '--anyway' || '' }}
         run: |
-          # (With it, the check that working a system out still needs no
-          # download of Linda's eSpeak NG sources: linda-package.nix.)
-          nix build --no-link --print-build-logs .#sona-system .#checks.x86_64-linux.linda-sources 2>&1 | tee build.log | tail -n 400
+          # shellcheck disable=SC2086
+          tools/refresh-programs.py run --part core --hours 4 --clean --report report $ANYWAY
           df -h /
-      - name: Start it in a virtual machine and check that it talks
-        id: talks
-        if: steps.build.outcome == 'success'
-        continue-on-error: true
-        run: |
-          # The desktop (checks/vm-test.py), and the login screen with
-          # automatic login off (checks/login-test.py).
-          nix build --no-link --print-build-logs .#sona-vm-test .#sona-login-test 2>&1 | tee talks.log | tail -n 200
-      - name: Open the pull request, and merge it if the system built and talks
-        if: steps.update.outputs.changed == 'yes' && github.ref_name == 'main'
+      - name: Put the new versions into main, and say what was held back
+        if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BUILT: ${{ steps.build.outcome }}
-          TALKS: ${{ steps.talks.outcome }}
+        run: tools/publish-refresh.sh core report
+      - name: Say so if something was held back
+        # The job fails, so GitHub sends an email: this is the core.
         run: |
-          git config user.name "Sona version refresh"
-          git config user.email "noreply@github.com"
-          git checkout -B refresh-system
-          git add flake.lock
-          git commit -m "Refresh the system: $(date -u +'%B %-d, %Y')"
-          git push --force origin refresh-system
-          {
-            echo "The daily look for newer versions of what Sona's system is built from found these:"
-            echo
-            echo '```'
-            { grep -E "Updated input|→" update.log || true; } | sed 's/?narHash=[^ ]*//'
-            echo '```'
-            echo
-            if [ "$BUILT" = success ] && [ "$TALKS" = success ]; then
-              echo "A whole Sona system builds with them. Started in a virtual machine, it reached the desktop by itself, the screen reader was running, and speech came out of the screen reader and of every Speech Dispatcher voice. So this is merged by itself. Real sound cards and graphics cards were not tried."
-            elif [ "$BUILT" = success ]; then
-              echo "**A whole Sona system builds with them, but started in a virtual machine it did not pass the test, so this was NOT merged.** The end of the test (the lines with three exclamation marks say what failed):"
-              echo
-              echo '```'
-              { grep -E '!!!|subtest' talks.log || true; } | tail -n 40
-              echo '```'
-              echo
-              echo "It is tried again every day and merges by itself once the test passes. The tests are checks/vm-test.py and checks/login-test.py; run them on a Sona computer with: nix build -L .#sona-vm-test .#sona-login-test"
-            else
-              echo "**A whole Sona system does not build with them, so this was NOT merged.** The end of the build:"
-              echo
-              echo '```'
-              tail -n 40 build.log
-              echo '```'
-              echo
-              echo "It is tried again every day and merges by itself once it builds. To merge sooner, fix what stops the build."
-            fi
-          } > body.md
-          gh pr create --base main --head refresh-system \
-            --title "Refresh the system: $(date -u +'%B %-d, %Y')" --body-file body.md \
-            || gh pr edit refresh-system --body-file body.md
-          if [ "$BUILT" = success ] && [ "$TALKS" = success ]; then
-            gh pr merge refresh-system --merge --delete-branch
+          if [ -s report/held.md ]; then
+            cat report/held.md
+            exit 1
           fi
-      - name: Say so if the system didn't build, or didn't pass the test
-        if: steps.build.outcome == 'failure' || steps.talks.outcome == 'failure'
-        run: |
-          echo "A whole Sona system did not build, or did not pass the test in the virtual machine. See the steps above, and the open pull request if there is one."
-          exit 1
