@@ -22,6 +22,12 @@ Terminal:
                          sona app-updates off (or on) changes it; sona
                          app-updates notices off (or on): a short notice
                          when they did
+    sona drives          list the drives: USB drives, memory cards and the
+                         ones inside the computer; sona drive-use PART NAME
+                         opens one inside at every start, as it is, in
+                         /media/NAME (sona drive-stop UUID stops that);
+                         sona drive-look DRIVE says what is on one, and
+                         sona drive-erase erases one (Disk Space, Drives)
     sona wifi            say the Wi-Fi network, band and signal; sona wifi
                          band 6 (or 5, 2.4 or auto) chooses the band, sona
                          wifi speed tests the internet speed, sona wifi check
@@ -1715,6 +1721,7 @@ APP_INPUTS = {
     "purple-desserts": ("Purple Desserts", ("purple-desserts",)),
     "storyshelf": ("StoryShelf", ("storyshelf",)),
     "sona-magnifier": ("Sona Magnifier", ("sona-magnifier",)),
+    "sona-virtual-machines": ("Sona Virtual Machines", ("sona-virtual-machines",)),
     "postroom": ("Postroom", ("postroom",)),
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
@@ -2842,9 +2849,18 @@ DESKTOP_CHOICES = [
      "KDE's desktop, on Wayland, with its own menu, panel, keys and "
      "programs. Linda reads it through its key service. Sona's own keys, "
      "such as the Super key menu and Sona's Alt+Tab, are not in KDE"),
+    ("lindeck", "LinDeck Classic",
+     "Aaron's desktop that works as Windows XP and 7 do: a taskbar, the "
+     "Start menu on the Windows key, Explorer, Notepad, Control Panel and "
+     "Task Manager, with Windows' keys. Sona's own keys are not in it"),
 ]
 DESKTOPS_FILE = "/etc/nixos/sona-desktops.json"
 DESKTOPS_STATE = "/etc/sona/desktops.json"
+# On Arch each desktop is a package, installed and removed in Sona Manager's Desktops page
+# (the Sona desktop, and i3 with I38: sona-i3). MATE is Arch's own group of packages.
+# LinDeck Classic (lindeck-classic) comes with the sona package, so it is listed when it is
+# there, and is not installed or removed here.
+ARCH_DESKTOP_PACKAGES = {"i3": "sona-i3"}
 
 
 def desktop_name(ident):
@@ -2866,14 +2882,17 @@ def desktops_state():
     try:
         with open(DESKTOPS_STATE) as f:
             data = json.load(f)
-        installed = [d for d in data.get("installed", []) if d in ("sona", "mate", "i3", "kde")]
+        installed = [d for d in data.get("installed", []) if d in ("sona", "mate", "i3", "kde", "lindeck")]
         start = "kde" if data.get("start") == "kde" else "x"
         if installed:
             return installed, start
     except (OSError, ValueError, AttributeError):
         pass
-    # A system from before desktops.nix: the Sona desktop, and MATE.
-    return ["sona"] + (["mate"] if mate_installed() else []), "x"
+    # A system from before desktops.nix, or Sona on Arch: the Sona desktop, and MATE and i3
+    # with I38 where they are installed.
+    return (["sona"] + (["mate"] if mate_installed() else [])
+            + (["i3"] if shutil.which("sona-i3-session") else [])
+            + (["lindeck"] if shutil.which("lindeck-session") else [])), "x"
 
 
 def desktops_installed():
@@ -2881,7 +2900,7 @@ def desktops_installed():
 
 
 def desktop_choice():
-    """"sona", "mate", "i3" or "kde": what starts at the next log in."""
+    """"sona", "mate", "i3", "kde" or "lindeck": what starts at the next log in."""
     installed, start = desktops_state()
     if start == "kde":
         return "kde"
@@ -2890,25 +2909,26 @@ def desktop_choice():
             word = f.readline().strip()
     except OSError:
         word = ""
-    if word in ("mate", "i3") and word in installed:
+    if word in ("mate", "i3", "lindeck") and word in installed:
         return word
     if "sona" in installed:
         return "sona"
     # The Sona desktop was removed: what the session's start picks then.
-    return "mate" if "mate" in installed else "i3"
+    return "mate" if "mate" in installed else "i3" if "i3" in installed else "lindeck"
 
 
 def desktop_running():
     """"mate", "sona", "i3", "kde", or "" for another desktop."""
     names = os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
     return ("sona" if "Sona" in names else "mate" if "MATE" in names
-            else "i3" if "i3" in names else "kde" if "KDE" in names else "")
+            else "i3" if "i3" in names else "kde" if "KDE" in names
+            else "lindeck" if "LinDeck" in names else "")
 
 
 def set_desktop_choice(which):
     """The Sona desktop, MATE or i3 for this person, from the next log in.
     KDE, or leaving KDE, is for the whole computer: sona desktop start."""
-    if which not in ("sona", "mate", "i3"):
+    if which not in ("sona", "mate", "i3", "lindeck"):
         raise ValueError(which)
     installed, start = desktops_state()
     if which not in installed:
@@ -2954,7 +2974,7 @@ def do_desktops(installed, start, log):
         raise RuntimeError("At least one desktop must stay installed.")
     if start == "kde" and "kde" not in installed:
         start = "x"
-    if start != "kde" and not any(d in installed for d in ("sona", "mate", "i3")):
+    if start != "kde" and not any(d in installed for d in ("sona", "mate", "i3", "lindeck")):
         start = "kde"
     if (installed, start) == desktops_state():
         return "Nothing to change: this computer already has those desktops."
@@ -5272,6 +5292,41 @@ def do_user_accessibility(name, on, log):
     return json_change(USERS_FILE, new, log, done)
 
 
+# The shells a person can choose for their terminals (Accounts, Terminal
+# shell), as said.
+SHELL_WORDS = {"zsh": "Zsh", "bash": "Bash"}
+
+
+def login_shell(name):
+    """The shell an account's terminals start, by its program's name
+    ("zsh", "bash"), or "" for nobody by that name."""
+    try:
+        return os.path.basename(pwd.getpwnam(name).pw_shell or "")
+    except KeyError:
+        return ""
+
+
+def do_user_shell(name, shell, log):
+    """Choose the shell a person's terminals start: Zsh (Sona's usual on
+    NixOS) or Bash. On NixOS it goes in sona-users.json ("shell"), which
+    sona-extra.nix makes their login shell, also over one written in
+    configuration.nix (chsh alone was undone by the next rebuild). It used
+    to need chsh or configuration.nix in a terminal."""
+    if shell not in SHELL_WORDS:
+        raise RuntimeError("Choose zsh or bash.")
+    if not any(n == name for n, *_ in people()):
+        raise RuntimeError(f"There is nobody called {name}.")
+    users = load_json(USERS_FILE, {})
+    info = dict(users.get(name, {}))
+    if login_shell(name) == shell and info.get("shell", shell) == shell:
+        return f"{name}'s terminal shell is already {SHELL_WORDS[shell]}."
+    info["shell"] = shell
+    new = dict(users, **{name: info})
+    return json_change(USERS_FILE, new, log,
+                       f"{name}'s terminal shell is {SHELL_WORDS[shell]} now. Terminals "
+                       "opened from now on start it.")
+
+
 def do_user_add(name, full, admin, password, log, accessibility=True):
     import re
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", name):
@@ -7370,6 +7425,1152 @@ def kids_tile_installed(tile):
     return shutil.which(words[0]) is not None
 
 
+# ---------- Drives: checking and formatting USB sticks, memory cards and
+# Windows drives (Disk Space, Drives) ----------
+
+# The file systems a drive can be checked, repaired and formatted with here.
+DRIVE_KINDS = {"ntfs": "NTFS, for Windows", "exfat": "exFAT", "vfat": "FAT32"}
+FORMAT_KINDS = {
+    "exfat": "exFAT: works on Windows, Mac, Linux, phones and TVs, for files of any size",
+    "ntfs": "NTFS: Windows' own, for a drive used mostly with Windows",
+    "vfat": "FAT32: for older devices; no file can be bigger than 4 GB",
+}
+# How long a drive's name may be, for each (what each file system takes).
+LABEL_LENGTH = {"exfat": 11, "ntfs": 32, "vfat": 11, "ext4": 16, "btrfs": 32}
+# Where the computer runs from: a drive with one of these is never
+# formatted, and a part that is open at one is never touched.
+SYSTEM_MOUNTS = {"/", "/boot", "/boot/efi", "/efi", "/home", "/nix", "/nix/store", "/usr",
+                 "/var", "[SWAP]"}
+
+
+def drive_tree():
+    """The drives, as lsblk sees them, or [] when it can't be asked."""
+    out = run_text(["lsblk", "-J", "-b", "-o",
+                    "NAME,PATH,SIZE,FSTYPE,LABEL,UUID,PARTUUID,PARTLABEL,MOUNTPOINTS,RM,"
+                    "HOTPLUG,TRAN,MODEL,SERIAL,WWN,TYPE,FSUSED,FSSIZE,PARTTYPE"],
+                   timeout=20)
+    try:
+        return json.loads(out)["blockdevices"] or []
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def drive_parts(tree=None):
+    """Each part of a drive (a partition, or a drive with no partitions)
+    that may be checked or formatted here, as a dictionary: path, kind (its
+    file system), label, size, mounts (where it is open now), disk and
+    model (its drive), where ("USB drive", "memory card" or "drive inside
+    the computer"), removable (a USB drive or memory card) and system (its
+    drive is one the computer runs from)."""
+    def mounts(node):
+        here = [m for m in node.get("mountpoints") or [] if m]
+        for child in node.get("children") or []:
+            here += mounts(child)
+        return here
+
+    parts = []
+    for disk in drive_tree() if tree is None else tree:
+        name = disk.get("name") or ""
+        if disk.get("type") != "disk" or name.startswith(("zram", "loop", "ram", "sr")):
+            continue
+        tran = disk.get("tran") or ""
+        removable = bool(disk.get("rm") or disk.get("hotplug")) or tran in ("usb", "mmc")
+        where = ("memory card" if tran == "mmc" or name.startswith("mmcblk") else
+                 "USB drive" if removable else "drive inside the computer")
+        system = any(m in SYSTEM_MOUNTS for m in mounts(disk))
+        for part in disk.get("children") or [disk]:
+            if part.get("type") not in ("part", "disk") or not part.get("path"):
+                continue
+            if part is disk and not part.get("fstype"):
+                continue
+            parts.append({"path": part["path"], "name": part.get("name") or "",
+                          "kind": part.get("fstype") or "", "label": part.get("label") or "",
+                          "size": int(part.get("size") or 0), "mounts": mounts(part),
+                          "disk": disk.get("path") or "",
+                          "model": (disk.get("model") or "").replace("_", " ").strip(),
+                          "where": where, "removable": removable, "system": system})
+    # Not the parts the computer starts and runs from: one open at a system
+    # place, or a FAT part (a start-up part) of the drive it runs from. A
+    # Windows part on that drive is listed, to be checked.
+    return [p for p in parts if (p["kind"] in DRIVE_KINDS or p["removable"])
+            and not any(m in SYSTEM_MOUNTS for m in p["mounts"])
+            and not (p["system"] and p["kind"] == "vfat")]
+
+
+def drive_words(part):
+    """A part of a drive, as said in the list."""
+    kind = DRIVE_KINDS.get(part["kind"], part["kind"] or "no file system Sona knows")
+    return ", ".join(x for x in (
+        f"{part['where'][:1].upper() + part['where'][1:]}"
+        f"{' ' + part['model'] if part['model'] else ''}",
+        f"{part['name']}: {kind}",
+        f"named {part['label']}" if part["label"] else "no name",
+        size_text(part["size"]),
+        "open" if part["mounts"] else "not open") if x)
+
+
+def drive_label_problem(kind, label):
+    """Why a name can't be a drive's name, or None."""
+    if len(label) > LABEL_LENGTH[kind]:
+        return f"The name can be {LABEL_LENGTH[kind]} letters long at the most for {kind}."
+    if not re.fullmatch(r"[A-Za-z0-9 _-]*", label):
+        return "Use only letters, numbers, spaces, - and _ in the name."
+    return None
+
+
+def do_drive(action, dev, kind=None, label=""):
+    """Check (no changes), repair or format one part of a drive, as root:
+    sona drive-check, drive-repair and drive-format, for Disk Space's
+    Drives window. It used to be ntfsfix, fsck or mkfs in a terminal. What
+    the window says is checked again here, from lsblk as it is now: only
+    a part that is not open, never one of a drive the computer runs from
+    for formatting, and formatting only a USB drive or memory card."""
+    if os.geteuid() != 0:
+        raise RuntimeError("This needs to run as root: sona drive-check DEVICE.")
+    if not re.fullmatch(r"/dev/[A-Za-z0-9._-]+", dev or ""):
+        raise RuntimeError(f"{dev} is not a drive.")
+    part = next((p for p in drive_parts() if p["path"] == dev), None)
+    if part is None:
+        raise RuntimeError(f"{dev} is not a drive Sona Manager can work on. Is it still "
+                           "plugged in?")
+    words = f"{part['name']}{' (' + part['label'] + ')' if part['label'] else ''}"
+    if part["mounts"]:
+        raise RuntimeError(f"{words} is still open, so nothing was done. Close what uses it, "
+                           "and try again.")
+    if action in ("check", "repair"):
+        if part["kind"] not in DRIVE_KINDS:
+            raise RuntimeError(f"{words} is not NTFS, exFAT or FAT32, so it can't be "
+                               "checked here.")
+        kind = part["kind"]
+        # NTFS: ntfsck where NixOS gives the newer NTFS tools (ntfsprogs-plus,
+        # with Linux 7.1 and later, which have no ntfsfix), ntfsfix elsewhere.
+        ntfsck = shutil.which("ntfsck") is not None
+        argv = {("check", "ntfs"): ["ntfsck", "-n", dev] if ntfsck else
+                ["ntfsfix", "--no-action", dev],
+                ("check", "exfat"): ["fsck.exfat", "-n", dev],
+                ("check", "vfat"): ["fsck.vfat", "-n", dev],
+                ("repair", "ntfs"): ["ntfsck", "-a", dev] if ntfsck else ["ntfsfix", dev],
+                ("repair", "exfat"): ["fsck.exfat", "-y", dev],
+                ("repair", "vfat"): ["fsck.vfat", "-a", "-w", dev]}[(action, kind)]
+    elif action == "format":
+        if not part["removable"] or part["system"]:
+            raise RuntimeError(f"{words} is not a USB drive or memory card, so Sona Manager "
+                               "doesn't format it. Get Support can help with a drive inside "
+                               "the computer.")
+        if kind not in FORMAT_KINDS:
+            raise RuntimeError("Choose exFAT, NTFS or FAT32.")
+        problem = drive_label_problem(kind, label)
+        if problem:
+            raise RuntimeError(problem)
+        name = ["-L", label] if label else []
+        argv = {"exfat": ["mkfs.exfat", *name, dev],
+                "ntfs": ["mkfs.ntfs", "-Q", *name, dev],
+                "vfat": ["mkfs.vfat", "-F", "32", *(["-n", label] if label else []), dev]}[kind]
+    else:
+        raise RuntimeError("Say check, repair or format.")
+    if not shutil.which(argv[0]):
+        raise RuntimeError(f"{argv[0]} is not on this computer, so nothing was done.")
+    try:
+        got = subprocess.run(argv, capture_output=True, text=True, errors="replace",
+                             timeout=3600, env=dict(os.environ, LC_ALL="C.UTF-8"))
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"{argv[0]} couldn't be run: {e}") from None
+    said = [ln.strip() for ln in (got.stdout + "\n" + got.stderr).splitlines() if ln.strip()]
+    last = said[-1] if said else ""
+    if action == "format":
+        if got.returncode != 0:
+            raise RuntimeError(f"{words} could not be formatted: {last or 'it did not work'}.")
+        return (f"Formatted {part['name']} as {DRIVE_KINDS[kind]}"
+                f"{', named ' + label if label else ''}. Everything that was on it is gone.")
+    if action == "check":
+        if got.returncode == 0:
+            return f"No problems found on {words}."
+        return (f"The check found problems on {words}: {last}. Repair the selected drive fixes "
+                "what it can" + (", and Windows checks it fully the next time it starts."
+                                 if kind == "ntfs" else "."))
+    if got.returncode not in (0, 1):
+        raise RuntimeError(f"{words} could not be repaired: {last or 'it did not work'}.")
+    return (f"Repaired {words}." + (" Windows checks it fully the next time it starts."
+                                    if kind == "ntfs" else ""))
+
+
+# ---------- Drives inside the computer: used as they are, or erased
+# (Disk Space, Drives) ----------
+#
+# A drive inside the computer (one moved over from another computer, say)
+# can be opened at every start just as it is, in a folder of its own in
+# /media, which the file manager shows. On NixOS that goes through
+# sona-hardware.json ("drives", which sona-extra.nix makes into
+# fileSystems), so Undo in Recent Changes takes it back; on Arch it is a
+# line in /etc/fstab, by UUID and with nofail, so a drive that is gone
+# never stops the computer starting. Or a drive can be erased and
+# formatted, after the window has said what is on it and asked twice.
+# Nothing here touches a drive the computer runs from, or a part that is
+# open or used by something else (swap, LVM, RAID, encryption); root
+# checks all of it again from lsblk as it is then.
+
+# What a part of a drive inside the computer can be opened at every start
+# as, and how each is said.
+OPEN_KINDS = {"ext4": "ext4", "btrfs": "Btrfs", "ntfs": "NTFS, for Windows",
+              "exfat": "exFAT", "vfat": "FAT32"}
+# What a drive inside the computer can be erased and formatted as.
+ERASE_KINDS = {
+    "ext4": "ext4: Linux's own, the usual choice for a drive used only with Linux",
+    "btrfs": "Btrfs: Linux's newer file system, which notices damaged files",
+    "exfat": "exFAT: works on Windows, Mac and Linux too, for files of any size",
+    "ntfs": "NTFS: Windows' own, for a drive also used with Windows",
+}
+ERASE_TOOLS = {"ext4": "mkfs.ext4", "btrfs": "mkfs.btrfs", "exfat": "mkfs.exfat",
+               "ntfs": "mkfs.ntfs"}
+# The kind of part each is made as (GPT): Linux's, or Windows' for data.
+ERASE_PART_TYPES = {"ext4": "0FC63DAF-8483-4772-8E79-3D69D8477DE4",
+                    "btrfs": "0FC63DAF-8483-4772-8E79-3D69D8477DE4",
+                    "exfat": "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7",
+                    "ntfs": "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"}
+# Parts that belong to something bigger, which Sona Manager neither opens
+# nor erases, and what each is, said plainly.
+MEMBER_KINDS = {"LVM2_member": "part of LVM storage", "linux_raid_member": "part of a RAID",
+                "isw_raid_member": "part of a RAID", "ddf_raid_member": "part of a RAID",
+                "crypto_LUKS": "encrypted", "BitLocker": "encrypted with BitLocker",
+                "zfs_member": "part of ZFS storage", "bcache": "part of bcache storage",
+                "ceph": "part of Ceph storage"}
+# How a part is opened read only, to see what is on it before an erase:
+# nothing is written, not even a journal (noload, norecovery).
+LOOK_OPTIONS = {"ext4": "ro,noload", "ext3": "ro,noload", "ext2": "ro",
+                "btrfs": "ro,rescue=nologreplay", "xfs": "ro,norecovery", "f2fs": "ro,norecovery",
+                "exfat": "ro", "vfat": "ro", "ntfs3": "ro", "ntfs-3g": "ro"}
+# What an erase does not count as somebody's files.
+NOT_FILES = {"lost+found", "$RECYCLE.BIN", "System Volume Information", "$Recycle.Bin"}
+MEDIA_DIR = "/media"
+FSTAB = "/etc/fstab"
+# Said before each line Sona Manager puts in /etc/fstab (Arch), with the
+# drive's name after it.
+FSTAB_MARK = "# Sona Manager, Disk Space, Drives: "
+# The drive commands that change no file of the system's setup, and so need
+# no turn of their own (one_change_at_a_time). drive-use and drive-stop
+# rebuild NixOS, and wait their turn.
+DRIVE_UNLOCKED = ("drive-check", "drive-repair", "drive-format", "drive-erase", "drive-look")
+# Where the computer runs from, for a drive inside it (swap in use is said
+# on its own).
+RUNS_FROM = SYSTEM_MOUNTS - {"[SWAP]"}
+
+
+def fstab_unescape(field):
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), field)
+
+
+def fstab_escape(field):
+    return field.replace("\\", "\\134").replace(" ", "\\040").replace("\t", "\\011")
+
+
+def fstab_entries(text=None):
+    """The lines of /etc/fstab, as dictionaries: what (UUID=..., or a
+    device), where, kind, options, and sona: the drive's name when Sona
+    Manager put the line there (FSTAB_MARK on the line before), or None."""
+    if text is None:
+        try:
+            with open(FSTAB) as f:
+                text = f.read()
+        except OSError:
+            return []
+    out, mark = [], None
+    for line in text.splitlines():
+        if line.startswith(FSTAB_MARK):
+            mark = line[len(FSTAB_MARK):].strip()
+            continue
+        fields = line.split()
+        if not fields or fields[0].startswith("#") or len(fields) < 3:
+            mark = None
+            continue
+        what = re.sub(r'^(UUID|LABEL|PARTUUID|PARTLABEL)="(.*)"$', r"\1=\2", fields[0])
+        out.append({"what": fstab_unescape(what), "where": fstab_unescape(fields[1]),
+                    "kind": fields[2],
+                    "options": fields[3].split(",") if len(fields) > 3 else [],
+                    "sona": mark})
+        mark = None
+    return out
+
+
+def fstab_line(uuid, entry):
+    """The /etc/fstab line that opens a drive at every start (Arch): by
+    UUID, so it is the same drive whatever its device is called next time,
+    and with nofail, so the computer starts when the drive is gone."""
+    return (f"UUID={uuid} {fstab_escape(entry['folder'])} {entry['kind']} "
+            f"{','.join(entry['options'])} 0 {2 if entry.get('check') else 0}")
+
+
+def fstab_with_drive(text, uuid, entry):
+    name = re.sub(r"\s+", " ", entry.get("name") or uuid).strip()
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return text + f"{FSTAB_MARK}{name}\n{fstab_line(uuid, entry)}\n"
+
+
+def fstab_without_drive(text, uuid):
+    """/etc/fstab without the line Sona Manager put there for a drive (and
+    the line that says so). Lines made by anyone else are kept as they are."""
+    lines, out, i = text.splitlines(keepends=True), [], 0
+    while i < len(lines):
+        line = lines[i]
+        if (line.startswith(FSTAB_MARK) and i + 1 < len(lines)
+                and lines[i + 1].split()[:1] == [f"UUID={uuid}"]):
+            i += 2
+            continue
+        out.append(line)
+        i += 1
+    return "".join(out)
+
+
+def drives_at_start():
+    """The drives Sona Manager opens at every start: {UUID: entry}, each
+    with its folder, kind, options and name. NixOS: sona-hardware.json.
+    Arch: Sona Manager's lines in /etc/fstab."""
+    if on_arch():
+        return {e["what"][len("UUID="):]: {"folder": e["where"], "kind": e["kind"],
+                                           "options": e["options"], "name": e["sona"]}
+                for e in fstab_entries() if e["sona"] is not None
+                and e["what"].startswith("UUID=")}
+    drives = load_json(HARDWARE_FILE, {}).get("drives")
+    return drives if isinstance(drives, dict) else {}
+
+
+def fstab_entry_for(part, entries):
+    """The /etc/fstab line that names a part of a drive, or None."""
+    names = {part["path"]}
+    for key, word in (("uuid", "UUID"), ("partuuid", "PARTUUID"), ("label", "LABEL"),
+                      ("partlabel", "PARTLABEL")):
+        if part.get(key):
+            names |= {f"{word}={part[key]}", f"/dev/disk/by-{key}/{part[key]}"}
+    real = os.path.realpath(part["path"])
+    for e in entries:
+        if e["what"] in names or (e["what"].startswith("/dev/")
+                                  and os.path.realpath(e["what"]) == real):
+            return e
+    return None
+
+
+def held_by_others(name, path):
+    """Whether something else holds a part (LVM, RAID, encryption): the
+    kernel's own list of holders."""
+    if not os.path.exists(path):
+        return False
+    try:
+        return bool(os.listdir(f"/sys/class/block/{name}/holders"))
+    except OSError:
+        return False
+
+
+def tree_nodes(node):
+    yield node
+    for child in node.get("children") or []:
+        yield from tree_nodes(child)
+
+
+def node_mounts(node):
+    return [m for n in tree_nodes(node) for m in n.get("mountpoints") or [] if m]
+
+
+def inside_drives(tree=None):
+    """The drives inside the computer (not USB drives or memory cards), as
+    dictionaries: path, name, model, serial, size, identity (given back to
+    drive-erase, so the drive erased is the one that was shown), system
+    (the computer runs from it), parts, and busy (why it can't be erased
+    now, or ""). Each part: path, name, kind, label, uuid, partuuid,
+    partlabel, size, used (bytes, while it is open), mounts, member (what
+    it belongs to, or ""), held (something else uses it), system (the
+    computer runs from this part), at_start (the folder it opens at every
+    start, or "") and sona (Sona Manager set that up)."""
+    tree = drive_tree() if tree is None else tree
+    entries = fstab_entries()
+    managed = drives_at_start()
+    # Every file system that is open somewhere, by its UUID: a Btrfs over
+    # two drives is open at one of them, as lsblk says it.
+    open_uuids = {n["uuid"] for disk in tree for n in tree_nodes(disk)
+                  if n.get("uuid") and any(n.get("mountpoints") or [])}
+    # A file system on more than one drive (a Btrfs over several, or a copy of a drive):
+    # erasing one of them takes the others' with it, or opening it by UUID may open either.
+    seen, shared = set(), set()
+    for disk in tree:
+        here = {n["uuid"] for n in tree_nodes(disk) if n.get("uuid")
+                and n.get("type") in ("part", "disk")}
+        shared |= here & seen
+        seen |= here
+    drives = []
+    for disk in tree:
+        name = disk.get("name") or ""
+        if disk.get("type") != "disk" or name.startswith(("zram", "loop", "ram", "sr", "fd",
+                                                          "mmcblk")):
+            continue
+        if disk.get("rm") or disk.get("hotplug") or (disk.get("tran") or "") in ("usb", "mmc"):
+            continue
+        model = (disk.get("model") or "").replace("_", " ").strip()
+        system = any(m in RUNS_FROM for m in node_mounts(disk))
+        parts = []
+        children = disk.get("children") or []
+        own = [c for c in children if c.get("type") == "part"]
+        # A drive that is wholly one file system, or wholly part of a RAID, LVM or
+        # encryption (its children are then an md, dm or crypt device), is its own part.
+        for p in own if own and not disk.get("fstype") else (
+                [disk] if disk.get("fstype") or children else []):
+            if not p.get("path"):
+                continue
+            kind = p.get("fstype") or ""
+            mounts = node_mounts(p)
+            part = {"path": p["path"], "name": p.get("name") or "", "kind": kind,
+                    "label": p.get("label") or "", "uuid": p.get("uuid") or "",
+                    "partuuid": p.get("partuuid") or "", "partlabel": p.get("partlabel") or "",
+                    "size": int(p.get("size") or 0), "mounts": mounts,
+                    "used": (int(p["fsused"]) if mounts and str(p.get("fsused") or "").isdigit()
+                             else None),
+                    "member": MEMBER_KINDS.get(kind, ""),
+                    "held": (any(c.get("type") != "part" for c in p.get("children") or [])
+                             or held_by_others(p.get("name") or "", p["path"])),
+                    "system": (any(m in RUNS_FROM for m in mounts)
+                               or (system and kind == "vfat")),
+                    "elsewhere": bool(p.get("uuid")) and (p.get("uuid") in shared or (
+                        p.get("uuid") in open_uuids and not mounts)),
+                    "parttype": (p.get("parttype") or "").lower(),
+                    "disk": disk.get("path") or "", "model": model,
+                    "at_start": "", "sona": False}
+            if part["uuid"] in managed:
+                part["at_start"], part["sona"] = managed[part["uuid"]].get("folder") or "?", True
+            else:
+                line = fstab_entry_for(part, entries)
+                if line:
+                    part["at_start"] = line["where"]
+            parts.append(part)
+        serial = re.sub(r"[^A-Za-z0-9._-]", "_", (disk.get("serial") or "").strip())
+        wwn = re.sub(r"[^A-Za-z0-9._-]", "_", (disk.get("wwn") or "").strip())
+        size = int(disk.get("size") or 0)
+        drive = {"path": disk.get("path") or "", "name": name, "model": model,
+                 "serial": serial, "size": size,
+                 # What drive-erase is given back: the serial number, the WWN and the size
+                 # (two drives of one model can share a size; NVMe namespaces a serial).
+                 "identity": "-".join(x for x in (serial, wwn) if x) + f"-{size}" if serial or wwn
+                 else f"size{size}",
+                 "system": system, "parts": parts}
+        drive["busy"] = drive_busy(drive)
+        drives.append(drive)
+    return drives
+
+
+def first_up(words):
+    """words with a capital first letter, and the rest as they were."""
+    return words[:1].upper() + words[1:]
+
+
+def drive_said(drive):
+    """A drive inside the computer, named the way a person knows it."""
+    return f"the {drive['model'] or 'drive'} ({drive['name']}, {size_text(drive['size'])})"
+
+
+def drive_busy(drive):
+    """Why a drive inside the computer can't be erased now, or ""."""
+    if drive["system"]:
+        return (f"This computer runs from {drive_said(drive)}, so Sona Manager never erases "
+                "it.")
+    for part in drive["parts"]:
+        if "[SWAP]" in part["mounts"]:
+            return f"{part['name']} is in use as swap, so nothing on this drive is erased."
+        if part["member"] or part["held"]:
+            return (f"{part['name']} is {part['member'] or 'used by LVM, RAID or encryption'}, "
+                    "so Sona Manager doesn't erase this drive. Get Support can help.")
+        if part["mounts"]:
+            return (f"{part['name']} is open, at {part['mounts'][0]}. Close what uses it, "
+                    "then try again.")
+        if part["elsewhere"]:
+            return (f"{part['name']} shares its file system with another drive (a Btrfs over "
+                    "several drives, or a copy of one), so nothing on this drive is erased.")
+        if part["parttype"] == "21686148-6449-6e6f-744e-656564454649":
+            return (f"{part['name']} is a BIOS boot part, which may start this computer, so "
+                    "Sona Manager doesn't erase this drive.")
+        if part["at_start"]:
+            if part["sona"]:
+                return (f"{part['name']} is set to open at every start, at "
+                        f"{part['at_start']}. Stop opening it at start first.")
+            return (f"{part['name']} is set to open at every start, at {part['at_start']}, by "
+                    "the system's own setup, so Sona Manager doesn't erase this drive.")
+    return ""
+
+
+def inside_drive_words(drive):
+    """A drive inside the computer, as said in the list."""
+    head = "Drive inside the computer: " + ", ".join(
+        x for x in (drive["model"], drive["name"], size_text(drive["size"])) if x) + "."
+    if drive["system"]:
+        return head + " This computer runs from it."
+    count = len(drive["parts"])
+    if not count:
+        return head + " Empty: it has no parts and no file system."
+    open_now = sum(1 for p in drive["parts"] if p["mounts"])
+    return (head + f" {count} part{'s' if count != 1 else ''}, "
+            + ("none open." if not open_now else
+               "open." if count == 1 else f"{open_now} open."))
+
+
+def inside_part_words(part):
+    """A part of a drive inside the computer, as said in the list."""
+    kind = (OPEN_KINDS.get(part["kind"]) or part["member"]
+            or ("swap" if part["kind"] == "swap" else part["kind"])
+            or "no file system Sona knows")
+    bits = [f"{part['name']} on the {part['model'] or 'drive'}: {kind}",
+            f"named {part['label']}" if part["label"] else "no name",
+            size_text(part["size"])]
+    if part["used"] is not None:
+        bits.append(f"{size_text(part['used'])} used")
+    bits.append("in use as swap" if "[SWAP]" in part["mounts"] else
+                f"open at {part['mounts'][0]}" if part["mounts"] else "not open")
+    if part["at_start"]:
+        bits.append("opens at every start" + (", set up by Sona Manager" if part["sona"]
+                                              else ""))
+    return ", ".join(bits)
+
+
+def drive_rows(tree=None):
+    """Everything the Drives window lists, in order, as (key, words, what):
+    USB drives' and memory cards' parts (what: ("usb", part)); each drive
+    inside the computer (("drive", drive)) followed by its parts (("part",
+    part, drive)), but not the ones the computer runs from; and drives that
+    Sona Manager opens at every start but which are not there now (("gone",
+    UUID, entry))."""
+    tree = drive_tree() if tree is None else tree
+    rows = [(p["path"], drive_words(p), ("usb", p)) for p in drive_parts(tree) if p["removable"]]
+    here = set()
+    for drive in inside_drives(tree):
+        rows.append(("disk:" + drive["path"], inside_drive_words(drive), ("drive", drive)))
+        for part in drive["parts"]:
+            here.add(part["uuid"])
+            if not part["system"]:
+                rows.append((part["path"], inside_part_words(part), ("part", part, drive)))
+    for uuid, entry in sorted(drives_at_start().items()):
+        if uuid not in here:
+            rows.append(("gone:" + uuid,
+                         f"Not here now: {entry.get('name') or uuid}, set up by Sona Manager to "
+                         f"open at every start, at {entry.get('folder')}", ("gone", uuid, entry)))
+    return rows
+
+
+def find_inside(dev):
+    """(drive, part) for a drive inside the computer (part None) or one of
+    its parts, as lsblk sees it now; a plain error if it is neither."""
+    if not re.fullmatch(r"/dev/[A-Za-z0-9._/-]+", dev or "") or ".." in dev:
+        raise RuntimeError(f"{dev} is not a drive.")
+    for drive in inside_drives():
+        if drive["path"] == dev:
+            return drive, None
+        for part in drive["parts"]:
+            if part["path"] == dev:
+                return drive, part
+    raise RuntimeError(f"{dev} is not a drive inside the computer that Sona Manager can work "
+                       "on. USB drives and memory cards open by themselves when plugged in.")
+
+
+def drive_use_problem(part, drive):
+    """Why a part can't be opened at every start as it is, or None."""
+    name = part["name"]
+    if part["system"]:
+        return f"This computer runs from {name}, so Sona Manager leaves it as it is."
+    if part["at_start"]:
+        return f"{name} already opens at every start, at {part['at_start']}."
+    if part["member"] or part["held"]:
+        return (f"{name} is {part['member'] or 'used by LVM, RAID or encryption'}, so Sona "
+                "Manager can't open it as it is. Get Support can help.")
+    if part["kind"] == "swap":
+        return f"{name} is swap, not a place for files."
+    if part["kind"] not in OPEN_KINDS:
+        return (f"{name} has {'the file system ' + part['kind'] if part['kind'] else 'no file system'}"
+                ", and Sona Manager opens ext4, Btrfs, NTFS, exFAT and FAT32 drives. Erase and "
+                "format makes a drive ready, but erases everything on it.")
+    if part["elsewhere"]:
+        return (f"{name} shares its file system with another drive (a Btrfs over several "
+                "drives, or a copy of one), so Sona Manager can't open it as it is.")
+    if part["mounts"]:
+        return f"{name} is open now, at {part['mounts'][0]}. Close it first."
+    if not part["uuid"]:
+        return f"{name} has no UUID, so it can't be found again at the next start."
+    return None
+
+
+def drive_folder_problem(name):
+    """Why a name can't be the folder a drive opens in, or None."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,39}", name or "") or name.endswith(" "):
+        return ("Use a name of up to 40 letters and numbers for the folder (spaces, - and _ "
+                "too), starting with a letter or a number.")
+    return None
+
+
+def drive_folder_free(folder, entries=None, managed=None):
+    """Whether a drive can open at this folder: nothing there but an empty
+    folder, and no other drive set to open there."""
+    entries = fstab_entries() if entries is None else entries
+    managed = drives_at_start() if managed is None else managed
+    if any(e["where"] == folder for e in entries) or any(
+            m.get("folder") == folder for m in managed.values()):
+        return False
+    if os.path.ismount(folder):
+        return False
+    if os.path.islink(folder) or (os.path.lexists(folder) and not os.path.isdir(folder)):
+        return False
+    try:
+        return not os.listdir(folder)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
+def drive_folder_suggestion(part):
+    """The folder name offered for a part: its name (label), or "Drive",
+    with a number after it when that one is taken."""
+    base = re.sub(r"[^A-Za-z0-9 _-]", "", part.get("label") or "").strip()[:36]
+    base = base if base[:1].isalnum() else "Drive"
+    entries, managed = fstab_entries(), drives_at_start()
+    name, number = base, 2
+    while not drive_folder_free(os.path.join(MEDIA_DIR, name), entries, managed) and number < 100:
+        name, number = f"{base} {number}", number + 1
+    return name
+
+
+def drive_owner():
+    """(uid, gid) of the person who asked (through sudo or the password
+    window): a drive with no owners of its own (NTFS, exFAT, FAT32, or a new
+    ext4 or Btrfs one) is theirs. root's when nobody else asked."""
+    for key in ("PKEXEC_UID", "SUDO_UID"):
+        value = os.environ.get(key, "")
+        if value.isdigit():
+            try:
+                pw = pwd.getpwuid(int(value))
+                return pw.pw_uid, pw.pw_gid
+            except KeyError:
+                pass
+    return 0, 0
+
+
+def drive_options(kind, uid, gid):
+    """How a drive opens at every start: nofail (a drive that is gone or
+    broken never stops the computer starting), a short wait for it, and
+    shown in the file manager. A drive with no owners of its own gets the
+    person's."""
+    # nosuid and nodev, as udisks gives every drive it opens: a program or device file on a
+    # drive from another computer (an old setuid sudo or pkexec) gives nobody root here.
+    options = ["nofail", "x-systemd.device-timeout=10s", "x-gvfs-show", "nosuid", "nodev"]
+    if kind in ("ntfs3", "ntfs-3g", "exfat", "vfat"):
+        options += [f"uid={uid}", f"gid={gid}", "umask=022"]
+    if kind == "vfat":
+        options.append("utf8")
+    return options
+
+
+def dmesg_tail():
+    return run_text(["dmesg"], timeout=10).splitlines()[-30:]
+
+
+def drive_open_kinds(kind):
+    """The ways to open a file system, the best first: NTFS with the
+    kernel's ntfs3, and with ntfs-3g where that is there."""
+    if kind != "ntfs":
+        return [kind]
+    return ["ntfs3"] + (["ntfs-3g"] if shutil.which("ntfs-3g") or shutil.which("mount.ntfs-3g")
+                        else [])
+
+
+def windows_hibernated(part):
+    """Whether Windows left an NTFS part hibernated (Fast Startup does that at every shut
+    down): its hiberfil.sys starts with "hibr", as ntfs-3g checks. Looked at read only, in
+    a private folder. Opened for writing then, Windows' own cached state and Sona's changes
+    would both be written to it, and files lost."""
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="sona-drive-look-", dir="/run")
+    try:
+        for kind in drive_open_kinds("ntfs"):
+            if subprocess.run(["mount", "-t", kind, "-o", "ro", part["path"], tmp],
+                              capture_output=True, timeout=120).returncode == 0:
+                try:
+                    name = next((n for n in os.listdir(tmp) if n.lower() == "hiberfil.sys"), None)
+                    if name is None:
+                        return False
+                    with open(os.path.join(tmp, name), "rb") as f:
+                        return f.read(4).lower() == b"hibr"
+                except OSError:
+                    return False
+                finally:
+                    subprocess.run(["umount", tmp], capture_output=True, timeout=120)
+        return False
+    finally:
+        try:
+            os.rmdir(tmp)
+        except OSError:
+            pass
+
+
+def drive_trial_open(part, uid, gid):
+    """Open a part as it will be opened at every start, in a private folder (not yet where
+    it will be, which the desktop and the file manager watch), to know that it works and how
+    full it is, and close it again. Returns (the kind it opens as, its options, how much is
+    used, how big it is, a note about whose files they are). A new, empty ext4 or Btrfs
+    drive becomes the person's; nothing else on the drive is changed."""
+    import tempfile
+    if part["kind"] == "ntfs" and windows_hibernated(part):
+        raise RuntimeError(
+            f"{part['name']} couldn't be opened: Windows didn't shut it down fully (Fast "
+            "Startup or hibernation). Start Windows and shut it down while holding Shift, "
+            "then try again. Nothing was changed.")
+    tmp = tempfile.mkdtemp(prefix="sona-drive-try-", dir="/run")
+    try:
+        errors = []
+        for kind in drive_open_kinds(part["kind"]):
+            options = drive_options(kind, uid, gid)
+            trial = [o for o in options if o != "nofail" and not o.startswith("x-")]
+            got = subprocess.run(["mount", "-t", kind, "-o", ",".join(trial), part["path"], tmp],
+                                 capture_output=True, text=True, errors="replace", timeout=300)
+            if got.returncode == 0:
+                break
+            errors.append((got.stderr or got.stdout).strip())
+        else:
+            said = " ".join(errors + dmesg_tail()).lower()
+            if any(w in said for w in ("hibernat", "unclean", "dirty", "fast restart")):
+                raise RuntimeError(
+                    f"{part['name']} couldn't be opened: Windows didn't shut it down fully "
+                    "(Fast Startup or hibernation). Start Windows and shut it down while "
+                    "holding Shift, then try again. Nothing was changed.")
+            last = errors[-1].splitlines()[-1] if errors and errors[-1] else "it did not work"
+            raise RuntimeError(f"{part['name']} couldn't be opened: {last}. Nothing was changed.")
+        note = ""
+        try:
+            st = os.stat(tmp)
+            names = [n for n in os.listdir(tmp) if n not in NOT_FILES]
+            if kind in ("ext4", "btrfs") and st.st_uid == 0 and uid and not names:
+                os.chown(tmp, uid, gid)
+            elif (kind in ("ext4", "btrfs") and st.st_uid != uid and not st.st_mode & 0o002
+                  and not (st.st_gid == gid and st.st_mode & 0o020)):
+                whose = ("the administrator (root)" if st.st_uid == 0 else
+                         f"another account (number {st.st_uid})")
+                note = (f" Its top folder belongs to {whose}, so you may not be able to add or "
+                        "change files there. Get Support can help.")
+            if kind in ("ntfs3", "ntfs-3g"):
+                note += (" If Windows is on this computer too, turn its Fast Startup off (the "
+                         "manual says how), or Windows and Sona can both change this drive "
+                         "and lose files.")
+            v = os.statvfs(tmp)
+            used, total = (v.f_blocks - v.f_bfree) * v.f_frsize, v.f_blocks * v.f_frsize
+        finally:
+            if subprocess.run(["umount", tmp], capture_output=True, timeout=120).returncode:
+                raise RuntimeError(f"{part['name']} couldn't be closed again after it was "
+                                   "opened to see that it works. Restart the computer, then "
+                                   "try again.")
+        return kind, options, used, total, note
+    finally:
+        try:
+            os.rmdir(tmp)
+        except OSError:
+            pass
+
+
+def drive_use(dev, name, log):
+    """Disk Space, Drives: Use this drive as it is (sona drive-use DEVICE
+    NAME, as root). A part of a drive inside the computer opens at every
+    start, in /media/NAME, with nothing on it changed: it is first opened
+    there once, to know that it works, and only then set up."""
+    if os.geteuid() != 0:
+        raise RuntimeError("This needs to run as root: sona drive-use DEVICE NAME.")
+    if not on_arch():
+        need_flake()
+    drive, part = find_inside(dev)
+    if part is None and drive["system"]:
+        raise RuntimeError(f"This computer runs from {drive_said(drive)}, so Sona Manager "
+                           "leaves it as it is. Nothing was changed.")
+    if part is None:
+        usable = [p for p in drive["parts"] if not drive_use_problem(p, drive)]
+        if len(usable) != 1:
+            raise RuntimeError(f"Say which part of {drive_said(drive)} to use: sona drives "
+                               "lists them.")
+        part = usable[0]
+    problem = drive_use_problem(part, drive) or drive_folder_problem(name)
+    if problem:
+        raise RuntimeError(problem + " Nothing was changed.")
+    folder = os.path.join(MEDIA_DIR, name)
+    if not drive_folder_free(folder):
+        raise RuntimeError(f"Something is already at {folder}. Choose another name. Nothing was "
+                           "changed.")
+    uid, gid = drive_owner()
+    log(f"Progress: Opening {part['name']} once, to see that it works.")
+    kind, options, used, total, note = drive_trial_open(part, uid, gid)
+    if not os.path.isdir(MEDIA_DIR):
+        os.makedirs(MEDIA_DIR)
+        os.chmod(MEDIA_DIR, 0o755)
+    os.makedirs(folder, exist_ok=True)
+    os.chmod(folder, 0o755)
+    said = part["label"] or f"{part['name']} on {drive_said(drive)}"
+    entry = {"folder": folder, "kind": kind, "options": options, "name": said,
+             "check": kind == "ext4"}
+    if on_arch():
+        try:
+            with open(FSTAB) as f:
+                before = f.read()
+        except FileNotFoundError:
+            before = ""
+        backend.write_fstab(fstab_with_drive(before, part["uuid"], entry))
+        got = subprocess.run(["mount", folder], capture_output=True, text=True, timeout=300)
+        if got.returncode != 0:
+            backend.write_fstab(before)
+            raise RuntimeError(f"{said} couldn't be opened at {folder}: "
+                               f"{(got.stderr or 'it did not work').strip()}. Nothing was changed.")
+    else:
+        old = load_json(HARDWARE_FILE, {})
+        had_file = os.path.exists(HARDWARE_FILE)
+        drives = dict(old.get("drives") or {})
+        drives[part["uuid"]] = entry
+        save_json(HARDWARE_FILE, dict(old, drives=drives))
+        if not rebuild(log):
+            if had_file:
+                save_json(HARDWARE_FILE, old)
+            else:
+                os.remove(HARDWARE_FILE)
+            raise RuntimeError("That didn't work, so nothing was changed. The log says why.")
+        if not os.path.ismount(folder):
+            subprocess.run(["mount", folder], capture_output=True, timeout=300)
+    now = ("" if os.path.ismount(folder) else
+           " It didn't open now, but it opens at the next start.")
+    return (f"Done. {said} opens at every start now, in the folder {folder}, which the file "
+            f"manager shows. {size_text(used)} of {size_text(total)} is used. Nothing on it "
+            f"was changed.{now}{note}"
+            + (" To stop it, select it in Drives and press Stop opening it at start."
+               if on_arch() else " Undo is in Recent Changes."))
+
+
+def drive_stop(uuid, log):
+    """Disk Space, Drives: Stop opening it at start (sona drive-stop UUID,
+    as root): only a drive Sona Manager set up; nothing on it is changed."""
+    if os.geteuid() != 0:
+        raise RuntimeError("This needs to run as root: sona drive-stop UUID.")
+    if not re.fullmatch(r"[A-Za-z0-9-]{4,64}", uuid or ""):
+        raise RuntimeError(f"{uuid} is not a drive's UUID. sona drives lists them.")
+    if not on_arch():
+        need_flake()
+    entry = drives_at_start().get(uuid)
+    if entry is None:
+        raise RuntimeError("Sona Manager doesn't open that drive at start, so nothing was "
+                           "changed. A drive set up another way (in /etc/fstab, or the "
+                           "system's own setup) is left as it is.")
+    folder, said = entry.get("folder") or "", entry.get("name") or uuid
+    if on_arch():
+        with open(FSTAB) as f:
+            backend.write_fstab(fstab_without_drive(f.read(), uuid))
+    else:
+        old = load_json(HARDWARE_FILE, {})
+        drives = {k: v for k, v in (old.get("drives") or {}).items() if k != uuid}
+        new = {k: v for k, v in old.items() if k != "drives"}
+        if drives:
+            new["drives"] = drives
+        save_json(HARDWARE_FILE, new)
+        if not rebuild(log):
+            save_json(HARDWARE_FILE, old)
+            raise RuntimeError("That didn't work, so nothing was changed. The log says why.")
+    still = False
+    if folder.startswith(MEDIA_DIR + "/") and os.path.ismount(folder):
+        still = subprocess.run(["umount", folder], capture_output=True,
+                               timeout=120).returncode != 0
+    if folder.startswith(MEDIA_DIR + "/") and not still:
+        try:
+            os.rmdir(folder)
+        except OSError:
+            pass
+    return (f"Done. {said} doesn't open at start any more. Nothing on it was changed."
+            + (" It stays open until the computer restarts, as something is still using it."
+               if still else ""))
+
+
+def files_words(info):
+    """How much is on a part, and its first folders, as said before an erase."""
+    if info.get("note"):
+        return info["note"]
+    if info.get("used") is None:
+        return "what is on it can't be seen"
+    names = info.get("folders") or []
+    words = f"{size_text(info['used'])} used"
+    if names:
+        shown = names[:5]
+        words += (", with " + ", ".join(shown[:-1]) + (" and " if len(shown) > 1 else "")
+                  + shown[-1] + (f" and {len(names) - 5} more" if len(names) > 5 else ""))
+    else:
+        words += ", with no files in it"
+    return words
+
+
+def drive_look(dev):
+    """What is on a drive inside the computer, said before it is erased
+    (sona drive-look DRIVE, as root): each part, how much is used on it and
+    its first files and folders. A part that is not open is opened read
+    only in a private folder to look, and closed again; nothing is written
+    to the drive, not even a journal. The last line is for the window."""
+    if os.geteuid() != 0:
+        raise RuntimeError("This needs to run as root: sona drive-look DRIVE.")
+    drive, part = find_inside(dev)
+    if part is not None:
+        raise RuntimeError(f"{dev} is a part of a drive. Say the whole drive, for example "
+                           f"sona drive-look {drive['path']}.")
+    import tempfile
+    parts = []
+    for p in drive["parts"]:
+        info = {"name": p["name"], "kind": p["kind"], "label": p["label"], "size": p["size"],
+                "used": None, "folders": [], "note": ""}
+        if p["member"] or p["held"]:
+            info["note"] = p["member"] or "used by LVM, RAID or encryption"
+        elif p["kind"] == "swap":
+            info["note"] = "swap, which holds no files"
+        elif p["mounts"]:
+            where = p["mounts"][0]
+            try:
+                v = os.statvfs(where)
+                info["used"] = (v.f_blocks - v.f_bfree) * v.f_frsize
+                info["folders"] = sorted(n for n in os.listdir(where)
+                                         if n not in NOT_FILES and not n.startswith("."))
+            except OSError:
+                pass
+        elif p["kind"] in LOOK_OPTIONS or p["kind"] == "ntfs":
+            tmp = tempfile.mkdtemp(prefix="sona-drive-look-", dir="/run")
+            try:
+                for kind in drive_open_kinds(p["kind"]):
+                    got = subprocess.run(["mount", "-t", kind, "-o", LOOK_OPTIONS[kind],
+                                          p["path"], tmp], capture_output=True, timeout=120)
+                    if got.returncode == 0:
+                        try:
+                            v = os.statvfs(tmp)
+                            info["used"] = (v.f_blocks - v.f_bfree) * v.f_frsize
+                            info["folders"] = sorted(n for n in os.listdir(tmp)
+                                                     if n not in NOT_FILES and not n.startswith("."))
+                        finally:
+                            subprocess.run(["umount", tmp], capture_output=True, timeout=120)
+                        break
+            finally:
+                try:
+                    os.rmdir(tmp)
+                except OSError:
+                    pass
+        elif not p["kind"]:
+            info["note"] = "no file system, so nothing Sona Manager can read"
+        parts.append(info)
+    for info in parts:
+        print_safely(f"Found {info['name']}: {OPEN_KINDS.get(info['kind'], info['kind'] or 'nothing')}"
+                     f"{', named ' + info['label'] if info['label'] else ''}, "
+                     f"{size_text(info['size'])}, {files_words(info)}.")
+    if not parts:
+        print_safely(f"Found nothing on {drive_said(drive)}: it is empty.")
+    print_safely(f"To erase it: sona drive-erase {drive['path']} ext4 NAME {drive['identity']}"
+                 + (f" (but not now: {drive['busy']})" if drive["busy"] else ""))
+    return "Drive: " + json.dumps({"path": drive["path"], "identity": drive["identity"],
+                                   "busy": drive["busy"], "parts": parts})
+
+
+def drive_erase(dev, kind, label, identity, log):
+    """Disk Space, Drives: Erase and format, for a drive inside the computer
+    (sona drive-erase DRIVE KIND NAME CHECK, as root). The whole drive gets
+    one part, formatted as ext4, Btrfs, exFAT or NTFS with the name given.
+    CHECK is what drive-look said (its serial number, or its size), so the
+    drive erased is the one that was shown. Never a drive the computer runs
+    from, or one with any part open or used by something else: what the
+    window said is checked again here, and by the kernel itself last."""
+    if os.geteuid() != 0:
+        raise RuntimeError("This needs to run as root: sona drive-erase DRIVE KIND NAME CHECK.")
+    drive, part = find_inside(dev)
+    if part is not None:
+        raise RuntimeError(f"{dev} is a part of a drive. Erase and format erases the whole "
+                           f"drive: say {drive['path']}. Nothing was erased.")
+    said = drive_said(drive)
+    if drive["busy"]:
+        raise RuntimeError(drive["busy"] + " Nothing was erased.")
+    if identity != drive["identity"]:
+        raise RuntimeError(f"{dev} is not the drive that was shown (its serial number or size "
+                           "is not the same), so nothing was erased. Look again, and choose it "
+                           "again.")
+    if kind not in ERASE_KINDS:
+        raise RuntimeError("Choose ext4, btrfs, exfat or ntfs. Nothing was erased.")
+    if not shutil.which(ERASE_TOOLS[kind]):
+        raise RuntimeError(f"{ERASE_TOOLS[kind]} is not on this computer, so nothing was "
+                           "erased.")
+    problem = drive_label_problem(kind, label)
+    if problem:
+        raise RuntimeError(problem + " Nothing was erased.")
+    # sfdisk's --lock (util-linux 2.38 and later) keeps udev from looking at the drive while
+    # the new table goes on; checked before anything is erased.
+    lock = ["--lock"] if "--lock" in run_text(["sfdisk", "--help"], timeout=20) else []
+    # The kernel's own last word: a drive that anything has open (a part
+    # mounted, swap, LVM, RAID, a virtual machine) can't be had for this.
+    try:
+        os.close(os.open(dev, os.O_RDONLY | os.O_EXCL))
+    except OSError as e:
+        raise RuntimeError(f"{said} is in use ({e.strerror}), so nothing was erased.") from None
+    log(f"Progress: Erasing {said}.")
+
+    def step(argv, what, given=None):
+        got = subprocess.run(argv, input=given, capture_output=True, text=True,
+                             errors="replace", timeout=3600, env=dict(os.environ, LC_ALL="C.UTF-8"))
+        if got.returncode != 0:
+            last = [ln for ln in (got.stderr + got.stdout).splitlines() if ln.strip()]
+            raise RuntimeError(f"{what} didn't work: {last[-1].strip() if last else 'no reason given'}.")
+
+    # Each old part's file system first, then a new partition table over the old one
+    # (sfdisk wipes what else it finds; wipefs would refuse a whole drive's table without
+    # --force, which is not used here).
+    for p in drive["parts"]:
+        if p["path"] != dev:
+            step(["wipefs", "-a", p["path"]], f"Erasing {p['name']}")
+    if any(p["path"] == dev for p in drive["parts"]):
+        step(["wipefs", "-a", dev], f"Erasing {drive['name']}")
+
+    def settle():
+        if shutil.which("udevadm"):
+            subprocess.run(["udevadm", "settle", "--timeout=30"], capture_output=True,
+                           timeout=60)
+    settle()
+    step(["sfdisk", "--quiet", *lock, "--wipe", "always", "--wipe-partitions", "always", dev],
+         f"Making the new part on {drive['name']}",
+         f"label: gpt\n,,{ERASE_PART_TYPES[kind]}\n")
+    settle()
+    # The kernel must use the new table before anything is formatted: sfdisk does not fail
+    # when the kernel kept the old one (a part still busy), and mkfs would then format the
+    # old part's place.
+    try:
+        table = json.loads(run_text(["sfdisk", "--json", dev], timeout=30))["partitiontable"]
+        # In the drive's own sectors; the kernel says 512-byte ones.
+        want = int(table["partitions"][0]["start"]) * int(table.get("sectorsize") or 512) // 512
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise RuntimeError(f"The new partition table on {drive['name']} can't be read. "
+                           "Everything that was on the drive is gone; restart the computer, "
+                           "then try Erase and format again.") from None
+    import time
+    new = None
+    for attempt in range(60):
+        tree = run_text(["lsblk", "-J", "-o", "NAME,PATH,TYPE", dev], timeout=20)
+        try:
+            kids = json.loads(tree)["blockdevices"][0].get("children") or []
+        except (ValueError, KeyError, IndexError, TypeError):
+            kids = []
+        parts = [k for k in kids if k.get("type") == "part"]
+        try:
+            # Where the kernel has the part: in 512-byte sectors, as sfdisk says it.
+            with open(f"/sys/class/block/{parts[0]['name']}/start") as f:
+                start = f.read().strip()
+        except (OSError, IndexError, KeyError):
+            start = ""
+        if len(parts) == 1 and start == str(want) and os.path.exists(parts[0]["path"]):
+            new = parts[0]
+            break
+        if attempt == 10 and shutil.which("partx"):
+            subprocess.run(["partx", "-u", dev], capture_output=True, timeout=60)
+            settle()
+        time.sleep(0.5)
+    if not new:
+        raise RuntimeError(f"The computer doesn't use the new part on {drive['name']} yet "
+                           "(the drive was busy), so it was not formatted. Everything that "
+                           "was on the drive is gone; restart the computer, then try Erase "
+                           "and format again.")
+    log(f"Progress: Formatting {new['name']} as {kind}.")
+    name = ["-L", label] if label else []
+    step({"ext4": ["mkfs.ext4", "-F", "-q", *name, new["path"]],
+          "btrfs": ["mkfs.btrfs", "-f", "-q", *name, new["path"]],
+          "exfat": ["mkfs.exfat", *name, new["path"]],
+          "ntfs": ["mkfs.ntfs", "-Q", *name, new["path"]]}[kind],
+         f"Formatting {new['name']}")
+    uid, gid = drive_owner()
+    if kind in ("ext4", "btrfs") and uid:
+        # The new drive's top folder is the person's, not root's.
+        import tempfile
+        tmp = tempfile.mkdtemp(prefix="sona-drive-new-", dir="/run")
+        try:
+            if subprocess.run(["mount", "-t", kind, new["path"], tmp], capture_output=True,
+                              timeout=120).returncode == 0:
+                try:
+                    os.chown(tmp, uid, gid)
+                finally:
+                    subprocess.run(["umount", tmp], capture_output=True, timeout=120)
+        finally:
+            try:
+                os.rmdir(tmp)
+            except OSError:
+                pass
+    if shutil.which("udevadm"):
+        subprocess.run(["udevadm", "settle", "--timeout=30"], capture_output=True, timeout=60)
+    return (f"Erased {said} and formatted it as {OPEN_KINDS[kind]}"
+            f"{', named ' + label if label else ''}, in one part, {new['name']}. Everything "
+            "that was on it is gone.")
+
+
+# ---------- Password Manager's key ----------
+
+def password_store_dir():
+    """Where pass, and so Storm Dragon's Password Manager, keeps the
+    passwords."""
+    return os.environ.get("PASSWORD_STORE_DIR") or os.path.expanduser("~/.password-store")
+
+
+def password_store_key():
+    """The key Password Manager's store is locked with, as its .gpg-id
+    names it, or "" while it has none."""
+    try:
+        with open(os.path.join(password_store_dir(), ".gpg-id")) as f:
+            return " ".join(line.strip() for line in f if line.strip())
+    except OSError:
+        return ""
+
+
+def gpg_key_words(key):
+    """A key's name and email address, as GnuPG has them, or the key."""
+    gpg = shutil.which("gpg")
+    if not gpg or not key:
+        return key
+    try:
+        got = subprocess.run([gpg, "--batch", "--with-colons", "--list-keys", "--", key.split()[0]],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return key
+    for line in got.stdout.splitlines():
+        fields = line.split(":")
+        if fields[0] == "uid" and len(fields) > 9 and fields[9]:
+            return fields[9].replace("\\x3a", ":")
+    return key
+
+
+def make_password_key(name, email, passphrase):
+    """Make a GnuPG key for "name <email>", locked with passphrase, and lock
+    Password Manager's store (pass) with it, as "pass init" does for an
+    empty store. It used to be "gpg --quick-generate-key" in a terminal.
+    The passphrase goes to gpg on its input, never on a command line.
+    Returns the key's fingerprint."""
+    gpg = shutil.which("gpg")
+    if not gpg:
+        raise RuntimeError("GnuPG (gpg) is not on this computer, so no key can be made. "
+                           "Install gnupg in All Software first.")
+    if password_store_key():
+        raise RuntimeError("Password Manager has a key already, so nothing was made.")
+    store = password_store_dir()
+    for _root, _dirs, files in os.walk(store):
+        if any(f.endswith(".gpg") for f in files):
+            raise RuntimeError("Password Manager's folder has passwords in it but no key named "
+                               "for them, so nothing was made. Get Support can help.")
+    try:
+        got = subprocess.run(
+            [gpg, "--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0",
+             "--status-fd", "1", "--quick-generate-key", f"{name} <{email}>",
+             "default", "default", "never"],
+            input=passphrase + "\n", capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"GnuPG couldn't make the key: {e}") from None
+    fingerprint = next((line.split()[-1] for line in got.stdout.splitlines()
+                        if line.startswith("[GNUPG:] KEY_CREATED ")), "")
+    if got.returncode != 0 or not re.fullmatch(r"[0-9A-F]{40,64}", fingerprint):
+        said = [ln for ln in got.stderr.splitlines() if ln.strip()]
+        raise RuntimeError("GnuPG couldn't make the key"
+                           + (f": {said[-1].removeprefix('gpg: ')}" if said else "."))
+    os.makedirs(store, mode=0o700, exist_ok=True)
+    tmp = os.path.join(store, ".gpg-id.new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(fingerprint + "\n")
+    os.replace(tmp, os.path.join(store, ".gpg-id"))
+    return fingerprint
+
+
 def startup_add(path):
     os.makedirs(USER_AUTOSTART, exist_ok=True)
     target = os.path.join(USER_AUTOSTART, os.path.basename(path))
@@ -9115,10 +10316,10 @@ def reset_problem():
     plain installed Sona can: one whose /etc/nixos is still the one the
     installer made, with Sona Manager's files. A computer set up by hand
     (more files of its own, a flake.nix with more in it) would lose what
-    its person made, so it is turned down, and nothing is changed."""
+    its person made, so it is turned down, and nothing is changed. On Sona
+    on Arch the Arch backend says (sona_arch.py)."""
     if on_arch():
-        return ("Reset this computer is for Sona on NixOS. On this computer, use your "
-                "distribution's own way to start again.")
+        return backend.reset_problem()
     if not flake():
         return "This is the live system. There is nothing to reset."
     if flake() != PLAIN_SETUP:
@@ -9240,9 +10441,18 @@ def start_next_with(system, log):
     return False
 
 
+def reset_words(mode):
+    """What Reset this computer does, said before it asks."""
+    return backend.reset_words(mode) if on_arch() else RESET_WORDS[mode]
+
+
 def do_reset(mode, log, restart=True, keep_wifi=True):
     import time
     global REBUILT
+    if on_arch():
+        # Sona on Arch has no system to make again: its programs and services go back to the
+        # note of how it was set up (sona_arch.py, reset).
+        return backend.reset(mode, log, restart=restart, keep_wifi=keep_wifi)
     problem = reset_problem()
     if problem:
         raise RuntimeError(problem)
@@ -9322,7 +10532,7 @@ def reset_cli(args, log):
               "(with --no-wifi to remove the Wi-Fi networks too)")
         return 2
     problem = reset_problem()
-    if not problem and mode == "everything":
+    if not problem and mode == "everything" and not on_arch():
         try:
             reset_files(mode)
         except RuntimeError as e:
@@ -9331,7 +10541,7 @@ def reset_cli(args, log):
         print(problem)
         return 1
     if "--confirmed" not in flags:
-        print(RESET_WORDS[mode])
+        print(reset_words(mode))
         if mode == "everything":
             print("The Wi-Fi networks are removed too." if "--no-wifi" in flags else
                   "The Wi-Fi networks are kept (add --no-wifi to remove them too).")
@@ -12269,7 +13479,8 @@ def one_change_at_a_time(argv):
     import time
     # A child's Sona Kids tiles are in their home folder, not the system,
     # so choosing them goes on also while an update is building.
-    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] in (["face", "add"], ["kids", "tiles"]) or (
+    if LOCK is not None or argv[0] in UNLOCKED or argv[:2] in (["face", "add"], ["kids", "tiles"]) \
+            or argv[0] in DRIVE_UNLOCKED or (
             argv[0] in ("sighted-help", "sightedhelp") and argv[1:2] in (["stop"], ["off"])):
         return
     try:
@@ -12967,10 +14178,20 @@ def cli(argv):
         "user-remove": (1, "sona user-remove USERNAME"),
         "user-admin": (2, "sona user-admin USERNAME on (or off)"),
         "user-accessibility": (2, "sona user-accessibility USERNAME on (or off)"),
+        "user-shell": (2, "sona user-shell USERNAME zsh (or bash)"),
         "passwd": (1, "sona passwd USERNAME, then the password on a line by itself"),
         "autologin": (1, "sona autologin USERNAME (or off)"),
         "admin-password": (1, "sona admin-password on (or off)"),
         "set-time": (1, 'sona set-time "2026-12-16 16:45", when the time is not set from the internet'),
+        "drive-check": (1, "sona drive-check DEVICE, for example sona drive-check /dev/sdb1"),
+        "drive-repair": (1, "sona drive-repair DEVICE"),
+        "drive-format": (3, "sona drive-format DEVICE exfat (or ntfs, or vfat) NAME"),
+        "drive-use": (2, "sona drive-use PART NAME, for example sona drive-use /dev/sdb1 Photos: "
+                         "it opens at every start, as it is, in /media/Photos"),
+        "drive-stop": (1, "sona drive-stop UUID, with the UUID sona drives says"),
+        "drive-look": (1, "sona drive-look DRIVE, for example sona drive-look /dev/sdb"),
+        "drive-erase": (4, "sona drive-erase DRIVE ext4 (or btrfs, exfat or ntfs) NAME CHECK, "
+                           "with the CHECK that sona drive-look DRIVE says"),
         "tailscale-operator": (1, "sona tailscale-operator USERNAME, so that account can sign "
                                   "Tailscale in (then: tailscale up)"),
         "restore-system": (1, "sona restore-setup FOLDER"),
@@ -12982,7 +14203,8 @@ def cli(argv):
                          # and int() then failed after the password.
                          or (cmd == "revert" and not re.fullmatch(r"[0-9]+", args[0]))
                          or (cmd in ("user-admin", "user-accessibility")
-                             and args[1] not in ("on", "off"))):
+                             and args[1] not in ("on", "off"))
+                         or (cmd == "user-shell" and args[1] not in SHELL_WORDS)):
         print("Say it like this: " + wants[cmd][1])
         return 2
     try:
@@ -13037,7 +14259,7 @@ def cli(argv):
             print("Use sona password USER.")
             return 2
         elif on_arch() and cmd in ("user-add", "user-admin", "user-remove", "user-accessibility",
-                                  "passwd", "password") and args:
+                                  "user-shell", "passwd", "password") and args:
             code = as_root(argv)
             if code is not None:
                 return code
@@ -13051,6 +14273,14 @@ def cli(argv):
             except ValueError:
                 value = args[1]
             result_out(backend.set_setting(args[0], value, undo=cmd == "unset"))
+        elif on_arch() and cmd == "reset-record":
+            # Run as root by the installer (disc), convert.sh (convert) and the sona package's
+            # first update with it (update): the note Reset This Computer goes back to.
+            if os.geteuid() != 0 or len(args) not in (1, 2) or args[1:] not in ([], ["--again"]):
+                print("Say it like this, as root: sona reset-record disc (or convert, or update), "
+                      "with --again to make the note again.")
+                return 2
+            print(backend.record_install(args[0], again=args[1:] == ["--again"]))
         elif on_arch() and cmd == "clean":
             if args not in ([], ["all"]):
                 raise RuntimeError("Use sona clean or sona clean all.")
@@ -13266,9 +14496,44 @@ def cli(argv):
                 print(printer_add(args[0], args[1], log))
             else:
                 print(printer_remove(args[0]))
+        elif cmd in ("drive-check", "drive-repair", "drive-format"):
+            # Disk Space's Drives window: one part of a drive, checked,
+            # repaired or formatted (do_drive). Changes no system file.
+            code = as_root(argv)
+            if code is not None:
+                return code
+            print(do_drive(cmd.removeprefix("drive-"), args[0],
+                           args[1] if cmd == "drive-format" else None,
+                           args[2] if cmd == "drive-format" else ""))
+        elif cmd in ("drive-use", "drive-stop", "drive-look", "drive-erase"):
+            # Disk Space's Drives window, for drives inside the computer:
+            # open one at every start as it is (drive-use, drive-stop: a
+            # change to the system's setup, in Recent Changes on NixOS), or
+            # look at what is on one and erase it (drive-look, drive-erase).
+            code = as_root(argv)
+            if code is not None:
+                return code
+            if cmd == "drive-use":
+                result_out(drive_use(args[0], args[1], log))
+            elif cmd == "drive-stop":
+                result_out(drive_stop(args[0], log))
+            elif cmd == "drive-look":
+                print(drive_look(args[0]))
+            else:
+                print(drive_erase(*args, log))
+        elif cmd == "drives":
+            # What Disk Space's Drives window lists, and the UUIDs of the
+            # drives Sona Manager opens at every start.
+            rows = drive_rows()
+            for _key, words, what in rows:
+                print(words + (f" (UUID {what[1]})" if what[0] == "gone" else
+                               f" (UUID {what[1]['uuid']})" if what[0] == "part"
+                               and what[1]["sona"] else ""))
+            if not rows:
+                print("No drives found.")
         elif cmd in ("set", "unset", "user-add", "user-remove", "user-admin",
-                     "user-accessibility", "passwd", "autologin", "admin-password", "set-time",
-                     "tailscale-operator"):
+                     "user-accessibility", "user-shell", "passwd", "autologin", "admin-password",
+                     "set-time", "tailscale-operator"):
             code = as_root(argv)
             if code is not None:
                 return code
@@ -13296,6 +14561,8 @@ def cli(argv):
                 result_out(do_user_admin(args[0], args[1] == "on", log))
             elif cmd == "user-accessibility":
                 result_out(do_user_accessibility(args[0], args[1] == "on", log))
+            elif cmd == "user-shell":
+                result_out(do_user_shell(args[0], args[1], log))
             elif cmd == "set-time":
                 result_out(do_set_time(args[0], log))
             elif cmd == "tailscale-operator":
@@ -13383,9 +14650,9 @@ def cli(argv):
                 installed, _ = desktops_state()
                 print("Installed: " + ", ".join(desktop_name(d) for d in installed) + ".")
                 print(f"{desktop_name(desktop_choice())} starts when you log in.")
-                print("sona desktop sona (or mate, i3 or kde) chooses the one that starts. "
+                print("sona desktop sona (or mate, i3, kde or lindeck) chooses the one that starts. "
                       "sona desktop add NAME or sona desktop remove NAME installs or "
-                      "removes one (sona, mate, i3 or kde).")
+                      "removes one (sona, mate, i3, kde or lindeck).")
                 return 0
             if args[0] in idents and len(args) == 1:
                 which = args[0]
@@ -13400,7 +14667,7 @@ def cli(argv):
                     return 0
             if len(args) != 2 or args[0] not in ("add", "remove", "start") \
                     or args[1] not in idents:
-                print("sona desktop: say sona, mate, i3 or kde, or add, remove or start "
+                print("sona desktop: say sona, mate, i3, kde or lindeck, or add, remove or start "
                       "and one of them, for example: sona desktop add kde")
                 return 2
             try:
@@ -13751,8 +15018,8 @@ only switch on what you know you need.
 
 Accounts: the people who can log in. Add a person, change a password,
 make someone an administrator or not, turn accessibility on or off,
-choose who logs in automatically, or remove a person you added (their
-files stay). Accessibility on means the screen reader starts when that
+choose who logs in automatically, choose the shell their terminals start
+(Zsh or Bash), or remove a person you added (their files stay). Accessibility on means the screen reader starts when that
 person logs in. It is on for everyone unless you turn it off, for
 someone who doesn't need it. Control+Alt+N still starts the screen
 reader when it's off.
@@ -13796,7 +15063,11 @@ Documents folder.
 Disk Space: what is using the drive, and buttons to clean up old system
 versions, empty the trash and clear the cache. Scheduled cleaning chooses
 what Sona cleans by itself and how often: old system versions, old system
-logs, old files in your trash and old cache files.
+logs, old files in your trash and old cache files. Drives opens a drive
+inside the computer at every start as it is (Use this drive as it is),
+checks, repairs or formats a USB drive, memory card or Windows drive, and
+erases and formats a drive inside the computer, after saying what is on
+it and asking twice.
 
 Health Check: checks the internet, sound, Linda, disk space, background
 services, battery, clock and updates, and says what to do about
@@ -13849,7 +15120,8 @@ your programs, services and Linda settings.
 Control+Q: quit.
 Set Up Fingerprint (in the Actions menu, and in Sign-in and Security): talks
 you through it here, step by step. Sign-in and Security also has Test my
-fingerprint and Remove my fingerprints.
+fingerprint and Remove my fingerprints, and Make a key for Password
+Manager, which makes the key Password Manager locks your passwords with.
 F1: this help.
 
 When you log in, Sona checks for updates once a day and asks in a window
@@ -14153,6 +15425,9 @@ def run_gui(update=False, tab=None, fix=None):
                               ("Change pass_word...", self.change_password),
                               ("Ma_ke administrator, or not", self.toggle_admin),
                               ("Acc_essibility on or off", self.toggle_accessibility),
+                              # No letter of its own: none of its letters is
+                              # free (LESSONS.md, section 11).
+                              ("Terminal shell: Zsh or Bash...", self.choose_shell),
                               ("Au_tomatic login...", self.autologin),
                               ("Keyring _password question...", self.keyring_blank),
                               ("Password for s_ystem changes...", self.admin_password),
@@ -16236,11 +17511,20 @@ def run_gui(update=False, tab=None, fix=None):
                 return ""
             keep = self.selected(self.people)
             users = load_json(USERS_FILE, {})
+            usual = "bash" if on_arch() else "zsh"
+
+            def shell_words(name):
+                # Only when it isn't the usual one, which every line would
+                # otherwise repeat.
+                shell = login_shell(name)
+                return (f", terminal shell {SHELL_WORDS.get(shell, shell)}"
+                        if shell and shell != usual else "")
             self.fill(self.people, [
                 (name, f"{full} ({name})"
                        f"{', administrator' if admin else ''}"
                        f"{auto_words(name)}"
-                       f", accessibility {'on' if reader_at_login(users.get(name, {})) else 'off'}")
+                       f", accessibility {'on' if reader_at_login(users.get(name, {})) else 'off'}"
+                       f"{shell_words(name)}")
                 for name, full, admin, added in people()])
             self.reselect(self.people, keep)
 
@@ -16261,22 +17545,27 @@ def run_gui(update=False, tab=None, fix=None):
             self.refresh_datetime()
             self.tell(result, error)
 
-        def ask(self, text):
+        def ask(self, text, no_first=False):
+            """Yes or No. no_first: No is what Enter gives (always on Arch),
+            for a question about something that can't be undone."""
             q = Gtk.MessageDialog(transient_for=self, modal=True,
                                   message_type=Gtk.MessageType.QUESTION,
                                   buttons=Gtk.ButtonsType.YES_NO, text=text)
-            if on_arch():
+            if on_arch() or no_first:
                 q.set_default_response(Gtk.ResponseType.NO)
+            self.log_focus(q)
             answer = q.run()
             q.destroy()
             return answer == Gtk.ResponseType.YES
 
-        def form(self, title, fields, ok="_OK", check=None):
+        def form(self, title, fields, ok="_OK", check=None, intro=None):
             """A small dialog: fields are (label, kind, value) with kind
             "text", "password", "check", "file" (a text box with a Browse
             button beside it) or "choice" (a list to pick one from; its value
             is (choices, the one picked now) with choices a list of (id,
-            words)). Returns the values, or None."""
+            words)). intro: a few words above the fields, which are also the
+            dialog's description for a screen reader. Returns the values, or
+            None."""
             d = Gtk.Dialog(title=title, transient_for=self, modal=True)
             d.add_button("_Cancel", Gtk.ResponseType.CANCEL)
             d.add_button(ok, Gtk.ResponseType.OK)
@@ -16284,7 +17573,15 @@ def run_gui(update=False, tab=None, fix=None):
             grid = Gtk.Grid(row_spacing=6, column_spacing=6)
             grid.set_border_width(8)
             widgets = []
-            for i, (label, kind, value) in enumerate(fields):
+            first = 0
+            if intro:
+                words = Gtk.Label(label=intro, xalign=0)
+                words.set_line_wrap(True)
+                words.set_max_width_chars(60)
+                grid.attach(words, 0, 0, 3, 1)
+                d.get_accessible().set_description(intro)
+                first = 1
+            for i, (label, kind, value) in enumerate(fields, first):
                 if kind == "check":
                     w = Gtk.CheckButton.new_with_mnemonic(label)
                     w.set_active(bool(value))
@@ -16321,6 +17618,7 @@ def run_gui(update=False, tab=None, fix=None):
                         grid.attach(b, 2, i, 1, 1)
                 widgets.append(w)
             d.get_content_area().pack_start(grid, True, True, 0)
+            self.log_focus(d)
             d.show_all()
             while True:
                 if d.run() != Gtk.ResponseType.OK:
@@ -16426,6 +17724,28 @@ def run_gui(update=False, tab=None, fix=None):
                 self.work("Changing it. You may be asked for your password.",
                           self.as_root(["user-admin", name, "off" if admin else "on"]),
                           self.after_people)
+
+        def choose_shell(self):
+            """The shell the selected person's terminals start: Zsh or Bash
+            (sona user-shell). It used to need chsh, or configuration.nix."""
+            name = self.person()
+            if not name or not self.free() or not self.need_installed():
+                return
+            now = login_shell(name)
+            usual = "bash" if on_arch() else "zsh"
+            labels = {k: SHELL_WORDS[k] + (", Sona's usual" if k == usual else "")
+                      for k in ("zsh", "bash")}
+            # Opens on the one there is now (", now"); choosing it again, or
+            # Cancel, changes nothing.
+            got = self.choose_from(f"Terminal shell for {name}", list(labels), labels,
+                                   current=now if now in labels else None)
+            if not got:
+                self.say(f"Nothing changed: {name}'s terminal shell is "
+                         f"{SHELL_WORDS.get(now, now or 'not known')}.")
+                return
+            self.work(f"Changing {name}'s terminal shell to {SHELL_WORDS[got]}. You may be "
+                      "asked for your password.",
+                      self.as_root(["user-shell", name, got]), self.after_people)
 
         def toggle_accessibility(self):
             name = self.person()
@@ -20871,7 +22191,7 @@ def run_gui(update=False, tab=None, fix=None):
             chosen, running = desktop_choice(), desktop_running()
             rows = []
             for ident, name, about in DESKTOP_CHOICES:
-                if on_arch() and ident not in installed:
+                if on_arch() and ident not in installed and ident not in ARCH_DESKTOP_PACKAGES:
                     continue
                 state = ["installed" if ident in installed else "not installed"]
                 if ident == chosen:
@@ -20911,10 +22231,10 @@ def run_gui(update=False, tab=None, fix=None):
             ident = self.need(self.desktops, "No desktop is selected.")
             if not ident or not self.free() or not self.need_installed():
                 return
-            if on_arch():
-                self.tell("On Arch, desktops are installed with the package manager.", True)
-                return
             name = desktop_name(ident)
+            if on_arch():
+                self.arch_desktop_change(action, ident, name)
+                return
             try:
                 desktops_after(action, ident)
             except RuntimeError as e:
@@ -20954,6 +22274,33 @@ def run_gui(update=False, tab=None, fix=None):
             verb = {"add": "Installing", "remove": "Removing", "start": "Choosing"}[action]
             self.work(f"{verb} {name}. You may be asked for your password.",
                       self.as_root(["desktop", action, ident]), done)
+
+        def arch_desktop_change(self, action, ident, name):
+            """On Arch a desktop is a package: Sona Manager installs it (with the update of
+            the whole system that Arch needs) or removes it, as any program."""
+            package = ARCH_DESKTOP_PACKAGES.get(ident)
+            if action == "start" or not package:
+                self.tell("On Arch, " + name + (" is installed with the package manager." if not
+                          package else " starts for each person: Use the selected desktop."), True)
+                return
+            if action == "remove" and desktop_choice() == ident:
+                self.tell(f"{name} starts when you log in. Choose another desktop to use "
+                          "first, then remove it.", True)
+                return
+            question = (f"Install {name}? Sona Manager installs {package} and updates the "
+                        "whole Arch system, which needs the internet." if action == "add" else
+                        f"Remove {name}? Your settings for it stay in your home folder, so "
+                        "installing it again finds them.")
+            if not self.ask(question):
+                return
+
+            def done(result, error):
+                self.refresh_desktops()
+                self.tell(result + ("" if error or action == "remove" else
+                                    " To use it: Use the selected desktop, then log out."), error)
+            self.work(f"{'Installing' if action == 'add' else 'Removing'} {name}. You may be "
+                      "asked for your password.",
+                      self.as_root([action, package]), done)
 
         def build_menu(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -21460,6 +22807,7 @@ def run_gui(update=False, tab=None, fix=None):
                 ("Set up face recognition", self.face_setup),
                 ("Turn face recognition off", self.face_off),
                 ("Change my password", self.change_my_password),
+                ("Make a key for Password Manager...", self.make_pass_key),
             ])
             if on_arch():
                 btns += self.buttons(page, [("Firewall...", self.manage_firewall)])
@@ -21468,17 +22816,22 @@ def run_gui(update=False, tab=None, fix=None):
 
         def refresh_security(self):
             def read_state():
-                return fingerprint_reader(), ir_camera(), backend.face_status() if on_arch() else face_state()
+                key = password_store_key()
+                return (fingerprint_reader(), ir_camera(),
+                        backend.face_status() if on_arch() else face_state(),
+                        gpg_key_words(key) if key else "")
 
             def done(result, error):
                 if error:
                     self.say("Couldn't read the sign-in settings: " + str(result))
                     return
-                finger, cam, face = result
+                finger, cam, face, key = result
                 rows = [("finger", "Fingerprint reader: " + (finger or "none found")),
                         ("camera", "IR camera for face recognition: "
                                    + (cam[0] if cam else "none found")),
-                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off")))]
+                        ("face", "Face recognition: " + (face if on_arch() else ("on" if face else "off"))),
+                        ("pass-key", "Password Manager's key: " + (
+                            key or "none yet. Make a key for Password Manager makes one."))]
                 keep = self.selected(self.sec_list)
                 self.fill(self.sec_list, rows)
                 self.reselect(self.sec_list, keep)
@@ -21526,6 +22879,52 @@ def run_gui(update=False, tab=None, fix=None):
                         else "Turn face recognition off?"):
                 self.work("Turning face recognition off.", self.as_root(["face", "off"]),
                           lambda r, e: (self.tell(r, e), self.refresh_security()))
+
+        def make_pass_key(self):
+            """Make the GnuPG key Storm Dragon's Password Manager locks the
+            passwords with, and set its store to use it. It used to be
+            "gpg --quick-generate-key" in a terminal."""
+            if not self.free():
+                return
+            have = password_store_key()
+            if have:
+                self.tell(f"Password Manager has a key already: {gpg_key_words(have)}. Its "
+                          "passwords are locked with it, so no other is made.")
+                return
+            me = pwd.getpwuid(os.getuid())
+            full = (me.pw_gecos or "").split(",")[0].strip()
+
+            def check(v):
+                if not v[0].strip() or any(c in v[0] for c in "<>()\n"):
+                    return "Type your name, with no < > or brackets in it."
+                if not re.fullmatch(r"[^@\s<>()]+@[^@\s<>()]+\.[^@\s<>()]+", v[1].strip()):
+                    return "Type your email address, like pat@example.com."
+                if not v[2]:
+                    return "Type a passphrase. It unlocks your passwords."
+                if v[2] != v[3]:
+                    return "The two passphrases are different. Type them again."
+                return None
+            v = self.form("Make a key for Password Manager", [
+                ("Your _name:", "text", full),
+                ("Your _email address:", "text", ""),
+                ("_Passphrase (it unlocks your passwords):", "password", ""),
+                ("Passphrase a_gain:", "password", ""),
+            ], "_Make the key", check)
+            if not v:
+                return
+            name, email, passphrase = v[0].strip(), v[1].strip(), v[2]
+
+            def done(result, error):
+                self.refresh_security()
+                if error:
+                    self.tell(result, True)
+                    return
+                self.tell(f"Made your key, for {name} <{email}>, and Password Manager locks "
+                          "your passwords with it now: it opens straight to them. Keep the "
+                          "passphrase safe. Without it nobody, you too, can read the passwords. "
+                          "A window asks for it when Password Manager needs it.")
+            self.work("Making your key. This takes a few seconds.",
+                      lambda log: make_password_key(name, email, passphrase), done)
 
         def change_my_password(self):
             if not self.free():
@@ -23165,6 +24564,7 @@ def run_gui(update=False, tab=None, fix=None):
                     clear_cache)),
                 ("Scheduled cleaning", self.disk_schedule),
                 ("Look again", self.refresh_disk),
+                ("Drives: use, check, repair or format...", self.drives_window),
             ])
             # The number of the newest count of the disk space, and whether
             # it is still running. Coming back to the category while it
@@ -23173,6 +24573,400 @@ def run_gui(update=False, tab=None, fix=None):
             page.on_show = lambda: None if (self.disk.get_row_at_index(0)
                                             or self.disk_busy) else self.refresh_disk()
             self.add_tab(page, "_Disk Space", [self.disk] + btns, "disk")
+
+        def drives_window(self):
+            """USB drives, memory cards and the drives inside the computer.
+            A drive inside can be used as it is (opened at every start, in a
+            folder in /media, with nothing on it changed), or erased and
+            formatted after saying what is on it and asking twice; a USB
+            drive, memory card or Windows part can be checked (no changes),
+            repaired, or formatted. All of that used to need a terminal. A
+            part that is open is closed first (udisksctl, as this person)
+            and opened again after; root does the rest (sona drive-use,
+            drive-stop, drive-look, drive-erase, drive-check, drive-repair,
+            drive-format)."""
+            if not self.free():
+                return
+            d = Gtk.Dialog(title="Drives", transient_for=self, modal=True)
+            d.set_default_size(720, 520)
+            close = d.add_button("_Close", Gtk.ResponseType.CLOSE)
+            box = d.get_content_area()
+            box.set_spacing(6)
+            box.set_border_width(8)
+            note = Gtk.Label(xalign=0, label=(
+                "USB drives, memory cards and the drives inside the computer. Use this drive "
+                "as it is opens a drive inside the computer at every start, in a folder of "
+                "its own, and changes nothing on it. Check the selected drive looks for "
+                "problems and changes nothing; Repair fixes what it can. Erase and format "
+                "erases a drive, after saying what is on it and asking twice. The parts the "
+                "computer starts and runs from are never changed. To put a USB drive back as "
+                "it came, or write a disc image to it, use USB Utility, in All Software."))
+            note.set_line_wrap(True)
+            box.pack_start(note, False, False, 0)
+            lb = self.make_list("Drives", None, "No drives were found.")
+            box.pack_start(self.titled("Drives", lb), True, True, 0)
+            rows = {}
+
+            def refill(keep=None):
+                rows.clear()
+                listed = []
+                for key, words, what in drive_rows():
+                    rows[key] = what
+                    listed.append((key, words))
+                self.fill(lb, listed)
+                if keep:
+                    self.reselect(lb, keep)
+
+            def chosen():
+                key = self.selected(lb)
+                if not key or key not in rows:
+                    self.say("No drive is selected. Plug one in, then Look again.")
+                    return None
+                return rows[key]
+
+            def a_part(what, purpose):
+                """The part a button works on: the selected part, or the one
+                part of the selected drive."""
+                if what[0] in ("usb", "part"):
+                    return what[1]
+                if what[0] == "gone":
+                    self.say(f"{what[2].get('name') or 'That drive'} is not plugged in now.")
+                    return None
+                parts = [p for p in what[1]["parts"] if not p["system"]]
+                if len(parts) == 1:
+                    return parts[0]
+                self.say(f"Select one of its parts first, below it in the list, to {purpose}."
+                         if parts else f"{first_up(drive_said(what[1]))} has no part to "
+                         f"{purpose}.")
+                return None
+
+            def close_first(part, question):
+                """Close an open part (udisksctl, as this person) after asking."""
+                if not part["mounts"]:
+                    return True
+                if not self.ask(question):
+                    self.say("Nothing was done.")
+                    return False
+                got = subprocess.run(["udisksctl", "unmount", "-b", part["path"]],
+                                     capture_output=True, text=True)
+                if got.returncode != 0:
+                    self.tell(f"{part['name']} couldn't be closed, so nothing was done. "
+                              "Close the files and programs that use it, and try again.", True)
+                    return False
+                return True
+
+            def run(part, action, question, args, start_words):
+                """Close the part if it is open, run root's part, open it again."""
+                if question and not self.ask(question):
+                    self.say("Nothing was done.")
+                    return
+                was_open = bool(part["mounts"])
+                if was_open:
+                    got = subprocess.run(["udisksctl", "unmount", "-b", part["path"]],
+                                         capture_output=True, text=True)
+                    if got.returncode != 0:
+                        self.tell(f"{part['name']} couldn't be closed, so nothing was done. "
+                                  "Close the files and programs that use it, and try again.",
+                                  True)
+                        return
+
+                def done(result, error):
+                    if was_open and action != "format":
+                        subprocess.run(["udisksctl", "mount", "-b", part["path"]],
+                                       capture_output=True)
+                    elif action == "format" and not error:
+                        subprocess.run(["udisksctl", "mount", "-b", part["path"]],
+                                       capture_output=True)
+                    refill(part["path"])
+                    self.tell(result, error)
+                self.work(start_words, self.as_root(args), done)
+
+            def use_as_is():
+                what = chosen()
+                if not what:
+                    return
+                if what[0] == "usb":
+                    self.tell(f"{what[1]['name']} is on a USB drive or memory card, which opens "
+                              "by itself when it is plugged in. Use this drive as it is is for "
+                              "drives inside the computer.")
+                    return
+                if what[0] == "gone":
+                    self.say(f"{what[2].get('name') or 'That drive'} is not plugged in now. Stop "
+                             "opening it at start takes it off the list.")
+                    return
+                drive = what[1] if what[0] == "drive" else what[2]
+                if what[0] == "drive":
+                    shown = [p for p in drive["parts"] if not p["system"]]
+                    usable = [p for p in shown if not drive_use_problem(dict(p, mounts=[]), drive)]
+                    if not usable:
+                        self.tell(drive_use_problem(shown[0], drive) if shown else
+                                  f"This computer runs from {drive_said(drive)}, so it opens at "
+                                  "every start already." if drive["system"] else
+                                  f"{first_up(drive_said(drive))} is empty: it has no file "
+                                  "system to open. Erase and format makes it ready.", True)
+                        return
+                    part = usable[0] if len(usable) == 1 else {p["path"]: p for p in usable}.get(
+                        self.choose_from("Use which part as it is?", [p["path"] for p in usable],
+                                         {p["path"]: inside_part_words(p) for p in usable},
+                                         parent=d))
+                    if not part:
+                        self.say("Nothing was done.")
+                        return
+                else:
+                    part = what[1]
+                problem = drive_use_problem(dict(part, mounts=[]), drive)
+                if problem:
+                    self.tell(problem, True)
+                    return
+
+                def check_name(v):
+                    name = v[0].strip()
+                    return drive_folder_problem(name) or (
+                        None if drive_folder_free(os.path.join(MEDIA_DIR, name)) else
+                        f"Something is already at {MEDIA_DIR}/{name}. Choose another name.")
+                v = self.form(f"Use {part['name']} as it is", [
+                    ("_Folder name, in /media:", "text", drive_folder_suggestion(part)),
+                ], "_Open at every start", check_name, intro=(
+                    f"{inside_part_words(part)}. It opens at every start, in a folder of its "
+                    "own in /media, which the file manager shows. Nothing on the drive is "
+                    "changed."))
+                if not v:
+                    self.say("Nothing was done.")
+                    return
+                name = v[0].strip()
+                if not close_first(part, f"{part['name']} is open now, at {part['mounts'][0]}. "
+                                   "Close it, to open it at every start instead? Save and "
+                                   "close any files on it first." if part["mounts"] else ""):
+                    return
+
+                def done(result, error):
+                    refill(part["path"])
+                    self.tell(result, error)
+                self.work(f"Setting up {part['name']} to open at every start. You may be asked "
+                          "for your password.", self.as_root(["drive-use", part["path"], name]),
+                          done)
+
+            def stop_at_start():
+                what = chosen()
+                if not what:
+                    return
+                if what[0] == "gone":
+                    uuid, said = what[1], what[2].get("name") or what[1]
+                else:
+                    part = a_part(what, "stop opening it at start")
+                    if not part:
+                        return
+                    if not part.get("sona"):
+                        if part.get("at_start"):
+                            self.tell(f"{part['name']} opens at every start, at "
+                                      f"{part['at_start']}, by the system's own setup, not by "
+                                      "Sona Manager, so it is left as it is.")
+                        else:
+                            self.say(f"{part['name']} doesn't open at start.")
+                        return
+                    uuid, said = part["uuid"], part["label"] or part["name"]
+                if not self.ask(f"Stop opening {said} at start? Nothing on the drive is "
+                                "changed; it just isn't opened by itself any more."):
+                    self.say("Nothing was changed.")
+                    return
+
+                def done(result, error):
+                    refill(self.selected(lb))
+                    self.tell(result, error)
+                self.work(f"Changing it, so {said} doesn't open at start. You may be asked for "
+                          "your password.", self.as_root(["drive-stop", uuid]), done)
+
+            def check():
+                what = chosen()
+                part = a_part(what, "check it") if what else None
+                if not part:
+                    return
+                if part["kind"] not in DRIVE_KINDS:
+                    self.say(f"{part['name']} is not NTFS, exFAT or FAT32, so it can't be "
+                             "checked here.")
+                    return
+                run(part, "check", (f"{part['name']} is open. Close it for the check? Save "
+                                    "and close any files on it first; it opens again after.")
+                    if part["mounts"] else None,
+                    ["drive-check", part["path"]],
+                    f"Checking {part['name']}. You may be asked for your password.")
+
+            def repair():
+                what = chosen()
+                part = a_part(what, "repair it") if what else None
+                if not part:
+                    return
+                if part["kind"] not in DRIVE_KINDS:
+                    self.say(f"{part['name']} is not NTFS, exFAT or FAT32, so it can't be "
+                             "repaired here.")
+                    return
+                words = drive_words(part) if what[0] == "usb" else inside_part_words(part)
+                run(part, "repair", f"Repair {words}? Save and close any files on "
+                    "it first." + (" For a Windows drive, Windows' own check is better when "
+                                   "Windows is on this computer." if part["kind"] == "ntfs"
+                                   else ""),
+                    ["drive-repair", part["path"]],
+                    f"Repairing {part['name']}. You may be asked for your password.")
+
+            def format_part(part):
+                """A USB drive's or memory card's part: formatted as it is."""
+                if not part["removable"] or part["system"]:
+                    self.tell(f"{part['name']} is not a USB drive or memory card, so Sona "
+                              "Manager doesn't format it. Get Support can help with a drive "
+                              "inside the computer.", True)
+                    return
+                # The usual list to choose from, then the name: each one plain
+                # for a screen reader.
+                kind = self.choose_from(f"Format {part['name']} as", list(FORMAT_KINDS),
+                                        FORMAT_KINDS, parent=d)
+                if not kind:
+                    self.say("Nothing was done.")
+                    return
+                v = self.form(f"Format {part['name']} as {DRIVE_KINDS[kind]}", [
+                    ("_Name for the drive (can be left empty):", "text",
+                     part["label"][:LABEL_LENGTH[kind]]),
+                ], "_Format...", lambda v: drive_label_problem(kind, v[0].strip()))
+                if not v:
+                    self.say("Nothing was done.")
+                    return
+                label = v[0].strip()
+                run(part, "format", f"Format {drive_words(part)} as {DRIVE_KINDS[kind]}? "
+                    "Everything on it is erased, for good.",
+                    ["drive-format", part["path"], kind, label],
+                    f"Formatting {part['name']}. You may be asked for your password.")
+
+            def erase():
+                what = chosen()
+                if not what:
+                    return
+                if what[0] == "usb":
+                    format_part(what[1])
+                    return
+                if what[0] == "gone":
+                    self.say(f"{what[2].get('name') or 'That drive'} is not plugged in now.")
+                    return
+                drive = what[1] if what[0] == "drive" else what[2]
+                if drive["busy"]:
+                    self.tell(drive["busy"], True)
+                    return
+
+                def looked(result, error):
+                    if error:
+                        self.tell(result, True)
+                        return
+                    try:
+                        info = json.loads(result.split("Drive: ", 1)[1])
+                    except (IndexError, ValueError):
+                        self.tell("Sona Manager couldn't see what is on the drive, so nothing was "
+                                  "erased.", True)
+                        return
+                    if info.get("path") != drive["path"] or info.get("identity") != drive["identity"]:
+                        refill("disk:" + drive["path"])
+                        self.tell("The drives changed since the list was made, so nothing was "
+                                  "erased. Look at the list again, and choose the drive again.",
+                                  True)
+                        return
+                    if info.get("busy"):
+                        self.tell(info["busy"], True)
+                        return
+                    on_it = "; ".join(
+                        f"{p['name']}: {OPEN_KINDS.get(p['kind'], p['kind'] or 'no file system')}"
+                        f"{', named ' + p['label'] if p['label'] else ''}, "
+                        f"{size_text(p['size'])}, {files_words(p)}" for p in info["parts"])
+                    if not self.ask(
+                            f"Erase {drive_said(drive)}? On it now: "
+                            f"{on_it or 'nothing, it is empty'}. Everything on it is erased, for "
+                            "good. To keep the files, choose No, then Use this drive as it is.",
+                            no_first=True):
+                        self.say("Nothing was erased.")
+                        return
+                    kinds = [k for k in ERASE_KINDS if shutil.which(ERASE_TOOLS[k])]
+                    if not kinds:
+                        self.tell("No program to format drives is on this computer, so nothing "
+                                  "was erased.", True)
+                        return
+                    kind = self.choose_from(f"Format {drive['name']} as", kinds, ERASE_KINDS,
+                                            parent=d)
+                    if not kind:
+                        self.say("Nothing was erased.")
+                        return
+                    old = next((p["label"] for p in drive["parts"] if p["label"]), "")
+                    old = re.sub(r"[^A-Za-z0-9 _-]", "", old).strip()[:LABEL_LENGTH[kind]] or "Data"
+                    v = self.form(f"Name for {drive['name']}", [
+                        ("_Name for the drive:", "text", old),
+                    ], "_Next", lambda v: drive_label_problem(kind, v[0].strip()) or (
+                        None if v[0].strip() else "Type a name for the drive."))
+                    if not v:
+                        self.say("Nothing was erased.")
+                        return
+                    label = v[0].strip()
+                    warning = (f"Last warning: everything on {drive_said(drive)} is erased, "
+                               "for good.")
+                    self.say(warning)
+                    v = self.form("Last warning", [
+                        ("_Type the word erase to erase it:", "text", ""),
+                    ], "_Erase", intro=(warning + " To go on, type the word erase. Anything "
+                                        "else, or Cancel, erases nothing."))
+                    if not v or v[0].strip().lower() != "erase":
+                        self.tell("That wasn't the word erase, so nothing was erased." if v
+                                  else "Nothing was erased.")
+                        return
+
+                    def erased(result, error):
+                        refill("disk:" + drive["path"])
+                        if error:
+                            self.tell(result, True)
+                            return
+                        now = rows.get("disk:" + drive["path"])
+                        new = now[1]["parts"][0] if now and now[1]["parts"] else None
+                        folder = drive_folder_suggestion(new) if new else ""
+                        if not new:
+                            self.tell(result)
+                            return
+                        if not self.ask(f"{result}\n\nOpen it at every start, in the folder "
+                                        f"{MEDIA_DIR}/{folder}? The file manager shows it there."):
+                            self.say("It doesn't open at start. Use this drive as it is can do "
+                                     "that later.")
+                            return
+
+                        def done(result2, error2):
+                            refill(new["path"])
+                            self.tell(result2, error2)
+                        self.work(f"Setting up {new['name']} to open at every start. You may "
+                                  "be asked for your password.",
+                                  self.as_root(["drive-use", new["path"], folder]), done)
+                    self.work(f"Erasing {drive_said(drive)}. You may be asked for your "
+                              "password.", self.as_root(["drive-erase", drive["path"], kind,
+                                                         label, info["identity"]]), erased)
+                self.work(f"Looking at what is on {drive_said(drive)}. Nothing is changed. You "
+                          "may be asked for your password.",
+                          self.as_root(["drive-look", drive["path"]]), looked)
+
+            buttons = []
+            for label, fn in (("Use this drive as it is...", use_as_is),
+                              ("Stop opening it at start", stop_at_start),
+                              ("Check the selected drive", check),
+                              ("Repair the selected drive", repair),
+                              ("Erase and format the selected drive...", erase),
+                              ("Look again", lambda: (refill(self.selected(lb)),
+                                                      self.say(f"{len(rows)} found.")))):
+                b = Gtk.Button.new_with_label(label)
+                b.connect("clicked", lambda _w, f=fn: f())
+                buttons.append(b)
+            flow = Gtk.FlowBox()
+            flow.set_selection_mode(Gtk.SelectionMode.NONE)
+            flow.set_max_children_per_line(3)
+            for b in buttons:
+                flow.add(b)
+                b.get_parent().set_can_focus(False)
+            box.pack_start(flow, False, False, 0)
+            d.connect("key-press-event", lambda w, e: cycle_focus(d, [lb] + buttons + [close], e))
+            self.log_focus(d)
+            refill()
+            d.show_all()
+            (lb.get_row_at_index(0) or buttons[-1]).grab_focus()
+            d.run()
+            d.destroy()
 
         def refresh_disk(self):
             # Asked for again while a count is running (after cleaning up,
@@ -23551,12 +25345,13 @@ def run_gui(update=False, tab=None, fix=None):
                 self.tell(problem, True)
                 return
             try:
-                reset_files("everything")
+                if not on_arch():
+                    reset_files("everything")
             except (RuntimeError, OSError) as e:
                 self.tell(str(e), True)
                 return
             keep = self.reset_wifi.get_active()
-            words = RESET_WORDS["everything"] + (
+            words = reset_words("everything") + (
                 " The Wi-Fi networks are kept." if keep else
                 " The Wi-Fi networks are removed too.")
             if not self.ask(words + " Do you want to remove everything?"):
@@ -23583,7 +25378,7 @@ def run_gui(update=False, tab=None, fix=None):
             if problem:
                 self.tell(problem, True)
                 return
-            if not self.ask(RESET_WORDS["keep-files"] + " Reset this computer now?"):
+            if not self.ask(reset_words("keep-files") + " Reset this computer now?"):
                 self.say("Nothing was changed.")
                 return
             self.work("Resetting this computer, keeping your files. This takes some "

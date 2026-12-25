@@ -5,13 +5,18 @@
 #   sona-settings.json        settings changed in the System and Settings
 #                             tabs: { "name": { "loc": [ ... ], "value": ... } }
 #   sona-users.json           people added in the Accounts tab, who is an
-#                             administrator, and who has accessibility off
+#                             administrator, who has accessibility off, and
+#                             the shell each one's terminals start
 #   sona-hardware.json        fixes from the Hardware category, like
 #                             { "nvidia": { "package": "stable", "open": true,
 #                               "prime": { "nvidia": "PCI:1:0:0", "intel": ... } } }
 #                             and "maker-pins": { "patch": "[codec]..." }, the pin
 #                             settings of the sound chip from the maker's
-#                             own driver (Maker Tuning, sona-tune)
+#                             own driver (Maker Tuning, sona-tune), and
+#                             "drives": { "UUID": { "folder": "/media/Photos",
+#                               "kind": "ext4", "options": [ ... ], ... } },
+#                             drives inside the computer opened at every
+#                             start (Disk Space, Drives)
 #
 # flake.nix uses it like this:
 #   (import ./sona-extra.nix { dir = ./.; })
@@ -41,6 +46,12 @@ in
           extraGroups = [ "networkmanager" "audio" "video" "brlapi" ];
         })
         { extraGroups = lib.optional (p.admin or false) "wheel"; }
+        # The shell chosen in the Accounts tab (Terminal shell: Zsh or Bash).
+        # Over one written in configuration.nix too, as it is the newer
+        # choice; chsh alone is undone by the next rebuild.
+        (lib.mkIf (p ? shell) {
+          shell = lib.mkOverride 90 (if p.shell == "bash" then pkgs.bashInteractive else pkgs.zsh);
+        })
       ]) people;
       # Sona Kids accounts (Sona Manager's Family tab, kids.nix): a child's
       # account logs in to the locked kids launcher. "accessibility" starts
@@ -140,6 +151,18 @@ in
     }
     ++ lib.optional (hardware.all-firmware or false) {
       hardware.enableAllFirmware = true;
+    }
+    # Drives inside the computer opened at every start as they are (Disk
+    # Space, Drives: Use this drive as it is; sona drive-use), each by its
+    # UUID, in its folder in /media, with the options Sona Manager chose
+    # (nofail among them: a drive that is gone never stops the start).
+    ++ lib.optional (hardware ? drives) {
+      fileSystems = lib.mapAttrs' (uuid: d: lib.nameValuePair d.folder {
+        device = "/dev/disk/by-uuid/${uuid}";
+        fsType = d.kind;
+        options = d.options;
+        noCheck = !(d.check or false);
+      }) hardware.drives;
     }
   );
 }

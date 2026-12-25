@@ -33,7 +33,7 @@
   libxcb, libxkbcommon, wayland, libGL, libdecor, zlib, openssl, curl, libdrm, mesa }:
 
 let
-  version = "1.95.0-20261217.8";
+  version = "1.95.0-20261224.1";
   libs = lib.makeLibraryPath [
     stdenv.cc.cc.lib dbus libarchive speechd alsa-lib libpulseaudio pipewire libx11 libxext
     libxcursor libxi libxrandr libxfixes libxrender libxscrnsaver libxcb libxkbcommon
@@ -45,7 +45,7 @@ stdenvNoCC.mkDerivation {
   inherit version;
   src = fetchurl {
     url = "https://sonalinux.com/games/mega-city-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-GlR09HkyXmkepiACn5oXj2u47HSBzlpJ7KzToZ2T5kk=";
+    hash = "sha256-pIUR22BBJ+ME86TVRHwwqZLJFn+9oKaEWB0/7awqpp4=";
   };
   sourceRoot = "mega-city";
   dontConfigure = true;

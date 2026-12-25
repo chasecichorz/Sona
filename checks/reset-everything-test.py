@@ -12,7 +12,9 @@
 #     of the setup and asks for the first-start setup;
 #   - after the restart the account and its home folder are gone, the Wi-Fi
 #     network is kept (Keep Wi-Fi networks is on), and nobody is logged in:
-#     the first-start setup is on the first text screen instead, and talks
+#     the talking text setup is on the first text screen instead (made to
+#     come instead of the graphical one, as on a computer where the graphics
+#     didn't come up before), and talks
 #     (what the sound card plays is recorded into this build's result,
 #     1-first-start.wav, and its words are in the log as "Said:" lines);
 #   - typed at on the machine's own keyboard (speed, name, account name,
@@ -140,6 +142,10 @@ with subtest("sona reset everything"):
     machine.succeed("test -e /var/lib/sona/first-start")
     machine.succeed("grep -q olduser /var/lib/sona/reset-pending.json")
     machine.succeed("grep -q 'switch-to-configuration boot' /tmp/ran")
+    # This test is the talking text setup's: as if the graphical setup had
+    # not come up here before (sona-first-start-graphical, which has a test
+    # of its own, sona-first-start-graphical-test).
+    machine.succeed("touch /var/lib/sona/first-start-text")
 
 with subtest("After the restart: everything removed, the first-start setup talks"):
     machine.shutdown()
@@ -171,9 +177,13 @@ with subtest("Driving the setup by keyboard makes a new account"):
     machine.send_chars("pw-kim-1\n")
     said("Should this computer log you in by itself", timeout=60)
     machine.send_chars("n")
-    # No internet and no Wi-Fi card in the machine: say no to looking again.
-    said("Look for networks again?", timeout=120)
-    machine.send_chars("n")
+    # No Wi-Fi card in the machine: without internet, say no to looking
+    # again. (A test machine can have the internet, too: then it says so
+    # and goes on.)
+    machine.wait_until_succeeds(f"{SAID} | grep -F 'Said: ' | grep -qF -e 'Look for networks "
+                                "again?' -e 'This computer is online.'", timeout=120)
+    if "Look for networks again?" in machine.succeed(SAID):
+        machine.send_chars("n")
     said("The name of this computer on the network", timeout=60)
     machine.send_key("ret")
     said("Ready.", timeout=60)
@@ -187,6 +197,8 @@ with subtest("At the next start: the setup is done, and kim logs in"):
     print(machine.succeed("journalctl -b -1 -u sona-first-start -o cat | grep 'Said: '"))
     machine.succeed("journalctl -b -1 -u sona-first-start -o cat | grep -q 'Said: All done.'")
     machine.succeed("test ! -e /var/lib/sona/first-start")
+    machine.succeed("test ! -e /var/lib/sona/first-start-text")
+    machine.succeed("journalctl -b -1 -u sona-first-start-graphical -o cat | grep -q 'the text setup takes over'")
     machine.fail("systemctl is-active sona-first-start.service")
     machine.succeed("id kim | grep -q wheel")
     machine.succeed("grep -q '\"kim\"' /etc/nixos/sona-users.json")
@@ -196,9 +208,19 @@ with subtest("At the next start: the setup is done, and kim logs in"):
     machine.succeed("grep -q '\"percent\": 20\\|\"percent\": 10' /etc/nixos/sona-speech-rate.json")
     # The second text screen (the login screen's desktop has the first
     # place now).
-    machine.succeed("chvt 2")
-    machine.wait_until_tty_matches("2", "login: ", timeout=120)
-    machine.send_chars("kim\n")
-    machine.wait_until_tty_matches("2", "Password: ")
+    # The login screen, starting just now, can take the first screen back
+    # after the switch to the second one, and the keys with it (seen
+    # December 24, 2026): switched again, and typed again, if so.
+    for attempt in range(4):
+        machine.succeed("chvt 2")
+        machine.wait_until_tty_matches("2", "login: ", timeout=120)
+        machine.send_chars("kim\n")
+        try:
+            machine.wait_until_tty_matches("2", "Password: ", timeout=20)
+            break
+        except Exception:
+            print(f"No password question after typing kim ({attempt + 1}); again.")
+    else:
+        raise AssertionError("The text screen's login never asked for the password.")
     machine.send_chars("pw-kim-1\n")
     machine.wait_until_succeeds("loginctl list-sessions --no-legend | grep -q kim", timeout=60)

@@ -7,7 +7,7 @@ If you don't want something, it can be turned off or changed as each entry
 says.
 
 
-December 24, 2026
+December 25, 2026
 -----------------
 
 - Sona on Arch: Sona Chat, Mumble voice chat in a window made for screen
@@ -15,6 +15,257 @@ December 24, 2026
   (or sona add barnard). Barnard in the terminal is Sona's own too, with
   Sona's changes (sona add barnard-terminal), in place of barnard-git. Both
   update with Sona's other apps. Nothing changes unless you install them.
+
+- Ho ho ho! On Christmas Day, Sona says "Merry Christmas from the Sona
+  team" once, in your screen reader's voice, about a minute after you log
+  in. If your computer was already on through the night, it waits until
+  8 in the morning. It is said once a year, on December 25 only, and
+  changes nothing else.
+
+
+December 24, 2026
+-----------------
+
+- Mega City, Chase's online audio game, has its biggest update: it is now
+  a whole city life, with everything from Open World. 14 towns to travel
+  between by car, bus, train, plane or taxi, dollars and a bank with a
+  card, jobs, college, homes, family and children, friends visiting, ride
+  share with real players, shops, music for each place, and the weather.
+  Characters you already have are kept, and coins become dollars once.
+  Its server on sonalinux.com is open again. Install it in Sona Manager,
+  All Software, Games, or with: sona add sona-mega-city. If you have it
+  already, Update everything brings the new version.
+
+- Fixed: some laptops had Wi-Fi but no internet after the last update.
+  The new Linux kernel 7.4 broke Realtek's newest Wi-Fi cards (RTL8922AE):
+  they joined the network, but no web page or program could reach the
+  internet. Sona stays on kernel 7.3 until a fixed 7.4 is out. If your
+  laptop has no internet, choose the earlier Sona version at startup,
+  then run Update everything again.
+
+- LinDeck Classic, Aaron's desktop that works as Windows XP and 7 do, is
+  now one of the desktops in Sona Manager, Desktops: a taskbar with the
+  Start button on the Windows key, Explorer, Notepad, Control Panel and
+  Task Manager, with Windows' keys. It is not installed unless you choose
+  it: Desktops, LinDeck Classic, Install the selected desktop, then Use
+  the selected desktop, and log out (or "sona desktop add lindeck", then
+  "sona desktop lindeck"). On Sona it starts the screen reader you chose,
+  and only once; its lock screen (Windows+L) asks for your password; and
+  Add or Remove Programs, the time zone and Change Password go through
+  Sona Manager. Remove the selected desktop takes it away again.
+
+- Berry Burst Radio, by Jessica Mangan, is now one of the programs made
+  by the Sona team. It plays live radio stations from all over the world
+  and any internet radio stream, and can make a station sound like one
+  of 3,991 real radios, police scanners and weather radios among them.
+  It also records what you listen to. It is not installed unless you add
+  it: Sona Manager, All Software, Made by the Sona team, Berry Burst
+  Radio, or "sona add berry-burst-radio" in a terminal. Uninstall in
+  Installed Programs takes it away again.
+
+- Sona on Arch: when Sona Manager stops a change because pacman would
+  remove a program and nothing would take its place, it now says which
+  programs, and what to do: remove them in Installed Programs first, then
+  try again. Before, it only said "Pacman proposed removing other
+  packages". A package that Arch or Sona renames (Arch's sdl2 became
+  sdl2-compat) is still replaced by itself during an update.
+
+- Drives inside the computer, in Sona Manager's Drives (Disk Space,
+  "Drives: use, check, repair or format"). A drive you moved into the
+  computer, with its files on it, opens at every start just as it is:
+  select it and press "Use this drive as it is". Nothing on it is
+  changed. It opens in a folder named after it, such as /media/Photos,
+  which the file manager shows. ext4, Btrfs, NTFS, exFAT and FAT32 drives
+  work. If the drive is ever gone, the computer still starts. Undo in
+  Recent Changes, or "Stop opening it at start", takes it back. The list
+  says each drive's model and size, each part's file system, name and
+  how full it is, whether it is open, and which drive the computer runs
+  from. "Erase and format" can now also erase a drive inside the
+  computer, as ext4, Btrfs, exFAT or NTFS, with a name you choose: it
+  first says what is on the drive and asks, then asks you to type the
+  word erase, and says a last warning. It never erases the drive the
+  computer runs from, or one that is open or in use as swap, LVM, RAID
+  or encryption. Afterwards it offers to open the drive at every start.
+  Checking and repairing Windows drives now works with Sona's newer NTFS
+  tools too. In a terminal: sona drives, drive-use, drive-stop,
+  drive-look and drive-erase.
+
+- SonoBus can now be set up as fully as in SonoBus's own window. You can
+  choose your send quality (Opus from 16 to 256 kilobits a second for
+  each channel, or PCM 16, 24 or 32 bit) with Control+Shift+S, and mono or
+  stereo with Control+Shift+O. For each person in the People list you can
+  set their pan (Shift+Left and Shift+Right), the quality you ask them to
+  send you (Q) and the quality you send them (Shift+Q), whether they get
+  your sound (D), and their jitter buffer, automatic or fixed in
+  milliseconds (B), with a reset (R). L says their level, delay and packet
+  loss when you ask, instead of the delay changing in their line all the
+  time. Alt+Enter or F4 shows all of one person's settings together. Also
+  new: a level for hearing yourself, everyone's volume and muting
+  everyone, the metronome, what is recorded and in which format (F7),
+  public groups (Control+G), copying a group's link (Control+K) and adding
+  a group from one, the sound device's buffer size and a fixed network
+  port. Every one of them has a control you can see and a key; F1 in
+  SonoBus lists them. Your choices are kept, and nothing you set before
+  changes. SonoBus is in Sona Manager's All Software, Made by the Sona
+  team, if it is not installed yet.
+
+- After Reset this computer, Remove everything, the first-start setup
+  that makes the new account now opens in a window that Linda reads,
+  instead of a text screen that talks by itself. It asks the same
+  questions: how fast to speak (said by itself first, before Linda
+  starts), your name, the account name, a password twice, whether the
+  computer logs you in by itself, Wi-Fi if the computer is not online,
+  and the computer's name, then reads your answers on a Ready page where
+  each one can be changed. Every page has buttons as well as keys: Back
+  (Escape), Repeat question (F1), Next (Enter), and Use the text setup
+  (Alt+T). The talking text setup is still there: Alt+T switches to it,
+  and it takes over by itself when the graphics or Linda don't come up.
+  Nothing changes for a computer that is not reset.
+
+- Linda, the screen reader, is at its newest version (December 24). Among
+  what is new: Evolution's message text can be read and edited when you
+  write an email, long text boxes in Chromium-based browsers are read
+  faster and in the right order, new messages are announced in
+  Konversation, read-only chat transcripts in Qt programs can be read
+  with the arrow keys, punctuation is said when moving by word, and Linda
+  speaks German messages. Linda's own engine is now
+  built in C++ instead of Rust; nothing changes in how you use it. Your
+  Linda settings stay as they were.
+
+- The login screen talks again when automatic login is off. On a computer
+  where the login screen's voice took more than a few seconds to start,
+  the login screen gave up on it, spoke into a sound output nobody hears,
+  and then said nothing at all. It now waits for its voice and says "Sona
+  login" and the rest when the voice is ready, and if it ever has to speak
+  by itself, it says where you are again once its voice is back. It was
+  also silent after someone else had used the computer and logged out:
+  the sound helper of the desktop (sona-sound watch) left a small program
+  behind, which kept that person's sound running and the sound card with
+  it. Now it ends with the desktop. Reported with the feedback form.
+  Nothing to change on your side; it works after the next restart.
+
+- Postroom can tell you about new mail while it is closed. Each account
+  has a switch for it in Postroom's File, Edit Account: "Tell me about new
+  mail when Postroom is closed" (Alt+A there). While it is on, Postroom
+  watches that account's Inbox from the moment you log in. New mail gets
+  Postroom's sound and a notification that your screen reader reads; Enter
+  on it in the Notifications list (Super+N) opens that message in
+  Postroom. Mail comes at once where the mail server allows it (Gmail,
+  Outlook, iCloud and most others). Do not disturb (Super+Control+N) keeps
+  it quiet. Nothing is said twice, and nothing while Postroom's window is
+  open. New accounts have it on. Accounts you already have are not turned
+  on by themselves: the first time the new Postroom starts, it asks once
+  for each ("New mail in Personal while Postroom is closed?"). To turn it
+  off, switch it off in File, Edit Account; with every switch off it stops
+  at once and no longer starts when you log in. Also new in Postroom: after
+  you send a message, Edit Account and closing Postroom no longer wait as
+  if it were still sending.
+
+- Sona Chat lets you hear yourself. Monitor my audio plays your own voice
+  while you talk, exactly as the others in the channel hear it, after the
+  audio quality you chose: check your microphone level, the quality and
+  background noise. To turn it on, press F8 in Sona Chat, or use the
+  Monitor my audio check box under the message box, the Self menu or
+  Settings; F8 again turns it off, and Sona Chat says "on" and "off".
+  Alt+Shift+Up and Alt+Shift+Down change its volume (also the slider
+  beside it, and Settings). Test my microphone (Shift+F8) does the same
+  when you are not talking, or not connected at all, and sends nothing,
+  so nobody else hears it. Use headphones: from speakers the microphone
+  hears you again and you get an echo. It is off until you turn it on.
+
+- The Gemini Window's and the Antigravity Window's sign-in choice for
+  Vertex AI now says it is only for a computer where Google Cloud is
+  already set up (with gcloud, a terminal program); the other choices need
+  no terminal. The manual says CodeRabbit is a terminal tool for
+  programmers that nothing else needs.
+
+- Drives, on Sona Manager's Disk Space page ("Drives: check, repair or
+  format"), checks, repairs and formats USB drives, memory cards and
+  Windows drives with no terminal. Check changes nothing; Repair fixes what
+  it can; Format erases a USB drive or memory card as exFAT, NTFS or FAT32,
+  with a name you choose, after asking. A drive that is open is closed
+  first and opened again after. Drives inside the computer are never
+  formatted, and the parts the computer starts and runs from are not
+  listed. In a terminal: sona drive-check, drive-repair and drive-format.
+
+- Sona on Arch: Sona Manager's updates go through again when Arch replaces
+  a package. Arch renamed sdl2 to sdl2-compat, and Sona Manager's guard
+  against programs being removed stopped the whole update, on every Arch
+  computer with sdl2, with "Pacman proposed removing other packages". Now
+  Sona Manager says "sdl2 is replaced by sdl2-compat, as its software
+  source says" and updates. It does that only for Arch's own sources and
+  Sona's, while they are signed, and never for speech, sound or the
+  desktop: a replacement from any other source still stops the update.
+  Nothing to change on your side. Nothing changes on NixOS.
+
+- Fun with Language 1.2.0 has 8-bit sounds, like an old game console:
+  square and pulse waves, a triangle bass, bursts of noise, a fast
+  arpeggio when you win and a quick falling sweep when a letter drops in
+  Letris. To pick them: open Settings (E on the main menu), press Alt+C
+  for Sound scheme, and press Down to choose "8-bit, like an old game
+  console". You hear a short sample at once, and the choice is kept. Up
+  goes back to the soft sounds, which stay the usual; Alt+O plays the
+  sample again. Update everything brings it if you have Fun with Language.
+
+- Sona on Arch: Reset This Computer (Sona Manager, Updates and Help), as on
+  NixOS. Keep my files puts the programs, services and settings back to how
+  Sona was set up, and each account's settings back to Sona's own at the
+  restart, keeping files, accounts, Wi-Fi, Linda's voice and speed, the
+  kernels and drivers. Remove everything also removes every account, and
+  the talking first-start setup makes a new one. It explains everything and
+  asks first, and makes a restore point first where Snapper is set up. In a
+  terminal: sona reset keep-files, or sona reset everything. Nothing changes
+  unless you choose it.
+
+- Sona on Arch: the repair menu (sona-repair, and the console menu after a
+  text console login) can go back to a restore point: it lists them and
+  chooses one for the next start. Sona Assist is no longer offered there,
+  because it is part of Sona on NixOS only. Nothing changes on NixOS.
+
+- Sona on Arch: i3 with I38 can be chosen in Sona Manager's Desktops, as on
+  NixOS. Install the selected desktop installs it (the sona-i3 package),
+  then Use the selected desktop chooses it for your account from your next
+  log in. The Sona desktop stays the default; nothing changes unless you
+  choose i3.
+
+- i3 with I38: at your first log in to i3, I38's setup no longer leaves a
+  startup entry for Orca in your home folder, which made Orca talk over
+  Linda in every desktop. Your screen reader stays the one you chose.
+
+- Sona Virtual Machines, Chase's program for virtual machines, can now be
+  installed. It runs Windows and Linux in QEMU and KVM machines, in a
+  window made for screen readers and laid out like VMware Workstation:
+  Windows can install itself, with NVDA talking at the first sign-in, and
+  there are snapshots, shared folders and USB devices. The machines are
+  your own and need no administrator password. To install it: Sona
+  Manager, All Software, Made by the Sona team, Sona Virtual Machines,
+  Install, or in a terminal: sona add sona-virtual-machines. Installing it
+  also lets a machine take a USB device you plug in. It is not installed
+  unless you choose it. To remove it: Sona Manager, Installed Programs,
+  or sona remove sona-virtual-machines. Your machines and their disks stay
+  in ~/.local/share/sona-virtual-machines. It updates every day, like
+  Sona's other apps.
+
+- Make a key for Password Manager, on Sona Manager's Sign-in and Security
+  page, makes the GnuPG key that Storm Dragon's Password Manager locks your
+  passwords with, with no terminal: your name, your email address and a
+  passphrase typed twice. Password Manager then opens straight to your
+  passwords. The list on that page says which key it uses. It only makes a
+  key when Password Manager has none, so a key you already use is never
+  replaced.
+
+- Terminal shell: Zsh or Bash, on Sona Manager's Accounts page, chooses the
+  shell the selected person's terminals start, with no terminal. Zsh stays
+  Sona's usual; the list of people says when someone has another. It used
+  to need chsh, which the next update undid on NixOS, or a line in
+  configuration.nix. In a terminal: sona user-shell NAME bash (or zsh).
+
+- Open on the NVIDIA card: on a laptop with Intel or AMD graphics and an
+  NVIDIA card set up in Sona Manager's Hardware category, a program's own
+  menu in the Main Menu (the Menu key or Shift+F10 on it) has "Open on the
+  NVIDIA card", so a game can run on the NVIDIA card with no terminal. It
+  used to be nvidia-offload in a terminal, which still works. Other
+  computers don't show it.
 
 - Sona Kids: Choose the tiles for the selected account, on Sona Manager's
   Family page, chooses a child's tiles with no terminal. Each of Sona's

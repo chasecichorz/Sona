@@ -55,6 +55,9 @@ let
   google-voice = pkgs.callPackage ./google-voice.nix { };
   # Sona Magnifier, the screen magnifier (its keys: sona-desktop.nix).
   sona-magnifier = pkgs.callPackage "${sonaApps.sona-magnifier}/package.nix" { };
+  # Sona Virtual Machines (github.com/sona-linux/sona-virtual-machines),
+  # offered in All Software; see "Virtual machines" below.
+  sona-virtual-machines = pkgs.callPackage "${sonaApps.sona-virtual-machines}/package.nix" { };
   coderabbit = pkgs.callPackage "${sonaApps.coderabbit}/package.nix" { };
   barnard = pkgs.callPackage ./barnard.nix { src = sonaApps.sona-chat; };
   # Sona Chat: its window (barnard-window.nix) and the engine under it, the
@@ -597,9 +600,10 @@ in
   services.gnome.at-spi2-core.enable = true;
 
   # Linda starts at every login in Sona's own desktops: the Sona desktop
-  # (sona-session starts it before the other startup programs), MATE, i3
-  # and KDE. It is a plain startup entry, so the desktop itself starts it,
-  # and nothing stands between them. Other desktops (GNOME, Cinnamon and
+  # (sona-session starts it before the other startup programs), MATE, i3,
+  # KDE and LinDeck Classic (whose own start of Linda is off on Sona). It
+  # is a plain startup entry, so the desktop itself starts it, and nothing
+  # stands between them. Other desktops (GNOME, Cinnamon and
   # the rest) start the screen reader their own settings say.
   #
   # To turn it off for yourself: Sona Manager, Startup Programs, or a
@@ -620,7 +624,7 @@ in
     Name=Screen reader
     Comment=Starts Linda at login. To turn it off, choose another screen reader in Sona Manager, Speech, or switch it off in Startup Programs
     Exec=sona-reader at-login linda
-    OnlyShowIn=Sona;MATE;i3;KDE;
+    OnlyShowIn=Sona;MATE;i3;KDE;LinDeck;
     NoDisplay=true
   '';
 
@@ -826,10 +830,13 @@ in
   # with the kernel's own drivers already; this adds the tools to check,
   # format and name them in a terminal, and mounting them there too
   # (December 21, 2026: a Windows drive could not be opened in a terminal).
-  # mkDefault: one computer can still turn either off.
+  # mkDefault: one computer can still turn either off. Btrfs too, so
+  # Sona Manager's Drives can format a drive inside the computer as Btrfs
+  # and open one at every start (December 24, 2026).
   boot.supportedFilesystems = {
     ntfs = lib.mkDefault true;
     exfat = lib.mkDefault true;
+    btrfs = lib.mkDefault true;
   };
 
   # ===== Graphics =====
@@ -1034,6 +1041,19 @@ in
   # Wine Access once; kept, as other programs' helpers are found there now.
   environment.pathsToLink = [ "/libexec" ];
 
+  # ===== Virtual machines =====
+
+  # Sona Virtual Machines, when it is installed (Sona Manager, All
+  # Software, or "sona add sona-virtual-machines"). Its machines run in
+  # the person's own libvirt session (qemu:///session), which the program
+  # starts itself, with the QEMU, libvirt, UEFI firmware (Secure Boot
+  # with Microsoft's keys too) and TPM emulator it brings. So no system
+  # service and no group are needed, and no password is asked. What it
+  # cannot bring: the helper that lets a person hand a USB device to a
+  # machine (spice-client-glib-usb-acl-helper, a setuid program in
+  # /run/wrappers/bin). Removing the program takes that away again.
+  virtualisation.spiceUSBRedirection.enable = lib.mkIf (have "sona-virtual-machines") true;
+
   # ===== Virtual Cables =====
 
   # The background services that keep each virtual cable running
@@ -1118,6 +1138,9 @@ in
   # focus, reading highlighted text aloud. Waits for Super+Alt+M; nothing
   # runs until then (the desktop's key starts it).
   ++ lib.optional (have "magnifier") sona-magnifier
+  # Sona Virtual Machines: QEMU and KVM machines in a window made for
+  # screen readers (offered, not installed by default).
+  ++ lib.optional (have "sona-virtual-machines") sona-virtual-machines
   # iPhone and iPad tools: idevicepair (pairing) and ifuse (the phone's
   # files).
   ++ lib.optionals (have "iphone") [ pkgs.libimobiledevice pkgs.ifuse ]
@@ -1346,11 +1369,20 @@ in
     [ "R /var/lib/sona/vmware-tools" ]
   ];
 
-  # The newest Linux kernel (linuxPackages_latest), not the long-term one:
-  # newer kernels support newer hardware (Wi-Fi, Bluetooth, graphics).
-  # A computer can go back to the long-term kernel with the Settings tab
-  # or "boot.kernelPackages = lib.mkForce pkgs.linuxPackages;".
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  # Usually the newest Linux kernel (linuxPackages_latest), not the
+  # long-term one: newer kernels support newer hardware (Wi-Fi, Bluetooth,
+  # graphics). A computer can go back to the long-term kernel with the
+  # Settings tab or "boot.kernelPackages = lib.mkForce pkgs.linuxPackages;".
+  #
+  # HELD ON 7.3 since 2026-12-24. With kernel 7.4, a laptop with Realtek's
+  # RTL8922AE Wi-Fi (rtw89_8922ae, an HP OmniBook 5) joined the network
+  # and got an address, but no name lookup worked: no internet. Back on
+  # 7.3.9 it worked at once; nothing else for the network had changed.
+  # Go back to linuxPackages_latest once a 7.4 release fixes it, tested
+  # on such a laptop. When nixpkgs drops 7.3 (it stops being looked
+  # after), this line fails to build on purpose, so that someone decides.
+  # (The test machine in flake.nix, "As on a Sona", follows this line.)
+  boot.kernelPackages = pkgs.linuxPackages_7_3;
 
   # Steam, with the extra parts games need.
   programs.steam.enable = have "steam";

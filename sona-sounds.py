@@ -8,6 +8,9 @@
 #                               pulled out, and the log out sound when you log
 #                               out, restart or shut down
 #
+# On December 25 "sona-sounds session" also says Sona's Christmas greeting,
+# on every desktop (christmasStep).
+#
 # In MATE the power cable sounds, and the moo pack on April 1st, are done by
 # "sona-sounds session" too. On the Sona desktop its settings program
 # (sona-settings) does both, so they are left out here there.
@@ -17,8 +20,10 @@
 # on (Inherits= in its index.theme), and last of all to freedesktop.
 
 import configparser
+import json
 import os
 import random
+import socket
 import subprocess
 import sys
 import time
@@ -232,6 +237,79 @@ def aprilStep(read, write, today, state, there=None):
 	return "back"
 
 
+
+# ----- December 25 -----
+# On Christmas Day, by the computer's own clock, Sona says this once, in the
+# screen reader's own voice (or speech-dispatcher's, if no screen reader takes
+# it): about a minute after you log in or, if you were already logged in
+# before the day began, once it is 8 in the morning, so nobody misses it at
+# midnight. Once a year for each person: ~/.local/state/sona/christmas holds
+# the year it was said. SONA_XMAS_DATE (month-day) and SONA_XMAS_HOUR pretend
+# another day and hour, for tests (checks/christmas-test.py).
+CHRISTMAS = "Ho ho ho! Merry Christmas from the Sona team!"
+CHRISTMAS_FIRST_LOOK = 45	# seconds after login, after the screen reader's own start
+CHRISTMAS_MORNING = 8		# the hour a session that went on through the night says it
+
+
+def christmasStateFile():
+	state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+	return os.path.join(state, "sona", "christmas")
+
+
+def christmasDue(today, hour, year, startedToday, state):
+	"""Whether to say it now. today is month-day, startedToday whether this
+	session began today, state the file with the year it was last said."""
+	if today != "12-25":
+		return False
+	if not startedToday and hour < CHRISTMAS_MORNING:
+		return False
+	try:
+		with open(state) as f:
+			if f.read().strip() == str(year):
+				return False
+	except OSError:
+		pass
+	return True
+
+
+def toReader(text):
+	"""Hands the text to the screen reader, which says it in its own voice
+	(Linda's agentSpeech add-on, as sona-notify does). False if none took it."""
+	folder = os.environ.get("XDG_RUNTIME_DIR")
+	if not folder:
+		return False
+	request = json.dumps({"kind": "alert", "text": text, "source": "Sona",
+		"pids": []}).encode() + b"\n"
+	try:
+		with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+			s.settimeout(1.0)
+			s.connect(os.path.join(folder, "sona-agent-speech.sock"))
+			s.sendall(request)
+			return s.recv(16) == b"ok\n"
+	except OSError:
+		return False
+
+
+def christmasStep(started, state=None):
+	"""One look at the clock; started is when this session began (time.time()).
+	Says the greeting and returns True when it is due."""
+	state = state or christmasStateFile()
+	now = time.localtime()
+	today = os.environ.get("SONA_XMAS_DATE") or time.strftime("%m-%d", now)
+	hour = int(os.environ.get("SONA_XMAS_HOUR") or now.tm_hour)
+	startedToday = time.strftime("%Y-%m-%d", time.localtime(started)) == time.strftime("%Y-%m-%d", now)
+	if not christmasDue(today, hour, now.tm_year, startedToday, state):
+		return False
+	# Noted first, so it is never said twice, even if speaking fails.
+	os.makedirs(os.path.dirname(state), exist_ok=True)
+	with open(state, "w") as f:
+		f.write(f"{now.tm_year}\n")
+	if not toReader(CHRISTMAS):
+		subprocess.run(["spd-say", "-P", "important", "--", CHRISTMAS], capture_output=True,
+			timeout=15)
+	return True
+
+
 def session():
 	from gi.repository import Gio, GLib
 
@@ -279,6 +357,24 @@ def session():
 	# On the Sona desktop sona-settings does these two itself.
 	if not onSonaDesktop():
 		startAprilAndPower()
+
+	# ----- December 25 -----
+	# Sona's Christmas greeting (christmasStep): a first look soon after login,
+	# then one a minute.
+	started = time.time()
+
+	def christmasNow():
+		try:
+			christmasStep(started)
+		except Exception as e:
+			print(f"sona-sounds: Christmas greeting: {e}", file=sys.stderr)
+		return True
+
+	def christmasFirst():
+		christmasNow()
+		GLib.timeout_add_seconds(60, christmasNow)
+		return False
+	GLib.timeout_add_seconds(CHRISTMAS_FIRST_LOOK, christmasFirst)
 
 	# ----- USB devices -----
 	# One sound per device, not one per part of it, and not a burst of them

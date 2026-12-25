@@ -917,8 +917,9 @@ class GeminiAgent(AcpAgent):
                               "sign-in page. Personal Google accounts, and Google AI Pro and "
                               "Ultra, no longer work with Gemini CLI: for those, use the "
                               "Antigravity Window",
-            "vertex-ai": "With Google Cloud's Agent Platform (Vertex AI), as set up for "
-                         "Google Cloud on this computer"}
+            "vertex-ai": "With Google Cloud's Agent Platform (Vertex AI): only when Google "
+                         "Cloud is already set up on this computer, with its gcloud program "
+                         "(a terminal program for programmers)"}
         rows = [(m, words[m]) for m in ("gemini-api-key", "oauth-personal", "vertex-ai")
                 if m in ids]
         got = ui.choose("Sign in to Gemini", rows, ok="_Sign in")

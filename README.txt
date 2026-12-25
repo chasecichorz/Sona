@@ -71,7 +71,9 @@ What you get
   your Bandcamp purchases in FLAC, recording the radio, and CDs; F1 in
   it lists every key), Talking Maps (weather, places
   nearby, directions and weather alerts), the Talking Clock (chimes,
-  alarms and timers), Postroom (email, made for screen readers), Virtual
+  alarms and timers), Postroom (email, made for screen readers; it can
+  tell you about new mail while it is closed, a switch for each account
+  in its File, Edit Account), Virtual
   Cables, the Claude Code Window, the Codex Window and the Antigravity
   Window (the AI helpers Claude Code, Codex and Antigravity, each in a
   window, see below), and Sona Assist
@@ -253,11 +255,14 @@ his, as they are in I38, and get newer with it.
 - Notes: short notes, kept in .config/stormux/I38 in your home folder.
 - Password Manager: your passwords in pass, the standard Unix password
   store (.password-store in your home folder), locked with your own
-  GnuPG key. The first time, it asks for that key: its email address or
-  ID. If you have no key yet, make one in a terminal with
-  gpg --quick-generate-key "Your Name <you@example.com>". Copy password
-  puts it on the clipboard for 45 seconds. A window asks for the key's
-  password when it is needed.
+  GnuPG key. If you have no key yet: Sona Manager, Sign-in and Security,
+  "Make a key for Password Manager". Type your name, your email address
+  and a passphrase twice; it makes the key and sets Password Manager to
+  use it, so Password Manager opens straight to your passwords. (With a
+  key of your own already, Password Manager asks for it the first time:
+  its email address or ID.) Copy password puts it on the clipboard for 45
+  seconds. A window asks for the key's passphrase when it is needed. Keep
+  the passphrase safe: without it the passwords can't be read.
 - Reminders: reminders for one day and time, or every day, week or
   month, kept in the file .reminders in your home folder (for the remind
   program). When one is due it comes as a notification, which Sona says
@@ -615,8 +620,10 @@ graphics and so on.
   750, GTX 900 and GTX 1000 cards get NVIDIA's 580 driver, the last one
   made for them. On a laptop that also has Intel or AMD graphics, it sets
   up PRIME offload: the built-in graphics run the desktop, which saves
-  battery, and a program started with nvidia-offload (for example
-  "nvidia-offload steam") runs on the NVIDIA card.
+  battery. To run a program on the NVIDIA card (a game, say): in the Main
+  Menu, on the program, press the Menu key (or Shift+F10) and choose
+  "Open on the NVIDIA card". In a terminal: nvidia-offload PROGRAM, for
+  example "nvidia-offload steam".
 - NVIDIA cards older than the GTX 750 and GTX 900 series stay on the free
   nouveau driver. Their last NVIDIA driver no longer works with Sona's
   Linux kernel.
@@ -692,7 +699,9 @@ If BitLocker is on, Windows may ask for its recovery key when started
 from Sona's boot menu: save the key first, or turn BitLocker off.
 
 Sona opens Windows' drives (NTFS) and exFAT USB sticks, in Files and in
-the terminal. If Windows' drive opens read only, or can't be opened,
+the terminal. To check, repair or format one: Sona Manager, Disk Space,
+"Drives: use, check, repair or format". The same window opens a drive
+inside the computer at every start ("Use this drive as it is"). If Windows' drive opens read only, or can't be opened,
 Windows didn't fully shut down (Fast Startup or hibernation). Start
 Windows and shut it down while holding Shift, or turn Fast Startup off
 for good: Control Panel, Power Options, "Choose what the power buttons
@@ -949,9 +958,9 @@ what you chose there (the look, the sounds, keyboard, mouse and power
 settings, keys you made) was carried over.
 
 MATE is still installed, as a second choice, and i3 with I38 (Stormux's
-accessible setup for the i3 window manager) and KDE Plasma can be
-installed too. Sona Manager's Desktops category (in the System group)
-lists the four, says which are installed, and chooses which one starts
+accessible setup for the i3 window manager), KDE Plasma and LinDeck
+Classic can be installed too. Sona Manager's Desktops category (in the
+System group) lists the five, says which are installed, and chooses which one starts
 when you log in. Install the selected desktop and Remove the selected
 desktop rebuild Sona with only the desktops you keep (any one can go,
 even the Sona desktop, as long as one stays; Sona Kids accounts keep the
@@ -968,6 +977,18 @@ kde, sona desktop remove mate. In MATE, Sona's keys are MATE keyboard shortcuts,
 Super key opens MATE's menu, and USB drives are said aloud. Your
 settings in each desktop are kept apart. The login screen's list of
 sessions has "Sona desktop" and "MATE" too.
+
+On Sona on Arch, i3 with I38 is the sona-i3 package. The Desktops
+category lists it even before it is installed: Install the selected
+desktop installs it (with an update of the whole system, as Arch needs)
+and Remove the selected desktop removes it; then Use the selected desktop
+chooses it for your account, as on NixOS. MATE comes from Arch (sudo
+pacman -S mate). I38's setup, at your first log in to i3, writes a
+startup entry for the first screen reader it finds (Orca, if it is
+installed) into .config/autostart in your home folder, which every
+desktop reads, so Orca would talk over Linda. Sona takes that entry away
+again at once, on NixOS and Arch: the screen reader is the one you chose
+(Control+Alt+Shift+S switches).
 
 - The Desktop (Super+D) is one plain list of what is in your Desktop
   folder, with your home folder and the trash at the top. Enter opens
@@ -1051,6 +1072,49 @@ sessions has "Sona desktop" and "MATE" too.
   is never changed. Keys written by hand work after you log in again.
   Keys you had made in MATE's Keyboard Shortcuts were put in that file
   for you.
+
+
+LinDeck Classic
+---------------
+
+LinDeck Classic is Aaron's desktop that works as Windows XP and 7 do, for
+screen reader users: a taskbar with the Start button, Explorer, Notepad,
+Calculator, Command Prompt, Picture Viewer, Task Manager and Control
+Panel. It is not installed unless you choose it: Sona Manager, Desktops,
+LinDeck Classic, Install the selected desktop (in a terminal: sona
+desktop add lindeck), then Use the selected desktop (sona desktop
+lindeck), and log out. The login screen's list of sessions has "LinDeck
+Classic" too. Remove the selected desktop takes it away again.
+
+Its keys are Windows' own: the Windows key opens the Start menu,
+Windows+E Explorer, Windows+R Run, Windows+D the desktop, Alt+Tab
+switches windows, Windows+L locks the computer, Control+Alt+Delete opens
+LinDeck Security (Lock Computer, Log Off, Shut Down, Change Password, Task
+Manager), and Control+Shift+Escape opens Task Manager. Sona's own keys
+(such as the Super key menu and Control+Alt+N) are not in it; Linda's
+keys are.
+
+On Sona it works with Sona's own parts:
+- The screen reader is the one you chose in Sona Manager, Speech, started
+  by Sona as in its other desktops, so only one ever talks. An account
+  with accessibility off gets none.
+- The lock screen (Windows+L) asks for your password, if your account
+  has one; without one, Enter unlocks it.
+- Control Panel's Add or Remove Programs finds, installs and removes
+  programs with Sona Manager. Date and Time changes the time zone, and
+  Change Password your password, through Sona Manager too. Each may ask
+  for your password first, in Sona's password window, and each says in a
+  message box how it went.
+- Shut Down offers Log off, Shut down (the computer turns off) and
+  Restart.
+- Command Prompt is the terminal for programs that need one, but only in
+  LinDeck Classic: the other desktops keep MATE Terminal.
+
+On Sona on Arch, LinDeck Classic is the lindeck-classic package, which
+Sona installs; the Desktops category chooses it, as on NixOS. Sona builds
+it from Chase's copy of Aaron's work, with the changes listed in
+/usr/share/doc/lindeck-classic/SONA-CHANGES.txt (on NixOS in the package's
+share/doc folder).
 
 
 The Claude Code Window
@@ -1279,7 +1343,10 @@ Since June 18, 2026, Google no longer lets personal Google accounts, or
 Google AI Pro and Ultra, use Gemini CLI. It works with a paid Gemini API
 key from Google AI Studio, with Google Cloud (Vertex AI), or with a work
 account that has Gemini Code Assist Standard or Enterprise. With a
-personal Google account, use the Antigravity Window instead.
+personal Google account, use the Antigravity Window instead. Vertex AI is
+only for people who already use Google Cloud and set it up with its
+gcloud program, in a terminal; everyone else uses an API key or a work
+account, which need no terminal.
 
 Everything above for the Claude Code Window is true of the Gemini Window
 too, with Gemini in place of Claude. What is Gemini's own:
@@ -1400,7 +1467,9 @@ CodeRabbit in the terminal
 --------------------------
 
 CodeRabbit is an AI code reviewer. On GitHub it reviews pull requests.
-Its terminal program, coderabbit, is part of Sona. Type these in a
+Its terminal program, coderabbit, is part of Sona. It is a tool for
+programmers, and has no window: nothing else in Sona needs it, and you
+can leave it alone if you don't write programs. Type these in a
 terminal, inside a git folder:
 
 - coderabbit auth login: sign in with your CodeRabbit account, once.
@@ -2739,30 +2808,60 @@ It is not installed by default. To add it: Sona Manager, All
 Software, Made by the Sona team, SonoBus. Or in a terminal: sona add
 sona-sonobus. It then appears in the menu under Sound and Video.
 
-The window has views; Tab moves between them: your saved Groups, the
-People in the group, your own sound (microphone volume, mute, hearing
-yourself, recording), the Chat, and Messages. F10 opens the menus, F1
-lists every key, and every action also has a button for the mouse.
+The window has seven parts, from top to bottom: your saved Groups, the
+People in the group, Sending, Receiving, Metronome and recording, the
+Chat, and Messages. Tab goes through everything, F6 from part to part,
+and Alt+1 to Alt+7 straight to one. F10 opens the menus, where each action
+has its key written next to it, and F1 lists every key. Every action also
+has a control you can see and click.
 
-- Control+N adds a group: a name for your list, the group name everyone
-  uses, the password, your name as the others see it, and the server
-  (normally aoo.sonobus.net, the free public SonoBus server). Enter on a
-  group joins it, or leaves it.
-- In People, each line says the person, their volume, whether you muted
-  them, and the delay to them. Left and Right arrows change their
-  volume, Control+M mutes them for you, S is solo, B their buffer
-  (Automatic is right almost always), P a private message.
-- Control+Shift+M mutes your microphone, Control+Shift+Up and Down make
-  it louder or quieter, Control+Shift+H lets you hear yourself.
+- Groups: Control+N adds a group: a name for your list, the group name
+  everyone uses, the password, your name as the others see it, the server
+  (normally aoo.sonobus.net, the free public SonoBus server), and whether
+  it is public (anyone on the server can find it). Enter on a group joins
+  it, or leaves it. Control+K copies the group's link to send to the
+  others (the password is in it), Control+Shift+N adds a group from a
+  link, and Control+G shows the public groups of a server.
+- People: each line says the person, their volume, their pan, and
+  whether you muted them, hear only them (solo) or do not send to them.
+  Left and Right change their volume, Shift+Left and Shift+Right their
+  pan, M mutes them for you, S is solo, D sends them your sound or not,
+  Q is the quality you ask them to send you (kept, and asked again the
+  next time), Shift+Q the quality you send them, B their jitter buffer
+  (automatic, or fixed in milliseconds), R resets it, P writes them a
+  private message. L says their level, delay and packet loss now; they
+  are not read out all the time. Alt+Enter or F4 shows all of one
+  person's settings together.
+- Sending: Control+Shift+S is your send quality: Opus, from 16 to 256
+  kilobits a second for each channel (96 is a good choice; less is not
+  recommended), or PCM 16, 24 or 32 bit, uncompressed, with the least
+  delay and the most network. Control+Shift+O sends in mono or stereo.
+  Control+Shift+M mutes your sending, Control+Shift+Up and Down make your
+  microphone louder or quieter, Control+Shift+H lets you hear yourself,
+  and Alt+Shift+Up and Down change how loud.
+- Receiving: Control+Shift+E mutes everyone, Control+Shift+Page Up and
+  Page Down make everyone louder or quieter, Control+Shift+B is the jitter
+  buffer for people who join, Control+Shift+R resets everyone's buffer,
+  and F5 says everyone's level, delay and packet loss.
+- Metronome and recording: Control+Shift+K turns the metronome on or off,
+  Alt+Shift+Right and Left change its tempo, Alt+Shift+Page Up and Page
+  Down its level, and Control+Shift+T lets the others hear it.
+  Control+R starts and stops recording, into Music, SonoBus; F7 chooses
+  the file format (FLAC, WAV or OGG), 16 or 24 bit, what is recorded (the
+  whole mix, the mix without you, only you, or each person in a file of
+  their own) and the folder.
 - Control+T goes to the message box; Enter sends. New messages are
-  spoken.
-- Control+R starts and stops recording, into Music, SonoBus.
+  spoken. Control+I says where you are and how you send.
 
-SonoBus uses your default microphone and speakers. Audio, Sound Device
-lets you choose devices for SonoBus alone, which can be a little faster.
-Use headphones: with speakers, the others hear themselves back. Your
-saved groups, with their passwords, are in ~/.config/sona/sonobus.json,
-which only you can read.
+SonoBus uses your default microphone and speakers. F8, Sound Device, lets
+you choose devices for SonoBus alone, which can be a little faster, and
+the buffer size. F9, Options, sets the volume new people start at and a
+fixed network port, for a router that forwards one. Use headphones: with
+speakers, the others hear themselves back. Your choices are kept: SonoBus
+keeps your send quality, levels, buffers, metronome, recording choices and
+each person's volume, pan and buffer, in ~/.config/sonobus. The window
+keeps your saved groups, with their passwords, and the quality you asked
+each person for, in ~/.config/sona/sonobus.json, which only you can read.
 
 For a group on your own network, sonobus-aooserver (installed with it)
 is a connection server of your own: run "sonobus-aooserver -p 10998" on
@@ -2850,6 +2949,14 @@ opens the menus, F1 lists every key. Barnard's own keys work anywhere:
 - Alt+M mutes yourself, Alt+D deafens yourself, Control+R records, F9 is
   noise suppression, F12 automatic gain control, Control+Shift+Up and
   Down the microphone level, Control+I says where you are.
+- F8 is Monitor my audio: while you talk you hear yourself, exactly as
+  the others hear you (after the audio quality), to check your level,
+  the quality and noise. Shift+F8 is Test my microphone: the same when
+  you are not talking or not connected, and nothing is sent. Alt+Shift+Up
+  and Down change the monitor volume. The two check boxes and a slider
+  under the message box do the same, and so do the Self menu and
+  Settings. Both are off until you turn them on; use headphones, as from
+  speakers you get an echo.
 - In Servers: Enter connects or disconnects, Control+N adds a server, F2
   changes it, Delete removes it.
 - In Channels and people: Enter on a channel goes there; Enter on a
@@ -3127,7 +3234,8 @@ shortcuts for those same buttons.
 - All Services (Alt+V): every service NixOS has, see below.
 - Accounts (Alt+U): the people who can log in. Add a person, change a
   password, make someone an administrator or not, choose who logs in
-  automatically, or remove a person you added (their files stay).
+  automatically, choose the shell their terminals start (Terminal shell:
+  Zsh or Bash), or remove a person you added (their files stay).
   Accessibility on or off (Alt+E) chooses whether the screen reader
   starts when the selected person logs in. Add a person asks the same
   thing. It is on unless you turn it off, for someone who doesn't need
@@ -3152,7 +3260,7 @@ shortcuts for those same buttons.
   saved network (or Delete) forgets one. Also turns Wi-Fi on or off.
 - Main Menu: the Sona Main Menu's style, and how its Programs are shown.
 - Desktops: which desktops this computer has (the Sona desktop, MATE,
-  i3 with I38, KDE Plasma), and which starts when you log in. Enter (or Use the
+  i3 with I38, KDE Plasma, LinDeck Classic), and which starts when you log in. Enter (or Use the
   selected desktop) chooses one; it starts the next time you log in.
   Install the selected desktop and Remove the selected desktop (or
   Delete) rebuild Sona with only the desktops you keep. In a terminal:
@@ -3184,6 +3292,35 @@ shortcuts for those same buttons.
   computer is running: use it when everything works and you want a
   short boot menu. Until the next change there is then no older version
   in the boot menu to fall back on.
+  "Drives: use, check, repair or format" lists USB drives, memory cards
+  and the drives inside the computer: each drive's model and size and
+  whether the computer runs from it, then each part's file system, name,
+  how full it is, whether it is open, and whether it opens at every
+  start. The buttons, in this order:
+  - Use this drive as it is: a drive inside the computer (one moved over
+    from another computer, say) opens at every start, with nothing on it
+    changed, in a folder you name in /media (the drive's own name is
+    offered), which the file manager shows. ext4, Btrfs, NTFS, exFAT and
+    FAT32. A drive that is gone never stops the computer starting.
+  - Stop opening it at start: takes that back; nothing on the drive is
+    changed. On Sona (NixOS), Undo in Recent Changes does the same. On
+    Arch it is a line in /etc/fstab, by UUID and with nofail, after a line
+    that says Sona Manager put it there.
+  - Check the selected drive looks for problems and changes nothing;
+    Repair fixes what it can (NTFS, exFAT and FAT32).
+  - Erase and format: a USB drive or memory card's part is formatted as
+    exFAT (for Windows, Mac and Linux), NTFS or FAT32, with a name. A
+    drive inside the computer is erased whole and formatted as ext4,
+    Btrfs, exFAT or NTFS, with a name: first Sona Manager says what is on
+    it (each part, how much is used and its first folders) and asks, with
+    No as the answer Enter gives; then you type the word erase, after a
+    last warning. Then it offers to open the drive at every start. The
+    drive the computer runs from, and a drive with a part that is open, in
+    use as swap, or part of LVM, RAID or encryption, are never erased.
+  A USB drive that is open is closed first and opened again after. The
+  parts the computer starts and runs from are not listed. In a terminal:
+  sona drives, sona drive-use PART NAME, sona drive-stop UUID, sona
+  drive-look DRIVE and sona drive-erase.
 - Health Check (Alt+K): checks the internet, sound, Linda, disk space,
   background services, battery, clock and updates, and says what to do
   about anything wrong. Copy the report gives it to you to paste into a
@@ -3224,16 +3361,30 @@ shortcuts for those same buttons.
   in a terminal) keeps the saved Wi-Fi networks so the computer can still
   get online. It asks twice: yes or no, then type the word everything.
   At the next start, before anyone can log in, the first-start setup
-  talks on the first text screen. It asks for the speech speed (the
-  install disc's speed chooser), your name, the account name (Enter takes
-  the one it suggests), a password twice ("star" is said for each
-  letter), whether the computer logs you in by itself (Y or N), a Wi-Fi
-  network if the computer is not online (Up and Down, Enter; Escape
-  skips), and the computer's name. F1 says the question again, and
-  Escape goes back. It makes the account as the installer does, as an
-  administrator with the screen reader on, then restarts. If the power
-  goes halfway, the setup starts again from the beginning at the next
-  start, and an account it had not finished is removed first.
+  opens in a window that Linda reads. When the computer has more than one
+  sound output, it first asks which one you hear. Then it asks how fast
+  to speak, said by itself before Linda starts (the install disc's speed
+  chooser: Right arrow or F faster, Left arrow or S slower, Enter picks
+  the speed heard, Escape keeps the usual one). From then on Linda reads
+  every page: your name, the account name (Enter takes the one it
+  suggests), a password twice ("star" is said for each letter), whether
+  the computer logs you in by itself (Yes or No, or Y and N), a Wi-Fi
+  network if the computer is not online, and the computer's name. Ready
+  reads your answers, each with a Change button, and Make my account
+  makes it. Every page has buttons as well as keys: Use the text setup
+  (Alt+T), Back (Alt+B or Escape), Repeat question (Alt+R or F1) and Next
+  (Alt+N or Enter). The window runs in an account of the setup's own,
+  sona-setup, which never has a password and is logged in by itself only
+  while the setup waits. If the graphics or Linda don't come up (when the
+  login screen fails, or after 45 seconds), or after Alt+T, the talking
+  text setup takes over on the first text screen: it asks the same
+  questions, F1 says the question again, and Escape goes back. A computer
+  where the window didn't come up goes straight to the text setup at the
+  next start too. Either way the account is made as the installer makes
+  it, as an administrator with the screen reader on, and the computer
+  restarts. If the power goes halfway, the setup starts again from the
+  beginning at the next start (the speed is kept), and an account it had
+  not finished is removed first.
 - Get Support: every way of getting help from a person: a Sona helper
   who connects and fixes the computer (Sona Assist), or a sighted helper
   with TeamViewer. Control+Alt+H opens
@@ -3389,6 +3540,37 @@ a shared root for /boot, /usr, /etc and /var/lib/pacman, and persistent
 separate mounts for /home and /.snapshots. On other layouts use manual
 recovery. Save your work and restart after selecting a point. Manager
 does not restart the computer. Recent Changes lists Sona restore points.
+
+Reset This Computer works on Sona on Arch too (the sona package; not on
+Arch with only Sona's programs). Arch can't make its system again from
+its settings as NixOS does, so Sona keeps a note of how the computer was
+set up: the programs installed by name, and the services. The installer
+makes it, so does convert.sh, and on a computer set up before December
+24, 2026 the first update that brings this makes it (the reset then says
+that day). "Reset, keeping my files" (sona reset keep-files) removes the
+programs added since then, with what only they needed, brings back the
+ones removed (with an update of the whole system, as Arch needs), turns
+the services back as they were and puts back the system settings changed
+in Sona Manager, except the keyboard layout. The kernels, drivers and
+firmware, the firewall, the software sources, the screen readers and the
+braille display stay as they are, and so do the accounts, passwords, how
+you log in and the Wi-Fi networks. With a Snapper root it makes a restore
+point first. Then the computer restarts, and before anyone logs in, each
+account's desktop, Sona and Linda settings go back to the ones a new
+account starts with, as on NixOS (on Arch that is Linda's own starting
+settings; Linda's voice and speed stay). "Remove everything" (sona reset
+everything, --no-wifi for the Wi-Fi networks too) does the same, then at
+the restart removes every account and its files, and the talking
+first-start setup on the first text screen makes a new account, as on
+NixOS. On Arch it gives the account its login as the installer does, the
+computer its name, and the speed chosen to the new account's Linda and
+Speech Dispatcher.
+
+The repair menu (sona-repair, and the console menu after logging in at a
+text console) works on Arch too. There its Undo choice is "Go back to a
+restore point": it lists Sona's Snapper restore points (with your
+password) and chooses one for the next start. Sona Assist is not offered,
+because it is part of Sona on NixOS only.
 
 In Accounts, choose Automatic login to set who LightDM signs in at the
 next start. Or run sona autologin USER or sona autologin off. Anyone at
@@ -3596,6 +3778,10 @@ to take it away). It is Chase's talking word tool with word games
   and answers; in Settings it can speak everything, or nothing but the
   Spelling Bee's words. It uses Keynote Gold when Retro voices are
   installed, with its own rate, pitch and volume.
+- Two sound schemes: Soft, gentle tones (the usual), and 8-bit, like an
+  old game console. In Settings (E), Alt+C, Sound scheme, and the up and
+  down arrows choose; each choice plays a short sample and is kept. Alt+O
+  (Hear the sounds) plays the sample again, Alt+S turns the sounds off.
 - Word data: WordNet 3.0, the CMU Pronouncing Dictionary, Hunspell en_US
   and the en_US hyphenation patterns, all free; the licenses are in its
   README.
@@ -3648,6 +3834,28 @@ of Telegram's work.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text.
 
+Berry Burst Radio
+-----------------
+
+Optional: Sona Manager, All Software, Made by the Sona team, Berry Burst
+Radio, Install (Installed Programs, Uninstall, takes it away). In a
+terminal: sona add berry-burst-radio, and sona remove berry-burst-radio.
+It is Jessica Mangan's radio program
+(github.com/blindgamer/berry-burst-radio, GPL-3.0-or-later). Open it
+from the menu (Sound and Video, Berry Burst Radio) or with
+berry-burst-radio.
+
+- It plays live radio stations from all over the world and any internet
+  radio stream by its address, and can make a station sound like one of
+  3,991 real radios, police scanners and weather radios among them. It
+  records what you listen to.
+- Every control has a name your screen reader reads, and song titles
+  are announced. F6 and Shift+F6 move between the sidebar, the page and
+  the player bar; Control+1 to Control+9 open the pages; Control+P plays
+  or pauses; Control+I says what is playing; F1 opens its help.
+- Favorites and settings are in ~/.local/share/Berry Burst Radio, and
+  recordings in the Berry Burst Radio folder in your Music folder.
+
 Android and virtual machines
 ----------------------------
 
@@ -3685,8 +3893,29 @@ Both are optional under All Software, Made by the Sona team.
   password, which sudo vmctl info NAME shows.
   New connections default to this computer. Administrators can specify
   other allowed addresses as needed. The host CPU must support KVM.
+- Sona Virtual Machines is Chase's window for QEMU and KVM virtual
+  machines (github.com/sona-linux/sona-virtual-machines), made for screen
+  readers and laid out like VMware Workstation: a list of machines, with
+  menus. Install it with Sona Manager, All Software, Made by the Sona
+  team, Sona Virtual Machines (or sona add sona-virtual-machines), then
+  open it from the Main Menu or with sona-virtual-machines. Its machines
+  are your own: they run in your own libvirt session, with no
+  administrator password, and their disks are in
+  ~/.local/share/sona-virtual-machines/disks. Installing it also lets a
+  machine take a USB device you plug in (SPICE USB redirection). It makes
+  Windows and Linux machines from an installer disc (Windows can install
+  itself, with NVDA talking at the first sign-in), takes snapshots,
+  shares folders with a machine, imports VMware machines, OVA files and
+  disk images, and lists vmctl's machines too when vmctl is installed.
+  In the list: Enter starts a machine or opens its screen, Control+N
+  makes a new one, Alt+Enter opens its settings, Control+Shift+T takes a
+  snapshot, Control+Shift+H lists the snapshots, and F1 lists every key.
+  On a machine's screen, Control+Alt+G captures the keyboard and mouse,
+  so that every key goes to the machine, also the screen reader's;
+  Control and Alt pressed together, alone, let them go again, and
+  Shift+F12 goes back to the list.
 
-Removing either through All Software leaves its saved Android data
+Removing any of them through All Software leaves its saved Android data
 or virtual machine disks available for a later reinstall.
 
 
@@ -4129,9 +4358,11 @@ Good to know
   case-insensitive matching, matches shown on the first Tab press,
   shared history, and Up/Down history search by prefix. Bash stays
   installed with the same single-Tab and case-insensitive completion
-  fixes. To switch your account back to Bash (or back to Zsh), run
-  "chsh -s /run/current-system/sw/bin/bash" (or ".../zsh"), or set
-  users.users.YOURNAME.shell in /etc/nixos/configuration.nix.
+  fixes. To switch an account to Bash (or back to Zsh): Sona Manager,
+  Accounts, select the person, then "Terminal shell: Zsh or Bash".
+  Terminals opened after that start the one chosen. In a terminal: sona
+  user-shell YOURNAME bash (or zsh). (chsh alone does not last on NixOS:
+  the next update puts the shell back.)
 - Sona's own programs (Linda, the voices, Sona Manager and the others)
   are downloaded ready-built from Sona's own server, so an update does
   not have to build them on your computer. Each one is signed, and a
