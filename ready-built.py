@@ -58,12 +58,11 @@ NEVER = ("nvidia", "vmware", "spotify", "steam", "claude", "codex", "teamtalk",
          "rsgames", "windows-xp", "xp-theme", "unrar", "mbrola", "zoom", "discord",
          "brave", "chrome", "antigravity", "sangre", "nightjar", "audio-defence", "the-killer", "mega-city",
          "dectalk", "dtpc1")
-# Ours to pass on all the same, though their names have one of those words
-# (both Apache 2.0): Valve's Steam Audio library, and codex-acp, a program
-# of the Agent Client Protocol project, which codex-acp.nix builds with no
-# Codex in it. (One that has a Codex in it needs a part named codex, and so
-# stays out as before.)
-FREE = ("codex-acp-", "steam-audio-")
+# Ours to pass on all the same, though it has one of those words in its name:
+# codex-acp (Apache 2.0), a program of the Agent Client Protocol project,
+# which codex-acp.nix builds with no Codex in it. (One that has a Codex in it
+# needs a part named codex, and so stays out as before.)
+FREE = ("codex-acp-",)
 
 
 def say(text):

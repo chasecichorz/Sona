@@ -209,10 +209,11 @@ def commit_time(where, ref):
 
 
 def web(url, only_ask=False):
-    """A web page's text, or with only_ask whether the address is there."""
+    """A web page's text, or with only_ask whether the address is there. (No
+    answer is not a no.)"""
     said = command(["curl", "-fsSL", "--retry", "3", "--max-time", "120",
-                    *(["--head", "-o", os.devnull] if only_ask else []), url], timeout=400)
-    if only_ask:
+                    *(["--head", "-o", os.devnull, "-w", "%{http_code}"] if only_ask else []), url], timeout=400)
+    if only_ask and (said.ok or said.out.strip().endswith(("404", "410"))):
         return said.ok
     if not said.ok:
         raise Trouble(f"{url} could not be read: {last_words(said.log)}")
@@ -662,13 +663,15 @@ def behind():
             theirs, ours = (tagged_versions(ls_remote(r), tag) for r in (original, copy))
             if not theirs:
                 raise Trouble(f"{original} has no versions written {tag}")
+            mine = max(ours, key=version_key, default="0")
             # A version whose file is not out yet can't be copied.
-            newest = next(v for v in sorted(theirs, key=version_key, reverse=True)
-                          if v in ours or web(url.replace("@VERSION@", v), only_ask=True))
-            if newest in ours:
-                if web(url.replace("@VERSION@", newest), only_ask=True):
+            newest = next((v for v in sorted(theirs, key=version_key, reverse=True)
+                           if v == mine or version_key(v) > version_key(mine)
+                           and web(url.replace("@VERSION@", v), only_ask=True)), None)
+            if newest in (mine, None):
+                if newest and web(url.replace("@VERSION@", mine), only_ask=True):
                     return None
-                return (f"{original} does not hand out version {newest} any more, the newest in Sona's copy, "
+                return (f"{original} does not hand out version {mine} any more, the newest in Sona's copy, "
                         f"github.com/{copy}. Did its maker take it back?")
             ref = "refs/tags/" + tag.replace("@VERSION@", newest)
         late = time.time() - commit_time(original, ref)
@@ -1106,7 +1109,7 @@ def report(folder, result, part, unread=(), copies=None):
     for name, words in sorted(dict(unread).items()):
         held += [f"**{name}** has a newer version that nobody on the team has read. {words}", ""]
     for name, words in sorted((copies or {}).items()):
-        held += [f"**{name}** may be old without anyone noticing. {words}", ""]
+        held += [f"**{name}**: {words}", ""]
     if held:
         held = [f"The daily version refresh could not bring everything among {names} up to date. What "
                 "works went in; this needs a person:", ""] + held + [

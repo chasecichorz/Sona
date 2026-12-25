@@ -23,11 +23,13 @@ every day, without waiting for the weekly release (app-pins.nix,
         passes over it. It is left out if that time is not later than
         SINCE, the time of the weekly Sona's commit: that Sona has it, or a
         newer one, already.
-    app-pins.py into DIR LIST
+    app-pins.py into DIR LIST SINCE
         Writes the programs' versions of LIST into the Sona checkout in DIR
         (its program-versions.json, and the files of the programs that have
         one of their own), and the names of those that this changed to
         standard output. So that checkout's own tests try these versions.
+        SINCE is the time of its commit: what LIST says from before that, a
+        computer with that Sona passes over, and so does this.
 
 The list (app-pins.json on the app-pins branch):
     { "version": 1,
@@ -125,11 +127,16 @@ def keep(old, new, since, names):
     return out
 
 
-def into(top, pins):
-    """Writes the programs' versions into the checkout: those it changed."""
+def into(top, pins, since):
+    """Writes the programs' versions into the checkout: those it changed. Of
+    the list only what counts on a computer whose Sona is from `since`
+    (app-pins.nix)."""
     listed = os.path.join(top, "program-versions.json")
     versions, changed = load(listed) or {}, []
+    when = (pins.get("from") or {}).get("lastModified") or 0
     for name, pin in sorted((pins.get("programs") or {}).items()):
+        if when <= since or pin.get("from", 0 if pin.get("held") else when) <= since:
+            continue
         file = os.path.join(top, name + ".json") if name in ALONE else listed
         was = load(file) if name in ALONE else versions.get(name)
         if was is None:
@@ -172,8 +179,8 @@ def main(argv):
         print(json.dumps(keep(load(argv[1]), load(argv[2]), int(argv[3]), argv[4:]),
                          indent=2, sort_keys=True))
         return 0
-    if len(argv) == 3 and argv[0] == "into":
-        for name in into(argv[1], load(argv[2]) or {}):
+    if len(argv) == 4 and argv[0] == "into":
+        for name in into(argv[1], load(argv[2]) or {}, int(argv[3])):
             print(name)
         return 0
     print(__doc__.strip(), file=sys.stderr)

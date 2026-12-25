@@ -926,6 +926,13 @@ check("app-pins.py: one that was never on the list is left out", "game" not in k
 # by the version alone, that would not have reached a weekly computer.)
 check("app-pins.py: another build of the same version is another version",
       listed["antigravity-cli"]["rev"] == "{version}-{build}".format(**recipes["antigravity-cli"]))
+# What a computer with this very Sona has (app-pins.nix writes it down).
+if len(sys.argv) > 2:
+    with open(sys.argv[2], encoding="utf-8") as f:
+        there = json.load(f)["programs"]
+    differ = sorted(n for n in set(there) | set(listed)
+                    if (there.get(n) or {}).get("rev") != (listed.get(n) or {}).get("rev"))
+    check(f"this Sona's own list has nothing to update on it ({differ or 'nothing'})", there and not differ)
 
 # The weekly Sona's own tests, with the versions of a list.
 weekly = os.path.join(scratch, "weekly")
@@ -935,14 +942,16 @@ entries = {"game": {"from": "releases", "repo": "a/g", "version": "3", "hash": "
 claude = {"version": "2.1.0", "commit": "c", "platforms": {"linux-x64": {"checksum": "1"}}}
 
 
-def weekly_tries(programs):
-    """What "into" says and does with a list of these programs."""
+def weekly_tries(programs, when=2000, **kept):
+    """What "into" says and does with a list of these programs, from the time
+    `when`. The weekly Sona is from 1000."""
     for name, text in (("program-versions.json", entries), ("claude-code.json", claude)):
         with open(os.path.join(weekly, name), "w") as f:
             json.dump(text, f)
     with open(new, "w") as f:
-        json.dump({"programs": {n: {"rev": "x", "set": s} for n, s in programs.items()}}, f)
-    said = pins_py("into", weekly, new).split()
+        json.dump({"from": {"lastModified": when},
+                   "programs": {n: {"rev": "x", "set": s, **kept} for n, s in programs.items()}}, f)
+    said = pins_py("into", weekly, new, 1000).split()
     return said, *(json.loads(read(os.path.join(weekly, n))) for n in ("program-versions.json", "claude-code.json"))
 
 
@@ -955,6 +964,12 @@ check("app-pins.py: so does one that has a file of its own",
 check("app-pins.py: the versions it has already, and programs it doesn't have, change nothing",
       weekly_tries({"claude-code": claude, "game": {"version": "3", "hash": "sha256-g"},
                     "other": {"version": "1"}}) == ([], entries, claude))
+# Else "the version from before" would be one that no computer has any more,
+# when that is tried to see whether a test fails for the new version alone.
+check("app-pins.py: what a computer with the weekly Sona passes over is not written either",
+      all(weekly_tries({"claude-code": later}, **old) == ([], entries, claude) for old in (
+          {"when": 1000}, {"held": True, "from": 1000}, {"held": True}))
+      and weekly_tries({"claude-code": later}, held=True, **{"from": 1001})[0] == ["claude-code"])
 
 # Every field that a recipe reads of its entry is on the list. If one were
 # missing, the version would be new and that field the old one.

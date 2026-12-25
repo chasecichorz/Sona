@@ -165,7 +165,7 @@
     "with": "The Gemini Window goes too."
   },
   {
-    "about": "OpenAI's GPT through Codex, in a window of its own. It needs a ChatGPT account or an OpenAI API key",
+    "about": "OpenAI's GPT through Codex, in a window of its own. It needs a ChatGPT account or an OpenAI API key, and 520 MB more if you have removed Codex",
     "by": "Brandon",
     "commands": [
       "codex-acp",

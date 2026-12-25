@@ -42,9 +42,6 @@ check("what Sona's store has is not put up again",
 check("what is not ours to pass on stays out, and so does what needs it",
       chosen({"talk-window-1": ["teamtalk-5"], "teamtalk-5": [], "voice-1": []}),
       (["voice-1"], {"teamtalk-5": "it is not ours to pass on", "talk-window-1": "it needs teamtalk-5"}))
-check("Steam Audio is free, unlike Steam",
-      chosen({"sona-mud-1.0": ["steam-audio-4.8.1"], "steam-audio-4.8.1": [], "steam-1.0": []}),
-      (["steam-audio-4.8.1", "sona-mud-1.0"], {"steam-1.0": "it is not ours to pass on"}))
 check("codex-acp is free: without a Codex in it, it goes up",
       chosen({"codex-acp-2.9.0": ["nothing-here"], "nothing-here": []}),
       (["nothing-here", "codex-acp-2.9.0"], {}))

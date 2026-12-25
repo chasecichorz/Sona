@@ -142,7 +142,7 @@ own_tests() (
   git archive "$stable" | tar -x -C "$tree" || exit
   # (A stable from before 2027 does not say which they are.)
   grep -q "inherit moreTests;" "$tree/refresh.nix" 2>/dev/null || exit 0
-  python3 "$here/app-pins.py" into "$tree" "$1" > "$scratch/changed" || exit
+  python3 "$here/app-pins.py" into "$tree" "$1" "$since" > "$scratch/changed" || exit
   shift
   nix eval --raw "path:$tree#lib.refresh.moreTests" --apply "tests:
     builtins.concatStringsSep \"\n\" (builtins.concatMap
@@ -278,12 +278,12 @@ nothing_new
 # 4. A computer on stable must work with these versions.
 if git fetch --quiet origin stable 2>/dev/null; then
   stable=$(git rev-parse FETCH_HEAD)
+  since=$(git log -1 --format=%ct "$stable")
   if git show "$stable:flake.nix" 2>/dev/null | grep -q 'sona-app-pins.json'; then
     computer_list="$scratch/computer/sona-app-pins.json"
     computer "$scratch/computer" "$scratch/app-pins.json"
     if ! works_on_stable "$scratch/computer"; then
       echo "A computer on stable does not work with all of them. Trying each app that has a new version."
-      since=$(git log -1 --format=%ct "$stable")
       mapfile -t moved < <(python3 "$here/app-pins.py" moved "$scratch/old.json" "$scratch/app-pins.json")
       # keep FILE NAME...: the list, with these apps as they were.
       keep() {

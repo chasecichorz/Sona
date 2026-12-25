@@ -761,7 +761,7 @@ check("a newer version that a person has to read: what changed, and what to do t
       f"/sona-groop/dice/compare/{'1' * 40}...{'2' * 40}" in found["dice"] and "--only dice" in found["dice"], str(found))
 out = reported(m.Result({}, {}, None), unread=found, copies={"radio": "It is old."})
 check("the report says that, and which copies are behind",
-      "**dice** has a newer version that nobody" in out["held.md"] and "**radio** may be old" in out["held.md"])
+      "**dice** has a newer version that nobody" in out["held.md"] and "**radio**: It is old." in out["held.md"])
 
 DAY = 86400
 age = {"https://github.com/someone/radio.git": 5 * DAY, "https://github.com/someone/player": 5 * DAY}
@@ -778,7 +778,11 @@ check("copies that have what their originals have are fine", m.behind() == {}, s
 files.clear()
 check("a version that its maker took back, though the copy has it, is named",
       list(m.behind()) == ["player-releases"] and "take it back?" in m.behind()["player-releases"], str(m.behind()))
-files |= {f"https://github.com/someone/player/releases/download/v{v}/p-{v}.zip" for v in ("1.0", "1.1")}
+files |= {f"https://github.com/someone/player/releases/download/v{v}/p-{v}.zip" for v in ("0.9", "1.0", "1.1")}
+there["https://github.com/someone/player"] = {"refs/tags/v0.9": "1" * 40}
+check("also when it took the version's name away with it",
+      list(m.behind()) == ["player-releases"] and "version 1.0 any more" in m.behind()["player-releases"], str(m.behind()))
+there["https://github.com/someone/player"] = {"refs/tags/v1.0": "1" * 40}
 there["https://github.com/someone/radio.git"] = {"HEAD": "2" * 40}
 there["https://github.com/someone/player"]["refs/tags/v1.2"] = "3" * 40
 check("a copy that is five days behind is named; a release whose file is not out yet is not",

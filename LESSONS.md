@@ -877,11 +877,13 @@ a virtual machine.
     "claude" in its name inside Sona Manager's closure would push Sona
     Manager out of the store. That is why the Claude Code Window talks to
     the "claude" program instead of using a Python package with that name.
-  - The list also catches what is free. "steam", meant for Steam, kept out
-    Valve's free Steam Audio library and with it Sona MUD, so each computer
-    fetched 180 MB for one file of 40 MB, for two weeks. Such names go into
-    FREE beside it. The job says "Left out:" and why; read those lines
-    after you add something to sona.readyBuilt.
+  - The list also catches what is free. Such names go into FREE beside it
+    (codex-acp, which has no Codex in it). The job says "Left out:" and why;
+    read those lines after you add something to sona.readyBuilt.
+  - The license on a program's page is not all of it. Steam Audio is Apache
+    2.0, but the library that Valve hands out has a part of Intel's in it
+    (IPP) that is not free. So it stays out, and Sona MUD with it. Look for
+    a THIRDPARTY file in what you pass on.
   - The secret signing key is only in GitHub's secrets. Never in the
     repository, never in a log.
   - "nix copy" refuses a part whose needs are not in the same store.
@@ -895,10 +897,10 @@ a virtual machine.
   refresh. The agent windows (sona-claude, sona-codex, sona-antigravity)
   depend on their headless modes (flags and message shapes), and a change
   there breaks a window. For Codex a check notices it: the code of the
-  Codex Window and the GPT Window talks with the real Codex, without an
-  account, with a make-believe model (checks/codex-real-test.py). The
-  others have only stand-ins. When one of those windows stops working
-  after an update, look there first.
+  Codex Window and the GPT Window, and Codex Access in a terminal, talk
+  with the real Codex, without an account, with a make-believe model
+  (checks/codex-real-test.py). The others have only stand-ins. When one of
+  those windows stops working after an update, look there first.
 - "It answered without an error" does not mean that it did what was asked.
   Codex says nothing about a field it does not know: with "approvalPolicy"
   misspelled it went on in a permission mode of its own choice, and the
@@ -907,6 +909,11 @@ a virtual machine.
   which mode it is in, and compare. For its settings it has a strict way
   of reading (--strict-config). Then break the window on purpose, once for
   each promise the check makes, and see it fail.
+- Test the command that a person types, as their computer has it. That
+  check was handed Codex itself, and passed. But on a computer the command
+  "codex" is Codex Access, which had taken NixOS's old Codex and would have
+  gone on running it. So take the programs from the computer's own list
+  (environment.systemPackages), and compare the version it says.
 - Do not put a newer program over NixOS's own in an overlay when other
   packages are built with it. Codex in the overlay made codex-acp, and all
   else that names it, another package at every new Codex: each computer

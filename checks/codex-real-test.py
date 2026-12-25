@@ -3,8 +3,9 @@
 
     codex-real-test.py ROOT CODEX [SETTINGS [CODEX_ACP]]
 
-ROOT is Sona's folder, CODEX a codex program, SETTINGS Sona's settings for
-it (/etc/codex/config.toml), and CODEX_ACP the program that the GPT Window
+ROOT is Sona's folder, CODEX the command codex of a Sona computer (Codex
+Access, with the real Codex behind it), SETTINGS Sona's settings for it
+(/etc/codex/config.toml), and CODEX_ACP the program that the GPT Window
 talks with Codex by. Run by Nix as the check "codex-window", without a
 network and without an account.
 
@@ -19,8 +20,11 @@ about a field it does not know, so those are looked up in its own
 description, and the permission mode must be the one in force. The settings
 Sona and the windows give it are read once more in its strict way, which
 stops at an unknown one. Then Codex answers a message and asks to run a
-command, with a make-believe model on this computer; and once more by way
-of the GPT Window."""
+command, with a make-believe model on this computer; once more by way of
+the GPT Window; and once more in a terminal, where Codex Access has the
+screen reader say it. (That last part only with CODEX_TEST_TERMINAL set, as
+in Nix's sandbox: without an answer from the screen reader, which is a
+stand-in here, Codex Access would speak through the real spd-say.)"""
 
 import ast
 import http.server
@@ -28,9 +32,12 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import pty
 import queue
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -51,6 +58,7 @@ WORK = os.path.join(SCRATCH, "work")
 for folder in (os.path.join(HOME, ".codex"), BIN, WORK):
     os.makedirs(folder)
 os.symlink(CODEX, os.path.join(BIN, "codex"))
+IN_A_TERMINAL = "CODEX_TEST_TERMINAL" in os.environ
 for name in list(os.environ):
     if name.startswith(("CODEX_", "OPENAI_", "SONA_")):
         del os.environ[name]
@@ -67,6 +75,18 @@ def check(what, ok, more=""):
     print(("ok   " if ok else "FAIL ") + what + ("" if ok or not more else f": {more}"), flush=True)
     if not ok:
         failures.append(what)
+
+
+def finish():
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+    print()
+    if failures:
+        print(f"{len(failures)} failed:")
+        for what in failures:
+            print("  " + what)
+        sys.exit(1)
+    print("Codex and Sona's windows for it understand each other.")
+    sys.exit()
 
 
 def not_understood(error):
@@ -89,6 +109,9 @@ version = subprocess.run(["codex", "--version"], stdin=subprocess.DEVNULL, captu
 print(version.stdout.strip())
 check("codex starts and says its version", version.returncode == 0
       and re.search(r"\d+\.\d+\.\d+", version.stdout), version.stderr[-500:])
+with open(os.path.join(ROOT, "program-versions.json"), encoding="utf-8") as f:
+    newest = json.load(f)["codex"]["version"]
+check("it is the version that Sona brings", version.stdout.split()[-1:] == [newest], f"{version.stdout}, not {newest}")
 
 # ----- the words both sides use -----
 # Codex writes down its whole language. Every word of it in the window's
@@ -243,15 +266,16 @@ class Model(http.server.BaseHTTPRequestHandler):
 
 model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
 threading.Thread(target=model.serve_forever, daemon=True).start()
-with open(os.path.join(HOME, ".codex", "config.toml"), "w", encoding="utf-8") as f:
-    f.write(f"""model = "make-believe"
+config = f"""model = "make-believe"
 model_provider = "here"
 {settings}
 [model_providers.here]
 name = "This computer"
 base_url = "http://127.0.0.1:{model.server_port}/v1"
 wire_api = "responses"
-""")
+"""
+with open(os.path.join(HOME, ".codex", "config.toml"), "w", encoding="utf-8") as f:
+    f.write(config)
 # A project of Git's, with a copy "on the internet" to compare with.
 for command in (["init", "-q", "-b", "main"], ["config", "user.name", "Test"],
                 ["config", "user.email", "test@localhost"], ["commit", "-q", "--allow-empty", "-m", "First"],
@@ -314,6 +338,10 @@ def understood(method, params, must=False, what=""):
 wrong = server.start(WORK)
 check("the app server starts", wrong is None, wrong)
 check("it answers the window's greeting", wait(lambda: server.ready), " ".join(server.errors))
+if not server.ready:
+    # (Every question below would wait for its answer.)
+    server.stop()
+    finish()
 
 _, error = ask("sona/nonsense", {})
 check("a question Codex does not know is told apart", error is not None and not_understood(error),
@@ -328,11 +356,13 @@ understood("account/rateLimits/read", None)
 
 
 def in_force(answer, mode, how):
-    """The permission mode that Codex says it is in must be the chosen one."""
+    """The permission mode that Codex says it is in must be the chosen one.
+    (A new Codex may say more about it than the window's words.)"""
     policy, sandbox = cx.POLICY[mode]
     wanted = {"approvalPolicy": policy, "sandbox": cx.sandbox_policy(sandbox, {"dirs": [HOME]})}
     got = {name: answer.get(name) for name in wanted}
-    check(f"{how}, Codex is in the permission mode chosen ({mode})", got == wanted, f"{got}, not {wanted}")
+    same = {**got, "sandbox": {k: v for k, v in (got["sandbox"] or {}).items() if k in wanted["sandbox"]}}
+    check(f"{how}, Codex is in the permission mode chosen ({mode})", same == wanted, f"{got}, not {wanted}")
 
 
 thread = None
@@ -577,11 +607,87 @@ if len(sys.argv) > 4:
     check("GPT Window: allowed, it runs", os.path.exists(os.path.join(WORK, "made-by-codex")))
     w.backend.server.stop()
 
-shutil.rmtree(SCRATCH, ignore_errors=True)
-print()
-if failures:
-    print(f"{len(failures)} failed:")
-    for what in failures:
-        print("  " + what)
-    sys.exit(1)
-print("Codex and Sona's windows for it understand each other.")
+# ----- in a terminal -----
+if not IN_A_TERMINAL:
+    print("     Codex in a terminal was not tried (CODEX_TEST_TERMINAL).")
+else:
+    if os.path.exists(os.path.join(WORK, "made-by-codex")):
+        os.remove(os.path.join(WORK, "made-by-codex"))
+    # A home of its own, so that nothing from above is there. Codex asks for
+    # each new folder whether it may be trusted.
+    own = os.path.join(HOME, "terminal")
+    os.makedirs(own)
+    with open(os.path.join(own, "config.toml"), "w", encoding="utf-8") as f:
+        f.write(f"{config}[projects.{json.dumps(WORK)}]\ntrust_level = \"trusted\"\n")
+    # The screen reader's stand-in, which hears what Codex Access says.
+    run = tempfile.mkdtemp(prefix="codex-run-")
+    spoken, heard_to, reader = [], 0, socket.socket(socket.AF_UNIX)
+    reader.bind(os.path.join(run, "sona-agent-speech.sock"))
+    reader.listen()
+
+    def listen():
+        while True:
+            caller, _ = reader.accept()
+            with caller, caller.makefile(encoding="utf-8") as said:
+                spoken.append(json.loads(said.readline())["text"])
+                caller.sendall(b"ok\n")
+
+    threading.Thread(target=listen, daemon=True).start()
+    ours, theirs = pty.openpty()
+    codex = subprocess.Popen(
+        [CODEX, "Say hello"], stdin=theirs, stdout=theirs, stderr=theirs, cwd=WORK, start_new_session=True,
+        env={**{k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")},
+             "CODEX_HOME": own, "XDG_RUNTIME_DIR": run, "TERM": "xterm-256color", "SONA_CODEX_OVERLAY": "0"})
+    os.close(theirs)
+    screen = [b""]
+
+    def show():
+        """Reads what Codex writes, and answers what it asks a terminal."""
+        while True:
+            try:
+                part = os.read(ours, 65536)
+            except OSError:
+                return
+            screen[0] = (screen[0] + part)[-20000:]
+            for question, answer in ((b"\x1b[6n", b"\x1b[1;1R"), (b"\x1b[c", b"\x1b[?62c"), (b"\x1b[?u", b"\x1b[?0u")):
+                os.write(ours, answer * part.count(question))
+
+    threading.Thread(target=show, daemon=True).start()
+
+    def hears(words, *keys):
+        """Types the keys, a few times if need be, until that is said, after
+        what was heard before."""
+        global heard_to
+        for _ in range(4 if keys else 1):
+            for key in keys:
+                os.write(ours, key)
+                time.sleep(1)       # Codex takes fast keys for a paste
+            end = time.time() + (15 if keys else 60)
+            while time.time() < end:
+                for number in range(heard_to, len(spoken)):
+                    if words in spoken[number]:
+                        heard_to = number + 1
+                        return True
+                time.sleep(0.05)
+        return False
+
+    def last_seen():
+        text = re.sub(rb"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b.", b" ", screen[0])
+        return f"{spoken}; on the screen: {' '.join(text.decode('utf-8', 'replace').split())[-900:]}"
+
+    check("Terminal: Codex's reply is spoken", hears("Hello from the make-believe model."), last_seen())
+    check("Terminal: Shift+3 speaks more", hears("Speak all", b"#"), last_seen())
+    check("Terminal: what Codex wants to run is spoken", hears("Codex needs your input. To make the file. Command.",
+                                                               b"Make a file", b"\r"), last_seen())
+    check("Terminal: Shift+1 says the keys to answer with", hears("Press Y for yes.", b"!"), last_seen())
+    check("Terminal: and it has not run yet", not os.path.exists(os.path.join(WORK, "made-by-codex")))
+    check("Terminal: allowed, it runs", hears("Response sent", b"y") and hears("Hello from the make-believe model.")
+          and os.path.exists(os.path.join(WORK, "made-by-codex")), last_seen())
+    os.killpg(codex.pid, signal.SIGTERM)
+    try:
+        codex.wait(10)
+    except subprocess.TimeoutExpired:
+        os.killpg(codex.pid, signal.SIGKILL)
+    shutil.rmtree(run, ignore_errors=True)
+
+finish()

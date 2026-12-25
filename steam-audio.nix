@@ -7,7 +7,6 @@
   stdenv,
   fetchzip,
   autoPatchelfHook,
-  spdx-license-list-data,
   sonaVersions ? import ./program-versions.nix lib,
 }:
 
@@ -34,11 +33,6 @@ stdenv.mkDerivation rec {
     mkdir -p $out/include $out/lib
     cp -r include/*.h $out/include/
     install -Dm755 lib/linux-x64/libphonon.so $out/lib/libphonon.so
-    # Sona passes this on ready-built (ready-built.nix): 40 MB instead of
-    # Valve's 180 MB file with every other system's too. So its license and
-    # its thanks to others go along.
-    install -Dm644 ${spdx-license-list-data.text}/text/Apache-2.0.txt $out/share/doc/steam-audio/LICENSE
-    install -Dm644 THIRDPARTY.md -t $out/share/doc/steam-audio
     runHook postInstall
   '';
 

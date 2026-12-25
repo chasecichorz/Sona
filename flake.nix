@@ -2160,7 +2160,8 @@
               # (checks/app-updates-test.py), and the daily publishing of
               # main's app versions (checks/publish-app-pins-test.sh).
               echo "${appPinsChecked}"
-              python3 ${./checks/app-updates-test.py} ${sonaTestRoot}
+              python3 ${./checks/app-updates-test.py} ${sonaTestRoot} \
+                ${builtins.toFile "app-versions.json" (made ./. { }).environment.etc."sona/app-versions.json".text}
               bash ${./checks/publish-app-pins-test.sh} ${sonaTestRoot}
               # The daily version refresh (tools/refresh-programs.py,
               # refresh.nix): no program is left out, each moves in the
@@ -2708,28 +2709,41 @@
             touch $out
           '';
           # The real Codex, without a network or an account, still
-          # understands the Codex Window and the GPT Window
+          # understands the Codex Window, the GPT Window and Codex Access
           # (checks/codex-real-test.py), and its voice part still finds the
           # speaker and the microphone (checks/codex-voice-test.py). The
           # daily refresh runs it for every new Codex (refresh.nix), and the
           # check "programs" needs it, for every change to the windows.
-          codex-window = pkgs.runCommand "sona-codex-window-check" {
-            nativeBuildInputs = [ pkgs.python3 pkgs.git ];
-            # Sona's settings for Codex, as on a computer. (Only the words:
-            # none of the programs they name is needed here.)
-            settings = builtins.unsafeDiscardStringContext
-              (made ./. { }).environment.etc."codex/config.toml".text;
-            passAsFile = [ "settings" ];
-          } ''
-            export HOME=$PWD/home
-            mkdir -p $HOME
-            python3 ${./checks/codex-real-test.py} ${./.} \
-              ${self.packages.x86_64-linux.codex}/bin/codex $settingsPath \
-              ${self.packages.x86_64-linux.codex-acp}/bin/codex-acp
-            python3 ${./checks/codex-voice-test.py} \
-              ${self.packages.x86_64-linux.codex} ${pkgs.pipewire}
-            touch $out
-          '';
+          codex-window =
+            let
+              computer = made ./. {
+                sona.programChoice = { base = "full"; removed = [ ]; added = [ "gpt-window" ]; };
+              };
+              # The commands codex and codex-acp, as that computer has them.
+              # (Codex itself was here, not Codex Access with another, older
+              # Codex behind it, which was what a person got.)
+              commands = pkgs.buildEnv {
+                name = "sona-codex-commands";
+                paths = lib.filter (p: lib.hasInfix "codex" (lib.getName p)) computer.environment.systemPackages;
+                pathsToLink = [ "/bin" ];
+              };
+            in
+            pkgs.runCommand "sona-codex-window-check" {
+              nativeBuildInputs = [ pkgs.python3 pkgs.git ];
+              # Sona's settings for Codex, as on a computer. (Only the words:
+              # none of the programs they name is needed here.)
+              settings = builtins.unsafeDiscardStringContext
+                computer.environment.etc."codex/config.toml".text;
+              passAsFile = [ "settings" ];
+            } ''
+              export HOME=$PWD/home
+              mkdir -p $HOME
+              CODEX_TEST_TERMINAL=1 python3 ${./checks/codex-real-test.py} ${./.} \
+                ${commands}/bin/codex $settingsPath ${commands}/bin/codex-acp
+              python3 ${./checks/codex-voice-test.py} \
+                ${self.packages.x86_64-linux.codex} ${pkgs.pipewire}
+              touch $out
+            '';
           # The talking login screen takes a password typed before LightDM
           # asks for it (checks/login-screen-test.sh): its demo, on a hidden
           # display, with no speech.
