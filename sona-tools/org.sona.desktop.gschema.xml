@@ -54,6 +54,9 @@
     <key name="theme-name" type="s"><default>'oxygen'</default></key>
     <key name="event-sounds" type="b"><default>true</default></key>
     <key name="input-feedback-sounds" type="b"><default>false</default></key>
+    <!-- The window flashes when a program rings the bell (the window
+         manager's visual bell), for deaf and hard of hearing people. -->
+    <key name="visual-bell" type="b"><default>false</default></key>
   </schema>
 
   <schema id="org.sona.desktop.keyboard" path="/org/sona/desktop/keyboard/">

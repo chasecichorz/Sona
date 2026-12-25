@@ -2366,6 +2366,10 @@
               # Sona's Christmas greeting: December 25 only, once a year, in
               # the screen reader's voice (checks/christmas-test.py).
               python3 ${./checks/christmas-test.py} ${sonaTestRoot}
+              # Sounds shown on screen for deaf and hard of hearing people:
+              # captions for Sona's sounds and the visual bell, off unless
+              # switched on (checks/sounds-you-can-see-test.py).
+              python3 ${./checks/sounds-you-can-see-test.py} ${sonaTestRoot}
               # The Talking Clock's recorded voices and chimes from Steve's
               # Talking Clock's packs: his ten methods, adding packs from zips,
               # and what is played at the chimes, Control+Alt+K and alarms

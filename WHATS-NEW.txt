@@ -10,6 +10,13 @@ says.
 December 25, 2026
 -----------------
 
+- Sounds you can see, for deaf and hard of hearing people: Sona Manager,
+  Sound and Speech, Sound has two new switches. "Flash the window when a
+  program rings the bell" flashes the window's frame for the bell.
+  "Show a note on screen for Sona's sounds" shows a short notice when you
+  log in or out, a USB device is plugged in or pulled out, or the power
+  cable is. Both are off unless you switch them on.
+
 - Claude Code now stays at its newest version. Before, it waited for
   NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was
   out). Now Sona looks for a new Claude Code every day and brings it in
