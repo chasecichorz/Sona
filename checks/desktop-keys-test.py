@@ -518,6 +518,57 @@ def super_h():
 
 
 check("Super+H hides a window, and the keyboard lands somewhere that is said", super_h)
+
+
+def geometry():
+    """(x, y, width, height) of the window that has the keyboard, and the
+    screen's (width, height)."""
+    out = run("eval $(xdotool getactivewindow getwindowgeometry --shell); "
+              "echo $X $Y $WIDTH $HEIGHT; xdotool getdisplaygeometry")
+    numbers = [int(n) for n in out.split()]
+    return tuple(numbers[:4]), tuple(numbers[4:6])
+
+
+def maximized():
+    state = run("xprop -id $(xdotool getactivewindow) _NET_WM_STATE")
+    return "MAXIMIZED_HORZ" in state and "MAXIMIZED_VERT" in state
+
+
+def super_arrows():
+    editor_open()
+    got = []
+    m = mark()
+    key("super+Left")
+    got.append(said(m, "Left half"))
+    time.sleep(1)
+    (x, _, w, _), (screen_w, _) = geometry()
+    assert x < screen_w // 4 and abs(w - screen_w // 2) < screen_w // 10, \
+        f"After Super+Left the window is at x {x}, {w} wide, on a screen {screen_w} wide"
+    m = mark()
+    key("super+Right")
+    got.append(said(m, "Right half"))
+    time.sleep(1)
+    (x, _, w, _), (screen_w, _) = geometry()
+    assert x >= screen_w // 2 - screen_w // 20 and abs(w - screen_w // 2) < screen_w // 10, \
+        f"After Super+Right the window is at x {x}, {w} wide, on a screen {screen_w} wide"
+    m = mark()
+    key("super+Up")
+    got.append(said(m, "Maximized"))
+    time.sleep(1)
+    assert maximized(), "After Super+Up the window is not maximized"
+    m = mark()
+    key("super+Down")
+    got.append(said(m, "Restored"))
+    time.sleep(1)
+    assert not maximized(), "After Super+Down the window is still maximized"
+    # None of them opened the Main Menu (the Super key held with another).
+    assert count("^Sona Main Menu$") == 0, "Super with an arrow also opened the Main Menu"
+    wait_active("keys-test")
+    return " / ".join(got)
+
+
+check("Super with the arrows: left half, right half, maximize, restore, each said",
+      super_arrows)
 close_all(["keys-test"])
 to_desktop()
 
