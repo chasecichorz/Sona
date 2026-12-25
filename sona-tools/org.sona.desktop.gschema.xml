@@ -52,6 +52,11 @@
          own choice), 'prefer-dark' or 'prefer-light'. A whole look in Sona
          Manager (Display, Look) sets it with the theme. -->
     <key name="color-scheme" type="s"><default>'default'</default></key>
+    <!-- The color of highlights and the selected item (Sona Manager,
+         Display, Look, Accent color): 'default' (the theme's own), or
+         GNOME's names: blue, teal, green, yellow, orange, red, pink,
+         purple, slate. -->
+    <key name="accent-color" type="s"><default>'default'</default></key>
   </schema>
 
   <!-- Night light: a warmer screen in the evening, easier on the eyes

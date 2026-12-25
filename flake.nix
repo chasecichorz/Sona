@@ -2195,6 +2195,10 @@
               # connected screens are warmer, and their own colors come back
               # after (checks/night-light-test.py).
               python3 ${./checks/night-light-test.py} ${sonaTestRoot}
+              # The accent color: GNOME's setting and Sona's lines in the
+              # GTK 3 style file, the person's own lines kept
+              # (checks/accent-color-test.py).
+              python3 ${./checks/accent-color-test.py} ${sonaTestRoot}
               # Turning automatic login off or on, when the old hidden
               # sona.consoleLogin setting has to be taken out
               # (checks/autologin-off-test.py).

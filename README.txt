@@ -1033,6 +1033,9 @@ again at once, on NixOS and Arch: the screen reader is the one you chose
   in the Keyboard category. "Night light" makes the screen warmer, easier
   on the eyes, in the evenings and at night (8 PM to 7 AM) or always, in
   the Sona desktop; "Night light warmth" says how warm.
+  "Accent color" picks the color of highlights and the selected item:
+  blue, teal, green, yellow, orange, red, pink, purple or slate, or the
+  theme's own. Programs started after the change show it.
 - The programs: Pluma for text files, Atril for PDFs, Eye of MATE for
   pictures, Engrampa for archives such as .zip files, MATE Terminal
   (Control+Alt+T; Terminator is still installed), and Calculator. They

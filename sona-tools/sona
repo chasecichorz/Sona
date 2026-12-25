@@ -3510,7 +3510,12 @@ LOOK_ROWS = [("whole-look", "Whole look"),
              ("window-theme", "Window borders and title bars"), ("font-name", "Text size"),
              ("window-scaling-factor", "Make everything bigger"),
              ("font-dpi", "Text scale"), ("cursor-theme", "Pointer"),
-             ("night-when", "Night light"), ("night-warmth", "Night light warmth")]
+             ("night-when", "Night light"), ("night-warmth", "Night light warmth"),
+             ("accent-color", "Accent color")]
+# The accent color's choices (sona-settings: ACCENTS).
+ACCENT_CHOICES = [("default", "The theme's own"), ("blue", "Blue"), ("teal", "Teal"),
+                  ("green", "Green"), ("yellow", "Yellow"), ("orange", "Orange"),
+                  ("red", "Red"), ("pink", "Pink"), ("purple", "Purple"), ("slate", "Slate")]
 # Night light (sona-settings warms the screens; the Sona desktop only).
 NIGHT_WHEN = [("off", "Off"), ("night", "Evenings and nights, 8 PM to 7 AM"),
               ("always", "Always on")]
@@ -22812,6 +22817,11 @@ def run_gui(update=False, tab=None, fix=None):
                         rows.append((key, f"{what}: "
                                      + (whole_look_now(st.get_string) or "your own mix")))
                         continue
+                    if key == "accent-color":
+                        if has_setting(st, key):
+                            now = st.get_string(key)
+                            rows.append((key, f"{what}: {dict(ACCENT_CHOICES).get(now, now)}"))
+                        continue
                     if key in ("night-when", "night-warmth"):
                         night = night_settings()
                         if night is not None:
@@ -22859,6 +22869,18 @@ def run_gui(update=False, tab=None, fix=None):
                 self.refresh_look()
                 self.say(f"{what}: {got}. Buttons and menus, icons and window borders "
                          "changed together.")
+                return
+            if key == "accent-color":
+                now = st.get_string(key)
+                got = self.choose_from(what, [c for c, _ in ACCENT_CHOICES], dict(ACCENT_CHOICES),
+                                       current=now if now in dict(ACCENT_CHOICES) else None)
+                if not got:
+                    return
+                st.set_string(key, got)
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {dict(ACCENT_CHOICES)[got]}. Programs started from now on "
+                         "show it.")
                 return
             if key in ("night-when", "night-warmth"):
                 night = night_settings()

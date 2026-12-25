@@ -257,6 +257,71 @@ def share_setting(path, value, source):
         log(f"the record of shared settings could not be written: {e}")
 
 
+# ---------- the accent color ----------
+
+# GNOME's accent colors (the ones libadwaita draws), for GTK 3 programs too.
+ACCENTS = {
+    "blue": "#3584e4", "teal": "#2190a4", "green": "#3a944a", "yellow": "#c88800",
+    "orange": "#ed5b00", "red": "#e62d42", "pink": "#d56199", "purple": "#9141ac",
+    "slate": "#6f8396",
+}
+ACCENT_START = "/* Sona: the accent color (Sona Manager, Display, Look; rewritten by Sona) */"
+ACCENT_END = "/* Sona: end of the accent color */"
+
+
+def accent_css(text, accent):
+    """The GTK 3 style file's text with Sona's accent lines put in, changed,
+    or taken out ('default'); everything else in it stays as it was."""
+    lines = text.splitlines()
+    if ACCENT_START in lines and ACCENT_END in lines[lines.index(ACCENT_START):]:
+        a = lines.index(ACCENT_START)
+        b = lines.index(ACCENT_END, a)
+        lines = lines[:a] + lines[b + 1:]
+    color = ACCENTS.get(accent)
+    if color:
+        lines += [ACCENT_START,
+                  f"@define-color theme_selected_bg_color {color};",
+                  f"@define-color selected_bg_color {color};",
+                  f"@define-color accent_bg_color {color};",
+                  f"@define-color accent_color {color};",
+                  "@define-color theme_selected_fg_color #ffffff;",
+                  ACCENT_END]
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
+def write_accent_css(accent):
+    """Put the accent lines into ~/.config/gtk-3.0/gtk.css (programs started
+    from now on read it). A file of the person's own keeps the rest; with no
+    accent and no file, nothing is made."""
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    path = os.path.join(config, "gtk-3.0", "gtk.css")
+    try:
+        with open(path) as f:
+            text = f.read()
+    except FileNotFoundError:
+        text = None
+    except OSError as e:
+        log(f"the accent color could not be read from {path}: {e}")
+        return
+    new = accent_css(text or "", accent)
+    if new == (text or "") or (text is None and not new.strip()):
+        return
+    if not new.strip():
+        # Only Sona's lines were in it: the file Sona made goes again.
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".sona-new", "w") as f:
+            f.write(new)
+        os.replace(path + ".sona-new", path)
+    except OSError as e:
+        log(f"the accent color could not be written to {path}: {e}")
+
+
 # ---------- night light ----------
 
 # Red, green and blue of a screen at a color temperature (kelvin), as
@@ -677,6 +742,14 @@ class Daemon:
                   if schema is not None and schema.has_key("color-scheme") else None)
         if scheme in ("default", "prefer-dark", "prefer-light"):
             share_setting("/org/gnome/desktop/interface/color-scheme", f"'{scheme}'", scheme)
+        # The accent color: GNOME's own setting for the newer programs, and
+        # a few lines in the person's GTK 3 style file for the others.
+        accent = (g("interface", "accent-color")
+                  if schema is not None and schema.has_key("accent-color") else None)
+        if accent is not None:
+            if accent in ACCENTS:
+                share_setting("/org/gnome/desktop/interface/accent-color", f"'{accent}'", accent)
+            write_accent_css(accent)
 
     def has_window_theme(self, name):
         if not name:
