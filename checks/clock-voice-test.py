@@ -395,7 +395,7 @@ sys.stdout.close()
 sys.stdout = old
 check("voices --json", json.load(open(os.path.join(TMP, "out.json"))),
       [{"key": "test-voice", "name": "Test Voice", "method": 1, "talking": True,
-        "kind": "a talking voice"}])
+        "kind": "a talking voice", "in_use": False}])
 
 if failures:
     print("clock-voice-test: FAILED")

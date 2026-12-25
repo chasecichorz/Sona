@@ -234,6 +234,9 @@ MANAGER_TOPICS = [
      "default apps default browser default email file associations open with"),
     ("games", "Audio Games",
      "audio games windows games wine games play games"),
+    ("clocksounds", "Clock Sounds",
+     "clock sounds talking clock voices steve's talking clock steves clock voice pack sound pack "
+     "chime chimes big ben cuckoo recorded voice speaking clock alarm sound"),
     ("teamtalk", "TeamTalk Sounds",
      "teamtalk sound packs chat sounds"),
     ("sound", "Sound",
@@ -13206,6 +13209,62 @@ def game_remove(slug):
     return f"Removed {info['name']} and its Windows folder."
 
 
+# ---------- the Talking Clock's sound packs (Clock Sounds) ----------
+# Recorded voices and chimes for the Talking Clock, as Steve's Talking Clock
+# has them (sona-tools/sona-clock, "recorded voices"). The clock itself
+# adds, lists and removes them (sona-clock voices, add-voice, remove-voice,
+# use-voice, try-voice); this is Sona Manager's side of it.
+
+def clock_program():
+    # SONA_CLOCK: another sona-clock, for tests (checks/clock-sounds-page-test.py).
+    return os.environ.get("SONA_CLOCK") or shutil.which("sona-clock")
+
+
+def clock_run(*args, timeout=600):
+    clock = clock_program()
+    if not clock:
+        raise RuntimeError("The Talking Clock is not installed. Installed Programs puts it back.")
+    return subprocess.run([clock, *args], capture_output=True, text=True, timeout=timeout)
+
+
+def clock_packs():
+    """The clock's sound packs: dicts with key, name, kind, talking, in_use."""
+    try:
+        r = clock_run("voices", "--json", timeout=30)
+        packs = json.loads(r.stdout) if r.returncode == 0 else []
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+    return [p for p in packs if isinstance(p, dict) and isinstance(p.get("key"), str)]
+
+
+def clock_pack_text(p):
+    return f"{p.get('name', p['key'])}, {p.get('kind', 'a sound pack')}" + (
+        ", in use" if p.get("in_use") else "")
+
+
+def clock_pack_add(source, log=print):
+    log("Progress: Adding the sound pack.")
+    r = clock_run("add-voice", source)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout).strip().split(": ", 1)[-1]
+                           or "That sound pack could not be added.")
+    return (r.stdout.strip() + " Use the selected pack makes the Talking Clock use it.")
+
+
+def clock_pack_remove(key):
+    r = clock_run("remove-voice", key, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "It could not be removed.")
+    return "Removed. If the Talking Clock used it, it speaks with the screen reader's voice again."
+
+
+def clock_pack_use(key):
+    r = clock_run("use-voice", key, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "That did not work.")
+    return r.stdout.strip()
+
+
 # ---------- TeamTalk sound packs ----------
 
 # TeamTalk lists the packs under Preferences, Sound Events, Sound pack from
@@ -15567,6 +15626,7 @@ def run_gui(update=False, tab=None, fix=None):
             if mic_effects_usable():
                 self.build_mic_effects()
             self.build_speech()
+            self.build_clock_sounds()
             self.build_network()
             self.build_power()
             self.build_bluetooth()
@@ -18829,7 +18889,7 @@ def run_gui(update=False, tab=None, fix=None):
             ("software", "Software", ["all-software", "find", "installed", "community",
                                       "advanced",
                                       "defaults", "games", "teamtalk"]),
-            ("soundspeech", "Sound and Speech", ["sound", "miceffects", "speech"]),
+            ("soundspeech", "Sound and Speech", ["sound", "miceffects", "speech", "clocksounds"]),
             ("devices", "Devices", ["keyboard", "shortcuts", "display", "bluetooth", "braille",
                                     "headset", "printers", "hardware", "tuning"]),
             ("network", "Network and Accounts", ["network", "cloud", "accounts",
@@ -21416,6 +21476,105 @@ def run_gui(update=False, tab=None, fix=None):
             self.notice(d, f"{words} {value}")
             d.run()
             d.destroy()
+
+        # ----- Clock Sounds category -----
+
+        def build_clock_sounds(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.note(page, "Recorded voices and chimes for the Talking Clock, like the "
+                      "packs of Steve's Talking Clock. Add one from its file (zip, 7z, "
+                      "rar, or Steve's own .exe, which is only unpacked, never run) or "
+                      "its folder. A talking pack says the time in its own voice: on the "
+                      "chimes, with Control+Alt+K and when an alarm rings. A Big Ben, "
+                      "cuckoo or hourly pack becomes the clock's chime. Enter says the "
+                      "time with the selected pack; Delete removes it.")
+            self.clock_list = self.make_list("Clock sound packs", None,
+                                             "No sound packs yet. Use Add a sound pack.")
+            page.pack_start(self.titled("Clock sound packs", self.clock_list), True, True, 0)
+            self.keyed(self.clock_list, {"Return": self.clock_try, "KP_Enter": self.clock_try,
+                                         "Delete": self.clock_delete,
+                                         "KP_Delete": self.clock_delete})
+            btns = self.buttons(page, [
+                ("Add a sound pack from a file (zip, 7z, rar or exe)", self.clock_from_file),
+                ("Add a sound pack from a folder", self.clock_from_folder),
+                ("Say the time with the selected pack", self.clock_try),
+                ("Use the selected pack", self.clock_use),
+                ("Use the screen reader's voice again", self.clock_use_speech),
+                ("Remove the selected pack", self.clock_delete),
+                ("Open the Talking Clock", self.clock_open),
+            ])
+            page.on_show = self.refresh_clock_sounds
+            self.add_tab(page, "Clock Sounds", [self.clock_list] + btns, "clocksounds")
+
+        def refresh_clock_sounds(self):
+            keep = self.selected(self.clock_list)
+            if not clock_program():
+                self.fill(self.clock_list, [("", "The Talking Clock is not installed. "
+                                                 "Installed Programs puts it back.")])
+                return
+            self.fill(self.clock_list, [(p["key"], clock_pack_text(p)) for p in clock_packs()]
+                      or [("", "No sound packs yet. Use Add a sound pack.")])
+            if keep:
+                self.reselect(self.clock_list, keep)
+
+        def clock_from_file(self):
+            d = Gtk.FileChooserDialog(title="Add a sound pack for the Talking Clock",
+                                      transient_for=self,
+                                      action=Gtk.FileChooserAction.OPEN)
+            d.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Add", Gtk.ResponseType.OK)
+            filt = Gtk.FileFilter()
+            filt.set_name("Clock sound packs (zip, 7z, rar, exe)")
+            for ext in ("zip", "7z", "rar", "exe"):
+                filt.add_pattern("*." + ext)
+                filt.add_pattern("*." + ext.upper())
+            d.add_filter(filt)
+            d.set_current_folder(os.path.expanduser("~/Downloads"))
+            path = d.get_filename() if d.run() == Gtk.ResponseType.OK else None
+            d.destroy()
+            if path:
+                self.clock_add(path)
+
+        def clock_from_folder(self):
+            path = self.choose_folder("The sound pack's folder")
+            if path:
+                self.clock_add(path)
+
+        def clock_add(self, path):
+            self.work("Adding the sound pack.", lambda log: clock_pack_add(path, log),
+                      lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+
+        def clock_try(self):
+            key = self.need(self.clock_list, "Pick a sound pack first.")
+            if key and clock_program():
+                subprocess.Popen([clock_program(), "try-voice", key], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+
+        def clock_use(self):
+            key = self.need(self.clock_list, "Pick a sound pack first.")
+            if key:
+                self.work("Changing the Talking Clock.", lambda log: clock_pack_use(key),
+                          lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+
+        def clock_use_speech(self):
+            self.work("Changing the Talking Clock.", lambda log: clock_pack_use("speech"),
+                      lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+
+        def clock_delete(self):
+            key = self.need(self.clock_list, "Pick a sound pack first.")
+            if not key:
+                return True
+            name = next((p["name"] for p in clock_packs() if p["key"] == key), key)
+            if self.ask(f"Remove the clock sound pack {name}? Its sounds are deleted.",
+                        no_first=True):
+                self.work(f"Removing {name}.", lambda log: clock_pack_remove(key),
+                          lambda r, e: (self.tell(r, e), self.refresh_clock_sounds()))
+            return True
+
+        def clock_open(self):
+            if clock_program():
+                subprocess.Popen([clock_program()], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         # ----- TeamTalk category -----
 

@@ -35,6 +35,7 @@ datetime|Date and Time|The time zone, the clock and setting the time|preferences
 desktops|Desktops|Which desktop starts: Sona's own, MATE, i3, KDE or LinDeck Classic|preferences-desktop|Settings;DesktopSettings;
 shortcuts|Keyboard Shortcuts|Sona's keys, and keys of your own|preferences-desktop-keyboard-shortcuts|Settings;DesktopSettings;
 headset|Headset|Your headset's sound, microphone and buttons|audio-headset|Settings;HardwareSettings;
+clocksounds|Clock Sounds|Recorded voices and chimes for the Talking Clock, like Steve's Talking Clock's|preferences-system-time|Settings;DesktopSettings;
 teamtalk|TeamTalk|TeamTalk's sounds and settings|preferences-desktop|Settings;
 all|All Services|Every service on this computer, on or off|preferences-system|Settings;System;
 settings|All Settings|Search every setting of the desktop and programs|preferences-other|Settings;

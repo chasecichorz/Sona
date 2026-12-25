@@ -7,7 +7,8 @@
     sona-clock ring ...   the window an alarm or timer opens (used by the daemon)
     sona-clock voices     the recorded voices and chimes added from Steve's
                           Talking Clock's packs; add-voice FILE, remove-voice
-                          KEY and try-voice KEY [HH:MM] change and try them
+                          KEY, use-voice KEY and try-voice KEY [HH:MM] change
+                          and try them
 
 Settings, alarms and timers are kept in ~/.config/sona/clock.json.
 Speech goes through speech-dispatcher (spd-say); sounds play with paplay.
@@ -1743,12 +1744,15 @@ def voice_label(voice):
 
 def voices_command(args):
     """sona-clock voices [--json] | add-voice FILE... | remove-voice KEY |
-    try-voice KEY [HH:MM]: the recorded voices and chimes from Steve's
+    use-voice KEY | try-voice KEY [HH:MM]: the recorded voices and chimes from Steve's
     Talking Clock's packs (Sona Manager's Clock sounds page uses these)."""
     what = args[0]
     if what == "voices":
+        data = load()
         packs = [{"key": k, "name": n, "method": m, "talking": m in TALKING,
-                  "kind": METHOD_NAMES[m]} for k, n, m in voice_list()]
+                  "kind": METHOD_NAMES[m],
+                  "in_use": data["voice"] == k if m in TALKING else data["chime_sound"] == "voice:" + k}
+                 for k, n, m in voice_list()]
         if "--json" in args[1:]:
             print(json.dumps(packs, indent=2))
         else:
@@ -1775,6 +1779,37 @@ def voices_command(args):
             return 1
         print("Removed.")
         return 0
+    if what == "use-voice" and len(args) == 2:
+        # A talking pack becomes the Voice; a chiming pack the chime sound
+        # (with "Say the time" only, the chimes now chime first).
+        if args[1] == "speech":
+            with changing():
+                data = load()
+                data["voice"] = "speech"
+                save(data)
+            print("The Talking Clock says the time with the screen reader's voice again.")
+            return 0
+        for key, name, method in voice_list():
+            if key != args[1]:
+                continue
+            with changing():
+                data = load()
+                if method in TALKING:
+                    data["voice"] = key
+                else:
+                    data["chime_sound"] = "voice:" + key
+                    if data["style"] == "speak":
+                        data["style"] = "both"
+                save(data)
+            if method in TALKING:
+                print(f"The Talking Clock now says the time in {name}'s voice.")
+            else:
+                print(f"The Talking Clock's chime is now {name}."
+                      + (" Its chimes are off: turn them on in the Talking Clock, Chimes."
+                         if data["chime"] == "off" else ""))
+            return 0
+        print("There is no such pack.", file=sys.stderr)
+        return 1
     if what == "try-voice" and len(args) in (2, 3):
         now = datetime.now()
         if len(args) == 3:
@@ -1828,7 +1863,7 @@ def main():
         do_chime(load(), datetime.now(), minute=0)
     elif args[0] == "list-sounds":
         list_sounds()
-    elif args[0] in ("voices", "add-voice", "remove-voice", "try-voice"):
+    elif args[0] in ("voices", "add-voice", "remove-voice", "try-voice", "use-voice"):
         return voices_command(args)
     elif args[0] == "ring" and len(args) >= 4:
         ring_window(args[1], int(args[2]), " ".join(args[3:]))
