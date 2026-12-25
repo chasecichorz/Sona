@@ -10,6 +10,16 @@ says.
 December 25, 2026
 -----------------
 
+- Fixed: in Sona Manager, the keys the Sound, Power and Display pages
+  name for their lists now work while Linda runs. On a speaker or a
+  microphone, Plus and Minus change its volume, M mutes or unmutes it,
+  and T tests it; in Apps playing sound, Plus, Minus and M; in Sounds, T
+  plays the sound; on the Power page, Plus and Minus change the screen
+  brightness; on the Display page, M makes the selected screen the main
+  one. Before, Linda took these keys for its own search by first letter,
+  and only the buttons worked. In these lists, typing a letter no longer
+  jumps to a line.
+
 - The System Tray (Super+B) now has what the right end of the taskbar
   shows on Windows. After the programs come the network ("Wi-Fi:
   connected to Home, signal 53 percent, internet access"), the volume and
