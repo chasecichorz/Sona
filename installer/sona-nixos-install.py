@@ -28,12 +28,18 @@ that would have worked without it.
 GitHub's API is not used: it answers a home only 60 times an hour. The
 question goes to the address that git itself asks.
 
-Lines that begin with "SONA-SAY:" are said aloud (sona-install-speech.py),
-and "SONA-AGAIN" tells the installer to count its percentages anew."""
+Lines that begin with "SONA-SAY:" are said aloud (sona-install-speech.py,
+and sona_fromwindows.py in the installer for Windows). With "--log-format
+internal-json", as both installers ask for it, Nix's messages are read here
+(class Nix), and what matters goes on as plain lines: what Nix does, its
+warnings and faults, and "SONA-DONE 0.37" for how far it is, which starts
+again from nothing after "SONA-AGAIN"."""
 
+import fcntl
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import subprocess
@@ -185,15 +191,145 @@ def generations(root):
         return set()
 
 
+class Nix:
+    """What Nix's messages for programs say: the lines that a person can
+    read, and how far the installation is.
+
+    It counts bytes. The installer's own count (NixProgress in Calamares'
+    nixos module) goes by the number of packages: it was at 90 percent after
+    one minute of ten, when only Sona's sources were copied, and stood still
+    from then on. It also looked at every single message, and Nix sends one
+    for each few hundred bytes: 25 million in one installation. So they are
+    taken here in large pieces, and of all that a piece tells about one
+    package only the last one counts."""
+
+    # The kinds of work and of results in those messages (Nix, logging.hh).
+    COPY_PATH, REALISE, BUILDS, PROGRESS, EXPECTED = 100, 102, 104, 105, 106
+    FLOOD = b'"type":105}'
+    # Measured with 2 cores and 4 GB: working out the new system takes about
+    # a sixth of the time, copying two thirds, and building the rest.
+    PLAN, COPYING, BUILDING = 0.15, 0.65, 0.20
+    # What is copied while the new system is worked out (the sources), and
+    # how much has to be missing before it is the new system itself.
+    SOURCES, SYSTEM = 2_700_000_000, 4_000_000_000
+
+    def __init__(self):
+        self.rest = b""         # a line that has not come to its end yet
+        self.kinds = {}         # what runs: its number and its kind
+        self.now = {}           # each copy that runs: its bytes so far
+        self.copied = 0         # the bytes of those that ended
+        self.expected = {}      # the bytes that each round of work has to copy
+        self.builds = {}        # and its builds: done, and all of them
+        self.before = None      # bytes copied before the new system was known
+        self.done = 0.0         # how far it is, from 0 to 1; never less than before
+
+    def read(self, piece):
+        """The lines to show from the next PIECE of what Nix wrote."""
+        lines = (self.rest + piece).split(b"\n")
+        self.rest = lines.pop()
+        # Of the flood, the last message about each package.
+        flood = {line.rpartition(b'"id":')[2]: line for line in lines if line.endswith(self.FLOOD)}
+        shown = []
+        for line in lines:
+            if line.endswith(self.FLOOD):
+                continue
+            # What came before the end of a copy counts, so before the line.
+            if b'"action":"stop"' in line and flood:
+                number = line.rpartition(b'"id":')[2].removesuffix(b"}")
+                late = flood.pop(number + b"," + self.FLOOD, None)
+                if late:
+                    self.message(late)
+            shown += self.message(line)
+        for line in flood.values():
+            self.message(line)
+        self.count()
+        return shown
+
+    def message(self, line):
+        """Takes one message in. What a person can read of it, in a list."""
+        text = line.decode("utf-8", "replace").rstrip()
+        if not text.startswith("@nix "):
+            return [text] if text else []
+        try:
+            told = json.loads(text[5:])
+            action, number, fields = told["action"], told.get("id"), told.get("fields", [])
+            if action == "start":
+                self.kinds[number] = told.get("type")
+                return self.plain(told.get("text"), told.get("level", 9) <= 3)
+            if action == "msg":
+                return self.plain(told.get("msg"), told.get("level", 9) <= 1)
+            kind = self.kinds.get(number)
+            if action == "stop":
+                self.kinds.pop(number, None)
+                self.copied += self.now.pop(number, 0)
+            elif action == "result" and told["type"] == self.PROGRESS and kind == self.COPY_PATH:
+                self.now[number] = fields[0]
+            elif action == "result" and told["type"] == self.PROGRESS and kind == self.BUILDS:
+                self.builds[number] = fields[0], fields[1]
+            elif action == "result" and told["type"] == self.EXPECTED and kind == self.REALISE \
+                    and fields[0] == self.COPY_PATH:
+                self.expected[number] = fields[1]
+        except (ValueError, LookupError, TypeError):
+            pass                # a message of a newer Nix: not needed
+        return []
+
+    @staticmethod
+    def plain(text, wanted):
+        # Without the colours that Nix gives its faults.
+        return re.sub(r"\x1b\[[0-9;]*m", "", text).splitlines() if text and wanted else []
+
+    def count(self):
+        copied = self.copied + sum(self.now.values())
+        missing = sum(self.expected.values()) - copied
+        if self.before is None and missing > self.SYSTEM:
+            self.before = copied
+        if self.before is None:
+            done = self.PLAN * min(1, copied / self.SOURCES)
+        else:
+            copied -= self.before
+            built, builds = (sum(n) for n in zip(*self.builds.values())) if self.builds else (0, 0)
+            # Most builds are small ones, done while the copying goes on. The
+            # long ones come at the end: hence the third power.
+            done = (self.PLAN + self.COPYING * copied / max(1, copied + missing)
+                    + self.BUILDING * (built / max(1, builds)) ** 3)
+        self.done = max(self.done, min(done, 0.99))
+
+
 def install(argv):
     """nixos-install itself: its exit status. Being told to stop is passed on."""
     program = shutil.which("nixos-install") or "/run/current-system/sw/bin/nixos-install"
-    running = subprocess.Popen([program, *argv])
+    watched = after(argv, "--log-format") == "internal-json"
+    running = subprocess.Popen([program, *argv], stdout=subprocess.PIPE if watched else None,
+                               stderr=subprocess.STDOUT if watched else None)
     before = signal.signal(signal.SIGTERM, lambda *_: running.terminate())
     try:
+        if watched:
+            watch(running)
         return running.wait()
     finally:
         signal.signal(signal.SIGTERM, before)
+
+
+def watch(running):
+    """Passes on what matters of Nix's messages until nixos-install ends."""
+    pipe, nix, told, at = running.stdout.fileno(), Nix(), 0.0, 0.0
+    try:
+        fcntl.fcntl(pipe, fcntl.F_SETPIPE_SZ, 1 << 20)      # fewer, larger pieces
+    except OSError:
+        pass
+    while True:
+        if not select.select([pipe], [], [], 1)[0]:
+            if running.poll() is None:
+                continue
+            break       # it ended, but a program that it started keeps the pipe
+        piece = os.read(pipe, 1 << 20)
+        for line in nix.read(piece or b"\n"):
+            print(line, flush=True)
+        if not piece:
+            break
+        if nix.done >= told + 0.001 and time.monotonic() >= at + 0.5:
+            told, at = nix.done, time.monotonic()
+            print(f"SONA-DONE {told:.3f}", flush=True)
 
 
 def main(argv):
@@ -215,7 +351,6 @@ def main(argv):
         return status if status >= 0 else 128 - status
     say("The newest Sona could not be installed. Now the one on this disc is installed. Its first "
         "update brings what is newer.")
-    print("SONA-AGAIN", flush=True)
     put(folder, discs)
     # What the first try left on the new disk goes, so that the start menu
     # does not offer it and the second try has the room.
@@ -226,6 +361,7 @@ def main(argv):
                        timeout=900, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=False)
     except (OSError, subprocess.SubprocessError) as trouble:
         log(f"the first try could not be cleared away: {trouble}")
+    print("SONA-AGAIN", flush=True)
     status = install(argv)
     return status if status >= 0 else 128 - status
 

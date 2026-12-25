@@ -59,6 +59,14 @@ means a free hidden display number such as :91 or :93, never :0.
   user's). Send tool output (parted, mkfs, nix) to a log file, never to
   the screen, or Fenrir reads every line and falls minutes behind. One
   progress line a minute is enough.
+- The same on the desktop. The installer said its steps with spd-say, and
+  at the end two voices talked over each other: its "All done", and the
+  screen reader reading the last page. Nobody could understand either. A
+  program in the background hands its words to the running reader, which
+  says them in its own voice and then goes on where it was: one line of
+  JSON to $XDG_RUNTIME_DIR/sona-agent-speech.sock, answered with "ok".
+  Only when nobody answers there is it spd-say's turn ("tell" in
+  installer/sona-install-speech.py is all it takes).
 - Graphical Sona programs speak through the accessibility layer (an
   announcement that Linda reads), not through spd-say. So a test that
   listens for spd-say hears nothing from them. Read what they said from
@@ -418,6 +426,30 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   "postroom:///open?..."). Parse it with urlsplit, not by its start.
 
 
+- A program made with Qt (the installer is one) has faults of its own:
+  - A drop-down list has no name, whatever stands beside it, unless its
+    label is its buddy (QLabel::setBuddy). Everything else gets one with
+    setAccessibleName.
+  - What appears without the focus moving there is not said. Send a
+    QAccessibleAnnouncementEvent. But Linda says a new name of the thing
+    that has the focus by itself; announced as well, it is said twice.
+  - "1 of 4" comes from the attributes posinset and setsize, which Qt 6.8
+    passes on from QAccessibleAttributesInterface. Qt keeps what it was
+    told when it first asked, so the factory has to be there before the
+    widget is made, and the widget needs its parent from the start.
+  - setFocusProxy makes Tab jump over all that stands before the proxy.
+    It has to be the first thing on the page.
+  - A screen reader asks a list about its contents far more often than it
+    is drawn, also while another thread is changing them. Calamares looked
+    at the disks in the background, and crashed when somebody pressed an
+    arrow key meanwhile, only with Linda running. So nobody who can see
+    ever met it. Never change in another thread what a window shows, and
+    press many keys quickly in the test.
+  - Ask a list nothing when it says that it is about to be built anew
+    (modelAboutToBeReset). Calamares' list of partitions has locked itself
+    by then, and the window stands still for ever.
+
+
 ## 5. Hidden virtual machines
 
 ### The NixOS tests in the flake
@@ -492,6 +524,13 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   that registers with a system service must watch its bus name and
   register again when it comes back. A test that does one change and
   stops will not see this; restart the service in the test.
+- What the reader says can be read as text, word for word and with the
+  time, without a recording. In the machine, end Linda, put "loggingLevel =
+  IO" under [general] in ~/.config/linda/nvda.ini, and start her again (she
+  writes her settings when she ends, so a change made while she runs is
+  lost). Each "Speaking [...]" in ~/.local/state/linda/nvda.log is one
+  utterance, each "Input:" one key. It says what she meant to say. That
+  it is heard, and that only one voice talks, still takes a recording.
 - Rare faults need many runs. The keyring program crashed once in about
   sixteen runs of the big test. A loop of sixty first logins, before and
   after a change, was the only way to say anything about it. When a fault
@@ -974,6 +1013,25 @@ a virtual machine.
   eSpeak NG is built, and the check linda-sources fails if it stops
   fitting Linda. Flake inputs are not the problem: the disc carries them,
   and Nix does take those from the disc.
+- The installer's own pages (Calamares) are changed by
+  installer/calamares-spoken.patch; its first lines say how to change it.
+  installer/patch-calamares.py changes the words, the settings and the
+  part that installs NixOS. No new disc is needed to hear a change, which
+  takes two minutes instead of twenty: start any Sona disc in a hidden
+  machine (section 5), build
+  .#nixosConfigurations.sona-iso.pkgs.calamares-nixos, bring it into the
+  machine (nix copy, or a web server on this computer), and put its
+  bin/calamares over the disc's with "mount --bind".
+- Listen to an installation that fails, and to the second try after it,
+  not only to one that works. A stand-in for sona-nixos-install that
+  prints a few lines and ends with 1 is enough. The disk stayed mounted
+  after a failure, so the second time only "Manual partitioning" was
+  offered, without a word why; and what the window showed as the reason
+  was a page of download addresses. Do it with an encrypted disk too.
+- How far an installation is: count bytes, not packages. The bar stood at
+  90 percent for seven of ten minutes, because the many small packages
+  came first. Nix says how many bytes it expects and has
+  (--log-format internal-json; class Nix in sona-nixos-install.py).
 - A disc gets old. A computer installed from a disc of three weeks ago got
   three weeks old programs, and its first update fetched nearly all of
   them again. So the disc runs installer/sona-nixos-install.py in place of

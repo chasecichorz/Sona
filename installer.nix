@@ -110,8 +110,15 @@ in
     (final: prev: {
       calamares-nixos-extensions = prev.calamares-nixos-extensions.overrideAttrs (old: {
         postInstall = (old.postInstall or "") + ''
+          cp -r ${./installer/branding} $out/share/calamares/branding/sona
           ${final.python3}/bin/python3 ${./installer/patch-calamares.py} $out ${./installer/sona-hardware.py}
         '';
+      });
+      # The installer's pages for a screen reader: every box and list has a
+      # name, a page that opens is said, pictures of the disk are told in
+      # words, and what is wrong is said. The patch says more at its top.
+      calamares = prev.calamares.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ./installer/calamares-spoken.patch ];
       });
       # NixOS starts the installer when the live disc starts, and lists it
       # as "Install System", with calamares-nixos's own menu entry. Both now
@@ -134,6 +141,15 @@ in
   environment.systemPackages = [ sona-install sona-nixos-install sona-start-installer install-sona-menu
                                  test-computer-menu ];
 
+  # Not on the live disc: the welcome tour, which opened on top of the
+  # installer's first question, and the look for updates. Both come on the
+  # installed computer.
+  environment.extraSetup = ''
+    rm -f $out/etc/xdg/autostart/sona-welcome.desktop $out/etc/xdg/autostart/sona-update-check.desktop
+  '';
+  environment.etc."xdg/autostart/sona-welcome.desktop".enable = lib.mkForce false;
+  environment.etc."xdg/autostart/sona-update-check.desktop".enable = lib.mkForce false;
+
   # NetworkManager's check for a sign-in page (a hotel's or school's Wi-Fi
   # that wants you to sign in on a web page first), on the live disc only,
   # so that "Install Sona" can say that instead of just "no internet". It
@@ -151,7 +167,7 @@ in
   systemd.services.sona-install-speech = {
     description = "Say what the Sona installer is doing";
     wantedBy = [ "multi-user.target" ];
-    path = [ pkgs.util-linux pkgs.coreutils pkgs.speechd ];
+    path = [ pkgs.speechd ];
     serviceConfig = {
       ExecStart = "${pkgs.python3}/bin/python3 ${./installer/sona-install-speech.py} ${config.services.displayManager.autoLogin.user}";
       Restart = "always";

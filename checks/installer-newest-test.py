@@ -7,9 +7,10 @@ The program that the install disc runs in place of nixos-install, with a
 made-up GitHub on this computer and stand-ins for nix and nixos-install:
 which Sona, and which app versions, are installed when newer ones are out,
 when the disc's are as new, when GitHub does not answer, when the newest
-can't be installed, and from the full disc."""
+can't be installed, and from the full disc. And how far it says it is."""
 
 import http.server
+import importlib.util
 import json
 import os
 import shutil
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 TOP = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROGRAM = os.path.join(TOP, "installer", "sona-nixos-install.py")
@@ -74,7 +76,7 @@ def lock(commit, when, kind="github"):
 # nix writes the newer lock, or fails; nixos-install does what it is told
 # for its first and its second run, and notes which Sona it was given.
 STAND_IN = '''#!/usr/bin/env python3
-import json, os, sys
+import json, os, subprocess, sys
 me, args = os.path.basename(sys.argv[0]), sys.argv[1:]
 plan = json.load(open(os.environ["PLAN"]))
 def note(**more):
@@ -97,14 +99,19 @@ link = os.path.join(os.environ["PROFILES"], f"system-{n}-link")
 if not os.path.lexists(link):
     os.symlink("/nix/store/made-by-run-%d" % n, link)
 print("building the flake...", flush=True)
+print(plan["messages"], end="", flush=True)
+if plan["leaves"]:
+    subprocess.Popen(["sleep", "20"])
 sys.exit(plan["install"][n - 1])
 '''
 
 
-def run(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pins=None, full=False):
+def run(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pins=None, full=False, messages=b"",
+        leaves=False):
     """One installation: its exit status, what it said, and what was called.
     DISCS: the flake.lock on the disc; MADE: the one Nix writes; INSTALL: the
-    exit status of each nixos-install; PINS: the list of app versions."""
+    exit status of each nixos-install; PINS: the list of app versions;
+    MESSAGES: what Nix writes; LEAVES: a program goes on after it."""
     shutil.rmtree(ROOT, ignore_errors=True)
     if os.path.exists(LOG):
         os.remove(LOG)
@@ -118,7 +125,7 @@ def run(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pins=
     with open(os.path.join(ETC, "flake.lock"), "w") as f:
         f.write(discs)
     with open(os.path.join(SCRATCH, "plan"), "w") as f:
-        json.dump({"lock": made, "install": install}, f)
+        json.dump({"lock": made, "install": install, "messages": messages.decode(), "leaves": leaves}, f)
     GitHub.commit, GitHub.pins, GitHub.asked = commit, pins, []
     done = subprocess.run([sys.executable, PROGRAM, "--no-root-passwd", "--root", ROOT, "--log-format",
                            "internal-json", *more], capture_output=True, text=True, timeout=60,
@@ -227,9 +234,94 @@ check("without a flake nothing is looked up", done.returncode == 0 and len(calls
 done, said, calls, installs = run("{}", NEWEST, [0])
 check("a lock it can't read is left alone", done.returncode == 0 and [c["lock"] for c in installs] == ["{}"])
 
+print("How far it is:")
+spec = importlib.util.spec_from_file_location("newest", PROGRAM)
+newest = importlib.util.module_from_spec(spec)
+sys.dont_write_bytecode = True
+spec.loader.exec_module(newest)
+GB = 1_000_000_000
+
+
+def nix(**message):
+    """A message as Nix writes it."""
+    return b"@nix " + json.dumps(message, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+
+
+def result(number, kind, *fields):
+    return nix(action="result", id=number, type=kind, fields=fields)
+
+
+def copy(number, name, size, end=True, steps=4):
+    """A package that is copied: its bytes in STEPS steps, and its END."""
+    return (nix(action="start", id=number, level=3, parent=0, type=100, fields=[name, "the disc", "local"],
+                text=f"copying path '{name}' from 'the disc'")
+            + b"".join(result(number, 105, size * n // steps, size, 0, 0) for n in range(steps + 1))
+            + (nix(action="stop", id=number) if end else b""))
+
+
+def share(done):
+    return round(done, 3)
+
+
+# Nix works the system out: it copies the sources, one after the other.
+START = (nix(action="start", id=1, level=0, parent=0, type=102, text="") + nix(
+    action="start", id=2, level=0, parent=0, type=104, text="") + result(1, 106, 100, 2 * GB))
+SOURCES = copy(10, "nixpkgs", 1_700_000_000) + copy(11, "Sona", 1_000_000_000)
+# Then the system itself: 20 GB, of which the last package is half.
+SYSTEM = result(1, 106, 100, 20 * GB + 2_700_000_000) + result(2, 105, 0, 500, 0, 0)
+SMALL = b"".join(copy(100 + n, f"small-{n}", 100_000_000) for n in range(100))
+count = newest.Nix()
+shown = count.read(START + SOURCES)
+check("working out the system is the first part", share(count.done) == share(count.PLAN), count.done)
+check("what a person can read is shown", shown == ["copying path 'nixpkgs' from 'the disc'",
+                                                   "copying path 'Sona' from 'the disc'"], shown)
+count.read(SYSTEM)
+check("the size of the system does not turn it back", share(count.done) == share(count.PLAN), count.done)
+count.read(SMALL)
+half = share(count.PLAN + count.COPYING / 2)
+check("a hundred packages of a hundred and one, but half of the bytes: half of the copying",
+      share(count.done) == half, count.done)
+count.read(result(2, 105, 250, 500, 0, 0))
+check("half of the builds, the small ones, count little", share(count.done - half) == 0.025, count.done)
+count.read(copy(300, "large", 10 * GB, end=False))
+count.read(result(2, 105, 400, 1000, 0, 0))
+check("more builds than it knew of do not turn it back", share(count.done) == share(0.8 + 0.2 / 8), count.done)
+count.read(nix(action="stop", id=300) + result(2, 105, 1000, 1000, 0, 0))
+check("it is never all done before nixos-install ends", count.done == 0.99, count.done)
+
+whole, pieces, parts = newest.Nix(), newest.Nix(), (START + SOURCES, SYSTEM, SMALL + copy(300, "large", 10 * GB))
+all_at_once, one_by_one, words = [line for part in parts for line in whole.read(part)], [], b"".join(parts)
+for at in range(0, len(words), 777):
+    one_by_one += pieces.read(words[at:at + 777])
+check("it does not matter where a piece ends", one_by_one == all_at_once and len(one_by_one) == 103
+      and pieces.done == whole.done == 0.8, (len(one_by_one), pieces.done, whole.done))
+odd = newest.Nix()
+shown = odd.read(b"plain words\n\n\xff\xfe\n@nix nonsense\n@nix {}\n@nix []\n"
+                 + nix(action="msg", level=0, msg="\x1b[31;1merror:\x1b[0m no room\nleft on the disk")
+                 + nix(action="msg", level=5, msg="chatter") + nix(action="stop", id=77)
+                 + nix(action="start", id=5, level=4, type=101, text="downloading a file")
+                 + result(5, 999) + result(1, 106, 100) + result(6, 105) + nix(action="later", id=5))
+check("faults are shown without their colours, chatter is not, and strange messages do no harm",
+      shown == ["plain words", "\ufffd\ufffd", "error: no room", "left on the disk"] and odd.done == 0, shown)
+
+done, said, calls, installs = run(newer_disc, NEWEST, [0], messages=START + SOURCES)
+lines = done.stdout.splitlines()
+check("the installer gets plain lines, and none of Nix's messages", [
+    line for line in lines if not line.startswith(("SONA-DONE ", "sona-nixos-install: "))] == [
+        "building the flake...", "copying path 'nixpkgs' from 'the disc'", "copying path 'Sona' from 'the disc'"], lines)
+check("and how far it is", [line for line in lines if line.startswith("SONA-DONE ")] == ["SONA-DONE 0.150"], lines)
+done, said, calls, installs = run(newer_disc, NEWEST, [7], messages=nix(action="msg", level=0, msg="error: broken"))
+check("why it failed is shown, and its exit status is kept", done.returncode == 7
+      and done.stdout.splitlines()[-1] == "error: broken", done.stdout)
+began = time.monotonic()
+done, said, calls, installs = run(newer_disc, NEWEST, [0], leaves=True)
+check("a program that nixos-install leaves behind does not hold it up", done.returncode == 0
+      and time.monotonic() - began < 15)
+
 with open(os.path.join(TOP, "installer", "patch-calamares.py"), encoding="utf-8") as f:
     patch = f.read()
 check("the installer runs it in place of nixos-install", '"sona-nixos-install"' in patch and '"SONA-AGAIN"' in patch)
+check("and takes from it how far it is", '"SONA-DONE "' in patch)
 with open(os.path.join(TOP, "mega-iso.nix"), encoding="utf-8") as f:
     check("the full disc has the mark that it looks for", 'environment.etc."sona/full-disc"' in f.read())
 server.shutdown()

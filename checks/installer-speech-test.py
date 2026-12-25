@@ -4,13 +4,19 @@
 What is said aloud while the installer works (installer/sona-install-speech.py):
 each step and each ten percent once, the end, a failure, and, when the log
 stands still for a minute, that the work goes on. With logs as Calamares
-writes them, and a clock that the test turns forward. Nothing is spoken."""
+writes them, and a clock that the test turns forward. And how it is said: by
+the screen reader, or by speech-dispatcher when no reader is there. Both are
+stand-ins here. Nothing is spoken."""
 
+import ast
 import importlib.util
+import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 
 TOP = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location("speech", os.path.join(TOP, "installer", "sona-install-speech.py"))
@@ -26,41 +32,55 @@ def check(what, ok, more=""):
         failures.append(what)
 
 
+# From the log of a real installation.
 START = "\n\n\n=== START CALAMARES 3.4.2\n"
 DISK = '''\
-2026-12-25 - 11:05:01 [6]: void Calamares::JobThread::run()
-    .. Starting job "Clear mounts for partitioning operations on /dev/vda" ( 1 / 9 )
-    .. Starting job "Create new GPT partition table on /dev/vda" ( 2 / 9 )
-    .. Starting job "Create new 1024MiB partition on /dev/vda" ( 3 / 9 )
-    .. Starting job "Format partition sda1 (fat32, 1024MiB)" ( 4 / 9 )
-    .. Starting job "Mounting partitions" ( 5 / 9 )
-    .. Starting job "Installing NixOS" ( 6 / 9 )
+2026-12-25 - 12:53:17 [6]:     There are 14 jobs, total weight 104 
+2026-12-25 - 12:53:17 [6]:     Starting job "Managing auto-mount settings…" ( 1 / 14 ) 
+2026-12-25 - 12:53:17 [6]:     Starting job "Clearing all temporary mounts…" ( 2 / 14 ) 
+2026-12-25 - 12:53:17 [6]:     Starting job "Clear mounts for partitioning operations on /dev/vda" ( 3 / 14 ) 
+2026-12-25 - 12:53:17 [6]:     Starting job "Creating new msdos partition table on /dev/vda…" ( 4 / 14 ) 
+2026-12-25 - 12:53:18 [6]:     Starting job "Create new 81919MiB partition on /dev/vda (vda) with file system ext4" ( 5 / 14 ) 
+2026-12-25 - 12:53:18 [6]:     Starting job "Format partition /dev/vda1 (file system: ext4, size: 81919 MiB) on /dev/vda." ( 6 / 14 ) 
+2026-12-25 - 12:53:19 [6]:     Starting job "Set flags on partition /dev/vda1" ( 7 / 14 ) 
+2026-12-25 - 12:53:20 [6]:     Starting job "Set partition information" ( 8 / 14 ) 
+2026-12-25 - 12:53:20 [6]:     Starting job "Managing auto-mount settings…" ( 9 / 14 ) 
+2026-12-25 - 12:53:20 [6]:     Starting job "mount" ( 10 / 14 ) 
+2026-12-25 - 12:53:20 [6]:     Starting job "nixos" ( 11 / 14 ) 
 '''
 DISK_SAID = ["Preparing the disk.", "Partitioning the disk.", "Formatting the disk.", "Getting the disk ready.",
              "Installing Sona. This takes a while. Progress will be said as it goes."]
 END = '''\
-2026-12-25 - 11:30:00 [6]: Python: SONA-SAY: Sona is installed.
-    .. Starting job "Set up users" ( 8 / 9 )
-    .. Starting job "Unmounting file systems." ( 9 / 9 )
+2026-12-25 - 12:58:40 [6]: [PYTHON JOB]: "SONA-SAY: Sona is installed." 
+2026-12-25 - 12:58:40 [6]:     Starting job "Set password for user patt" ( 12 / 14 ) 
+2026-12-25 - 12:58:41 [6]:     Starting job "Set password for user root" ( 13 / 14 ) 
+2026-12-25 - 12:58:41 [6]:     Starting job "Unmounting file systems…" ( 14 / 14 ) 
 '''
-FINISHED = "2026-12-25 - 11:31:00 [6]:     Sending notification of completion: succeeded\n"
+FINISHED = "2026-12-25 - 12:58:42 [6]:     Notification not sent; completion: succeeded \n"
+# With everything that was printed once more at the end, as it is.
 FAILED = '''\
-2026-12-25 - 11:07:00 [6]: Python: SONA-SAY: The installation failed. The installer's window says why.
-    .. Skipping non-emergency job "Set up users"
-    .. Starting EMERGENCY JOB "Unmounting file systems." ( 9 / 9 )
-2026-12-25 - 11:07:01 [1]: void Calamares::ViewManager::onInstallationFailed(const QString&, const QString&)
-    ERROR: Installation failed: "nixos-install failed"
-2026-12-25 - 11:07:02 [6]:     Sending notification of completion: failed
+2026-12-25 - 12:53:44 [6]: [PYTHON JOB]: "SONA-SAY: The installation failed. The installer's window says why." 
+2026-12-25 - 12:53:44 [6]:     Skipping non-emergency job "Set password for user patt" 
+2026-12-25 - 12:53:44 [6]:     Skipping non-emergency job "Set password for user root" 
+2026-12-25 - 12:53:44 [6]:     Starting EMERGENCY JOB "Unmounting file systems…" ( 14 / 14 ) 
+2026-12-25 - 12:53:44 [1]:     ERROR: Installation failed: "Sona could not be installed." 
+2026-12-25 - 12:53:44 [6]:     .. - message: "Sona could not be installed." 
+2026-12-25 - 12:53:44 [6]:     .. - details: 
+SONA-SAY: A newer Sona is out, from December 21.
+building the flake...
+error: no room left on the disk
+
+2026-12-25 - 12:53:44 [6]:     Notification not sent; completion: failed 
 '''
 
 
 def percent(n):
-    return f"2026-12-25 - 11:06:00 [6]: Python: SONA-SAY: Installing Sona, {n} percent.\n"
+    return f'2026-12-25 - 12:53:24 [6]: [PYTHON JOB]: "SONA-SAY: Installing Sona, {n} percent." \n'
 
 
 def printed(text):
     """A line that sona-nixos-install or nixos-install printed."""
-    return f"2026-12-25 - 11:06:00 [6]: Python: nixos-install: {text}\n"
+    return f'2026-12-25 - 12:53:20 [6]: [PYTHON JOB]: "nixos-install: {text}" \n'
 
 
 class Try:
@@ -134,7 +154,7 @@ print("An installation that fails:")
 t = Try().log(START + DISK + percent(40))
 t.said.clear()
 t.log(FAILED).wait(600)
-check("it is said once, and nothing goes on after it", t.said == [speech.FAILED], t.said)
+check("it is said once, and nothing after it, whatever the log repeats", t.said == [speech.FAILED], t.said)
 t = Try().log(START + DISK).log(printed("error: Installation failed: of the package x")).log(
     printed('.. Starting job "Unmounting" ( 1 / 1 )'))
 check("what nixos-install prints is not taken for the installer's words", t.said == DISK_SAID, t.said)
@@ -180,8 +200,88 @@ check("one that another program has open is", speech.in_use(path))
 other.communicate(b"\n")
 check("until that program ends", not speech.in_use(path))
 
+print("Who says it:")
+home = os.path.join(folder.name, "run")
+tools = os.path.join(folder.name, "tools")
+os.makedirs(home, mode=0o700)
+os.makedirs(tools)
+spoken = os.path.join(folder.name, "spoken")
+with open(os.path.join(tools, "spd-say"), "w") as f:
+    f.write(f"#!{sys.executable}\nimport sys\nopen({spoken!r}, 'a').write(repr(sys.argv[1:]))\n")
+os.chmod(os.path.join(tools, "spd-say"), 0o755)
+
+
+def said_by_dispatcher(answer=None):
+    """Has one sentence said, with a reader that gives ANSWER, or with none.
+    What the reader got, and what the stand-in for spd-say did."""
+    if os.path.exists(spoken):
+        os.remove(spoken)
+    got, reader = [], socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    path = os.path.join(home, "sona-agent-speech.sock")
+    if answer is not None:
+        reader.bind(path)
+        reader.listen()
+
+        def read():
+            with reader.accept()[0] as line, line.makefile() as text:
+                got.append(json.loads(text.readline()))
+                line.sendall(answer)
+        thread = threading.Thread(target=read)
+        thread.start()
+    subprocess.run([sys.executable, os.path.join(TOP, "installer", "sona-install-speech.py"), "--say",
+                    "-20 percent, \"done\""], check=True, env={"PATH": tools, "XDG_RUNTIME_DIR": home})
+    if answer is not None:
+        thread.join()
+        os.remove(path)
+    reader.close()
+    return got, open(spoken).read() if os.path.exists(spoken) else None
+
+
+SENTENCE = '-20 percent, "done"'
+got, other = said_by_dispatcher(b"ok\n")
+check("the screen reader says it, as one of Sona's notifications", got == [
+    {"kind": "alert", "text": SENTENCE, "source": "Notifications", "pids": []}], got)
+check("and speech-dispatcher does not say it as well", other is None, other)
+DISPATCHER = repr(["-P", "message", "--", SENTENCE])
+got, other = said_by_dispatcher()
+check("without a reader, speech-dispatcher says it", other == DISPATCHER, other)
+got, other = said_by_dispatcher(b"no: too busy\n")
+check("so it does when the reader won't", len(got) == 1 and other == DISPATCHER, (got, other))
+ran = []
+speech.subprocess = type("Stand", (), {"run": staticmethod(lambda command, **more: ran.append((command, more)))})
+speaker = speech.Speaker(speech.pwd.getpwuid(os.getuid()).pw_name)
+for text in ("One.", "One.", "Two."):
+    speaker.say(text)
+check("the service says each sentence once, as the person whose reader it is",
+      [command[2:] for command, more in ran] == [["--say", "One."], ["--say", "Two."]]
+      and all(more["env"]["XDG_RUNTIME_DIR"] == f"/run/user/{os.getuid()}" for command, more in ran), ran)
+
+print("Why it failed, in the installer's window:")
 with open(os.path.join(TOP, "installer", "patch-calamares.py"), encoding="utf-8") as f:
-    check("the installer says a failure in the same words, so it is said once", speech.FAILED in f.read())
+    patch = f.read()
+check("the installer says a failure in the same words, so it is said once", speech.FAILED in patch)
+# The function that the patch adds to the installer.
+its = {}
+exec(next(ast.literal_eval(part.value) for part in ast.parse(patch).body
+          if isinstance(part, ast.Assign) and part.targets[0].id == "why"), its)
+
+
+def why(output):
+    first, last = "Sona could not be installed. ", "To begin again, close this window, and open Install Sona in the menu."
+    text = its["sona_why"](output)
+    return text[len(first):-len(last)] if text.startswith(first) and text.endswith(last) else text
+
+
+check("the first fault that Nix names, not what follows from it", why(
+    "copying\nwarning: error: slow; retrying\nerror: unable to download x: no such host\n"
+    "error: 1 dependency of y failed\n") == "The reason: unable to download x: no such host. ")
+check("also when it stands on a later line", why(
+    "error:\n       … while calling z\n\n       error: undefined variable 'foo'\n") ==
+    "The reason: undefined variable 'foo'. ")
+check("without one, the last line", why("one\ntwo\n\n") == "The reason: two. ")
+check("nothing when there is nothing", why("") == "")
+check("nothing that looks like HTML", why("error: no <nixpkgs>") == "The reason: no &lt;nixpkgs>. ")
+check("and not a whole book", len(why("error: " + "x" * 5000)) < 330)
 folder.cleanup()
 if failures:
     sys.exit(f"{len(failures)} failed")

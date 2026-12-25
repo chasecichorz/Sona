@@ -584,26 +584,45 @@ Installing Sona
    a network, or choose it and press Connect. The Wi-Fi network you join
    here is kept for the installed Sona, so it is online from its first
    start.
-2. Choose your location, keyboard and user name. Sona installs every
-   Sona program except Evolution (which you can add later). Anything you
-   don't want can be removed afterwards in Sona Manager, Installed
-   Programs. The programs come from the internet while installing, so
-   the computer needs a connection. They are the newest ones, however old
-   your USB stick is: the installer looks for the newest weekly Sona and
-   the newest versions of the apps, and says so when it finds a newer
-   Sona than the one on the stick. If the newest can't be had, it
-   installs the one on the stick. Sona's big disc (sona-full.iso)
-   installs without a connection, exactly what is on it. The first update
-   then brings what is newer.
+2. The installer has one page for each question: your language, your
+   location, your keyboard, and your name and password. Each page says its
+   name when it opens and starts on its first question. Tab goes on to
+   the next one, Alt+N to the next page, Alt+B back. If something is
+   wrong, such as two passwords that are not the same, it is said when
+   you leave the field. Your password can be as short as you like. It is
+   the administrator's (root's) too, unless you untick the box for that.
 3. Partitions: "Erase disk" removes everything on the chosen disk and
    installs Sona there. Check that it's the right disk: everything on it
-   is gone afterwards. The pictures of the disk on this page (Current and
-   After) have no labels; tab past them to reach the buttons.
-4. Install. Each step is said, and then every ten percent. When there was
+   is gone afterwards. It needs at least 30 GB. Further on with Tab,
+   "Encrypt system" asks for a passphrase that you then type at each
+   start, and "Current" and "After" tell what is on the disk now and what
+   will be on it. When the disk has partitions already, there is more to
+   choose from. "Replace a partition" puts Sona in the place of one: pick
+   it with the arrow keys under "Current". "Install alongside" makes one
+   smaller, and puts Sona beside it: pick it in the same way, then Tab
+   goes to the border between the two, and the arrow keys move it.
+   "Manual partitioning" is for making partitions, file systems and swap
+   space yourself.
+4. Summary: all that is going to happen, read to you as a whole when the
+   page opens. Control stops the reading. Nothing has been changed yet:
+   Alt+B goes back, and Alt+I installs.
+5. Install. Each step is said, and then every ten percent. When there was
    nothing to say for a minute, on a slow disk or a slow connection, you
    hear that it is still working, for how long, and how far it is. At the
-   end you hear "All done. Sona is ready." Then restart and take out the
-   USB stick.
+   end you hear "All done. Sona is ready." Alt+D restarts the computer.
+   Take out the USB stick while it starts again.
+   If it fails, a window says why, and the arrow keys read the details.
+   Close it, open Install Sona in the menu, and you can try again at once.
+
+Sona installs every Sona program except Evolution (which you can add
+later). Anything you don't want can be removed afterwards in Sona Manager,
+Installed Programs. The programs come from the internet while installing,
+so the computer needs a connection. They are the newest ones, however old
+your USB stick is: the installer looks for the newest weekly Sona and the
+newest versions of the apps, and says so when it finds a newer Sona than
+the one on the stick. If the newest can't be had, it installs the one on
+the stick. Sona's big disc (sona-full.iso) installs without a connection,
+exactly what is on it. The first update then brings what is newer.
 
 On an Intel Mac, hold the Option key at the startup chime and choose
 "EFI Boot". Both install discs carry Broadcom's Wi-Fi driver, which most

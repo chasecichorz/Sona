@@ -20,6 +20,27 @@ December 25, 2026
   done, and if the installer closed by itself. This comes with the next
   install disc; nothing changes on a computer that already runs Sona.
 
+- The installer's pages were made for screen readers. Each page now says
+  its name and starts on its first question. Every box, list and button
+  has a name: before, the fields for your name and password had none, and
+  two buttons were both called "Change". What is wrong is said, such as
+  "Your passwords do not match". The pictures of the disk are told in
+  words, and the arrow keys choose a partition there and set how much room
+  Sona gets beside another system. The summary, with the disk that will be
+  erased, is read to you when it opens; before, nothing was read there. The
+  percentages are true now: they stood at 90 for most of the time. The
+  installer asks for less: one password instead of two, as short as you
+  like, and nothing about swap space and file systems, unless you
+  partition by hand. At the end, Alt+D restarts the computer. And its name
+  is Sona, not NixOS. This too comes with the next install disc.
+
+- The installer no longer closes suddenly when you choose a partition with
+  the arrow keys. That happened only with a screen reader running. And if
+  an installation fails, the window says why in one sentence, and you can
+  try again at once. Before, only "Manual partitioning" was offered then,
+  until you restarted the computer. This too comes with the next install
+  disc.
+
 - Claude Code now stays at its newest version. Before, it waited for
   NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was
   out). Now Sona looks for a new Claude Code every day and brings it in
