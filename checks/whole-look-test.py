@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # A whole look in one choice, and the scaling rows (Sona Manager, Display,
-# Look, "Whole look", "Make everything bigger", "Text scale";
+# Look, "Whole look", "Make everything bigger", "Text scale", "Pointer";
 # sona-tools/sona: WHOLE_LOOKS). In a scratch folder, with made-up themes:
 #   - Only the whole looks whose themes are all installed are offered.
 #   - The settings are named by their whole look, or "a mix of your own".
@@ -129,7 +129,7 @@ check("in MATE, the themes are set and the missing light or dark setting is left
 # Make everything bigger, and the text scale (Display, Look): their words,
 # and that they are only offered where the settings have them.
 check("the scaling rows are in the Look list",
-      [k for k, _ in m.LOOK_ROWS][-2:] == ["window-scaling-factor", "font-dpi"])
+      {"window-scaling-factor", "font-dpi"} <= {k for k, _ in m.LOOK_ROWS})
 check("scaling 0 is said as Automatic", m.scale_name("window-scaling-factor", 0) == "Automatic")
 check("scaling 2 is said as Twice as big",
       m.scale_name("window-scaling-factor", 2) == "Twice as big")
@@ -142,6 +142,16 @@ check("Sona's own settings have the scaling rows",
       m.has_setting(SonaSettings({}, {"window-scaling-factor", "font-dpi"}), "font-dpi"))
 check("MATE's settings (MateLook) have no scaling rows here",
       not m.has_setting(m.MateLook(None, None), "font-dpi"))
+
+# The pointer (Display, Look, Pointer): installed pointers only, in words.
+for name in ("Bibata-Modern-Amber", "Adwaita"):
+    os.makedirs(os.path.join(SHARE, "icons", name, "cursors"), exist_ok=True)
+check("the pointer row is in the Look list", m.LOOK_ROWS[-1][0] == "cursor-theme")
+pointers = m.pointer_choices()
+check("only icon themes with pointers are offered as pointers",
+      pointers == ["Adwaita", "Bibata-Modern-Amber"])
+check("a pointer is said by its color", m.pointer_name("Bibata-Modern-Amber") == "Bibata, amber, rounded")
+check("no pointer chosen is the standard one", m.pointer_name("") == "the standard one")
 
 # sona-settings: light or dark goes to GNOME's color-scheme, by share_setting.
 gi = types.ModuleType("gi")

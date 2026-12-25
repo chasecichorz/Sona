@@ -3509,7 +3509,36 @@ LOOK_ROWS = [("whole-look", "Whole look"),
              ("gtk-theme", "Buttons and menus"), ("icon-theme", "Icons"),
              ("window-theme", "Window borders and title bars"), ("font-name", "Text size"),
              ("window-scaling-factor", "Make everything bigger"),
-             ("font-dpi", "Text scale")]
+             ("font-dpi", "Text scale"), ("cursor-theme", "Pointer")]
+# Pointers whose names say little: their look in words. Others are listed
+# by name.
+POINTER_NAMES = {
+    "Adwaita": "Adwaita, black",
+    "Bibata-Modern-Classic": "Bibata, black, rounded",
+    "Bibata-Modern-Ice": "Bibata, white, rounded",
+    "Bibata-Modern-Amber": "Bibata, amber, rounded",
+    "Bibata-Original-Classic": "Bibata, black, pointed",
+    "Bibata-Original-Ice": "Bibata, white, pointed",
+    "Bibata-Original-Amber": "Bibata, amber, pointed",
+}
+
+
+def pointer_choices():
+    """The mouse pointers installed: icon themes with a cursors folder."""
+    found = set()
+    for d in theme_dirs("icons"):
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for name in names:
+            if name != "default" and os.path.isdir(os.path.join(d, name, "cursors")):
+                found.add(name)
+    return sorted(found, key=lambda n: POINTER_NAMES.get(n, n).lower())
+
+
+def pointer_name(name):
+    return POINTER_NAMES.get(name, name) if name else "the standard one"
 # Make everything bigger: windows, buttons, pointer and text drawn this many
 # times bigger (0 lets Sona choose: 2 on a very sharp screen).
 SCALES = [("0", "Automatic"), ("1", "Normal size"), ("2", "Twice as big")]
@@ -22751,6 +22780,11 @@ def run_gui(update=False, tab=None, fix=None):
                         rows.append((key, f"{what}: "
                                      + (whole_look_now(st.get_string) or "your own mix")))
                         continue
+                    if key == "cursor-theme":
+                        mouse = desktop_settings("mouse")
+                        if mouse is not None and has_setting(mouse, key):
+                            rows.append((key, f"{what}: {pointer_name(mouse.get_string(key))}"))
+                        continue
                     if key in ("window-scaling-factor", "font-dpi"):
                         if has_setting(st, key):
                             value = (st.get_int(key) if key == "window-scaling-factor"
@@ -22788,6 +22822,23 @@ def run_gui(update=False, tab=None, fix=None):
                 self.refresh_look()
                 self.say(f"{what}: {got}. Buttons and menus, icons and window borders "
                          "changed together.")
+                return
+            if key == "cursor-theme":
+                mouse = desktop_settings("mouse")
+                names = pointer_choices()
+                if mouse is None or not names:
+                    self.say("No other pointers are installed on this computer.")
+                    return
+                now = mouse.get_string(key)
+                got = self.choose_from(what, names, {n: pointer_name(n) for n in names},
+                                       current=now if now in names else None)
+                if not got:
+                    return
+                mouse.set_string(key, got)
+                Gio.Settings.sync()
+                self.refresh_look()
+                self.say(f"{what}: {pointer_name(got)}. Some programs show it once they "
+                         "are started again.")
                 return
             if key in ("window-scaling-factor", "font-dpi"):
                 choices = SCALES if key == "window-scaling-factor" else TEXT_SCALES
