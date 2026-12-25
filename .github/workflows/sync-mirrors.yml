@@ -1,13 +1,15 @@
 # Sync mirrors: brings Sona's copies of other people's work in
 # github.com/sona-linux up to date from the originals (tools/mirrors.conf,
-# tools/sync-mirrors.sh: fast-forwards only, new tags, release files of the
-# versions Sona's recipes name; never a force-push, never a deletion).
+# tools/sync-mirrors.sh: fast-forwards only, new tags, new release files;
+# never a force-push, never a deletion).
 #
-# SWITCHED OFF for now: it only runs by hand (Actions page, "Run workflow",
-# or: gh workflow run sync-mirrors.yml). The token GitHub gives every job
-# can only write to the Sona repository itself, not to the mirrors, so this
-# job needs a token of its own. Until there is one, run
-# tools/sync-mirrors.sh on a computer logged in with gh.
+# A timer on Chase's computer does this twice a day (sona-mirror-sync.timer,
+# since December 23, 2026), so nothing waits for this job. It is here for
+# the day that computer can't do it, and is SWITCHED OFF until then: the
+# token GitHub gives every job can only write to the Sona repository itself,
+# not to the mirrors, so it needs a token of its own. With one, it runs by
+# hand (Actions page, "Run workflow", or: gh workflow run sync-mirrors.yml)
+# and, with the schedule below, every day.
 #
 # What Chase makes, once (no helper makes tokens):
 #   Either a fine-grained personal access token:

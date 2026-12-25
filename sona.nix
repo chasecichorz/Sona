@@ -673,13 +673,16 @@ in
     (_: prev: {
       mbrola-voices = prev.mbrola-voices.override { languages = [ "*1" ]; };
     })
+    # The versions of the programs whose recipes are in this folder
+    # (program-versions.nix). The recipes ask for them by this name.
+    (_: _: { sonaVersions = import ./program-versions.nix lib; })
     # Claude Code, the newest version. NixOS's stable branch moves it only
     # now and then, so Sona keeps its own copy of the version list that
     # NixOS's recipe is built from (claude-code.json), and the daily
     # version refresh brings it up to date (tools/update-claude-code.sh).
-    (_: prev: {
+    (final: prev: {
       claude-code = prev.claude-code.override {
-        manifest = lib.importJSON ./claude-code.json;
+        manifest = final.sonaVersions.claude-code;
       };
     })
     # Google Chrome (All Software in Sona Manager) only shows Linda its

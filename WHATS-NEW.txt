@@ -10,6 +10,27 @@ says.
 December 25, 2026
 -----------------
 
+- Sona Bluetooth Pairing 1.3, by Carol: its window can now look for
+  headphones, speakers, keyboards, mice and braille displays, and pair the
+  one you choose. It says the name of each device it finds. After
+  headphones it asks whether all sound should play through them, and after
+  a braille display whether your screen reader should use it. Open Your
+  Phone on This Computer in the Main Menu, or pair as before in Sona
+  Manager, Devices, Bluetooth.
+
+- No program in Sona is left behind any more. Every day, Sona looks for
+  newer versions of everything it brings: NixOS, Linda, Sona's own
+  programs, the team's games and programs, and other people's, such as
+  Fenrir, Cthulhu, DECtalk, TeamTalk, BrailleBlaster, RS Games and Freight
+  Fate. Before, more than forty of them only got newer when someone
+  remembered to look. Each new version is built, started and tested
+  first. One that does not work stays at the version you have, and no
+  longer holds back the others. It all comes with your normal updates.
+  Nothing to turn on.
+
+- Health Access, Spell Buddy and Time For Gold Bible open from the Main
+  Menu now. Choosing them there did nothing before.
+
 - Claude Code now stays at its newest version. Before, it waited for
   NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was
   out). Now Sona looks for a new Claude Code every day and brings it in

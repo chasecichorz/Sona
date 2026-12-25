@@ -276,11 +276,11 @@
     "sona-bt-pair": {
       "flake": false,
       "locked": {
-        "lastModified": 1796969111,
-        "narHash": "sha256-pw5yF/KXDj9WmyXsKKDYER7skHhhIi78/ZFN9bhYPGg=",
+        "lastModified": 1797791523,
+        "narHash": "sha256-z697u61odj2wr7Hp1rDZiveJtc8day2+opT44u6cb78=",
         "owner": "sona-groop",
         "repo": "sona-bt-pair",
-        "rev": "0f5bbd607c5a94a081bd1e79ae6c66abbbc1f1d2",
+        "rev": "8b1189a3467cc77a2bbb1336d5567f0889dfca01",
         "type": "github"
       },
       "original": {

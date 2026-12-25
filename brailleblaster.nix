@@ -37,10 +37,11 @@
   libxxf86vm,
   pango,
   zlib,
+  sonaVersions ? import ./program-versions.nix lib,
 }:
 
 let
-  version = "3.3.0";
+  inherit (sonaVersions.brailleblaster) version hash;
 
   # The system libraries it needs, in one folder for nix-ld.
   libs = symlinkJoin {
@@ -57,13 +58,11 @@ stdenv.mkDerivation {
   inherit version;
 
   # From Sona's copy (github.com/sona-linux/brailleblaster-releases, tools/mirrors.conf)
-  # of APH's release files (github.com/aphtech/brailleblaster). For a new version: change "version",
-  # put in the hash of upstream's file (nix store prefetch-file URL), then run
-  # tools/sync-mirrors.sh brailleblaster-releases, which copies the file there
-  # if its hash is the one here.
+  # of APH's release files (github.com/aphtech/brailleblaster).
+  # The version is in program-versions.json; the daily refresh moves it.
   src = fetchurl {
     url = "https://github.com/sona-linux/brailleblaster-releases/releases/download/release/${version}/brailleblaster-${version}-linux-amd64.tar.gz";
-    hash = "sha256-0X9rp6bYHPOdSk9OrwMiEwkQLbHKBWGUYN/RWGR2VtQ=";
+    inherit hash;
   };
 
   # The program finds its parts through the folder it is in, so it is
