@@ -103,6 +103,10 @@ let
   # is worth starting LightDM again for.
   loginSummary = pkgs.writeShellScript "sona-login-summary" ''
     PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep pkgs.gnused ]}
+    # The same order wherever it runs: LightDM's start has no language set,
+    # its cleanup has the person's (sona.desktop and sona-first-start.desktop
+    # came out the other way round).
+    export LC_ALL=C
     conf=/etc/lightdm/lightdm.conf
     grep -hE '^[[:space:]]*(user-session|autologin-session|autologin-user|autologin-user-timeout|greeter-session)[[:space:]]*=' \
       "$conf" /etc/lightdm/lightdm.conf.d/*.conf 2>/dev/null | tr -d ' \t' | sort
