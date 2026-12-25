@@ -34,6 +34,10 @@ What you get
   https://github.com/sona-linux/sound-packs), Windows XP, Ocean, Yaru and freedesktop. Pick one in Sona Manager's Sound category, under Sound
   pack. The log in, log out and USB plug-in sounds follow your choice. To
   add your own pack, put a sound theme folder in ~/.local/share/sounds.
+- For deaf and hard of hearing people, in the same Sound category: the
+  window can flash when a program rings the bell, and a short notice can
+  show what Sona's own sounds mean (log in and out, USB, power). Both are
+  off unless switched on.
 - Linda, the screen reader. Linda is NVDA made to run on Linux, with the
   openevv voice. It starts by itself when you log in. Sona is made for
   Linda: its own programs and keys are built around it. Orca, the GNOME

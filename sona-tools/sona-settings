@@ -727,6 +727,16 @@ class Daemon:
         # its own (metacity-1).
         if self.has_window_theme(window_theme):
             share_setting("/org/mate/marco/general/theme", f"'{window_theme}'", window_theme)
+        # The visual bell (Sona Manager, Sound): Marco flashes the window
+        # when a program rings the bell. Shared like the theme, so a choice
+        # made in MATE stays. (A Sona older than the setting has none.)
+        sound = self.groups.get("sound")
+        schema = getattr(getattr(sound, "props", None), "settings_schema", None)
+        if schema is not None and schema.has_key("visual-bell"):
+            flash = "true" if g("sound", "visual-bell") else "false"
+            share_setting("/org/mate/marco/general/visual-bell", flash, flash)
+            if flash == "true":
+                share_setting("/org/mate/marco/general/visual-bell-type", "'frame-flash'", flash)
         for key, value in (("gtk-theme", g("interface", "gtk-theme")),
                            ("icon-theme", g("interface", "icon-theme")),
                            ("font-name", g("interface", "font-name"))):

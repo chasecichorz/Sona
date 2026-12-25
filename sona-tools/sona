@@ -10037,8 +10037,15 @@ SOUND_ROWS = [
     ("usb", "USB plug-in and pull-out sounds", ["device-added"]),
     ("windows", "Window open and close sounds",
      ["window-new", "window-open", "window-unminimized", "window-maximized"]),
+    # For deaf and hard of hearing people: what the sounds say, shown.
+    ("visual-bell", "Flash the window when a program rings the bell", ["bell"]),
+    ("captions", "Show a note on screen for Sona's sounds (log in, USB and power)",
+     ["device-added"]),
 ]
-SOUNDS_OFF_BY_DEFAULT = {"windows"}
+SOUNDS_OFF_BY_DEFAULT = {"windows", "captions"}
+# The rows that are settings of the desktop's own (org.sona.desktop.sound),
+# not switches in ~/.config/sona/sounds.json.
+SOUND_SETTINGS = ("event-sounds", "input-feedback-sounds", "visual-bell")
 # What sona-sound remembers: the chosen output, the ones seen, and whether
 # it may ask at login.
 SOUND_CHOOSER = os.path.expanduser("~/.config/sona/sound.json")
@@ -19885,14 +19892,16 @@ def run_gui(update=False, tab=None, fix=None):
             rows = [("pack", "Sound pack: " + packs.get(theme, theme or "none"))]
             event_sounds_off = st is not None and not st.get_boolean("event-sounds")
             for key, what, _ in SOUND_ROWS:
-                if key in ("event-sounds", "input-feedback-sounds"):
-                    on = st.get_boolean(key) if st else False
+                if key in SOUND_SETTINGS:
+                    if st is None or not st.props.settings_schema.has_key(key):
+                        continue
+                    on = st.get_boolean(key)
                 elif key in SOUNDS_OFF_BY_DEFAULT:
                     on = switches.get(key, False) is True
                 else:
                     on = switches.get(key, True) is not False
                 state = "on" if on else "off"
-                if on and event_sounds_off and key not in ("event-sounds", "input-feedback-sounds"):
+                if on and event_sounds_off and key not in SOUND_SETTINGS + ("captions",):
                     state = "on, but not played while Event sounds is off"
                 rows.append((key, f"{what}: {state}"))
             # The sound card chooser that opens at login (sona-sound).
@@ -19949,7 +19958,7 @@ def run_gui(update=False, tab=None, fix=None):
                                    timeout=10)
                 except (OSError, subprocess.TimeoutExpired):
                     pass
-            elif key in ("event-sounds", "input-feedback-sounds"):
+            elif key in SOUND_SETTINGS:
                 if st:
                     st.set_boolean(key, not st.get_boolean(key))
                     Gio.Settings.sync()
