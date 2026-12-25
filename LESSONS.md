@@ -877,6 +877,13 @@ a virtual machine.
     "claude" in its name inside Sona Manager's closure would push Sona
     Manager out of the store. That is why the Claude Code Window talks to
     the "claude" program instead of using a Python package with that name.
+  - The list also catches what is free. Such names go into FREE beside it
+    (codex-acp, which has no Codex in it). The job says "Left out:" and why;
+    read those lines after you add something to sona.readyBuilt.
+  - The license on a program's page is not all of it. Steam Audio is Apache
+    2.0, but the library that Valve hands out has a part of Intel's in it
+    (IPP) that is not free. So it stays out, and Sona MUD with it. Look for
+    a THIRDPARTY file in what you pass on.
   - The secret signing key is only in GitHub's secrets. Never in the
     repository, never in a log.
   - "nix copy" refuses a part whose needs are not in the same store.
@@ -888,9 +895,57 @@ a virtual machine.
     was added. Old discs build everything.
 - Claude Code, Codex and the other agents are updated by the daily
   refresh. The agent windows (sona-claude, sona-codex, sona-antigravity)
-  depend on their headless modes (flags and message shapes). A change
-  there breaks a window and no check notices yet. When an agent window
-  stops working after an update, look there first.
+  depend on their headless modes (flags and message shapes), and a change
+  there breaks a window. For Codex a check notices it: the code of the
+  Codex Window and the GPT Window, and Codex Access in a terminal, talk
+  with the real Codex, without an account, with a make-believe model
+  (checks/codex-real-test.py). The others have only stand-ins. When one of
+  those windows stops working after an update, look there first.
+- "It answered without an error" does not mean that it did what was asked.
+  Codex says nothing about a field it does not know: with "approvalPolicy"
+  misspelled it went on in a permission mode of its own choice, and the
+  check was green. So look up each field in the program's own description
+  of its language (codex app-server generate-json-schema), let it say
+  which mode it is in, and compare. For its settings it has a strict way
+  of reading (--strict-config). Then break the window on purpose, once for
+  each promise the check makes, and see it fail.
+- Test the command that a person types, as their computer has it. That
+  check was handed Codex itself, and passed. But on a computer the command
+  "codex" is Codex Access, which had taken NixOS's old Codex and would have
+  gone on running it. So take the programs from the computer's own list
+  (environment.systemPackages), and compare the version it says.
+- Do not put a newer program over NixOS's own in an overlay when other
+  packages are built with it. Codex in the overlay made codex-acp, and all
+  else that names it, another package at every new Codex: each computer
+  would have built those for minutes, and one that fails would have stopped
+  the update. Give the newer one a name of its own in sona.nix (codex.nix),
+  and a helper that needs it a small wrapper that says where it is
+  (codex-acp.nix).
+- No file may change when Git checks it out. daily-updater had "eol=crlf"
+  in its .gitattributes, so four files had other line endings in a
+  checkout than inside Git. Nix keeps one fingerprint for each version,
+  whichever way it reads it: after "nix build .#..." in a clean checkout,
+  "git+file://...?rev=" of the same version stopped with "the contents
+  have changed" or "NAR hash mismatch". The daily app list would not have
+  gone out on a day when main and stable are the same version. Use
+  "-text", and keep the file as it is used (checks/programs.sh looks).
+- A maker can swap a download without a new version number. Google handed
+  out another build of Antigravity 1.6.5 under the same number. Compare all
+  that names the download (version and build, or the fingerprint), not only
+  the version.
+- A stand-in never changes. A test with one proves that two halves of
+  Sona agree, not that Sona agrees with the real program. Codex marks a
+  command it runs itself "unifiedExecStartup"; the stand-in said "agent",
+  the window took every other word for the person, and so it was silent
+  about Codex's commands while all its tests passed. Let the real program
+  answer in at least one check, and test for the one word that means the
+  person ("userShell"), not for the words that mean the program.
+- A ready-made Linux program that speaks or listens may have ALSA built
+  in, which looks for its settings in /usr. On NixOS it then finds no
+  sound at all, and often says nothing about it. ALSA_CONFIG_PATH with a
+  small file shows it the way to PipeWire (codex.nix;
+  checks/codex-voice-test.py asks it for its devices beside a PipeWire of
+  the test's own).
 - GitHub's own checks take ten minutes or more and repeat what can be
   run locally. Run them locally on every pull request, also other
   people's, checked out in a worktree of your own.

@@ -1266,6 +1266,13 @@ too, with Codex in place of Claude. What is Codex's own:
   in Commands, which lists all of them with their keys.
 - If Codex is not signed in, its Sign in button opens ChatGPT's sign-in
   page in your web browser.
+- Codex is the program OpenAI itself hands out, and Sona brings each new
+  one. So Codex does not look for new versions itself, and nothing of it
+  keeps running after you close it. One command in a terminal is
+  different: codex agents, the list of all your conversations. It puts a
+  second Codex, 500 MB, into the folder .codex, which stays running and
+  updates itself. "codex agents --no-daemon" shows the same list without
+  that.
 
 The window and Sona's Codex overlay for the terminal don't get in each
 other's way, and a reply is never read twice. What you chose is kept in
@@ -1391,8 +1398,9 @@ GPT is OpenAI's AI. The GPT Window has it work through Codex, OpenAI's
 helper for code, as the Codex Window does, but by way of codex-acp,
 which lets Codex speak the same language as the Gemini and Grok Windows.
 It is not installed unless you add it: Sona Manager, All Software, Made
-by the Sona team, GPT Window (or "sona add gpt-window"). It is in the menu under Programming, or type
-sona-gpt.
+by the Sona team, GPT Window (or "sona add gpt-window"). It is in the
+menu under Programming, or type sona-gpt. Its Codex is the same one, and
+as new, as in the Codex Window.
 
 It signs in the way Codex does, and shares that with the Codex Window and
 Codex in a terminal: with your ChatGPT account (in your web browser, or
@@ -3422,10 +3430,12 @@ shortcuts for those same buttons.
   than it. In a terminal: sona update early.
   "Update apps now" updates only the apps: Sona's own programs, the
   team's (Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
-  programs and the rest), and Claude Code, TeamTalk, BrailleBlaster, RS
-  Games and the online games, to the newest versions that passed Sona's
-  checks, without the rest of Sona. An app that is open is left alone
-  and updated after you close it. One that can't be updated on this
+  programs and the rest), and Claude Code, Codex, Antigravity, TeamTalk,
+  BrailleBlaster, RS Games and the online games, to the newest versions
+  that passed Sona's checks, without the rest of Sona. An app that is
+  open is left alone and updated after you close it. (The AI helpers
+  Claude Code, Codex and Antigravity are not waited for: the new one
+  runs the next time you start it.) One that can't be updated on this
   computer keeps the version it has, and is tried again two days later.
   "Update apps by myself every day" does the same quietly every day,
   between noon and 4 PM (or at the next start if the computer was off);
@@ -4262,12 +4272,14 @@ Apps update every day, apart from the rest. The apps are Sona's own
 programs and the team's, each in a repository of its own (Sona Studio,
 Sona Media Center, Postroom, Virtual Cables and the others, and the team
 programs in Sona Manager's catalog), and the programs from others whose
-versions Sona keeps itself (Claude Code, TeamTalk, BrailleBlaster, RS
-Games, Freight Fate and the online games). Everything else is the core:
-NixOS, Linda, the desktop and Sona Manager itself, which comes weekly or
-daily as chosen above. Every day, after main passed Sona's checks, a job on
-GitHub builds and starts each new version on the weekly Sona, and
-publishes main's app versions on Sona's app-pins branch. Each computer
+versions Sona keeps itself (Claude Code, Codex, Antigravity, TeamTalk,
+BrailleBlaster, RS Games, Freight Fate and the online games). Everything
+else is the core: NixOS, Linda, the desktop and Sona Manager itself, which
+comes weekly or daily as chosen above. Every day, after main passed Sona's
+checks, a job on GitHub builds and starts each new version on the weekly
+Sona, runs the weekly Sona's own tests of it (the Codex Window with the
+new Codex, for one), and publishes main's app versions on Sona's app-pins
+branch. Each computer
 then takes them (sona update apps, by a timer every day unless the
 person turned it off): it writes them to /etc/nixos/sona-app-pins.json,
 which Sona reads next to flake.lock, and builds only the apps from it.

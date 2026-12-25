@@ -105,6 +105,10 @@ def codex_env():
                SONA_CODEX_OVERLAY="0")
     for name in ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_CODE_TOOL_USE_ID"):
         env.pop(name, None)
+    # codex-acp brings a Codex of its own, which is older. The one on this
+    # computer is the newest, and knows OpenAI's newest models.
+    if program := codex_program():
+        env.setdefault("CODEX_PATH", program)
     return env
 
 
