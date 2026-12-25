@@ -3,8 +3,8 @@
     "from": "releases",
     "repo": "sona-groop/arrow-shooter",
     "tag": "v@VERSION@",
-    "version": "1.5.0",
-    "hash": "sha256-352zlO/fu129Ttl2yag6cfDeSvZg6508Xfu9MiSi274="
+    "version": "1.9.0",
+    "hash": "sha256-U2NAHtaSmLufmGr/pvouojb4llbBt/JAxvlhMa1PBGQ="
   },
   "brailleblaster": {
     "from": "releases",
@@ -55,8 +55,8 @@
     "from": "releases",
     "repo": "sona-linux/freight-fate-releases",
     "tag": "v@VERSION@",
-    "version": "1.9.8",
-    "hash": "sha256-a+vvPUKFROhqz1PNXFm6i23v8uEm4jV21bl3BWPQsYk="
+    "version": "1.9.9",
+    "hash": "sha256-rxrufftEWlbwTwuB0rA7BkEci2k0QVo+kVEF0dRC0QM="
   },
   "i38": {
     "from": "commits",
