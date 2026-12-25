@@ -59,7 +59,8 @@ that looks finished but is not read aloud is not finished.
   the Linux kernel may be, when a new one breaks something). A daily job
   (.github/workflows/refresh-versions.yml, tools/refresh-programs.py)
   moves everything Sona is made of to its newest version, and refresh.nix
-  says what proves that it works. So don't type a version or a
+  says what proves that it works: it builds, it starts
+  (program-starts.nix), and its own tests pass. So don't type a version or a
   fingerprint in a recipe: put them in program-versions.json, with where
   newer ones come from ("from"; the top of tools/refresh-programs.py
   explains each kind), read them in the recipe through sonaVersions, and

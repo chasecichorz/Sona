@@ -80,10 +80,17 @@ OPTIONAL = {"commands", "with"}
 KNOWN = set(FIELDS) | {"version", "repo", "rev", "hash", "fromCommunity"} | OPTIONAL
 RECIPE_MAX = 20000
 # A fingerprint typed in a recipe: a download that nothing would ever move
-# to a newer version. The fingerprint of the parts a program is built with
-# (a Go, Rust or Node program's) is another thing: it goes with the
-# program's own version. checks/refresh-programs-test.py uses this too.
-TYPED = re.compile(r'\b(\w*[hH]ash|sha256|sha512)\s*=\s*"[^"]')
+# to a newer version. It is known by how it looks, so it is found whatever
+# it is called and however it is quoted. The fingerprint of the parts a
+# program is built with (a Go, Rust or Node program's) is another thing: it
+# goes with the program's own version. checks/refresh-programs-test.py uses
+# this too.
+TYPED = re.compile(r"""(?:"?([\w-]+)"?\s*=\s*)?       # its name, if it has one here
+                       (?:"|'')\s*(?:
+                         (?:sha(?:1|256|512)|md5)[-:][A-Za-z0-9+/=]{16,}
+                         | [0-9a-f]{40} | [0-9a-f]{64} | [0-9a-f]{128}     # as sha1sum and the like say it
+                         | [0-9a-df-np-sv-z]{52}                          # Nix's own way
+                       )\s*(?:"|'')""", re.X)
 PARTS = {"vendorHash", "cargoHash", "npmDepsHash", "pnpmDepsHash"}
 WORKFLOW = "contributed-program-check.yml"
 TRUSTED = {"OWNER", "COLLABORATOR", "MEMBER"}

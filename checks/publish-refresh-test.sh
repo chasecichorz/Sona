@@ -11,8 +11,10 @@
 # every version list in it and nothing else; what was held back is in an
 # issue, which is made once, brought up to date without a comment while it
 # stays the same, gets a comment when it changes, and is closed when all is
-# well; the two parts don't touch each other's branch or issue; and a pull
-# request that can't be merged is a failure.
+# well; the two parts don't touch each other's branch or issue; a merge that
+# GitHub refuses at first is tried again, and one it never makes is a
+# failure that hides nothing else; and the programs that the issue says
+# don't pass their own tests can be read from it again.
 
 set -u
 
@@ -45,15 +47,27 @@ cat > "$scratch/bin/gh" <<'EOF'
 #!/bin/sh
 echo "$*" >> "$SCRATCH/asked"
 case "$1 $2" in
-  "issue list") case "$*" in *"$(cat "$SCRATCH/title" 2>/dev/null || echo none)"*) cat "$SCRATCH/number" ;; esac ;;
-  "issue view") cat "$SCRATCH/body" ;;
-  "pr merge") [ ! -e "$SCRATCH/unmergeable" ] ;;
+  "issue list") case "$*" in
+      *"$(cat "$SCRATCH/title" 2>/dev/null || echo none)"*.number*) cat "$SCRATCH/number" ;;
+      *"$(cat "$SCRATCH/title" 2>/dev/null || echo none)"*.body*) cat "$SCRATCH/body" ;;
+    esac ;;
+  "pr merge")
+    # "refuse" is how many times more it says no.
+    left=$(cat "$SCRATCH/refuse" 2>/dev/null || echo 0)
+    if [ "$left" -gt 0 ]; then
+      echo $((left - 1)) > "$SCRATCH/refuse"
+      echo "Base branch was modified" >&2
+      exit 1
+    fi ;;
 esac
 EOF
-chmod +x "$scratch/bin/gh"
+# Nobody waits here.
+# shellcheck disable=SC2016
+printf '#!/bin/sh\necho "sleep $*" >> "$SCRATCH/asked"\n' > "$scratch/bin/sleep"
+chmod +x "$scratch/bin/gh" "$scratch/bin/sleep"
 export SCRATCH="$scratch" PATH="$scratch/bin:$PATH"
-if [ "$(command -v gh)" != "$scratch/bin/gh" ]; then
-  echo "The stand-in for gh is not the one that is found. Stopped."
+if [ "$(command -v gh) $(command -v sleep)" != "$scratch/bin/gh $scratch/bin/sleep" ]; then
+  echo "The stand-ins for gh and sleep are not the ones that are found. Stopped."
   exit 2
 fi
 
@@ -96,11 +110,23 @@ check "with every version list in it, and nothing else" \
 check "main itself is not pushed to" "$(is "$(git rev-parse main)" "$(git ls-remote origin refs/heads/main | cut -f1)")"
 git checkout --quiet -- .
 
-touch "$scratch/unmergeable"
+echo 2 > "$scratch/refuse"
 for file in $lists; do echo newer > "$file"; done
 publish programs
-check "one that can't be merged is a failure" "$(is "$([ "$code" -ne 0 ] && echo failed)" failed)"
-rm "$scratch/unmergeable"
+check "GitHub refuses the merge twice: it is asked again, and goes in" \
+  "$(is "$code:$(grep -c '^pr merge' "$scratch/asked"):$(not_asked '^issue (create|edit)')" 0:3:yes)"
+git checkout --quiet -- .
+
+echo 99 > "$scratch/refuse"
+for file in $lists; do echo newer still > "$file"; done
+held arrows
+publish programs
+check "it never merges them: that is a failure" "$(is "$([ "$code" -ne 0 ] && echo failed)" failed)"
+check "after a few tries, not for ever" "$(is "$(grep -c '^pr merge' "$scratch/asked")" 4)"
+check "and the issue still says what was held back, and that this is not in" \
+  "$(is "$(asked '^issue create '):$(grep -oE '^\*\*[a-zA-Z ]+\*\*|Base branch was modified' "$scratch/report/held.md" | LC_ALL=C sort -u | xargs)" \
+    "yes:**Everything that did work** **arrows** Base branch was modified")"
+rm "$scratch/refuse" "$scratch/report/held.md"
 git checkout --quiet -- .
 
 found no
@@ -137,6 +163,13 @@ check "the core has a branch of its own" "$(is "$code:$(asked '^pr merge refresh
 
 publish everything
 check "a part that does not exist is refused" "$(is "$code" 2)"
+
+noted() { bash "$script" "$1" --noted 2> "$scratch/out" | xargs; }
+# (As tools/refresh-programs.py writes it: checks/refresh-programs-test.py.)
+printf '**%s** stays at the version it has.\r\n\r\n**%s** does not pass its own tests with what is in Sona now.\r\n**--%s** does not pass its own tests with it.\r\n' \
+  arrows dice only > "$scratch/body"
+check "the programs that did not pass their own tests are read from the issue" "$(is "$(noted programs)" dice)"
+check "and only from the part's own" "$(is "$(noted core)" "")"
 
 if [ "$failed" -ne 0 ]; then
   echo "Some checks of tools/publish-refresh.sh failed."

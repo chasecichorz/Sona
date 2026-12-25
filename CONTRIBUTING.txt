@@ -823,11 +823,16 @@ Updating your program
 If your program's repository is in sona-linux or sona-groop, push your
 new version there, and that is all. Sona's daily version refresh takes
 the newest commit of its main branch, and brings it into Sona if it
-builds. If it does not, the version before stays, and an issue on Sona's
-page (label "versions held back") says why.
+builds, opens its window, and passes its tests. If it does not, the
+version before stays, and an issue on Sona's page (label "versions held
+back") says why.
 
 For a program in a repository of your own, push your new version there
-first. Then start a new branch of your Sona fork from Sona's newest main:
+first. A person reads what changed before it goes into Sona. The same
+issue tells the team that a new version is waiting, so you can leave the
+rest to them. (That is so too when Sona keeps a copy of your repository in
+sona-linux.) To do it yourself, which is faster, start a new branch of
+your Sona fork from Sona's newest main:
 
   git fetch upstream
   git switch -c update-talking-dice upstream/main
