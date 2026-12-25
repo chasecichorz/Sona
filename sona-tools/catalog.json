@@ -545,7 +545,7 @@
     "with": "Your stories stay in your home folder."
   },
   {
-    "about": "Super+B lists the programs that keep running in the background after Alt+F4, such as Zoom Workplace, with each one's menu and an Exit button",
+    "about": "Super+B lists the programs that keep running in the background after Alt+F4, such as Zoom Workplace, with each one's menu and an Exit button, then Wi-Fi, the volume, the battery, Bluetooth and the time",
     "by": "Kevin",
     "commands": [
       "sona-tray",

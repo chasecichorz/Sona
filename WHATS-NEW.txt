@@ -10,6 +10,20 @@ says.
 December 25, 2026
 -----------------
 
+- The System Tray (Super+B) now has what the right end of the taskbar
+  shows on Windows. After the programs come the network ("Wi-Fi:
+  connected to Home, signal 53 percent, internet access"), the volume and
+  the microphone (the level or muted, and which speakers or headset), the
+  battery (its level, charging, or the time left), Bluetooth (on or off,
+  and what is connected, with its battery when it says), and the time and
+  date. Each line is there only when the computer has it: no battery
+  line on a desktop computer. Left and Right Arrow on the volume or the
+  microphone make it quieter or louder, 5 percent at a time. Enter on a
+  line opens what can be done with it: Mute, Turn Wi-Fi off, Turn
+  Bluetooth off, and its page in Sona Manager. Nothing else changes, and
+  the System Tray is still only there if you installed it (Sona Manager,
+  All Software, Made by the Sona team).
+
 - The Talking Clock can say the time in a recorded voice, with the voice
   packs of Steve's Talking Clock: the Sharp Talking Time, the Vox Clocks,
   old speech synthesizers and many more. Add one in Sona Manager, Sound and

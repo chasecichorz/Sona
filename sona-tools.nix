@@ -38,7 +38,9 @@ let
   '';
 
   # The System Tray (sona-tools/sona-tray): Super+B lists the programs that
-  # keep running in the background, with their menus. A package of its
+  # keep running in the background, with their menus, then the network, the
+  # volume, the microphone, the battery, Bluetooth and the time (nmcli,
+  # pactl, UPower and BlueZ, asked when the window opens). A package of its
   # own, so that it can be installed and removed in Sona Manager (id
   # system-tray in sona-programs.nix): sona-session starts its tray only
   # when it is installed.
@@ -47,7 +49,7 @@ let
   trayPython = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.xlib ]);
   sona-tray = pkgs.stdenv.mkDerivation {
     pname = "sona-tray";
-    version = "2026.12.22";
+    version = "2026.12.25";
     dontUnpack = true;
     nativeBuildInputs = [ pkgs.gobject-introspection pkgs.wrapGAppsHook3 ];
     buildInputs = [ pkgs.gtk3 trayPython ];
@@ -58,12 +60,12 @@ let
       [Desktop Entry]
       Type=Application
       Name=System Tray
-      Comment=Programs running in the background, and quitting them (Super+B)
+      Comment=Programs running in the background, Wi-Fi, volume and battery (Super+B)
       Exec=sona-tray
       Icon=preferences-desktop
       Terminal=false
       Categories=Utility;
-      Keywords=tray;notification area;background;quit;exit;Zoom;
+      Keywords=tray;notification area;background;quit;exit;Zoom;wifi;wi-fi;network;volume;mute;microphone;battery;bluetooth;
       EOF
     '';
     postFixup = ''

@@ -1394,6 +1394,65 @@ def system_tray():
 check("Super+B opens the System Tray, read", system_tray, tidy=["^System Tray$"])
 
 
+def tray_volume():
+    """In the System Tray, after the programs, the volume: Linda reads its
+    line, and the level and the device in it. Left Arrow makes it quieter
+    and Right Arrow louder, and Linda says the new level each time; from
+    its menu, Mute and Unmute, and Linda says so each time."""
+    def level():
+        return int(re.search(r"(\d+)%", run("pactl get-sink-volume @DEFAULT_SINK@")).group(1))
+
+    def muted():
+        return "yes" in run("pactl get-sink-mute @DEFAULT_SINK@")
+
+    to_desktop()
+    key("super+b")
+    wait_active("^System Tray$", timeout=30)
+    time.sleep(3)
+    before = level()
+    lines = []
+    for _ in range(12):
+        m = mark()
+        key("Down")
+        time.sleep(1.5)
+        lines.append(spoken(m))
+        if "volume:" in lines[-1].lower():
+            break
+    assert "volume:" in lines[-1].lower(), f"No volume line; Linda read: {' / '.join(lines)}"
+    assert f"{before} percent" in lines[-1], f"The level {before} is not in: {lines[-1]}"
+    m = mark()
+    key("Left")
+    quieter = max(0, before - 5)
+    said(m, f"volume: {quieter} percent")
+    assert level() == quieter, f"Left Arrow: the volume is {level()}, not {quieter}"
+    m = mark()
+    key("Right")
+    said(m, f"volume: {before} percent")
+    assert level() == before, f"Right Arrow: the volume is {level()}, not {before}"
+    m = mark()
+    key("Return")
+    said(m, "mute")
+    m = mark()
+    key("Return")
+    after_mute = said(m, "volume: muted")
+    assert muted(), "Mute did not mute the sound"
+    m = mark()
+    key("Return")
+    said(m, "unmute")
+    m = mark()
+    key("Return")
+    after_unmute = said(m, f"volume: {before} percent")
+    assert not muted(), "Unmute did not unmute the sound"
+    key("Escape")
+    wait_gone("^System Tray$")
+    return (f"read on the way: {' / '.join(lines)}; after Mute: {after_mute}; "
+            f"after Unmute: {after_unmute}")
+
+
+check("In the System Tray, Linda reads the volume, and Left, Right and Mute change it",
+      tray_volume, tidy=["^System Tray$"])
+
+
 def task_manager():
     """Control+Shift+Escape in a program: the Task Manager opens on that
     program's line, and is read. Pressed again while it is open, it comes

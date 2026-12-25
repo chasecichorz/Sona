@@ -48,6 +48,20 @@ StatusNotifierItem tray runs.
 "Quit completely" is not offered for the screen reader itself (Linda):
 its own menu has Exit, which asks first.
 
+After the programs come the lines a taskbar's right end shows on
+Windows, each only when the computer has it: the network (the Wi-Fi
+network, its signal, and whether the internet answers: NetworkManager,
+through nmcli), the volume and the microphone (their level or muted, and
+the device: pactl, which PipeWire answers), the battery (its level,
+charging or the time left: UPower), Bluetooth (on or off, and what is
+connected, with its battery when it says: BlueZ) and the time and date
+(12 or 24 hours as the Talking Clock is set). They are read as the
+window opens and each time Super+B brings it forward. Enter opens what
+can be done with one: Mute or Unmute, Turn Wi-Fi off or on, Turn
+Bluetooth off or on, and its page in Sona Manager ("Open" opens that page
+too). Left and Right Arrow on the volume or the microphone change it by
+5 percent, as on a slider, and the line is read again with its new level.
+
 A program only puts its icon in a tray that is there when it starts (most
 programs). One that was already open before the tray came needs to be
 started again once.
@@ -99,6 +113,28 @@ FORCE_WITHIN = 120.0    # a second "Quit completely" in this time forces it
 # Programs that only stand between a program and the bus (Flatpak's
 # proxy). Ending one of them would end the wrong thing.
 NOT_THE_PROGRAM = ("xdg-dbus-proxy", "dbus-daemon", "dbus-broker", "bwrap")
+
+# The lines about the computer itself, after the programs: their keys
+# begin with this ("status:volume").
+STATUS = "status:"
+STATUS_WAIT = 1.5       # seconds the window waits for them as it opens
+LEVEL_STEP = 5          # percent Left and Right Arrow change a level by
+# The Talking Clock's setting for 24-hour time (sona-clock).
+CLOCK_CONFIG = os.path.expanduser("~/.config/sona/clock.json")
+STATUS_ORDER = ("network", "volume", "microphone", "battery", "bluetooth", "clock")
+STATUS_TITLES = {"network": "Network", "volume": "Volume", "microphone": "Microphone",
+                 "battery": "Battery", "bluetooth": "Bluetooth", "clock": "Date and time"}
+# The lines each reader (READERS) gives.
+READER_KINDS = {"network": ("network",), "sound": ("volume", "microphone"),
+                "battery": ("battery",), "bluetooth": ("bluetooth",), "clock": ("clock",)}
+# Each line's page in Sona Manager ("sona gui --tab ..."), and what its
+# menu calls it.
+SETTINGS = {"network": ("network", "Network settings"),
+            "volume": ("sound", "Sound settings"),
+            "microphone": ("sound", "Sound settings"),
+            "battery": ("power", "Power settings"),
+            "bluetooth": ("bluetooth", "Bluetooth settings"),
+            "clock": ("datetime", "Date and time settings")}
 
 WATCHER_XML = """
 <node>
@@ -371,6 +407,226 @@ def is_screen_reader(cmdline, comm=""):
     return program_word(cmdline, comm).lower() in SCREEN_READERS
 
 
+# ---------- the computer's own state, in words (checks/tray-test.py) ----------
+
+class Status:
+    """A line about the computer itself, after the programs, as on the
+    right of the taskbar on Windows: kind is "network", "volume",
+    "microphone", "battery", "bluetooth" or "clock". facts holds what its
+    menu needs (the Wi-Fi is on, the sound is muted, the level...)."""
+
+    def __init__(self, kind, text, **facts):
+        self.kind = kind
+        self.key = STATUS + kind
+        self.text = text
+        self.facts = facts
+
+
+def nm_fields(line):
+    """One line of nmcli -t: the fields, with nmcli's backslash before a ':'
+    or '\\' inside one taken away (a network called "Cafe:Free")."""
+    fields, cur, i = [], "", 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\" and i + 1 < len(line):
+            cur += line[i + 1]
+            i += 2
+            continue
+        if c == ":":
+            fields.append(cur)
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    fields.append(cur)
+    return fields
+
+
+def duration_words(seconds):
+    """2 hours 10 minutes, 1 hour, 45 minutes, less than a minute."""
+    if seconds < 60:
+        return "less than a minute"
+    hours, minutes = divmod(round(seconds / 60), 60)
+    words = []
+    if hours:
+        words.append(f"{hours} hour" + ("s" if hours > 1 else ""))
+    if minutes:
+        words.append(f"{minutes} minute" + ("s" if minutes > 1 else ""))
+    return " ".join(words)
+
+
+INTERNET_WORDS = {"full": "internet access", "limited": "no internet access",
+                  "none": "no internet access", "portal": "the network asks you to sign in"}
+
+
+def network_status(general, devices, aps):
+    """The network line, from what NetworkManager says (nmcli -t):
+    general is RUNNING,STATE,CONNECTIVITY,WIFI,NETWORKING; devices are
+    (DEVICE, TYPE, STATE, CONNECTION); aps are the heard Wi-Fi networks,
+    (IN-USE, SSID, SIGNAL, DEVICE). None when NetworkManager is not running."""
+    if len(general) < 5 or general[0] != "running":
+        return None
+    _running, state, connectivity, wifi, networking = general[:5]
+    wifi_on = wifi == "enabled"
+    has_wifi = any(d[1] == "wifi" for d in devices)
+    facts = {"wifi": has_wifi, "wifi_on": wifi_on}
+    if networking != "enabled" or state == "asleep":
+        return Status("network", "Network: off", **facts)
+    internet = INTERNET_WORDS.get(connectivity, "")
+
+    def up(d):
+        # "connected (externally)": set up by something other than
+        # NetworkManager, and connected all the same.
+        return d[2] == "connected" or d[2].startswith("connected (")
+    wired = any(d[1] == "ethernet" and up(d) for d in devices)
+    wifi_dev = next((d for d in devices if d[1] == "wifi" and up(d)), None)
+    joining = next((d for d in devices if d[1] == "wifi" and d[2].startswith("connecting")), None)
+    words = ""
+    if wifi_dev:
+        here = next((a for a in aps if a[0] == "*" and a[1] and a[3] in ("", wifi_dev[0])), None)
+        words = f"connected to {here[1] if here else wifi_dev[3]}"
+        if here and here[2].isdigit():
+            words += f", signal {here[2]} percent"
+    if wired and wifi_dev:
+        text = f"Network: wired, and Wi-Fi {words}"
+    elif wifi_dev:
+        text = f"Wi-Fi: {words}"
+    elif wired:
+        text = "Wired network: connected"
+    elif state.startswith("connected"):
+        # Through something else: a phone, a mobile broadband modem.
+        text = "Network: connected"
+    elif joining:
+        return Status("network", f"Wi-Fi: connecting to {joining[3]}", **facts)
+    elif has_wifi and not wifi_on:
+        return Status("network", "Wi-Fi: off", **facts)
+    elif has_wifi:
+        return Status("network", "Wi-Fi: not connected", **facts)
+    else:
+        return Status("network", "Network: not connected", **facts)
+    if internet:
+        text += f", {internet}"
+    if wired and has_wifi and not wifi_on:
+        text += ", Wi-Fi off"
+    return Status("network", text, **facts)
+
+
+def sound_status(kind, device, default_name):
+    """The volume line (kind "volume", device a sink of pactl -f json) or
+    the microphone line ("microphone", a source). None when there is no
+    such device: a microphone that is only another output's monitor, or
+    PipeWire's stand-in when there is no sound card at all."""
+    if not isinstance(device, dict) or not default_name or default_name.startswith("auto_null"):
+        return None
+    # (For a source, pactl's "monitor_source" names the output it listens to.)
+    if kind == "microphone" and (default_name.endswith(".monitor")
+                                 or device.get("monitor_source")):
+        return None
+    levels = []
+    for channel in (device.get("volume") or {}).values():
+        try:
+            levels.append(int(str(channel.get("value_percent", "")).rstrip("%")))
+        except (AttributeError, ValueError):
+            continue
+    name = one_line(device.get("description")) or one_line(default_name)
+    return sound_line(kind, max(levels) if levels else None, bool(device.get("mute")), name,
+                      default_name)
+
+
+def sound_line(kind, level, muted, name, device):
+    what = "Volume" if kind == "volume" else "Microphone"
+    if muted:
+        text = f"{what}: muted, {name}"
+    elif level is None:
+        text = f"{what}: {name}"
+    else:
+        text = f"{what}: {level} percent, {name}"
+    return Status(kind, text, level=level, muted=muted, name=name, device=device)
+
+
+def level_after(level, step):
+    """The level Left or Right Arrow gives: 5 percent quieter or louder,
+    never below 0, and never pushed past 100 (a level already above it,
+    set elsewhere, is left alone by louder)."""
+    level = level or 0
+    if step > 0:
+        return level if level >= 100 else min(100, level + step)
+    return max(0, level + step)
+
+
+# UPower's battery states.
+CHARGING, DISCHARGING, EMPTY, FULL, PENDING_CHARGE, PENDING_DISCHARGE = 1, 2, 3, 4, 5, 6
+
+
+def battery_status(device, on_battery):
+    """The battery line, from UPower's DisplayDevice (its properties) and
+    whether the computer runs on its battery. None without a battery."""
+    if not isinstance(device, dict) or not device.get("IsPresent") or device.get("Type") != 2:
+        return None
+    level = round(float(device.get("Percentage", 0)))
+    state = device.get("State", 0)
+    words = [f"{level} percent"]
+    warning = device.get("WarningLevel", 0)
+    if state != CHARGING and warning in (4, 5):
+        words.append("very low")
+    elif state != CHARGING and warning == 3:
+        words.append("low")
+    to_full, to_empty = device.get("TimeToFull", 0), device.get("TimeToEmpty", 0)
+    if state == CHARGING:
+        words.append("charging")
+        if to_full > 0:
+            words.append(f"{duration_words(to_full)} until full")
+    elif state == FULL:
+        words.append("fully charged")
+    elif state == EMPTY:
+        return Status("battery", "Battery: empty")
+    elif state == PENDING_CHARGE:
+        words.append("plugged in, not charging")
+    elif state in (DISCHARGING, PENDING_DISCHARGE) or on_battery:
+        words.append(f"{duration_words(to_empty)} left" if to_empty > 0 else "on battery")
+    else:
+        words.append("plugged in")
+    return Status("battery", "Battery: " + ", ".join(words))
+
+
+def bluetooth_status(objects):
+    """The Bluetooth line, from BlueZ's objects (GetManagedObjects: path ->
+    interface -> properties). None without a Bluetooth adapter."""
+    adapters, connected = [], []
+    for path in sorted(objects):
+        interfaces = objects[path]
+        adapter = interfaces.get("org.bluez.Adapter1")
+        device = interfaces.get("org.bluez.Device1")
+        if adapter is not None:
+            adapters.append((path, adapter))
+        elif device is not None and device.get("Connected"):
+            name = one_line(device.get("Alias") or device.get("Name")) or "a device with no name"
+            battery = (interfaces.get("org.bluez.Battery1") or {}).get("Percentage")
+            connected.append(f"{name}, battery {battery} percent"
+                             if isinstance(battery, int) else name)
+    if not adapters:
+        return None
+    path, adapter = next(((p, a) for p, a in adapters if a.get("Powered")), adapters[0])
+    facts = {"adapter": path, "on": bool(adapter.get("Powered"))}
+    if not adapter.get("Powered"):
+        return Status("bluetooth", "Bluetooth: off", **facts)
+    if not connected:
+        return Status("bluetooth", "Bluetooth: on, nothing connected", **facts)
+    return Status("bluetooth", "Bluetooth: on, connected to " + ", and to ".join(connected),
+                  **facts)
+
+
+def clock_status(now, hour24):
+    """The time and the date, as the clock at the end of the taskbar says
+    them: 7:05 AM, Friday, December 25, 2026 (13:05 with the Talking
+    Clock's 24-hour time)."""
+    if hour24:
+        time_words = f"{now.hour}:{now.minute:02d}"
+    else:
+        time_words = f"{now.hour % 12 or 12}:{now.minute:02d} {'AM' if now.hour < 12 else 'PM'}"
+    return Status("clock", f"{time_words}, {now:%A}, {now:%B} {now.day}, {now.year}")
+
+
 # ---------- speech ----------
 
 def to_reader(text):
@@ -406,6 +662,162 @@ def speak(text):
 def gio():
     from gi.repository import Gio, GLib
     return Gio, GLib
+
+
+# ---------- the computer's own state, read and changed ----------
+
+def output_of(argv, timeout=3.0):
+    """What a program prints, None if it is missing, fails or takes too
+    long. In English, for its words are looked at ("connected"), and in
+    UTF-8, for network names with accents."""
+    try:
+        done = subprocess.run(argv, capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=timeout, stdin=subprocess.DEVNULL,
+                              env=dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C"))
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def nm_lines(*args):
+    """The lines nmcli -t prints, each split into its fields."""
+    return [nm_fields(line) for line in (output_of(["nmcli", "-t", *args]) or "").splitlines()
+            if line]
+
+
+def read_network():
+    general = nm_lines("-f", "RUNNING,STATE,CONNECTIVITY,WIFI,NETWORKING", "general")
+    if not general:
+        return None
+    devices = [d for d in nm_lines("-f", "DEVICE,TYPE,STATE,CONNECTION", "device") if len(d) >= 4]
+    aps = []
+    if any(d[1] == "wifi" and d[2] == "connected" for d in devices):
+        aps = [a for a in nm_lines("-f", "IN-USE,SSID,SIGNAL,DEVICE", "device", "wifi", "list",
+                                   "--rescan", "no") if len(a) >= 4]
+    return network_status(general[0], devices, aps)
+
+
+def pactl_json(*args):
+    text = output_of(["pactl", "-f", "json", *args])
+    try:
+        return json.loads(text) if text else None
+    except ValueError:
+        return None
+
+
+def read_sound():
+    """The volume and microphone lines: the outputs and inputs the sound
+    goes to and comes from (pactl, which PipeWire answers)."""
+    info = pactl_json("info")
+    if not isinstance(info, dict):
+        return []
+    lines = []
+    for kind, listing, default in (("volume", "sinks", "default_sink_name"),
+                                   ("microphone", "sources", "default_source_name")):
+        name = info.get(default) or ""
+        devices = pactl_json("list", listing)
+        device = next((d for d in devices or [] if isinstance(d, dict) and d.get("name") == name),
+                      None)
+        line = sound_status(kind, device, name)
+        if line is not None:
+            lines.append(line)
+    return lines
+
+
+def system_call(name, path, interface, method, args, reply, timeout=1500, start=False):
+    """A question to a service on the system bus (UPower, BlueZ). Nothing is
+    started just to answer it, unless start."""
+    Gio, GLib = gio()
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    flags = Gio.DBusCallFlags.NONE if start else Gio.DBusCallFlags.NO_AUTO_START
+    result = bus.call_sync(name, path, interface, method, args,
+                           GLib.VariantType.new(reply) if reply else None, flags, timeout, None)
+    return result.unpack() if result is not None else None
+
+
+def read_battery():
+    _Gio, GLib = gio()
+    upower = "org.freedesktop.UPower"
+    try:
+        device = system_call(upower, "/org/freedesktop/UPower/devices/DisplayDevice", PROPS,
+                             "GetAll", GLib.Variant("(s)", (upower + ".Device",)), "(a{sv})")[0]
+        on_battery = system_call(upower, "/org/freedesktop/UPower", PROPS, "Get",
+                                 GLib.Variant("(ss)", (upower, "OnBattery")), "(v)")[0]
+    except GLib.Error:
+        return None
+    return battery_status(device, bool(on_battery))
+
+
+def read_bluetooth():
+    _Gio, GLib = gio()
+    try:
+        objects = system_call("org.bluez", "/", "org.freedesktop.DBus.ObjectManager",
+                              "GetManagedObjects", None, "(a{oa{sa{sv}}})")[0]
+    except GLib.Error:
+        return None
+    return bluetooth_status(objects)
+
+
+def read_clock():
+    import datetime
+    try:
+        with open(CLOCK_CONFIG, encoding="utf-8") as f:
+            hour24 = json.load(f).get("hour24") is True
+    except (OSError, ValueError, AttributeError):
+        hour24 = False
+    return clock_status(datetime.datetime.now(), hour24)
+
+
+READERS = {"network": read_network, "sound": read_sound, "battery": read_battery,
+           "bluetooth": read_bluetooth, "clock": read_clock}
+
+
+def read_status(which=tuple(READERS), wait=STATUS_WAIT):
+    """The lines about the computer, in their order. Each is asked in a
+    thread of its own, and one that has not answered within wait seconds
+    is left out this time: none of them holds the window up."""
+    import concurrent.futures
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(which))
+    futures = [pool.submit(READERS[name]) for name in which]
+    concurrent.futures.wait(futures, timeout=wait)
+    pool.shutdown(wait=False)
+    lines = []
+    for future in futures:
+        if not future.done() or future.exception() is not None:
+            continue
+        got = future.result()
+        lines.extend(got if isinstance(got, list) else [got] if got is not None else [])
+    return lines
+
+
+def set_level(kind, device, level, unmute):
+    """The volume (kind "volume") or the microphone set to level percent,
+    and heard again if it was muted. True if it worked."""
+    what = "sink" if kind == "volume" else "source"
+    if unmute and output_of(["pactl", f"set-{what}-mute", device, "0"]) is None:
+        return False
+    return output_of(["pactl", f"set-{what}-volume", device, f"{level}%"]) is not None
+
+
+def set_mute(kind, device, muted):
+    what = "sink" if kind == "volume" else "source"
+    return output_of(["pactl", f"set-{what}-mute", device, "1" if muted else "0"]) is not None
+
+
+def set_wifi(on):
+    return output_of(["nmcli", "radio", "wifi", "on" if on else "off"], timeout=15) is not None
+
+
+def set_bluetooth(adapter, on):
+    """Bluetooth on or off. None if it worked, else what BlueZ said."""
+    _Gio, GLib = gio()
+    try:
+        system_call("org.bluez", adapter, PROPS, "Set",
+                    GLib.Variant("(ssv)", ("org.bluez.Adapter1", "Powered", GLib.Variant("b", on))),
+                    None, timeout=10000)
+    except GLib.Error as e:
+        return e.message
+    return None
 
 
 # ---------- the tray, from login ----------
@@ -1041,18 +1453,22 @@ def window_app():
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             box.set_border_width(8)
             self.add(box)
-            note = Gtk.Label(label="Programs that keep running in the background. "
-                             "Enter, the Applications key, Shift+F10 or a right click "
-                             "opens the selected program's menu, where Quit or Exit "
-                             "usually is. The Exit button chooses it for you. Escape "
-                             "closes this window.", xalign=0)
+            note = Gtk.Label(label="Programs that keep running in the background, then the "
+                             "network, the volume, the microphone, the battery, Bluetooth "
+                             "and the time. Enter, the Applications key, Shift+F10 or a "
+                             "right click opens the selected line's menu: a program's own, "
+                             "where Quit or Exit usually is, or what can be done with the "
+                             "line, such as Mute. The Exit button chooses a program's Quit "
+                             "or Exit for you. On the volume and the microphone, Left and "
+                             "Right Arrow make it quieter or louder. Escape closes this "
+                             "window.", xalign=0)
             note.set_line_wrap(True)
             box.pack_start(note, False, False, 0)
-            frame = Gtk.Frame(label="Programs in the system tray")
+            frame = Gtk.Frame(label="System tray")
             self.list = Gtk.ListBox()
             self.list.set_selection_mode(Gtk.SelectionMode.BROWSE)
             self.list.set_activate_on_single_click(False)
-            self.list.get_accessible().set_name("Programs in the system tray")
+            self.list.get_accessible().set_name("System tray")
             sw = Gtk.ScrolledWindow()
             sw.add(self.list)
             sw.set_min_content_height(160)
@@ -1092,6 +1508,7 @@ def window_app():
             # Shift+F10 and the Applications key, however they arrive: as
             # keys (on_list_key), or as GTK's own "context menu" signal.
             self.list.connect("popup-menu", lambda w: (self.open_menu(), True)[1])
+            self.list.connect("row-selected", lambda lb, row: self.update_buttons())
             self.watches = []
             if self.bus is not None:
                 for name in ("StatusNotifierItemRegistered", "StatusNotifierItemUnregistered"):
@@ -1103,6 +1520,12 @@ def window_app():
                     "/org/freedesktop/DBus", WATCHER, Gio.DBusSignalFlags.NONE, self.soon))
             self.connect("destroy", self.on_destroy)
             self.started_tray = self.start_daemon()
+            # The lines about the computer itself: read as the window opens
+            # (and again each time Super+B brings it forward), so that what
+            # is read is what is so now.
+            self.status = read_status()
+            self.status_read = time.monotonic()
+            self.later = []         # status read again a little later (Wi-Fi on)
             self.refresh()
             self.show_all()
             row = self.list.get_selected_row()
@@ -1115,6 +1538,9 @@ def window_app():
         def on_destroy(self, _w):
             if self.refresh_timer:
                 GLib.source_remove(self.refresh_timer)
+            for source in self.later:
+                GLib.source_remove(source)
+            self.later = []
             for watch in self.watches:
                 self.bus.signal_unsubscribe(watch)
 
@@ -1127,6 +1553,11 @@ def window_app():
                 stamp = GdkX11.x11_get_server_time(self.get_window())
             except (ValueError, ImportError, TypeError):
                 pass
+            # Super+B again, with the window open: read afresh, before it
+            # comes forward and its line is read out.
+            if time.monotonic() - self.status_read > 1:
+                self.status = read_status()
+                self.status_read = time.monotonic()
             self.present_with_time(stamp)
             self.refresh()
 
@@ -1202,44 +1633,84 @@ def window_app():
             if not self.refresh_timer:
                 self.refresh_timer = GLib.timeout_add(300, self.refresh)
 
-        def refresh(self):
+        def refresh(self, read_items=True):
             if self.refresh_timer:
                 GLib.source_remove(self.refresh_timer)
                 self.refresh_timer = 0
-            self.items = self.read_items()
-            rows = [(item.key, item.line) for item in self.items]
+            if read_items:
+                self.items = self.read_items()
+            rows = ([(item.key, item.line) for item in self.items]
+                    or [(None, "No programs are in the system tray.")])
+            rows += [(line.key, line.text) for line in self.status]
             if rows == self.shown:
                 return False
+            if self.shown is not None and [k for k, _ in rows] == [k for k, _ in self.shown]:
+                # The same lines, with new words (a level, the time): the
+                # words change where they are, and the keyboard stays put.
+                # The screen reader reads the line it is on again.
+                for row, (_key, text) in zip(self.list.get_children(), rows):
+                    if row.text != text:
+                        self.set_row_text(row, text)
+                self.shown = rows
+                self.update_buttons()
+                return False
             self.shown = rows
-            selected = self.selected()
+            row = self.list.get_selected_row()
+            selected = row.key if row is not None else None
             had_focus = any(r.is_focus() for r in self.list.get_children())
             for row in self.list.get_children():
                 self.list.remove(row)
-            for key, text in rows or [(None, "No programs are in the system tray.")]:
+            for key, text in rows:
                 row = Gtk.ListBoxRow()
                 row.key = key
-                label = Gtk.Label(label=text, xalign=0)
-                label.set_line_wrap(True)
-                label.set_margin_start(6)
-                row.add(label)
-                row.get_accessible().set_name(text)
+                row.label = Gtk.Label(label=text, xalign=0)
+                row.label.set_line_wrap(True)
+                row.label.set_margin_start(6)
+                row.add(row.label)
+                self.set_row_text(row, text)
+                if key in (STATUS + "volume", STATUS + "microphone"):
+                    row.get_accessible().set_description(
+                        "Left and Right Arrow make it quieter or louder.")
                 self.list.add(row)
             self.list.show_all()
             target = next((r for r in self.list.get_children()
-                           if selected is not None and r.key == selected.key),
+                           if selected is not None and r.key == selected),
                           self.list.get_row_at_index(0))
             self.list.select_row(target)
             if had_focus:
                 target.grab_focus()
-            for b in (self.menu_button, self.exit_button, self.open_button, self.quit_button):
-                b.set_sensitive(bool(rows))
+            self.update_buttons()
             return False
 
+        def set_row_text(self, row, text):
+            row.text = text
+            row.label.set_text(text)
+            row.get_accessible().set_name(text)
+
+        def update_buttons(self):
+            """The buttons that fit the selected line: all of them for a
+            program; the menu and Open for a line about the computer (Open
+            is its page in Sona Manager); none but Close for "No programs"."""
+            program = self.selected() is not None
+            status = self.selected_status() is not None
+            for b in (self.menu_button, self.open_button):
+                b.set_sensitive(program or status)
+            for b in (self.exit_button, self.quit_button):
+                b.set_sensitive(program)
+
         def selected(self):
+            """The selected program (an Item), or None."""
             row = self.list.get_selected_row()
             if row is None or row.key is None:
                 return None
             return next((i for i in self.items if i.key == row.key), None)
+
+        def selected_status(self):
+            """The selected line about the computer (a Status), or None."""
+            row = self.list.get_selected_row()
+            if row is None or row.key is None:
+                return None
+            return next((s for s in self.status if s.key == row.key), None)
 
         def on_key(self, _w, e):
             if Gdk.keyval_name(e.keyval) == "Escape":
@@ -1264,6 +1735,17 @@ def window_app():
             if name == "Menu" or (name == "F10" and e.state & Gdk.ModifierType.SHIFT_MASK):
                 self.open_menu()
                 return True
+            # Left and Right Arrow on the volume or the microphone, as on a
+            # slider. (Not Plus and Minus: the screen reader takes every key
+            # that types a character in this list, to find a line by its
+            # first letter.)
+            line = self.selected_status()
+            if (line is not None and line.kind in ("volume", "microphone")
+                    and name in ("Left", "Right", "KP_Left", "KP_Right") and not e.state & (
+                        Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK
+                        | Gdk.ModifierType.SHIFT_MASK)):
+                self.change_level(line, LEVEL_STEP if name.endswith("Right") else -LEVEL_STEP)
+                return True
             if name in ("Tab", "KP_Tab", "ISO_Left_Tab") and not e.state & (
                     Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
                 if name == "ISO_Left_Tab" or e.state & Gdk.ModifierType.SHIFT_MASK:
@@ -1284,7 +1766,12 @@ def window_app():
 
         def activate(self, item=None):
             """Open: what a click on the icon does, as a rule bringing back
-            the program's window. This window gets out of its way."""
+            the program's window. This window gets out of its way. On a
+            line about the computer, its page in Sona Manager."""
+            line = self.selected_status() if item is None else None
+            if line is not None:
+                self.open_settings(line)
+                return
             item = item or self.pick()
             if item is None:
                 return
@@ -1304,6 +1791,10 @@ def window_app():
             self.close()
 
         def open_menu(self, item=None):
+            line = self.selected_status() if item is None else None
+            if line is not None:
+                self.status_menu(line)
+                return
             item = item or self.pick()
             if item is None:
                 return
@@ -1329,6 +1820,9 @@ def window_app():
             entry = Gtk.MenuItem(label=f"Quit {item.name} completely")
             entry.connect("activate", lambda w: self.quit_completely(item))
             menu.append(entry)
+            self.show_menu(menu)
+
+        def show_menu(self, menu):
             menu.show_all()
             menu.attach_to_widget(self, None)
             self.menu = menu
@@ -1387,6 +1881,9 @@ def window_app():
         def exit_program(self):
             """The Exit button: the program's own Quit or Exit, chosen for
             the person, so the menu need not be looked through."""
+            if self.selected_status() is not None:
+                self.say("That line is not a program. Enter opens its menu.")
+                return
             item = self.pick()
             if item is None:
                 return
@@ -1439,6 +1936,9 @@ def window_app():
             GLib.timeout_add(250, go)
 
         def quit_completely(self, item=None):
+            if item is None and self.selected_status() is not None:
+                self.say("That line is not a program. Enter opens its menu.")
+                return
             item = item or self.pick()
             if item is None:
                 return
@@ -1484,6 +1984,114 @@ def window_app():
                          "make it stop. Anything not saved in it is lost.")
                 return False
             GLib.timeout_add(250, check)
+
+        # --- the lines about the computer ---
+
+        def status_menu(self, line):
+            """What can be done with a line about the computer (Mute, Turn
+            Wi-Fi off...), and its page in Sona Manager. A choice here
+            leaves the window open, on the line, which is read again with
+            its new words."""
+            facts, entries = line.facts, []
+            if line.kind == "network" and facts.get("wifi"):
+                entries.append(("Turn Wi-Fi off" if facts.get("wifi_on") else "Turn Wi-Fi on",
+                                lambda: self.toggle_wifi(line)))
+            elif line.kind in ("volume", "microphone") and facts.get("device"):
+                entries.append(("Unmute" if facts.get("muted") else "Mute",
+                                lambda: self.toggle_mute(line)))
+            elif line.kind == "bluetooth" and facts.get("adapter"):
+                entries.append(("Turn Bluetooth off" if facts.get("on") else "Turn Bluetooth on",
+                                lambda: self.toggle_bluetooth(line)))
+            entries.append((SETTINGS[line.kind][1], lambda: self.open_settings(line)))
+            menu = Gtk.Menu()
+            menu.get_accessible().set_name(f"{STATUS_TITLES[line.kind]} menu")
+            for label, do in entries:
+                entry = Gtk.MenuItem(label=label)
+                entry.connect("activate", lambda w, d=do: d())
+                menu.append(entry)
+            self.show_menu(menu)
+
+        def put_status(self, kinds, lines):
+            """Lines of these kinds, read again, in place of the old ones."""
+            kept = [s for s in self.status if s.kind not in kinds]
+            self.status = sorted(kept + [s for s in lines if s is not None],
+                                 key=lambda s: STATUS_ORDER.index(s.kind))
+            self.refresh(read_items=False)
+
+        def read_later(self, reader, delays):
+            """The line read again after a few seconds each, for a change
+            that takes time (Wi-Fi joining a network)."""
+            for seconds in delays:
+                ident = []
+
+                def again(ident=ident):
+                    if ident and ident[0] in self.later:
+                        self.later.remove(ident[0])
+                    self.put_status(READER_KINDS[reader], read_status((reader,)))
+                    return False
+                ident.append(GLib.timeout_add_seconds(seconds, again))
+                self.later.append(ident[0])
+
+        def change_level(self, line, step):
+            """Left or Right Arrow on the volume or the microphone."""
+            level, device, muted = (line.facts.get("level"), line.facts.get("device"),
+                                    line.facts.get("muted"))
+            if level is None or not device:
+                return
+            new = level_after(level, step)
+            if new == level and not muted:
+                # As loud, or as quiet, as it goes: said, as nothing changes.
+                self.say(line.text.split(",")[0] + ".")
+                return
+            if not set_level(line.kind, device, new, unmute=muted):
+                self.say(f"The {'volume' if line.kind == 'volume' else 'microphone'} "
+                         "could not be changed.")
+                return
+            self.put_status((line.kind,), [sound_line(line.kind, new, False,
+                                                      line.facts.get("name") or device, device)])
+
+        def toggle_mute(self, line):
+            muted, device = not line.facts.get("muted"), line.facts["device"]
+            if not set_mute(line.kind, device, muted):
+                self.say(f"The {'sound' if line.kind == 'volume' else 'microphone'} could not "
+                         f"be {'muted' if muted else 'unmuted'}.")
+                return
+            self.put_status((line.kind,), [sound_line(line.kind, line.facts.get("level"), muted,
+                                                      line.facts.get("name") or device, device)])
+
+        def toggle_wifi(self, line):
+            on = not line.facts.get("wifi_on")
+            if not set_wifi(on):
+                self.say(f"Wi-Fi could not be turned {'on' if on else 'off'}.")
+                return
+            self.put_status(("network",), read_status(("network",)))
+            if on:
+                # Finding and joining a network takes some seconds.
+                self.read_later("network", (4, 10, 20))
+
+        def toggle_bluetooth(self, line):
+            on = not line.facts.get("on")
+            trouble = set_bluetooth(line.facts["adapter"], on)
+            if trouble:
+                self.say(f"Bluetooth could not be turned {'on' if on else 'off'}. "
+                         + trouble.rsplit(": ", 1)[-1])
+                return
+            self.put_status(("bluetooth",), read_status(("bluetooth",)))
+            if on:
+                # Devices that were paired join again by themselves.
+                self.read_later("bluetooth", (5, 15))
+
+        def open_settings(self, line):
+            """The line's page in Sona Manager. This window gets out of its
+            way."""
+            try:
+                subprocess.Popen(["sona", "gui", "--tab", SETTINGS[line.kind][0]],
+                                 start_new_session=True, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                self.say("Sona Manager isn't on this computer.")
+                return
+            self.close()
 
     class App(Gtk.Application):
         def __init__(self):

@@ -2695,6 +2695,30 @@
               ${pkgs.xdotool}/bin/xdotool $TMPDIR/m wm=${pkgs.mate.marco}/bin/marco
             touch $out
           '';
+          # The System Tray's lines about the computer (sona-tray): the
+          # network, the volume, the microphone, the battery, Bluetooth and
+          # the time, read through the accessibility layer as a screen
+          # reader reads them, with Left and Right Arrow and each line's
+          # menu, on a hidden display with stand-ins for nmcli, pactl,
+          # UPower and BlueZ, and no speech (checks/tray-status-test.py).
+          #     nix build -L .#checks.x86_64-linux.tray-status
+          tray-status =
+            let python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.pyatspi ps.xlib ]);
+            in pkgs.runCommand "sona-tray-status-check" {
+              nativeBuildInputs = [ pkgs.dbus ];
+              GI_TYPELIB_PATH = lib.concatMapStringsSep ":" (x: "${x}/lib/girepository-1.0")
+                [ pkgs.gtk3 pkgs.pango.out pkgs.gdk-pixbuf pkgs.atk pkgs.harfbuzz pkgs.glib.out
+                  pkgs.gobject-introspection pkgs.at-spi2-core ];
+              XDG_DATA_DIRS = "${pkgs.adwaita-icon-theme}/share:${pkgs.hicolor-icon-theme}/share:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.marco}/share/gsettings-schemas/${pkgs.marco.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.mate-desktop}/share/gsettings-schemas/${pkgs.mate-desktop.name}";
+            } ''
+              mkdir -p $TMPDIR/t
+              export HOME=$TMPDIR/t/home
+              dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/tray-status-test.py} ${./sona-tools/sona-tray} \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool ${pkgs.dbus}/bin/dbus-daemon \
+                ${pkgs.at-spi2-core} $TMPDIR/t wm=${pkgs.marco}/bin/marco
+              touch $out
+            '';
           # Sona Manager without a terminal: what used to need one, typed with
           # the keyboard on a hidden display and read from where the focus
           # goes and what is said (checks/manager-no-terminal-test.py). Every
