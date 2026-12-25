@@ -959,6 +959,9 @@ in
       # Contrast for low vision), next to MATE's own.
       gnome-themes-extra
       adwaita-icon-theme
+      # Mouse pointers in black, white and amber, easy to see for low vision
+      # (Sona Manager, Display, Look, Pointer).
+      bibata-cursors
       # The programs (Pluma, Atril, Eye of MATE, Engrampa, MATE Terminal and
       # Caja) come with MATE, or mateParts above.
     ]) ++ lib.optional config.sona.programs.calculator.enable pkgs.gnome-calculator;

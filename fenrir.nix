@@ -9,8 +9,8 @@
 # go in /etc/fenrirscreenreader (sona.nix copies them there the first time,
 # so they can be changed).
 #
-# To update: change "rev" to the newest commit, set both hashes to "" and
-# rebuild; Nix prints the right ones.
+# Its version is in program-versions.json; the daily refresh moves it, after
+# the virtual machine test heard it speak (tools/refresh-programs.py).
 
 {
   lib,
@@ -21,19 +21,18 @@
   libx11,
   libvterm-neovim,
   alsa-lib,
+  sonaVersions ? import ./program-versions.nix lib,
 }:
 
 buildGoModule (finalAttrs: {
   pname = "fenrir";
-  version = "2026.10.31-unstable-2026-11-08";
+  inherit (sonaVersions.fenrir) version vendorHash;
 
   # From Sona's copy of git.stormux.org/storm/fenrir (tools/mirrors.conf).
   src = fetchgit {
     url = "https://github.com/sona-linux/fenrir.git";
-    rev = "def1a202362f6117dee1555619af84bb1e44165a";
-    hash = "sha256-qccjP9wOhuovSjYiTa6fVTIoBphNrxr/Nlz7LCGyfa8=";
+    inherit (sonaVersions.fenrir) rev hash;
   };
-  vendorHash = "sha256-BCSB7EAmz1rPG9WFok9nVCt0Aldv/CmdkQr9Sd9Zak4=";
 
   subPackages = [ "cmd/fenrir" ];
 

@@ -134,6 +134,15 @@ in
         id), from daily app updates (app-pins.nix, set in flake.nix).
       '';
     };
+    appProgramPins = lib.mkOption {
+      type = lib.types.attrs;
+      default = { };
+      description = ''
+        Newer versions of programs with a recipe in Sona (entries of
+        program-versions.nix), from daily app updates (app-pins.nix, set
+        in flake.nix).
+      '';
+    };
     programChoice = lib.mkOption {
       type = lib.types.attrs;
       default = { };

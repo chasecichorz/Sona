@@ -5,8 +5,8 @@
 # sounds, liblouis and BRLTTY for braille, and talks to speech-dispatcher
 # itself.
 #
-# To update: change "rev" to a newer commit or release, set both hashes to
-# "" and rebuild; Nix prints the right ones.
+# Its version is in program-versions.json; the daily refresh moves it, after
+# the virtual machine test heard it speak (tools/refresh-programs.py).
 #
 # Its settings are in ~/.local/share/cthulhu (user-settings-go.toml), and
 # its add-ons, tentacles, in the list tentacles.toml there. Never start it
@@ -34,6 +34,7 @@
   xclip,
   git,
   tesseract,
+  sonaVersions ? import ./program-versions.nix lib,
 }:
 
 let
@@ -42,16 +43,14 @@ let
 in
 (buildGoModule.override { go = go_1_27; }) rec {
   pname = "cthulhu";
-  version = "2026.12.09-unstable-2026-12-09";
+  inherit (sonaVersions.cthulhu) version vendorHash;
 
   # From Sona's copy of git.stormux.org/storm/cthulhu (tools/mirrors.conf).
   src = fetchgit {
     url = "https://github.com/sona-linux/cthulhu.git";
-    rev = "ce3e4c7aca1831d52254a086acd6d724f3a81e69";
-    hash = "sha256-kPgNylOivSntPiyZf//zKJG4CZGCeIL0dVcV3QRT6k8=";
+    inherit (sonaVersions.cthulhu) rev hash;
   };
 
-  vendorHash = "sha256-98YSHmfb73tDqUJlUFuIK1qsHBADkQFZ59WubtE0Fs4=";
 
   subPackages = [
     "cmd/cthulhu"
