@@ -634,8 +634,9 @@ def _built(n, minute, method):
 
 def voice_words(method, hour, minute, hour24):
     """The files to play, in order, to say this time (hour 0 to 23) with a
-    talking pack: "It's", the hour, the minute, then AM or PM. h.wav and
-    m.wav ("hours", "minutes") are added by say_words when the pack has them."""
+    talking pack: "It's", the hour, the minute, then AM or PM. "@h", "@m"
+    and "@00" are h.wav, m.wav and 00.wav ("hours", "minutes", "o'clock"),
+    played only when the pack has them."""
     h = hour if hour24 else (hour % 12 or 12)
     m = minute
     # the hour
@@ -653,7 +654,9 @@ def voice_words(method, hour, minute, hour24):
         return []
     # the minute
     if m == 0:
-        mw = [] if method == 10 else ["00.wav"]
+        # "o'clock": many of Steve's own packs (the Vox Clocks) have none,
+        # and then say "It's 4 PM", as his clock does.
+        mw = [] if method == 10 else ["@00"]
     elif method == 4:
         mw = [f"{m}.wav"]
     elif method == 10:
@@ -669,7 +672,7 @@ def voice_words(method, hour, minute, hour24):
         mw = [f"{m}a.wav" if method in (5, 9) else f"{m}.wav"]
     else:
         mw = _built(m, True, method)
-    return ["its.wav"] + hw + ["@h"] + mw + (["@m"] if mw and mw != ["00.wav"] else []) + (
+    return ["its.wav"] + hw + ["@h"] + mw + (["@m"] if mw and mw != ["@00"] else []) + (
         [] if hour24 else ["am.wav" if hour < 12 else "pm.wav"])
 
 
@@ -788,10 +791,8 @@ def voice_sounds(key, now, hour24, kind="ask"):
         return None
     words = []
     for w in voice_words(method, now.hour, now.minute, hour24):
-        if w == "@h":
-            w = "h.wav"
-        elif w == "@m":
-            w = "m.wav"
+        if w in ("@h", "@m", "@00"):          # only when the pack has them
+            w = {"@h": "h.wav", "@m": "m.wav", "@00": "00.wav"}[w]
         elif w not in files:
             return None
         if w in files:
@@ -926,7 +927,14 @@ def add_voice(path, name=None):
         for folder in packs:
             files = voice_files(folder)
             method = voice_method(files)
-            title = name or (base if len(packs) == 1 else os.path.basename(folder))
+            # Several packs in one file (Vox Clock III has a voice and a
+            # chime): each named after the file and its own folder.
+            # (A folder whose name says it already, "vox clock III chimes",
+            # keeps its own name.)
+            own = os.path.basename(folder)
+            squash = lambda t: "".join(c for c in t.lower() if c.isalnum())  # noqa: E731
+            title = name or (base if len(packs) == 1 else own if squash(base) in squash(own)
+                             else f"{base}, {own}")
             if method in TALKING:
                 missing = voice_missing(files, method)
                 if missing:
