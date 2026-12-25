@@ -15938,18 +15938,22 @@ def run_gui(update=False, tab=None, fix=None):
             combo.connect("realize", apply)
             combo.connect("changed", apply)
 
+        def own_letter_keys(self, lb):
+            """Linda searches a GTK 3 list box by first letter itself, and
+            takes every key typed on its items that types a character
+            (letters, and Plus, Minus and Equals too), so a list's own keys
+            (T: try a program; M: mute) never arrived while Linda ran.
+            With the plain role "list" Linda reads it the same and leaves
+            those keys to this window (checks/studio-keys-test.py). Lists
+            without such keys keep Linda's search by first letter."""
+            gi.require_version("Atk", "1.0")
+            from gi.repository import Atk
+            lb.get_accessible().set_role(Atk.Role.LIST)
+
         def make_list(self, name, on_key, placeholder, letter_keys=False):
             lb = Gtk.ListBox()
             if letter_keys:
-                # Linda searches a GTK 3 list box by first letter itself and
-                # takes every letter typed on its items, so a list's own
-                # letter keys (T: try a program) never arrived while Linda
-                # ran. With the plain role "list" Linda reads it the same
-                # and leaves the letters to this window. Lists without
-                # letter keys keep Linda's search by first letter.
-                gi.require_version("Atk", "1.0")
-                from gi.repository import Atk
-                lb.get_accessible().set_role(Atk.Role.LIST)
+                self.own_letter_keys(lb)
             lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
             if on_key:
                 lb.connect("key-press-event", on_key)
@@ -19276,7 +19280,18 @@ def run_gui(update=False, tab=None, fix=None):
             return lab
 
         def keyed(self, lb, keys):
-            """keys: {key name: function}; plain keys only."""
+            """keys: {key name: function}; plain keys only. A list given a
+            key that types a character (M, T, Plus, Minus) is made a plain
+            list (own_letter_keys), or that key would never arrive while
+            Linda runs. Enter, Space and Delete type none, and leave it as
+            it is."""
+            def types_character(name):
+                code = Gdk.keyval_to_unicode(Gdk.keyval_from_name(name))
+                return bool(code) and chr(code).isprintable() and not chr(code).isspace()
+
+            if isinstance(lb, Gtk.ListBox) and any(types_character(k) for k in keys):
+                self.own_letter_keys(lb)
+
             def on_key(w, e):
                 if not self.plain(e):
                     return False
