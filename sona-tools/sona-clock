@@ -5,6 +5,9 @@
     sona-clock now        say the time and date (Control+Alt+K)
     sona-clock daemon     runs from login: plays the chimes and rings alarms
     sona-clock ring ...   the window an alarm or timer opens (used by the daemon)
+    sona-clock voices     the recorded voices and chimes added from Steve's
+                          Talking Clock's packs; add-voice FILE, remove-voice
+                          KEY and try-voice KEY [HH:MM] change and try them
 
 Settings, alarms and timers are kept in ~/.config/sona/clock.json.
 Speech goes through speech-dispatcher (spd-say); sounds play with paplay.
@@ -64,7 +67,7 @@ NOT_HERE = (", but the clock sound packs are not installed, so the Standard soun
             "plays. Sona Manager, Installed Programs, puts them back.")
 DEFAULTS = {"chime": "off", "style": "speak", "hour24": False, "quiet": True,
             "quiet_from": "22:00", "quiet_to": "07:00", "alarms": [], "timers": [],
-            "chime_sound": "westminster", "alarm_sound": "desktop"}
+            "chime_sound": "westminster", "alarm_sound": "desktop", "voice": "speech"}
 
 
 # ---------- settings ----------
@@ -84,10 +87,16 @@ def load():
     # was mended by hand, say) must not stop every alarm from ringing, or
     # the window from opening.
     for key, choices in (("chime", CHIMES), ("style", STYLES),
-                         ("chime_sound", all_chime_sounds()),
+                         ("chime_sound", all_chime_sounds() + (
+                             [(data["chime_sound"], "")] if str(data.get("chime_sound", "")).startswith(
+                                 "voice:") else [])),
                          ("alarm_sound", all_alarm_choices())):
         if data[key] not in [choice for choice, _ in choices]:
             data[key] = DEFAULTS[key]
+    # A recorded voice (a pack's key) is kept even while its pack is not
+    # here: the clock then speaks, and the window says why.
+    if not isinstance(data["voice"], str) or not data["voice"] or "/" in data["voice"]:
+        data["voice"] = DEFAULTS["voice"]
     for key in ("quiet_from", "quiet_to"):
         if not isinstance(data[key], str) or parse_time(data[key]) != data[key]:
             data[key] = DEFAULTS[key]
@@ -197,6 +206,12 @@ def speak(text, wait=False):
 def say_now():
     data = load()
     now = datetime.now()
+    if data.get("voice", "speech") != "speech" and voice_sounds(data["voice"], now, data["hour24"]):
+        # In the recorded voice, then the date in speech: the packs have
+        # no words for days and months.
+        say_time(data, now)
+        speak(f"{now:%A}, {now:%B} {now.day}.")
+        return
     speak(f"It's {time_words(now, data['hour24'])}, {now:%A}, {now:%B} {now.day}.")
 
 
@@ -289,7 +304,7 @@ def all_chime_sounds():
             meta = custom_sound_meta(key)
             label = meta.get("chime_name") or meta.get("name") or pretty_sound_name(key)
             items.append((key, label))
-    return items
+    return items + voice_chimes()
 
 
 def all_alarm_choices():
@@ -339,6 +354,8 @@ def pack_sound(name):
 def have_sound(choice):
     """Whether a pack's chime or alarm sound is on this computer. The
     Standard ones (the Westminster chime, the desktop's alarm) always are."""
+    if choice.startswith("voice:"):
+        return any(key == choice[6:] for key, _, method in voice_list() if method not in TALKING)
     return (choice in ("standard", "westminster", "desktop")
             or any(pack_sound(f"{kind}_{choice}.{ext}") for kind in ("chime", "alarm")
                    for ext in ("wav", "ogg", "oga")))
@@ -530,6 +547,433 @@ def play(path, wait=True):
         pass
 
 
+# ---------- recorded voices (Steve's Talking Clock's voice packs) ----------
+#
+# A voice pack is a folder of recorded words (its.wav, 4.wav, 30.wav, pm.wav
+# and so on) that are played one after another to say the time in that
+# voice. The packs and their ten ways of being put together ("concatenation
+# methods") are Stephen Clower's, from Steve's Talking Clock (free since
+# 2019, clock.steve-audio.net; concatenation.txt there lists each method's
+# files). Methods 6 to 8 are not voices but chimes: Big Ben, a cuckoo, and
+# one sound for each hour. Packs added in Sona Manager ("sona-clock
+# add-voice FILE") are kept in ~/.local/share/sona-clock/voices/KEY, with the
+# pack's name and method in pack.json there. Only the .wav files are kept.
+VOICE_DIR = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+    "sona-clock", "voices")
+TALKING = (1, 2, 3, 4, 5, 9, 10)
+METHOD_NAMES = {1: "a talking voice", 2: "a talking voice", 3: "a talking voice that says each digit",
+                4: "a talking voice", 5: "a talking voice", 9: "a talking voice",
+                10: "a talking voice that says twenty-one as one and twenty",
+                6: "a Big Ben chime", 7: "a cuckoo clock", 8: "a chime for each hour"}
+TEENS = ["thir", "for", "fif", "six", "seven", "eight", "nine"]   # 13 to 19
+TENS = ["twen", "thir", "for", "fif"]                             # 20 to 50
+# Bigger than this, a file is not taken for a clock pack (the biggest of
+# Steve's, Big Ben, is 16 megabytes).
+MAX_PACK = 300 * 1024 * 1024
+
+
+class VoiceError(Exception):
+    """Why a pack could not be added, said to the person as it is."""
+
+
+def voice_files(folder):
+    """The pack's sounds by their names in small letters (Steve's packs
+    spell AM.wav, am.wav and Am.wav)."""
+    out = {}
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return out
+    for name in names:
+        path = os.path.join(folder, name)
+        if name.lower().endswith(".wav") and os.path.isfile(path) and not os.path.islink(path):
+            out.setdefault(name.lower(), path)
+    return out
+
+
+def voice_method(files):
+    """Which of Steve's ten methods a pack is, from the files it has (the
+    order matters: each test rules out the ones before it). None when it is
+    no clock pack at all."""
+    has = files.__contains__
+    if has("cuckoo.wav"):
+        return 7
+    if has("chime.wav") and has("00.wav"):
+        return 6
+    if has("hour01.wav"):
+        return 8
+    if not (has("its.wav") and has("1.wav")):
+        return None
+    if has("and.wav"):
+        return 10
+    if has("teena.wav") or has("tya.wav") or has("ty1a.wav"):
+        return 9
+    if has("1a.wav"):
+        return 5
+    if has("thir.wav"):
+        return 2
+    if has("59.wav"):
+        return 4
+    if has("10.wav"):
+        return 1
+    return 3
+
+
+def _built(n, minute, method):
+    """13 to 59 from pieces: "thir" "teen", "twen" "ty" "ty1" (methods 2, 5
+    and 9; 9 has its own pieces for minutes, ending in a)."""
+    a = "a" if minute and method == 9 else ""
+    if n < 20:
+        return [f"{TEENS[n - 13]}.wav", f"teen{a}.wav"]
+    out = [f"{TENS[n // 10 - 2]}.wav", f"ty{a}.wav"]
+    if n % 10:
+        out.append(f"ty{n % 10}{a}.wav")
+    return out
+
+
+def voice_words(method, hour, minute, hour24):
+    """The files to play, in order, to say this time (hour 0 to 23) with a
+    talking pack: "It's", the hour, the minute, then AM or PM. h.wav and
+    m.wav ("hours", "minutes") are added by say_words when the pack has them."""
+    h = hour if hour24 else (hour % 12 or 12)
+    m = minute
+    # the hour
+    if method == 1:
+        hw = [f"{h}.wav"] if h <= 20 else ["20.wav", f"{h % 10}.wav"]
+    elif method in (2, 5, 9):
+        hw = [f"{h}.wav"] if h <= 12 else _built(h, False, method)
+    elif method == 3:
+        hw = [f"{d}.wav" for d in str(h)]
+    elif method == 4:
+        hw = [f"{h}.wav"]
+    elif method == 10:
+        hw = [f"{h}.wav"] if h <= 20 else [f"{h % 10}.wav", "and.wav", "20.wav"]
+    else:
+        return []
+    # the minute
+    if m == 0:
+        mw = [] if method == 10 else ["00.wav"]
+    elif method == 4:
+        mw = [f"{m}.wav"]
+    elif method == 10:
+        mw = ([f"{m}.wav"] if m < 20 or m % 10 == 0
+              else [f"{m % 10}.wav", "and.wav", f"{m // 10 * 10}.wav"])
+    elif m < 10:
+        mw = ["o.wav", f"{m}a.wav" if method in (5, 9) else f"{m}.wav"]
+    elif method == 3:
+        mw = [f"{d}.wav" for d in str(m)]
+    elif method == 1:
+        mw = [f"{m}.wav"] if m < 20 else [f"{m // 10 * 10}.wav"] + ([f"{m % 10}.wav"] if m % 10 else [])
+    elif m < 13:
+        mw = [f"{m}a.wav" if method in (5, 9) else f"{m}.wav"]
+    else:
+        mw = _built(m, True, method)
+    return ["its.wav"] + hw + ["@h"] + mw + (["@m"] if mw and mw != ["00.wav"] else []) + (
+        [] if hour24 else ["am.wav" if hour < 12 else "pm.wav"])
+
+
+def chime_words(method, hour, minute):
+    """A chiming pack's sounds for this time (Big Ben on the quarters, with
+    the hour's strikes; a cuckoo for each hour; the hour's own sound)."""
+    h = hour % 12 or 12
+    if method == 6:
+        if minute == 0:
+            return ["00.wav"] + ["chime.wav"] * h
+        return [f"{minute:02d}.wav"] if minute in (15, 30, 45) else ["15.wav"]
+    if method == 7:
+        return ["cuckoo.wav"] * (h if minute == 0 else 1)
+    if method == 8:
+        return [f"hour{h:02d}.wav"]
+    return []
+
+
+def voice_missing(files, method, hour24=False):
+    """The files a talking pack needs for some time of day but lacks."""
+    need = set()
+    for hour in range(24):
+        for minute in range(60):
+            need.update(w for w in voice_words(method, hour, minute, hour24) if not w.startswith("@"))
+    return sorted(need - set(files))
+
+
+def voice_list():
+    """The packs that were added: (key, name, method), by name."""
+    out = []
+    try:
+        keys = os.listdir(VOICE_DIR)
+    except OSError:
+        return out
+    for key in keys:
+        folder = os.path.join(VOICE_DIR, key)
+        if key.startswith(".") or not os.path.isdir(folder):
+            continue
+        method = voice_method(voice_files(folder))
+        if method is None:
+            continue
+        try:
+            with open(os.path.join(folder, "pack.json")) as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            meta = {}
+        name = meta.get("name") if isinstance(meta, dict) and isinstance(meta.get("name"), str) else key
+        out.append((key, name, method))
+    return sorted(out, key=lambda v: v[1].lower())
+
+
+def voice_choices():
+    """The Voice setting's choices: the screen reader's speech, and the
+    talking packs."""
+    return [("speech", "The speech of the screen reader")] + [
+        (key, name) for key, name, method in voice_list() if method in TALKING]
+
+
+def voice_chimes():
+    """The chiming packs, as chime sounds (keys "voice:KEY")."""
+    return [("voice:" + key, name) for key, name, method in voice_list() if method not in TALKING]
+
+
+def join_sounds(paths, out):
+    """One WAV of these sounds one after another. Sounds of the same kind
+    are joined here; sounds of different kinds (rates, channels, 8-bit) are
+    made alike with sox first."""
+    params = None
+    same = True
+    for p in paths:
+        try:
+            with wave.open(p) as w:
+                got = (w.getnchannels(), w.getsampwidth(), w.getframerate())
+        except (wave.Error, EOFError, OSError):
+            same = False
+            break
+        if params is None:
+            params = got
+        elif got != params:
+            same = False
+    work = []
+    try:
+        if not same:
+            for i, p in enumerate(paths):
+                fd, part = tempfile.mkstemp(prefix="voice-part-", suffix=".wav")
+                os.close(fd)
+                work.append(part)
+                subprocess.run(["sox", p, "-r", "22050", "-c", "1", "-b", "16", "-e", "signed-integer",
+                                part], check=True, capture_output=True, timeout=30)
+            paths = work
+        with wave.open(paths[0]) as first:
+            ch, width, rate = first.getnchannels(), first.getsampwidth(), first.getframerate()
+        with wave.open(out, "wb") as o:
+            o.setnchannels(ch)
+            o.setsampwidth(width)
+            o.setframerate(rate)
+            for p in paths:
+                with wave.open(p) as w:
+                    o.writeframes(w.readframes(w.getnframes()))
+    finally:
+        for part in work:
+            with contextlib.suppress(OSError):
+                os.remove(part)
+
+
+def voice_sounds(key, now, hour24, kind="ask"):
+    """The sounds that say the time now in pack KEY, in order, or None when
+    the pack is gone or lacks a word for this time. kind: "ask" (a key was
+    pressed), "chime" (the clock's own chime: hour1.wav before and hour2.wav
+    after the hour, announcement.wav before the other quarters) or "alarm"
+    (announcement.wav before, alarm.wav after)."""
+    folder = os.path.join(VOICE_DIR, key)
+    files = voice_files(folder)
+    method = voice_method(files)
+    if method not in TALKING:
+        return None
+    words = []
+    for w in voice_words(method, now.hour, now.minute, hour24):
+        if w == "@h":
+            w = "h.wav"
+        elif w == "@m":
+            w = "m.wav"
+        elif w not in files:
+            return None
+        if w in files:
+            words.append(w)
+    before, after = [], []
+    if kind == "chime" and now.minute == 0:
+        before, after = ["hour1.wav"], ["hour2.wav"]
+    elif kind == "chime" or kind == "alarm":
+        before = ["announcement.wav"]
+        after = ["alarm.wav"] if kind == "alarm" else []
+    words = [w for w in before if w in files] + words + [w for w in after if w in files]
+    return [files[w] for w in words]
+
+
+def play_sounds(paths):
+    """Plays the sounds one after another, as one sound, and waits."""
+    if not paths:
+        return
+    fd, out = tempfile.mkstemp(prefix="sona-clock-voice-", suffix=".wav")
+    os.close(fd)
+    try:
+        try:
+            join_sounds(paths, out)
+        except (OSError, wave.Error, EOFError, subprocess.SubprocessError):
+            for p in paths:                 # no sox: one after another
+                play(p)
+            return
+        play(out)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(out)
+
+
+def say_time(data, now, kind="ask"):
+    """Says the time now, in the chosen recorded voice or in speech, and
+    waits until it has been said. A pack that is gone, or lacks a word for
+    this time, leaves it to speech."""
+    voice = data.get("voice", "speech")
+    sounds = voice_sounds(voice, now, data["hour24"], kind) if voice != "speech" else None
+    if sounds:
+        play_sounds(sounds)
+        return True
+    speak(f"It's {time_words(now, data['hour24'])}.", wait=True)
+    return False
+
+
+def _slug(name):
+    out = "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-")
+    while "--" in out:
+        out = out.replace("--", "-")
+    return out or "voice"
+
+
+def _unpack(path, into):
+    """Unpacks an archive (zip, 7z, rar, or Steve's .exe installers) into a
+    folder, without running anything in it."""
+    import zipfile
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            if sum(i.file_size for i in z.infolist()) > MAX_PACK:
+                raise VoiceError("That file is too big for a clock pack.")
+            for info in z.infolist():
+                # Only plain files, each inside the folder (no ../ and no
+                # links out of it).
+                name = info.filename.replace("\\", "/")
+                parts = [p for p in name.split("/") if p not in ("", ".")]
+                if not parts or ".." in parts or info.is_dir():
+                    continue
+                if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                    continue
+                dest = os.path.join(into, *parts)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with z.open(info) as src, open(dest, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+        return
+    seven = shutil.which("7zz") or shutil.which("7z")
+    if not seven:
+        raise VoiceError("Sona can't open that kind of file here: 7-Zip is not installed.")
+    listing = subprocess.run([seven, "l", "-slt", "--", path], capture_output=True, text=True,
+                             timeout=120)
+    if listing.returncode != 0:
+        raise VoiceError("That file is not a sound pack Sona can open.")
+    size = sum(int(line.split("=", 1)[1].strip() or 0) for line in listing.stdout.splitlines()
+               if line.startswith("Size = "))
+    if size > MAX_PACK:
+        raise VoiceError("That file is too big for a clock pack.")
+    got = subprocess.run([seven, "x", "-y", "-snl-", f"-o{into}", "--", path], capture_output=True,
+                         text=True, timeout=300)
+    if got.returncode != 0:
+        got = subprocess.run([seven, "x", "-y", f"-o{into}", "--", path], capture_output=True,
+                             text=True, timeout=300)
+    if got.returncode != 0:
+        raise VoiceError("That file could not be unpacked.")
+
+
+def _find_packs(top):
+    """The folders in TOP that are clock packs, nearest first."""
+    found = []
+    real_top = os.path.realpath(top)
+    for here, dirs, _ in os.walk(top, followlinks=False):
+        dirs.sort()
+        if not os.path.realpath(here).startswith(real_top):
+            continue
+        if voice_method(voice_files(here)) is not None:
+            found.append(here)
+    return found
+
+
+def add_voice(path, name=None):
+    """Adds the clock packs in a folder or an archive. Returns what was
+    added: (key, name, method, missing_24_hour). Raises VoiceError."""
+    path = os.path.abspath(os.path.expanduser(path))
+    if not os.path.exists(path):
+        raise VoiceError("That file is not there.")
+    work = tempfile.mkdtemp(prefix="sona-clock-add-")
+    try:
+        if os.path.isdir(path):
+            top = path
+        else:
+            if os.path.getsize(path) > MAX_PACK:
+                raise VoiceError("That file is too big for a clock pack.")
+            top = os.path.join(work, "unpacked")
+            os.makedirs(top)
+            _unpack(path, top)
+        packs = _find_packs(top)
+        if not packs:
+            raise VoiceError("There is no clock voice or chime in it. A talking voice needs "
+                             "its.wav and the numbers, for example 1.wav; a chime needs "
+                             "cuckoo.wav, chime.wav and 00.wav, or hour01.wav.")
+        base = os.path.splitext(os.path.basename(path.rstrip("/")))[0]
+        added = []
+        for folder in packs:
+            files = voice_files(folder)
+            method = voice_method(files)
+            title = name or (base if len(packs) == 1 else os.path.basename(folder))
+            if method in TALKING:
+                missing = voice_missing(files, method)
+                if missing:
+                    raise VoiceError(f"{title} is not complete: it has no {', '.join(missing[:5])}"
+                                     + (" and more." if len(missing) > 5 else "."))
+                missing24 = voice_missing(files, method, True)
+            else:
+                need = {6: ["00.wav", "15.wav", "30.wav", "45.wav", "chime.wav"], 7: ["cuckoo.wav"],
+                        8: [f"hour{h:02d}.wav" for h in range(1, 13)]}[method]
+                lacks = [f for f in need if f not in files]
+                if lacks:
+                    raise VoiceError(f"{title} is not complete: it has no {', '.join(lacks[:5])}.")
+                missing24 = []
+            key = _slug(title)
+            os.makedirs(VOICE_DIR, exist_ok=True)
+            new = tempfile.mkdtemp(prefix=".adding-", dir=VOICE_DIR)
+            for low, src in files.items():
+                shutil.copyfile(src, os.path.join(new, low))
+            with open(os.path.join(new, "pack.json"), "w") as f:
+                json.dump({"name": title, "method": method}, f, indent=2)
+                f.write("\n")
+            dest = os.path.join(VOICE_DIR, key)
+            if os.path.exists(dest):      # added again: the new copy replaces it
+                shutil.rmtree(dest)
+            os.replace(new, dest)
+            added.append((key, title, method, missing24))
+        return added
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def remove_voice(key):
+    """Removes an added pack; a clock set to it goes back to speech, or to
+    the Westminster chime."""
+    folder = os.path.join(VOICE_DIR, key)
+    if "/" in key or key.startswith(".") or not os.path.isdir(folder):
+        raise VoiceError("There is no such pack.")
+    shutil.rmtree(folder)
+    with changing():
+        data = load()
+        if data.get("voice") == key:
+            data["voice"] = "speech"
+        if data.get("chime_sound") == "voice:" + key:
+            data["chime_sound"] = "westminster"
+        save(data)
+
+
 def in_quiet_hours(data, now):
     if not data.get("quiet"):
         return False
@@ -548,14 +992,27 @@ def do_chime(data, now, minute=None):
         minute = now.minute if minute is None else minute
         try:
             sound = data["chime_sound"]
-            path = struck_file(sound, minute, now.hour) if sound != "westminster" else None
+            if sound.startswith("voice:") and not april_moo():
+                # A chiming pack (Big Ben, a cuckoo, hourly sounds).
+                files = voice_files(os.path.join(VOICE_DIR, sound[6:]))
+                words = chime_words(voice_method(files) or 0, now.hour, minute)
+                if words and all(w in files for w in words):
+                    play_sounds([files[w] for w in words])
+                    sound = None
+                else:
+                    sound = "westminster"
+            if sound is None:
+                path = ""
+            else:
+                path = struck_file(sound, minute, now.hour) if sound != "westminster" else None
             # (Alarms and timers are left alone on April 1st: they are
             # meant to wake or remind, and must sound as chosen.)
-            play(april_moo() or path or chime_file(minute, now.hour))
+            if path != "":
+                play(april_moo() or path or chime_file(minute, now.hour))
         except (OSError, subprocess.CalledProcessError, wave.Error, EOFError):
             play(find_sound(["complete", "bell"]))
     if style in ("speak", "both"):
-        speak(f"It's {time_words(now, data['hour24'])}.")
+        say_time(data, now, "chime")
 
 
 def try_alarm(data):
@@ -725,11 +1182,27 @@ def ring_window(kind, ident, label):
     d.set_default_response(2)
     sound = alarm_path(data)
     started = time.monotonic()
-    speak(f"{label}. It's {time_words(now, data['hour24'])}.")
+    # In a recorded voice the time is said first, and the alarm sound
+    # waits for it (both at once, neither could be heard).
+    voice = data.get("voice", "speech")
+    said = voice_sounds(voice, now, data["hour24"], "alarm") if voice != "speech" else None
+    announced = threading.Event()
+    if said:
+        def announce():
+            speak(f"{label}.", wait=True)
+            play_sounds(said)
+            announced.set()
+            GLib.idle_add(play_alarm)
+        threading.Thread(target=announce, daemon=True).start()
+    else:
+        speak(f"{label}. It's {time_words(now, data['hour24'])}.")
+        announced.set()
 
     players = []
 
     def play_alarm():
+        if not announced.is_set():
+            return
         players[:] = [player for player in players if player.poll() is None]
         # Still playing: a long alarm sound (church bells ring for 20
         # seconds) is not started again over itself.
@@ -922,6 +1395,7 @@ def window():
                  + ("" if have_sound(data["chime_sound"]) else NOT_HERE)),
                 ("alarm_sound", "Alarm sound: " + dict(all_alarm_choices())[data["alarm_sound"]]
                  + ("" if have_sound(data["alarm_sound"]) else NOT_HERE)),
+                ("voice", "Voice: " + voice_label(data["voice"])),
                 ("quiet", "Quiet hours: " + (
                     f"on, from {hhmm_words(data['quiet_from'], h24)} to "
                     f"{hhmm_words(data['quiet_to'], h24)}" if data["quiet"] else "off")),
@@ -1093,6 +1567,12 @@ def window():
             elif key == "alarm_sound":
                 got = self.choose("Alarm sound", installed_choices(all_alarm_choices()),
                                   data["alarm_sound"])
+            elif key == "voice":
+                got = self.choose("Voice", voice_choices(), data["voice"])
+                if got is not None and got != "speech":
+                    # Heard at once, as it will sound.
+                    threading.Thread(target=say_time, args=({**data, "voice": got}, datetime.now()),
+                                     daemon=True).start()
             elif key == "test_alarm":
                 threading.Thread(target=try_alarm, args=(data,), daemon=True).start()
                 return True
@@ -1242,6 +1722,75 @@ def window():
     Gtk.main()
 
 
+def voice_label(voice):
+    """The Voice setting, as said in the window."""
+    if voice == "speech":
+        return "the speech of the screen reader"
+    for key, name, method in voice_list():
+        if key == voice and method in TALKING:
+            return name + ", a recorded voice"
+    return ("a recorded voice that is no longer on this computer, so the screen reader's "
+            "speech is used. Sona Manager, Clock sounds, adds voices")
+
+
+def voices_command(args):
+    """sona-clock voices [--json] | add-voice FILE... | remove-voice KEY |
+    try-voice KEY [HH:MM]: the recorded voices and chimes from Steve's
+    Talking Clock's packs (Sona Manager's Clock sounds page uses these)."""
+    what = args[0]
+    if what == "voices":
+        packs = [{"key": k, "name": n, "method": m, "talking": m in TALKING,
+                  "kind": METHOD_NAMES[m]} for k, n, m in voice_list()]
+        if "--json" in args[1:]:
+            print(json.dumps(packs, indent=2))
+        else:
+            for p in packs:
+                print(f"{p['key']}: {p['name']}, {p['kind']}")
+        return 0
+    if what == "add-voice":
+        code = 0
+        for path in args[1:]:
+            try:
+                for key, name, method, missing24 in add_voice(path):
+                    note = (" It has no words for some 24-hour times, so those are spoken "
+                            "by the screen reader." if missing24 and method in TALKING else "")
+                    print(f"Added {name}, {METHOD_NAMES[method]} ({key}).{note}")
+            except VoiceError as e:
+                print(f"{os.path.basename(path)}: {e}", file=sys.stderr)
+                code = 1
+        return code
+    if what == "remove-voice" and len(args) == 2:
+        try:
+            remove_voice(args[1])
+        except VoiceError as e:
+            print(e, file=sys.stderr)
+            return 1
+        print("Removed.")
+        return 0
+    if what == "try-voice" and len(args) in (2, 3):
+        now = datetime.now()
+        if len(args) == 3:
+            t = parse_time(args[2])
+            if not t:
+                print("That isn't a time.", file=sys.stderr)
+                return 2
+            now = now.replace(hour=int(t[:2]), minute=int(t[3:]))
+        data = load()
+        for key, name, method in voice_list():
+            if key == args[1]:
+                if method in TALKING:
+                    say_time({**data, "voice": key}, now)
+                else:
+                    files = voice_files(os.path.join(VOICE_DIR, key))
+                    play_sounds([files[w] for w in chime_words(method, now.hour, now.minute)
+                                 if w in files])
+                return 0
+        print("There is no such pack.", file=sys.stderr)
+        return 1
+    print(voices_command.__doc__)
+    return 2
+
+
 def list_sounds():
     """Print installed chime and alarm sounds."""
     if "--json" in sys.argv[2:]:
@@ -1271,6 +1820,8 @@ def main():
         do_chime(load(), datetime.now(), minute=0)
     elif args[0] == "list-sounds":
         list_sounds()
+    elif args[0] in ("voices", "add-voice", "remove-voice", "try-voice"):
+        return voices_command(args)
     elif args[0] == "ring" and len(args) >= 4:
         ring_window(args[1], int(args[2]), " ".join(args[3:]))
     else:
