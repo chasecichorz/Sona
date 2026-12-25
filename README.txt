@@ -3420,22 +3420,26 @@ shortcuts for those same buttons.
   weekly updates, brings them in once and keeps weekly updates: the
   weekly versions that follow keep this newer Sona until one is newer
   than it. In a terminal: sona update early.
-  "Update apps now" updates only the apps: Sona's own programs and the
+  "Update apps now" updates only the apps: Sona's own programs, the
   team's (Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
-  programs and the rest), to the newest versions that passed Sona's
-  checks, without the rest of Sona. An app that is open is left alone and
-  updated after you close it. "Update apps by myself every day" does the
-  same quietly every day, between noon and 4 PM (or at the next start if
-  the computer was off); it is on unless you turn it off. App updates
-  ask nothing and show no "update available"; each one is in Recent
-  Changes, where it can be taken back. Afterwards a short notification
-  says which apps were updated ("Postroom was updated."); Do not disturb
-  keeps it silent, and "Tell me when apps were updated by themselves"
-  turns it off for you. In a terminal: sona update apps
-  updates the apps now, sona app-updates says whether they update by
-  themselves, sona app-updates off (or on) changes it, and sona
-  app-updates notices off (or on) the notification. sona update,
-  and sona update core, update Sona itself.
+  programs and the rest), and Claude Code, TeamTalk, BrailleBlaster, RS
+  Games and the online games, to the newest versions that passed Sona's
+  checks, without the rest of Sona. An app that is open is left alone
+  and updated after you close it. One that can't be updated on this
+  computer keeps the version it has, and is tried again two days later.
+  "Update apps by myself every day" does the same quietly every day,
+  between noon and 4 PM (or at the next start if the computer was off);
+  it is on unless you turn it off. App updates ask nothing and show no
+  "update available"; each one is in Recent Changes, where it can be
+  taken back. A version you took back doesn't come again by itself; the
+  next newer one does. Afterwards a short notification says which apps
+  were updated ("Postroom was updated."); Do not disturb keeps it
+  silent, and "Tell me when apps were updated by themselves" turns it
+  off for you. In a terminal: sona update apps updates the apps now,
+  sona app-updates says whether they update by themselves, sona
+  app-updates off (or on) changes it, and sona app-updates notices off
+  (or on) the notification. sona update, and sona update core, update
+  Sona itself.
   When an update changes something that only takes effect after a
   restart, or after logging out and back in, the window at the end says
   what changed and offers to restart or log out now.
@@ -4257,9 +4261,12 @@ writes the new address.
 Apps update every day, apart from the rest. The apps are Sona's own
 programs and the team's, each in a repository of its own (Sona Studio,
 Sona Media Center, Postroom, Virtual Cables and the others, and the team
-programs in Sona Manager's catalog). Everything else is the core: NixOS,
-Linda, the desktop and Sona Manager itself, which comes weekly or daily as
-chosen above. Every day, after main passed Sona's checks, a job on GitHub
+programs in Sona Manager's catalog), and the programs from others whose
+versions Sona keeps itself (Claude Code, TeamTalk, BrailleBlaster, RS
+Games, Freight Fate and the online games). Everything else is the core:
+NixOS, Linda, the desktop and Sona Manager itself, which comes weekly or
+daily as chosen above. Every day, after main passed Sona's checks, a job on
+GitHub builds and starts each new version on the weekly Sona, and
 publishes main's app versions on Sona's app-pins branch. Each computer
 then takes them (sona update apps, by a timer every day unless the
 person turned it off): it writes them to /etc/nixos/sona-app-pins.json,
@@ -4268,8 +4275,10 @@ flake.lock, and so the core, is not touched. An app that is open is
 updated after it closes. An app whose new version needs a newer core
 waits for the weekly release. Each app update is a change in Recent
 Changes, so Undo, sona revert and the boot menu's older versions take it
-back like any other. On Arch, the same buttons update Sona's installed
-app packages from Sona's repository, apart from the rest of Arch.
+back like any other. While the computer runs an older version from the
+boot menu, the apps stay as they are too. On Arch, the same buttons update
+Sona's installed app packages from Sona's repository, apart from the rest
+of Arch.
 
 Your computer's own part is in /etc/nixos:
 
@@ -4386,10 +4395,11 @@ Good to know
 - Syncthing runs for your user. Open it from the menu (Syncthing Web UI).
   Only you can open its page; other accounts on the computer cannot.
 - Old system versions are cleaned up once a week (you can change this in
-  Sona Manager, Disk Space, Scheduled cleaning): the current version and
-  the two before it are kept, so the boot menu has those three. Other old
-  versions, such as per-person installs and desktop settings, are deleted
-  after 30 days.
+  Sona Manager, Disk Space, Scheduled cleaning). The current version and
+  the two before it are kept, and also the last one with the Sona from
+  before this one and the one the computer was started with, so the boot
+  menu always has a way back. Other old versions, such as per-person
+  installs and desktop settings, are deleted after 30 days.
 
 Helping with Sona
 -----------------

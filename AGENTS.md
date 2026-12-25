@@ -79,15 +79,18 @@ that looks finished but is not read aloud is not finished.
   Pull requests still go to main; never push to stable or open pull
   requests against it.
 - Apps update daily, the core weekly. The apps are the app inputs in
-  flake.nix (lib.appInputNames) and the pinned entries of
-  team-software/catalog.json; the core is everything else (NixOS, Linda,
-  the desktop, Sona Manager). Every day .github/workflows/app-pins.yml
+  flake.nix (lib.appInputNames), the pinned entries of
+  team-software/catalog.json, and the programs of program-versions.nix
+  that don't say "part": "core"; the core is everything else (NixOS,
+  Linda, the desktop, Sona Manager). Every day .github/workflows/app-pins.yml
   checks main and publishes its app versions on the app-pins branch
   (tools/publish-app-pins.sh); computers take them with "sona update
   apps" into /etc/nixos/sona-app-pins.json (app-pins.nix), never into
   flake.lock. So a fix in an app's own repository reaches weekly
   computers the next day, but a change in this repository (including how
-  an app is built) waits for the weekly release. Never push to app-pins
+  an app is built) waits for the weekly release. The job builds and starts
+  each new version on stable first; an app whose new version needs a newer
+  recipe or core keeps the one it had until then. Never push to app-pins
   by hand. A fix that cannot wait a week gets the label
   "urgent": once merged, it sends all of main to stable after the same
   checks. A merge by a person starts that at once; a merge by GitHub's own

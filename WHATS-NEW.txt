@@ -10,6 +10,31 @@ says.
 December 25, 2026
 -----------------
 
+- More programs now update every day, also on weekly updates: Claude Code,
+  TeamTalk, BrailleBlaster, RS Games, Freight Fate, Arrow Shooter, Open
+  World, Mega City and The Killer. Before, they waited for the weekly
+  Sona. As with the other apps, one that is open is updated after you
+  close it (Claude Code at once: the new one runs the next time you start
+  it). And the notice after app updates only names programs that you have
+  on this computer. To choose for yourself: Sona Manager, Updates, Update
+  apps by myself every day.
+
+- An app update that you take back (Undo last change, or Recent Changes)
+  stays away now. Before, the same version came again the next day. The
+  next newer version comes as usual. And an app that could not be updated
+  on your computer is tried again after two days.
+
+- The boot menu always keeps a way back. When old system versions are
+  cleaned up, Sona now also keeps the last one with the Sona from before,
+  and the one your computer was started with. With apps updating on most
+  days, the three that were kept would soon all have been the same Sona.
+  To choose what is cleaned: Sona Manager, Disk Space, Scheduled cleaning.
+
+- On Arch, all of Sona's programs update every day now: the team's games
+  and programs, BrailleBlaster, Space Battles and Sona Telegram too, not
+  only some of them. To choose for yourself: Sona Manager, Updates, Update
+  apps by myself every day.
+
 - Sona Bluetooth Pairing 1.3, by Carol: its window can now look for
   headphones, speakers, keyboards, mice and braille displays, and pair the
   one you choose. It says the name of each device it finds. After
