@@ -514,7 +514,11 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   suggestion run) append to the same log, and the test read a line that
   was still being written. Fixed 2026-12-22: each stand-in writes a log
   line in one os.write in append mode, and the test leaves an unfinished
-  last line for the next read. Do the same in any new stand-in.
+  last line for the next read. Do the same in any new stand-in. And let
+  it keep in a file only what the real program does: one wrote there which
+  conversation it was closing, was ended before it was done, and the next
+  one believed it. That failed only on a busy computer; running the test
+  sixty times at once showed it.
 - Claude Code takes a reasoning effort per run with --effort LEVEL, and
   in a stream-json conversation with the control request
   apply_flag_settings, settings {"effortLevel": LEVEL} (null for its own
@@ -820,14 +824,15 @@ a virtual machine.
   says in plain words when the limit is the reason. Do not run several
   installs or "nix flake lock" in a row.
 - The daily refresh (.github/workflows/refresh-versions.yml) merges new
-  versions by itself. The programs part merges once they build and Sona's
-  checks pass. The core (nixpkgs, Linda, Home Manager, and the programs
-  that speak) merges only if a whole system builds and then starts and
-  speaks in a virtual machine, because a system that builds can still be
-  silent. Do not weaken that gate. It can be run by hand with: gh workflow
-  run refresh-versions.yml, or on a Sona computer, in a checkout, with
-  tools/refresh-programs.py (look: what has a newer version; run: move and
-  prove, committing nothing).
+  versions by itself. The programs part merges once they build, start
+  and pass their own tests, and Sona's checks pass. The core (nixpkgs,
+  Linda, Home Manager, and the programs that speak) merges only if a
+  whole system builds too, and then starts and speaks in a virtual
+  machine, because a system that builds can still be silent. Do not
+  weaken that gate. It can be run by hand with: gh workflow run
+  refresh-versions.yml, or on a Sona computer, in a checkout, with
+  tools/refresh-programs.py (look: what has a newer version; run: move
+  and prove, committing nothing).
 - What the refresh taught us (December 2026): a typed list of names goes
   out of date. Five flake inputs, the 25 team programs and 15 recipes were
   not in it, and stayed old without a word; one game was at 1.5.0 while
@@ -836,6 +841,30 @@ a virtual machine.
   version that did not build held back all the others, for days: now each
   is judged alone, and a fault in Sona itself is told apart from a fault
   in a new version.
+- That a program builds says little. Gypsy Princess Rescue 3 built without
+  a word with three of its files missing, and would have ended at once on
+  everybody's computer. The menu entries of three team programs named the
+  home folder of the person who wrote them, so choosing them in the Main
+  Menu did nothing, for weeks. So the refresh starts every program from
+  its menu entry, hidden inside a build (program-starts.nix), and looks
+  for its window. Lessons from it:
+  - The build must have what every Sona computer has, or a good program
+    fails: a sound server (without one, NVGT games open a window called
+    "Compilation error"), a speech service, an accessibility bus, a system
+    bus, /etc/machine-id, nix-ld's libraries. A window whose name speaks
+    of an error is no success.
+  - A recipe copies all of a program's files and leaves out what it knows
+    it doesn't need. A list of files to copy is old at the next version.
+  - A test with all of Sona in it (sonaTestRoot, or a NixOS machine) looks
+    changed when anything in Sona changed. Whether a program is another
+    one now, its packages say.
+  - Two programs that go together fail together, and a program can fail
+    for the fault of another. Try the ones that were put back once more
+    at the end, and prove the version Sona has before the new one is
+    blamed.
+- "nix build -f FILE" of a set with lists in it, or with store paths as
+  names, builds nothing and still ends with 0. Look for the results, or
+  build the .drv files by name ("nix build /nix/store/X.drv^*").
 - A Go or Rust program's fingerprint of its parts (vendorHash, cargoHash)
   must travel with its source. Typed in Sona, it is wrong the day the
   program changes its parts. Put it in program-versions.json, or read it
@@ -876,8 +905,9 @@ a virtual machine.
   stable for the same reason.
 - A merge made with GitHub's own token (merge-approved-prs.yml, the
   daily refresh) starts no other workflow, not even one that listens for
-  merged pull requests. The weekly release therefore also looks every
-  hour for an "urgent" pull request that is merged and not on stable.
+  merged pull requests. ("gh workflow run" with that token does start
+  one.) The weekly release therefore also looks every hour for an
+  "urgent" pull request that is merged and not on stable.
 - GitHub runs a timetable line when it can, not when it says: on
   December 23, 2026 the hourly line of the weekly release did not run
   once in six hours, and the every-15-minutes merge job ran twice in ten.

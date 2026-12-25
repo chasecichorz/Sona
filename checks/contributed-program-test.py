@@ -13,7 +13,8 @@
 # maintainer, but only noted on a branch of Sona's own repository; a
 # short rev, a hash in the wrong form, a missing field or an unknown one,
 # a taken id or command, an orphan recipe, a recipe that downloads
-# something else and a program moved to another repository are each caught; a wrong hash, no license file, an unfree
+# something else (however its fingerprint is written) and a program moved to
+# another repository are each caught; a wrong hash, no license file, an unfree
 # license and a failed build are each caught with what to fix; and the
 # merge gate merges a fork's pull request only when the check passed on
 # its newest commit, a trusted reviewer approved that very commit, nobody
@@ -268,10 +269,14 @@ def orphan(cat):
 code, text = scenario(orphan, offline=True)
 check("caught: a recipe without its catalog entry", code == 1 and "has no new or changed entry" in text)
 
-for line, ok in (('hash = "sha256-' + "A" * 43 + '=";', False), ('sha256 = "' + "0" * 52 + '";', False),
-                 ('vendorHash = "sha256-' + "A" * 43 + '=";', True), ("inherit (app) hash;", True)):
+SRI, NIX32 = "sha256-" + "A" * 43 + "=", "0" * 52
+for line, ok in ((f'hash = "{SRI}";', False), (f'sha256 = "{NIX32}";', False), (f'"hash" = "{SRI}";', False),
+                 (f"hash = ''{SRI}'';", False), (f'let print = "{NIX32}"; in {{ sha256 = print; }}', False),
+                 (f'sha1 = "{"0a" * 20}";', False), (f'fetchurl "x" "{SRI}"', False),
+                 (f'vendorHash = "{SRI}";', True), (f'"cargoHash" = "{SRI}";', True),
+                 ("inherit (app) hash;", True), ('version = "1.2.3"; about = "sha256 is a sum";', True)):
     code, text = scenario(add(recipe=RECIPE + "\n# " + line + "\n"), offline=True)
-    check(f"{'fine' if ok else 'caught'}: a recipe with {line.split('=')[0].strip()} in it",
+    check(f"{'fine' if ok else 'caught'}: a recipe with {line[:24]}... in it",
           (code == 0) == ok and ("downloads something besides" in text) != ok)
 
 def update(cat):

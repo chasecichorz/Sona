@@ -375,6 +375,7 @@
         refresh = import ./refresh.nix {
           inherit lib inputs sonaApps;
           inherit (systemWithPrograms [ ]) pkgs;
+          inherit ((systemWithPrograms [ ]).config.programs.nix-ld) libraries;
           inherit (self.lib) teamPrograms;
           packages = self.packages.x86_64-linux;
           checks = self.checks.x86_64-linux;
@@ -2095,7 +2096,8 @@
             let refresh = self.lib.refresh; in
             assert lib.assertMsg (refresh.unproven == [ ])
               "The daily version refresh does not know what proves these work: ${lib.concatStringsSep "; " refresh.unproven}";
-            assert lib.assertMsg (lib.all (lib.all lib.isDerivation) (lib.attrValues refresh.proof))
+            assert lib.assertMsg
+              (lib.all (x: lib.all lib.isDerivation (x.packages ++ x.tests)) (lib.attrValues refresh.proofs))
               "refresh.nix names a proof that can't be built";
             "the daily version refresh: every program has its proof";
         in
