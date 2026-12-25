@@ -203,10 +203,12 @@ with subtest("Linda starts at that speed and reads every page"):
     machine.send_key("ret")
     # No internet here: the Wi-Fi page, with no Wi-Fi card, skipped with
     # Enter (Next). (If the check for the internet is still going, the
-    # computer's name may come first.)
+    # computer's name may come first.) Asked of the reader's log: the
+    # window's own log keeps only the first 120 letters of a sentence, so
+    # the end of this one never stands in it.
     machine.wait_until_succeeds(
-        f"{WINDOW} | grep -qF 'Press Look again, or Next to skip it.' || "
-        f"grep 'Speaking' {LINDA_LOG} | grep -qF 'Computer name'", timeout=120)
+        f"grep 'Speaking' {LINDA_LOG} | grep -qF -e 'Press Look again, or Next to skip it.' "
+        "-e 'Computer name'", timeout=120)
     if machine.execute(f"grep 'Speaking' {LINDA_LOG} | grep -qF 'Computer name'")[0] != 0:
         machine.sleep(3)
         machine.send_key("ret")
