@@ -10,6 +10,10 @@ says.
 December 25, 2026
 -----------------
 
+- Mouse pointers in black, white and amber: Sona Manager, Display, Look,
+  Pointer. The Bibata pointers come with Sona now, for people who need
+  to see the pointer easily. Nothing changes until you pick one.
+
 - Bigger windows and text in one place: Sona Manager, Display, Look has
   "Make everything bigger" (automatic, normal or twice as big) and "Text
   scale" (100 to 200 percent). Sona had these settings, but only MATE's
