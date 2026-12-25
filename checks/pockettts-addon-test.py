@@ -110,6 +110,11 @@ def main():
 		# voices of the same names.
 		addonCopy = os.path.join(work, "addon")
 		shutil.copytree(addon, addonCopy)
+		# A copy of the store's files is read-only, as they were.
+		for folder, _dirs, files in os.walk(addonCopy):
+			os.chmod(folder, 0o755)
+			for name in files:
+				os.chmod(os.path.join(folder, name), 0o644)
 		bundled = os.path.join(addonCopy, "synthDrivers", "pockettts", "voices")
 		names = sorted(os.listdir(bundled))
 		assert names, "the add-on brings no voices of its own"
