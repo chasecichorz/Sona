@@ -21,10 +21,10 @@
 
 { lib, fetchgit, python3Packages, wrapGAppsHook3, gobject-introspection, gtk3,
   at-spi2-core, gsettings-desktop-schemas, gst_all_1, glib-networking,
-  espeak-ng, procps }:
+  espeak-ng, procps, sonaVersions ? import ./program-versions.nix lib }:
 
 let
-  pin = lib.importJSON ./open-world.json;
+  pin = sonaVersions.open-world;
   url = "https://github.com/sona-groop/open-world.git";
 
   # The game's code and its few small files: everything but the sounds,

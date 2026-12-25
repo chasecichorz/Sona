@@ -16,6 +16,8 @@
 #   - Shell scripts that shellcheck warns about.
 #   - JSON files that aren't valid JSON.
 #   - Merge markers ("<<<<<<<") left in a file after two changes met.
+#   - Files that Git changes when it checks them out (.gitattributes). Nix
+#     then sees two different Sonas in one version, and stops.
 #
 # A Python program is a file ending in .py, or one whose first line names
 # python. A shell script is a file ending in .sh, or one whose first line
@@ -122,6 +124,17 @@ marked=$(grep -l -E '^(<<<<<<<|>>>>>>>) ' "${text[@]}" 2>/dev/null | grep -v -x 
 if [ -n "$marked" ]; then
   echo "MISTAKE: merge markers were left in:"
   echo "$marked"
+  failed=1
+fi
+
+changed=$(find . -name .gitattributes -not -path './.git/*' -exec \
+  grep -H -E '^[^#]*[[:space:]](eol=crlf|ident|filter=|working-tree-encoding=)' {} + 2>/dev/null || true)
+if [ -n "$changed" ]; then
+  echo "MISTAKE: Git changes these files when it checks them out:"
+  echo "$changed"
+  echo "Nix then sees two different Sonas in one version, and stops. Keep the files as they"
+  echo "are used, with \"-text\" (for files of Windows, with its line endings), and then run"
+  echo "git add --renormalize on them."
   failed=1
 fi
 

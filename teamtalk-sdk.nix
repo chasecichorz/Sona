@@ -9,15 +9,16 @@
 # from bearware.dk itself, as StreamerBot's Docker image does. Its name has
 # "teamtalk" in it, so ready-built.py never puts it, or anything that needs
 # it, in Sona's ready-built store.
-{ lib, stdenv, fetchurl, p7zip, autoPatchelfHook, openssl, alsa-lib, libpulseaudio }:
+{ lib, stdenv, fetchurl, p7zip, autoPatchelfHook, openssl, alsa-lib, libpulseaudio
+, sonaVersions ? import ./program-versions.nix lib }:
 
 stdenv.mkDerivation rec {
   pname = "teamtalk-sdk";
-  version = "5.23a";
+  inherit (sonaVersions.teamtalk-sdk) version;
 
   src = fetchurl {
     url = "https://bearware.dk/teamtalksdk/v${version}/tt5sdk_v${version}_ubuntu26_x86_64.7z";
-    hash = "sha256-g3LTWNNKz4XCARBrHnuvN3O2Mus2TkcvLVrWznEGD8Y=";
+    inherit (sonaVersions.teamtalk-sdk) hash;
   };
 
   nativeBuildInputs = [ p7zip autoPatchelfHook ];
