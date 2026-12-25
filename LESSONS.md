@@ -77,6 +77,14 @@ means a free hidden display number such as :91 or :93, never :0.
   (globalCommands.py and the add-ons' gestures). Do not guess from NVDA.
   Example: switching control in a Linda Remote session is Linda+Alt+Tab,
   not F11 (F11 was the old NVDA Remote add-on). Linda+Alt+R disconnects.
+- Linda's first-letter search in a GTK 3 list takes every key that types
+  a character, not only letters: Plus, Minus and Equals too (typedCharacter
+  in Linda's NVDAObjects/AtSpi/typeAhead.py: any printable character but
+  Space). So Plus and Minus on a line of such a list never reach the
+  window while Linda runs, and a test without Linda passes all the same.
+  The System Tray changes the volume with Left and Right Arrow, which
+  Linda leaves to the window; AGENTS.md, Keys, says what to do when a list
+  needs letters of its own.
 - Linda accepts only one Linda Remote session at a time. A helper session
   started while the person is already in one fails silently. Check for an
   existing connection first and say so in words.
@@ -514,7 +522,11 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   suggestion run) append to the same log, and the test read a line that
   was still being written. Fixed 2026-12-22: each stand-in writes a log
   line in one os.write in append mode, and the test leaves an unfinished
-  last line for the next read. Do the same in any new stand-in.
+  last line for the next read. Do the same in any new stand-in. And let
+  it keep in a file only what the real program does: one wrote there which
+  conversation it was closing, was ended before it was done, and the next
+  one believed it. That failed only on a busy computer; running the test
+  sixty times at once showed it.
 - Claude Code takes a reasoning effort per run with --effort LEVEL, and
   in a stream-json conversation with the control request
   apply_flag_settings, settings {"effortLevel": LEVEL} (null for its own
@@ -806,6 +818,32 @@ a virtual machine.
 - "nix eval" of the system and the ISO catches most mistakes in .nix
   files in a minute. It does not catch a program that starts and then
   says nothing. That is what the virtual machine tests are for.
+- LightDM reads lightdm.conf only when it starts, and NixOS never restarts
+  display-manager.service in a rebuild. So a rebuild that changes the
+  desktop that starts ("sona desktop kde") does nothing at the next log
+  out unless LightDM starts again. On December 25, 2026 the Sona desktop
+  ended without Sona's own Log out after "sona desktop kde" removed it,
+  and LightDM started the removed desktop: no window manager. Since then
+  LightDM notes the settings it read (/run/sona-login-settings) and its
+  session cleanup starts it again when they changed (login-screen.nix).
+  To check by hand: compare that file with readlink -f
+  /etc/lightdm/lightdm.conf.
+- The Sona desktop, MATE and i3 are not "systemd-aware" to NixOS, so
+  their start marks the graphical session as running
+  (nixos-fake-graphical-session.target), and nothing took the mark away at
+  the end. The person's systemd keeps running between logins (linger), so
+  in the next desktop, KDE's startup programs (they wait only for
+  graphical-session.target) all started before KDE's screen was there,
+  Linda too ("Unable to access the X Display"). LightDM's session cleanup
+  now stops the mark (login-screen.nix). When a startup program falls over
+  at once in one desktop and not another, look at
+  "systemctl --user show graphical-session.target -p ActiveEnterTimestamp"
+  first.
+- Restarting display-manager by hand while KDE runs: KDE runs as the
+  person's own systemd services, which outlive LightDM, and its Xwayland
+  keeps display :0. The new LightDM's X server then cannot start ("server
+  already running"), and after 3 tries systemd gives up (start-limit-hit),
+  leaving no screen and no speech. End KDE first, or restart the computer.
 
 
 ## 8. Updates, GitHub and the store of ready-built parts
@@ -820,11 +858,51 @@ a virtual machine.
   says in plain words when the limit is the reason. Do not run several
   installs or "nix flake lock" in a row.
 - The daily refresh (.github/workflows/refresh-versions.yml) merges new
-  versions by itself. The programs part merges once they build. The
-  system part (nixpkgs, Linda, Home Manager) merges only if a whole system
-  builds and then starts and speaks in a virtual machine, because a system
-  that builds can still be silent. Do not weaken that gate. It can be run
-  by hand with: gh workflow run refresh-versions.yml
+  versions by itself. The programs part merges once they build, start
+  and pass their own tests, and Sona's checks pass. The core (nixpkgs,
+  Linda, Home Manager, and the programs that speak) merges only if a
+  whole system builds too, and then starts and speaks in a virtual
+  machine, because a system that builds can still be silent. Do not
+  weaken that gate. It can be run by hand with: gh workflow run
+  refresh-versions.yml, or on a Sona computer, in a checkout, with
+  tools/refresh-programs.py (look: what has a newer version; run: move
+  and prove, committing nothing).
+- What the refresh taught us (December 2026): a typed list of names goes
+  out of date. Five flake inputs, the 25 team programs and 15 recipes were
+  not in it, and stayed old without a word; one game was at 1.5.0 while
+  1.9.0 was out. So the lists are worked out now, and a check stops what
+  is missing (refresh.nix, checks/refresh-programs-test.py). And one new
+  version that did not build held back all the others, for days: now each
+  is judged alone, and a fault in Sona itself is told apart from a fault
+  in a new version.
+- That a program builds says little. Gypsy Princess Rescue 3 built without
+  a word with three of its files missing, and would have ended at once on
+  everybody's computer. The menu entries of three team programs named the
+  home folder of the person who wrote them, so choosing them in the Main
+  Menu did nothing, for weeks. So the refresh starts every program from
+  its menu entry, hidden inside a build (program-starts.nix), and looks
+  for its window. Lessons from it:
+  - The build must have what every Sona computer has, or a good program
+    fails: a sound server (without one, NVGT games open a window called
+    "Compilation error"), a speech service, an accessibility bus, a system
+    bus, /etc/machine-id, nix-ld's libraries. A window whose name speaks
+    of an error is no success.
+  - A recipe copies all of a program's files and leaves out what it knows
+    it doesn't need. A list of files to copy is old at the next version.
+  - A test with all of Sona in it (sonaTestRoot, or a NixOS machine) looks
+    changed when anything in Sona changed. Whether a program is another
+    one now, its packages say.
+  - Two programs that go together fail together, and a program can fail
+    for the fault of another. Try the ones that were put back once more
+    at the end, and prove the version Sona has before the new one is
+    blamed.
+- "nix build -f FILE" of a set with lists in it, or with store paths as
+  names, builds nothing and still ends with 0. Look for the results, or
+  build the .drv files by name ("nix build /nix/store/X.drv^*").
+- A Go or Rust program's fingerprint of its parts (vendorHash, cargoHash)
+  must travel with its source. Typed in Sona, it is wrong the day the
+  program changes its parts. Put it in program-versions.json, or read it
+  from the program's own repository (sona-chat-modules.nix).
 - Sona keeps a store of ready-built parts (ready-built.nix,
   ready-built.py, .github/workflows/ready-built.yml). Lessons from it:
   - Only free software may go in. ready-built.py has a list of words
@@ -833,6 +911,13 @@ a virtual machine.
     "claude" in its name inside Sona Manager's closure would push Sona
     Manager out of the store. That is why the Claude Code Window talks to
     the "claude" program instead of using a Python package with that name.
+  - The list also catches what is free. Such names go into FREE beside it
+    (codex-acp, which has no Codex in it). The job says "Left out:" and why;
+    read those lines after you add something to sona.readyBuilt.
+  - The license on a program's page is not all of it. Steam Audio is Apache
+    2.0, but the library that Valve hands out has a part of Intel's in it
+    (IPP) that is not free. So it stays out, and Sona MUD with it. Look for
+    a THIRDPARTY file in what you pass on.
   - The secret signing key is only in GitHub's secrets. Never in the
     repository, never in a log.
   - "nix copy" refuses a part whose needs are not in the same store.
@@ -844,9 +929,57 @@ a virtual machine.
     was added. Old discs build everything.
 - Claude Code, Codex and the other agents are updated by the daily
   refresh. The agent windows (sona-claude, sona-codex, sona-antigravity)
-  depend on their headless modes (flags and message shapes). A change
-  there breaks a window and no check notices yet. When an agent window
-  stops working after an update, look there first.
+  depend on their headless modes (flags and message shapes), and a change
+  there breaks a window. For Codex a check notices it: the code of the
+  Codex Window and the GPT Window, and Codex Access in a terminal, talk
+  with the real Codex, without an account, with a make-believe model
+  (checks/codex-real-test.py). The others have only stand-ins. When one of
+  those windows stops working after an update, look there first.
+- "It answered without an error" does not mean that it did what was asked.
+  Codex says nothing about a field it does not know: with "approvalPolicy"
+  misspelled it went on in a permission mode of its own choice, and the
+  check was green. So look up each field in the program's own description
+  of its language (codex app-server generate-json-schema), let it say
+  which mode it is in, and compare. For its settings it has a strict way
+  of reading (--strict-config). Then break the window on purpose, once for
+  each promise the check makes, and see it fail.
+- Test the command that a person types, as their computer has it. That
+  check was handed Codex itself, and passed. But on a computer the command
+  "codex" is Codex Access, which had taken NixOS's old Codex and would have
+  gone on running it. So take the programs from the computer's own list
+  (environment.systemPackages), and compare the version it says.
+- Do not put a newer program over NixOS's own in an overlay when other
+  packages are built with it. Codex in the overlay made codex-acp, and all
+  else that names it, another package at every new Codex: each computer
+  would have built those for minutes, and one that fails would have stopped
+  the update. Give the newer one a name of its own in sona.nix (codex.nix),
+  and a helper that needs it a small wrapper that says where it is
+  (codex-acp.nix).
+- No file may change when Git checks it out. daily-updater had "eol=crlf"
+  in its .gitattributes, so four files had other line endings in a
+  checkout than inside Git. Nix keeps one fingerprint for each version,
+  whichever way it reads it: after "nix build .#..." in a clean checkout,
+  "git+file://...?rev=" of the same version stopped with "the contents
+  have changed" or "NAR hash mismatch". The daily app list would not have
+  gone out on a day when main and stable are the same version. Use
+  "-text", and keep the file as it is used (checks/programs.sh looks).
+- A maker can swap a download without a new version number. Google handed
+  out another build of Antigravity 1.6.5 under the same number. Compare all
+  that names the download (version and build, or the fingerprint), not only
+  the version.
+- A stand-in never changes. A test with one proves that two halves of
+  Sona agree, not that Sona agrees with the real program. Codex marks a
+  command it runs itself "unifiedExecStartup"; the stand-in said "agent",
+  the window took every other word for the person, and so it was silent
+  about Codex's commands while all its tests passed. Let the real program
+  answer in at least one check, and test for the one word that means the
+  person ("userShell"), not for the words that mean the program.
+- A ready-made Linux program that speaks or listens may have ALSA built
+  in, which looks for its settings in /usr. On NixOS it then finds no
+  sound at all, and often says nothing about it. ALSA_CONFIG_PATH with a
+  small file shows it the way to PipeWire (codex.nix;
+  checks/codex-voice-test.py asks it for its devices beside a PipeWire of
+  the test's own).
 - GitHub's own checks take ten minutes or more and repeat what can be
   run locally. Run them locally on every pull request, also other
   people's, checked out in a worktree of your own.
@@ -861,8 +994,9 @@ a virtual machine.
   stable for the same reason.
 - A merge made with GitHub's own token (merge-approved-prs.yml, the
   daily refresh) starts no other workflow, not even one that listens for
-  merged pull requests. The weekly release therefore also looks every
-  hour for an "urgent" pull request that is merged and not on stable.
+  merged pull requests. ("gh workflow run" with that token does start
+  one.) The weekly release therefore also looks every hour for an
+  "urgent" pull request that is merged and not on stable.
 - GitHub runs a timetable line when it can, not when it says: on
   December 23, 2026 the hourly line of the weekly release did not run
   once in six hours, and the every-15-minutes merge job ran twice in ten.
@@ -916,6 +1050,24 @@ a virtual machine.
   apps' own builds change. The list carries the time of the main commit
   it was made from and is passed over once the core is as new, so a
   weekly update never takes an app back and the list needs no cleaning.
+- What a second pair of eyes found in those app updates, all on December
+  25, 2026, before anyone was hurt by it:
+  - A version that is kept while the list around it moves on (the app was
+    open, or its update failed) needs a time of its own. Without one, an
+    old version would one day be built by the recipe of a newer Sona, and
+    if that failed, no update of Sona itself would go in either.
+  - "Undo" of something that a timer did has to be remembered, or the
+    timer does it again the next day.
+  - A rebuild builds from the files, not from what runs. Someone who chose
+    an older version in the boot menu, because the newest gave them
+    trouble, would have been taken back to it by the app timer.
+  - "Keep the three newest versions" kept no way back any more once the
+    apps made a new version every day: all three had the same Sona.
+  - A computer must never wait for something it does not have: only the
+    apps that are installed there are spoken of, or rebuilt for.
+  - What a new version was proven with is part of the proof. A new version
+    built by main's new recipe says nothing about the weekly Sona's old
+    recipe, so the publisher builds and starts each one with that too.
 - Moving a source to a mirror changes nothing on any computer if the
   revs and hashes stay the same (December 23, 2026). A fixed-output
   download (fetchgit, fetchFromGitHub, fetchurl, fetchzip) is named only
@@ -931,10 +1083,12 @@ a virtual machine.
   the right files, fetch from it with substitutes off
   (nix build --rebuild --option substitute false ...src), because a copy
   already in the store is never fetched again.
-- A mirror only moves when tools/sync-mirrors.sh runs. The daily version
+- A mirror only moves when tools/sync-mirrors.sh runs: twice a day, by a
+  timer on Chase's computer (sona-mirror-sync.timer). The daily version
   refresh (refresh-versions.yml) reads the mirrors, so if the sync stops,
-  Linda and the other mirrored inputs stop getting newer, without any
-  error. If a refresh finds nothing new for weeks, run the sync.
+  Linda and the other mirrored programs stop getting newer, without any
+  error. If a refresh finds nothing new for weeks, look at that timer, or
+  run the sync by hand.
 
 ## 9. Install discs and releases
 
