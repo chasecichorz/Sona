@@ -466,6 +466,8 @@ def network_status(general, devices, aps):
     (IN-USE, SSID, SIGNAL, DEVICE). None when NetworkManager is not running."""
     if len(general) < 5 or general[0] != "running":
         return None
+    devices = [d for d in devices if len(d) >= 4]
+    aps = [a for a in aps if len(a) >= 4]
     _running, state, connectivity, wifi, networking = general[:5]
     wifi_on = wifi == "enabled"
     has_wifi = any(d[1] == "wifi" for d in devices)
@@ -691,7 +693,7 @@ def read_network():
         return None
     devices = [d for d in nm_lines("-f", "DEVICE,TYPE,STATE,CONNECTION", "device") if len(d) >= 4]
     aps = []
-    if any(d[1] == "wifi" and d[2] == "connected" for d in devices):
+    if any(d[1] == "wifi" and d[2].startswith("connected") for d in devices):
         aps = [a for a in nm_lines("-f", "IN-USE,SSID,SIGNAL,DEVICE", "device", "wifi", "list",
                                    "--rescan", "no") if len(a) >= 4]
     return network_status(general[0], devices, aps)
@@ -2027,7 +2029,9 @@ def window_app():
                 def again(ident=ident):
                     if ident and ident[0] in self.later:
                         self.later.remove(ident[0])
-                    self.put_status(READER_KINDS[reader], read_status((reader,)))
+                    lines = read_status((reader,))
+                    if lines:   # no answer this time: the line stays as it is
+                        self.put_status(READER_KINDS[reader], lines)
                     return False
                 ident.append(GLib.timeout_add_seconds(seconds, again))
                 self.later.append(ident[0])
@@ -2064,7 +2068,10 @@ def window_app():
             if not set_wifi(on):
                 self.say(f"Wi-Fi could not be turned {'on' if on else 'off'}.")
                 return
-            self.put_status(("network",), read_status(("network",)))
+            # The line stays, even if NetworkManager is slow to say more.
+            self.put_status(("network",), read_status(("network",), wait=5) or [Status(
+                "network", "Wi-Fi: not connected" if on else "Wi-Fi: off",
+                **dict(line.facts, wifi_on=on))])
             if on:
                 # Finding and joining a network takes some seconds.
                 self.read_later("network", (4, 10, 20))
@@ -2076,7 +2083,9 @@ def window_app():
                 self.say(f"Bluetooth could not be turned {'on' if on else 'off'}. "
                          + trouble.rsplit(": ", 1)[-1])
                 return
-            self.put_status(("bluetooth",), read_status(("bluetooth",)))
+            self.put_status(("bluetooth",), read_status(("bluetooth",), wait=5) or [Status(
+                "bluetooth", "Bluetooth: on" if on else "Bluetooth: off",
+                **dict(line.facts, on=on))])
             if on:
                 # Devices that were paired join again by themselves.
                 self.read_later("bluetooth", (5, 15))

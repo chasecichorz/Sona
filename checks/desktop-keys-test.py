@@ -1400,7 +1400,9 @@ def tray_volume():
     and Right Arrow louder, and Linda says the new level each time; from
     its menu, Mute and Unmute, and Linda says so each time."""
     def level():
-        return int(re.search(r"(\d+)%", run("pactl get-sink-volume @DEFAULT_SINK@")).group(1))
+        found = re.search(r"(\d+)%", run("pactl get-sink-volume @DEFAULT_SINK@"))
+        assert found is not None, "pactl said no volume"
+        return int(found.group(1))
 
     def muted():
         return "yes" in run("pactl get-sink-mute @DEFAULT_SINK@")
