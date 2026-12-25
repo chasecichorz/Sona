@@ -31,6 +31,22 @@ December 25, 2026
   on this computer. To choose for yourself: Sona Manager, Updates, Update
   apps by myself every day.
 
+- An app update that you take back (Undo last change, or Recent Changes)
+  stays away now. Before, the same version came again the next day. The
+  next newer version comes as usual. And an app that could not be updated
+  on your computer is tried again after two days.
+
+- The boot menu always keeps a way back. When old system versions are
+  cleaned up, Sona now also keeps the last one with the Sona from before,
+  and the one your computer was started with. With apps updating on most
+  days, the three that were kept would soon all have been the same Sona.
+  To choose what is cleaned: Sona Manager, Disk Space, Scheduled cleaning.
+
+- On Arch, all of Sona's programs update every day now: the team's games
+  and programs, BrailleBlaster, Space Battles and Sona Telegram too, not
+  only some of them. To choose for yourself: Sona Manager, Updates, Update
+  apps by myself every day.
+
 - Sona Bluetooth Pairing 1.3, by Carol: its window can now look for
   headphones, speakers, keyboards, mice and braille displays, and pair the
   one you choose. It says the name of each device it finds. After
@@ -44,10 +60,13 @@ December 25, 2026
   programs, the team's games and programs, and other people's, such as
   Fenrir, Cthulhu, DECtalk, TeamTalk, BrailleBlaster, RS Games and Freight
   Fate. Before, more than forty of them only got newer when someone
-  remembered to look. Each new version is built and tested first. One
-  that does not work stays at the version you have, and no longer holds
-  back the others. It all comes with your normal updates. Nothing to turn
-  on.
+  remembered to look. Each new version is built, started and tested
+  first. One that does not work stays at the version you have, and no
+  longer holds back the others. It all comes with your normal updates.
+  Nothing to turn on.
+
+- Health Access, Spell Buddy and Time For Gold Bible open from the Main
+  Menu now. Choosing them there did nothing before.
 
 - Claude Code now stays at its newest version. Before, it waited for
   NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was

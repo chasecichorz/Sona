@@ -1465,9 +1465,11 @@ in
   # Scheduled cleaning. Once a day a timer runs "sona clean-scheduled",
   # which cleans when it is due. Unless it was changed in Sona Manager
   # (Disk Space, Scheduled cleaning) that is once a week: keep the current
-  # system version and the two before it (for Undo and the boot menu) and
-  # delete the older ones, then delete anything nothing uses any more. Other
-  # old versions (per-person installs, desktop settings) go after 30 days.
+  # system version and the two before it (for Undo and the boot menu), the
+  # last one with the Sona from before this one and the one the computer was
+  # started with, delete the older ones, then delete anything nothing uses
+  # any more. Other old versions (per-person installs, desktop settings) go
+  # after 30 days.
   # Each person's trash and cache have their own timer (home.nix).
   systemd.services.sona-clean = {
     description = "Sona's scheduled cleaning";

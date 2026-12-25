@@ -13,7 +13,7 @@
 
 let
   inherit (sonaVersions.arrow-shooter) version hash;
-  libs = [ dbus.lib libarchive.lib libx11 libxext libxcursor libxi libxrandr
+  libs = [ stdenv.cc.cc.lib dbus.lib libarchive.lib libx11 libxext libxcursor libxi libxrandr
     libxfixes libxscrnsaver libxrender libxinerama libxkbcommon wayland libGL
     libpulseaudio alsa-lib pipewire speechd-minimal udev.out libdecor ];
 in stdenv.mkDerivation {
@@ -23,15 +23,22 @@ in stdenv.mkDerivation {
     url = "https://github.com/sona-groop/arrow-shooter/releases/download/v${version}/ArrowShooter-Linux.tar.gz";
     inherit hash;
   };
-  sourceRoot = ".";
   nativeBuildInputs = [ makeWrapper ];
+  # Everything in the archive goes in, also what a next version adds.
+  unpackPhase = ''
+    runHook preUnpack
+    mkdir game
+    tar -xzf "$src" --no-same-owner -C game
+    cd game
+    runHook postUnpack
+  '';
   # The game keeps its script at the end of the program file: leave it whole.
   dontStrip = true;
   dontPatchELF = true;
   installPhase = ''
     runHook preInstall
     mkdir -p $out/share/arrow-shooter $out/bin $out/share/applications
-    cp -r ArrowShooter sounds README.txt $out/share/arrow-shooter/
+    cp -r . $out/share/arrow-shooter/
     chmod +x $out/share/arrow-shooter/ArrowShooter
     makeWrapper $out/share/arrow-shooter/ArrowShooter $out/bin/arrow-shooter \
       --chdir $out/share/arrow-shooter \

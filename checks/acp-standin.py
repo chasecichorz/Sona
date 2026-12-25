@@ -293,6 +293,7 @@ out_lock = threading.Lock()
 answers = {}            # our requests to the window: number -> [event, result]
 counter = [0]
 sessions = {}           # this process's open conversations
+closing = set()         # those it is closing, as long as it runs
 cancelled = set()
 trusted_at_start = None
 
@@ -625,7 +626,7 @@ def handle(m):
             record_start(cwd, session)
             error(-32603, "Internal error", "No previous sessions found for this project.")
             return
-        if session in (state().get("closing") or {}):
+        if session in closing:
             error(-32600, f"Invalid request: Session {session} is closing")
             return
         c = (state().get("conversations") or {}).get(session)
@@ -641,10 +642,10 @@ def handle(m):
     elif method == "session/close":
         session = params.get("sessionId")
         sessions.pop(session, None)
-        change(lambda d: d.setdefault("closing", {}).__setitem__(session, True))
+        closing.add(session)
 
         def closed():
-            change(lambda d: d.setdefault("closing", {}).pop(session, None))
+            closing.discard(session)
             reply({})
         threading.Timer(0.5, closed).start()
     elif method == "session/set_mode":

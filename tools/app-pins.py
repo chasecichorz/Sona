@@ -3,19 +3,26 @@
 every day, without waiting for the weekly release (app-pins.nix,
 "sona update apps" in sona-tools/sona).
 
-    app-pins.py make DIR NAMES_JSON [--drop NAME ...]
+    app-pins.py make DIR NAMES_JSON
         The list, from the Sona checkout in DIR (its flake.lock and
         team-software/catalog.json, and its git commit), for the app inputs
         named in NAMES_JSON (a JSON list, from: nix eval --json
-        .#lib.appInputNames). --drop leaves an app out of it (one that does
-        not work with the weekly version yet). Written to standard output.
+        .#lib.appInputNames). Written to standard output.
     app-pins.py same OLD NEW
         Exit 0 if two lists name the same app versions (the commit they
         were made from does not count), 1 if not. A missing OLD is not
         the same.
-    app-pins.py only OLD NEW NAME
-        NEW with only NAME taken from it, and every other app as in OLD
-        (or left out): for trying one app at a time.
+    app-pins.py moved OLD NEW
+        The apps that have another version in NEW, one on a line. (All of
+        them if there is no OLD.)
+    app-pins.py keep OLD NEW SINCE [NAME ...]
+        NEW, but with each NAME as in OLD, or left out if it isn't there:
+        the new versions of these don't work with the weekly Sona. One from
+        OLD is marked as kept ("held"), with the time of the list it came
+        from ("from"), so that a computer whose Sona is newer than that
+        passes over it. It is left out if that time is not later than
+        SINCE, the time of the weekly Sona's commit: that Sona has it, or a
+        newer one, already.
 
 The list (app-pins.json on the app-pins branch):
     { "version": 1,
@@ -23,15 +30,16 @@ The list (app-pins.json on the app-pins branch):
       "inputs": { NAME: { "owner", "repo", "rev", "narHash", "lastModified" } },
       "catalog": { ID: { "repo", "rev", "hash", "version" } },
       "programs": { NAME: { "rev", "set" } } }
+(app-pins.nix tells what a computer accepts of it.)
 Only GitHub inputs, and only catalog entries with a repo, rev and hash (the
 others are built by a recipe of their own in team-software/). "programs" are
 the ones with a recipe in Sona (program-versions.nix), but not those of the
 core ("part": "core"): "set" is what the recipe reads, and "rev" tells two
-versions apart. A Sona from before December 25, 2026 passes over them. The
-list is made by
-.github/workflows/app-pins.yml (tools/publish-app-pins.sh) only after main
-passed Sona's checks, so a computer only ever moves an app to a version
-that passed them.
+versions apart. A Sona from before December 25, 2026 passes over them.
+.github/workflows/app-pins.yml makes the list (tools/publish-app-pins.sh),
+only after main passed Sona's checks and each app that has a new version was
+built with the weekly Sona. So a computer only ever moves an app to a
+version that passed both.
 """
 
 import json
@@ -41,7 +49,8 @@ import sys
 
 KINDS = ("inputs", "catalog", "programs")
 # What a recipe reads of its entry in program-versions.json. The rest of the
-# entry says where newer versions come from.
+# entry says where newer versions come from. (checks/app-updates-test.py
+# looks whether a recipe reads anything else.)
 READ = ("version", "build", "rev", "hash", "vendorHash")
 
 
@@ -57,7 +66,7 @@ def programs(top):
     return {name: {"rev": s.get("rev") or s["version"], "set": s} for name, s in sorted(sets.items())}
 
 
-def make(top, names, drop=()):
+def make(top, names):
     with open(os.path.join(top, "flake.lock")) as f:
         lock = json.load(f)
     catalog = load(os.path.join(top, "team-software", "catalog.json")) or {}
@@ -66,17 +75,16 @@ def make(top, names, drop=()):
     nodes = lock["nodes"]
     root = nodes[lock["root"]]["inputs"]
     pins = {"version": 1, "from": {"rev": out[0], "lastModified": int(out[1])},
-            "inputs": {}, "catalog": {},
-            "programs": {n: p for n, p in programs(top).items() if n not in drop}}
+            "inputs": {}, "catalog": {}, "programs": programs(top)}
     for name in sorted(names):
         key = root.get(name)
         locked = nodes.get(key, {}).get("locked", {}) if isinstance(key, str) else {}
-        if name in drop or locked.get("type") != "github":
+        if locked.get("type") != "github":
             continue
         pins["inputs"][name] = {k: locked[k] for k in
                                 ("owner", "repo", "rev", "narHash", "lastModified")}
     for app_id, entry in sorted(catalog.items()):
-        if app_id in drop or not all(entry.get(k) for k in ("repo", "rev", "hash")):
+        if not all(entry.get(k) for k in ("repo", "rev", "hash")):
             continue
         pins["catalog"][app_id] = {k: entry.get(k, "") for k in ("repo", "rev", "hash", "version")}
     return pins
@@ -85,6 +93,28 @@ def make(top, names, drop=()):
 def versions(pins):
     return {kind: {k: v.get("rev") for k, v in (pins.get(kind) or {}).items()}
             for kind in KINDS}
+
+
+def moved(old, new):
+    """The apps with another version in new than in old, or not in old."""
+    was, now = versions(old or {}), versions(new)
+    return [name for kind in KINDS for name in sorted(now[kind])
+            if was[kind].get(name) != now[kind][name]]
+
+
+def keep(old, new, since, names):
+    """new, with these apps as they are in old (the top of this file)."""
+    old = old or {}
+    out = json.loads(json.dumps(new))
+    for kind in KINDS:
+        for name in names:
+            if out[kind].pop(name, None) is None:
+                continue
+            pin = (old.get(kind) or {}).get(name)
+            when = pin and pin.get("from", (old.get("from") or {}).get("lastModified"))
+            if pin and isinstance(when, int) and when > since:
+                out[kind][name] = dict(pin, held=True, **{"from": when})
+    return out
 
 
 def load(path):
@@ -96,24 +126,21 @@ def load(path):
 
 
 def main(argv):
-    if len(argv) >= 3 and argv[0] == "make":
-        drop = argv[argv.index("--drop") + 1:] if "--drop" in argv else []
+    if len(argv) == 3 and argv[0] == "make":
         with open(argv[2]) as f:
             names = json.load(f)
-        print(json.dumps(make(argv[1], names, drop), indent=2, sort_keys=True))
+        print(json.dumps(make(argv[1], names), indent=2, sort_keys=True))
         return 0
     if len(argv) == 3 and argv[0] == "same":
         old, new = load(argv[1]), load(argv[2])
         return 0 if old is not None and new is not None and versions(old) == versions(new) else 1
-    if len(argv) == 4 and argv[0] == "only":
-        old, new, name = load(argv[1]) or {}, load(argv[2]), argv[3]
-        one = {"version": 1, "from": new["from"], **{kind: {} for kind in KINDS}}
-        for kind in KINDS:
-            for key, pin in (old.get(kind) or {}).items():
-                one[kind][key] = pin
-            if name in new.get(kind, {}):
-                one[kind][name] = new[kind][name]
-        print(json.dumps(one, indent=2, sort_keys=True))
+    if len(argv) == 3 and argv[0] == "moved":
+        for name in moved(load(argv[1]), load(argv[2])):
+            print(name)
+        return 0
+    if len(argv) >= 4 and argv[0] == "keep":
+        print(json.dumps(keep(load(argv[1]), load(argv[2]), int(argv[3]), argv[4:]),
+                         indent=2, sort_keys=True))
         return 0
     print(__doc__.strip(), file=sys.stderr)
     return 2
