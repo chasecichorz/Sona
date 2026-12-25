@@ -19,6 +19,14 @@ December 25, 2026
   on this computer. To choose for yourself: Sona Manager, Updates, Update
   apps by myself every day.
 
+- Sona Bluetooth Pairing 1.3, by Carol: its window can now look for
+  headphones, speakers, keyboards, mice and braille displays, and pair the
+  one you choose. It says the name of each device it finds. After
+  headphones it asks whether all sound should play through them, and after
+  a braille display whether your screen reader should use it. Open Your
+  Phone on This Computer in the Main Menu, or pair as before in Sona
+  Manager, Devices, Bluetooth.
+
 - No program in Sona is left behind any more. Every day, Sona looks for
   newer versions of everything it brings: NixOS, Linda, Sona's own
   programs, the team's games and programs, and other people's, such as

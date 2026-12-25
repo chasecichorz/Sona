@@ -787,6 +787,8 @@ def main():
     run.add_argument("--anyway", action="store_true")
     a = parser.parse_args()
 
+    # A run takes hours: each line should reach the log when it happens.
+    sys.stdout.reconfigure(line_buffering=True)
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
     programs = everything()
     if a.do == "list":
