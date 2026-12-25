@@ -16,17 +16,18 @@
 # dex, and Sona's entry there starts Linda (linda.desktop, sona.nix), or
 # Orca for someone who chose it (their own entries, reader.nix).
 #
-# To bring in a newer I38: change rev and hash below
-# (nix flake prefetch git+https://github.com/sona-linux/I38?rev=COMMIT),
-# and check that Sona's patches below still apply; drop one that I38 has
-# taken in.
+# Its version is in program-versions.json; the daily refresh moves it. When
+# one of Sona's patches below no longer applies to a newer I38, the refresh
+# keeps the old one and says so: mend the patch, or drop it if I38 has
+# taken it in.
 
 { lib, stdenvNoCC, fetchgit, writeShellScript, makeWrapper, python3, gtk3, pango
 , gdk-pixbuf, at-spi2-core, harfbuzz, glib, gobject-introspection, libnotify
-, networkmanager, coreutils, rsync }:
+, networkmanager, coreutils, rsync
+, sonaVersions ? import ./program-versions.nix lib }:
 
 let
-  rev = "cea346f920e35c5a0e7ff4caec15aa060b684cf9";
+  inherit (sonaVersions.i38) rev;
   patches = [ ./i38-menu-all-programs.patch ];
   # What sona-i3-session compares with the copy in each person's
   # ~/.config/i3: I38's commit, plus a short hash of each of Sona's
@@ -45,13 +46,13 @@ let
 in
 stdenvNoCC.mkDerivation {
   pname = "i38";
-  version = "1.4-unstable-2026-12-08";
+  inherit (sonaVersions.i38) version;
 
   # From Sona's copy of git.stormux.org/storm/I38 (tools/mirrors.conf).
   src = fetchgit {
     url = "https://github.com/sona-linux/I38";
     inherit rev;
-    hash = "sha256-eumIZ6fiUqGl1i19nmf3fbqMQ0w/lLzyCvDupMCOw0U=";
+    inherit (sonaVersions.i38) hash;
   };
 
   # Sona's own fixes, small enough to offer to Stormux as they are:
