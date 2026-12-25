@@ -67,6 +67,7 @@ HIDDEN = ("", 0, "hidden")
 # of 10% (never 0%), applied to both Speech Dispatcher and Linda and carried
 # over to the installed system.
 SPEECH_RATES = (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
+SPEECH_RATE_USUAL = 30        # about as fast as Speech Dispatcher speaks by itself
 SPEECH_RATE_ROUNDS = 2
 SPEECH_RATE_PAUSE = 4.0       # seconds to wait after each sample finishes
 SPEECH_RATE_LATE = 0.5        # Enter just after an automatic step picks the one before
@@ -84,12 +85,63 @@ def speech_rate_asked_path():
     return os.path.expanduser("~/.config/sona/speech-rate-asked")
 
 
+# The samples are said by Speech Dispatcher, and then Linda must speak as fast
+# as the sample did that was picked. The two count differently. Until December
+# 25, 2026 both got the same percentage, and Linda spoke four to eight times
+# as fast as the sample: "50 percent" was 177 words a minute, and Linda's 50
+# was 1443. (Measured with the engine; sona-tools/sona has the same functions.)
+#
+#   OpenEVV, the voice of both, has a speed of its own. Speech Dispatcher's
+#   -100, 0 and 100 are 0, 50 and 140 of it (speechd/openevv.c). Linda's 0 to
+#   100 percent are 40 to 156, and with her rate boost 1.6 times as much
+#   (nvda/openevv.py). 40 is about 145 words a minute, 140 about 1050.
+#   eSpeak counts words a minute. Speech Dispatcher's -100, 0 and 100 are 80,
+#   170 and 449 (espeak-ng.conf), Linda's 0 to 100 percent are 80 to 449.
+#
+# So 10 percent is the slowest that Linda speaks with OpenEVV, 100 percent the
+# fastest that Speech Dispatcher does, and Linda can do every step between.
+
 def speech_rate_values(percent):
-    """Map a 10..100 percentage to (linda_rate, speechd_rate)."""
+    """Map a 10..100 percentage to (linda_rate, speechd_rate). speechd_rate
+    says how fast it is; reader_rates turns it into Linda's settings.
+    linda_rate goes with it only for a Sona from before December 25, 2026,
+    which gives that number to Linda with her rate boost on."""
     pct = int(percent)
     if not (10 <= pct <= 100):
         raise ValueError("Speech speed must be between 10 and 100 percent.")
-    return pct, pct * 2 - 100
+    speechd_rate = round((pct * 4 - 100) / 3)
+    return max(10, round((openevv_speed(speechd_rate) / 1.6 - 40) / 1.16)), speechd_rate
+
+
+def openevv_speed(speechd_rate):
+    """OpenEVV's own number for a speed of Speech Dispatcher (-100..100)."""
+    return 50 + speechd_rate * (0.5 if speechd_rate < 0 else 0.9)
+
+
+def reader_rates(speechd_rate):
+    """{voice: percent} for Linda, so that she speaks as fast as Speech
+    Dispatcher does at speechd_rate. Meant with her rate boost off."""
+    words = 170 + speechd_rate * (0.9 if speechd_rate < 0 else 2.79)
+    return {"openevv": min(100, max(0, round((openevv_speed(speechd_rate) - 40) / 1.16))),
+            "espeak": min(100, max(0, round((words - 80) / 3.69)))}
+
+
+def linda_with_rate(text, speechd_rate):
+    """Linda's settings (nvda.ini) with the speed of reader_rates."""
+    rates = reader_rates(speechd_rate)
+    section, out = [], []
+    for line in text.splitlines():
+        m = re.match(r"^\s*(\[+)([^\]]+)(\]+)\s*$", line)
+        if m and len(m.group(1)) == len(m.group(3)):
+            section = section[:len(m.group(1)) - 1] + [m.group(2).strip()]
+        elif len(section) == 2 and section[0] == "speech" and section[1] in rates:
+            indent = line[:len(line) - len(line.lstrip())]
+            if re.match(r"^\s*rate\s*=", line):
+                line = f"{indent}rate = {rates[section[1]]}"
+            elif re.match(r"^\s*rateBoost\s*=", line):
+                line = f"{indent}rateBoost = False"
+        out.append(line)
+    return "\r\n".join(out) + "\r\n"
 
 
 def step_speech_rate(index, delta):
@@ -121,8 +173,8 @@ def mark_speech_rate_asked():
 
 def apply_speech_rate(percent):
     """Apply the chosen speed to both Speech Dispatcher and Linda via sona."""
-    linda_rate, _ = speech_rate_values(percent)
-    code, stdout, stderr = run(["sona", "speech-rate", str(linda_rate)], timeout=30)
+    speech_rate_values(percent)     # refuses what is no speed
+    code, stdout, stderr = run(["sona", "speech-rate", str(int(percent))], timeout=30)
     return code == 0, (stdout or stderr).strip()
 
 

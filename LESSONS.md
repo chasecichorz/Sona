@@ -52,6 +52,15 @@ means a free hidden display number such as :91 or :93, never :0.
   listened. For any change whose point is speech, record it and turn the
   recording into text (section 5). Then read the text as a blind person
   would hear it.
+- The same percentage is not the same speed in two programs. The speed
+  chooser says its samples through Speech Dispatcher, and then gave Linda
+  the same number. "50 percent" was heard at 177 words a minute, and
+  Linda's 50 percent, with her rate boost, was 1443. So from December 12
+  to 25, 2026 whoever picked a speed on the install disc got a reader that
+  nobody can follow. The tests passed, as they compared the numbers.
+  Compare what is heard: how many seconds each program takes for the same
+  sentence. OpenEVV's libeci.so with a callback that only counts the
+  samples tells it without any sound.
 - One voice at a time. On the text consoles Fenrir reads the screen. A
   console program must only print plain sentences and let Fenrir read
   them. If it also calls spd-say, the two voices talk at once (Fenrir

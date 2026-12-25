@@ -564,12 +564,13 @@ Installing Sona
    First, a "Choose speech speed" window cycles from 10 percent to 100
    percent in steps of 10, speaking a sample at each speed. Press Enter to
    pick the speed you hear, Right arrow or F if it is too slow, Left arrow
-   or S if it is too fast, R to repeat, or Escape to keep the default. The
-   speed you choose applies to both Linda and Speech Dispatcher right away
-   and is carried over to your installed Sona computer. You can run the
-   same chooser anytime later in Sona Manager's Speech category ("Choose
-   speech speed by listening") or with "sona speech-rate pick" in a
-   terminal.
+   or S if it is too fast, R to repeat, or Escape to keep the default.
+   Linda then speaks as fast as the sample did, and so does Speech
+   Dispatcher, here and on your installed Sona computer. 10 percent is
+   about 145 words a minute, the slowest that Linda speaks, and 100
+   percent about 1,050. You can run the same chooser anytime later in Sona
+   Manager's Speech category ("Choose speech speed by listening") or with
+   "sona speech-rate pick" in a terminal.
    Installing needs the internet. If the computer isn't online yet, a
    window "Connect to the internet to install Sona" comes first, with the
    Wi-Fi networks in range, strongest first. Arrow to yours and press

@@ -9557,25 +9557,50 @@ SPEECH_RATE_INTRO = (
 )
 
 
+# These three are the install disc's (installer/sona-start-installer.py says
+# where the numbers come from, and checks/installer-speech-rate-test.py that
+# they are the same).
+
 def speech_rate_values(percent):
     """Turn a 10..100 speech speed percentage into (linda_rate, speechd_rate).
-    Linda uses 0..100 directly; Speech Dispatcher uses -100..+100."""
+    speechd_rate says how fast it is; reader_rates turns it into Linda's
+    settings. linda_rate is only for a Sona from before December 25, 2026."""
     pct = int(percent)
     if not (10 <= pct <= 100):
         raise ValueError("Speech speed must be between 10 and 100 percent.")
-    return pct, pct * 2 - 100
+    speechd_rate = round((pct * 4 - 100) / 3)
+    return max(10, round((openevv_speed(speechd_rate) / 1.6 - 40) / 1.16)), speechd_rate
+
+
+def openevv_speed(speechd_rate):
+    """OpenEVV's own number for a speed of Speech Dispatcher (-100..100)."""
+    return 50 + speechd_rate * (0.5 if speechd_rate < 0 else 0.9)
+
+
+def reader_rates(speechd_rate):
+    """{voice: percent} for Linda, so that she speaks as fast as Speech
+    Dispatcher does at speechd_rate. Meant with her rate boost off."""
+    words = 170 + speechd_rate * (0.9 if speechd_rate < 0 else 2.79)
+    return {"openevv": min(100, max(0, round((openevv_speed(speechd_rate) - 40) / 1.16))),
+            "espeak": min(100, max(0, round((words - 80) / 3.69)))}
 
 
 def set_default_speech_rate(percent, log=print):
     """Apply a speech speed percentage (10..100) to both Speech Dispatcher and
     Linda, and record it so the live installer carries it over."""
     linda_rate, speechd_rate = speech_rate_values(percent)
+    percent = int(percent)
+    rates = reader_rates(speechd_rate)
     set_speechd({"DefaultRate": speechd_rate})
 
     def change_linda():
+        for voice, rate in rates.items():
+            ini_set(["speech", voice], "rate", str(rate))
+            ini_set(["speech", voice], "rateBoost", "False")
         synth = ini_get(["speech"], "synth", "openevv")
-        for target in dict.fromkeys((synth, "openevv", "espeak")):
-            ini_set(["speech", target], "rate", str(linda_rate))
+        if synth not in rates:
+            # Another voice, which counts in a way of its own.
+            ini_set(["speech", synth], "rate", str(percent))
 
     if shutil.which("linda"):
         restart_linda(change_linda, log)
@@ -9585,10 +9610,10 @@ def set_default_speech_rate(percent, log=print):
     os.makedirs(os.path.dirname(INSTALL_SPEECH_RATE), exist_ok=True)
     with open(INSTALL_SPEECH_RATE, "w") as f:
         json.dump(
-            {"percent": linda_rate, "linda_rate": linda_rate, "speechd_rate": speechd_rate},
+            {"percent": percent, "linda_rate": linda_rate, "speechd_rate": speechd_rate},
             f, indent=2)
         f.write("\n")
-    return f"Speech speed set to {linda_rate} percent for Linda and Speech Dispatcher."
+    return f"Speech speed set to {percent} percent for Linda and Speech Dispatcher."
 
 
 def speech_rate_pick(index, last, auto_stepped, since, now):

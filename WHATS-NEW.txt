@@ -10,6 +10,16 @@ says.
 December 25, 2026
 -----------------
 
+- When you choose the speech speed by listening, Linda now speaks as fast
+  as the sample you picked. Before, she spoke four to eight times as fast:
+  50 percent was heard at 180 words a minute, and then Linda spoke at
+  1,440. The ten steps now go from about 145 words a minute, the slowest
+  that Linda speaks, to about 1,050. This is "Choose speech speed by
+  listening" in Sona Manager, Speech, and the question at the start of the
+  setup after "Remove everything" and of the next install disc. Your speed
+  stays as it is now. If Linda has been too fast for you since you picked
+  one, pick it once more.
+
 - Codex and Antigravity, the AI helpers of OpenAI and Google, now stay at
   their newest versions too, and update every day like Claude Code.
   Before, they waited for NixOS's stable branch: Codex was at 0.171.0

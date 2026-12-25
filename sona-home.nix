@@ -40,39 +40,25 @@
       mkdir -p "$HOME/.config/linda"
       install -m 600 ${./linda/nvda.ini} "$HOME/.config/linda/nvda.ini"
       if [ -f /etc/nixos/sona-speech-rate.json ]; then
-        ${pkgs.python3}/bin/python3 -I - "$HOME" /etc/nixos/sona-speech-rate.json /etc/speech-dispatcher/speechd.conf <<'EOF' || true
-    import json, os, re, sys
-    home, rate_file, sys_speechd = sys.argv[1], sys.argv[2], sys.argv[3]
+        ${pkgs.python3}/bin/python3 -I - "$HOME" /etc/nixos/sona-speech-rate.json /etc/speech-dispatcher/speechd.conf ${./installer/sona-start-installer.py} <<'EOF' || true
+    import json, os, runpy, sys
+    home, rate_file, sys_speechd, chooser = sys.argv[1:]
     try:
-        data = json.load(open(rate_file))
-        linda_rate = int(data["linda_rate"])
-        speechd_rate = int(data["speechd_rate"])
+        # (The file's linda_rate is not used: it was too fast until
+        # December 25, 2026, and /etc/nixos keeps the file from back then.)
+        speechd_rate = int(json.load(open(rate_file))["speechd_rate"])
     except (OSError, ValueError, KeyError, TypeError):
         sys.exit(0)
-    if not (10 <= linda_rate <= 100 and -100 <= speechd_rate <= 100):
+    if not -100 <= speechd_rate <= 100:
         sys.exit(0)
 
     # Apply to the freshly copied Linda nvda.ini (under openevv and espeak).
     ini_path = os.path.join(home, ".config", "linda", "nvda.ini")
     if os.path.isfile(ini_path):
-        lines = open(ini_path, newline="").read().splitlines()
-        section = []
-        out = []
-        for line in lines:
-            m = re.match(r"^\s*(\[+)([^\]]+)(\]+)\s*$", line)
-            if m and len(m.group(1)) == len(m.group(3)):
-                depth = len(m.group(1))
-                section = section[:depth - 1] + [m.group(2).strip()]
-                out.append(line)
-                continue
-            if section in (["speech", "openevv"], ["speech", "espeak"]) and re.match(r"^\s*rate\s*=", line):
-                indent = line[:len(line) - len(line.lstrip())]
-                out.append(f"{indent}rate = {linda_rate}")
-            else:
-                out.append(line)
+        text = runpy.run_path(chooser)["linda_with_rate"](open(ini_path, newline="").read(), speechd_rate)
         fd = os.open(ini_path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", newline="") as f:
-            f.write("\r\n".join(out) + "\r\n")
+            f.write(text)
         os.replace(ini_path + ".tmp", ini_path)
 
     # Apply to Speech Dispatcher if the user has no personal settings yet.
