@@ -22,6 +22,8 @@
 #   - Linda starts there once and does not fall over ("core failure").
 #   - Linda really speaks there: recorded, measured, kept as
 #     switch-kde-reader.wav in the result.
+#   - Back from KDE to the Sona desktop the same way, the login screen
+#     starts again (KDE's own screen gone first), and Linda runs once.
 #
 # Run it with:   nix build -L .#sona-desktop-switch-test
 
@@ -64,6 +66,9 @@ with subtest("The computer starts in the Sona desktop, and Linda runs"):
     machine.wait_until_succeeds(person("linda -k"), timeout=240)
     machine.succeed(person("systemctl --user is-active graphical-session.target"))
 
+# The system the machine started with, to switch back to later.
+sona_system = machine.succeed("readlink -f /run/current-system").strip()
+
 with subtest("The system is switched to KDE, as sona desktop kde does"):
     machine.succeed("/run/current-system/specialisation/kde/bin/switch-to-configuration test")
     out = machine.succeed(person("sona desktop"))
@@ -96,6 +101,10 @@ with subtest("Linda starts once in KDE, and does not fall over"):
     assert "core failure" not in journal, "Linda fell over when KDE started."
     assert "Unable to access the X Display" not in journal, "Linda started before KDE's screen was there."
     machine.succeed(person("linda -k", wayland=True))
+    reader_log = machine.succeed("cat /home/sona/.local/state/linda/nvda.log || true")
+    assert "core failure" not in reader_log, "Linda's own log says it fell over in KDE."
+    lindas = machine.succeed("pgrep -u sona -f 'linda[.]py' | wc -l").strip()
+    assert lindas == "1", f"{lindas} Lindas run in KDE, not one."
 
 with subtest("Linda speaks in KDE"):
     record("switch-kde-reader")
@@ -105,3 +114,26 @@ with subtest("Linda speaks in KDE"):
     loud = heard("switch-kde-reader")
     machine.screenshot("switch-kde-sona-manager")
     assert loud > HEARD, f"A window opened in KDE and Linda said nothing ({loud})."
+
+
+with subtest("Back from KDE to the Sona desktop, the same way"):
+    # The other way round is where KDE's leftovers matter: KDE's own screen
+    # (Xwayland) must be gone before the login screen starts again, or the
+    # login screen cannot start at all.
+    machine.succeed(f"{sona_system}/bin/switch-to-configuration test")
+    since = machine.succeed("date '+%Y-%m-%d %H:%M:%S'").strip()
+    session = machine.succeed(
+        "loginctl list-sessions --no-legend | awk '$3 == \"sona\" && $4 == \"seat0\" {print $1}' | head -n 1"
+    ).strip()
+    assert session, "No desktop session of sona's on seat0."
+    machine.succeed(f"loginctl terminate-session {session}")
+    machine.wait_until_succeeds("pgrep -u sona -f 'bin/[.]?marco'", timeout=300)
+    machine.succeed("systemctl is-active display-manager.service")
+    machine.fail("pgrep -u sona -f 'bin/[.]?kwin_wayland'")
+    machine.wait_until_succeeds(person("linda -k"), timeout=240)
+    machine.sleep(20)
+    lindas = machine.succeed("pgrep -u sona -f 'linda[.]py' | wc -l").strip()
+    assert lindas == "1", f"{lindas} Lindas run in the Sona desktop, not one."
+    journal = machine.succeed(f"journalctl --since '{since}' --no-pager -o cat || true")
+    print("\n".join(l for l in journal.splitlines() if "sona-login" in l))
+    assert "start-limit" not in journal, "The login screen could not start again."

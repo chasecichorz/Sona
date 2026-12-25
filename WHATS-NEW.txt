@@ -17,6 +17,7 @@ December 25, 2026
   the old desktop came back, even one that had just been removed. And
   after the Sona desktop, KDE's startup programs, Linda too, started
   before KDE was ready and fell over, so KDE was silent for half a minute.
+  This works from the first restart of the computer after this update.
   Nothing to turn on or off.
 
 - Claude Code now stays at its newest version. Before, it waited for
