@@ -134,8 +134,10 @@ What you get
   downloads the model, about 400 MB; 27 voices, and Jason's voice, shared
   by its speaker; your own voices, from a recording of 15 to 30 seconds,
   go in the folder pocket-tts-voices in ~/.local/share, and need a free
-  Hugging Face account for Kyutai's voice cloning model; the add-on's
-  page, github.com/kb3icc/pockettts-linda, says how), Sona MUD (an
+  Hugging Face account for Kyutai's voice cloning model; it uses about
+  1.1 GB of memory; on Sona for Arch it is not put in place by itself
+  yet: the add-on's page, github.com/kb3icc/pockettts-linda, says how to
+  install it there, and how to make your own voices), Sona MUD (an
   accessible Linux-native MUD and MOO client under Games, pre-loaded
   with twenty active blind-accessible MUDs and MOOs including
   Prometheus, Cosmic Rage, Alter Aeon, Miriani, Star Conquest, Starfall

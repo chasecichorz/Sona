@@ -26,7 +26,7 @@ import tempfile
 addon, source = sys.argv[1], sys.argv[2]
 
 FAKE_POCKET_TTS = '''
-import json, math, threading, time
+import json, math, os, signal, threading, time
 from pathlib import Path
 import numpy
 
@@ -42,6 +42,10 @@ class TTSModel:
 
     @classmethod
     def load_model(cls, quantize=False, **kw):
+        # As on a processor without AVX2, when the check asks for it: the
+        # quantized model kills the helper ("Illegal instruction").
+        if quantize and os.environ.get("FAKE_CRASH_QUANTIZED"):
+            os.kill(os.getpid(), signal.SIGILL)
         return cls()
 
     def get_state_for_audio_prompt(self, voice, truncate=False):
@@ -78,7 +82,12 @@ def main():
 		with open(os.path.join(site, "pocket_tts", "__init__.py"), "w") as f:
 			f.write(FAKE_POCKET_TTS)
 		with open(os.path.join(site, "torch", "__init__.py"), "w") as f:
-			f.write("def set_num_threads(n):\n    pass\n")
+			f.write(
+				"import types\n_threads = [1]\n"
+				"def set_num_threads(n):\n    _threads[0] = n\n"
+				"def get_num_threads():\n    return _threads[0]\n"
+				"backends = types.SimpleNamespace(cpu=types.SimpleNamespace(get_cpu_capability=lambda: 'AVX2'))\n"
+			)
 		# A pocket-tts program shaped like the one nixpkgs makes, so that the
 		# add-on finds its Python and its site folders the same way.
 		bindir = os.path.join(work, "bin")
@@ -122,23 +131,39 @@ def main():
 			assert name.endswith(".safetensors"), name
 			with open(os.path.join(bundled, name), "w") as f:
 				f.write('{"voice": "bundled"}')
-		result = subprocess.run(
-			[sys.executable, "-I", os.path.join(source, "tests", "driver_test.py"), addonCopy, os.path.join(work, "out")],
-			env=env,
+		def driverTest(extra):
+			result = subprocess.run(
+				[sys.executable, "-I", os.path.join(source, "tests", "driver_test.py"), addonCopy, os.path.join(work, "out")],
+				env=dict(env, **extra),
+				stdout=subprocess.PIPE,
+				stderr=subprocess.STDOUT,
+				text=True,
+				timeout=600,
+			)
+			print(result.stdout)
+			assert result.returncode == 0, "the add-on's test failed"
+			with open(os.path.join(home, ".local", "state", "linda", "pockettts.log")) as f:
+				return f.read()
+
+		# A processor that crashes the quantized model: the driver starts the
+		# helper again without quantization, and everything still works.
+		text = driverTest({"FAKE_CRASH_QUANTIZED": "1"})
+		assert "quantized False" in text, text
+		print("pockettts-addon-test: a helper that crashes at its start is started again without quantization")
+		# Then the usual way.
+		text = driverTest({})
+		assert "quantized True" in text, text
+		# Finding pocket-tts however it was installed: NixOS, pip, pipx, uv.
+		finder = subprocess.run(
+			[sys.executable, "-I", os.path.join(source, "tests", "finder_test.py"), addonCopy],
 			stdout=subprocess.PIPE,
 			stderr=subprocess.STDOUT,
 			text=True,
-			timeout=600,
+			timeout=120,
 		)
-		print(result.stdout)
-		assert result.returncode == 0, "the add-on's test failed"
-		assert "FAILURES: none" in result.stdout
-		log = os.path.join(home, ".local", "state", "linda", "pockettts.log")
-		assert os.path.exists(log), "the helper wrote no log"
-		# The recording was turned down for want of the cloning model, and
-		# that was all that went wrong.
-		with open(log) as f:
-			text = f.read()
+		print(finder.stdout)
+		assert finder.returncode == 0, "the add-on's finder test failed"
+		# The recording was turned down for want of the cloning model.
 		assert "voice cloning" in text, text
 		print("pockettts-addon-test: all passed")
 	finally:

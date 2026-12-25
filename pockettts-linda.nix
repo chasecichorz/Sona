@@ -14,13 +14,13 @@
 
 stdenvNoCC.mkDerivation {
   pname = "linda-addon-pockettts";
-  version = "0.2.0";
+  version = "0.3.0";
 
   src = fetchFromGitHub {
     owner = "sona-linux";
     repo = "pockettts-linda";
-    rev = "49dc88c18ddf8aacf33d4a9bacbec805a65ee558";
-    hash = "sha256-ZoPA2Lnjs7B6vnrqMTCvg8gJQ1d9fh+df+AloJI0OC8=";
+    rev = "162d17b1f01ba1f05441216955153d1e9933243d";
+    hash = "sha256-1qSpCdubE59cQHxJSPoASy+KstHbrF38BmlVNDVWHnU=";
   };
 
   dontBuild = true;
@@ -36,6 +36,7 @@ stdenvNoCC.mkDerivation {
     find $out -name __pycache__ -prune -exec rm -rf {} +
     test -f $addon/manifest.ini
     test -f $addon/synthDrivers/pockettts/worker.py
+    test -f $addon/synthDrivers/pockettts/_find.py
     ls $addon/synthDrivers/pockettts/voices/*.safetensors
     runHook postInstall
   '';

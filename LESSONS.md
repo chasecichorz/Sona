@@ -167,6 +167,26 @@ means a free hidden display number such as :91 or :93, never :0.
   token can be saved from the clipboard into ~/.cache/huggingface/token
   without being shown (xclip -o -selection clipboard), so it never has
   to be typed or pasted into a chat.
+- PyTorch's int8 quantization (FBGEMM) needs AVX2. On an older processor
+  the helper does not raise an error: it dies with "Illegal instruction"
+  as soon as it speaks. Choose by torch.backends.cpu.get_cpu_capability()
+  ("AVX2" or "AVX512"), speak one unheard sentence at the start to prove
+  it, and have the driver start the helper once more without quantization
+  if it dies while starting. An older processor can be tried without
+  another computer: qemu-x86_64 -cpu Nehalem PROGRAM (QEMU's user mode,
+  nixpkgs#qemu-user) runs one program on an emulated processor of 2008.
+- pocket-tts 4.0.1 from pip asks for "tokenizers 0.21 or newer", and
+  tokenizers 1.0 broke it ("no attribute 'get_vocab_size'"). nixpkgs has
+  0.23. On Arch: pipx runpip pocket-tts install "tokenizers<1" ("pipx
+  inject" does not change a library that is already there).
+- Something that should also work on Arch can be tried in Arch without a
+  virtual machine: Arch's bootstrap image (archlinux-bootstrap-x86_64,
+  from an Arch mirror, checked against its sha256sums.txt), unpacked into
+  /tmp/NAME and entered with bubblewrap as root of a private user
+  namespace (--uid 0 --unshare-all --share-net, with no display, sound or
+  session bus). pacman needs --disable-sandbox there. It has Arch's own
+  Python and C library and no /nix, so it shows what a NixOS check
+  cannot: a library or a path that only exists on NixOS.
 
 ## 3. Sound
 
