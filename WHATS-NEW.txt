@@ -19,6 +19,12 @@ December 25, 2026
   changes until you choose one, and each part can still be changed on its
   own in the same list.
 
+- Claude Code now stays at its newest version. Before, it waited for
+  NixOS's stable branch, and was weeks behind (2.1.331 while 2.1.358 was
+  out). Now Sona looks for a new Claude Code every day and brings it in
+  with your normal updates. Claude Code's own self-updater stays off, as
+  Sona does the updating. Nothing to turn on.
+
 - The Talking Clock can say the time in a recorded voice, with the voice
   packs of Steve's Talking Clock: the Sharp Talking Time, the Vox Clocks,
   old speech synthesizers and many more. Add one in Sona Manager, Sound and

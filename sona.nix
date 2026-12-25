@@ -673,6 +673,15 @@ in
     (_: prev: {
       mbrola-voices = prev.mbrola-voices.override { languages = [ "*1" ]; };
     })
+    # Claude Code, the newest version. NixOS's stable branch moves it only
+    # now and then, so Sona keeps its own copy of the version list that
+    # NixOS's recipe is built from (claude-code.json), and the daily
+    # version refresh brings it up to date (tools/update-claude-code.sh).
+    (_: prev: {
+      claude-code = prev.claude-code.override {
+        manifest = lib.importJSON ./claude-code.json;
+      };
+    })
     # Google Chrome (All Software in Sona Manager) only shows Linda its
     # web pages when it is told a screen reader is there, and it doesn't
     # notice Linda by itself, so pages read as nothing. This starts it with
