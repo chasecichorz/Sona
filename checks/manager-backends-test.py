@@ -105,6 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
     config = Path(tmp) / "root"
     with patch.dict(arch.change.__globals__, {"SNAP_CONFIG": config}), \
             patch.object(arch, "query", return_value=["vim"]) as query, \
+            patch.object(arch, "without_list", return_value=[]), \
             patch.object(arch, "transaction") as transaction:
         refuses(lambda: arch.change("remove", ["orca"], print), "protects")
         refuses(lambda: arch.change("add", ["group"], print), "Not found")
@@ -729,6 +730,70 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.dict(arch_globals, {"PACMAN_LOG": log}):
         assert arch.question("update", []) == ask_update  # offline
 
+# The install disc leaves no lists of programs. Then nothing can be found or installed, and no app
+# updated, until each software source gave its list. Those that are there stay as they are.
+with tempfile.TemporaryDirectory() as tmp:
+    lists, fetched, dead = Path(tmp) / "sync", [], {"jenux"}
+    lists.mkdir()
+
+    def pacman(command, **how):
+        """pacman with four software sources, of which one never answers."""
+        text, code, said = "", 0, ""
+        there = [name for name in ("core", "extra", "jenux", "sona") if (lists / f"{name}.db").exists()]
+        if command == ["pacman-conf", "DBPath"]:
+            text = tmp + "/\n"
+        elif command == ["pacman-conf", "--repo-list"]:
+            text = "core\nextra\njenux\nsona\n"
+        elif command == ["pacman-conf"]:
+            text = f"RootDir = /\nDBPath = {tmp}/\nNoUpgrade = x\n"
+        elif command[:2] == ["pacman-conf", "--repo"]:
+            servers = {"sona": "https://sonalinux.com/arch/x86_64"}
+            text = f"Server = {servers.get(command[2], 'https://example.com/' + command[2])}\n"
+        elif command[:2] == ["pacman", "-Sy"]:
+            conf = Path(command[command.index("--config") + 1]).read_text()
+            assert "NoUpgrade" not in conf and conf.startswith("[options]\nRootDir = /\n"), conf
+            name, = re.findall(r"^\[(\w+)\]$", conf, re.M)[1:]  # one source and no other
+            fetched.append(name)
+            code = 1 if name in dead else 0
+            code or (lists / f"{name}.db").touch()
+        elif command[:2] == ["pacman", "-Slq"]:
+            text = "nano\n" if "extra" in there else ""
+        elif command[:2] == ["pacman", "-Ss"]:
+            text = "extra/nano 9-1\n    Editor\n" if "extra" in there and command[-1] in ("nano", "never") else ""
+            code = 0 if text else 1
+            said = "".join(f"warning: database file for '{name}' does not exist (use '-Sy' to download)\n"
+                           for name in ("core", "extra", "jenux", "sona") if name not in there)
+        else:
+            raise AssertionError(command)
+        return subprocess.CompletedProcess(command, code, text, said)
+    with patch("subprocess.run", side_effect=pacman), patch.dict(arch_globals, {"HOOK_SCRATCH": tmp}):
+        shop = arch_globals["software"]()
+        for find in (lambda: arch.search(["nano"]), shop.everything):
+            try:
+                find()
+            except RuntimeError as e:
+                assert "no list of Arch's programs yet" in str(e) and "Update apps now" in str(e), e
+            else:
+                raise AssertionError("nothing was said")
+        assert arch.without_list() == ["core", "extra", "jenux", "sona"]
+        with patch.object(arch, "transaction", return_value=False) as go:
+            assert "Installed" in arch.change("add", ["nano"], lambda line: None)
+        assert fetched == ["core", "extra", "jenux", "sona"] and go.call_args.args[:2] == ("add", ["nano"])
+        assert arch.search(["nano"]) == [("nano", "9-1", "Editor")] and arch.search(["nothing"]) == []
+        assert [row["name"] for row in shop.everything()] == ["nano"]
+        # From now on: only the one that has none is asked again.
+        del fetched[:]
+        assert arch.fetch_missing_lists(lambda line: None) == ["jenux"] == fetched
+        arch.sync_sona_repo(lambda line: None)
+        assert fetched == ["jenux", "sona"]
+        dead.add("sona")
+        try:
+            arch.sync_sona_repo(lambda line: None)
+        except RuntimeError as e:
+            assert "list of Sona's apps" in str(e)
+        else:
+            raise AssertionError("it went on without Sona's list")
+
 # At login (sona notify) Arch's updates are asked about once a week, not each day that something
 # is new, and a few of the packages are named, not hundreds.
 with tempfile.TemporaryDirectory() as tmp:
@@ -974,7 +1039,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert commands[0] == ["pacman-key", "--populate", "archlinux", "sona-archive", "stormux"], commands
             assert commands[1][:2] == ["pacman", "-Sy"] and commands[1][-1] == "archlinux-keyring", commands
             assert ["pacman-key", "--init"] not in commands
-            transaction.assert_called_once_with("update", [], print)
+            transaction.assert_called_once_with("update", [], print, without=())
             assert text.startswith("The package keys are made again. Arch update completed."), text
         assert "signatures" in arch.question("keyring-fix", [])
 

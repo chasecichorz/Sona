@@ -37,6 +37,11 @@ def run(command, ok=(0,), timeout=300):
 
 # ----- repositories and installed packages -----
 
+# On a computer fresh from the install disc (sona_arch.py, fetch_missing_lists).
+NO_LISTS_YET = ("This computer has no list of Arch's programs yet, so nothing can be found. To get it, "
+                "press Update apps now in Sona Manager, Updates (in a terminal: sona update apps).")
+
+
 def repositories():
     return [line.strip() for line in run(["pacman-conf", "--repo-list"]).stdout.splitlines()
             if line.strip()]
@@ -66,7 +71,10 @@ def _parse_search(text, local=False):
 
 def everything():
     """Every package of every repository this computer uses, in pacman's order."""
-    return _parse_search(run(["pacman", "-Ss", "--color", "never"], ok=(0, 1)).stdout)
+    rows = _parse_search(run(["pacman", "-Ss", "--color", "never"], ok=(0, 1)).stdout)
+    if not rows:
+        raise RuntimeError(NO_LISTS_YET)
+    return rows
 
 
 def installed():

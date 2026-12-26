@@ -1181,42 +1181,83 @@ os.environ["PATH"] = path_before
 
 arch = load("sona_arch_test", os.path.join(TOP, "sona-tools", "sona_arch.py"))
 b = arch.ArchBackend()
-installed = ["linda", "sona-jukebox", "sona-media-center", "postroom", "glibc", "talking-maps"]
-upgradable = ["sona-jukebox 1-1 -> 2-1", "sona-media-center 1-1 -> 2-1",
-              "postroom 1-1 -> 2-1", "glibc 1-1 -> 2-1"]
+installed = ["linda", "sona-jukebox", "sona-media-center", "postroom", "glibc", "talking-maps",
+             "virtual-cables"]
+upgradable = ["sona-jukebox 1-1 -> 2-1", "sona-media-center 1-1 -> 2-1", "postroom 1-1 -> 2-1",
+              "glibc 1-1 -> 2-1", "talking-maps 1-1 -> 2-1", "virtual-cables 1-1 -> 2-1"]
 needs = {"sona-jukebox": ["sona-jukebox"], "postroom": ["postroom", "glibc"],
-         "sona-media-center": ["sona-media-center", "mpv"]}
-ran = {"sync": 0, "change": None}
+         "sona-media-center": ["sona-media-center", "mpv"], "talking-maps": ["talking-maps"]}
+ran = {"sync": 0, "change": [], "flags": set()}
+no_answer, troubles = [], {}
 
 
 def fake_query(cmd, empty_code=None, timeout=120):
     if cmd[:2] == ["pacman", "-Qq"]:
         return installed
+    if "--config" in cmd:  # a copy of pacman.conf without the sources that have no list
+        ran["flags"].add((cmd[1], cmd[cmd.index("--config") + 1]))
     if cmd[:2] == ["pacman", "-Qu"]:
         return upgradable
     if cmd[:2] == ["pacman", "-Qlq"]:
         return ["/usr/bin/" + cmd[2]]
     if cmd[:2] == ["pacman", "-S"] and "--print" in cmd:
+        if cmd[-1] not in needs:
+            raise RuntimeError("error: target not found: python-brand-new")
         return needs[cmd[-1]]
     raise AssertionError(cmd)
 
 
 b.query = fake_query
+
+
+def fake_change(action, args, log, without=()):
+    ran["change"].append((action, list(args), list(without)))
+    if trouble := troubles.get(args[0]):
+        raise RuntimeError(trouble)
+    return "Updated."
+
+
 b.sync_sona_repo = lambda log: ran.__setitem__("sync", ran["sync"] + 1)
+b.fetch_missing_lists = lambda log: no_answer
+b.conf_without = lambda sources, folder: "without " + " ".join(sources)
 b.holds = lambda: set()
-b.change = lambda action, args, log: ran.__setitem__("change", (action, list(args))) or "Updated."
+b.change = fake_change
+arch.HOOK_SCRATCH = scratch
 arch.PENDING = arch.Path(scratch, "no-pending")
 seen = {}
 plan = b.update_apps(lambda line: None,
                      lambda files: seen.update(files) or {"sona-jukebox"})
 check("Arch: only Sona's own list is refreshed", ran["sync"] == 1)
 check("Arch: only installed app packages with a new version are looked at",
-      sorted(seen) == ["postroom", "sona-jukebox", "sona-media-center"])
+      sorted(seen) == ["postroom", "sona-jukebox", "sona-media-center", "talking-maps", "virtual-cables"])
 check("Arch: an open app waits", plan["open"] == ["sona-jukebox"])
 check("Arch: an app whose update would change a core package (glibc) waits",
-      plan["failed"] == ["postroom"])
-check("Arch: the rest is updated, a new package it needs (mpv) is fine",
-      ran["change"] == ("update-apps", ["sona-media-center"]))
+      "postroom" in plan["failed"])
+check("Arch: so does one that needs something Arch's list doesn't have yet, and it stops no other",
+      plan["failed"] == ["postroom", "virtual-cables"])
+check("Arch: the rest is updated, and one that needs a new package (mpv) goes by itself",
+      ran["change"] == [("update-apps", ["talking-maps"], []), ("update-apps", ["sona-media-center"], [])]
+      and plan["update"] == ["talking-maps", "sona-media-center"] and not ran["flags"])
+# Arch's list is some days old by now, and the file of that new package is gone.
+troubles["sona-media-center"], ran["change"] = "Pacman failed. error: failed to commit transaction", []
+plan = b.update_apps(lambda line: None, lambda files: set())
+check("Arch: when it can't be fetched, only that one waits", plan["update"] == ["sona-jukebox", "talking-maps"]
+      and plan["failed"] == ["postroom", "virtual-cables", "sona-media-center"] and len(ran["change"]) == 2)
+troubles["sona-jukebox"], ran["change"] = "Pacman failed. error: disk full", []
+try:
+    b.update_apps(lambda line: None, lambda files: set())
+    said = ""
+except RuntimeError as e:
+    said = str(e)
+check("Arch: when none can be installed, that is said", "disk full" in said and len(ran["change"]) == 1)
+troubles.clear()
+# A source that never gave its list: pacman works out no change while it is asked for that one.
+no_answer.append("jenux")
+ran["change"] = []
+plan = b.update_apps(lambda line: None, lambda files: {"sona-media-center"})
+check("Arch: a source that has no list is left out, and holds back no app",
+      ran["flags"] == {("-Qu", "without jenux"), ("-S", "without jenux")}
+      and ran["change"] == [("update-apps", ["sona-jukebox", "talking-maps"], ["jenux"])])
 try:
     b.validate("update-apps", ["glibc"])
     refused = False

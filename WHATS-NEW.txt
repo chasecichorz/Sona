@@ -10,6 +10,12 @@ says.
 December 25, 2026
 -----------------
 
+- On Sona on Arch, a computer that was just installed could not find or
+  install programs in Sona Manager, and its apps did not update by
+  themselves, until its first update of everything. Now Sona gets the
+  lists of programs that it needs for that. Also, one app or one
+  software source that has a problem no longer keeps your other apps
+  from being updated.
 - Sona now tells you when a program that never updates by itself has a
   newer version. That is so for community programs, and on Arch for
   those from the AUR, because nobody at Sona checks them: you choose

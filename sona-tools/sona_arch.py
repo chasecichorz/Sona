@@ -92,6 +92,8 @@ NOT_FETCHED = re.compile(r"failed retrieving file '([^']*)' from (\S+) :")
 GIVEN_UP = re.compile(r"(?:too many errors|fatal error) from (\S+), skipping")
 # Its last word when it gave up for that (without root, "unexpected error" is its reason).
 NOT_ALL = re.compile(r"failed to (synchronize all databases|retrieve some files)")
+# What it says, and no more, of a source that it has no list of programs from (without_list).
+NO_LIST = re.compile(r"^warning: database file for '.*' does not exist.*\n?", re.M)
 # A package's name, as libalpm and makepkg allow it (what the removal guard is told, before it
 # is said).
 PACKAGE_NAME = re.compile(r"[A-Za-z0-9@_+][A-Za-z0-9@_+.\-]*")
@@ -453,7 +455,7 @@ class ArchBackend:
                                 env=dict(os.environ, LC_ALL="C"))
         if result.returncode == 0:
             return result.stdout.splitlines()
-        if result.returncode == empty_code and not result.stderr.strip():
+        if result.returncode == empty_code and not NO_LIST.sub("", result.stderr).strip():
             return []
         if command[0] in ("pkexec", "sudo") and "download-trial" in command:
             raise RuntimeError("Could not download the trial. No program was installed.")
@@ -479,7 +481,18 @@ class ArchBackend:
             current = None
             if name not in packages:
                 current = packages[name] = [name, fields[1], ""]
+        if not packages:
+            self.need_lists()
         return [tuple(row) for row in packages.values()]
+
+    def need_lists(self):
+        """Nothing was found: is that because nothing can be?"""
+        try:
+            missing = self.without_list()
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            return
+        if any(name in ARCH_REPOS for name in missing):
+            raise RuntimeError(software().NO_LISTS_YET)
 
     def installed(self):
         return self.query(["pacman", "-Qqe"], 1)
@@ -1045,7 +1058,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             log(f"Error: {e}")
             return 1
 
-    def change(self, action, args, log):
+    def change(self, action, args, log, without=()):
         self.validate(action, args)
         if action == "snapshots":
             rows = self.snapshots()
@@ -1081,6 +1094,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             return self.restore(args[0])
         # Do not let a group, virtual provider or file path expand a request.
         if args and action not in ("add-built", "add-built-deps"):
+            if action in ("add", "add-deps"):
+                self.fetch_missing_lists(log)
             available = set(self.query(["pacman", "-Qq" if action == "remove" else "-Slq"]))
             missing = [n for n in args if n not in available]
             if missing:
@@ -1096,7 +1111,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         else:
             log("Progress: No Snapper root configuration. No restore point will be made.")
         self.left_out = []
-        warning = self.transaction(action, args, log)
+        warning = self.transaction(action, args, log, without=without)
         if action == "remove":
             result = "Removed " + ", ".join(args) + "."
         elif action in ("add-built", "add-built-deps"):
@@ -1535,6 +1550,22 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 return name
         return None
 
+    def without_list(self):
+        """The software sources in use that this computer has no list of programs from."""
+        lists = Path((self.query(["pacman-conf", "DBPath"]) or ["/var/lib/pacman"])[0], "sync")
+        return [name for name in self.query(["pacman-conf", "--repo-list"])
+                if not (lists / f"{name}.db").exists()]
+
+    def fetch_missing_lists(self, log):
+        """Get the lists that aren't there at all. The install disc leaves none, and a source
+        that never answered has none either; then pacman finds nothing in it, and works out
+        no change of anything. The lists that are there stay as they are (sync_sona_repo).
+        Gives back the sources that still have none."""
+        missing = self.without_list()
+        if missing:
+            log("Progress: Getting the lists of programs that this computer doesn't have yet.")
+        return [name for name in missing if not self.fetch_list(name)]
+
     def sync_sona_repo(self, log):
         """Refresh the package list of Sona's repository only. The rest of
         Arch's lists stay as the last full update left them, so nothing
@@ -1543,24 +1574,27 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         if repo is None:
             raise RuntimeError("Sona's repository is not in pacman.conf, so Sona's apps "
                                "update with the rest of Arch (Update Sona).")
+        log("Progress: Looking for new versions of Sona's apps.")
+        if not self.fetch_list(repo):
+            raise RuntimeError("Couldn't get the list of Sona's apps. Is the internet connected?")
+
+    def fetch_list(self, repo):
+        """Refresh the list of programs of this one software source, and say whether it worked."""
         keys = ("RootDir", "DBPath", "CacheDir", "GPGDir", "HookDir", "LogFile",
                 "Architecture", "SigLevel", "LocalFileSigLevel", "RemoteFileSigLevel")
         options = [line for line in self.query(["pacman-conf"])
                    if line.split("=", 1)[0].strip() in keys]
         section = self.query(["pacman-conf", "--repo", repo])
         with tempfile.NamedTemporaryFile("w", prefix="sona-apps-", suffix=".conf",
-                                         dir="/run") as conf:
+                                         dir=HOOK_SCRATCH) as conf:
             conf.write("[options]\n" + "".join(line + "\n" for line in options)
                        + f"\n[{repo}]\n" + "".join(line + "\n" for line in section
                                                      if not line.startswith("[")))
             conf.flush()
-            log("Progress: Looking for new versions of Sona's apps.")
-            result = subprocess.run(["pacman", "-Sy", "--config", conf.name, "--noconfirm",
-                                     "--noprogressbar", "--color", "never"],
-                                    stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                    env=dict(os.environ, LC_ALL="C"), timeout=600)
-        if result.returncode:
-            raise RuntimeError("Couldn't get the list of Sona's apps. Is the internet connected?")
+            return subprocess.run(["pacman", "-Sy", "--config", conf.name, "--noconfirm",
+                                   "--noprogressbar", "--color", "never"],
+                                  stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                  env=dict(os.environ, LC_ALL="C"), timeout=600).returncode == 0
 
     def update_apps(self, log, in_use):
         """Update the installed Sona app packages that are not open, from
@@ -1577,23 +1611,39 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         if not mine:
             return result
         self.sync_sona_repo(log)
-        newer = sorted({line.split()[0] for line in self.query(["pacman", "-Qu"], 1)
-                        if line.split() and line.split()[0] in mine})
-        if not newer:
-            return result
-        files = {n: set(self.query(["pacman", "-Qlq", n])) for n in newer}
-        result["open"] = sorted(in_use(files))
-        installed = set(self.query(["pacman", "-Qq"]))
-        held = self.holds()
-        for name in [n for n in newer if n not in result["open"]]:
-            planned = self.query(["pacman", "-S", "--print", "--print-format", "%n", "--needed",
-                                  "--", name])
-            if name in held or any(p in installed and p not in apps for p in planned):
-                result["failed"].append(name)
+        without = self.fetch_missing_lists(log)
+        ready, more = [], []
+        with tempfile.TemporaryDirectory(prefix="sona-apps-", dir=HOOK_SCRATCH) as folder:
+            flags = ["--config", self.conf_without(without, folder)] if without else []
+            newer = sorted({line.split()[0] for line in self.query(["pacman", "-Qu", *flags], 1)
+                            if line.split() and line.split()[0] in mine})
+            if not newer:
+                return result
+            files = {n: set(self.query(["pacman", "-Qlq", n])) for n in newer}
+            result["open"] = sorted(in_use(files))
+            installed = set(self.query(["pacman", "-Qq"]))
+            held = self.holds()
+            for name in [n for n in newer if n not in result["open"]]:
+                try:
+                    planned = self.query(["pacman", "-S", "--print", "--print-format", "%n",
+                                          "--needed", *flags, "--", name])
+                except RuntimeError:  # it needs what Arch's lists don't have yet
+                    planned = None
+                if planned is None or name in held or any(p in installed and p not in apps for p in planned):
+                    result["failed"].append(name)
+                else:
+                    (ready if installed.issuperset(planned) else more).append(name)
+        # One that needs a program more goes by itself. Arch's list of that can be some days
+        # old, and Arch keeps no older files: then only this one waits for the next full update.
+        for names in filter(None, [ready, *([name] for name in more)]):
+            try:
+                log(self.change("update-apps", names, log, without))
+            except RuntimeError:
+                if names is ready:
+                    raise
+                result["failed"] += names
             else:
-                result["update"].append(name)
-        if result["update"]:
-            log(self.change("update-apps", result["update"], log))
+                result["update"] += names
         return result
 
     @staticmethod
