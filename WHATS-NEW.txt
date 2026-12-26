@@ -10,6 +10,15 @@ says.
 December 25, 2026
 -----------------
 
+- Brave, Sona's web browser, now comes with the daily app updates, also
+  when your Sona updates weekly. Until now a new Brave came with NixOS,
+  often some days after its release, and most computers had to wait for
+  the next Monday as well. What is new in a browser is mostly security.
+  Before a new Brave goes out, Sona opens a web page in it and checks
+  that a screen reader finds the heading, the link, the text box and
+  the button. A Brave that is open goes on as it is, and the new one
+  runs the next time you start it. (On Arch, Brave comes with the
+  updates of the whole system, as before.)
 - Programs from Flathub now update by themselves, with your other apps,
   once a day. Until now nothing updated them: they stayed as they were on
   the day you installed them, and no update of Sona reached them. So the
