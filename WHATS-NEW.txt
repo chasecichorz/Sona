@@ -10,6 +10,25 @@ says.
 December 26, 2026
 -----------------
 
+- Updates no longer give up when the internet is away for a moment. A
+  laptop that was just opened looked for its updates some seconds before
+  its Wi-Fi was back. It found no internet and waited for the next day,
+  when it was the same again, so its apps could stay old for days. Now
+  Sona waits for the internet, and when something can't be downloaded all
+  the same, it tries again every half hour until it works. When the
+  connection drops in the middle of an update, the update waits for it and
+  goes on. And when Sona's own server is down, updates work all the same:
+  your computer makes the parts from there itself, which takes longer.
+  Until now most updates ended with an error then.
+- Sona no longer says that it is up to date when it could not ask. When
+  GitHub, where Sona's updates come from, could not be reached, Sona took
+  the answer of the last time and said "Sona is up to date". Now it says
+  that it couldn't check, and asks again later.
+- When the update of a community program does not work, you still have the
+  version you had. Until now the old one was removed first.
+- On Sona on Arch, a computer that is off at half past three at night now
+  gets its nightly update when you switch it on, as on NixOS. (Only if you
+  switched on Automatic updates.)
 - Sona Telegram 2.4 has the voice chats of groups, where many people talk
   with each other, and the live streams of channels. Your list of chats
   says "voice chat now" when one goes on. Open the group and press Join

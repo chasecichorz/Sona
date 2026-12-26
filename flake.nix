@@ -1033,17 +1033,20 @@
           # brings that version with the core. GitHub is a stand-in inside
           # the machine (checks/fake-github.py) and the list is published
           # there by the real tools/publish-app-pins.sh; building and
-          # switching are stand-ins (checks/app-updates-vm-test.py).
+          # switching are stand-ins (checks/app-updates-vm-test.py). NixOS's
+          # store and Sona's are stand-ins too (checks/fake-store.py): they
+          # are stopped, as without the internet, and the updates wait.
           #     nix build -L .#sona-app-updates-test
           sona-app-updates-test = let
             hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
             fakeGithubCert = hostPkgs.runCommand "fake-github-cert"
               { nativeBuildInputs = [ hostPkgs.openssl ]; } ''
                 mkdir $out
+                # Python (Sona Manager) is stricter than Nix and wants a keyUsage.
                 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=Sona test authority" \
-                  -keyout ca.key -out $out/ca.pem
+                  -addext "keyUsage=critical,keyCertSign,cRLSign" -keyout ca.key -out $out/ca.pem
                 openssl req -newkey rsa:2048 -nodes -subj "/CN=github.com" -keyout $out/key.pem -out req.csr
-                printf 'subjectAltName=DNS:github.com,DNS:api.github.com\n' > ext
+                printf 'subjectAltName=DNS:github.com,DNS:api.github.com,DNS:cache.nixos.org,DNS:sonalinux.com\n' > ext
                 openssl x509 -req -in req.csr -CA $out/ca.pem -CAkey ca.key -CAcreateserial \
                   -days 3650 -extfile ext -out $out/cert.pem
               '';
@@ -1051,7 +1054,13 @@
             name = "sona-app-updates";
             inherit hostPkgs;
             node.specialArgs = sonaArgs;
-            nodes.machine = { pkgs, ... }: {
+            nodes.machine = { pkgs, ... }: let
+              fakeStore = address: {
+                wantedBy = [ "multi-user.target" ];
+                serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./checks/fake-store.py} "
+                  + "${address} ${fakeGithubCert}/cert.pem ${fakeGithubCert}/key.pem";
+              };
+            in {
               imports = sonaModules {
                 dir = ./.;
                 users = [ "sona" ];
@@ -1077,6 +1086,10 @@
               environment.etc."sona-test/publish-app-pins.sh".source = ./tools/publish-app-pins.sh;
               environment.systemPackages = [ pkgs.git pkgs.curl pkgs.python3 ];
               networking.hosts."127.0.0.1" = [ "github.com" "api.github.com" ];
+              networking.hosts."127.0.0.2" = [ "cache.nixos.org" ];
+              networking.hosts."127.0.0.3" = [ "sonalinux.com" ];
+              systemd.services.fake-nixos-store = fakeStore "127.0.0.2";
+              systemd.services.fake-sona-store = fakeStore "127.0.0.3";
               nix.settings.flake-registry = "";
               security.pki.certificateFiles = [ "${fakeGithubCert}/ca.pem" ];
               systemd.services.fake-github = {
@@ -2298,6 +2311,9 @@
               python3 ${./checks/app-updates-test.py} ${sonaTestRoot} \
                 ${builtins.toFile "app-versions.json" (made ./. { }).environment.etc."sona/app-versions.json".text}
               bash ${./checks/publish-app-pins-test.sh} ${sonaTestRoot}
+              # Updates wait for the internet, and do without a store of
+              # ready-built parts that is down (checks/updates-connection-test.py).
+              python3 ${./checks/updates-connection-test.py} ${sonaTestRoot}
               # The daily version refresh (tools/refresh-programs.py,
               # refresh.nix): no program is left out, each moves in the
               # right place, one that fails holds back no other, and what

@@ -3536,7 +3536,9 @@ shortcuts for those same buttons.
   their own. In a terminal, without a password: sona update flathub.
   "Update apps by myself every day" does the same quietly every day,
   between noon and 4 PM (or at the next start if the computer was off);
-  it is on unless you turn it off. App updates ask nothing and show no
+  it is on unless you turn it off. If there is no internet just then, as
+  when a laptop was opened a moment ago, Sona waits for it, and tries
+  again every half hour until it works. App updates ask nothing and show no
   "update available"; each one is in Recent Changes, where it can be
   taken back. A version you took back doesn't come again by itself; the
   next newer one does. (Programs from Flathub are not part of the
@@ -4113,7 +4115,8 @@ press Enter or Space; it asks before changing anything.
 - Docker: containers. Off.
 - File sharing: the Shared folder in your home folder can be read by
   Windows and Mac computers on your network, without a password. Off.
-- Automatic updates: update every night at 3:30 by itself. Off.
+- Automatic updates: update every night at 3:30 by itself. If the computer
+  is off then, or has no internet, it updates as soon as it can. Off.
 - iPhone screen mirroring: an iPhone can show its screen and play its
   sound here (AirPlay), from Your phone on this computer. It announces
   this computer on your home network and opens the ports AirPlay uses
