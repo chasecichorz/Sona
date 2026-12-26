@@ -84,8 +84,8 @@ for d in (ETC, STATE, VAR, os.environ["HOME"]):
 failures = []
 
 
-def check(what, ok):
-    print(("ok    " if ok else "FAIL  ") + what)
+def check(what, ok, more=""):
+    print(("ok    " if ok else "FAIL  ") + what + ("" if ok or not more else f": {more}"))
     if not ok:
         failures.append(what)
 
@@ -381,6 +381,38 @@ def fake_rebuild(log):
     return ok
 
 
+# The list itself, with what "nix flake prefetch" says and gives back.
+LIST = {"version": 1, "from": {"rev": "a" * 40, "lastModified": 1}, "inputs": {}}
+with open(os.path.join(scratch, "app-pins.json"), "w") as f:
+    json.dump(LIST, f)
+real_run, WARNING = m.subprocess.run, (
+    "warning: unable to download 'https://{}': {}; using cached version\n")
+GITHUBS = "api.github.com/repos/sona-linux/Sona/commits/app-pins"
+for what, code, words, expected in (
+        ("the list is fetched", 0, "", LIST),
+        ("Nix's own list of names can't be had, which is not needed", 0,
+         WARNING.format("channels.nixos.org/flake-registry.json", "Timeout (28)"), LIST),
+        ("GitHub can't be asked, and Nix takes the list from the last time: that is said", 0,
+         WARNING.format(GITHUBS, "Timeout (28)"), "Couldn't get the list of new app versions. Is the internet connected?"),
+        ("GitHub's limit is reached: the same", 0, WARNING.format(GITHUBS, "HTTP error 403\n\nresponse body:\n\n{}"),
+         "Couldn't look for app updates just now. " + m.GITHUB_LIMIT),
+        ("a password for GitHub that is not good any more: the same", 0,
+         WARNING.format(GITHUBS, "HTTP error 401\n\nresponse body:\n\n{}"),
+         "Couldn't get the list of new app versions. Is the internet connected?"),
+        ("something that somebody added is gone from GitHub for good: that is an answer", 0,
+         WARNING.format("api.github.com/repos/me/mine/commits/HEAD", "HTTP error 404\n\nresponse body:\n\n{}"), LIST),
+        ("there is no list from the last time", 1, f"error: unable to download 'https://{GITHUBS}': Timeout (28)",
+         "Couldn't get the list of new app versions. Is the internet connected?")):
+    m.subprocess.run = lambda cmd, **kw: subprocess.CompletedProcess(
+        cmd, code, json.dumps({"storePath": scratch}), words)
+    try:
+        got = m.fetch_app_pins(lambda line: None)
+    except m.DownloadFailed as e:
+        got = str(e)
+    finally:
+        m.subprocess.run = real_run
+    check(what, got == expected, got)
+
 m.fetch_app_pins = fake_fetch
 m.rebuild = fake_rebuild
 m.apps_open = lambda apps, *a, **k: set(apps) & world["open"]
@@ -553,7 +585,7 @@ tried = []
 def fake_nix_build(cmd, log, **kw):
     pins = json.loads(read(m.APP_PINS_FILE))
     tried.append(sorted(pins["inputs"]))
-    return "sona-studio" not in pins["inputs"]
+    return 1 if "sona-studio" in pins["inputs"] else 0
 
 
 real_logged = m.run_logged
@@ -586,7 +618,7 @@ world["works"] = first_fails
 def one_does_not_build(cmd, log, **kw):
     pins = json.loads(read(m.APP_PINS_FILE))
     tried.append({key: p["rev"] for key, p in sorted(pins["inputs"].items())})
-    return pins["inputs"]["sona-studio"]["rev"] != "s5"
+    return 1 if pins["inputs"]["sona-studio"]["rev"] == "s5" else 0
 
 
 m.run_logged = one_does_not_build
@@ -597,7 +629,139 @@ check("and the one that does not build keeps its own version from before",
       json.loads(read(m.APP_PINS_FILE))["inputs"]["sona-studio"]
       == dict(pin("s4", 2900), held=True, **{"from": 3000}) and "Updated: Virtual Cables." in out)
 world["works"] = True
+
+# A download that did not get through is no fault of the app's: it is not
+# left alone for two days.
+
+
+def once_more():
+    """As before the apps were updated, with a new version of two of them."""
+    if os.path.exists(m.APP_PINS_FILE):
+        os.remove(m.APP_PINS_FILE)
+    with open(m.APP_VERSIONS, "w") as f:
+        json.dump(current, f)
+    state = m.load_app_state()
+    state.pop("failed", None)
+    m.save_app_state(state)
+    tried.clear()
+    calls["n"] = 0
+    m.NO_INTERNET = m.MAKER_SILENT = False
+
+
+def fails(why):
+    """A system that can't be built, as rebuild leaves it. WHY: NO_INTERNET
+    or MAKER_SILENT."""
+    def does(*a, **kw):
+        m.NO_INTERNET, m.MAKER_SILENT = why == "NO_INTERNET", why == "MAKER_SILENT"
+        return False
+    return does
+
+
+def trouble(*flags):
+    try:
+        return "did it: " + run(*flags)
+    except RuntimeError as e:
+        return f"{type(e).__name__}: {e}"
+
+
+once_more()
+world["works"] = fails("NO_INTERNET")
+out = trouble("--scheduled")
+state = m.load_app_state()
+check("the connection is lost: that is said, and no app is tried on its own",
+      out == "DownloadFailed: The app updates could not be downloaded, so nothing was changed. "
+      "Is the internet connected?" and not tried)
+check("the list is as it was, and no app counts as failed", not os.path.exists(m.APP_PINS_FILE)
+      and not state.get("failed") and not state.get("waiting"))
+world["works"] = True
+check("so the next try brings them", run("--scheduled") == "Updated: Sona Studio and Virtual Cables.")
+once_more()
+state = m.load_app_state()
+state.update(waiting=["sona-studio", "virtual-cables"], published=world["published"])
+m.save_app_state(state)
+world["works"] = fails("NO_INTERNET")
+out = trouble("--scheduled", "--waiting")
+check("lost in the half-hourly run: the apps go on waiting", out == "did it: The app updates could not be downloaded, "
+      "so nothing was changed. Sona tries again within half an hour."
+      and sorted(m.load_app_state()["waiting"]) == ["sona-studio", "virtual-cables"])
+
+
+def lost_then(cmd, log, **kw):
+    """Each app on its own: then the connection is lost."""
+    m.NO_INTERNET = True
+    return False
+
+
+world["works"], real_nix = False, m.run_nix
+m.run_nix, m.NO_INTERNET = lost_then, False
+out = trouble("--scheduled", "--waiting")
+check("the same when it is lost while each is tried alone", out == "did it: The app updates could not be downloaded, "
+      "so nothing was changed. Sona tries again within half an hour."
+      and sorted(m.load_app_state()["waiting"]) == ["sona-studio", "virtual-cables"]
+      and not m.load_app_state().get("failed"), out)
+
+
+def told_to_stop(cmd, log, **kw):
+    tried.append("stopped")
+    raise KeyboardInterrupt
+
+
+m.run_nix = told_to_stop
+for have in (None, json.dumps({"version": 1, "from": {}, "inputs": {}, "mine": True})):
+    once_more()
+    if have:
+        with open(m.APP_PINS_FILE, "w") as f:
+            f.write(have)
+    try:
+        out = trouble("--scheduled")
+    except KeyboardInterrupt:
+        out = "stopped"
+    check("the computer is switched off while each is tried alone: the list is as it was, " + ("no list" if not have else "with it"),
+          out == "stopped" and tried == ["stopped"]
+          and (read(m.APP_PINS_FILE) == have if have else not os.path.exists(m.APP_PINS_FILE)), out)
+once_more()
+
+
+def switched_off():
+    m.INTERRUPTED = True
+    return False
+
+
+world["works"] = switched_off
+out = trouble("--scheduled")
+check("switched off before that: nothing else is tried, and no app counts as failed",
+      out == "RuntimeError: The update of the apps was stopped, so nothing was changed." and not tried
+      and not os.path.exists(m.APP_PINS_FILE) and not m.load_app_state().get("failed"), out)
+m.INTERRUPTED, m.run_nix = False, real_nix
+
+
+def makers_file(cmd, log, **kw):
+    code = fake_nix_build(cmd, log)
+    if code:
+        log("       > error: cannot download sona-studio-5.tar.gz from any mirror")
+    return code
+
+
+m.run_logged, was, m.internet = makers_file, m.internet, lambda: True
+once_more()
+world["works"] = first_fails
+out = run("--scheduled")
+check("one app's file can't be had from its maker: the others go in, and that one is tried with the next update",
+      out == "Updated: Virtual Cables. Sona Studio could not be updated now. Sona tries again with the next update of "
+             "the apps." and not m.load_app_state().get("failed"))
+once_more()
+world["published"]["inputs"].pop("virtual-cables")
+world["works"] = fails("MAKER_SILENT")
+out = trouble("--scheduled")
+check("the same when it is the only one", out == "RuntimeError: The app updates didn't work, so nothing was changed. "
+      "Sona Studio could not be updated now. Sona tries again with the next update of the apps. The log says why."
+      and not m.load_app_state().get("failed") and not tried)
+m.internet = was
+world["works"] = True
 m.run_logged = real_logged
+once_more()
+with open(m.APP_PINS_FILE, "w") as f:
+    f.write("{}")
 
 # ----- a computer that does not run what its files name -----
 
@@ -1292,6 +1456,23 @@ tried, waits, said = half_hourly(["sona-jukebox"])
 check("Arch: one that can't be installed is not tried again every half hour, with a restore point each time",
       tried == [["sona-jukebox"]] and waits == ["sona-media-center"] and said.endswith("again tomorrow."))
 cannot.clear()
+
+
+def on_arch_daily(there):
+    """The daily run on Arch when Sona's list of apps can't be had. THERE: whether the internet is."""
+    def no_list(log):
+        raise RuntimeError("Couldn't get the list of Sona's apps.")
+    was = m.on_arch, m.backend, m.internet, b.sync_sona_repo
+    m.on_arch, m.backend, m.internet, b.sync_sona_repo = (lambda: True), b, (lambda: there), no_list
+    try:
+        return trouble("--scheduled")
+    finally:
+        m.on_arch, m.backend, m.internet, b.sync_sona_repo = was
+
+
+check("Arch: a daily run that fails is tried again tomorrow, and without the internet sooner (update_by_timer)",
+      on_arch_daily(True) == "did it: Couldn't get the list of Sona's apps. The apps are tried again tomorrow."
+      and on_arch_daily(False) == "RuntimeError: Couldn't get the list of Sona's apps.")
 try:
     b.validate("update-apps", ["glibc"])
     refused = False
