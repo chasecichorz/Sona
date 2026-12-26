@@ -10,6 +10,15 @@ says.
 December 25, 2026
 -----------------
 
+- Programs from Flathub now update by themselves, with your other apps,
+  once a day. Until now nothing updated them: they stayed as they were on
+  the day you installed them, and no update of Sona reached them. So the
+  first time can be a big one. They also come with "Update apps now" and
+  with every update of Sona. One that is open goes on as it is, and the new
+  one runs the next time you start it. A short notice names what was
+  updated, and everyone on the computer hears only of their own. If you
+  turned daily app updates off, these too come only when you ask. In a
+  terminal, without a password: sona update flathub.
 - Sona Telegram 2.2 can have several accounts, each with its own phone
   number: a private one and one for work, for example. Add an account, in
   the main menu (F10), logs in to one more; Escape goes back. The window

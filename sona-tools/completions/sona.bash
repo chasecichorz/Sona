@@ -99,7 +99,7 @@ _sona_complete() {
     update|upgrade)
       if [ "$COMP_CWORD" -eq 2 ]; then
         # shellcheck disable=SC2207
-        COMPREPLY=( $(compgen -W "apps core early" -- "$cur") )
+        COMPREPLY=( $(compgen -W "apps core early flathub" -- "$cur") )
       fi
       ;;
     app-updates)

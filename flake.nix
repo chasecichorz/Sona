@@ -1053,6 +1053,8 @@
                 users = [ "sona" ];
                 modules = [ testMachine ];
               };
+              # A second person, with programs from Flathub of their own.
+              users.users.mia.isNormalUser = true;
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
               virtualisation.diskSize = 8192;

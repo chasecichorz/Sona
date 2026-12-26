@@ -1296,6 +1296,15 @@ a virtual machine.
   fixes from everybody until somebody had mended Sona's changes to it. Such
   a check is told (an issue, and a job that fails, so that GitHub sends an
   email), and holds back nothing.
+- Each way to install a program needs a way to update it. Sona Manager
+  installed programs from Flathub, but those are in the person's home
+  folder, where no update of the system comes, and nothing else updated
+  them. They stayed as they were on the day they were installed. On Arch,
+  Sona Manager said that Sona's apps update every day, and its package had
+  no timer that did it. Nobody heard of either until somebody looked, on
+  December 25, 2026: an old version makes no sound. So when you add a way
+  to install, or write that something happens by itself, put an old one on
+  a machine and see it move.
 
 
 - Look inside a big download that "only changes when its contents do".
