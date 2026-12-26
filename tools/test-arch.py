@@ -263,6 +263,7 @@ class Test:
                "XDG_RUNTIME_DIR": os.path.join(self.work, "run")}
         self.mon = os.path.join(self.work, "m" + name[0])
         self.serial = os.path.join(self.work, name + ".serial")
+        open(self.serial, "w").close()  # a busy computer: follow() reads it before QEMU makes it
         cmd = ["qemu-system-x86_64", "-enable-kvm", "-machine", "q35", "-cpu", "host", "-m", "6144", "-smp", "4",
                "-bios", self.ovmf, "-display", "none", "-vga", "std",
                "-audiodev", "none,id=a", "-device", "intel-hda", "-device", "hda-output,audiodev=a",
@@ -496,6 +497,14 @@ class Test:
                 for word in ("update", "speech", "install"):
                     if word not in manager.lower():
                         self.fail(f"start {name}: Linda was not heard saying {word!r} in Sona Manager")
+                if "get-lists" in dict(marks):
+                    # A computer fresh from the disc: All Software offers the missing lists.
+                    software = self.between(heard, marks, "All Software", "Updates")
+                    self.say(f"start {name}, heard in All Software: {software[:900] or '(nothing)'}")
+                    if "list" not in software.lower():
+                        self.fail(f"start {name}: Linda was not heard offering the lists of Arch's programs")
+                    if "not available" in software.lower():
+                        self.fail(f"start {name}: Linda said that a program is not available")
                 done = self.between(heard, marks, "update-done", "end")
                 self.say(f"start {name}, heard when the update was done: {done[:400] or '(nothing)'}")
                 if "update-done" in dict(marks) and "complete" not in done.lower():

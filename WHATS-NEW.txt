@@ -17,6 +17,16 @@ December 26, 2026
   when the disk was erased already. If you have an older disc on a USB
   stick, write the new one before you install Sona on another computer. A
   computer that runs Sona already needs no disc.
+- On Sona on Arch, Sona Manager said of nearly every program that it was
+  "not available in your Arch repositories" when the computer was just
+  installed, and refused to install it. That was wrong: the computer only
+  had no lists of Arch's programs yet. Now it gets them by itself soon
+  after it starts. Until then the first line of Programs, in All
+  Software, gets them when you press Enter on it. Also, one software
+  source that does not answer no longer keeps you from installing or
+  trying programs from the others, or from building one from the AUR.
+  And Anki, Bitwarden, Proton VPN and Tor Browser, which were missing on
+  Arch, are among Sona's picks there too.
 - Installing Sona no longer fails when your connection to the internet
   drops for a moment. Until now two seconds were enough to end it, when
   the disk was erased already. Now the installer says that the connection

@@ -3594,6 +3594,12 @@ programs and keeps your other programs. Some Sona programs have no
 Arch build yet. Manager says which ones are missing. Try sona edition
 to read both lists. If Flatpak is installed, you can also use Flathub.
 
+A computer that was just installed has no lists of Arch's programs yet,
+and without them most programs can't be found. It gets them by itself
+soon after it starts with the internet. Until then the first line of
+Programs, in All Software, is "Get the lists of Arch's programs". Press
+Enter on it. In a terminal: sona repo lists.
+
 All Software (Alt+L, or Alt+P) is the same app store as on NixOS: the
 Software categories first (Recommended, Made by the Sona team, Included
 with Sona, and the kinds of program, from Speech and voices to Other),
@@ -3647,7 +3653,8 @@ Use sona add NAME to install and fully update Arch, sona remove NAME to
 remove just that package, and sona update for a full system upgrade.
 If a software source that is neither Arch's nor Sona's own does not work,
 an update leaves it out that time, updates everything else and says so.
-What you have from that source stays as it is until it works again.
+What you have from that source stays as it is until it works again. It
+does not keep you from installing programs from the others either.
 Type yes to confirm in a terminal. Manager refuses to remove core speech,
 sound and desktop packages. It stops if pacman proposes extra removals.
 Review replacements separately. See /var/log/sona-manager-pacman.log

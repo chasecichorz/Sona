@@ -257,7 +257,9 @@ Everything above runs on NixOS. For Arch, today:
   updates on Arch are tested with stand-ins for pacman and the rest, in
   checks/manager-backends-test.py, checks/app-updates-test.py and
   checks/software-categories-test.py. Add your Arch case there when you
-  change what Sona does on Arch.
+  change what Sona does on Arch. The window itself, as Arch has it, is
+  typed at on a hidden display in checks/all-software-arch-test.py (part
+  of the manager-window check).
 - The hidden Arch virtual machine test, tools/test-arch.py, is Arch's
   sona-vm-test. Sona is installed from Sona's Arch disc (the published
   one), and Linda must be heard at the first start (wavcapture and

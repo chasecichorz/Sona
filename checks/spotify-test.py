@@ -452,9 +452,18 @@ def wait_for(kind, seconds=10, after=0):
 def requests(lib_folder=None):
     try:
         with open(os.path.join(mc.SPOTIFY_DIR, "requests.jsonl")) as f:
-            return [json.loads(line) for line in f]
+            return [json.loads(line) for line in f if line.endswith("\n")]  # a line still being written waits
     except OSError:
         return []
+
+
+def asked(test, seconds=60):
+    """Whether go-librespot was asked for what test looks for, once it was: with a busy disk that
+    takes longer than any fixed time."""
+    end = time.monotonic() + seconds
+    while not test() and time.monotonic() < end:
+        time.sleep(0.05)
+    return test()
 
 
 # ----- go-librespot's settings -----
@@ -602,21 +611,18 @@ check("and stays paused", lib.paused and lib.active)
 lib.pause()
 check("carrying on says so", events[-1] == ("paused", False))
 lib.volume(-5)
-time.sleep(0.5)
 check("the volume goes down by a step",
-      {"volume": -5, "relative": True} in [r["body"] for r in requests()
-                                           if r["path"] == "/player/volume"])
+      asked(lambda: {"volume": -5, "relative": True} in [r["body"] for r in requests()
+                                                         if r["path"] == "/player/volume"]))
 said = lib.next_song()
 check("Control+N in a playlist asks for the next song", said == "Next song.")
 os.environ["PULSE_SINK"] = "headset"
 lib.play("spotify:album:a1")
-time.sleep(0.5)
 check("a sound output chosen in the menu is passed on before playing",
-      {"device": "headset"} in [r["body"] for r in requests() if r["path"] == "/player/output"])
+      asked(lambda: {"device": "headset"} in [r["body"] for r in requests() if r["path"] == "/player/output"]))
 os.environ.pop("PULSE_SINK")
 lib.stop()
-time.sleep(0.5)
-check("stopping pauses Spotify", requests()[-1]["path"] == "/player/pause" and not lib.active)
+check("stopping pauses Spotify", asked(lambda: requests()[-1]["path"] == "/player/pause") and not lib.active)
 
 events.clear()
 lib.play_tracks(["spotify:track:bad"], 0)
