@@ -130,6 +130,7 @@ let
     antigravity-cli = pkgs.antigravity-cli;
     arrow-shooter = teamPrograms.arrow-shooter;
     brailleblaster = recipe ./brailleblaster.nix;
+    brave = pkgs.brave;
     claude-code = pkgs.claude-code;
     codex = recipe ./codex.nix;
     cthulhu = recipe ./cthulhu.nix;

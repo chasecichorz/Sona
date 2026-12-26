@@ -1969,6 +1969,8 @@
           codex = pkgs.callPackage ./codex.nix { };
           codex-acp = pkgs.callPackage ./codex-acp.nix { };
           antigravity-cli = pkgs.antigravity-cli;
+          # Sona's web browser (program-versions.json, in sona.nix).
+          brave = pkgs.brave;
           virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
           xp-theme = pkgs.callPackage ./xp-theme.nix { };
           postroom = pkgs.callPackage ./postroom.nix { src = postroom; };

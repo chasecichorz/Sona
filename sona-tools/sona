@@ -1744,11 +1744,12 @@ APPS = {
     "station": ("Station", ("station",)),
     "space-battles": ("Space Battles", ("space-battles",)),
     # Programs with a recipe in Sona (program-versions.nix). The team's
-    # among them are named in Sona's list of programs. Claude Code, Codex and
-    # Antigravity are never waited for: people leave them running all day,
-    # and one that runs keeps its version until it is started again.
+    # among them are named in Sona's list of programs. Claude Code, Codex,
+    # Antigravity and Brave are never waited for: people leave them running
+    # all day, and one that runs keeps its version until it is started again.
     "antigravity-cli": ("Antigravity", ()),
     "brailleblaster": ("BrailleBlaster", ("brailleblaster",)),
+    "brave": ("Brave", ()),
     "claude-code": ("Claude Code", ()),
     "codex": ("Codex", ()),
     "mega-city": ("Mega City", ("sona-mega-city",)),
@@ -1768,8 +1769,9 @@ APP_LIBRARIES = {
     "telegram-tdlib": ("sona-telegram",),
 }
 # The commands that say an app is installed, where its processes' names
-# can't: nobody waits for the AI helpers, and Codex Access comes with Codex.
-APP_COMMANDS = {"antigravity-cli": ("agy",), "claude-code": ("claude",),
+# can't: nobody waits for the AI helpers and Brave, and Codex Access comes
+# with Codex.
+APP_COMMANDS = {"antigravity-cli": ("agy",), "brave": ("brave",), "claude-code": ("claude",),
                 "codex": ("codex",), "codex-access": ("codex",)}
 # The kinds of apps in the list: flake inputs, the team's catalog, and
 # programs with a recipe in Sona.
@@ -1778,8 +1780,8 @@ APP_KINDS = ("inputs", "catalog", "programs")
 APPS_ALWAYS = ("sound-packs",)
 APP_UPDATES_ON = (
     "Apps update by themselves every day: Sona's own programs, the team's, others such "
-    "as TeamTalk, and those from Flathub, quietly, and never while one is open. (Claude "
-    "Code, Codex, Antigravity and those from Flathub are updated while they are open too: "
+    "as Brave and TeamTalk, and those from Flathub, quietly, and never while one is open. "
+    "(Brave, Claude Code, Codex, Antigravity and those from Flathub are updated while they are open too: "
     "the one that runs keeps its version until you start it again.) Sona itself (NixOS, "
     "Linda and the desktop) still updates as you chose")
 # How long an app whose update did not build here is left alone.

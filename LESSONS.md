@@ -1095,6 +1095,16 @@ a virtual machine.
     "Compilation error"), a speech service, an accessibility bus, a system
     bus, /etc/machine-id, nix-ld's libraries. A window whose name speaks
     of an error is no success.
+  - A web browser that opens its window may still be silent: its pages
+    reach a screen reader over the accessibility bus. So Brave has to open
+    a small page there, and its heading, link, text field and button must
+    be found. Chromium's programs (Brave, Chrome, Electron) join that bus
+    only if a client listens for events as they start (IsEnabled), and
+    show what is in their windows only once somebody has asked for the
+    attributes of a part (GetAttributes). A test that does neither sees an
+    empty window. libatspi also remembers the window as it was at the
+    first look; without its main loop it never hears of the page that came
+    later (set_cache_mask NONE).
   - A recipe copies all of a program's files and leaves out what it knows
     it doesn't need. A list of files to copy is old at the next version.
   - A test with all of Sona in it (sonaTestRoot, or a NixOS machine) looks
