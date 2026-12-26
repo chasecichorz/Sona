@@ -12,7 +12,10 @@
 # later, in Sona Manager's Settings.
 #
 # What it can't have: drivers that aren't in Ubuntu's kernel, such as NVIDIA's
-# own, Broadcom's wl, and VirtualBox's for guests. Secure Boot refuses them.
+# own and Broadcom's wl. Secure Boot refuses them.
+#
+# A PC without UEFI has no Secure Boot. There, this only swaps the kernel, for
+# a PC on which Sona's regular one doesn't start.
 #
 # Secure Boot checks shim, GRUB and the kernel. It does not check the initrd or
 # the system itself.
@@ -21,6 +24,8 @@ let
   cfg = config.sona.secureBoot;
   loader = config.boot.loader;
   ubuntu = import ./ubuntu.nix { inherit lib pkgs; };
+  # Without UEFI, the installer names the disk that GRUB goes on.
+  uefi = lib.elem loader.grub.device [ "" "nodev" ];
 
   # install-loader.py with its settings.
   bootMenu =
@@ -80,30 +85,64 @@ in
         '';
   };
 
-  config = lib.mkIf cfg.enable {
-    assertions = [
+  config = lib.mkIf cfg.enable (
+    lib.mkMerge [
       {
-        assertion = config.boot.extraModulePackages == [ ];
-        message = ''
-          With Secure Boot, Sona has only the drivers of Ubuntu's signed kernel. This computer's settings ask for others: ${
-            lib.concatMapStringsSep ", " lib.getName config.boot.extraModulePackages
-          }. Take them out, or turn off Secure Boot in the computer's firmware, and then sona.secureBoot.enable in Sona's settings.'';
+        assertions = [
+          {
+            assertion = config.boot.extraModulePackages == [ ];
+            message = ''
+              With Secure Boot, Sona has only the drivers of Ubuntu's signed kernel. This computer's settings ask for others: ${
+                lib.concatMapStringsSep ", " lib.getName config.boot.extraModulePackages
+              }. Take them out, or turn off Secure Boot in the computer's firmware, and then sona.secureBoot.enable in Sona's settings.'';
+          }
+        ];
+        boot.kernelPackages = lib.mkForce ubuntu.packages;
+        # In a virtual machine of VirtualBox: the drivers that the kernel has.
+        virtualisation.virtualbox.guest.use3rdPartyModules = lib.mkForce false;
       }
-    ];
-    boot.kernelPackages = lib.mkForce ubuntu.packages;
-    boot.loader = {
-      systemd-boot.enable = lib.mkForce false;
-      grub.enable = lib.mkForce false;
-      external = {
-        enable = true;
-        installHook = bootMenu {
-          inherit (cfg) versions;
-          loader = "${ubuntu.loader}";
-          signedBy = lib.getExe ubuntu.signedBy;
-          profiles = "/nix/var/nix/profiles";
-          timeout = if loader.timeout == null then -1 else loader.timeout;
+
+      (lib.mkIf uefi {
+        boot.loader = {
+          systemd-boot.enable = lib.mkForce false;
+          grub.enable = lib.mkForce false;
+          external = {
+            enable = true;
+            installHook = bootMenu {
+              inherit (cfg) versions;
+              loader = "${ubuntu.loader}";
+              signedBy = lib.getExe ubuntu.signedBy;
+              profiles = "/nix/var/nix/profiles";
+              timeout = if loader.timeout == null then -1 else loader.timeout;
+            };
+          };
         };
-      };
-    };
-  };
+
+        # "Restart into Windows" (sona-session). The firmware itself starts
+        # Windows then. Windows started from the boot menu can ask for the
+        # recovery key of its encryption (BitLocker), because it was not alone.
+        systemd.services.sona-restart-into-windows = {
+          description = "Restart into Windows";
+          serviceConfig.Type = "oneshot";
+          path = [ pkgs.efibootmgr ];
+          script = ''
+            windows=$(efibootmgr | sed -nE 's/^Boot([0-9A-F]{4}).*\\EFI\\Microsoft\\Boot\\bootmgfw\.efi.*/\1/Ip;T;q')
+            efibootmgr --quiet --bootnext "$windows"
+            systemctl --no-block reboot
+          '';
+        };
+        # Who sits at the computer may do that, as they may restart it.
+        security.polkit.extraConfig = ''
+          polkit.addRule(function(action, subject) {
+            if (action.id == "org.freedesktop.systemd1.manage-units" &&
+                action.lookup("unit") == "sona-restart-into-windows.service" &&
+                action.lookup("verb") == "start" &&
+                subject.local && subject.active) {
+              return polkit.Result.YES;
+            }
+          });
+        '';
+      })
+    ]
+  );
 }

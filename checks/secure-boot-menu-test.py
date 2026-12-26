@@ -4,12 +4,14 @@
 The boot menu of a Sona with Secure Boot (secure-boot/install-loader.py), on
 made-up computers in a temporary folder: which versions are in the menu, that
 other systems keep their files, that small start partitions are enough, and
-that a power cut, after any step, leaves a computer that starts. The disks, the
-firmware's list and the check of the signatures are stand-ins. (With the real
+that a power cut, after any step, leaves a computer that starts. And how the
+desktop restarts into Windows there. The disks, the firmware's list and the
+check of the signatures are stand-ins. (With the real
 ones, in hidden machines: secure-boot/test-installed.py.)"""
 
 import contextlib
 import glob
+import importlib.machinery
 import importlib.util
 import io
 import json
@@ -20,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import types
+import unittest.mock
 
 TOP = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GRUB_CHECK = sys.argv[2] if len(sys.argv) > 2 else shutil.which("grub-script-check")
@@ -441,6 +444,50 @@ cut("an update", update)
 cut("an update of an encrypted computer", lambda: update(encrypted=True))
 cut("from the regular Sona, with Secure Boot off", from_regular, secure_boot=False)
 cut("the same on an encrypted computer", lambda: from_regular(encrypted=True), secure_boot=False)
+
+print("Restart into Windows (sona-tools/sona-session):")
+
+
+def session():
+    """The session program, without GTK."""
+    for name in ("gi", "gi.repository"):
+        sys.modules[name] = unittest.mock.MagicMock()
+    path = os.path.join(TOP, "sona-tools", "sona-session")
+    spec = importlib.util.spec_from_loader("session", importlib.machinery.SourceFileLoader("session", path))
+    module = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(module)
+    return module
+
+
+session = session()
+session.FIRMWARE = tempfile.mkdtemp(dir=FOLDER.name)
+session.WINDOWS_SERVICE = session.FIRMWARE + "/" + os.path.basename(session.WINDOWS_SERVICE)
+
+
+def variable(name, text):
+    put(f"{session.FIRMWARE}/{name}-8be4df61-93ca-11d2-aa0d-00e098032b8c", b"\x07\0\0\0" + text)
+
+
+def entry(name, file):
+    """As the UEFI standard has it: what kind, how long, the name, the place."""
+    path = file.encode("utf-16-le") + b"\0\0"
+    path = b"\x04\x01\x2a\0" + bytes(38) + b"\x04\x04" + (len(path) + 4).to_bytes(2, "little") + path
+    return b"\1\0\0\0" + len(path).to_bytes(2, "little") + name.encode("utf-16-le") + b"\0\0" + path
+
+
+variable("Boot0000", entry("Sona", "\\EFI\\sona\\shimx64.efi"))
+variable("BootOrder", b"\0\0")
+check("a computer without Windows doesn't offer it", session.into_windows() is None)
+variable("Boot0003", entry("Windows Boot Manager", "\\EFI\\MICROSOFT\\BOOT\\BOOTMGFW.EFI"))
+check("nor one with another boot menu, such as Arch's GRUB", session.into_windows() is None)
+put(session.WINDOWS_SERVICE, "")
+check("with the menu for Secure Boot, the service does it",
+      session.into_windows() == ["systemctl", "start", "sona-restart-into-windows.service"], session.into_windows())
+put(f"{session.FIRMWARE}/{session.LOADER_ENTRIES}",
+    b"\x06\0\0\0" + "nixos-1.conf\0auto-windows\0".encode("utf-16-le"))
+check("with systemd-boot, its own entry does",
+      session.into_windows() == ["systemctl", "reboot", "--boot-loader-entry=auto-windows"], session.into_windows())
 
 print()
 print("FAILED: " + "; ".join(failures) if failures else "All passed.")

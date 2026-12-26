@@ -16,7 +16,8 @@ Two machines run at once, each with the disk as it is after installing:
    kernel that isn't signed is refused. What a pretend Windows and a pretend
    Ubuntu have on the start partition stays. The update runs, from the entry
    "Sona" on the firmware's list. Its kernel is broken then: the version before
-   it starts by itself. W in the menu starts Windows.
+   it starts by itself. Windows starts with "Restart into Windows", and with W in
+   the menu.
 2. Secure Boot off. It starts the same way. Then sona.secureBoot.enable goes
    off (NixOS's own boot menu and kernel come), and on again, and Secure Boot
    with it.
@@ -24,6 +25,7 @@ Two machines run at once, each with the disk as it is after installing:
 
 import argparse
 import concurrent.futures
+import contextlib
 import json
 from pathlib import Path
 import re
@@ -45,6 +47,13 @@ mkdir -p /boot/EFI/Microsoft/Boot /boot/EFI/ubuntu
 cp /boot/EFI/sona/shimx64.efi /boot/EFI/Microsoft/Boot/bootmgfw.efi
 cp /boot/EFI/sona/shimx64.efi /boot/EFI/ubuntu/shimx64.efi
 echo "This is Ubuntu's." > /boot/EFI/ubuntu/grub.cfg
+"""
+ON_THE_LIST = r"""
+set -e
+order=$(efibootmgr | sed -n 's/^BootOrder: //p')
+efibootmgr -q -c -d /dev/sda -p 1 -L "Windows Boot Manager" -l '\EFI\Microsoft\Boot\bootmgfw.efi'
+new=$(efibootmgr | sed -nE 's/^Boot(....).*Windows Boot Manager.*/\1/p')
+efibootmgr -q -o "$order,$new"
 """
 OTHERS = "cd /boot && sha256sum EFI/Microsoft/Boot/* EFI/ubuntu/*"
 # The first version in the menu gets a kernel with one changed byte.
@@ -144,12 +153,20 @@ def secure(c):
         check("bad shim lock signature" in m.serial(), "that was because GRUB refused the broken kernel")
         code, said = m.run(f"{PROFILE}/bin/switch-to-configuration boot && ! grep /broken {MENU}")
         check(code == 0, "the next change mends the menu", said)
-        m.turn_off()
+        code, said = m.run(ON_THE_LIST)
+        check(code == 0, "(Windows is on the firmware's list, last)", said)
+        with contextlib.suppress(OSError):
+            m.run("systemctl start sona-restart-into-windows")
+        m.process.wait(timeout=60)
+    windows = r"\EFI\Microsoft\Boot\grubx64.efi"       # what the pretend one says
     with c.start() as m:
         m.wait_for_firmware()
+        check('"Windows Boot Manager"' in m.serial() and m.wait_for(windows, limit=30),
+              "Restart into Windows has the firmware start it", m.serial())
+        # The pretend one gives up, and the firmware goes on with its list.
         check(m.wait_for("Sona, version 2"), "the menu comes")
         m.press("w")
-        check(m.wait_for(r"\EFI\Microsoft\Boot\grubx64.efi", limit=30), "W starts Windows")
+        check(m.wait_for(windows, after="GNU GRUB", limit=30), "W in the menu starts Windows too", m.serial())
 
 
 def on_and_off(c):
@@ -192,7 +209,7 @@ def main():
             c = Computer(name, options.disk, Path(folder), options.out, **firmware)
             try:
                 steps(c)
-            except (OSError, RuntimeError, TimeoutError) as error:
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 c.check(False, str(error))
             for file in c.folder.glob(f"{name}-*"):
                 shutil.copy(file, options.out)

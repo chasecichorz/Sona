@@ -4897,13 +4897,14 @@ def hardware_overview():
 
 
 def do_hardware_fix(fix_id, log):
-    if on_arch():
-        finding = next((f for f in hardware_findings() if f["id"] == fix_id), None)
-        if not finding:
-            raise RuntimeError("This hardware problem was not detected. Check again.")
-        return backend.hardware(finding, log)
-    need_flake()
     found = next((f for f in hardware_findings() if f["id"] == fix_id), None)
+    if found and found["config"] is None:
+        return f"{found['title']} {found['fix']}"
+    if on_arch():
+        if not found:
+            raise RuntimeError("This hardware problem was not detected. Check again.")
+        return backend.hardware(found, log)
+    need_flake()
     if not found:
         return "Nothing to fix: that problem isn't there any more."
     old = load_json(HARDWARE_FILE, {})
@@ -13453,8 +13454,8 @@ def guest_tools_offer():
     The same for NVIDIA's own driver (since December 20, 2026 the install
     disc doesn't carry it): on a computer with an NVIDIA card it doesn't
     run on, the person is asked once whether to set it up."""
-    guest = next((f for f in answering(hardware_findings)
-                  if f["id"].endswith("-guest") or f["id"] == "nvidia"), None)
+    guest = next((f for f in answering(hardware_findings) if f["config"] is not None
+                  and (f["id"].endswith("-guest") or f["id"] == "nvidia")), None)
     if not guest:
         return
     asked = load_json(GUEST_TOOLS_ASKED, [])
@@ -25089,6 +25090,9 @@ def run_gui(update=False, tab=None, fix=None):
                             "Try again in a moment.")
             f = getattr(self, "hw_found", {}).get(fid)
             if not f or not self.need_installed():
+                return
+            if f["config"] is None:
+                self.tell(f"{f['title']}\n\n{f['fix']}", False)
                 return
             caution = ("This also updates the whole Arch system." if on_arch() else
                        "It takes a few minutes, and you can undo it in Updates.")

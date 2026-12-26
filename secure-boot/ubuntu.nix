@@ -199,12 +199,13 @@ let
 in
 {
   inherit kernel loader signedBy;
-  # The kernel with what NixOS builds for each kernel. Its tools (cpupower,
-  # Hyper-V's guest tools) are made from a kernel's source, which isn't here,
-  # and work with any kernel: they are those of NixOS's own.
+  # The kernel with what NixOS builds for each kernel. Its tools (cpupower, and
+  # those for a guest of Hyper-V or VirtualBox) are made from a kernel's
+  # source, which isn't here, and work with any kernel: they are those of
+  # NixOS's own.
   packages = (pkgs.linuxPackagesFor kernel).extend (
     _: _: {
-      inherit (pkgs.linuxPackages) cpupower hyperv-daemons;
+      inherit (pkgs.linuxPackages) cpupower hyperv-daemons virtualboxGuestAdditions;
     }
   );
 }

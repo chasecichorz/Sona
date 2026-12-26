@@ -490,6 +490,16 @@ setup(devices=[["wifi", "unavailable"]])
 check("unusable card: said", "can't be used" in m.trouble(), m.trouble())
 setup(devices=[["wifi", "disconnected"]])
 check("no networks in range: said", "No Wi-Fi networks found" in m.trouble(), m.trouble())
+setup(devices=[["ethernet", "unavailable"]])
+check("no card at all: said", "has no Wi-Fi card" in m.trouble(), m.trouble())
+# (Sona's own look at the hardware says so: checks/hardware-test.py.)
+m.HARDWARE = os.path.join(scratch, "hardware.py")
+for config, refused in ("None", True), ("{'broadcom-wl': True}", False):
+    with open(m.HARDWARE, "w") as f:
+        f.write("import json, sys\nassert sys.argv[1:] == ['--findings']\n"
+                f"print(json.dumps([{{'id': 'broadcom-wl', 'config': {config}}}]))\n")
+    check(f"a card whose driver Secure Boot refuses ({refused}): said",
+          ("which Secure Boot refuses" in m.trouble()) == refused, m.trouble())
 
 # 15. NetworkManager not answering for a moment: waited for, and said.
 setup(nm_down=3, networks=[["Home", 80, "WPA2"]])

@@ -380,16 +380,36 @@ check("Secure Boot with NVIDIA: the installer sets no NVIDIA driver", "videoDriv
 check("Secure Boot with NVIDIA: says why", "Secure Boot" in t, t)
 check("Secure Boot with a wl card and an RTX card: wl is left out, nouveau stays off",
       hw.hardware_json(s) == {"secure-boot": True, "nvidia-basic": True}, str(hw.hardware_json(s)))
+s = computer(cards=[(NV, 0x2782, "0000:01:00.0")], network=[(hw.BROADCOM, 0x4331, "0000:02:00.0")])
+efivar(s, "SecureBoot", 1)
+efivar(s, "SetupMode", 0)
 f = found(s)
-check("Secure Boot: Hardware offers neither NVIDIA's driver nor wl",
-      "nvidia" not in f and "broadcom-wl" not in f, str(list(f)))
+check("Secure Boot: Hardware says that it refuses NVIDIA's driver and wl, and sets up neither",
+      set(f) == {"nvidia", "broadcom-wl"} and all(
+          x["config"] is None and "Secure Boot" in x["title"] and "firmware" in x["fix"]
+          for x in f.values()), str(f))
+os.makedirs(os.path.join(s, "class/ieee80211/phy0"))
+check("Secure Boot, and a free driver runs the Wi-Fi card: nothing said about wl",
+      set(found(s)) == {"nvidia"}, str(found(s)))
 s = computer()
 efivar(s, "SecureBoot", 1)
 efivar(s, "SetupMode", 0)
-check("Secure Boot in VirtualBox: no guest modules offered",
-      "virtualbox-guest" not in found(s, vm="oracle"))
-check("Secure Boot in QEMU: the guest agent is still offered",
-      "qemu-guest" in found(s, vm="kvm"))
+check("Secure Boot in a virtual machine: the guest tools are still offered",
+      all(found(s, vm=vm)[g["id"]]["config"] == {g["id"]: True} for vm, g in hw.GUESTS.items()))
+# Ubuntu's kernel with Secure Boot off: chosen in the disc's start menu, or
+# switched off since the installation.
+regular_kernel, hw.ubuntu_kernel = hw.ubuntu_kernel, lambda: True
+s = computer(cards=[(NV, 0x2782, "0000:01:00.0")], network=[(hw.BROADCOM, 0x4331, "0000:02:00.0")])
+check("the disc started with Ubuntu's kernel: the new computer gets it too",
+      hw.hardware_json(s) == {"secure-boot": True, "nvidia-basic": True}, str(hw.hardware_json(s)))
+f = found(s)
+check("Ubuntu's kernel, Secure Boot off: a driver from elsewhere brings the regular kernel back",
+      set(f) == {"nvidia", "broadcom-wl"} and all(
+          x["config"]["secure-boot"] is False and "no longer starts with Secure Boot" in x["fix"]
+          for x in f.values()), str(f))
+check("Ubuntu's kernel in a virtual machine: the guest tools leave it alone",
+      found(computer(), vm="oracle")["virtualbox-guest"]["config"] == {"virtualbox-guest": True})
+hw.ubuntu_kernel = regular_kernel
 
 
 # ----- No NVIDIA driver on the disc: nouveau stays off on new cards -----

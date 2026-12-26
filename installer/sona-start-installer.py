@@ -37,6 +37,7 @@
 # and touch too: a double click or the Connect button connects.
 
 import fcntl
+import json
 import math
 import os
 import re
@@ -51,6 +52,8 @@ import urllib.request
 INSTALLER = ["pkexec", "calamares"]
 # On the big disc only (installer.nix).
 FULL_DISC = os.environ.get("SONA_FULL_DISC", "/etc/sona/full-disc")
+# What Sona knows about hardware (installer/sona-hardware.py).
+HARDWARE = "/run/current-system/sw/share/sona/sona_hardware.py"
 
 # Where the internet is looked for: where installing gets Sona's parts and
 # Sona itself. Real web requests, with the certificate checked: a hotel's
@@ -452,6 +455,16 @@ def hard_blocked():
     return False
 
 
+def refused_card():
+    """Whether the Wi-Fi card needs Broadcom's own driver, which Secure Boot
+    refuses."""
+    try:
+        found = json.loads(out([sys.executable, "-I", HARDWARE, "--findings"]))
+    except ValueError:
+        return False
+    return any(f["id"] == "broadcom-wl" and f["config"] is None for f in found)
+
+
 CABLE = "Use a network cable, or a phone that shares its internet over a USB cable."
 LATER = " The installer starts by itself as soon as the internet works."
 
@@ -463,6 +476,10 @@ def trouble():
                 "networks again. " + CABLE + LATER)
     state = wifi_state()
     if not state:
+        if refused_card():
+            return ("This computer's Wi-Fi card needs Broadcom's own driver, which Secure Boot "
+                    "refuses. The card works when Secure Boot is switched off, in the settings "
+                    "of the computer's firmware. With Secure Boot on: " + CABLE + LATER)
         return "This computer has no Wi-Fi card that Sona can use. " + CABLE + LATER
     if hard_blocked():
         return ("Wi-Fi is switched off on this computer itself, by a switch on its side or "

@@ -503,6 +503,13 @@
           # GitHub builds this before it lets new versions of Linda or
           # NixOS into main (.github/workflows/refresh-versions.yml).
           sona-system = system.config.system.build.toplevel;
+          # The same computer with Secure Boot on (secure-boot/installed.nix).
+          sona-secure-boot-system = (system.extendModules {
+            modules = [{
+              fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; };
+              sona.secureBoot.enable = true;
+            }];
+          }).config.system.build.toplevel;
           # Sona Manager and the Sona desktop's own programs, by themselves.
           sona-manager = nixpkgs.lib.findFirst (p: (p.pname or "") == "sona-manager") null
             system.config.environment.systemPackages;
@@ -3202,6 +3209,12 @@
               export NIX_STATE_DIR=$TMPDIR/nix-state NIX_STORE_DIR=$TMPDIR/nix-store
               export NIX_LOG_DIR=$TMPDIR/nix-log NIX_CONF_DIR=$TMPDIR/nix-conf HOME=$TMPDIR
               python3 ${./checks/hardware-test.py} ${sonaTestRoot} --nix
+              # A computer with Secure Boot on: a whole one can be worked out,
+              # and its boot menu, on made-up computers, lists the right
+              # versions, fits on small start partitions, leaves other systems
+              # alone and bears a power cut (checks/secure-boot-menu-test.py).
+              echo "${builtins.unsafeDiscardStringContext self.packages.x86_64-linux.sona-secure-boot-system.drvPath}"
+              python3 ${./checks/secure-boot-menu-test.py} ${sonaTestRoot} ${pkgs.grub2_efi}/bin/grub-script-check
               touch $out
             '';
           # Working a Sona system out must not download the sources of

@@ -245,11 +245,12 @@ class Machine:
         except OSError:
             return ""
 
-    def wait_for(self, *texts, limit=60):
-        """The first of these texts to come over the serial line."""
+    def wait_for(self, *texts, after="", limit=60):
+        """The first of these texts to come over the serial line, after
+        another."""
         until = time.monotonic() + limit
         while time.monotonic() < until:
-            said = self.serial()
+            said = self.serial().partition(after)[2] if after else self.serial()
             for text in texts:
                 if text in said:
                     return text
