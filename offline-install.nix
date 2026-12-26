@@ -11,8 +11,10 @@
 #
 # So this works out, for computers as the installer sets them up, what goes
 # into those parts (installer/offline-parts.py), and puts it on the disc: about
-# a hundred packages, 0.7 GB of its 25. The list is made anew for each disc,
-# so nobody has to look after it when NixOS changes. What has to be looked
+# a hundred packages, 1 GB of its 25. The list is made anew for each disc, and
+# nothing here says what the installer writes. Its own code writes the settings
+# of these computers (installer/without-window.py), and the lines for their
+# hardware are those that NixOS's own tool can write. What has to be looked
 # after are the computers below: a new question in the installer, or another
 # kind of hardware it sets up (installer/sona-hardware.py), belongs there.
 #
@@ -21,86 +23,73 @@
 { config, lib, pkgs, sonaSystem, ... }:
 
 let
-  # Two people who answered every question differently.
+  # Two people who answered every question differently, by the names that the
+  # installer's pages give the answers.
   anna = {
-    login = "anna";
-    name = "Anna Smith";
-    computer = "anna-laptop";
-    zone = "America/Chicago";
-    language = "en_US.UTF-8";
-    keyboard = "us";
     disk = "11111111-aaaa-4aaa-8aaa-111111111111";
     drivers = [ "xhci_pci" "ahci" "usb_storage" "sd_mod" "rtsx_pci_sdmmc" ];
+    answers = {
+      username = "anna";
+      fullname = "Anna Smith";
+      hostname = "anna-laptop";
+      locationRegion = "America";
+      locationZone = "Chicago";
+      localeConf = locales "en_US.UTF-8" "en_US.UTF-8";
+      keyboardLayout = "us";
+      keyboardVariant = "";
+      keyboardVConsoleKeymap = "us";
+    };
   };
   otto = {
-    login = "otto";
-    name = "Otto Schmidt";
-    computer = "werkstatt";
-    zone = "Europe/Berlin";
-    language = "de_DE.UTF-8";
-    keyboard = "de";
     disk = "33333333-cccc-4ccc-8ccc-333333333333";
     drivers = [ "nvme" "xhci_pci" "usbhid" "sd_mod" "thunderbolt" ];
+    answers = {
+      username = "otto";
+      fullname = "Otto Schmidt";
+      hostname = "werkstatt";
+      locationRegion = "Europe";
+      locationZone = "Berlin";
+      localeConf = locales "de_DE.UTF-8" "de_AT.UTF-8";
+      keyboardLayout = "de";
+      keyboardVariant = "nodeadkeys";
+      keyboardVConsoleKeymap = "de";
+    };
+  };
+  locales = language: formats: { LANG = language; } // lib.genAttrs
+    [ "LC_ADDRESS" "LC_IDENTIFICATION" "LC_MEASUREMENT" "LC_MONETARY" "LC_NAME" "LC_NUMERIC" "LC_PAPER" "LC_TELEPHONE" "LC_TIME" ]
+    (_: formats);
+
+  # What a computer can be. Each kind has what the installer is told or finds
+  # there ("installer"), and what NixOS's own look at the hardware writes
+  # ("hardware", hardware-configuration.nix).
+  everyone = who: {
+    installer.answers = who.answers // { partitions = [ (partition who) ]; };
+    hardware = { modulesPath, ... }: {
+      imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
+      boot.initrd.availableKernelModules = who.drivers;
+      fileSystems."/" = lib.mkDefault { device = "/dev/disk/by-uuid/${who.disk}"; fsType = "ext4"; };
+    };
+  };
+  partition = who: {
+    mountPoint = "/";
+    fs = "ext4";
+    fsName = "ext4";
+    claimed = true;
+    device = "/dev/sda2";
+    uuid = who.disk;
   };
 
-  # What the installer writes for everyone: configuration.nix (modules/nixos/
-  # main.py of calamares-nixos-extensions, and installer/patch-calamares.py)
-  # and hardware-configuration.nix.
-  everyone = who: { modulesPath, ... }: {
-    imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
-    networking.hostName = who.computer;
-    networking.networkmanager.enable = true;
-    time.timeZone = who.zone;
-    i18n.defaultLocale = who.language;
-    i18n.extraLocaleSettings = lib.genAttrs
-      [ "LC_ADDRESS" "LC_IDENTIFICATION" "LC_MEASUREMENT" "LC_MONETARY" "LC_NAME" "LC_NUMERIC" "LC_PAPER" "LC_TELEPHONE" "LC_TIME" ]
-      (_: who.language);
-    services.xserver.xkb = { layout = who.keyboard; variant = ""; };
-    console.keyMap = who.keyboard;
-    services.printing.enable = true;
-    services.pulseaudio.enable = false;
-    security.rtkit.enable = true;
-    services.pipewire = {
-      enable = true;
-      alsa.enable = true;
-      alsa.support32Bit = true;
-      pulse.enable = true;
-    };
-    users.users.${who.login} = {
-      isNormalUser = true;
-      description = who.name;
-      extraGroups = [ "networkmanager" "wheel" "audio" "video" "brlapi" ];
-    };
-    services.displayManager.autoLogin = {
-      enable = true;
-      user = who.login;
-    };
-    nixpkgs.config.allowUnfree = true;
-    system.stateVersion = lib.trivial.release;
-    boot.initrd.availableKernelModules = who.drivers;
-    fileSystems."/" = lib.mkDefault { device = "/dev/disk/by-uuid/${who.disk}"; fsType = "ext4"; };
-  };
-
-  processor = make: who: { config, ... }: {
-    boot.kernelModules = [ "kvm-${make}" ];
-    hardware.cpu.${make}.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
-  };
-  intel = processor "intel";
-  amd = processor "amd";
-
-  # How the computer starts.
+  # How it starts.
   bios = who: {
-    boot.loader.grub = {
-      enable = true;
-      device = "/dev/disk/by-id/ata-${who.disk}";
-      useOSProber = true;
+    installer.answers = {
+      firmwareType = "bios";
+      bootLoader.installPath = "/dev/disk/by-id/ata-${who.disk}";
     };
   };
   uefi = who: {
-    boot.loader.systemd-boot.enable = true;
-    boot.loader.efi.canTouchEfiVariables = true;
-    fileSystems."/boot" = {
-      device = "/dev/disk/by-uuid/${lib.toUpper (lib.substring 0 4 who.disk)}-${lib.toUpper (lib.substring 0 4 who.computer)}";
+    installer.answers.firmwareType = "efi";
+    hardware.fileSystems."/boot" = {
+      device = "/dev/disk/by-uuid/${lib.toUpper (lib.substring 0 4 who.disk)}-0A0B";
       fsType = "vfat";
       options = [ "fmask=0077" "dmask=0077" ];
     };
@@ -108,89 +97,117 @@ let
 
   # With "Encrypt system" ticked. Without UEFI the start menu lies on the
   # encrypted disk too.
-  encrypted = who: { config, ... }: {
-    fileSystems."/" = { device = "/dev/mapper/luks-${who.disk}"; fsType = "ext4"; };
-    boot.initrd.luks.devices."luks-${who.disk}" = {
-      device = "/dev/disk/by-uuid/${who.disk}";
-      keyFile = lib.mkIf config.boot.loader.grub.enable "/boot/crypto_keyfile.bin";
+  encrypted = who: {
+    installer.answers.partitions = [
+      (partition who // { fsName = "luks2"; luksMapperName = "luks-${who.disk}"; luksPassphrase = "secret"; })
+    ];
+    hardware = {
+      fileSystems."/" = { device = "/dev/mapper/luks-${who.disk}"; fsType = "ext4"; };
+      boot.initrd.luks.devices."luks-${who.disk}".device = "/dev/disk/by-uuid/${who.disk}";
     };
-    boot.initrd.secrets = lib.mkIf config.boot.loader.grub.enable { "/boot/crypto_keyfile.bin" = null; };
-    boot.loader.grub.enableCryptodisk = config.boot.loader.grub.enable;
   };
 
   # The file systems that "Manual partitioning" offers.
   otherFileSystems = who: {
-    boot.supportedFilesystems = [ "btrfs" "xfs" "f2fs" ];
+    hardware.boot.supportedFilesystems = [ "btrfs" "xfs" "f2fs" ];
   };
 
-  # What installer/sona-hardware.py adds.
-  nvidia = package: open: builtIn: who: { config, ... }: {
-    services.xserver.videoDrivers = [ "nvidia" ];
-    hardware.nvidia = {
-      modesetting.enable = true;
-      inherit open;
-      nvidiaSettings = true;
-      package = config.boot.kernelPackages.nvidiaPackages.${package};
-      # As on a laptop that has other graphics as well.
-      prime = {
-        offload.enable = true;
-        offload.enableOffloadCmd = true;
-        ${builtIn} = "PCI:0:2:0";
-        nvidiaBusId = "PCI:1:0:0";
-      };
-      powerManagement = { enable = open; finegrained = open; };
-    };
+  # A laptop with other graphics as well as an NVIDIA card, by its number
+  # (nvidia_driver in installer/sona-hardware.py says which driver that gets).
+  nvidia = card: other: who: {
+    installer.laptop = true;
+    installer.graphics = [ [ other 4660 "0000:00:02.0" ] [ "0x10de" card "0000:01:00.0" ] ];
   };
-  virtualMachine = who: {
-    virtualisation.vmware.guest.enable = true;
-    virtualisation.virtualbox.guest.enable = true;
-    virtualisation.hypervGuest.enable = true;
-    services.qemuGuest.enable = true;
-    services.spice-vdagentd.enable = true;
+  intel = "0x8086";
+  amd = "0x1002";
+
+  # Every virtual machine that the installer knows, in one.
+  virtualMachines = who: { installer.machines = true; };
+
+  # Every line for a computer's hardware that NixOS's own tool can write, read
+  # from that tool: processors, Wi-Fi cards and so on. Not those for a
+  # container, nor for Parallels: its tools are made from a file that each
+  # computer would have to download.
+  scan = builtins.readFile (pkgs.path + "/nixos/modules/installer/tools/nixos-generate-config.pl");
+  written = list: lib.filter
+    (line: !lib.any (part: lib.hasInfix part line) [ "$" "nixpkgs." "isNspawnContainer" "parallels" ])
+    (map (found: lib.replaceStrings [ "\\\"" "\\n" ] [ "\"" "\n" ] (lib.head found))
+      (lib.filter lib.isList (builtins.split "push @${list}, \"(([^\"\\\\]|\\\\.)*)\"" scan)));
+  everyHardware = who: {
+    hardware =
+      assert lib.assertMsg
+        (lib.all (known: lib.any (lib.hasInfix known) (written "attrs" ++ written "imports"))
+          [ "cpu.amd.updateMicrocode" "cpu.intel.updateMicrocode" "not-detected.nix" "qemu-guest.nix" ])
+        "nixos-generate-config writes its lines in another way now: look at \"written\" in offline-install.nix.";
+      builtins.toFile "every-hardware.nix" ''
+        { config, lib, modulesPath, ... }:
+        {
+          imports = [ ${lib.concatStringsSep " " (written "imports")} ];
+          ${lib.concatStringsSep "\n  " (written "attrs")}
+        }
+      '';
   };
 
-  # A computer. DIR stands for its /etc/nixos.
-  computer = who: dir: kinds: sonaSystem {
-    inherit dir;
-    users = [ who.login ];
-    modules = map (kind: kind who) ([ everyone ] ++ kinds)
-      ++ [{ sona.programChoice = lib.mkForce config.sona.programChoice; }];
-  };
-  # An older Mac: its Wi-Fi needs Broadcom's own driver. (Its packages are the
-  # others' too, and they must not refuse that driver.)
+  # The computers. DIR stands for the /etc/nixos of one; "broadcom" is an
+  # older Mac, whose Wi-Fi needs Broadcom's own driver.
   broadcom = ./installer/examples/broadcom;
-  first = computer anna broadcom [ bios intel ];
-  # Another one, with the packages of the first. They are the same for all, but
+  computers = {
+    first = { who = anna; dir = broadcom; kinds = [ bios ]; };
+    # The same kind of computer, for somebody with other answers.
+    second = { who = otto; dir = broadcom; kinds = [ bios ]; };
+    # And what else there can be.
+    uefi = { who = otto; kinds = [ uefi ]; };
+    everything = { who = anna; kinds = [ bios encrypted otherFileSystems virtualMachines everyHardware ]; };
+    nvidia = { who = otto; kinds = [ uefi encrypted (nvidia 11268 intel) ]; };
+    olderNvidia = { who = anna; kinds = [ bios (nvidia 7040 amd) ]; };
+  };
+  kindsOf = { who, kinds, ... }: map (kind: { installer = { }; hardware = { }; } // kind who) ([ everyone ] ++ kinds);
+
+  # Their settings, written by the installer's own code.
+  settings = pkgs.runCommand "sona-offline-settings"
+    {
+      nativeBuildInputs = [ pkgs.python3 ];
+      computers = builtins.toJSON (lib.mapAttrs
+        (_: computer: lib.foldl' lib.recursiveUpdate { } (lib.catAttrs "installer" (kindsOf computer)))
+        computers);
+      passAsFile = [ "computers" ];
+    } ''
+    mkdir $out
+    python3 -I ${./installer/without-window.py} settings \
+      ${pkgs.calamares-nixos-extensions}/lib/calamares/modules/nixos/main.py $out ${lib.version} < "$computersPath"
+  '';
+
+  system = name: more: sonaSystem {
+    dir = computers.${name}.dir or ./installer;
+    users = [ computers.${name}.who.answers.username ];
+    modules = [ "${settings}/${name}/etc/nixos/configuration.nix" ]
+      ++ lib.catAttrs "hardware" (kindsOf computers.${name})
+      ++ [{ sona.programChoice = lib.mkForce config.sona.programChoice; }]
+      ++ more;
+  };
+  first = system "first" [ ];
+  # The others have the packages of the first (which must not refuse
+  # Broadcom's driver, so the first has it). They are the same for all, but
   # each would work them out again: 13 GB of memory instead of 7.
-  another = who: dir: kinds: computer who dir (kinds ++ [
-    (_: {
-      nixpkgs.pkgs = first.pkgs;
-      nixpkgs.config = lib.mkForce { };
-      nixpkgs.overlays = lib.mkForce [ ];
-    })
-  ]);
+  another = name: system name [{
+    nixpkgs.pkgs = first.pkgs;
+    nixpkgs.config = lib.mkForce { };
+    nixpkgs.overlays = lib.mkForce [ ];
+  }];
   # Only its recipe: nothing of the computer itself is made for the disc.
   recipe = system: builtins.unsafeDiscardOutputDependency system.config.system.build.toplevel.drvPath;
 
-  examples = {
-    pairs = [ (map recipe [ first (another otto broadcom [ bios intel ]) ]) ];
-    others = map recipe [
-      (another otto ./installer [ uefi amd ])
-      (another anna ./installer [ bios encrypted otherFileSystems virtualMachine ])
-      (another otto ./installer [ uefi encrypted intel (nvidia "stable" true "intelBusId") ])
-      (another anna ./installer [ bios amd (nvidia "legacy_580" false "amdgpuBusId") ])
-    ];
-  };
+  recipes = [ (recipe first) ] ++ map (name: recipe (another name)) (lib.attrNames (removeAttrs computers [ "first" ]));
 
   # While the disc is worked out, this is made, and its answer read.
   parts = builtins.fromJSON (builtins.unsafeDiscardStringContext (builtins.readFile
     (pkgs.runCommand "sona-offline-parts.json"
       {
         nativeBuildInputs = [ pkgs.python3 ];
-        examples = builtins.toJSON examples;
-        passAsFile = [ "examples" ];
+        recipes = builtins.toJSON recipes;
+        passAsFile = [ "recipes" ];
       } ''
-      python3 -I ${./installer/offline-parts.py} < "$examplesPath" > $out
+      python3 -I ${./installer/offline-parts.py} < "$recipesPath" > $out
     '')));
 in
 {

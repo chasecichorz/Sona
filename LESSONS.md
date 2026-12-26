@@ -1602,6 +1602,14 @@ a virtual machine.
   minutes, 0.5 GB of the new disk. So: let a test look at what was made,
   and not at an exit status alone; see it fail once, on purpose; and when
   a number can't be right, stop there.
+- With that mended the test installed Sona without the internet, and the
+  installer's window still could not. The test wrote the new computer's
+  settings itself, as a copy of what the installer writes, and the copy
+  lacked one line: "programs.firefox.enable". It had lacked others before
+  (December 20). A copy of what a program does tests the copy. Now the
+  test, and the list of what the big disc carries, run the installer's own
+  code (installer/without-window.py). And going through the window once
+  belongs to it still: that is how this was found.
 - The big disc takes 7 GB of memory to work out, for the computers in
   offline-install.nix, and "nix build" keeps it until the disc is packed.
   Work it out first, and build the recipe that comes out:

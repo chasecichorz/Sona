@@ -3258,8 +3258,12 @@
                   # (checks/installer-newest-test.py).
                   python3 ${./checks/installer-newest-test.py} ${sonaTestRoot}
                   # What the big disc carries for an installation without the
-                  # internet (checks/offline-parts-test.py).
+                  # internet (checks/offline-parts-test.py), and the
+                  # installer's own code without its window, which writes the
+                  # settings for that (checks/without-window-test.py).
                   python3 ${./checks/offline-parts-test.py} ${sonaTestRoot}
+                  python3 ${./checks/without-window-test.py} \
+                    ${bigDisc.calamares-nixos-extensions}/lib/calamares/modules/nixos/main.py ${sonaTestRoot}
                   touch $out
                 '';
                 parts = [

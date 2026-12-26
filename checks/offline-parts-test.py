@@ -5,11 +5,14 @@ What the big disc must carry so that Sona installs without the internet
 (installer/offline-parts.py), with small made-up recipes: which parts an
 installation makes itself, and that all that goes into those is found, and
 nothing else. And that the computers it is worked out for (offline-install.nix)
-know every kind of hardware that the installer sets up."""
+have every kind of hardware that the installer sets up. (What the installer
+writes for them: checks/without-window-test.py.)"""
 
+import functools
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -48,9 +51,8 @@ def recipe(name, parts=(), outputs=("out",), here=False, old=False, download=Fal
     return path
 
 
-def ask(pairs, others=()):
-    done = subprocess.run([sys.executable, "-I", PROGRAM], input=json.dumps({"pairs": pairs, "others": list(others)}),
-                          capture_output=True, text=True)
+def ask(*systems):
+    done = subprocess.run([sys.executable, "-I", PROGRAM], input=json.dumps(systems), capture_output=True, text=True)
     return done, {(os.path.basename(p)[33:-4], o) for p, o, _ in json.loads(done.stdout)} if done.returncode == 0 else set()
 
 
@@ -62,41 +64,54 @@ editor = recipe("editor", [(compiler, "out"), (editor_source, "out")], outputs=(
 library = recipe("library", [(compiler, "out")], outputs=("out", "dev"))
 shell = recipe("shell", [(compiler, "out")])
 driver = recipe("driver", [(compiler, "out")])
+packer = recipe("packer", [(compiler, "out")])
 service = recipe("service", [(shell, "out"), (library, "out")], here=True, old=True)    # everyone's
+# Names say little: this is no download, as another "picture" is, and that is one.
+frame = recipe("picture", [(packer, "out")], outputs=("frame",))
+film = recipe("game-folder", download=True, outputs=("film",))
 
 
-def system(person, *more):
+@functools.lru_cache(None)
+def game(kind):
+    return recipe("game-folder", [(packer, "out")], mark=kind)
+
+
+@functools.lru_cache(None)
+def drawing(what):
+    return recipe("picture", download=True, mark=what)
+
+
+def system(person, *more, kind="plain", picture="flower"):
     words = recipe("languages", [(compiler, "out"), (library, "dev")], mark=person)
     settings = recipe("settings", [(shell, "out")], here=True, mark=person)
     programs = recipe("programs", [(editor, "out", "man")] + [(m, "out") for m in more], here=True)
-    return recipe("system", [(p, "out") for p in (words, settings, service, programs)], here=True, mark=person)
+    return recipe("system", [(p, "out") for p in (words, settings, service, programs, game(kind), drawing(picture))]
+                  + [(frame, "frame"), (film, "film")], here=True, mark=person)
 
 
 anna, otto = system("anna"), system("otto")
-done, needed = ask([[anna, otto]])
+plain = {("compiler", "out"), ("library", "dev"), ("library", "out"), ("shell", "out"), ("editor", "out"), ("editor", "man"),
+         ("game-folder", "out"), ("game-folder", "film"), ("picture", "out"), ("picture", "frame")}
+done, needed = ask(anna, otto)
 check("it is found", done.returncode == 0, done.stderr)
-check("all that goes into the parts made there, and only the outputs that are asked for", needed == {
-    ("compiler", "out"), ("library", "dev"), ("library", "out"), ("shell", "out"), ("editor", "out"), ("editor", "man")},
-    sorted(needed))
+check("all that goes into the parts made there, and only the outputs that are asked for", needed == plain, sorted(needed))
 check("not what is made there itself", not needed & {(n, "out") for n in ("languages", "settings", "service", "programs")})
-check("nor what only a package is made of", not needed & {("source", "out"), ("compiler-source", "out")})
+check("nor what only a package is made of", not needed & {("source", "out"), ("compiler-source", "out"), ("packer", "out")})
 first = json.loads(done.stdout)[0]
 check("each with its recipe and its path", len(first) == 3 and os.path.exists(first[0]) and first[2].startswith(STORE), first)
-done, needed = ask([[anna, otto]], [system("anna", driver)])
-check("what another kind of computer needs is there too", ("driver", "out") in needed, sorted(needed))
-lonely = recipe("languages", [(driver, "out")], mark="of another kind")
-done, needed = ask([[anna, otto]], [recipe("system", [(lonely, "out")], here=True)])
-check("what depends on the person's answers is known by its name there", ("driver", "out") in needed
-      and ("languages", "out") not in needed, sorted(needed))
+done, needed = ask(anna, otto, system("anna", driver))
+check("what another kind of computer needs is there too", needed == plain | {("driver", "out")}, sorted(needed))
+done, needed = ask(anna, otto, system("anna", kind="with another card"))
+check("what each kind has in a form of its own is made there", needed == plain - {("game-folder", "out")} | {("packer", "out")},
+      sorted(needed))
+done, needed = ask(anna, otto, system("anna", picture="tree"))
+check("but a download is not, although there are two of one name", needed == plain, sorted(needed))
 
 print("What can't be right:")
-done, _ = ask([[anna, anna]])
-check("two of a pair that are the same", done.returncode != 0 and "differ in nothing" in done.stderr, done.stderr)
-other = system("otto", recipe("tool", [(recipe("tool-source", download=True), "out")]))
-done, _ = ask([[anna, other]])
-check("two that are not of one kind", done.returncode != 0 and "tool-source, which is downloaded" in done.stderr, done.stderr)
+done, _ = ask(anna, anna)
+check("computers that are all the same", done.returncode != 0 and "are all the same" in done.stderr, done.stderr)
 fetched = recipe("film", download=True, here=True)
-done, _ = ask([[anna, otto]], [system("anna", fetched)])
+done, _ = ask(anna, otto, system("anna", fetched))
 check("something that each installation downloads", done.returncode != 0
       and "each installation downloads film itself" in done.stderr, done.stderr)
 
@@ -106,11 +121,11 @@ with open(os.path.join(TOP, "offline-install.nix")) as f:
 spec = importlib.util.spec_from_file_location("hardware", os.path.join(TOP, "installer", "sona-hardware.py"))
 hardware = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hardware)
-for kind, guest in hardware.GUESTS.items():
-    check(f"virtual machine: {guest['name']} ({kind})", all(line in computers for line in guest["lines"]), guest["lines"])
+kinds = " ".join(re.findall(r"kinds = \[(.*)\];", computers))
+check("virtual machines, and all that NixOS finds in a computer", "virtualMachines" in kinds and "everyHardware" in kinds, kinds)
 drivers = {hardware.nvidia_driver(card) for card in range(0x10000)} - {None}
-check("NVIDIA's drivers", len(drivers) > 1 and all(
-    f'(nvidia "{package}" {str(open_modules).lower()} ' in computers for package, open_modules in drivers), drivers)
+have = {hardware.nvidia_driver(int(card)) for card in re.findall(r"\(nvidia (\d+) ", kinds)}
+check("NVIDIA's drivers", len(drivers) > 1 and have == drivers, f"{have}, and not {drivers}")
 with open(os.path.join(TOP, "installer", "examples", "broadcom", "sona-hardware.json")) as f:
     check("Broadcom's Wi-Fi driver", json.load(f) == {"broadcom-wl": True})
 
