@@ -9,7 +9,9 @@ leaves it), typed on a hidden display:
   that the lists are there, and the line is gone;
 - when the lists came by themselves meanwhile (sona-package-lists.service),
   the page has no such line when it is opened again, and Enter on a line that
-  still stands there asks for no password.
+  still stands there asks for no password;
+- a list of another source that comes later is noticed too, and a search that
+  is still going on when the page is left and opened again keeps its answer.
 
 It is part of the manager-window check (flake.nix), which runs it in Nix's
 sandbox, with a private /etc (bubblewrap) whose os-release says Arch:
@@ -42,19 +44,23 @@ for folder in (OUT, BIN, HOME, RUN, LISTS):
     os.makedirs(folder, exist_ok=True)
 os.chmod(RUN, 0o700)
 CALLS, LOG = os.path.join(OUT, "calls"), os.path.join(OUT, "sona.log")
-SOURCES = {"core": ["bash"], "extra": ["vlc"], "sona": ["zz-test-radio"]}
+SOURCES = {"core": ["bash"], "extra": ["vlc"], "sona": ["zz-test-radio", "zz-test-synth"]}
+SLOW = os.path.join(WORK, "slow")
 
 # ----- Sona Manager as Arch has it: its data beside it, and made-up programs -----
 TREE = os.path.join(WORK, "sona-manager")
 shutil.copytree(os.path.join(SONA, "sona-tools"), TREE, copy_function=shutil.copyfile, dirs_exist_ok=True)
 for name, data in (("catalog.json", []),
-                   ("popular.json", [["Sound", "vlc", "VLC", "plays videos and music"]]),
+                   ("popular.json", [["Sound", "vlc", "VLC", "plays videos and music"],
+                                     ["Sound", "zz-test-synth", "Test Synth", "makes music"]]),
                    ("team.json", {"zz-test-radio": {"name": "Test Radio", "about": "plays stations", "by": "Test"}})):
     with open(os.path.join(TREE, name), "w") as f:
         json.dump(data, f)
 STANDIN = f"""#!{sys.executable} -I
-import os, sys
+import os, sys, time
 name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+if name == "pacman-conf" and os.path.exists({SLOW!r}):
+    time.sleep(1.5)
 lists, sources = {LISTS!r}, {SOURCES!r}
 there = [n for n in sources if os.path.exists(os.path.join(lists, n + ".db"))]
 if name == "pacman-conf":
@@ -126,9 +132,9 @@ def key(*keys):
         xdo("key", "--clearmodifiers", k)
 
 
-def lists(there):
+def lists(there, sources=tuple(SOURCES)):
     """The lists come, or this is a computer without them again."""
-    for name in SOURCES:
+    for name in sources:
         path = os.path.join(LISTS, name + ".db")
         if there:
             open(path, "w").close()
@@ -142,6 +148,24 @@ def programs():
     key("Tab", "Tab")
     time.sleep(0.7)
     return focus()
+
+
+def lines():
+    """Every line of Programs from the top."""
+    key("Home")
+    seen = []
+    while focus() not in seen:
+        seen.append(focus())
+        key("Down")
+    return seen
+
+
+def leave_and_come_back():
+    key("alt+i")
+    check(wait(lambda: focus() == "Installed Programs", 10), "Alt+I goes to Installed Programs", focus())
+    key("alt+l")
+    check(wait(lambda: focus() == "All Software", 10), "Alt+L comes back to All Software", focus())
+    time.sleep(1.5)
 
 
 def opened():
@@ -216,14 +240,45 @@ try:
             time.sleep(1.5)
             key("Home")
         else:
-            key("alt+i")
-            check(wait(lambda: focus() == "Installed Programs", 10), "Alt+I goes to Installed Programs", focus())
-            key("alt+l")
-            check(wait(lambda: focus() == "All Software", 10), "Alt+L comes back to All Software", focus())
-            time.sleep(1.5)
+            leave_and_come_back()
             programs()
         check(a_program(), what + ": its first line is a program", focus())
         close(window)
+
+    # ----- Arch's own lists are there, and the one of another source comes later -----
+    lists(False)
+    lists(True, ("core", "extra"))
+    window = opened()
+    programs()
+    seen = lines()
+    check(any("VLC" in x for x in seen) and not any("Test Synth" in x or FIRST in x for x in seen),
+          "without the list of one source, the programs of the others are there", repr(seen))
+    lists(True, ("sona",))
+    leave_and_come_back()
+    programs()
+    seen = lines()
+    check(any("Test Synth" in x for x in seen), "once it came, its programs are there too", repr(seen))
+    close(window)
+
+    # ----- a search goes on while the page is left -----
+    lists(False)
+    window = opened()
+    for words in ("synth", "radio"):  # the first one reads the lists (there are none)
+        key("ctrl+f", "ctrl+a")
+        xdo("type", words)
+        before = len(log())
+        if words == "radio":
+            open(SLOW, "w").close()
+        key("Return")
+        if words == "radio":
+            leave_and_come_back()
+            os.unlink(SLOW)
+        said = wait(lambda: [x for x in log()[before:].splitlines() if x.startswith("said: ")
+                             and (" program" in x or "missing here" in x)], 25)
+        check(said, f"a search for {words} answers" + (", though the page was left meanwhile" if words == "radio" else ""),
+              log()[before:][-700:])
+        time.sleep(1)
+    close(window)
     with open(CALLS) as f:
         check(f.read() == asked, "no password was asked for but the first time")
     check("Traceback" not in log(), "no errors in Sona Manager's output", log()[-3000:])

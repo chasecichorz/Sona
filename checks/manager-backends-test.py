@@ -468,7 +468,7 @@ with tempfile.TemporaryDirectory() as tmp:
             '{"id":"dictation","name":"Dictation","minimal":true,"about":"speech"}]')
         (folder / "team.json").write_text('{"missing":{"name":"Not built","about":"sample","by":"test"}}')
         query.side_effect = [["sona-tray 1", "linda-git 2"], ["linda-git", "sona-tray"],
-                             ["/var/lib/pacman/"], [], ["sona-tray", "sona-dictate"]]
+                             ["/no-lists-here/"], ["/no-lists-here/"], [], ["sona-tray", "sona-dictate"]]
         assert [p["id"] for p in arch.edition(True)] == ["sona-dictate"]
         assert [p["id"] for p in arch.edition(False)] == ["sona-tray", "sona-dictate"]
         assert not arch.catalog()[-1]["available"]
@@ -897,7 +897,9 @@ with tempfile.TemporaryDirectory() as tmp:
         refuses(lambda: shop.needs("nowhere"), "No repository or the AUR has")
         # What none of the others has may be in the source that has no list, and is said so.
         assert not arch.no_lists_yet() and picks() == {"nano": True, "nowhere": None, "sona-jukebox": True}
-        assert arch.edition_picks(False) == ({"nano": "nano", "nowhere": "nowhere"}, [])
+        # An edition picks only what is there for sure: one that isn't found would stop them all.
+        assert arch.edition_picks(False) == ({"nano": "nano"}, " Unavailable in your repositories: nowhere. The "
+            "software source jenux did not answer, so what only it has can't be found yet."), arch.edition_picks(False)
         try:
             arch.change("add", ["nowhere"], lambda line: None)
         except RuntimeError as e:
@@ -912,10 +914,15 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "lists of programs" in text and "jenux" not in text and arch.without_list() == [], text
         # With all of them there, what is in none of them can't be had.
         assert picks(opened=False) == picks() == {"nano": True, "nowhere": False, "sona-jukebox": True}
-        assert arch.edition_picks(False) == ({"nano": "nano"}, ["nowhere"])
+        assert arch.edition_picks(False) == ({"nano": "nano"}, " Unavailable in your repositories: nowhere.")
         # Another thread of the window may forget what is known just while it is read.
         with patch.object(arch, "without_list", side_effect=lambda: arch.refresh() or []):
             assert picks() == {"nano": True, "nowhere": False, "sona-jukebox": True}
+        # A list that could not be read (it is damaged, say) says nothing, until a new one is there.
+        with patch.object(arch, "without_list", side_effect=RuntimeError("could not read it")):
+            assert picks() == {"nano": None, "nowhere": None, "sona-jukebox": None}
+        os.utime(lists / "extra.db", (time.time() + 9,) * 2)
+        assert picks(opened=False) == {"nano": True, "nowhere": False, "sona-jukebox": True}, picks(opened=False)
         assert "not available" in said_of("nowhere") and "Enter picks it" in said_of("nano")
         assert conf.read_text().count("Server") == 4 and not (Path(tmp) / "state").exists()  # nothing else changed
         (lists / "jenux.db").unlink()

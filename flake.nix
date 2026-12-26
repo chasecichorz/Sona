@@ -3012,6 +3012,7 @@
               # stand-ins of its own (checks/all-software-arch-test.py).
               cp -r $t/etc $t/etc-arch
               printf 'ID=arch\nNAME="Arch Linux"\n' > $t/etc-arch/os-release
+              echo 'wheel:x:998:' >> $t/etc-arch/group
               ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --bind $t/etc-arch /etc -- \
                 ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
                 ${python}/bin/python3 ${./checks/all-software-arch-test.py} $t/tree \

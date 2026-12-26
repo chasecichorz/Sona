@@ -19346,13 +19346,12 @@ def run_gui(update=False, tab=None, fix=None):
             if backend.no_lists_yet():
                 self.tell(self.SW_LISTS_NOTE, True)
                 return
-            picks, missing = backend.edition_picks(minimal)
+            picks, others = backend.edition_picks(minimal)
             self.picked.update(picks)
             self.update_pick_buttons()
             self.refresh_popular()
             self.tell(f"Picked {len(picks)} programs. Control+Enter reviews all picks. "
-                      "Your other programs stay installed." +
-                      (" Unavailable in your repositories: " + ", ".join(missing) + "." if missing else ""))
+                      "Your other programs stay installed." + others)
 
         def sw_popular_item(self, row=None):
             """(category, name, label, description, state) of one of Sona's picks:
@@ -21438,10 +21437,10 @@ def run_gui(update=False, tab=None, fix=None):
             self.sw_again = False
             self.sw_stale = True
             self.sw_no_lists = False
+            self.sw_lists = None
             self.fill(self.sw_kinds, self.sw_views())
             self.sw_kinds.connect("row-selected", self.sw_kind_chosen)
-            # Without Arch's lists it looks again each time: they may have come by themselves.
-            page.on_show = lambda: self.sw_refill() if self.sw_stale or self.sw_no_lists else None
+            page.on_show = self.sw_shown
             page.search_widget = self.sw_find
             self.add_tab(page, "A_ll Software",
                          [self.sw_kinds, self.sw_find, self.sw_list] + btns
@@ -21587,6 +21586,17 @@ def run_gui(update=False, tab=None, fix=None):
                 return "local" in self.sw_cache
             return ("libs" if source == "libs" else "sync") in self.sw_cache
 
+        def sw_lists_now(self):
+            """On Arch: which lists of programs this computer has now, and from when."""
+            return backend.lists_now() if on_arch() else None
+
+        def sw_shown(self):
+            """The page is opened: it is filled again when something changed since it was
+            filled. On Arch the lists of programs may have come by themselves meanwhile. (Not
+            while work goes on: a search would lose its answer. The next time notices it.)"""
+            if self.sw_stale or (not self.busy and self.sw_lists_now() != self.sw_lists):
+                self.sw_refill()
+
         def sw_refill(self, announce=False, announce_toggle=False, focus=False, online=False,
                       quiet=False):
             """Fill Programs for the chosen category, or for the search."""
@@ -21611,15 +21621,16 @@ def run_gui(update=False, tab=None, fix=None):
             sw = backend.tools()
 
             def fn(log=None):
-                no_lists = on_arch() and backend.no_lists_yet()
-                if self.sw_no_lists and not no_lists:
-                    # They came since the list was filled last: what can be had is known now.
+                lists = self.sw_lists_now()
+                if lists != self.sw_lists:
+                    # One came, or a newer one: what was read from them before is old.
                     for key in ("sync", "all", "categorized"):
                         self.sw_cache.pop(key, None)
-                self.sw_no_lists = no_lists
+                    self.sw_lists = lists
+                self.sw_no_lists = on_arch() and backend.no_lists_yet()
                 curated = curated_software(include_core=show_core or bool(words))
                 catalog = self.sw_load(source) if source else []
-                found, note = [], self.SW_LISTS_NOTE if no_lists else ""
+                found, note = [], self.SW_LISTS_NOTE if self.sw_no_lists else ""
                 if online and words and (on_arch() or flatpak_on()):
                     try:
                         found = sw.aur_search(words) if on_arch() else sw.flathub(words)
