@@ -128,7 +128,7 @@ if me == "nix":
 runs = [l for l in open(os.environ["LOG"]) if '"nixos-install"' in l and '"lock"' in l] if os.path.exists(os.environ["LOG"]) else []
 etc = os.environ["ETC"]
 note(lock=open(os.path.join(etc, "flake.lock")).read(), links=sorted(os.listdir(os.environ["PROFILES"])),
-     stores=os.environ.get("NIX_CONFIG"),
+     told=dict(line.split(" = ") for line in os.environ.get("NIX_CONFIG", "").splitlines()),
      choice=json.load(open(os.path.join(etc, "sona-programs.json"))) if "sona-programs.json" in os.listdir(etc) else None,
      pins=open(os.path.join(etc, "sona-app-pins.json")).read() if "sona-app-pins.json" in os.listdir(etc) else None)
 n = len(runs) + 1
@@ -242,6 +242,27 @@ def failed(first, *others):
     return b"".join(fault(f"Cannot build '\x1b[35;1m{path}\x1b[0m'.\n       Reason: \x1b[31;1m{why}\x1b[0m.\n       "
                           f"Output paths:\n         \x1b[35;1m{path[:-4]}\x1b[0m") for path, why in
                     [(first[0], "builder failed with exit code 1"), *((o[0], "1 dependency failed") for o in others)])
+
+
+spec = importlib.util.spec_from_file_location("newest", PROGRAM)
+newest = importlib.util.module_from_spec(spec)
+sys.dont_write_bytecode = True
+spec.loader.exec_module(newest)
+
+
+def less_at_once(memory=None, cores=None):
+    """What it tells Nix to make at the same time, on this computer or on one
+    with so many GB of MEMORY and CORES."""
+    real = os.sysconf, os.cpu_count
+    if memory:
+        os.sysconf = lambda name: {"SC_PAGE_SIZE": 4096, "SC_PHYS_PAGES": int(memory * 2**30 / 4096)}[name]
+        os.cpu_count = lambda: cores
+    try:
+        newest.less_at_once()
+    finally:
+        os.sysconf, os.cpu_count = real
+        del os.environ["NIX_CONFIG"]
+    return {name: str(value) for name, value in newest.TOLD.items()}
 
 
 def alive(numbers):
@@ -363,25 +384,33 @@ check("without clearing away what is there", "system-1-link" in installs[1]["lin
       and not any("gc" in c["args"] for c in calls), calls)
 check("the installer counts its percentages anew", done.stdout.splitlines().count("SONA-AGAIN") == 1)
 SONAS = fault(f"unable to download '{SONA}/8pga4pj15p7y.narinfo': Could not resolve hostname (6)")
+# When it has to make many parts itself, it makes less at the same time.
+LESS = less_at_once()
+WITHOUT_SONA = {"substituters": f"{STORE}/", **LESS}
 done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, messages=[SONAS, b""])
 check("only for a moment, and it was a file of Sona's own store: it goes on at once", done.returncode == 0
-      and said == [NEWER] and [c["stores"] for c in installs] == [None] * 2 and "SONA-AGAIN" in done.stdout, (said, installs))
+      and said == [NEWER] and [c["told"] for c in installs] == [{}] * 2 and "SONA-AGAIN" in done.stdout, (said, installs))
 done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, sona="nny", messages=[SONAS, b""])
 check("only Sona's own server is gone, for a minute: it waits for that one", done.returncode == 0
-      and said == [NEWER] and [c["stores"] for c in installs] == [None] * 2, (said, installs))
+      and said == [NEWER] and [c["told"] for c in installs] == [{}] * 2, (said, installs))
 done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, sona="n", minute=0.1, messages=[SONAS, SONAS, b""])
 check("for longer: it goes on without that one, and says so once", done.returncode == 0 and said == [
     NEWER, "Sona's own server does not answer. This computer now makes the parts from there itself, which takes longer."]
-      and [c["stores"] for c in installs] == [None] + [f"substituters = {STORE}/"] * 2, (said, installs))
+      and [c["told"] for c in installs] == [{}] + [WITHOUT_SONA] * 2, (said, installs))
 done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, sona="n", store="yyny", minute=0.1, messages=[
     SONAS, fault(f"unable to download '{STORE}{PART}': Timeout (28)"), b""])
 check("NixOS's store is always asked", done.returncode == 0 and len(said) == 4 and said[2:] == [GONE, BACK]
-      and [c["stores"] for c in installs] == [None] + [f"substituters = {STORE}/"] * 2, (said, installs))
+      and [c["told"] for c in installs] == [{}] + [WITHOUT_SONA] * 2, (said, installs))
 done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, minute=0.03, sona=lambda: "yn"[len(
     [c for c in called() if c["me"] == "nixos-install"]) < 2], messages=[
     SONAS, fault(f"unable to download '{STORE}{PART}': Timeout (28)"), b""])
 check("and Sona's too, once it answers again", done.returncode == 0 and len(said) == 2
-      and [c["stores"] for c in installs] == [None, f"substituters = {STORE}/", None], (said, installs))
+      and [c["told"] for c in installs] == [{}, WITHOUT_SONA, LESS], (said, installs))
+for memory, cores, parts, processes in ((3.8, 4, 1, 1), (5.8, 6, 1, 2), (7.6, 8, 1, 3), (15.5, 4, 1, 4), (31, 20, 3, 5),
+                                        (62, 128, 7, 4), (1.9, 2, 1, 1)):
+    got = less_at_once(memory, cores)
+    check(f"{memory} GB of memory and {cores} cores: {parts} at the same time, {processes} processes each",
+          got == {"max-jobs": str(parts), "cores": str(processes)}, got)
 done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, store="ynny")
 check("the installation fails in some other way while it is gone: the same", done.returncode == 0
       and said == [NEWER, GONE, BACK] and [c["lock"] for c in installs] == [NEWEST] * 2, (said, installs))
@@ -461,6 +490,16 @@ for what, messages, more in (
     check(f"{what}: then nothing is left out, and the disc's Sona is tried", done.returncode == 0 and len(said) == 2
           and [(c["lock"], c["choice"]) for c in installs] == [(NEWEST, WISH), (DISC, WISH)], (said, installs))
 
+print("The memory is full, and the kernel ends Nix:")
+FULL = "The memory of this computer was full. The installation goes on, and does less at the same time."
+done, said, calls, installs = run(DISC, NEWEST, [137, 137, 0], pins=PINS)
+check("it goes on with the same, and does less at the same time", done.returncode == 0 and said == [NEWER, FULL, FULL]
+      and [(c["lock"], c["told"]) for c in installs] == [(NEWEST, {}), (NEWEST, LESS), (NEWEST, LESS)], (said, installs))
+check("what is made by then is kept", "system-1-link" in installs[2]["links"] and not any("gc" in c["args"] for c in calls))
+done, said, calls, installs = run(DISC, NEWEST, [137] * 9, pins=PINS)
+check("again and again: it ends, and says why", done.returncode == 137 and len(installs) == 4
+      and done.stdout.splitlines()[-1] == REASON + "The memory of this computer was full.", (done.returncode, said))
+
 print("Why it failed:")
 for what, messages, reason in (
         ("a download", failed(FILE, STEAM, PATH, SYSTEM), "A file for steam-audio-4.8.1 could not be downloaded."),
@@ -527,10 +566,6 @@ check("without a flake nothing is looked up", done.returncode == 0 and len(calls
 done, said, calls, installs = run("{}", NEWEST, [0])
 check("a lock it can't read is left alone", done.returncode == 0 and [c["lock"] for c in installs] == ["{}"])
 
-spec = importlib.util.spec_from_file_location("newest", PROGRAM)
-newest = importlib.util.module_from_spec(spec)
-sys.dont_write_bytecode = True
-spec.loader.exec_module(newest)
 started, popen = [], subprocess.Popen
 
 

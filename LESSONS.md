@@ -1638,6 +1638,12 @@ a virtual machine.
   warning, so a test with a new, empty cache shows the wrong thing. When
   Sona's own server is silent for three minutes, the installer leaves it
   out ("substituters" in NIX_CONFIG), and Nix makes the parts itself.
+- Making them needs memory. Nix makes as many parts at once as there are
+  cores, each with as many processes, and "nix build" of a whole system
+  holds 4 GB meanwhile. With 6 GB of memory the kernel ended Nix (exit
+  status 137), and the installation with it. Now it makes only as much at
+  the same time as fits (less_at_once), and when the memory is full all
+  the same, it goes on where it was: what is made by then is kept.
 - The big disc takes 7 GB of memory to work out, for the computers in
   offline-install.nix, and "nix build" keeps it until the disc is packed.
   Work it out first, and build the recipe that comes out:

@@ -86,9 +86,9 @@ GITHUB = ("for h in github.com codeload.github.com api.github.com raw.githubuser
           "iptables -I OUTPUT -d 140.82.112.0/20 -j REJECT; iptables -I OUTPUT -d 185.199.108.0/22 -j REJECT; "
           "if curl -sI -m 8 https://github.com >/dev/null; then echo GITHUB-STILL-ANSWERS; else echo GITHUB-CUT-OFF; fi")
 # Nobody answers there any more, when most of the parts are still to come.
-SONA = ("a=$(getent ahosts sonalinux.com | cut -d' ' -f1 | sort -u); test -n \"$a\" && (sleep 150; for x in $a; do case $x in "
-        "*:*) ip6tables -I OUTPUT -d $x -j DROP;; *) iptables -I OUTPUT -d $x -j DROP;; esac; done; touch /tmp/sona-gone) "
-        ">/dev/null 2>&1 </dev/null &")
+SONA = ("echo 'sleep 100; for x in $(getent ahosts sonalinux.com | cut -d\" \" -f1 | sort -u); do case $x in "
+        "*:*) ip6tables -I OUTPUT -d $x -j DROP;; *) iptables -I OUTPUT -d $x -j DROP;; esac; touch /tmp/sona-gone; done' "
+        "> /tmp/cut-sona && systemd-run --quiet --setenv=PATH=\"$PATH\" bash /tmp/cut-sona")
 
 
 def main():
@@ -250,7 +250,10 @@ def install(machine, line, choice, net, say, log, keep=False):
             return 1
         say("GitHub is cut off; the rest of the internet works")
     if net == "nosona":
-        run(SONA, 60)
+        status, out = run(SONA, 60)
+        if status != 0:
+            say("FAIL: Sona's own server can't be cut off\n" + out[-600:])
+            return 1
     answers = {**ANSWERS, "packagechooser_packagechooser": CHOICES[choice]}
     if keep:
         answers["also"] = '\n  boot.kernelParams = [ "console=tty0" "console=ttyS0,115200" ];'

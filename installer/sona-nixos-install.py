@@ -22,7 +22,8 @@ and
   4. waits when the connection to the internet is gone, and then goes on
      where it was. Nix gives a file five tries, all within a second or two,
      so a Wi-Fi that dropped for a moment ended the whole installation. When
-     only Sona's own server is gone, what that has is made here instead;
+     only Sona's own server is gone, what that has is made here instead, with
+     as much at the same time as the computer's memory allows;
   5. leaves out the programs that can't be downloaded just then. Some of
      Sona's programs may only be passed on by their makers, so their files
      come from half a dozen other servers, and one of those that did not
@@ -73,6 +74,8 @@ STORE = os.environ.get("SONA_NIXOS_STORE", "https://cache.nixos.org")
 # sixty times as long. A little less than a minute, or sona-install-speech
 # would say "Still working" in between.
 MINUTE = float(os.environ.get("SONA_MINUTE", "55"))
+# What Nix is told beside the disc's own settings (tell_nix).
+TOLD = {}
 # With less room than this on the new disk, a download may have failed for that.
 ROOM = 500_000_000
 # A recipe (.drv) of Nix's: how a fault names it, and how one begins that makes
@@ -514,12 +517,29 @@ def back():
     return False
 
 
+def tell_nix(**settings):
+    """Settings for Nix from now on. None: as the disc has it."""
+    TOLD.update({name.replace("_", "-"): value for name, value in settings.items()})
+    os.environ["NIX_CONFIG"] = "".join(f"{name} = {value}\n" for name, value in TOLD.items() if value)
+
+
+def less_at_once():
+    """Has Nix make only so much at the same time as fits into the memory, 2
+    GB for each process. Left alone, a computer with six cores makes six
+    parts, each with six processes, while Nix itself holds 4 GB: 6 GB of
+    memory were full, and that ended the installation."""
+    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    parts = max(1, int(memory / 8))
+    tell_nix(max_jobs=parts, cores=max(1, min(os.cpu_count() or 1, int(memory / 2 / parts))))
+
+
 def only_stores_that_answer():
     """Nix ends with a fault when a store that answered it before is down,
     although it can do without: what Sona's own store has can be made here. So
     one that is silent for three minutes is left out until it answers again.
     Never NixOS's: then Nix would make everything itself, for hours."""
-    left_out = os.environ.pop("NIX_CONFIG", None)
+    left_out = TOLD.get("substituters")
+    tell_nix(substituters=None)
     try:
         stores = (ask_nix(60, "config", "show", "substituters").splitlines() or [""])[-1].split()
     except (OSError, subprocess.SubprocessError) as trouble:
@@ -531,7 +551,8 @@ def only_stores_that_answer():
         time.sleep(min(5, MINUTE / 2))
     if silent:
         log("without the stores that do not answer: " + " ".join(silent))
-        os.environ["NIX_CONFIG"] = "substituters = " + " ".join(store for store in stores if store not in silent)
+        tell_nix(substituters=" ".join(store for store in stores if store not in silent))
+        less_at_once()
         if not left_out:
             say("Sona's own server does not answer. This computer now makes the parts from there itself, which "
                 "takes longer.")
@@ -601,6 +622,7 @@ def main(argv):
             put_back(folder, discs)
             files = {}
     there, left_out = generations(root), {}
+    full = 3    # so many times it goes on after the memory was full
     while (status := install(argv, messages := Nix())) > 0:
         recipes = {path: text_of(root, path[1:]) or "" for path in RECIPE.findall("\n".join(messages.faults))}
         if again and (messages.lost or not connected()):
@@ -612,6 +634,17 @@ def main(argv):
             print("SONA-AGAIN", flush=True)
             continue
         if folder and recipes and go_without(root, folder, recipes, left_out):
+            print("SONA-AGAIN", flush=True)
+            continue
+        if status == 128 + signal.SIGKILL:
+            # The kernel ended Nix. What it has made by now is kept, so it is
+            # nearer to its end each time.
+            if not full:
+                tell_why("The memory of this computer was full.")
+                break
+            full -= 1
+            less_at_once()
+            say("The memory of this computer was full. The installation goes on, and does less at the same time.")
             print("SONA-AGAIN", flush=True)
             continue
         if not files:
