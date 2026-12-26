@@ -105,6 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
     config = Path(tmp) / "root"
     with patch.dict(arch.change.__globals__, {"SNAP_CONFIG": config}), \
             patch.object(arch, "query", return_value=["vim"]) as query, \
+            patch.object(arch, "without_list", return_value=[]), \
             patch.object(arch, "transaction") as transaction:
         refuses(lambda: arch.change("remove", ["orca"], print), "protects")
         refuses(lambda: arch.change("add", ["group"], print), "Not found")
@@ -728,6 +729,159 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "foo 2.0" in text and "Older news" in text and text.index("foo 2.0") < text.index("Older news")
     with patch.dict(arch_globals, {"PACMAN_LOG": log}):
         assert arch.question("update", []) == ask_update  # offline
+
+# The install disc leaves no lists of programs. Then nothing can be found or installed, and no app
+# updated, until each software source gave its list. Those that are there stay as they are.
+with tempfile.TemporaryDirectory() as tmp:
+    lists, conf, log = Path(tmp) / "sync", Path(tmp) / "pacman.conf", Path(tmp) / "pacman.log"
+    lists.mkdir()
+    conf.write_text("[options]\n" + "".join(f"\n[{name}]\nServer = https://{name}.example\n"
+                                            for name in ("core", "extra", "jenux", "sona")))
+    log.write_text("[2026-12-25T09:00:00-0600] [PACMAN] Running 'pacman -Rdd calamares'\n")  # by the installer
+    fetched, dead, ran = [], {"jenux"}, []
+    here = {"bash": "1-1", "sona-jukebox": "1-1", "talking-maps": "1-1", "virtual-cables": "1-1"}
+    new = {name: "2-1" for name in here}
+    needs = {"virtual-cables": ["python-brand-new"]}  # new in Arch
+    gone, clash, upset, once = set(), set(), set(), set()
+
+    def pacman(command, **how):
+        """pacman with four software sources, of which one never answers."""
+        text, code, said = "", 0, ""
+        if command[0] == "timeout":
+            assert command[1:3] == ["--signal=INT", "--kill-after=30"]
+            command = command[4:]
+        used = conf.read_text()
+        if "--config" in command:
+            used = Path(command[command.index("--config") + 1]).read_text()
+        on = [name for name in re.findall(r"^\[(\w+)\]$", used, re.M) if name != "options"]
+        there = [name for name in on if (lists / f"{name}.db").exists()]
+        without = [name for name in on if name not in there]
+        said = "".join(f"warning: database file for '{name}' does not exist (use '-Sy' to download)\n"
+                       for name in without)
+        names = command[command.index("--") + 1:] if "--" in command else []
+        if command[0] == "pacman-conf":
+            said = ""
+            text = {"DBPath": tmp + "/\n", "--repo-list": "\n".join(on), "HookDir": "/etc/pacman.d/hooks/\n",
+                    "--repo": f"Server = https://{'sonalinux.com/arch' if command[2:3] == ['sona'] else 'x.example'}\n",
+                    None: f"RootDir = /\nDBPath = {tmp}/\nNoUpgrade = x\n"}[(command[1:] or [None])[0]]
+        elif command[1] == "-Sy":
+            assert "NoUpgrade" not in used and used.startswith("[options]\nRootDir = /\n"), used
+            name, = on  # one source and no other
+            fetched.append(name)
+            code = 1 if name in dead or name in once else 0
+            once.discard(name)
+            code or (lists / f"{name}.db").touch()
+        elif command[1] == "-Slq":
+            text = ("nano\n" if "extra" in there else "") + ("\n".join(new) if "sona" in there else "")
+        elif command[1] == "-Sl":
+            text = "".join(f"{name} {name}-thing 1-1\n" for name in there if name in on)
+        elif command[1] == "-Ss":
+            text = "extra/nano 9-1\n    Editor\n" if "extra" in there and command[-1] in ("nano", "never") else ""
+            code = 0 if text else 1
+        elif command[1] == "-Qq":
+            text = "".join(f"{name}\n" for name in here)
+        elif command[1] == "-Qlq":
+            text = f"/usr/bin/{command[2]}\n"
+        elif command[1] == "-Qu":
+            text = "".join(f"{name} {here[name]} -> {new[name]}\n" for name in here if here[name] != new[name]
+                           and ("core" if name == "bash" else "sona") in there)
+            code = 0 if text else 1
+        elif without:  # as pacman has it: with any of them missing it works out no change
+            said, code = "error: failed to prepare transaction (could not find database)\n", 1
+        elif command[1:3] == ["-S", "--print"]:
+            text = "\n".join([*names, *needs.get(names[0], ())]) + "\n"
+        elif command[1] == "-Sw":
+            code = 1 if gone.intersection(names) else 0
+        elif command[1:3] == ["-S", "--needed"]:
+            ran.append(names)
+            code = 1 if clash.intersection(names) else 0
+            how["stdout"].write("error: failed to commit transaction (conflicting files)\n" if code else
+                                "error: command failed to execute correctly\n" if upset.intersection(names) else "done\n")
+            code or here.update({name: new[name] for name in names})
+        else:
+            raise AssertionError(command)
+        return subprocess.CompletedProcess(command, code, text, said)
+
+    def update_apps():
+        """What happens to the apps, by the first letters of the words for it."""
+        ran.clear()
+        plan = arch.update_apps(told.append, lambda files: set())
+        return {what: names for what, names in plan.items() if names}
+    told = []
+    with patch("subprocess.run", side_effect=pacman), patch.dict(arch_globals, {
+            "HOOK_SCRATCH": tmp, "PACMAN_CONF": conf, "PACMAN_LOG": log, "PACMAN_OUTPUT": Path(tmp) / "said",
+            "PENDING": Path(tmp) / "none", "STATE": Path(tmp) / "state", "SNAP_CONFIG": Path(tmp) / "none"}):
+        shop = arch_globals["software"]()
+        try:
+            arch.search(["nano"])
+        except RuntimeError as e:
+            assert "no list of Arch's programs yet" in str(e) and "Update apps now" in str(e), e
+        else:
+            raise AssertionError("nothing was said")
+        assert shop.everything() == [] and arch.without_list() == ["core", "extra", "jenux", "sona"]
+        assert arch.time_to_ask()  # a new computer is as old as its install disc
+        dead.add("extra")  # without Arch's own, no app either: is this one good enough for it?
+        for work in (update_apps, lambda: arch.change("add", ["nano"], told.append)):
+            try:
+                work()
+            except RuntimeError as e:
+                assert "lists of Arch's programs. Is the internet" in str(e), e
+            else:
+                raise AssertionError("it went on without Arch's lists")
+        dead.discard("extra")
+        with patch.object(arch, "transaction", return_value=False) as go:
+            assert "Installed" in arch.change("add", ["nano"], lambda line: None)
+        assert fetched == ["core", "extra", "extra", "extra", "jenux", "sona"], fetched
+        assert go.call_args.args[:2] == ("add", ["nano"])
+        assert arch.search(["nano"]) == [("nano", "9-1", "Editor")] and arch.search(["nothing"]) == []
+        assert [row["name"] for row in shop.everything()] == ["nano"]
+        # From now on: only the one that has none is asked again. It is left out, and that is said.
+        del fetched[:]
+        assert arch.lists_ahead()
+        assert update_apps() == {"update": ["sona-jukebox", "talking-maps"], "failed": ["virtual-cables"]}
+        assert fetched == ["jenux", "sona"] and ran == [["sona-jukebox", "talking-maps"]], (fetched, ran)
+        assert "The software source jenux did not work" in told[-1], told
+        # Once the whole system was updated after those lists came, a new package may come too.
+        log.write_text(full_update(f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%S}+0000"))
+        for name in ("core", "extra"):
+            os.utime(lists / f"{name}.db", (time.time() - 3600,) * 2)
+        assert not arch.lists_ahead() and not arch.time_to_ask()
+        assert update_apps() == {"update": ["virtual-cables"]}
+        # One app whose file is gone, and one that can't be installed: the others get theirs.
+        new.update({name: "3-1" for name in new if name != "bash"})
+        gone.add("talking-maps"), clash.add("sona-jukebox")
+        assert update_apps() == {"update": ["virtual-cables"], "later": ["talking-maps", "sona-jukebox"]}
+        assert ran == [["sona-jukebox", "virtual-cables"], ["sona-jukebox"], ["virtual-cables"]], ran
+        assert any("sona-jukebox could not be updated. Pacman failed" in line for line in told), told
+        assert told[-1].startswith("Updated: virtual-cables."), told
+        try:
+            update_apps()  # none of them can be installed: that is no "tries again"
+        except RuntimeError as e:
+            assert "conflicting files" in str(e) and arch.stuck == ["sona-jukebox"], (e, arch.stuck)
+        else:
+            raise AssertionError("nothing was said")
+        # An error after the change (a hook that failed) is said, and nothing is done twice for it.
+        gone.clear(), clash.clear(), upset.add("sona-jukebox")
+        try:
+            update_apps()
+        except RuntimeError as e:
+            assert "error after processing packages" in str(e), e
+        else:
+            raise AssertionError("nothing was said")
+        assert ran == [["sona-jukebox", "talking-maps"]], ran
+        # Sona's own list came only with the second try: it is used all the same.
+        upset.clear(), once.add("sona"), fetched.clear()
+        (lists / "sona.db").unlink()
+        new["talking-maps"] = "4-1"
+        assert update_apps() == {"update": ["talking-maps"]} and fetched == ["jenux", "sona", "sona"], fetched
+        arch.left_out = []
+        dead.add("sona")
+        try:
+            update_apps()
+        except RuntimeError as e:
+            assert "list of Sona's apps" in str(e), e
+        else:
+            raise AssertionError("it went on without Sona's list")
 
 # At login (sona notify) Arch's updates are asked about once a week, not each day that something
 # is new, and a few of the packages are named, not hundreds.
