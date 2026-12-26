@@ -850,7 +850,8 @@ with tempfile.TemporaryDirectory() as tmp:
         try:
             arch.search(["nano"])
         except RuntimeError as e:
-            assert "no list of Arch's programs yet" in str(e) and "Update apps now" in str(e), e
+            assert "no list of Arch's programs yet" in str(e), e
+            assert "first line of Programs" in str(e) and "sona repo lists" in str(e), e  # how to get it
         else:
             raise AssertionError("nothing was said")
         assert shop.everything() == [] and arch.without_list() == ["core", "extra", "jenux", "sona"]

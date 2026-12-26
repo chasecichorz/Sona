@@ -38,8 +38,9 @@ def run(command, ok=(0,), timeout=300):
 # ----- repositories and installed packages -----
 
 # On a computer fresh from the install disc (sona_arch.py, fetch_missing_lists).
-NO_LISTS_YET = ("This computer has no list of Arch's programs yet, so they can't be found. To get it, "
-                "press Update apps now in Sona Manager, Updates (in a terminal: sona update apps).")
+NO_LISTS_YET = ("This computer has no list of Arch's programs yet, so they can't be found. To get it, open "
+                "All Software in Sona Manager and press Enter on the first line of Programs (in a terminal: "
+                "sona repo lists).")
 # What pacman says when it has none of Arch's own two.
 NO_ARCH_LIST = re.compile(r"database file for '(?:core|extra)' does not exist")
 

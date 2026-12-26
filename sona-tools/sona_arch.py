@@ -1697,7 +1697,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         if PENDING.exists():
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
         self.stuck = []
-        # Before all else: whoever has no lists is sent here to get them (NO_LISTS_YET).
+        # Before all else: without them no app has a newer version (NO_LISTS_YET).
         self.fetch_missing_lists(log)
         apps = app_packages()
         mine = [n for n in self.query(["pacman", "-Qq"]) if n in apps and (only is None or n in only)]
