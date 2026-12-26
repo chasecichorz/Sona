@@ -419,6 +419,10 @@ def arch_news_text():
             " All of Arch's news: archlinux.org/news.\n\n")
 
 
+class ChangedWithError(RuntimeError):
+    """pacman made the whole change, and something of it reported an error (a hook, say)."""
+
+
 class ArchBackend:
     name = "Arch Linux"
     is_arch = True
@@ -1141,9 +1145,12 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
     def transaction_of_apps(self, names, log, without):
         """All of them at once. When that fails, each by itself, with the one restore point
         that there is, so that one that can't be installed (another package has a file of it,
-        say) stops no other. Those that could not are in self.stuck."""
+        say) stops no other. Those that could not are in self.stuck. An error that came after
+        the change ends it: nothing is left to try, and the person has to hear of it."""
         try:
             return self.transaction("update-apps", names, log, without=without)
+        except ChangedWithError:
+            raise
         except RuntimeError:
             if len(names) == 1:
                 raise
@@ -1151,6 +1158,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         for name in names:
             try:
                 warning = self.transaction("update-apps", [name], log, without=without, again=True) or warning
+            except ChangedWithError:
+                raise
             except RuntimeError as e:
                 self.stuck.append(name)
                 if len(self.stuck) == len(names):
@@ -1293,8 +1302,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 raise RuntimeError(f"Pacman failed. {details} See /var/log/sona-manager-pacman.log.")
             # One server that did not answer is no error when the next one did.
             if any(line.startswith("error:") and not NOT_FETCHED.search(line) for line in lines):
-                raise RuntimeError("Pacman reported an error after processing packages. "
-                                   "Check /var/log/sona-manager-pacman.log before restarting.")
+                raise ChangedWithError("Pacman reported an error after processing packages. "
+                                       "Check /var/log/sona-manager-pacman.log before restarting.")
             self.left_out = list(without)
             return any(line.startswith("warning:") and not (without and ": ignoring package " in line)
                        for line in lines)
@@ -1591,17 +1600,13 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         """Get the lists that aren't there at all. The install disc leaves none, and a source
         that never answered has none either; then pacman finds nothing in it, and works out
         no change of anything. The lists that are there stay as they are (sync_sona_repo).
-        Gives back the sources that still have none. Arch's own two must have theirs."""
-        missing, without = self.without_list(), []
+        Arch's own two must have theirs then; others may still have none (without_list)."""
+        missing = self.without_list()
         if missing:
             log("Progress: Getting the lists of programs that this computer doesn't have yet.")
         for name in missing:
-            if self.fetch_list(name, 600 if name in ARCH_REPOS else 120):
-                continue
-            if name in KEEP_REPOS:
+            if not self.fetch_list(name, 600 if name in ARCH_REPOS else 120) and name in KEEP_REPOS:
                 raise RuntimeError("Couldn't get the lists of Arch's programs. Is the internet connected?")
-            without.append(name)
-        return without
 
     def sync_sona_repo(self, log):
         """Refresh the package list of Sona's repository only. The rest of
@@ -1647,13 +1652,14 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         if PENDING.exists():
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
         # Before all else: whoever has no lists is sent here to get them (NO_LISTS_YET).
-        without = self.fetch_missing_lists(log)
+        self.fetch_missing_lists(log)
         apps = app_packages()
         mine = [n for n in self.query(["pacman", "-Qq"]) if n in apps]
         result = {"update": [], "open": [], "failed": [], "later": []}
         if not mine:
             return result
         self.sync_sona_repo(log)
+        without = self.without_list()  # not before: Sona's own may have come just now
         ahead = self.lists_ahead()
         with tempfile.TemporaryDirectory(prefix="sona-apps-", dir=HOOK_SCRATCH) as folder:
             flags = ["--config", self.conf_without(without, folder)] if without else []

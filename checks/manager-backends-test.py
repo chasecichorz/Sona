@@ -742,7 +742,7 @@ with tempfile.TemporaryDirectory() as tmp:
     here = {"bash": "1-1", "sona-jukebox": "1-1", "talking-maps": "1-1", "virtual-cables": "1-1"}
     new = {name: "2-1" for name in here}
     needs = {"virtual-cables": ["python-brand-new"]}  # new in Arch
-    gone, clash = set(), set()
+    gone, clash, upset, once = set(), set(), set(), set()
 
     def pacman(command, **how):
         """pacman with four software sources, of which one never answers."""
@@ -750,12 +750,11 @@ with tempfile.TemporaryDirectory() as tmp:
         if command[0] == "timeout":
             assert command[1:3] == ["--signal=INT", "--kill-after=30"]
             command = command[4:]
-        there = [name for name in ("core", "extra", "jenux", "sona") if (lists / f"{name}.db").exists()]
         used = conf.read_text()
         if "--config" in command:
             used = Path(command[command.index("--config") + 1]).read_text()
-        on = re.findall(r"^\[(\w+)\]$", used, re.M)[1:]
-        on = [name for name in on if name != "options"]
+        on = [name for name in re.findall(r"^\[(\w+)\]$", used, re.M) if name != "options"]
+        there = [name for name in on if (lists / f"{name}.db").exists()]
         without = [name for name in on if name not in there]
         said = "".join(f"warning: database file for '{name}' does not exist (use '-Sy' to download)\n"
                        for name in without)
@@ -769,7 +768,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert "NoUpgrade" not in used and used.startswith("[options]\nRootDir = /\n"), used
             name, = on  # one source and no other
             fetched.append(name)
-            code = 1 if name in dead else 0
+            code = 1 if name in dead or name in once else 0
+            once.discard(name)
             code or (lists / f"{name}.db").touch()
         elif command[1] == "-Slq":
             text = ("nano\n" if "extra" in there else "") + ("\n".join(new) if "sona" in there else "")
@@ -795,7 +795,8 @@ with tempfile.TemporaryDirectory() as tmp:
         elif command[1:3] == ["-S", "--needed"]:
             ran.append(names)
             code = 1 if clash.intersection(names) else 0
-            how["stdout"].write("error: failed to commit transaction (conflicting files)\n" if code else "done\n")
+            how["stdout"].write("error: failed to commit transaction (conflicting files)\n" if code else
+                                "error: command failed to execute correctly\n" if upset.intersection(names) else "done\n")
             code or here.update({name: new[name] for name in names})
         else:
             raise AssertionError(command)
@@ -859,6 +860,21 @@ with tempfile.TemporaryDirectory() as tmp:
             assert "conflicting files" in str(e), e
         else:
             raise AssertionError("nothing was said")
+        # An error after the change (a hook that failed) is said, and nothing is done twice for it.
+        gone.clear(), clash.clear(), upset.add("sona-jukebox")
+        try:
+            update_apps()
+        except RuntimeError as e:
+            assert "error after processing packages" in str(e), e
+        else:
+            raise AssertionError("nothing was said")
+        assert ran == [["sona-jukebox", "talking-maps"]], ran
+        # Sona's own list came only with the second try: it is used all the same.
+        upset.clear(), once.add("sona"), fetched.clear()
+        (lists / "sona.db").unlink()
+        new["talking-maps"] = "4-1"
+        assert update_apps() == {"update": ["talking-maps"]} and fetched == ["jenux", "sona", "sona"], fetched
+        arch.left_out = []
         dead.add("sona")
         try:
             update_apps()

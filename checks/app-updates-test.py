@@ -1217,7 +1217,8 @@ def fake_change(action, args, log, without=()):
 
 
 b.sync_sona_repo = lambda log: ran.__setitem__("sync", ran["sync"] + 1)
-b.fetch_missing_lists = lambda log: no_answer
+b.fetch_missing_lists = lambda log: None
+b.without_list = lambda: no_answer
 b.lists_ahead = lambda: ahead[0]
 b.fetch_app = lambda name, flags: ran["fetched"].append(name) or name not in gone
 b.conf_without = lambda sources, folder: "without " + " ".join(sources)
