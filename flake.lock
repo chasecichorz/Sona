@@ -328,11 +328,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797979651,
-        "narHash": "sha256-2oe2ttsKp1hhMUc9cuWXbNoN59gp73+G9S+LbT36iMw=",
+        "lastModified": 1798245370,
+        "narHash": "sha256-zvWde/SkulMemu7hGpPUmoxha/8xQsi7x7cpb7JETto=",
         "owner": "sona-linux",
         "repo": "sona-linux-installer",
-        "rev": "a3c081b8394f96f12a2d96353c917fec32b1f9ee",
+        "rev": "d9b01c8b99f77c3b860758294f9d236360cebf03",
         "type": "github"
       },
       "original": {
@@ -344,11 +344,11 @@
     "sona-magnifier": {
       "flake": false,
       "locked": {
-        "lastModified": 1797883557,
-        "narHash": "sha256-WLmV/EBSBRLxGC5sSQqaU87zmi/Uo6j15UWunOf9QNU=",
+        "lastModified": 1798240332,
+        "narHash": "sha256-vPuSoM5S4pxBqb0ysxOXUk/QfimQm9Umcsl8HcHXKH0=",
         "owner": "sona-linux",
         "repo": "sona-magnifier",
-        "rev": "af0151357f744aba03c45018281b201c962d94ed",
+        "rev": "8d8ee9312e602a2583aacc734ad951604060aadd",
         "type": "github"
       },
       "original": {
