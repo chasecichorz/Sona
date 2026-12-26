@@ -364,6 +364,29 @@ means a free hidden display number such as :91 or :93, never :0.
   - libnice ties its sockets to a network card. A helper program on the
     same computer must listen on that card's address: 127.0.0.1 can't be
     reached from there.
+- Sound that comes too late is thrown away, and nobody is told. PipeWire
+  does that with what programs send it in PulseAudio's way (GStreamer's
+  pulsesink does). Sona Telegram's calls passed every test with a stand-in
+  for the speaker, and were fine on a quiet computer. On a busy one they
+  had gaps, and with a long way to the ear nothing at all was heard, with
+  no error anywhere. Many Bluetooth headphones need a quarter of a second.
+  - Try all sound that is live (calls, streams) with such a way, in a
+    hidden machine and never on the person's computer: "pactl
+    set-port-latency-offset CARD PORT 250000" (microseconds; "pactl list
+    cards" has the names). Record the output's monitor, count the gaps,
+    and do it again while other programs keep the computer busy.
+  - pulsesink by itself wants each sound to be heard at a certain time,
+    with the whole way counted in. For live sound give the pipeline the
+    system's clock, set slave-method to none, and keep a little sound
+    waiting before it. Speaker in Sona Telegram's callaudio.py does this,
+    and its PLAN.md says why.
+  - In a voice chat, try what happens when one person goes silent and
+    another goes on. A mixer waits for the silent one until the last
+    moment, and then everybody else is late.
+  - What takes out the echo (webrtcdsp) has to know how late the sound
+    comes out of the speaker. Tell it before anybody speaks: each time it
+    is told, it begins anew, and the others hear themselves for some
+    seconds. Test it with something like a voice; it takes out tones.
 - Nobody presses a key during a call, so the desktop switches the screen
   off, locks it and goes to sleep in the middle of it. Ask it not to, for
   as long as the call goes on (Gtk.Application.inhibit; on KDE

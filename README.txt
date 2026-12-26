@@ -4005,7 +4005,11 @@ own page on GitHub says how to get it there.
   goes on. Tab goes to the people: Left and Right arrows make one quieter
   or louder for you, and Enter has more. Alt+D writes to everybody there.
   In a group or channel you run, Start a voice chat, beside its name,
-  starts one, now or later.
+  starts one, now or later. Where very many people listen, you hear
+  everybody about three seconds late, until an admin lets you speak. What
+  somebody sends with another program, like OBS, is heard too; to send
+  like that yourself, check Send with another program when you start one,
+  and you get the server and the key for it.
 - New messages: the one in the chat you are reading is read out; one in
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings, Notifications and sounds: say new
@@ -4021,9 +4025,7 @@ own page on GitHub says how to get it there.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text. A passcode can lock
   the window: Settings, Privacy and security.
-- Not in it yet: video, and live streams with more than about 30
-  listeners, or voice chats with more than about 1000: Telegram sends
-  those in another way.
+- Not in it yet: pictures in calls, voice chats and live streams.
 
 Berry Burst Radio
 -----------------
