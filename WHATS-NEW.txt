@@ -43,7 +43,7 @@ December 26, 2026
   an update for example. The very first time it could end with "timed out
   waiting for initialize response". Now it says that it is still starting,
   and opens when it is ready. It comes with your next update.
-- Sona Telegram 2.4 has the voice chats of groups, where many people talk
+- Sona Telegram 2.5 has the voice chats of groups, where many people talk
   with each other, and the live streams of channels. Your list of chats
   says "voice chat now" when one goes on. Open the group and press Join
   the voice chat, or Alt+Shift+C. You come in with your microphone off:
@@ -51,11 +51,15 @@ December 26, 2026
   listen. Alt+N leaves, and Escape goes to your chats while the voice chat
   goes on. A list says who is there; on each person, the Left and Right
   arrows make them quieter or louder for you. In a group that you run, you
-  can start one, plan one, and let people speak. Live streams with more
-  than about 30 listeners can't be heard yet; that comes next. Voice chats
-  are new and were not tried with Telegram's own servers yet. If one does
-  not work, please tell us (Sona Manager, Feedback). It comes with your
-  next update if you have Sona Telegram.
+  can start one, plan one, and let people speak. Where very many people
+  listen, you hear everybody about three seconds late. A live stream can
+  also come from another program, like OBS: you hear its sound, and in a
+  channel or group that you run, you can send one like that yourself.
+  Calls and voice chats could be silent with headphones whose sound comes
+  late, like many Bluetooth ones, and had gaps on a busy computer. That is
+  repaired. Voice chats are new and were not tried with Telegram's own
+  servers yet. If one does not work, please tell us (Sona Manager,
+  Feedback). It comes with your next update if you have Sona Telegram.
 
 
 December 25, 2026
