@@ -11,12 +11,13 @@
 #
 # So this works out, for computers as the installer sets them up, what goes
 # into those parts (installer/offline-parts.py), and puts it on the disc: about
-# a hundred packages, 1 GB of its 25. The list is made anew for each disc, and
-# nothing here says what the installer writes. Its own code writes the settings
-# of these computers (installer/without-window.py), and the lines for their
-# hardware are those that NixOS's own tool can write. What has to be looked
-# after are the computers below: a new question in the installer, or another
-# kind of hardware it sets up (installer/sona-hardware.py), belongs there.
+# 160 packages, 1.5 GB of its 29 (0.5 GB of the 11 that the disc has, packed).
+# The list is made anew for each disc, and nothing here says what the installer
+# writes. Its own code writes the settings of these computers
+# (installer/without-window.py), and the lines for their hardware are those
+# that NixOS's own tool can write. What has to be looked after are the
+# computers below: a new question in the installer, or another kind of
+# hardware it sets up (installer/sona-hardware.py), belongs there.
 #
 # The proof is a real installation:
 #     tools/test-install-disc.py sona-full.iso full nonet
@@ -188,7 +189,7 @@ let
   first = system "first" [ ];
   # The others have the packages of the first (which must not refuse
   # Broadcom's driver, so the first has it). They are the same for all, but
-  # each would work them out again: 13 GB of memory instead of 7.
+  # each would work them out again, which takes several GB of memory more.
   another = name: system name [{
     nixpkgs.pkgs = first.pkgs;
     nixpkgs.config = lib.mkForce { };
