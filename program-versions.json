@@ -19,6 +19,11 @@
     "version": "3.3.0",
     "hash": "sha256-0X9rp6bYHPOdSk9OrwMiEwkQLbHKBWGUYN/RWGR2VtQ="
   },
+  "brave": {
+    "from": "brave",
+    "version": "1.101.68",
+    "hash": "sha256-tCzUSlAAXEuul3nOY3YFEzZyLaPeBnL7UmDZxHKgyyU="
+  },
   "codex": {
     "from": "releases",
     "repo": "sona-linux/codex-releases",

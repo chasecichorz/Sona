@@ -3518,13 +3518,14 @@ shortcuts for those same buttons.
   than it. In a terminal: sona update early.
   "Update apps now" updates only the apps: Sona's own programs, the
   team's (Sona Studio, Sona Media Center, Postroom, Carol's and Josh's
-  programs and the rest), and Claude Code, Codex, Antigravity, TeamTalk,
-  BrailleBlaster, RS Games and the online games, to the newest versions
-  that passed Sona's checks, without the rest of Sona. An app that is
-  open is left alone and updated after you close it. (The AI helpers
-  Claude Code, Codex and Antigravity are not waited for: the new one
-  runs the next time you start it.) One that can't be updated on this
-  computer keeps the version it has, and is tried again two days later.
+  programs and the rest), and Brave, Claude Code, Codex, Antigravity,
+  TeamTalk, BrailleBlaster, RS Games and the online games, to the newest
+  versions that passed Sona's checks, without the rest of Sona. An app
+  that is open is left alone and updated after you close it. (Brave and
+  the AI helpers Claude Code, Codex and Antigravity are not waited for:
+  the new one runs the next time you start it.) One that can't be
+  updated on this computer keeps the version it has, and is tried again
+  two days later.
   Your programs from Flathub are updated with them, and with every
   update of Sona. One that is open goes on as it is; the new one runs
   the next time you start it. Everyone on the computer hears only of
@@ -4407,25 +4408,24 @@ Apps update every day, apart from the rest. The apps are Sona's own
 programs and the team's, each in a repository of its own (Sona Studio,
 Sona Media Center, Postroom, Virtual Cables and the others, and the team
 programs in Sona Manager's catalog), and the programs from others whose
-versions Sona keeps itself (Claude Code, Codex, Antigravity, TeamTalk,
-BrailleBlaster, RS Games, Freight Fate and the online games). Everything
-else is the core: NixOS, Linda, the desktop and Sona Manager itself, which
-comes weekly or daily as chosen above. Every day, after main passed Sona's
-checks, a job on GitHub builds and starts each new version on the weekly
-Sona, runs the weekly Sona's own tests of it (the Codex Window with the
-new Codex, for one), and publishes main's app versions on Sona's app-pins
-branch. Each computer
-then takes them (sona update apps, by a timer every day unless the
-person turned it off): it writes them to /etc/nixos/sona-app-pins.json,
-which Sona reads next to flake.lock, and builds only the apps from it.
-flake.lock, and so the core, is not touched. An app that is open is
-updated after it closes. An app whose new version needs a newer core
-waits for the weekly release. Each app update is a change in Recent
-Changes, so Undo, sona revert and the boot menu's older versions take it
-back like any other. While the computer runs an older version from the
-boot menu, the apps stay as they are too. On Arch, the same buttons update
-Sona's installed app packages from Sona's repository, apart from the rest
-of Arch.
+versions Sona keeps itself (Brave, Claude Code, Codex, Antigravity,
+TeamTalk, BrailleBlaster, RS Games, Freight Fate and the online games).
+Everything else is the core: NixOS, Linda, the desktop and Sona Manager
+itself, which comes weekly or daily as chosen above. Every day, after
+main passed Sona's checks, a job on GitHub builds and starts each new
+version on the weekly Sona, runs the weekly Sona's own tests of it (the
+Codex Window with the new Codex, for one), and publishes main's app
+versions on Sona's app-pins branch. Each computer then takes them (sona
+update apps, by a timer every day unless the person turned it off): it
+writes them to /etc/nixos/sona-app-pins.json, which Sona reads next to
+flake.lock, and builds only the apps from it. flake.lock, and so the
+core, is not touched. An app that is open is updated after it closes. An
+app whose new version needs a newer core waits for the weekly release.
+Each app update is a change in Recent Changes, so Undo, sona revert and
+the boot menu's older versions take it back like any other. While the
+computer runs an older version from the boot menu, the apps stay as they
+are too. On Arch, the same buttons update Sona's installed app packages
+from Sona's repository, apart from the rest of Arch.
 
 The programs from Flathub are not in the system at all. Each person's are
 in their own home folder (~/.local/share/flatpak), where Flatpak installs

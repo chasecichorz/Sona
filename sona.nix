@@ -710,6 +710,38 @@ in
           };
         });
     })
+    # Brave, Sona's web browser, the newest version, with NixOS's own recipe.
+    # Its mends are nearly all for security, and NixOS has them some days
+    # later; most computers then had them with the next weekly Sona. This is
+    # the package that Brave makes for Debian and Ubuntu (newest_brave in
+    # tools/refresh-programs.py).
+    # When NixOS has the same version, NixOS's it is: its store has that one
+    # ready-built. The fingerprint has to be the same, too: the refresh asks
+    # for a new version with a made-up one first, to learn the right one
+    # (lostFingerprints in refresh.nix). When NixOS has a newer version, it
+    # stays with Sona's: then the newer one was tried, and a screen reader
+    # could not read a page in it.
+    # Sona's copy of the file is for the day when Brave takes a version back.
+    # Without it, a computer that does not have that version yet could not
+    # be updated at all, and nothing could be installed.
+    (final: prev: {
+      brave =
+        let
+          new = final.sonaVersions.brave;
+          file = "brave-browser_${new.version}_amd64.deb";
+        in
+        if new.version == prev.brave.version && new.hash == prev.brave.src.outputHash then prev.brave
+        else prev.brave.overrideAttrs (_: {
+          inherit (new) version;
+          src = final.fetchurl {
+            urls = [
+              "https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-browser/${file}"
+              "https://github.com/sona-linux/brave-releases/releases/download/v${new.version}/${file}"
+            ];
+            inherit (new) hash;
+          };
+        });
+    })
     # Google Chrome (All Software in Sona Manager) only shows Linda its
     # web pages when it is told a screen reader is there, and it doesn't
     # notice Linda by itself, so pages read as nothing. This starts it with

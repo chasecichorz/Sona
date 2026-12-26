@@ -1095,6 +1095,30 @@ a virtual machine.
     "Compilation error"), a speech service, an accessibility bus, a system
     bus, /etc/machine-id, nix-ld's libraries. A window whose name speaks
     of an error is no success.
+  - A web browser that opens its window may still be silent: its pages
+    reach a screen reader over the accessibility bus. So Brave has to open
+    a small page there, and its heading, link, text field and button must
+    be found. Chromium's programs (Brave, Chrome, Electron) join that bus
+    only if a client listens for events as they start (IsEnabled), and
+    show what is in their windows only once somebody has asked for the
+    attributes of a part (GetAttributes). A test that does neither sees an
+    empty window. libatspi also remembers the window as it was at the
+    first look; without its main loop it never hears of the page that came
+    later (set_cache_mask NONE).
+  - When the refresh holds a version back, make sure that nothing else
+    brings it. Brave's recipe first said "or NixOS's, if that is newer", and
+    so the very version that failed here would have come with the next
+    NixOS.
+  - The refresh asks for a new version with a made-up fingerprint, and Nix
+    names the right one. A recipe that takes NixOS's own package when it has
+    the same version must compare the fingerprint too. Else NixOS's fits,
+    nothing is named, and the program stays old just when NixOS was quick.
+    lostFingerprints in refresh.nix tries it.
+  - A file that every Sona needs must still be there when its maker takes
+    it back. One that is gone stops an installation, and the whole update of
+    each computer that doesn't have it yet, Linda and the security fixes
+    with it. So its address is a copy in sona-linux (tools/mirrors.conf),
+    or has one behind it (urls of brave in sona.nix).
   - A recipe copies all of a program's files and leaves out what it knows
     it doesn't need. A list of files to copy is old at the next version.
   - A test with all of Sona in it (sonaTestRoot, or a NixOS machine) looks
@@ -1357,6 +1381,12 @@ a virtual machine.
   takes long, such as asking the internet. So do that beside GLib's main
   loop (answering and rest in sona-tools/sona; work in Sona Manager's
   window).
+- Two things that Sona says at the same moment are one thing said. At login
+  the notice about updated apps came in the same second as the window with
+  what is new, on Arch each time. The screen reader read the window, nobody
+  heard the notice, and a notice is given once. The log said that it was
+  given; only the recording showed that it could not be heard. So a thing
+  that comes by itself waits until the one before it is closed.
 - Look inside a big download that "only changes when its contents do".
   Open World's sounds were a fetchgit of the folder sounds, with
   sparseCheckout = [ "sounds" ]. That is Git's "cone mode", which always
