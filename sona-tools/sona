@@ -9548,6 +9548,8 @@ def health_check():
             pending = backend.updates()
             if pending:
                 warn(f"{len(pending)} Arch updates are available.", "Go to Updates to review them.")
+            elif backend.unchecked():
+                warn("Not all Arch packages could be checked.", backend.unchecked())
             else:
                 ok("Arch packages are up to date.")
         except (RuntimeError, OSError, subprocess.TimeoutExpired):
@@ -14471,6 +14473,12 @@ class NixOSBackend:
         need_flake()
         return check_updates()
 
+    @staticmethod
+    def unchecked():
+        """What the last check for updates could not look at, in words: nothing here (it is
+        all or nothing on NixOS)."""
+        return ""
+
     tools = staticmethod(lambda: NixSoftware)
     add = staticmethod(do_add)
     remove = staticmethod(do_remove)
@@ -15100,6 +15108,8 @@ def cli(argv):
             if changed:
                 print("Updates are available for: " + ", ".join(changed) +
                       "." + backend.update_hint)
+                if backend.unchecked():
+                    print(backend.unchecked())
                 return 10
             waiting = weekly_waiting()
             if waiting:
@@ -15108,7 +15118,8 @@ def cli(argv):
                 print("Everything is up to date for Weekly updates. "
                       + waiting_words(waiting) + " " + WAITING_CLI)
             else:
-                print("Everything is up to date.")
+                print("Everything is up to date." if not backend.unchecked() else
+                      "Nothing to update was found. " + backend.unchecked())
         elif cmd == "fingerprint":
             failed = False
             try:
@@ -17535,14 +17546,17 @@ def run_gui(update=False, tab=None, fix=None):
                     if waiting:
                         self.offer_waiting(waiting)
                         return
-                    self.tell("Everything is up to date. There is nothing to install.",
-                              False)
+                    self.tell("Everything is up to date. There is nothing to install."
+                              if not backend.unchecked() else
+                              "Nothing to install was found. " + backend.unchecked(), False)
                     return
                 text = "Updates are available."
                 detail = ("New versions of: " + ", ".join(changed) + ". Install them "
                           "now? It can take a while, and asks for your password.")
                 if on_arch():
                     detail += " This updates the entire Arch system."
+                if backend.unchecked():
+                    detail += " " + backend.unchecked()
                 self.say(text + " " + detail, speak=False)
                 d = Gtk.MessageDialog(transient_for=self, modal=True,
                                       message_type=Gtk.MessageType.QUESTION,
