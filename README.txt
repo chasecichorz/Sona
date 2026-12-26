@@ -3981,6 +3981,15 @@ own page on GitHub says how to get it there.
   the main menu, has all calls so far. Settings, Calls: who may call you,
   whether it rings here, the microphone and the speaker. You talk without
   a picture.
+- Voice chats of groups, and live streams of channels: the list of chats
+  says "voice chat now" when one goes on. In that group, Join the voice
+  chat, or Alt+Shift+C, takes you in, with your microphone off. Alt+A
+  switches it on and off, or raises your hand where you may only listen;
+  Alt+N leaves; F2 says who speaks; Escape goes to your chats while it
+  goes on. Tab goes to the people: Left and Right arrows make one quieter
+  or louder for you, and Enter has more. Alt+D writes to everybody there.
+  In a group or channel you run, Start a voice chat, beside its name,
+  starts one, now or later.
 - New messages: the one in the chat you are reading is read out; one in
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings, Notifications and sounds: say new
@@ -3996,7 +4005,9 @@ own page on GitHub says how to get it there.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text. A passcode can lock
   the window: Settings, Privacy and security.
-- Not in it yet: video in calls, and the voice chats of groups.
+- Not in it yet: video, and live streams with more than about 30
+  listeners, or voice chats with more than about 1000: Telegram sends
+  those in another way.
 
 Berry Burst Radio
 -----------------
