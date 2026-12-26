@@ -10,6 +10,22 @@ says.
 December 25, 2026
 -----------------
 
+- Sona Telegram has a new window, laid out like Unigram, the Telegram
+  program for Windows, with its keys: your chats on the left, the open
+  chat on the right, and a menu on everything (the menu key, or
+  Shift+F10). It also has most of what Unigram can do and it could not:
+  chat folders and the archive, reactions, polls, stickers and GIFs, bold
+  and other formatting, quotes, albums, messages sent later, translation,
+  voice messages as text, group topics, comments, stories, running a
+  group, and all settings of your account. Some keys are new. In the
+  messages, Enter replies (it was R), Backspace edits (it was E), and what
+  you type goes into the message box. Control+N writes to somebody (the
+  message box is Alt+D now), and Control+F in the chats is Control+E. F1
+  lists them all. Stories are the first row of your chats, when somebody
+  has some. Others see you online while its window is in front. It comes
+  with your normal updates if you have Sona Telegram. It also works on
+  Fedora now.
+
 - Updates of Open World are much smaller. Until now almost every new
   version of the game made your computer download all of its sounds again,
   about 2 GB, even when no sound had changed. Now it downloads only what is
