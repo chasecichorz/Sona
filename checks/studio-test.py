@@ -723,17 +723,22 @@ def library_lock_test(library, scratch):
     """Two Sona Studio windows never get the loop library at the same time."""
     folder = os.path.join(scratch, "lock-test")
     said = []
+    # The first is at work until the second is through, however slow the
+    # computer is. (With fixed times this failed now and then on a busy one.)
+    at_work, enough = threading.Event(), threading.Event()
 
     class Slow(library.Job):
         def _run(self):
-            time.sleep(0.8)
+            at_work.set()
+            enough.wait(60)
             return True
     a = Slow(said.append, None, lambda ok: said.append(("first", ok)), folder=folder)
     b = Slow(said.append, None, lambda ok: said.append(("second", ok)), folder=folder)
     a.start()
-    time.sleep(0.2)
+    at_work.wait(60)
     b.start()
     b.thread.join()
+    enough.set()
     a.thread.join()
     c = Slow(said.append, None, lambda ok: said.append(("later", ok)), folder=folder)
     c.start()
