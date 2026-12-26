@@ -475,57 +475,24 @@
           # NVIDIA's drivers on it (mega-iso.nix), so nothing needs the
           # internet while installing: nix build .#sona-mega-iso
           sona-mega-iso = self.nixosConfigurations.sona-mega-iso.config.system.build.isoImage;
-          # Separate live test. Do not use this for the regular installer.
+          # The regular disc, which can start with Secure Boot on too, and
+          # then installs a Sona that does (secure-boot/live.nix). Tested
+          # with secure-boot/test-live.py and secure-boot/test-install.py.
           sona-secure-boot-iso = (self.nixosConfigurations.sona-iso.extendModules {
             modules = [ ./secure-boot/live.nix ];
           }).config.system.build.isoImage;
-          # Secure Boot on an installed disk (secure-boot/installed.nix), for
-          # secure-boot/test-installed.py: a small system with Sona's Secure
-          # Boot loader, and two more versions of it in its store to switch
-          # to: "two" (signed, to update and go back) and "unsigned" (a
-          # stock NixOS kernel, which the loader must refuse).
-          sona-secure-boot-disk =
-            let
-              machine = extra: lib.nixosSystem {
-                system = "x86_64-linux";
-                modules = [
-                  ./secure-boot/installed.nix
-                  ({ modulesPath, ... }: {
-                    imports = [ "${modulesPath}/profiles/qemu-guest.nix" ];
-                    sona.secureBoot.enable = true;
-                    boot.loader.efi.canTouchEfiVariables = true;
-                    fileSystems."/" = { device = "/dev/disk/by-label/nixos"; fsType = "ext4"; };
-                    fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; };
-                    services.qemuGuest.enable = true;
-                    environment.systemPackages = [ pkgs.efibootmgr pkgs.sbsigntool ];
-                    users.users.root.initialHashedPassword = "!";
-                    documentation.enable = false;
-                    system.stateVersion = "26.05";
-                  })
-                  extra
-                ];
-              };
-              one = machine { environment.etc."sona-sb-version".text = "one"; };
-              two = machine { environment.etc."sona-sb-version".text = "two"; };
-              unsigned = machine ({ pkgs, ... }: {
-                environment.etc."sona-sb-version".text = "unsigned";
-                boot.kernelPackages = lib.mkOverride 10 pkgs.linuxPackages;
-              });
-            in
-            (import "${nixpkgs}/nixos/lib/make-disk-image.nix" {
-              inherit lib pkgs;
-              inherit (one) config;
-              format = "raw";
-              partitionTableType = "efi";
-              diskSize = "auto";
-              additionalSpace = "1024M";
-              bootSize = "512M";
-              additionalPaths = [ two.config.system.build.toplevel unsigned.config.system.build.toplevel ];
-            }) // {
-              one = one.config.system.build.toplevel;
-              two = two.config.system.build.toplevel;
-              unsigned = unsigned.config.system.build.toplevel;
-            };
+          # An installed computer with Secure Boot on, in hidden machines
+          # (secure-boot/test-installed.py): it starts, updates, goes back,
+          # refuses what isn't signed, and leaves other systems alone.
+          #     nix build -L .#sona-secure-boot-test
+          sona-secure-boot-disk = import ./secure-boot/test-disk.nix { inherit nixpkgs pkgs; };
+          sona-secure-boot-test = pkgs.runCommand "sona-secure-boot-test"
+            {
+              nativeBuildInputs = [ pkgs.python3 pkgs.python3Packages.virt-firmware pkgs.qemu_kvm pkgs.openssl ];
+              requiredSystemFeatures = [ "kvm" ];
+              SONA_OVMF = "${pkgs.OVMFFull.fd}/FV";
+            }
+            "python3 ${./secure-boot}/test-installed.py ${self.packages.x86_64-linux.sona-secure-boot-disk} $out";
           # What the Sona Linux Installer for Windows takes from the live
           # disc besides its store: the kernel, the initrd that finds the
           # store on the SONAWIN partition, the boot loader and boot.json

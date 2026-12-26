@@ -11,8 +11,11 @@ The tools come from this checkout's nixpkgs when they are not there already.
 KVM is needed, or a start takes many minutes.
 """
 
+import array
 import base64
+import contextlib
 import json
+import math
 import os
 from pathlib import Path
 import select
@@ -21,6 +24,7 @@ import socket
 import subprocess
 import sys
 import time
+import wave
 
 HERE = Path(__file__).resolve().parent
 TOOLS = {
@@ -290,7 +294,11 @@ class Machine:
 
     def turn_off(self, limit=90):
         """As a person does it, so that the disk is written out."""
-        self.agent.call("guest-shutdown", limit=1)
+        if self.record:
+            self.monitor("stopcapture 0")
+            self.record = False
+        with contextlib.suppress(OSError):      # it may be off before it answers
+            self.agent.call("guest-shutdown", limit=1)
         try:
             self.process.wait(timeout=limit)
         except subprocess.TimeoutExpired:
@@ -339,6 +347,24 @@ def linda_runs(machine, user, limit=90):
         time.sleep(2)
     print(said)
     return False
+
+
+def beeps(wav):
+    """How often the PC speaker beeped at 440 Hz in the first half minute."""
+    with wave.open(str(wav)) as w:
+        rate, channels = w.getframerate(), w.getnchannels()
+        samples = array.array("h", w.readframes(30 * rate))[::channels]
+    step, count, was = rate // 50, 0, False
+    for at in range(0, len(samples) - step, step):
+        part = samples[at:at + step]
+        total = sum(x * x for x in part) / step
+        turn = 2 * math.pi * 440 / rate
+        real = sum(x * math.cos(turn * i) for i, x in enumerate(part)) * 2 / step
+        imaginary = sum(x * math.sin(turn * i) for i, x in enumerate(part)) * 2 / step
+        now = total > 10000 and (real * real + imaginary * imaginary) / 2 > total / 2
+        count += now and not was
+        was = now
+    return count
 
 
 def heard(wav):
