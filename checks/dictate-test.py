@@ -117,7 +117,7 @@ def speech(plan):
 
 # The stand-in for pw-record: a program whose name is pw-record (that is
 # what dictation looks for), writing the sound five times faster than real
-# time.
+# time. When all of it is written, it makes the file OUT.all.
 RECORDER = r'''
 import sys, time, signal
 src, out = sys.argv[1], sys.argv[2]
@@ -130,6 +130,7 @@ with open(out, "wb") as f:
     while pos < len(data) and not stop:
         f.write(data[pos:pos + 8000]); f.flush(); pos += 8000
         time.sleep(0.05)
+    open(out + ".all", "w").close()
     while not stop:
         time.sleep(0.05)
 '''
@@ -139,8 +140,9 @@ with open(rec_py, "w") as f:
 os.symlink(sys.executable, os.path.join(TMP, "pw-record"))
 
 
-def dictate(name, samples, choice=None, env=None, gpu_binary=None, early=None):
-    """One dictation; returns (text, whisper log lines)."""
+def dictate(name, samples, choice=None, env=None, gpu_binary=None, after=3):
+    """One dictation, stopped so many seconds after the last sound; returns
+    (text, whisper log lines)."""
     run = os.path.join(TMP, name)
     os.makedirs(run)
     src = os.path.join(run, "source.wav")
@@ -156,9 +158,12 @@ def dictate(name, samples, choice=None, env=None, gpu_binary=None, early=None):
                           "--gpu", gpu_binary or gpu, "--model", "m.bin",
                           "--dir", run, "--choice", choice, "--wav", wav,
                           "--run", run, "--rec", str(rec.pid), "--threads", "2"], env=e)
-    # wait until all of it is "recorded", plus the time to write it down
-    seconds = len(samples) / 16000
-    time.sleep(early if early is not None else seconds / 5 + 3)
+    # Until all of it is "recorded". (Not a fixed time: on a busy computer
+    # the end was missing, and the check said that dictation lost it.)
+    end = time.monotonic() + 60
+    while not os.path.exists(wav + ".all") and time.monotonic() < end:
+        time.sleep(0.02)
+    time.sleep(after)
     rec.send_signal(2)
     rec.wait()
     open(os.path.join(run, "finish"), "w").close()
@@ -229,7 +234,7 @@ check("old driver: processor until tried again", {x.split()[0] for x in log}, {"
 
 # ----- Stopping while a part is still being written down (slow computer) -----
 plan = [("w", 3, 5), ("q", 1.0), ("w", 4, 3)]
-text, log = dictate("slow", speech(plan), env={"FAKE_MODE": "slow", "FAKE_SLOW": "4"}, early=2.5)
+text, log = dictate("slow", speech(plan), env={"FAKE_MODE": "slow", "FAKE_SLOW": "4"}, after=0.7)
 check("slow: the words", text, "w3 w4")
 check("slow: the unfinished part is done together with the rest",
       int(log[-1].split()[1]), len(speech(plan)))

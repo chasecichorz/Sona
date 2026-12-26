@@ -74,7 +74,8 @@ that looks finished but is not read aloud is not finished.
   main. Every Monday at 4 AM Chicago time, .github/workflows/
   weekly-release.yml runs the required checks on main (but for those of the
   install disc) and, only if they pass, moves stable up to that commit
-  (tools/promote-stable.sh). So a
+  (tools/promote-stable.sh). What fails is tried a second time; if it
+  passes then, the page of the run says so, and that test needs mending. So a
   merged change reaches most people up to a week later; Chase, the team
   and testers choose Daily updates (sona track daily), which follow main.
   Pull requests still go to main; never push to stable or open pull

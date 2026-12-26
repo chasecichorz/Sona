@@ -230,7 +230,11 @@ def through(scratch, src, samples, record_from, extra_seconds=0.6, also=None):
         # And the same from a second place at once, to compare the time.
         rec2 = also and background(["pw-record", "--target", also, "--rate", str(RATE),
                                     "--channels", "1", "--format", "s16", outp + "2.wav"], log)
-        time.sleep(0.6)
+        # Until they really record, and a tenth of a second is written. (On
+        # a busy computer that takes longer than any fixed time.)
+        files = [outp] + ([outp + "2.wav"] if also else [])
+        wait_for(lambda: all(os.path.exists(f) and os.path.getsize(f) > RATE // 5 for f in files),
+                 20, 0.02)
         play = background(["pw-play", "--target", src, inp], log)
         try:
             play.wait(len(samples) / RATE + 10)
@@ -523,9 +527,10 @@ def inner(sona, scratch):
           "what was chosen last is what is chosen")
     heard, rate = through(scratch, "mic1_in", t440, "sona_mic_effects")
     m = middle(heard, rate)
-    side = goertzel(m, 390, rate) + goertzel(m, 490, rate)
-    check(len(m) > rate * 0.3 and side > 2 * goertzel(m, 440, rate),
-          "and the last change is what is heard (robot)")
+    side, e_old = goertzel(m, 390, rate) + goertzel(m, 490, rate), goertzel(m, 440, rate)
+    check(len(m) > rate * 0.3 and side > 2 * e_old,
+          f"and the last change is what is heard (robot: {side:.4f} against {e_old:.4f}, "
+          f"in {len(m) / rate:.2f} s of {len(heard) / rate:.2f})")
     check(chat_source() == "sona_mic_effects", "the program still records from it")
     stop(chat)
 

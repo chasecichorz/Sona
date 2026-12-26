@@ -44,7 +44,7 @@ plain() {
 said=$(plain < "$tmp/text")
 missing=0
 for phrase in "$@"; do
-  if printf '%s' " $said " | grep -qF " $(printf '%s' "$phrase" | plain | sed 's/^ *//; s/ *$//') "; then
+  if printf '%s' " $said " | grep -F " $(printf '%s' "$phrase" | plain | sed 's/^ *//; s/ *$//') " >/dev/null; then
     echo "heard: $phrase"
   else
     echo "NOT heard: $phrase"

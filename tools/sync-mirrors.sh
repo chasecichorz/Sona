@@ -212,7 +212,9 @@ newest_release() {
 copy_release() {
 	local name=$1 version=$2 want=$3 kind=$4 tag=${5//@VERSION@/$2} url=${6//@VERSION@/$2}
 	local repo=$org/$name file=${url##*/} tmp got
-	if gh release view "$tag" -R "$repo" --json assets -q '.assets[].name' 2>/dev/null | grep -qxF "$file"; then
+	# (Not grep -q: it stops reading at the first match, and with pipefail
+	# gh's broken pipe then counts as "not there".)
+	if gh release view "$tag" -R "$repo" --json assets -q '.assets[].name' 2>/dev/null | grep -xF "$file" >/dev/null; then
 		echo "  $file $version is there"; return
 	fi
 	echo "  copying $file $version"
