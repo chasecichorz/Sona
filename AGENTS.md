@@ -218,6 +218,8 @@ Run these from inside your worktree:
   GitHub cut off (the top of the script says more).
   nix build .#sona-iso
   nix shell --inputs-from . nixpkgs#qemu nixpkgs#libarchive -c python3 tools/test-install-disc.py result/iso/*.iso minimal nogithub
+  The big disc (.#sona-mega-iso) has to install without any internet: test
+  it with "full nonet" instead.
 - For changes to startup, the desktop, keys or speech, the big test: a
   whole Sona in a hidden virtual machine that must reach the desktop and
   speak. Unset DISPLAY and WAYLAND_DISPLAY first.

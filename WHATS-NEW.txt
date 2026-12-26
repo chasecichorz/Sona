@@ -174,8 +174,9 @@ December 25, 2026
 - Sona's big disc, the one with all of Sona on it, can now be installed
   without the internet. The window that looks for Wi-Fi has a button for
   that there: Install without the internet, Alt+I. Before, the installer
-  did not go on without a connection, although it needed none. This comes
-  with the next big disc.
+  did not go on without a connection, and some small parts that every
+  installation needs were not on the disc. This comes with the next big
+  disc.
 
 - An update or an installation goes on sooner after the internet dropped
   for a moment. A download that had died was only begun again after five

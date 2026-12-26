@@ -336,6 +336,10 @@ def run(command, follow, group=True, **how):
 def install(argv):
     """nixos-install itself: its exit status."""
     program = shutil.which("nixos-install") or "/run/current-system/sw/bin/nixos-install"
+    # Without a network Nix takes no part of a system from anywhere, unless it
+    # is told to: not from the internet, which makes sense, but not from this
+    # disc either. So an installation without the internet failed at once.
+    argv = [*argv, "--option", "substitute", "true"]
     if after(argv, "--log-format") == "internal-json":
         return run([program, *argv], watch, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     # In a terminal it may ask for a password, and only the terminal's own
