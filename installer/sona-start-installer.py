@@ -34,6 +34,7 @@
 # and touch too: a double click or the Connect button connects.
 
 import fcntl
+import math
 import os
 import re
 import ssl
@@ -67,6 +68,7 @@ HIDDEN = ("", 0, "hidden")
 # of 10% (never 0%), applied to both Speech Dispatcher and Linda and carried
 # over to the installed system.
 SPEECH_RATES = (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
+SPEECH_RATE_USUAL = 30        # about as fast as Speech Dispatcher speaks by itself
 SPEECH_RATE_ROUNDS = 2
 SPEECH_RATE_PAUSE = 4.0       # seconds to wait after each sample finishes
 SPEECH_RATE_LATE = 0.5        # Enter just after an automatic step picks the one before
@@ -84,12 +86,83 @@ def speech_rate_asked_path():
     return os.path.expanduser("~/.config/sona/speech-rate-asked")
 
 
+# The samples are said by Speech Dispatcher, and then Linda must speak as fast
+# as the sample did that was picked. The two count differently. Until December
+# 25, 2026 both got the same percentage, and Linda spoke four to eight times
+# as fast as the sample: "50 percent" was 177 words a minute, and Linda's 50
+# was 1443. (sona-tools/sona has the same functions.)
+#
+#   OpenEVV, the usual voice of both, has a speed of its own. Speech
+#   Dispatcher's -100, 0 and 100 are 0, 50 and 140 of it (speechd/openevv.c).
+#   Linda's 0 to 100 percent are 40 to 156, and with her rate boost 1.6 times
+#   as much (nvda/openevv.py).
+#   eSpeak: Speech Dispatcher's -100, 0 and 100 are 80, 170 and 449
+#   (espeak-ng.conf). Linda's 0 to 100 percent are 80 to 449, and with her
+#   rate boost three times as much (Linda's espeak.py).
+#   Measured with one text of 42 words, OpenEVV says 66.4 * e^(0.0197 * speed)
+#   words a minute (at 40: 146, at 140: 1045). eSpeak says 1.29 * speed - 19
+#   (at 170: 200, at 449: 560), and 1.21 * speed when it is boosted.
+#
+# So 10 percent is the slowest that Linda speaks with OpenEVV, 100 percent the
+# fastest that Speech Dispatcher does, and Linda can do every step between.
+
 def speech_rate_values(percent):
-    """Map a 10..100 percentage to (linda_rate, speechd_rate)."""
+    """Map a 10..100 percentage to (linda_rate, speechd_rate). speechd_rate
+    says how fast it is; reader_rates turns it into Linda's settings.
+    linda_rate goes with it only for a Sona from before December 25, 2026,
+    which gives that number to Linda with her rate boost on."""
     pct = int(percent)
     if not (10 <= pct <= 100):
         raise ValueError("Speech speed must be between 10 and 100 percent.")
-    return pct, pct * 2 - 100
+    speechd_rate = round((pct * 4 - 100) / 3)
+    return max(10, round((openevv_speed(speechd_rate) / 1.6 - 40) / 1.16)), speechd_rate
+
+
+def openevv_speed(speechd_rate):
+    """OpenEVV's own number for a speed of Speech Dispatcher (-100..100)."""
+    return 50 + speechd_rate * (0.5 if speechd_rate < 0 else 0.9)
+
+
+def reader_rates(speechd_rate, engine="openevv"):
+    """{Linda's voice: (percent, rate boost)}, so that she speaks as fast as
+    Speech Dispatcher does at speechd_rate with this engine of its own. (Rate
+    boost None: that voice has none.)"""
+    if engine.startswith("espeak"):
+        words = 1.29 * (170 + speechd_rate * (0.9 if speechd_rate < 0 else 2.79)) - 19
+    else:
+        words = 66.4 * math.exp(0.0197 * openevv_speed(speechd_rate))
+    espeak = (words + 19) / 1.29
+    boost = espeak > 449
+    if boost:
+        espeak = words / 1.21 / 3
+
+    def percent(number, low, high):
+        return min(100, max(0, round((number - low) * 100 / (high - low))))
+    return {"openevv": (percent(math.log(words / 66.4) / 0.0197, 40, 156), False),
+            "espeak": (percent(espeak, 80, 449), boost),
+            # Through Speech Dispatcher itself, at that very speed.
+            "speechDispatcher": (percent(speechd_rate, -100, 100), None)}
+
+
+def linda_with_rate(text, speechd_rate):
+    """Linda's settings (nvda.ini) with the speed of reader_rates, for each of
+    the voices that have a section there."""
+    rates = reader_rates(speechd_rate)
+    section, voice, out = [], None, []
+    for line in text.splitlines():
+        m = re.match(r"^\s*(\[+)([^\]]+)(\]+)\s*$", line)
+        if m and len(m.group(1)) == len(m.group(3)):
+            section = section[:len(m.group(1)) - 1] + [m.group(2).strip()]
+            voice = section[1] if len(section) == 2 and section[0] == "speech" else None
+            out.append(line)
+            if voice in rates:
+                rate, boost = rates[voice]
+                out.append(f"\t\trate = {rate}")
+                if boost is not None:
+                    out.append(f"\t\trateBoost = {boost}")
+        elif voice not in rates or not re.match(r"^\s*rate(Boost)?\s*=", line):
+            out.append(line)
+    return "\r\n".join(out) + "\r\n"
 
 
 def step_speech_rate(index, delta):
@@ -121,8 +194,8 @@ def mark_speech_rate_asked():
 
 def apply_speech_rate(percent):
     """Apply the chosen speed to both Speech Dispatcher and Linda via sona."""
-    linda_rate, _ = speech_rate_values(percent)
-    code, stdout, stderr = run(["sona", "speech-rate", str(linda_rate)], timeout=30)
+    speech_rate_values(percent)     # refuses what is no speed
+    code, stdout, stderr = run(["sona", "speech-rate", str(int(percent))], timeout=30)
     return code == 0, (stdout or stderr).strip()
 
 

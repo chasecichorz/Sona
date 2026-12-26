@@ -763,8 +763,9 @@ class Reader:
 
     WAIT = float(os.environ.get("SONA_FIRST_START_READER_WAIT", "20"))
 
-    def __init__(self, door):
+    def __init__(self, door, inst):
         self.door = door
+        self.inst = inst
         self.proc = None
         self.rate = None
         self.tries = 0
@@ -775,7 +776,7 @@ class Reader:
     def settings(self, rate):
         try:
             with open(fs.LINDA_INI, newline="") as f:
-                text = fs.linda_with_rate(f.read(), int(rate["linda_rate"]))
+                text = self.inst.linda_with_rate(f.read(), int(rate["speechd_rate"]))
         except (OSError, KeyError, TypeError, ValueError) as e:
             log(f"Linda's starting settings: {e}")
             return
@@ -869,7 +870,7 @@ def window_main(demo=False):
         if os.environ.get("SONA_FIRST_START_" + name):
             setattr(inst, name, float(os.environ["SONA_FIRST_START_" + name]))
     door = DemoDoor() if demo else DoorClient(at(DOOR))
-    reader = None if demo else Reader(door)
+    reader = None if demo else Reader(door, inst)
     voice = DemoVoice() if os.environ.get("SONA_FIRST_START_DEMO_VOICE") else SpeechVoice()
     voice.start()
     wifi = FakeWifi() if demo else inst
@@ -1225,8 +1226,8 @@ def window_main(demo=False):
             return True
 
         def speed_done(self, pct):
-            """The speed chosen (None: the usual one, 50 percent)."""
-            pct = pct or 50
+            """The speed chosen (None: the usual one)."""
+            pct = pct or inst.SPEECH_RATE_USUAL
             linda_rate, sd_rate = inst.speech_rate_values(pct)
             rate = {"percent": pct, "linda_rate": linda_rate, "speechd_rate": sd_rate}
             self.answers["rate"] = rate

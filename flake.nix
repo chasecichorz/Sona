@@ -2534,7 +2534,7 @@
               # network without internet (checks/installer-wifi-test.py).
               python3 ${./checks/installer-wifi-test.py} ${sonaTestRoot}
               # "Install Sona" on the live disc choosing speech speed first
-              # (10% to 100% in 10% steps across Linda and Speech Dispatcher,
+              # (10% to 100% in 10% steps, Linda then as fast as the sample,
               # carried over to the installed system) and 70% live disc volume
               # (checks/installer-speech-rate-test.py).
               python3 ${./checks/installer-speech-rate-test.py} ${sonaTestRoot}

@@ -591,12 +591,13 @@ Installing Sona
    First, a "Choose speech speed" window cycles from 10 percent to 100
    percent in steps of 10, speaking a sample at each speed. Press Enter to
    pick the speed you hear, Right arrow or F if it is too slow, Left arrow
-   or S if it is too fast, R to repeat, or Escape to keep the default. The
-   speed you choose applies to both Linda and Speech Dispatcher right away
-   and is carried over to your installed Sona computer. You can run the
-   same chooser anytime later in Sona Manager's Speech category ("Choose
-   speech speed by listening") or with "sona speech-rate pick" in a
-   terminal.
+   or S if it is too fast, R to repeat, or Escape to keep the default.
+   Linda then speaks as fast as the sample did, and so does Speech
+   Dispatcher, here and on your installed Sona computer. 10 percent is
+   about 145 words a minute, the slowest that Linda speaks, and 100
+   percent about 1,050. You can run the same chooser anytime later in Sona
+   Manager's Speech category ("Choose speech speed by listening") or with
+   "sona speech-rate pick" in a terminal.
    Installing needs the internet. If the computer isn't online yet, a
    window "Connect to the internet to install Sona" comes first, with the
    Wi-Fi networks in range, strongest first. Arrow to yours and press
@@ -3899,6 +3900,10 @@ own page on GitHub says how to get it there.
   @gif cat or @wiki Texas asks a bot, and Tab sends what it found.
 - Control+M shows everything shared in a chat by kind, Control+I what the
   chat is and its members, with Manage for a group you run.
+- Stories: the first row of your chats says how many chats have some.
+  Enter shows those chats, and Enter on one its stories, a row for each.
+  Enter plays or shows a story, typing answers it, and New story posts a
+  photo of yours. Whoever posted a story sees that you were on it.
 - New messages: the one in the chat you are reading is read out; one in
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings, Notifications and sounds: say new
@@ -3914,7 +3919,7 @@ own page on GitHub says how to get it there.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text. A passcode can lock
   the window: Settings, Privacy and security.
-- Not in it yet: calls, stories, and several accounts at once.
+- Not in it yet: calls, and several accounts at once.
 
 Berry Burst Radio
 -----------------

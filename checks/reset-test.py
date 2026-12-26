@@ -525,7 +525,7 @@ os.symlink(os.path.join(TOP, "installer", "sona-start-installer.py"),
 fs.SHARE = scratch
 installer = fs.load_installer()
 check("the install disc's speed chooser is used as it is",
-      installer.SPEECH_RATES[0] == 10 and installer.speech_rate_values(30) == (30, -40)
+      installer.SPEECH_RATES[0] == 10 and installer.speech_rate_values(30) == (10, 7)
       and installer.LATER == "")
 os.makedirs(os.path.join(ROOT, "etc", "nixos"), exist_ok=True)
 for name in ("sona-users.json", "sona-settings.json"):
@@ -533,7 +533,7 @@ for name in ("sona-users.json", "sona-settings.json"):
     if os.path.exists(path):
         os.remove(path)
 answers = {"name": "Kim Lee", "account": "kim", "autologin": False, "hostname": "kims-pc",
-           "rate": {"percent": 30, "linda_rate": 30, "speechd_rate": -40}}
+           "rate": {"percent": 30, "linda_rate": 10, "speechd_rate": 7}}
 fs.write_setup(answers)
 with open(os.path.join(ROOT, "etc", "nixos", "sona-users.json")) as f:
     users = json.load(f)
@@ -611,7 +611,7 @@ with open(os.path.join(ROOT, "var", "lib", "sona", "first-start.json")) as f:
 os.environ["SONA_FIRST_START_SYSTEM"] = "arch"
 arch_home = os.path.join(scratch, "arch-home")
 os.makedirs(arch_home)
-LINDA_START = "[speech]\n\tsynth = openevv\n\t[[openevv]]\n\t\trate = 19\n[general]\n"
+LINDA_START = "[speech]\n\tsynth = openevv\n\t[[openevv]]\n\t\trate = 19\n\t\trateBoost = True\n[general]\n"
 with open(os.path.join(scratch, "linda-start.ini"), "w") as f:
     f.write(LINDA_START)
 os.environ["SONA_FIRST_START_LINDA_INI"] = os.path.join(scratch, "linda-start.ini")
@@ -619,6 +619,7 @@ os.makedirs(os.path.join(ROOT, "etc", "speech-dispatcher"), exist_ok=True)
 with open(os.path.join(ROOT, "etc", "speech-dispatcher", "speechd.conf"), "w") as f:
     f.write("DefaultModule openevv\nDefaultRate 0\n")
 fsa = load("sona_first_start_arch", os.path.join(TOP, "sona-tools", "sona-first-start"))
+fsa.SHARE = scratch
 fsa.LINDA_INI = os.path.join(scratch, "linda-start.ini")
 ran_arch = []
 login_works = {"ok": True}
@@ -641,7 +642,7 @@ fsa.run = arch_run
 check("on Arch nothing is built, and a setup that got that far is finished",
       fsa.build_system(lambda *a, **k: None) == ("arch", "") and fsa.booted_system() == "arch")
 fsa.write_setup({"name": "Kim Lee", "account": "kim", "autologin": True, "hostname": "kims-pc",
-                 "rate": {"percent": 30, "linda_rate": 30, "speechd_rate": -40}})
+                 "rate": {"percent": 30, "linda_rate": 10, "speechd_rate": 7}})
 check("the login is set up as the Arch installer's last step does, logging kim in",
       [fsa.SONA_SETUP, "--replace-login", "kim"] in ran_arch)
 with open(os.path.join(ROOT, "etc", "hostname")) as f:
@@ -649,14 +650,15 @@ with open(os.path.join(ROOT, "etc", "hostname")) as f:
 with open(os.path.join(arch_home, ".config", "linda", "nvda.ini"), newline="") as f:
     linda_text = f.read()
 check("Linda starts with Sona's settings at the speed chosen",
-      "\t\trate = 30\r\n" in linda_text and "synth = openevv" in linda_text
+      f"\t\trate = {installer.reader_rates(7)['openevv'][0]}\r\n\t\trateBoost = False\r\n" in linda_text
+      and "= 19" not in linda_text and "= True" not in linda_text and "synth = openevv" in linda_text
       and oct(os.stat(os.path.join(arch_home, ".config", "linda", "nvda.ini")).st_mode & 0o777) == "0o600")
 with open(os.path.join(arch_home, ".config", "speech-dispatcher", "speechd.conf")) as f:
     sd_text = f.read()
 with open(os.path.join(arch_home, ".config", "sona", "speechd.json")) as f:
     check("Speech Dispatcher too, as Sona Manager's Speech category writes it",
-          "DefaultRate -40\n" in sd_text and "DefaultRate 0" not in sd_text
-          and json.load(f) == {"DefaultRate": "-40"})
+          "DefaultRate 7\n" in sd_text and "DefaultRate 0" not in sd_text
+          and json.load(f) == {"DefaultRate": "7"})
 with open(os.path.join(arch_home, ".config", "linda", "nvda.ini"), "w") as f:
     f.write("mine")
 ran_arch.clear()
@@ -682,7 +684,7 @@ made_arch = []
 fsa.make_account = lambda a, pw: made_arch.append((a["account"], pw))
 fsa.remove_account = lambda name: made_arch.append(("removed", name))
 good = {"name": "Kim Lee", "account": "kim", "autologin": True, "hostname": "kims-pc",
-        "rate": {"percent": 30, "linda_rate": 30, "speechd_rate": -40}}
+        "rate": {"percent": 30, "linda_rate": 10, "speechd_rate": 7}}
 check("bad answers are said, and nothing is made",
       fsa.apply_answers(dict(good, account="Kim"), "pw")[0] is None
       and fsa.apply_answers(good, "")[1] == "The password can't be empty."
