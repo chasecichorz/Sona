@@ -738,7 +738,11 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   install disc was packed on the same computer, a minute was not enough:
   checks/codex-real-test.py failed. Let a test wait minutes for an answer,
   which costs nothing when all is well, and only seconds once one wait was
-  in vain. To try a program with a slow disk: strace -f -qq -o /dev/null
+  in vain. (Sona Manager waits for the disk too: it writes its settings
+  through when a category opens, and a window took more than 40 seconds to
+  open. Start such a program with python -X faulthandler and end it with
+  SIGABRT when the wait was in vain: it writes down where it stands.)
+  To try a program with a slow disk: strace -f -qq -o /dev/null
   -e trace=fsync,fdatasync -e inject=fsync,fdatasync:delay_exit=1500000
   PROGRAM (each such write then takes 1.5 seconds longer).
 - Claude Code takes a reasoning effort per run with --effort LEVEL, and

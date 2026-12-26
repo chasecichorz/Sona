@@ -30,6 +30,7 @@ import json
 import os
 import platform
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -64,7 +65,8 @@ if name == "pacman-conf" and os.path.exists({SLOW!r}):
 lists, sources = {LISTS!r}, {SOURCES!r}
 there = [n for n in sources if os.path.exists(os.path.join(lists, n + ".db"))]
 if name == "pacman-conf":
-    print(*([os.path.dirname(lists) + "/"] if args == ["DBPath"] else sources if args == ["--repo-list"] else []), sep="\\n")
+    known = {{"DBPath": [os.path.dirname(lists) + "/"], "--repo-list": sources}}
+    print("\\n".join(known.get(args[0], [])))
 elif name == "pacman" and args[0] == "-Q":
     print("bash 5-1")
 elif name == "pacman" and args[0] in ("-Qq", "-Qqe"):
@@ -99,9 +101,18 @@ def check(ok, what, detail=""):
         failures.append(what)
 
 
-def wait(test, seconds=20.0):
-    end = time.monotonic() + seconds
-    while not (got := test()) and time.monotonic() < end:
+patience = 120.0
+
+
+def wait(test):
+    """What test gives, as soon as it is something. That may take minutes while the disk is busy (a
+    window took more than 40 seconds to open), but only seconds once one wait was in vain."""
+    global patience
+    end = time.monotonic() + patience
+    while not (got := test()):
+        if time.monotonic() > end:
+            patience = 10.0
+            break
         time.sleep(0.2)
     return got
 
@@ -142,48 +153,61 @@ def lists(there, sources=tuple(SOURCES)):
             os.unlink(path)
 
 
-def programs():
-    """Tab from Software categories over the search box into Programs, and the line there."""
-    wait(lambda: focus() == "Recommended: Sona's own picks" or key("Tab"), 15)
-    key("Tab", "Tab")
-    time.sleep(0.7)
-    return focus()
+def top(test):
+    """Go to the first line of Programs, and whether it is as test wants it. The page fills itself
+    in the background, and Tab passes the list by while it is empty: so again until it is."""
+    def look():
+        if not (a_program() or focus().startswith(FIRST)):
+            for _ in range(15):
+                if focus() == "Recommended: Sona's own picks":
+                    break
+                key("Tab")
+            key("Tab", "Tab")  # over the search box
+        key("Home")
+        return test()
+    return wait(look)
 
 
-def lines():
-    """Every line of Programs from the top."""
-    key("Home")
+def lines(wanted):
+    """Every line of Programs from the top, once the one that is wanted is among them."""
+    def read():
+        top(lambda: a_program() or focus().startswith(FIRST))
+        seen.clear()
+        while focus() not in seen:
+            seen.append(focus())
+            key("Down")
+        return any(wanted in line for line in seen)
     seen = []
-    while focus() not in seen:
-        seen.append(focus())
-        key("Down")
+    wait(read)
     return seen
 
 
 def leave_and_come_back():
     key("alt+i")
-    check(wait(lambda: focus() == "Installed Programs", 10), "Alt+I goes to Installed Programs", focus())
+    check(wait(lambda: focus() == "Installed Programs"), "Alt+I goes to Installed Programs", focus())
     key("alt+l")
-    check(wait(lambda: focus() == "All Software", 10), "Alt+L comes back to All Software", focus())
-    time.sleep(1.5)
+    check(wait(lambda: focus() == "All Software"), "Alt+L comes back to All Software", focus())
 
 
 def opened():
     """Sona Manager, opened on All Software."""
-    before = log().count("| All Software |")
-    window = subprocess.Popen([sys.executable, "-I", "-B", os.path.join(TREE, "sona"), "gui", "--tab", "all-software"],
+    before = len(log())
+    window = subprocess.Popen([sys.executable, "-X", "faulthandler", "-I", "-B", os.path.join(TREE, "sona"),
+                               "gui", "--tab", "all-software"],
                               env=env, stdin=subprocess.DEVNULL, stdout=open(LOG, "a"), stderr=subprocess.STDOUT)
     started.append(window)
-    if not wait(lambda: log().count("| All Software |") > before or window.poll() is not None, 40) or window.poll():
-        sys.exit("Sona Manager did not open on All Software:\n" + log()[-1500:])
-    for wid in wait(lambda: xdo("search", "--name", "^Sona Manager$"), 10)[:1]:
+    wait(lambda: "| All Software |" in log()[before:] or window.poll() is not None)
+    if "| All Software |" not in log()[before:] or window.poll() is not None:
+        window.send_signal(signal.SIGABRT)  # it writes down where it hangs
+        sys.exit(f"Sona Manager did not open on All Software (it ended with {window.wait(20)}):\n" + log()[before:])
+    for wid in wait(lambda: xdo("search", "--name", "^Sona Manager$"))[:1]:
         xdo("windowfocus", "--sync", wid)
     return window
 
 
 def close(window):
     window.terminate()
-    window.wait(10)
+    window.wait(60)
 
 
 started = []
@@ -201,8 +225,7 @@ try:
 
     # ----- no lists: the first line gets them -----
     window = opened()
-    line = programs()
-    check(line.startswith(FIRST), "without the lists, the first line of Programs gets them", line)
+    check(top(lambda: focus().startswith(FIRST)), "without the lists, the first line of Programs gets them", focus())
     key("Down")
     picks = [focus()]
     key("Down")
@@ -213,50 +236,45 @@ try:
     check(focus().startswith(FIRST), "Home goes back to that line", focus())
     key("Return")
     with open(CALLS) as f:
-        asked = wait(lambda: f.read(), 10)
+        asked = wait(lambda: f.read())
     check(asked.count("\n") == 1 and asked.endswith(" repo --confirmed lists\n"),
           "Enter on it runs sona repo lists through the password window", repr(asked))
-    check(wait(lambda: "said: This computer has the lists of programs" in log(), 10), "and says that they are there",
+    check(wait(lambda: "said: This computer has the lists of programs" in log()), "and says that they are there",
           log()[-600:])
+    time.sleep(1)
     key("Return")  # OK
-    time.sleep(1.5)
-    key("Home")
-    check(a_program(), "then that line is gone", focus())
+    check(top(a_program), "then that line is gone", focus())
     close(window)
 
     # ----- they come by themselves while the window is open -----
     for what in ("the page, opened again, has them", "Enter on the line that still stands there asks for no password"):
         lists(False)
         window = opened()
-        line = programs()
-        check(line.startswith(FIRST), "a computer without the lists again", line)
+        check(top(lambda: focus().startswith(FIRST)), "a computer without the lists again", focus())
         lists(True)
         if "Enter" in what:
             before = len(log())
             key("Return")
-            check(wait(lambda: "said: This computer has the lists of Arch's programs now." in log()[before:], 10),
+            check(wait(lambda: "said: This computer has the lists of Arch's programs now." in log()[before:]
+                       or "said: Getting the lists" in log()[before:]) and "Getting" not in log()[before:],
                   what, log()[before:][-600:])
+            time.sleep(1)
             key("Return")  # OK
-            time.sleep(1.5)
-            key("Home")
         else:
             leave_and_come_back()
-            programs()
-        check(a_program(), what + ": its first line is a program", focus())
+        check(top(a_program), what + ": its first line is a program", focus())
         close(window)
 
     # ----- Arch's own lists are there, and the one of another source comes later -----
     lists(False)
     lists(True, ("core", "extra"))
     window = opened()
-    programs()
-    seen = lines()
+    seen = lines("VLC")
     check(any("VLC" in x for x in seen) and not any("Test Synth" in x or FIRST in x for x in seen),
           "without the list of one source, the programs of the others are there", repr(seen))
     lists(True, ("sona",))
     leave_and_come_back()
-    programs()
-    seen = lines()
+    seen = lines("Test Synth")
     check(any("Test Synth" in x for x in seen), "once it came, its programs are there too", repr(seen))
     close(window)
 
@@ -264,7 +282,9 @@ try:
     lists(False)
     window = opened()
     for words in ("synth", "radio"):  # the first one reads the lists (there are none)
-        key("ctrl+f", "ctrl+a")
+        key("ctrl+f")
+        wait(lambda: focus() == "Search all software")
+        key("ctrl+a")
         xdo("type", words)
         before = len(log())
         if words == "radio":
@@ -274,9 +294,9 @@ try:
             leave_and_come_back()
             os.unlink(SLOW)
         said = wait(lambda: [x for x in log()[before:].splitlines() if x.startswith("said: ")
-                             and (" program" in x or "missing here" in x)], 25)
-        check(said, f"a search for {words} answers" + (", though the page was left meanwhile" if words == "radio" else ""),
-              log()[before:][-700:])
+                             and (" program" in x or "missing here" in x)])
+        check(said, f"a search for {words} answers" +
+              (", though the page was left meanwhile" if words == "radio" else ""), log()[before:][-700:])
         time.sleep(1)
     close(window)
     with open(CALLS) as f:
