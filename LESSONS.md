@@ -1583,9 +1583,10 @@ a virtual machine.
   tools/test-install-disc.py DISC.iso full nogithub
   (its first lines say how to run it). It installs Minimal Sona or Full
   Sona as the installer does, with the internet working, with GitHub cut
-  off, with a network that drops again and again, or with no network card.
-  Run it with "nogithub" and with "drops" before a disc is uploaded, and
-  when the installer or what an installation needs changes.
+  off, with Sona's own server gone, with a network that drops again and
+  again, or with no network card. Run it with "nogithub", "nosona" and
+  "drops" before a disc is uploaded, and when the installer or what an
+  installation needs changes.
   The big disc's Minimal Sona choice was merged without one installation
   of it; this is the test that was missing. For the big disc run it with
   "full nonet" and "full deadnet", and go through the window too, with no
@@ -1629,6 +1630,14 @@ a virtual machine.
   seconds: "nix copy" a small package to file:///tmp/x, serve that folder
   with a few lines of Python that can refuse to answer, and build the
   package with --store /tmp/y --substituters http://127.0.0.1:PORT.
+- A store that answered before, and is down now, ends every work of Nix
+  that needs a part which the other stores don't have, even when the part
+  could be made here: "error: unable to download '.../x.narinfo'". Nix
+  keeps a store's first answer for seven days, and then takes for granted
+  that it is there. Only a store that it never asked is passed over with a
+  warning, so a test with a new, empty cache shows the wrong thing. When
+  Sona's own server is silent for three minutes, the installer leaves it
+  out ("substituters" in NIX_CONFIG), and Nix makes the parts itself.
 - The big disc takes 7 GB of memory to work out, for the computers in
   offline-install.nix, and "nix build" keeps it until the disc is packed.
   Work it out first, and build the recipe that comes out:

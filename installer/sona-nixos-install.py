@@ -21,7 +21,8 @@ and
      had, and installs that instead;
   4. waits when the connection to the internet is gone, and then goes on
      where it was. Nix gives a file five tries, all within a second or two,
-     so a Wi-Fi that dropped for a moment ended the whole installation;
+     so a Wi-Fi that dropped for a moment ended the whole installation. When
+     only Sona's own server is gone, what that has is made here instead;
   5. leaves out the programs that can't be downloaded just then. Some of
      Sona's programs may only be passed on by their makers, so their files
      come from half a dozen other servers, and one of those that did not
@@ -393,7 +394,7 @@ def install(argv, messages):
 
 
 def ask_nix(seconds, *command):
-    """A Nix command of at most so many SECONDS. Its words go into the log."""
+    """What a Nix command of at most so many SECONDS says. It goes into the log, too."""
     until = time.monotonic() + seconds
     said = []
 
@@ -404,10 +405,12 @@ def ask_nix(seconds, *command):
                 raise subprocess.TimeoutExpired("nix " + command[0], seconds)
     status = run(["nix", "--extra-experimental-features", "nix-command flakes", *command], follow,
                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    for line in b"".join(said).decode("utf-8", "replace").splitlines():
+    words = b"".join(said).decode("utf-8", "replace")
+    for line in words.splitlines():
         log(line)
     if status:
         raise subprocess.CalledProcessError(status, "nix " + command[0])
+    return words
 
 
 def stop(running, group):
@@ -482,12 +485,16 @@ def put_back(folder, discs):
         return False
 
 
-def connected():
+def answers(store):
     try:
-        download(STORE + "/nix-cache-info")
+        download(store + "/nix-cache-info")
         return True
     except Exception:       # no answer, half of one, or that of a hotel's Wi-Fi
         return False
+
+
+def connected():
+    return answers(STORE)
 
 
 def back():
@@ -505,6 +512,29 @@ def back():
             said = time.monotonic()
             say(f"Still no connection to the internet. Minutes so far: {round((said - began) / 60)}.")
     return False
+
+
+def only_stores_that_answer():
+    """Nix ends with a fault when a store that answered it before is down,
+    although it can do without: what Sona's own store has can be made here. So
+    one that is silent for three minutes is left out until it answers again.
+    Never NixOS's: then Nix would make everything itself, for hours."""
+    left_out = os.environ.pop("NIX_CONFIG", None)
+    try:
+        stores = (ask_nix(60, "config", "show", "substituters").splitlines() or [""])[-1].split()
+    except (OSError, subprocess.SubprocessError) as trouble:
+        log(f"Nix does not say which stores it asks: {trouble}")
+        return
+    until = time.monotonic() + 3 * MINUTE
+    while (silent := [store for store in stores if store.startswith("http") and not store.startswith(STORE)
+                      and not answers(store.rstrip("/"))]) and not left_out and time.monotonic() < until:
+        time.sleep(min(5, MINUTE / 2))
+    if silent:
+        log("without the stores that do not answer: " + " ".join(silent))
+        os.environ["NIX_CONFIG"] = "substituters = " + " ".join(store for store in stores if store not in silent)
+        if not left_out:
+            say("Sona's own server does not answer. This computer now makes the parts from there itself, which "
+                "takes longer.")
 
 
 def in_words(names):
@@ -577,6 +607,7 @@ def main(argv):
             if not back():
                 tell_why("There is no connection to the internet any more, and not everything was downloaded.")
                 break
+            only_stores_that_answer()
             again -= 1
             print("SONA-AGAIN", flush=True)
             continue

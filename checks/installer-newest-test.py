@@ -42,15 +42,21 @@ def check(what, ok, more=""):
 
 
 class GitHub(http.server.BaseHTTPRequestHandler):
-    """And NixOS's store, in /store. STORE: whether that answers, "y" or "n"
-    for each time that it is asked; from then on as the last time."""
-    commit, pins, store = NEW, None, "y"
+    """And NixOS's store, in /store, and Sona's, in /sona. STORE and SONA:
+    whether that one answers, "y" or "n" for each time that it is asked; from
+    then on as the last time. Or a function that says it."""
+    commit, pins, store, sona = NEW, None, "y", "y"
     asked = []
 
     def do_GET(self):
-        if self.path == "/store/nix-cache-info":
-            answers, GitHub.store = GitHub.store[0] == "y", GitHub.store[1:] or GitHub.store
-            if answers:
+        if self.path.endswith("/nix-cache-info"):
+            which = self.path.split("/")[1]
+            turns = getattr(GitHub, which)
+            if callable(turns):
+                turns = turns()
+            else:
+                setattr(GitHub, which, turns[1:] or turns)
+            if turns[0] == "y":
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(b"StoreDir: /nix/store\n")
@@ -109,6 +115,8 @@ if me == "nix":
     note()
     if plan["slow"] in args:
         go_on("deaf", "")
+    if "config" in args:
+        print("warning: strange words of Nix's\\n" + plan["stores"], flush=True)
     if "gc" in args and plan["full"] == "for now":
         os.chmod(os.environ["ETC"], 0o755)
     if "lock" in args:
@@ -120,6 +128,7 @@ if me == "nix":
 runs = [l for l in open(os.environ["LOG"]) if '"nixos-install"' in l and '"lock"' in l] if os.path.exists(os.environ["LOG"]) else []
 etc = os.environ["ETC"]
 note(lock=open(os.path.join(etc, "flake.lock")).read(), links=sorted(os.listdir(os.environ["PROFILES"])),
+     stores=os.environ.get("NIX_CONFIG"),
      choice=json.load(open(os.path.join(etc, "sona-programs.json"))) if "sona-programs.json" in os.listdir(etc) else None,
      pins=open(os.path.join(etc, "sona-app-pins.json")).read() if "sona-app-pins.json" in os.listdir(etc) else None)
 n = len(runs) + 1
@@ -140,8 +149,8 @@ sys.exit(plan["install"][n - 1])
 
 
 def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pins=None, full=False, messages=b"",
-          leaves=False, no_room=None, goes_on=None, slow=None, store="y", minute=0.5, recipes=(), choice=None,
-          programs=True):
+          leaves=False, no_room=None, goes_on=None, slow=None, store="y", sona="y", minute=0.5, recipes=(),
+          choice=None, programs=True):
     """Starts one installation. DISCS: the flake.lock on the disc; MADE: the
     one Nix writes; INSTALL: the exit status of each nixos-install; PINS: the
     list of app versions; FULL: from the full disc; MESSAGES: what Nix
@@ -149,7 +158,7 @@ def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pin
     on after it; NO_ROOM: the first try leaves the new disk full, "for now"
     (until it is cleared away) or "for good"; GOES_ON: the first try runs
     until it is stopped ("deaf" or not, "loud" or not); SLOW: the command of
-    Nix ("lock" or "gc") that does so; STORE: GitHub.store; RECIPES: those in
+    Nix ("lock" or "gc") that does so; STORE, SONA: GitHub's; RECIPES: those in
     the new computer's store; CHOICE: its programs; PROGRAMS: the disc has the
     list of all that there are."""
     if os.path.isdir(ETC):
@@ -176,8 +185,8 @@ def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pin
     with open(os.path.join(SCRATCH, "plan"), "w") as f:
         json.dump({"lock": made, "install": install, "leaves": leaves,
                    "messages": [m.decode() for m in (messages if isinstance(messages, list) else [messages])],
-                   "full": no_room, "goes on": goes_on, "slow": slow}, f)
-    GitHub.commit, GitHub.pins, GitHub.asked, GitHub.store = commit, pins, [], store
+                   "full": no_room, "goes on": goes_on, "slow": slow, "stores": f"{STORE}/ {SONA}"}, f)
+    GitHub.commit, GitHub.pins, GitHub.asked, GitHub.store, GitHub.sona = commit, pins, [], store, sona
     return subprocess.Popen([sys.executable, PROGRAM, "--no-root-passwd", "--root", ROOT, "--log-format",
                              "internal-json", *more], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             env=os.environ | {"PATH": BIN + os.pathsep + os.environ["PATH"], "LOG": LOG, "ETC": ETC,
@@ -262,7 +271,7 @@ with open(PROGRAMS, "w") as f:
         *((f"app-{n}", f"App {n}", []) for n in "abcdef"))]}, f)
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
 threading.Thread(target=server.serve_forever, daemon=True).start()
-STORE = f"http://127.0.0.1:{server.server_port}/store"
+STORE, SONA = (f"http://127.0.0.1:{server.server_port}/{which}" for which in ("store", "sona"))
 DISC, NEWEST = lock(OLD, DECEMBER_1, "path"), lock(NEW, DECEMBER_21)
 PINS = json.dumps({"version": 1, "from": {"rev": "6" * 40, "lastModified": DECEMBER_21 + 86400}, "inputs": {}}, indent=2)
 
@@ -353,10 +362,26 @@ check("in the middle: it waits, and goes on with the same", done.returncode == 0
 check("without clearing away what is there", "system-1-link" in installs[1]["links"]
       and not any("gc" in c["args"] for c in calls), calls)
 check("the installer counts its percentages anew", done.stdout.splitlines().count("SONA-AGAIN") == 1)
-done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, messages=[fault(
-    "unable to download 'https://sonalinux.com/sona-cache/8pga4pj15p7y.narinfo': Could not resolve hostname (6)"), b""])
+SONAS = fault(f"unable to download '{SONA}/8pga4pj15p7y.narinfo': Could not resolve hostname (6)")
+done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, messages=[SONAS, b""])
 check("only for a moment, and it was a file of Sona's own store: it goes on at once", done.returncode == 0
-      and said == [NEWER] and len(installs) == 2 and "SONA-AGAIN" in done.stdout, (said, installs))
+      and said == [NEWER] and [c["stores"] for c in installs] == [None] * 2 and "SONA-AGAIN" in done.stdout, (said, installs))
+done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, sona="nny", messages=[SONAS, b""])
+check("only Sona's own server is gone, for a minute: it waits for that one", done.returncode == 0
+      and said == [NEWER] and [c["stores"] for c in installs] == [None] * 2, (said, installs))
+done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, sona="n", minute=0.1, messages=[SONAS, SONAS, b""])
+check("for longer: it goes on without that one, and says so once", done.returncode == 0 and said == [
+    NEWER, "Sona's own server does not answer. This computer now makes the parts from there itself, which takes longer."]
+      and [c["stores"] for c in installs] == [None] + [f"substituters = {STORE}/"] * 2, (said, installs))
+done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, sona="n", store="yyny", minute=0.1, messages=[
+    SONAS, fault(f"unable to download '{STORE}{PART}': Timeout (28)"), b""])
+check("NixOS's store is always asked", done.returncode == 0 and len(said) == 4 and said[2:] == [GONE, BACK]
+      and [c["stores"] for c in installs] == [None] + [f"substituters = {STORE}/"] * 2, (said, installs))
+done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, minute=0.03, sona=lambda: "yn"[len(
+    [c for c in called() if c["me"] == "nixos-install"]) < 2], messages=[
+    SONAS, fault(f"unable to download '{STORE}{PART}': Timeout (28)"), b""])
+check("and Sona's too, once it answers again", done.returncode == 0 and len(said) == 2
+      and [c["stores"] for c in installs] == [None, f"substituters = {STORE}/", None], (said, installs))
 done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, store="ynny")
 check("the installation fails in some other way while it is gone: the same", done.returncode == 0
       and said == [NEWER, GONE, BACK] and [c["lock"] for c in installs] == [NEWEST] * 2, (said, installs))

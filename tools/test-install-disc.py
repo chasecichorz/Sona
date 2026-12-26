@@ -9,7 +9,8 @@ DISC.iso  the install disc: result/iso/NAME.iso after "nix build .#sona-iso",
 CHOICE    "minimal" or "full": Minimal Sona or Full Sona. (The installer's
           pages no longer ask for it, and always install Full Sona.)
 NETWORK   "net" (the internet works), "nogithub" (it works, but GitHub
-          cannot be reached), "drops" (it goes away for 40 seconds, time and
+          cannot be reached), "nosona" (Sona's own server goes away in the
+          middle), "drops" (the internet goes away for 40 seconds, time and
           again, like Wi-Fi in a far corner), "nonet" (the machine has no
           network card) or "deadnet" (it has one, and an address, but nobody
           answers: a router without the internet). Left out: net. Without
@@ -74,6 +75,7 @@ ANSWERS = {
 CHOICES = {"minimal": "sona-minimal", "full": "sona"}
 NETWORKS = {
     "net": "user,model=virtio-net-pci", "nogithub": "user,model=virtio-net-pci",
+    "nosona": "user,model=virtio-net-pci",
     "drops": "user,id=n,model=virtio-net-pci",
     "nonet": "none", "deadnet": "user,model=virtio-net-pci,restrict=on",
 }
@@ -83,6 +85,10 @@ GITHUB = ("for h in github.com codeload.github.com api.github.com raw.githubuser
           "do iptables -I OUTPUT -d $a -j REJECT; done; done; "
           "iptables -I OUTPUT -d 140.82.112.0/20 -j REJECT; iptables -I OUTPUT -d 185.199.108.0/22 -j REJECT; "
           "if curl -sI -m 8 https://github.com >/dev/null; then echo GITHUB-STILL-ANSWERS; else echo GITHUB-CUT-OFF; fi")
+# Nobody answers there any more, when most of the parts are still to come.
+SONA = ("a=$(getent ahosts sonalinux.com | cut -d' ' -f1 | sort -u); test -n \"$a\" && (sleep 150; for x in $a; do case $x in "
+        "*:*) ip6tables -I OUTPUT -d $x -j DROP;; *) iptables -I OUTPUT -d $x -j DROP;; esac; done; touch /tmp/sona-gone) "
+        ">/dev/null 2>&1 </dev/null &")
 
 
 def main():
@@ -224,7 +230,7 @@ def install(machine, line, choice, net, say, log, keep=False):
         say("FAIL: no administrator's shell on the disc")
         return 1
     say("The disc is running: " + " ".join(out.split()[-3:]))
-    if net in ("net", "nogithub", "drops"):
+    if net in ("net", "nogithub", "nosona", "drops"):
         status, out = run("for i in $(seq 60); do curl -sI -m 5 https://cache.nixos.org >/dev/null && break; sleep 2; done; "
                           "curl -sI -m 10 https://cache.nixos.org >/dev/null", 240)
         if status != 0:
@@ -243,6 +249,8 @@ def install(machine, line, choice, net, say, log, keep=False):
             say("FAIL: GitHub still answers; it could not be cut off")
             return 1
         say("GitHub is cut off; the rest of the internet works")
+    if net == "nosona":
+        run(SONA, 60)
     answers = {**ANSWERS, "packagechooser_packagechooser": CHOICES[choice]}
     if keep:
         answers["also"] = '\n  boot.kernelParams = [ "console=tty0" "console=ttyS0,115200" ];'
@@ -303,6 +311,9 @@ def install(machine, line, choice, net, say, log, keep=False):
     say("RESULT: %s Sona, %s: installed in %.0f minutes" % (choice.capitalize(), net, minutes))
     if dropped:
         say("The network was gone %d times" % (len(dropped) // 2))
+    if net == "nosona":
+        status, out = run("test -e /tmp/sona-gone && ! curl -sI -m 10 https://sonalinux.com")
+        say("Sona's own server " + ("went away in the middle" if status == 0 else "still answers, so this tested nothing"))
     # An installer that says how far it is has to be right about it: 50
     # percent when half of the time has gone, more or less.
     status, out = run("grep -a ^SONA-PROGRESS /tmp/install.log | awk '{ p = int($3 * 10); if (p > last) "

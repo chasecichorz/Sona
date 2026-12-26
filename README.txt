@@ -670,9 +670,10 @@ waits for it for up to an hour, and goes on by itself where it was. Some
 programs come from their makers' own servers (Sona MUD's sound library,
 TeamTalk and Codex, for example). If one of those does not answer, Sona is
 installed without that program. The installer says which one, and you can
-add it later in Sona Manager, Installed Programs. Sona's big disc
-(sona-full.iso) installs without a connection, exactly what is on it. The
-first update then brings what is newer.
+add it later in Sona Manager, Installed Programs. If Sona's own server is
+down, your computer makes the parts from there itself, which takes longer.
+Sona's big disc (sona-full.iso) installs without a connection, exactly
+what is on it. The first update then brings what is newer.
 
 On an Intel Mac, hold the Option key at the startup chime and choose
 "EFI Boot". Both install discs carry Broadcom's Wi-Fi driver, which most
