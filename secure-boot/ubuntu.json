@@ -8,11 +8,11 @@
     "sha256": "f8ed71ce2d91a304b6d5eb84997f846f331b554578bc02dbfe78e13ad8ac81a9"
   },
   "image": {
-    "path": "pool/main/l/linux-signed/linux-image-7.0.0-48-generic_7.0.0-48.48_amd64.deb",
-    "sha256": "2dbea377706d1344c0bd9e98d094356e9698311bdc4d7b0aa457b42417e7d109"
+    "path": "pool/main/l/linux-signed/linux-image-7.0.0-56-generic_7.0.0-56.56_amd64.deb",
+    "sha256": "8151b2f53785fdd46b228b1765ab64bc4ba43e6f5b700e83357f5844a3bbfdba"
   },
   "modules": {
-    "path": "pool/main/l/linux/linux-modules-7.0.0-48-generic_7.0.0-48.48_amd64.deb",
-    "sha256": "0f87d62c2a7204e4e27e7b7f7a3915d39b920fc1fac145fc315564b2d3a0f39b"
+    "path": "pool/main/l/linux/linux-modules-7.0.0-56-generic_7.0.0-56.56_amd64.deb",
+    "sha256": "2434e3476eb8f77d37905fd3faddf87026507e4a66aa3e04d12ddccf2e3d34ae"
   }
 }
