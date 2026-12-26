@@ -49,7 +49,14 @@ December 25, 2026
   gone back, those changes were made too, and only the summary named them.
   The first disk with enough room for Sona is now chosen when the page
   opens. A disk that is too small says so, and "Erase disk" is not offered
-  there. This too comes with the next install disc.
+  there. If you go back from the summary and choose something else, only
+  that is done. Before, a leftover of your first choice could make the
+  installation fail, when the disk was erased already. On an older computer
+  that starts without UEFI, what starts Sona is now put on the disk you
+  chose. Before, it went to the first disk, which can be a memory card. The
+  buttons for volume groups (LVM) under "Manual partitioning" are gone,
+  because making one could close the installer. This too comes with the next
+  install disc.
 
 - Sona's big disc, the one with all of Sona on it, can now be installed
   without the internet. The window that looks for Wi-Fi has a button for
@@ -60,6 +67,31 @@ December 25, 2026
 - An update or an installation goes on sooner after the internet dropped
   for a moment. A download that had died was only begun again after five
   minutes, with nothing to hear. Now it takes one.
+
+- Sona Telegram has a new window, laid out like Unigram, the Telegram
+  program for Windows, with its keys: your chats on the left, the open
+  chat on the right, and a menu on everything (the menu key, or
+  Shift+F10). It also has most of what Unigram can do and it could not:
+  chat folders and the archive, reactions, polls, stickers and GIFs, bold
+  and other formatting, quotes, albums, messages sent later, translation,
+  voice messages as text, group topics, comments, stories, running a
+  group, and all settings of your account. Some keys are new. In the
+  messages, Enter replies (it was R), Backspace edits (it was E), and what
+  you type goes into the message box. Control+N writes to somebody (the
+  message box is Alt+D now), and Control+F in the chats is Control+E. F1
+  lists them all. Stories are the first row of your chats, when somebody
+  has some. Others see you online while its window is in front. It comes
+  with your normal updates if you have Sona Telegram. It also works on
+  Fedora now.
+
+- Updates of Open World are much smaller. Until now almost every new
+  version of the game made your computer download all of its sounds again,
+  about 2 GB, even when no sound had changed. Now it downloads only what is
+  new: nothing when the sounds are the same, and otherwise the small part
+  that the new sounds are in, at most about 60 MB for each part. The next
+  update brings all the sounds once more, for the last time. If you don't
+  play it, you can take Open World out in Sona Manager, and then none of
+  this is downloaded.
 
 - When you choose the speech speed by listening, Linda now speaks as fast
   as the sample you picked. Before, she spoke four to eight times as fast:

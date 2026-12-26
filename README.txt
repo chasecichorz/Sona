@@ -636,6 +636,9 @@ Installing Sona
    "Install alongside" makes one smaller, and puts Sona beside it: pick it
    in the same way, then Tab goes to the border between the two, and the
    arrow keys move it.
+   On an older computer that starts without UEFI, "Bootloader location"
+   is where the program that starts Sona goes. It names the disk you
+   chose, and is best left at that.
    "Manual partitioning" is for making partitions, file systems and swap
    space yourself.
 4. Summary: all that is going to happen, read to you as a whole when the
@@ -3892,11 +3895,13 @@ Sona Telegram
 
 Optional: Sona Manager, All Software, Made by the Sona team, Sona
 Telegram, Install (Installed Programs, Uninstall, takes it away). In a
-terminal: sona add sona-telegram, and sona remove sona-telegram. It is Chase's Telegram program for screen readers
-(github.com/sona-linux/sona-telegram), in a plain window with a list
-of chats and a list of messages. Open it from the menu (Internet, Sona
-Telegram) or with sona-telegram. Telegram's own library, TDLib, does all
-of Telegram's work.
+terminal: sona add sona-telegram, and sona remove sona-telegram. It is
+Chase's Telegram program for screen readers
+(github.com/sona-linux/sona-telegram). Its window is laid out like
+Unigram, the Telegram program for Windows, and has its keys. Open it from
+the menu (Internet, Sona Telegram) or with sona-telegram. Telegram's own
+library, TDLib, does all of Telegram's work. It works on Fedora too: its
+own page on GitHub says how to get it there.
 
 - Telegram gives each program an API ID. Sona Telegram gets Sona's by
   itself the first time, and keeps it in your own folder. With no
@@ -3905,35 +3910,55 @@ of Telegram's work.
   ~/.config/sona-telegram/api.json, as {"api_id": 1234567, "api_hash":
   "..."}, and Sona Telegram then uses that one.)
 - Logging in: your phone number with its country code, then the code
-  Telegram sends, then your two-step password if you have one. Telegram,
-  Log out, in the menu (F10) logs this computer out.
-- The chats: Up and Down arrows; each says its name, unread messages,
-  pinned, muted and the last message. Enter opens one. Control+F
-  searches the chats by name.
-- In a chat, each message reads "who, when: what", then what it replies
-  to, where it was forwarded from, whether it was edited, its reactions
-  and attachments. The chat opens at the first unread message, and
-  messages are marked read as you read them.
-- Keys in a chat: Escape back to the chats; Control+N or Alt+M the
-  message box (Enter sends, Shift+Enter a new line); R reply; E edit your
-  own; Delete delete, after a question; Control+End the newest; F2 say
-  it again; Space or Enter plays a voice message, Escape stops it;
-  Control+R records a voice message, Control+R again sends it, Escape
-  throws it away; Control+O opens an attachment, Control+S saves it in
-  Downloads; Control+F searches the chat, F3 finds the next. F1 is help,
-  Control+Q quits.
+  Telegram sends, then your two-step password if you have one. Log out is
+  the last page of the settings.
+- The window: on the left the main menu button, Search, New message, the
+  chat folders, your chats, and Chats and Settings at the bottom. On the
+  right the open chat: its name, its buttons, the messages, and the
+  message box. Tab goes through them in that order; a list or a row of
+  buttons is one stop, and the arrow keys go through it.
+- The menu key, or Shift+F10, on a chat, a message, a folder or a member
+  opens a menu with everything you can do with it. Everything also has a
+  button. F1 lists all keys.
+- Everywhere: Control+E searches; Control+N writes to somebody or makes a
+  group; Alt+1 goes to the chats, Alt+2 to the last message, Alt+3 to the
+  first unread one, Alt+D to the message box and back; Alt+T says which
+  chat is open; Control+comma opens the settings; F10 the main menu;
+  Escape goes one step back; Control+W closes the window, Control+Q
+  quits.
+- In the messages: Up and Down arrows read; what you type goes into the
+  message box; Enter replies, Backspace edits your own, Delete deletes
+  after a question, Space plays or opens, Alt+F forwards, Control+C
+  copies, Control+S saves, Control+Space chooses several, F2 says it
+  again, Control+F searches the chat. The menu has reactions, quotes,
+  translation, voice messages as text, pinning and more.
+- In the message box: Enter sends, Shift+Enter starts a new line,
+  Control+R records a voice message and sends it, Control+O sends files,
+  Alt+Shift+A has everything you can send. After @, a colon or a slash
+  come suggestions; the Down arrow goes through them and Tab takes one.
+  @gif cat or @wiki Texas asks a bot, and Tab sends what it found.
+- Control+M shows everything shared in a chat by kind, Control+I what the
+  chat is and its members, with Manage for a group you run.
+- Stories: the first row of your chats says how many chats have some.
+  Enter shows those chats, and Enter on one its stories, a row for each.
+  Enter plays or shows a story, typing answers it, and New story posts a
+  photo of yours. Whoever posted a story sees that you were on it.
 - New messages: the one in the chat you are reading is read out; one in
   another chat gets your sound pack's message sound and a spoken notice.
-  Muted chats stay quiet. Settings (F10, Telegram, Settings): Speak new
-  messages for all chats, only private chats, or off, and the sound on
-  or off. Do not disturb (Super+Control+N, or its box in the
-  Notifications window) silences it too.
+  Muted chats stay quiet. Settings, Notifications and sounds: say new
+  messages of all chats, only private chats, or none, and the sound on or
+  off. Do not disturb (Super+Control+N, or its box in the Notifications
+  window) silences it too.
+- While its window is in front, others see you online, as with every
+  Telegram program.
 - It starts when you log in, so notices come while its window is
-  closed; closing the window keeps it running. Switch that off in Sona
-  Manager, Startup Programs (Sona Telegram). Without a login, it does
-  not stay running.
+  closed; closing the window keeps it running. Switch that off in its
+  settings, or in Sona Manager, Startup Programs (Sona Telegram). Without
+  a login, it does not stay running.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
-  you can read. Nothing is logged with message text.
+  you can read. Nothing is logged with message text. A passcode can lock
+  the window: Settings, Privacy and security.
+- Not in it yet: calls, and several accounts at once.
 
 Berry Burst Radio
 -----------------

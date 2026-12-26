@@ -1227,6 +1227,29 @@ a virtual machine.
   email), and holds back nothing.
 
 
+- Look inside a big download that "only changes when its contents do".
+  Open World's sounds were a fetchgit of the folder sounds, with
+  sparseCheckout = [ "sounds" ]. That is Git's "cone mode", which always
+  adds the files next to the folder too: here the game's code. So each
+  change of the code was a new 2 GB download for every computer. In nine
+  days ten copies, 18 GB, filled the server, while the sounds that had
+  really changed were 42 MB. Use nonConeMode = true with a pattern that
+  starts with "/", cut a big download into pieces, and let the build look
+  at what is in each (open-world.nix). "ls" of the store path shows it at
+  once.
+- Git without the files (fetch --filter=blob:none) can still download
+  them all by itself: to find renamed files, it compares what is in them.
+  Say --no-renames with git log, diff and diff-tree. To ask which files a
+  sparse checkout would hold, without a checkout: git sparse-checkout
+  check-rules --no-cone --rules-file FILE.
+- Taking a part out of the store of ready-built parts is safe if it can be
+  built or fetched from elsewhere: Nix finds it gone (also when it still
+  remembers it from before), and builds it. Tried on December 25, 2026,
+  with the part itself and with a part that needs it. The game downloads
+  (sonalinux.com/games) have no other source: a missing one stops the
+  update or the installation. Before one goes, look which version the
+  install disc and the last weeks of stable ask for.
+
 ## 9. Install discs and releases
 
 - Two discs: the big one (nix build .#sona-iso, about 7.5 GB, with the
@@ -1293,6 +1316,20 @@ a virtual machine.
   first disk only. Calamares cleared the plan of the chosen disk, and
   nobody had tried two. So a test of the disk page has two disks and
   changes its mind, and compares the plan for all of them.
+- And test rules, not examples. Three rounds of walking through that page
+  by hand each found a fault that the round before had not: two start-up
+  partitions after Back and another choice, the boot loader on a memory card
+  of a computer without UEFI, "/" on two disks. Then a program pressed the
+  page's buttons by chance, two hundred steps in a second, and held each
+  plan against a few rules: every place ("/", "/boot") is there once, no
+  other disk is touched, the start-up partition and the boot loader are
+  where the page says, and after Back the page still shows the same. It
+  found all of them in half a minute, on made-up disks, with and without
+  UEFI. Run it on the old program first: rules that find nothing there are
+  worth nothing.
+- When you are done with a page, look at what else it offers. Calamares'
+  buttons for volume groups were never tried by anybody: a new group whose
+  name came before the disks' names closed the installer.
 - What a person types ends up in a Nix file. A name such as Ann "Annie" Lee
   or Family: Smith ended the installation, when the disk was erased
   already. Let the real Nix read back a dozen odd names

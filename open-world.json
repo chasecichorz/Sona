@@ -2,5 +2,20 @@
   "rev": "e3e0a0341c28187bb3aa4f18f81848af586c6759",
   "version": "2.38.0",
   "codeHash": "sha256-JSP5/6x3OJf8rnB4wTSGlJIb1T+FIuq65+sfvcORHxw=",
-  "soundsHash": "sha256-6lX+JSUs9TKR8AqLIy9ZNpx+Vs/QJFGI0GHOsIs2tPI="
+  "abSoundsHash": "sha256-jnAOy0AI4t9q2D4vnwZ+PICnAaez8XHMP0b1JFeAb1M=",
+  "cSoundsHash": "sha256-K4yjNT4kUWTa9Ygm/wj86O7RrGcDQETBbMawEK2XLm4=",
+  "dfSoundsHash": "sha256-wqs7yMPvKOfDQLFp/TojiETGiSnzpu1bR6rXPUQSdN0=",
+  "ghSoundsHash": "sha256-V38R7CX8PSFE3YbjaHs5eYeltJczDz3i1vM1hFdz26w=",
+  "ilSoundsHash": "sha256-6SySpkAdbwRjfQS0SRgLejOlifhaw4/v26NWqT6MZTA=",
+  "mSoundsHash": "sha256-6cvXjTZY+yQppwVAO3Sl2KMUYZO/lxsvoJ8xTlh21jU=",
+  "musicSoundsHash": "sha256-O+cXw6ee3nG1vqCbiho0pJrKcr9GSOxQMpasuQGNYAU=",
+  "nrSoundsHash": "sha256-v0M0546Plv4UaxEzieuGQxdOIi9nH0/b/9UUGP4g9i4=",
+  "otherSoundsHash": "sha256-4446dxj01X4nV9LKx31ToX4D21F7J/wipVUdodLkCZQ=",
+  "pSoundsHash": "sha256-t5MbHpodsS/pSwarRaTTdM4uaekE6V6ynFyO4ywCZj4=",
+  "pageALSoundsHash": "sha256-4RcKDGVbnpBIFfm6BJ4PeZtwRPEI+KhXNpCC2nXjouc=",
+  "pageMSoundsHash": "sha256-R0VyIMQjUQCpAIaGd2k9pAexPjWCAmXBpWrOjpmVo+g=",
+  "pageRestSoundsHash": "sha256-Dv3xu25XMZBo7bXRUCFiRu8gcRkZB10Kj4F3kfwxljU=",
+  "sSoundsHash": "sha256-KrTPypDATG1iC7jzisBxbBJjXmHwukmbA3VoIz6syJ0=",
+  "tzSoundsHash": "sha256-LF1w/fdKt832vSO3mvYNMTDPOF99oAtJzYzmR/MRc1g=",
+  "vSoundsHash": "sha256-sk025XS1sgD78qjarpkKkMxvGvFHcaASea85aNs5Ocg="
 }
