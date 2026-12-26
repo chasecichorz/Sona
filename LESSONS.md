@@ -733,6 +733,14 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   conversation it was closing, was ended before it was done, and the next
   one believed it. That failed only on a busy computer; running the test
   sixty times at once showed it.
+- A busy disk makes a program slower than a busy processor does. Codex
+  writes through to the disk 45 times before its first answer, and while an
+  install disc was packed on the same computer, a minute was not enough:
+  checks/codex-real-test.py failed. Let a test wait minutes for an answer,
+  which costs nothing when all is well, and only seconds once one wait was
+  in vain. To try a program with a slow disk: strace -f -qq -o /dev/null
+  -e trace=fsync,fdatasync -e inject=fsync,fdatasync:delay_exit=1500000
+  PROGRAM (each such write then takes 1.5 seconds longer).
 - Claude Code takes a reasoning effort per run with --effort LEVEL, and
   in a stream-json conversation with the control request
   apply_flag_settings, settings {"effortLevel": LEVEL} (null for its own
