@@ -12988,6 +12988,18 @@ def whats_new_window(unseen_only=False):
     return 0
 
 
+def rest(seconds):
+    """Waits. Once this program has shown a window, the accessibility bus knows it and asks it
+    things. It must go on answering there, or a screen reader waits for it."""
+    import time
+    if "gi.repository.Gtk" not in sys.modules:
+        return time.sleep(seconds)
+    from gi.repository import GLib
+    loop = GLib.MainLoop()
+    GLib.timeout_add(int(seconds * 1000), loop.quit)
+    loop.run()
+
+
 def notify_at_login():
     """Run at login and stay running: wait a minute for the network, then
     check for updates, and say in a notification whether there are any. If
@@ -13046,7 +13058,7 @@ def notify_at_login():
     while True:
         # Every five minutes for the apps' notice, which only reads a file;
         # GitHub is asked once an hour at most.
-        time.sleep(300)
+        rest(300)
         apps_told()
         if time.monotonic() - looked < 3600:
             continue

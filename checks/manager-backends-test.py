@@ -688,11 +688,25 @@ reply = MagicMock()
 reply.__enter__.return_value = reply
 reply.read.return_value = FEED
 ask_update = "Update the whole Arch system from its configured repositories?"
+
+
+def full_update(when, done=True):
+    """What pacman writes down for one. An update that failed, or that the person did not want
+    after all, ends after the second line."""
+    lines = ["[PACMAN] Running 'pacman -Syu'", "[PACMAN] starting full system upgrade"]
+    lines += ["[ALPM] transaction started", "[ALPM] transaction completed"] if done else []
+    return "".join(f"[{when}] {line}\n" for line in lines)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     log = Path(tmp) / "pacman.log"
+    # The full update of December 22 came to nothing, and the program put on after it is no full
+    # update either: the news of December 21 is still to read.
     log.write_text("[2026-11-01T09:00:00-0600] [PACMAN] Running 'pacman -S base'\n"
-                   "[2026-12-10T09:00:00-0600] [PACMAN] starting full system upgrade\n"
-                   "[2026-12-11T09:00:00-0600] [PACMAN] Running 'pacman -S vim'\n")
+                   + full_update("2026-12-10T09:00:00-0600")
+                   + full_update("2026-12-22T09:00:00-0600", done=False)
+                   + "[2026-12-22T09:05:00-0600] [PACMAN] Running 'pacman -S vim'\n"
+                   "[2026-12-22T09:05:01-0600] [ALPM] transaction completed\n")
     with patch.dict(arch_globals, {"PACMAN_LOG": log}), \
             patch("urllib.request.urlopen", return_value=reply):
         text = arch.question("update", [])
@@ -702,7 +716,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "foo 2.0" in arch.question("add", ["vim"])
         assert arch.question("remove", ["vim"]) == "Remove vim from this computer?"
         # Updated since the news: nothing to read.
-        log.write_text("[2026-12-22T09:00:00+0000] [PACMAN] starting full system upgrade\n")
+        log.write_text(full_update("2026-12-22T09:00:00+0000"))
         assert arch.question("update", []) == ask_update
         # A new computer, never fully updated: the news since its log began.
         log.write_text("[2026-11-30T09:00:00-0600] [PACMAN] Running 'pacstrap'\n")
@@ -720,7 +734,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert arch.time_to_ask()  # nobody knows when the last update was
         for days, ask in ((8, True), (6, False)):
             when = now - datetime.timedelta(days=days)
-            log.write_text(f"[{when:%Y-%m-%dT%H:%M:%S}+0000] [PACMAN] starting full system upgrade\n")
+            log.write_text(full_update(f"{when:%Y-%m-%dT%H:%M:%S}+0000")
+                           + full_update(f"{now:%Y-%m-%dT%H:%M:%S}+0000", done=False))
             assert arch.time_to_ask() is ask, days
 assert arch.what_is_new(["vim"]) == "vim"
 menu = Mock(desktop_entries=Mock(return_value={"thunar": "", "firefox": ""}))
@@ -751,6 +766,19 @@ def notify(**parts):
     return done
 
 
+# Between its looks it only sleeps, until it has shown a window. From then on the accessibility
+# bus asks it things, so it waits in GLib's main loop, which answers.
+with patch("time.sleep") as sleep, patch.dict(sys.modules):
+    sys.modules.pop("gi.repository.Gtk", None)
+    manager["rest"](300)
+    sleep.assert_called_once_with(300)
+    glib = Mock()
+    sys.modules.update({"gi": Mock(), "gi.repository": Mock(GLib=glib), "gi.repository.Gtk": Mock()})
+    manager["rest"](300)
+    loop = glib.MainLoop.return_value
+    glib.timeout_add.assert_called_once_with(300000, loop.quit)
+    loop.run.assert_called_once_with()
+    assert sleep.call_count == 1
 with tempfile.TemporaryDirectory() as tmp, \
         patch.dict(manager, {"STATE_DIR": tmp, "LAST_CHECK": str(Path(tmp) / "last"),
                              "PENDING_UPDATES": str(Path(tmp) / "pending")}):

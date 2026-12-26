@@ -337,17 +337,23 @@ def repo_edit(text, op, name, extra=()):
         raise RuntimeError("Unknown change to the software sources.")
     return "".join(lines[:first] + block + lines[end:])
 def last_full_update():
-    """When pacman last started a full upgrade, from its log, or when the log begins (a new
-    computer). An aware datetime, or None without a log."""
+    """When pacman last carried out a full upgrade, from its log, or when the log begins (a new
+    computer). An aware datetime, or None without a log. pacman writes "starting" before it
+    looks for conflicts and asks whether to go on, so an upgrade that failed, or was answered
+    with no, has that line too: only one that was completed counts."""
     import datetime
-    first = last = None
+    first = started = last = None
     try:
         with open(PACMAN_LOG, errors="replace") as f:
             for line in f:
                 if first is None:
                     first = line
                 if "starting full system upgrade" in line:
-                    last = line
+                    started = line
+                elif "[PACMAN] Running '" in line:
+                    started = None
+                elif started and "transaction completed" in line:
+                    last, started = started, None
     except OSError:
         return None
     m = re.match(r"\[(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([+-]\d{4}|Z)?\]", last or first or "")

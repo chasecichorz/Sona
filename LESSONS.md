@@ -1343,6 +1343,16 @@ a virtual machine.
   were updates. Three places, and each one alone keeps it silent. When you
   add such a part, look at all three, and start it once in the Arch
   container.
+- "starting full system upgrade" in /var/log/pacman.log does not say that
+  an upgrade was done. pacman writes it before it looks for conflicts and
+  asks whether to go on, so one that failed, or was answered with no, has
+  it too. Only "transaction completed" after it says so
+  (last_full_update in sona_arch.py).
+- A program that has shown a window is known to the accessibility bus from
+  then on. If it then only sleeps, it no longer answers there, and a
+  screen reader that asks it something waits. "Disabling unresponsive app"
+  from at-spi2-registryd names it. Wait in GLib's main loop instead (rest
+  in sona-tools/sona).
 - Look inside a big download that "only changes when its contents do".
   Open World's sounds were a fetchgit of the folder sounds, with
   sparseCheckout = [ "sounds" ]. That is Git's "cone mode", which always
