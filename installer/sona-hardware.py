@@ -193,6 +193,13 @@ def secure_boot(sysfs="/sys"):
     return var("SecureBoot") == 1 and var("SetupMode") != 1
 
 
+def locked_down(sysfs="/sys"):
+    """Whether this Linux refuses drivers that nobody it trusts has signed.
+    Ubuntu's does with Secure Boot on. Arch's doesn't."""
+    said = read(os.path.join(sysfs, "kernel/security/lockdown"))
+    return bool(said) and "[none]" not in said
+
+
 def ubuntu_kernel():
     """Whether Sona runs on Ubuntu's signed kernel, as it does with Secure
     Boot (secure-boot/). It has no drivers but its own."""
@@ -373,8 +380,8 @@ def findings(sysfs="/sys", have_command=None, have_unit=None):
     have_unit = have_unit or (lambda u: any(os.path.exists(os.path.join(d, u)) for d in UNIT_DIRS))
     vm = virtual_machine()
     out = []
-    # With Secure Boot on, drivers built for Sona are refused.
-    locked = secure_boot(sysfs)
+    # Then it is Secure Boot that keeps drivers from elsewhere out.
+    locked = secure_boot(sysfs) and locked_down(sysfs)
     cards = graphics(sysfs)
     nvidia = [c for c in cards if c[0] == NVIDIA]
     builtin = [c for c in cards if c[0] in (INTEL, AMD)]
@@ -413,7 +420,8 @@ def findings(sysfs="/sys", have_command=None, have_unit=None):
             finding["config"] = None
         elif ubuntu_kernel():
             finding["fix"] += (" Sona gets its regular kernel again for it, and no longer "
-                               "starts with Secure Boot on.")
+                               "starts with Secure Boot on. Don't do this if Sona started here "
+                               "only with Ubuntu's kernel: the computer would not start any more.")
             finding["config"]["secure-boot"] = False
     guest = GUESTS.get(vm)
     if guest and not have_command(guest["command"]) and not (

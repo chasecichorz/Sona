@@ -1,0 +1,5 @@
+{
+  "broadcom-wl": true,
+  "nvidia": { "package": "stable", "open": true },
+  "secure-boot": true
+}

@@ -32,6 +32,10 @@ let
   people = read "sona-users.json" { };
   hardware = read "sona-hardware.json" { };
   kernel = config.boot.kernelPackages;
+  # Secure Boot refuses every driver that isn't in Ubuntu's signed kernel
+  # (secure-boot/installed.nix). NVIDIA's own and Broadcom's wl stay in the
+  # file then, and are there again once Secure Boot is off.
+  secureBoot = config.sona.secureBoot.enable;
 in
 {
   config = lib.mkMerge (
@@ -70,7 +74,7 @@ in
           (_: p: !(p.kids or false) && (p.readerAtLogin or true) == false) people));
     }]
     # Hardware fixes (the Hardware category, installer/sona-hardware.py).
-    ++ lib.optional (hardware ? nvidia) (let n = hardware.nvidia; in {
+    ++ lib.optional (hardware ? nvidia) (let n = hardware.nvidia; in lib.mkIf (!secureBoot) {
       services.xserver.videoDrivers = [ "nvidia" ];
       hardware.nvidia = {
         modesetting.enable = true;
@@ -92,13 +96,13 @@ in
         };
       };
     })
-    ++ lib.optional (hardware.broadcom-wl or false) {
+    ++ lib.optional (hardware.broadcom-wl or false) (lib.mkIf (!secureBoot) {
       boot.kernelModules = [ "wl" ];
       boot.extraModulePackages = [ kernel.broadcom_sta ];
       boot.blacklistedKernelModules = [ "b43" "bcma" "ssb" "brcmsmac" "brcmfmac" ];
       # NixOS marks it insecure; the Hardware category says so before this.
       nixpkgs.config.permittedInsecurePackages = [ kernel.broadcom_sta.name ];
-    }
+    })
     ++ lib.optional (hardware.vmware-guest or false) {
       virtualisation.vmware.guest.enable = true;
     }
@@ -119,10 +123,14 @@ in
     # up yet: the free nouveau driver faults on these soon after the desktop
     # starts, and Linda with it, so it stays off and the screen runs on the
     # basic display. The installer writes this (sona-hardware.py); NVIDIA's
-    # driver, once set up, keeps nouveau off by itself.
+    # driver, once set up, keeps nouveau off by itself, but for when it waits
+    # for the end of Secure Boot. ("open" is what those cards have.)
     ++ lib.optional (hardware.nvidia-basic or false) {
       boot.blacklistedKernelModules = [ "nouveau" ];
     }
+    ++ lib.optional (hardware.nvidia.open or false) (lib.mkIf secureBoot {
+      boot.blacklistedKernelModules = [ "nouveau" ];
+    })
     ++ lib.optional (hardware.hyperv-guest or false) {
       virtualisation.hypervGuest.enable = true;
     }

@@ -509,12 +509,18 @@
           # NixOS into main (.github/workflows/refresh-versions.yml).
           sona-system = system.config.system.build.toplevel;
           # The same computer with Secure Boot on (secure-boot/installed.nix).
-          sona-secure-boot-system = (system.extendModules {
-            modules = [{
-              fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; };
-              sona.secureBoot.enable = true;
-            }];
-          }).config.system.build.toplevel;
+          # Its settings also ask for two drivers that Secure Boot refuses
+          # (the "hardware" check looks what becomes of them).
+          sona-secure-boot-system =
+            let
+              computer = system.extendModules {
+                modules = [
+                  (import ./sona-extra.nix { dir = ./checks/secure-boot-drivers; })
+                  { fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; }; }
+                ];
+              };
+            in
+            computer.config.system.build.toplevel // { inherit computer; };
           # Sona Manager and the Sona desktop's own programs, by themselves.
           sona-manager = nixpkgs.lib.findFirst (p: (p.pname or "") == "sona-manager") null
             system.config.environment.systemPackages;
@@ -3216,7 +3222,22 @@
           # laptops and desktops with one or two graphics chips, old and
           # new NVIDIA cards, virtual machines. What it writes for each
           # must be right, and must be Nix (checks/hardware-test.py).
-          hardware = pkgs.runCommand "sona-hardware-check"
+          hardware =
+            let
+              # NVIDIA's driver and Broadcom's wl wait while Secure Boot is
+              # on, and come back after it (sona-extra.nix).
+              locked = self.packages.x86_64-linux.sona-secure-boot-system.computer;
+              open = locked.extendModules { modules = [{ sona.secureBoot.enable = lib.mkForce false; }]; };
+              drivers = computer: with computer.config; {
+                nvidia = lib.elem "nvidia" services.xserver.videoDrivers;
+                nouveau = !lib.elem "nouveau" boot.blacklistedKernelModules;
+                wl = lib.elem "wl" boot.kernelModules;
+                b43 = !lib.elem "b43" boot.blacklistedKernelModules;
+              };
+            in
+            assert drivers locked == { nvidia = false; nouveau = false; wl = false; b43 = true; };
+            assert drivers open == { nvidia = true; nouveau = false; wl = true; b43 = false; };
+            pkgs.runCommand "sona-hardware-check"
             { nativeBuildInputs = [ pkgs.python3 pkgs.nix pkgs.gnupg pkgs.dpkg ]; }
             ''
               export NIX_STATE_DIR=$TMPDIR/nix-state NIX_STORE_DIR=$TMPDIR/nix-store

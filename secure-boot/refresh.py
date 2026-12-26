@@ -138,15 +138,14 @@ def choose(entries, have, fits):
     """The four packages for Sona, as ubuntu.json names them. entries: what
     Ubuntu's lists have; have: what Sona has now; fits: may Sona have this
     shim?"""
-    found = {}
+    found, tried = {}, {}
     for entry in entries:
         name = entry["Package"]
         # While Ubuntu hands a new version out to a part of its computers only,
         # it is still watching it.
-        if "Phased-Update-Percentage" in entry:
-            continue
-        if name not in found or newer(entry["Version"], found[name]["Version"]):
-            found[name] = entry
+        there = tried if "Phased-Update-Percentage" in entry else found
+        if name not in there or newer(entry["Version"], there[name]["Version"]):
+            there[name] = entry
 
     def pin(name):
         if name not in found:
@@ -161,9 +160,15 @@ def choose(entries, have, fits):
     if version(chosen["image"]) != version(chosen["modules"]):
         raise Trouble("Ubuntu's kernel and its modules are of different versions")
     for key, new in chosen.items():
-        if newer(version(have[key]), version(new)):
+        name, ours = PACKAGES.get(key, KERNEL), version(have[key])
+        if not newer(ours, version(new)):
+            continue
+        # A list names only the newest version of a package. While that is still
+        # watched, the one before it, which Sona has, is on no list.
+        if name not in tried or not newer(tried[name]["Version"], ours):
             raise Trouble(f"Ubuntu has {os.path.basename(new['path'])} as the newest, but Sona has version "
-                          f"{version(have[key])}. Did Ubuntu take that back? A person has to look")
+                          f"{ours}. Did Ubuntu take that back? A person has to look")
+        chosen[key] = have[key]
     if chosen["shim"] != have["shim"] and not fits(chosen["shim"]):
         say(f"Ubuntu's shim {version(chosen['shim'])} is not signed with Microsoft's key of 2011, so PCs from "
             f"before 2023 would not start with it. Sona keeps {version(have['shim'])}.")

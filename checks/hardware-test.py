@@ -358,9 +358,20 @@ def efivar(sysfs, name, value):
         f.write(b"\x06\x00\x00\x00" + bytes([value]))
 
 
-s = computer()
-efivar(s, "SecureBoot", 1)
-efivar(s, "SetupMode", 0)
+def secured(locked=True, **more):
+    """A computer with Secure Boot on. locked: whether its Linux refuses other
+    drivers then, as Ubuntu's kernel does. (Arch's doesn't.)"""
+    sysfs = computer(**more)
+    efivar(sysfs, "SecureBoot", 1)
+    efivar(sysfs, "SetupMode", 0)
+    folder = os.path.join(sysfs, "kernel/security")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "lockdown"), "w") as f:
+        f.write("none [integrity] confidentiality\n" if locked else "[none] integrity confidentiality\n")
+    return sysfs
+
+
+s = secured()
 check("Secure Boot on: found", hw.secure_boot(s))
 check("Secure Boot on: the installer turns it on", hw.hardware_json(s) == {"secure-boot": True},
       str(hw.hardware_json(s)))
@@ -373,18 +384,18 @@ efivar(s, "SecureBoot", 1)
 efivar(s, "SetupMode", 1)
 check("firmware in setup mode: not counted as Secure Boot", not hw.secure_boot(s))
 check("no EFI at all: not Secure Boot", not hw.secure_boot(computer()))
-s = computer(cards=[(NV, 0x2782, "0000:01:00.0")], network=[(hw.BROADCOM, 0x4331, "0000:02:00.0")],
-             modules=["wl"])
-efivar(s, "SecureBoot", 1)
-efivar(s, "SetupMode", 0)
+BOTH = {"cards": [(NV, 0x2782, "0000:01:00.0")], "network": [(hw.BROADCOM, 0x4331, "0000:02:00.0")]}
+s = secured(**BOTH, modules=["wl"])
 t = written(s)
 check("Secure Boot with NVIDIA: the installer sets no NVIDIA driver", "videoDrivers" not in t, t)
 check("Secure Boot with NVIDIA: says why", "Secure Boot" in t, t)
 check("Secure Boot with a wl card and an RTX card: wl is left out, nouveau stays off",
       hw.hardware_json(s) == {"secure-boot": True, "nvidia-basic": True}, str(hw.hardware_json(s)))
-s = computer(cards=[(NV, 0x2782, "0000:01:00.0")], network=[(hw.BROADCOM, 0x4331, "0000:02:00.0")])
-efivar(s, "SecureBoot", 1)
-efivar(s, "SetupMode", 0)
+f = found(secured(**BOTH, locked=False))
+check("Secure Boot on Arch, whose kernel takes other drivers: Hardware sets them up",
+      set(f) == {"nvidia", "broadcom-wl"} and all(
+          x["config"] and "Secure Boot" not in x["title"] + x["fix"] for x in f.values()), str(f))
+s = secured(**BOTH)
 f = found(s)
 check("Secure Boot: Hardware says that it refuses NVIDIA's driver and wl, and sets up neither",
       set(f) == {"nvidia", "broadcom-wl"} and all(
@@ -393,15 +404,13 @@ check("Secure Boot: Hardware says that it refuses NVIDIA's driver and wl, and se
 os.makedirs(os.path.join(s, "class/ieee80211/phy0"))
 check("Secure Boot, and a free driver runs the Wi-Fi card: nothing said about wl",
       set(found(s)) == {"nvidia"}, str(found(s)))
-s = computer()
-efivar(s, "SecureBoot", 1)
-efivar(s, "SetupMode", 0)
+s = secured()
 check("Secure Boot in a virtual machine: the guest tools are still offered",
       all(found(s, vm=vm)[g["id"]]["config"] == {g["id"]: True} for vm, g in hw.GUESTS.items()))
 # Ubuntu's kernel with Secure Boot off: chosen in the disc's start menu, or
 # switched off since the installation.
 regular_kernel, hw.ubuntu_kernel = hw.ubuntu_kernel, lambda: True
-s = computer(cards=[(NV, 0x2782, "0000:01:00.0")], network=[(hw.BROADCOM, 0x4331, "0000:02:00.0")])
+s = computer(**BOTH)
 check("the disc started with Ubuntu's kernel: the new computer gets it too",
       hw.hardware_json(s) == {"secure-boot": True, "nvidia-basic": True}, str(hw.hardware_json(s)))
 f = found(s)
@@ -409,8 +418,11 @@ check("Ubuntu's kernel, Secure Boot off: a driver from elsewhere brings the regu
       set(f) == {"nvidia", "broadcom-wl"} and all(
           x["config"]["secure-boot"] is False and "no longer starts with Secure Boot" in x["fix"]
           for x in f.values()), str(f))
+check("and who has it because the regular one doesn't start is warned",
+      all("would not start any more" in x["fix"] for x in f.values()), str(f))
+in_virtualbox = found(computer(), vm="oracle")
 check("Ubuntu's kernel in a virtual machine: the guest tools leave it alone",
-      found(computer(), vm="oracle")["virtualbox-guest"]["config"] == {"virtualbox-guest": True})
+      in_virtualbox["virtualbox-guest"]["config"] == {"virtualbox-guest": True})
 hw.ubuntu_kernel = regular_kernel
 
 # What Sona Manager does with that (sona-tools/sona, do_hardware_fix), with a
@@ -424,6 +436,11 @@ manager.HARDWARE_FILE, manager.SETTINGS_FILE = etc + "/hardware.json", etc + "/s
 manager.on_arch, manager.need_flake = lambda: False, lambda: None
 manager.hardware_findings = lambda: list(f.values())
 before = {"sona.secureBoot.enable": {"value": True}, "networking.hostName": {"value": "x"}}
+check("at login, Sona offers guest tools, and NVIDIA's driver",
+      manager.to_offer(list(in_virtualbox.values()))["id"] == "virtualbox-guest"
+      and manager.to_offer(list(found(computer(**BOTH)).values()))["id"] == "nvidia")
+check("but no driver that takes Ubuntu's kernel away, nor one that is refused",
+      manager.to_offer(list(f.values())) is None and manager.to_offer(list(found(secured(**BOTH)).values())) is None)
 
 
 def fix(what, works=True):
@@ -447,9 +464,7 @@ check("Hardware sets up NVIDIA: the regular kernel comes back, other settings st
 f = found(computer(), vm="oracle")
 said, settings, written_file = fix("virtualbox-guest")
 check("Hardware adds guest tools: Secure Boot stays on", settings == before, f"{said} {settings}")
-s = computer(cards=[(NV, 0x2782, "0000:01:00.0")])
-efivar(s, "SecureBoot", 1)
-f = found(s)
+f = found(secured(**BOTH))
 said, settings, _ = fix("nvidia", works=None)
 check("Hardware with Secure Boot on: only says what to do",
       "Secure Boot" in said and "firmware" in said and settings == before, said)
@@ -485,7 +500,99 @@ said, now = change(manager.REMOVE, on=True, hardware={"secure-boot": True})
 check("also when the installer turned Secure Boot support on anyway", now is None and said.startswith("Changed"), said)
 said, now = change(False, on=True, hardware={"secure-boot": True})
 check("but not turned off then either", now is True and "would not start" in said, said)
+before[SECURE]["value"] = False
+said, now = change(True, on=False, hardware={"nvidia": {"open": True}, "broadcom-wl": True})
+check("turned on where NVIDIA's driver and Broadcom's wl run: it says that they wait, and what to do for Wi-Fi",
+      now is True and "NVIDIA" in said and "Broadcom" in said and "USB Wi-Fi adapter" in said, said)
+said, now = change(True, on=False, hardware={"nvidia-basic": True})
+check("turned on elsewhere: it says no more than that", said == f"Changed: {SECURE} is now on.", said)
+before[SECURE]["value"] = True
 
+
+def undo(was, on, hardware=None):
+    """Undo of a change before which the two files were as in was: (what it
+    says, whether the files are those)."""
+    now = {manager.SETTINGS_FILE: before, manager.HARDWARE_FILE: hardware or {}}
+    for path, content in now.items():
+        manager.save_json(path, content)
+    manager.managed_files, manager.BEFORE = lambda: list(now), None
+    manager.hardware_module = lambda: types.SimpleNamespace(secure_boot=lambda: on)
+    rebuilt = []
+    manager.rebuild = lambda log: rebuilt.append(1) or True
+    entry = {"id": 1, "text": "a change", "before": {
+        path: None if was.get(path) is None else manager.json.dumps(was[path]) for path in now}}
+    try:
+        said = manager.go_back(entry, [entry], lambda line: None)
+    except RuntimeError as error:
+        said = str(error)
+    done = [manager.load_json(path, None) for path in now] == [was.get(path) for path in now]
+    assert bool(rebuilt) == done, "it built something that it doesn't use"
+    return said, done
+
+
+other = {"networking.hostName": {"value": "y"}}
+said, done = undo({manager.SETTINGS_FILE: other}, on=True)
+check("with Secure Boot on, Undo doesn't take its setting away, and says why before it builds anything",
+      not done and "would not start" in said and "firmware" in said, said)
+said, done = undo({manager.SETTINGS_FILE: other}, on=False)
+check("with Secure Boot off, it does", done and not said, said)
+said, done = undo({manager.SETTINGS_FILE: other, manager.HARDWARE_FILE: {"secure-boot": True}}, on=True)
+check("so it does where the installer had turned it on", done and not said, said)
+said, done = undo({manager.SETTINGS_FILE: dict(before, **other)}, on=True)
+check("Undo of something else goes on as ever", done and not said, said)
+said, done = undo({manager.SETTINGS_FILE: before}, on=True, hardware={"secure-boot": True})
+check("also when it takes the installer's note away, but not the setting", done and not said, said)
+
+# When a new system is built, but its boot menu can't be written, the computer
+# goes on starting the one before. That is the newest version again then: Clean
+# Up works only from there, and it is what makes room on a full start partition.
+profile = manager.SYSTEM_PROFILE = etc + "/profiles/system"
+os.makedirs(os.path.dirname(profile))
+manager.login_change_waiting = lambda: False
+
+
+def link(number):
+    if os.path.islink(profile):
+        os.remove(profile)
+    os.symlink(f"system-{number}-link", profile)
+
+
+def ends(code, moves=True, undoing=False):
+    """nixos-rebuild ends so: (whether that counts as done, the version that is
+    the newest one after it)."""
+    link(4)
+
+    def build(cmd, log, codes=False, **more):
+        if cmd[0] == "nixos-rebuild":
+            if moves:
+                link(3 if undoing else 5)
+            return code if codes else code == 0
+        assert cmd == ["nix-env", "-p", profile, "--switch-generation", "4"], cmd
+        link(4)
+        return 0 if codes else True
+    manager.run_nix = manager.run_logged = build
+    if not undoing:
+        return manager.rebuild_now(lambda line: None), os.readlink(profile)
+    manager.HISTORY = etc + "/no-history"
+    manager.PREVIOUS_FILE = etc + "/no-previous"
+    try:
+        manager.do_undo(lambda line: None)
+        return True, os.readlink(profile)
+    except RuntimeError:
+        return False, os.readlink(profile)
+
+
+for words, undoing in (("a new system", False), ("the one before, where no change was noted", True)):
+    new = "system-3-link" if undoing else "system-5-link"
+    check(f"{words}: its boot menu can't be written: the running one is the newest version again",
+          ends(1, undoing=undoing) == (False, "system-4-link"), ends(1, undoing=undoing))
+    check(f"{words}: it can't be built: nothing to put back", ends(1, moves=False, undoing=undoing) == (False, "system-4-link"))
+    check(f"{words}: it is in place: it stays the newest", ends(0, undoing=undoing) == (True, new), ends(0, undoing=undoing))
+    check(f"{words}: a service doesn't start: so it does", ends(4, undoing=undoing) == (True, new), ends(4, undoing=undoing))
+    check(f"{words}: the switch to it stops halfway: so it does, as the computer starts it next",
+          ends(2, undoing=undoing) == (False, new), ends(2, undoing=undoing))
+
+manager.save_json(manager.HARDWARE_FILE, {})
 manager.save_json(manager.SETTINGS_FILE, before)
 manager.nixos_dir, manager.program_base = lambda: etc, lambda: "full"
 for name in ("configuration.nix", "flake.nix"):

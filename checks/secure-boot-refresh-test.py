@@ -175,9 +175,24 @@ check("if not, the old one stays, and the newer kernel comes all the same",
 check("and that is said", len(spoken) == 1 and "PCs from before 2023" in spoken[0], str(spoken))
 
 
-def choose(entries):
-    return trouble(m.choose, entries, HAVE, lambda pin: True)
+def choose(entries, have=HAVE):
+    return trouble(m.choose, entries, have, lambda pin: True)
 
+
+# Ubuntu's list of updates names only the newest version of a package. While that
+# one is tried out, the one before it is not there, and the first list of all
+# still has the very first.
+NEW_GRUB = entry("grub-efi-amd64-signed", "1.215.1+2.14-2ubuntu1.1")
+UPDATED = m.choose([*FIRST, NEW_GRUB, *kernel(10), meta(10)], HAVE, lambda pin: True)
+TRIED = [entry("grub-efi-amd64-signed", "1.215.2+2.14-2ubuntu1.2", Phased_Update_Percentage="20"),
+         *kernel(11), meta(11, Phased_Update_Percentage="20")]
+said = choose([*FIRST, *TRIED], UPDATED)
+check("while newer ones are tried out, Sona keeps those that it has", said == f"nothing went wrong: {UPDATED}", said)
+said = choose([*FIRST, TRIED[0], *kernel(12), meta(12)], UPDATED)
+check("and a newer kernel comes all the same", "1.215.1+2.14" in said and "linux-modules-7.0.0-12-" in said, said)
+said = choose([*FIRST, *kernel(10), meta(10), entry("grub-efi-amd64-signed", "1.215.1+2.14-2ubuntu1.1",
+                                                    Phased_Update_Percentage="0")], UPDATED)
+check("but if Ubuntu stops the one that Sona has, that is trouble", "take that back" in said, said)
 
 said = choose([GRUB, SHIM, *kernel(10, modules="7.0.0-10.11"), meta(10)])
 check("a kernel with modules of another version is trouble", "different versions" in said, said)

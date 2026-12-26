@@ -12,7 +12,8 @@
 # later, in Sona Manager's Settings.
 #
 # What it can't have: drivers that aren't in Ubuntu's kernel, such as NVIDIA's
-# own and Broadcom's wl. Secure Boot refuses them.
+# own and Broadcom's wl. Secure Boot refuses them. A computer that has them set
+# up goes without them for as long as this is on (sona-extra.nix).
 #
 # A PC without UEFI has no Secure Boot. There, this only swaps the kernel, for
 # a PC on which Sona's regular one doesn't start.
@@ -102,7 +103,7 @@ in
             message = ''
               With Secure Boot, Sona has only the drivers of Ubuntu's signed kernel. This computer's settings ask for others: ${
                 lib.concatMapStringsSep ", " lib.getName config.boot.extraModulePackages
-              }. Take them out, or turn off Secure Boot in the computer's firmware, and then sona.secureBoot.enable in Sona's settings.'';
+              }. Take them out of Sona's settings, or of /etc/nixos/configuration.nix. Or turn off Secure Boot in the computer's firmware, and then sona.secureBoot.enable in Sona's settings.'';
           }
         ];
         boot.kernelPackages = lib.mkForce ubuntu.packages;
@@ -111,6 +112,13 @@ in
       }
 
       (lib.mkIf uefi {
+        assertions = [
+          {
+            assertion = config.boot.initrd.secrets == { };
+            message = ''
+              The boot menu that Sona has for Secure Boot can't give a system secrets to start with (boot.initrd.secrets). Take them out of /etc/nixos/configuration.nix, or turn off Secure Boot in the computer's firmware, and then sona.secureBoot.enable in Sona's settings.'';
+          }
+        ];
         boot.loader = {
           systemd-boot.enable = lib.mkForce false;
           grub.enable = lib.mkForce false;
