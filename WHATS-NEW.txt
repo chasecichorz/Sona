@@ -10,6 +10,19 @@ says.
 December 26, 2026
 -----------------
 
+- Sona can start with Secure Boot on. Secure Boot is a lock in the firmware
+  of nearly every PC, and until now it had to be switched off for Sona, in
+  a setup screen that doesn't talk. With it on, Sona uses the start files
+  and the Linux kernel of Ubuntu, just as Microsoft and Ubuntu signed them.
+  Old PCs can do it too, also one of 2014. Updates, going back to an older
+  version and Windows next to Sona work as before. Nothing changes on your
+  computer unless you want it: in Sona Manager, Settings, search for
+  "secure boot", switch on sona.secureBoot.enable, restart, and then switch
+  Secure Boot on in the computer's setup screen. To go back, do it the
+  other way round. NVIDIA's own driver doesn't work with it, nor does the
+  one that a few Broadcom Wi-Fi cards need. There is also an install disc
+  that starts with Secure Boot on; it is not on sonalinux.com yet. The
+  Sona Manual says more, under "Secure Boot".
 - There are new install discs on sonalinux.com: the regular one, the big
   one, and the one for Arch. The regular one and the big one have all that
   is described below as coming with the next install disc. With the one

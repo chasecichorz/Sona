@@ -14,11 +14,10 @@ Three machines run at once, each with the disk as it is after installing:
 
 1. Secure Boot on. The first start, by the firmware itself. An update. A
    kernel that isn't signed is refused, and so is a system without support for
-   Secure Boot. What a pretend Windows and a pretend
-   Ubuntu have on the start partition stays. The update runs, from the entry
-   "Sona" on the firmware's list. Its kernel is broken then: the version before
-   it starts by itself. Windows starts with "Restart into Windows", and with W in
-   the menu.
+   Secure Boot. What a pretend Windows and a pretend Ubuntu have on the start
+   partition stays. The update runs, from the entry "Sona" on the firmware's
+   list. Its kernel is broken then: the version before it starts by itself.
+   Windows starts with "Restart into Windows", and with W in the menu.
 2. Secure Boot off. It starts the same way. Then sona.secureBoot.enable goes
    off (NixOS's own boot menu and kernel come), and on again, and Secure Boot
    with it.

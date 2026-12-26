@@ -295,6 +295,8 @@ Where things are
   desktops.
 - installer and installer.nix: the install disc's installer. iso.nix:
   the install disc.
+- secure-boot: Sona on a computer with Secure Boot on, and the install disc
+  for that.
 - team-software: the programs added by the team and contributors
   (section 7).
 - checks: the automatic tests. tools: scripts for testing, releases and
@@ -384,6 +386,8 @@ done", lists them:
   (nix build -L --no-link .#sona-vm-test).
 - Changes to the installer: a real install from the disc in a hidden
   virtual machine (tools/test-install-disc.py).
+- Changes to starting with Secure Boot on: the hidden PCs of
+  secure-boot/test-live.py and secure-boot/test-install.py.
 - Changes to anything that also ships on Arch, such as Sona Manager:
   the hidden Arch machine (tools/test-arch.py), or at least the Arch
   stand-in tests in the checks folder.

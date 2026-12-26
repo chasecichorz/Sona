@@ -222,6 +222,16 @@ Run these from inside your worktree:
   nix shell --inputs-from . nixpkgs#qemu nixpkgs#libarchive -c python3 tools/test-install-disc.py result/iso/*.iso full nogithub
   The big disc (.#sona-mega-iso) has to install without any internet: test
   it with "full nonet" instead.
+- For changes to secure-boot/, or to what it shares with the regular Sona
+  (the install disc, the installer, the boot menu, kernel parts): the hidden
+  PCs of 2014, with Secure Boot on, off and without UEFI. The first is quick
+  and has the installed computer (updates, going back, Windows beside it);
+  the other two start the disc and install from it. Each script's top says
+  more.
+  nix build -L --no-link .#sona-secure-boot-test
+  nix build .#sona-secure-boot-iso
+  python3 secure-boot/test-live.py result/iso/sona-secure-boot.iso NEW-FOLDER
+  python3 secure-boot/test-install.py result/iso/sona-secure-boot.iso NEW-FOLDER
 - For changes to startup, the desktop, keys or speech, the big test: a
   whole Sona in a hidden virtual machine that must reach the desktop and
   speak. Unset DISPLAY and WAYLAND_DISPLAY first.
