@@ -1071,6 +1071,19 @@ a virtual machine.
     for the fault of another. Try the ones that were put back once more
     at the end, and prove the version Sona has before the new one is
     blamed.
+- A program from a newer NixOS works on an older one, because it brings
+  all its own parts. A part does not work inside a program made for
+  another system: sound plugins, themes and input methods must come from
+  the same NixOS as the program that loads them. So a program with such
+  folders (PLUGINS in tools/newest-programs.py) stays on Sona's own.
+- What is in a ready-built program can be asked without fetching it:
+  https://cache.nixos.org/HASH.ls lists its files, in an instant. That a
+  recipe exists does not mean that NixOS could build it: of 3,321 newer
+  programs, 137 were not there.
+- Programs of one release share their parts; each further release costs a
+  computer 45 MB, more time at every change, and 1 to 2 GB. So everything
+  on the list moves to the newest release together, and only what has a
+  fault there stays behind.
 - "nix build -f FILE" of a set with lists in it, or with store paths as
   names, builds nothing and still ends with 0. Look for the results, or
   build the .drv files by name ("nix build /nix/store/X.drv^*").

@@ -10,6 +10,18 @@ says.
 December 25, 2026
 -----------------
 
+- The programs you add yourself now come in their newest version. Before,
+  a program from All Software stayed for up to half a year at the version
+  it had when NixOS made its release: OBS Studio was at 32.2.2 while 33.0.3
+  was out, and Kdenlive at 26.08.3 while 26.12.0 was out. About 2,200
+  programs were behind like that. Now your computer takes the newer version
+  of each program you added, and of each one you add from now on, as soon as
+  NixOS has it ready. The rest of your computer stays as steady as it was.
+  The first of these programs needs some room: 300 to 550 MB more to
+  download, and 1 to 2 GB on the disk. If you have added none, nothing
+  changes. To keep NixOS's older versions: Sona Manager, Settings, search
+  for newest, and turn it off.
+
 - Installing Sona: a new computer now starts with the newest Sona and the
   newest apps, however old the install disc is. Before, it got the versions
   from the day the disc was made, and the first update then fetched nearly

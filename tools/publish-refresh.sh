@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # tools/publish-refresh.sh: puts one part of the daily version refresh into
 # main, and says on GitHub what was held back. Run by
-# .github/workflows/refresh-versions.yml after tools/refresh-programs.py.
+# .github/workflows/refresh-versions.yml after tools/refresh-programs.py,
+# and for the programs that people add after tools/newest-programs.py.
 #
-#     tools/publish-refresh.sh programs|core REPORT
+#     tools/publish-refresh.sh programs|core|added REPORT
 #     tools/publish-refresh.sh programs|core --noted
 #
-# REPORT is the folder tools/refresh-programs.py --report wrote.
+# REPORT is the folder that --report of those two wrote.
 #
 #   - If something moved: a pull request with it, merged at once. The new
 #     versions were proven before this runs. If GitHub will not merge it,
@@ -27,7 +28,8 @@ part=${1:-} report=${2:-}
 case $part in
   programs) branch=refresh-programs title="Refresh programs" issue="Held back: newer versions of Sona's programs" ;;
   core) branch=refresh-system title="Refresh the system" issue="Held back: newer versions of Sona's core" ;;
-  *) echo "Use: tools/publish-refresh.sh programs|core REPORT|--noted" >&2; exit 2 ;;
+  added) branch=refresh-added title="Refresh the programs people add" issue="Held back: newer versions of programs people add" ;;
+  *) echo "Use: tools/publish-refresh.sh programs|core|added REPORT|--noted" >&2; exit 2 ;;
 esac
 label="versions held back"
 
@@ -59,7 +61,8 @@ if [ "$(cat "$report/changed")" = yes ]; then
   git config user.name "Sona version refresh"
   git config user.email "noreply@github.com"
   git checkout -q -B "$branch"
-  git add flake.lock team-software/catalog.json program-versions.json claude-code.json open-world.json
+  git add flake.lock team-software/catalog.json program-versions.json claude-code.json open-world.json \
+    newest-programs.json
   git commit -q -m "$title"
   git push -q --force origin "$branch"
   gh pr create --base main --head "$branch" --title "$title" --body-file "$report/body.md" ||

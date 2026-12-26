@@ -4403,6 +4403,24 @@ boot menu, the apps stay as they are too. On Arch, the same buttons update
 Sona's installed app packages from Sona's repository, apart from the rest
 of Arch.
 
+The programs you add yourself (All Software, or sona add NAME) come in
+their newest version. The core stands on a release of NixOS, and a release
+gets few new versions of programs until the next one, half a year later.
+So when NixOS's newest branch has a newer version of a program you added,
+your computer takes that one, and everything else stays on the release.
+Sona has a list of these programs, made new every day. On it are only
+programs that NixOS has ready-built, so your computer never has to build
+one, and nothing that Sona itself is made of. Of the programs that Sona
+Manager recommends, each new version is started once before it goes on
+the list. New versions come with Sona's updates, weekly or daily, as
+chosen above. This costs some room: the first of these programs brings
+newer parts of the system for itself, 300 to 550 MB more to download and
+1 to 2 GB on the disk, and the others share them. To have the release's
+versions instead: Sona Manager, Settings, search for newest, or
+sona.newestPrograms = false; in configuration.nix. A program may then go
+back to an older version. On Arch there is nothing to choose: Arch always
+has the newest.
+
 Your computer's own part is in /etc/nixos:
 
 - configuration.nix: your own settings, written by the installer: your

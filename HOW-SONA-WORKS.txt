@@ -59,6 +59,13 @@ holds the app versions that passed Sona's checks on main, which "sona
 update apps" takes every day without moving the rest (app-pins.nix). Once
 the weekly Sona is as new as that list, the list is passed over by itself.
 
+The programs you add yourself come in their newest version too. NixOS's
+release gets few new versions of programs, so when NixOS's newest branch
+has a newer one of a program you added, your computer takes that one
+(newest-programs.nix). The rest of the system stays on the release. Sona
+has a list of these programs, newest-programs.json, which the daily job
+makes new every day.
+
 A new computer starts that way too: the installer writes the newest weekly
 Sona into flake.lock and puts the newest list beside it, however old the
 install disc is (installer/sona-nixos-install.py). Without the internet it

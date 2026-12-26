@@ -857,14 +857,19 @@ check("the workflow runs this tool for both parts",
 check("and has no list of names of its own", "flake update" not in flow)
 core = flow[flow.index("\n  system:"):] if "\n  system:" in flow else ""
 check("the core is refreshed even when the programs' part failed", re.search(r"if:.*!cancelled\(\)", core))
+added = flow[flow.index("\n  added:"):] if "\n  added:" in flow else ""
+check("the programs that people add come after the core, also when that failed",
+      "tools/newest-programs.py run" in added and "needs: system" in added and
+      re.search(r"if:.*!cancelled\(\)", added))
 check("and what each part found is put on GitHub",
-      all(f"tools/publish-refresh.sh {part} report" in flow for part in ("programs", "core")))
-check("both parts get a computer that can start programs, and ask again about what did not pass",
-      flow.count("uses: ./.github/actions/nix-computer") == 2 and flow.count("--noted $noted") == 2)
+      all(f"tools/publish-refresh.sh {part} report" in flow for part in ("programs", "core", "added")))
+check("all get a computer that can start programs, and both parts ask again about what did not pass",
+      flow.count("uses: ./.github/actions/nix-computer") == 3 and flow.count("--noted $noted") == 2)
 check("what computers would have to build is built after each merge, as a merge by GitHub's token starts nothing",
       flow.count("gh workflow run ready-built.yml") == 2 and "workflow_run" not in real(".github/workflows/ready-built.yml"))
 check("every file the tool writes goes into the pull request",
-      all(f in publish for f in m.FILES), ", ".join(f for f in m.FILES if f not in publish))
+      all(f in publish for f in [*m.FILES, "newest-programs.json"]),
+      ", ".join(f for f in m.FILES if f not in publish))
 
 if failures:
     print(f"\n{len(failures)} failed.")
