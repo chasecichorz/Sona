@@ -10,6 +10,17 @@ says.
 December 25, 2026
 -----------------
 
+- Sona Telegram 2.2 can have several accounts, each with its own phone
+  number: a private one and one for work, for example. Add an account, in
+  the main menu (F10), logs in to one more; Escape goes back. The window
+  shows one account at a time, and its title says whose it is. The main
+  menu goes to another one, and so does Control+Shift with its number. New
+  messages of all of them are said, with the name of the account first.
+  Settings, Accounts, has a box to hear only those of the account that you
+  see. With one account nothing changes. With Orca, its menus are now read
+  from the first entry on; before, they opened in silence. It comes with
+  your next update if you have Sona Telegram.
+
 - Installing Sona: a new computer now starts with the newest Sona and the
   newest apps, however old the install disc is. Before, it got the versions
   from the day the disc was made, and the first update then fetched nearly
