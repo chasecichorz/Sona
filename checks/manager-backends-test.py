@@ -468,12 +468,18 @@ with tempfile.TemporaryDirectory() as tmp:
             '{"id":"dictation","name":"Dictation","minimal":true,"about":"speech"}]')
         (folder / "team.json").write_text('{"missing":{"name":"Not built","about":"sample","by":"test"}}')
         query.side_effect = [["sona-tray 1", "linda-git 2"], ["linda-git", "sona-tray"],
-                             ["sona-tray", "sona-dictate"]]
+                             ["/no-lists-here/"], ["/no-lists-here/"], [], ["sona-tray", "sona-dictate"]]
         assert [p["id"] for p in arch.edition(True)] == ["sona-dictate"]
         assert [p["id"] for p in arch.edition(False)] == ["sona-tray", "sona-dictate"]
         assert not arch.catalog()[-1]["available"]
         assert arch.installed_rows() == [("linda-git", "2", False, ""), ("sona-tray", "1", False, "status")]
         assert arch.popular([["Sona", "dictation", "Dictation", "speech"]])[0][1] == "sona-dictate"
+        # Sona's picks under the names that Arch has for them. Until December 26, 2026 these four
+        # were left out on Arch without a word, because their nixpkgs names were looked for.
+        named = {"anki-bin": "anki", "bitwarden-desktop": "bitwarden",
+                 "proton-vpn": "proton-vpn-gtk-app", "tor-browser": "torbrowser-launcher"}
+        with patch.object(arch, "inventory", return_value=({}, set(), set(named.values()))):
+            assert [row[1] for row in arch.popular([["", name, "", ""] for name in named])] == [*named.values()]
         assert "not available" in manager["removable_state"](arch.catalog()[-1])
         arch.refresh()
         query.side_effect = None
@@ -763,6 +769,7 @@ with tempfile.TemporaryDirectory() as tmp:
             said = ""
             text = {"DBPath": tmp + "/\n", "--repo-list": "\n".join(on), "HookDir": "/etc/pacman.d/hooks/\n",
                     "--repo": f"Server = https://{'sonalinux.com/arch' if command[2:3] == ['sona'] else 'x.example'}\n",
+                    "CacheDir": tmp + "\n",
                     None: f"RootDir = /\nDBPath = {tmp}/\nNoUpgrade = x\n"}[(command[1:] or [None])[0]]
         elif command[1] == "-Sy":
             assert "NoUpgrade" not in used and used.startswith("[options]\nRootDir = /\n"), used
@@ -778,10 +785,19 @@ with tempfile.TemporaryDirectory() as tmp:
         elif command[1] == "-Ss":
             text = "extra/nano 9-1\n    Editor\n" if "extra" in there and command[-1] in ("nano", "never") else ""
             code = 0 if text else 1
-        elif command[1] == "-Qq":
+        elif command[1] in ("-Qq", "-Qqe"):
             text = "".join(f"{name}\n" for name in here)
+        elif command[1] == "-Q":
+            text = "".join(f"{name} {version}\n" for name, version in here.items())
         elif command[1] == "-Qlq":
             text = f"/usr/bin/{command[2]}\n"
+        elif command[1] == "-Qi":
+            said, code = "error: package was not found\n", 1
+        elif command[1] == "-Si":
+            said, code = said + "error: package was not found\n", 1
+        elif command[1] == "-T":
+            text = "".join(f"{name}\n" for name in names if name not in here)
+            code = 127 if text else 0
         elif command[1] == "-Qu":
             text = "".join(f"{name} {here[name]} -> {new[name]}\n" for name in here if here[name] != new[name]
                            and ("core" if name == "bash" else "sona") in there)
@@ -790,6 +806,10 @@ with tempfile.TemporaryDirectory() as tmp:
             said, code = "error: failed to prepare transaction (could not find database)\n", 1
         elif command[1:3] == ["-S", "--print"]:
             text = "\n".join([*names, *needs.get(names[0], ())]) + "\n"
+        elif command[1] == "-Sp":
+            words = command[command.index("--print-format") + 1]
+            text = "".join(words.replace("%n", name).replace("%v", "9-1").replace("%r", "extra").replace("%s", "2048")
+                           .replace("%f", f"{name}-9-1-x86_64.pkg.tar.zst") + "\n" for name in names)
         elif command[1] == "-Sw":
             code = 1 if gone.intersection(names) else 0
         elif command[1:3] == ["-S", "--needed"]:
@@ -807,18 +827,44 @@ with tempfile.TemporaryDirectory() as tmp:
         ran.clear()
         plan = arch.update_apps(told.append, lambda files: set())
         return {what: names for what, names in plan.items() if names}
+
+    def picks(opened=True):
+        """Whether each of Sona's picks can be had, as Sona Manager sees it when it is opened
+        (or, not opened: in the window that was open all the time)."""
+        if opened:
+            arch.refresh()
+        return {p["id"]: p["available"] for p in arch.catalog()}
+
+    def said_of(name):
+        """What Sona Manager says of this pick's state."""
+        arch.refresh()
+        return manager["removable_state"]({p["id"]: p for p in arch.catalog()}[name])
     told = []
+    (Path(tmp) / "catalog.json").write_text(json.dumps(
+        [{"id": name, "name": name, "about": "x"} for name in ("nano", "nowhere", "jukebox")]))
     with patch("subprocess.run", side_effect=pacman), patch.dict(arch_globals, {
+            "DATA": Path(tmp),
             "HOOK_SCRATCH": tmp, "PACMAN_CONF": conf, "PACMAN_LOG": log, "PACMAN_OUTPUT": Path(tmp) / "said",
             "PENDING": Path(tmp) / "none", "STATE": Path(tmp) / "state", "SNAP_CONFIG": Path(tmp) / "none"}):
         shop = arch_globals["software"]()
+        patch.object(shop, "aur_info", side_effect=lambda names: {
+            "thing": {"Name": "thing", "Version": "1-1", "Depends": ["nano"]}} if names == ["thing"] else {}).start()
         try:
             arch.search(["nano"])
         except RuntimeError as e:
-            assert "no list of Arch's programs yet" in str(e) and "Update apps now" in str(e), e
+            assert "no list of Arch's programs yet" in str(e), e
+            assert "first line of Programs" in str(e) and "sona repo lists" in str(e), e  # how to get it
         else:
             raise AssertionError("nothing was said")
         assert shop.everything() == [] and arch.without_list() == ["core", "extra", "jenux", "sona"]
+        # Nobody can say yet what this computer can get. Until December 26, 2026 Sona Manager said
+        # "not available in your Arch repositories" of every pick of Sona's, and refused them all.
+        assert arch.no_lists_yet() and picks() == {"nano": None, "nowhere": None, "sona-jukebox": None}
+        assert "not available" not in said_of("nano") + said_of("nowhere"), said_of("nano")
+        assert "Enter picks it to install" in said_of("nano"), said_of("nano")
+        for work in (lambda: arch.plan_add(["nano"]), lambda: arch.aur_plan(["thing"]), lambda: shop.needs("nano"),
+                     lambda: arch.download_trial("nano"), lambda: arch.try_program("nano", told.append)):
+            refuses(work, "no list of Arch's programs yet")  # and before any password is asked for
         assert arch.time_to_ask()  # a new computer is as old as its install disc
         dead.add("extra")  # without Arch's own, no app either: is this one good enough for it?
         for work in (update_apps, lambda: arch.change("add", ["nano"], told.append)):
@@ -833,8 +879,54 @@ with tempfile.TemporaryDirectory() as tmp:
             assert "Installed" in arch.change("add", ["nano"], lambda line: None)
         assert fetched == ["core", "extra", "extra", "extra", "jenux", "sona"], fetched
         assert go.call_args.args[:2] == ("add", ["nano"])
+        # A window that was open while the lists came (a job of the computer gets them) knows it.
+        assert picks(opened=False) == {"nano": True, "nowhere": None, "sona-jukebox": True}, picks(opened=False)
         assert arch.search(["nano"]) == [("nano", "9-1", "Editor")] and arch.search(["nothing"]) == []
         assert [row["name"] for row in shop.everything()] == ["nano"]
+        # With a single source that has given no list, pacman works out no change of anything
+        # ("could not find database", tried with pacman 7.1). All the same, a program can be
+        # installed or tried, and one from the AUR be built: that source is left out.
+        assert arch.without_list() == ["jenux"]
+        assert arch.plan_add(["nano"]) == ([("nano", "9-1", "extra")], "2.0 KB")
+        repo, order = arch.aur_plan(["thing"])
+        assert repo == ["base-devel", "nano"] and [item["name"] for item in order] == ["thing"], (repo, order)
+        (Path(tmp) / "nano-9-1-x86_64.pkg.tar.zst").touch()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            arch.download_trial("nano")
+        assert out.getvalue() == f"Trial target: {tmp}/nano-9-1-x86_64.pkg.tar.zst\n", out.getvalue()
+        refuses(lambda: shop.needs("nowhere"), "No repository or the AUR has")
+        # What none of the others has may be in the source that has no list, and is said so.
+        assert not arch.no_lists_yet() and picks() == {"nano": True, "nowhere": None, "sona-jukebox": True}
+        # An edition picks only what is there for sure: one that isn't found would stop them all.
+        assert arch.edition_picks(False) == ({"nano": "nano"}, " Unavailable in your repositories: nowhere. The "
+            "software source jenux did not answer, so what only it has can't be found yet."), arch.edition_picks(False)
+        try:
+            arch.change("add", ["nowhere"], lambda line: None)
+        except RuntimeError as e:
+            assert "Not found" in str(e) and "nowhere" in str(e) and "jenux" in str(e), e
+        else:
+            raise AssertionError("nothing was said")
+        # The lists that are missing can be asked for alone (All Software's first line does it).
+        del fetched[:]
+        assert "jenux did not" in arch.change("repo", ["lists"], lambda line: None) and fetched == ["jenux"], fetched
+        dead.discard("jenux")
+        text = arch.change("repo", ["lists"], lambda line: None)
+        assert "lists of programs" in text and "jenux" not in text and arch.without_list() == [], text
+        # With all of them there, what is in none of them can't be had.
+        assert picks(opened=False) == picks() == {"nano": True, "nowhere": False, "sona-jukebox": True}
+        assert arch.edition_picks(False) == ({"nano": "nano"}, " Unavailable in your repositories: nowhere.")
+        # Another thread of the window may forget what is known just while it is read.
+        with patch.object(arch, "without_list", side_effect=lambda: arch.refresh() or []):
+            assert picks() == {"nano": True, "nowhere": False, "sona-jukebox": True}
+        # A list that could not be read (it is damaged, say) says nothing, until a new one is there.
+        with patch.object(arch, "without_list", side_effect=RuntimeError("could not read it")):
+            assert picks() == {"nano": None, "nowhere": None, "sona-jukebox": None}
+        os.utime(lists / "extra.db", (time.time() + 9,) * 2)
+        assert picks(opened=False) == {"nano": True, "nowhere": False, "sona-jukebox": True}, picks(opened=False)
+        assert "not available" in said_of("nowhere") and "Enter picks it" in said_of("nano")
+        assert conf.read_text().count("Server") == 4 and not (Path(tmp) / "state").exists()  # nothing else changed
+        (lists / "jenux.db").unlink()
+        dead.add("jenux")
         # From now on: only the one that has none is asked again. It is left out, and that is said.
         del fetched[:]
         assert arch.lists_ahead()

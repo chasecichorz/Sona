@@ -38,8 +38,11 @@ def run(command, ok=(0,), timeout=300):
 # ----- repositories and installed packages -----
 
 # On a computer fresh from the install disc (sona_arch.py, fetch_missing_lists).
-NO_LISTS_YET = ("This computer has no list of Arch's programs yet, so they can't be found. To get it, "
-                "press Update apps now in Sona Manager, Updates (in a terminal: sona update apps).")
+NO_LISTS_YET = ("This computer has no list of Arch's programs yet, so they can't be found. To get it, open "
+                "All Software in Sona Manager and press Enter on the first line of Programs (in a terminal: "
+                "sona repo lists).")
+# What pacman says when it has none of Arch's own two.
+NO_ARCH_LIST = re.compile(r"database file for '(?:core|extra)' does not exist")
 
 
 def repositories():
@@ -191,7 +194,8 @@ def needs(name):
     else:
         aur = aur_info([name]).get(name)
         if not aur:
-            raise RuntimeError(f"No repository or the AUR has a package called {name}.")
+            raise RuntimeError(NO_LISTS_YET if NO_ARCH_LIST.search(sync.stderr) else
+                               f"No repository or the AUR has a package called {name}.")
         lines = [f"{name} {aur['Version']}, from the AUR: {aur.get('Description') or ''}",
                  "", "It needs: " + (", ".join(aur.get("Depends", [])) or "nothing else"),
                  "To build it: " + (", ".join(aur.get("MakeDepends", [])) or "nothing else"),
@@ -223,10 +227,11 @@ def _size(n):
         n /= 1024
 
 
-def plan_add(names):
+def plan_add(names, flags=()):
     """What installing these repository packages brings: [(name, version, repository)],
-    and the download size. The names asked for come first."""
-    r = run(["pacman", "-Sp", "--needed", "--print-format", "%n %v %r %s", "--", *names], ok=(0, 1))
+    and the download size. The names asked for come first. flags: pacman's (sona_arch.py,
+    lists_there)."""
+    r = run(["pacman", "-Sp", *flags, "--needed", "--print-format", "%n %v %r %s", "--", *names], ok=(0, 1))
     if r.returncode:
         raise RuntimeError(r.stderr.strip() or "pacman could not work out what that needs.")
     rows, total = [], 0
@@ -317,16 +322,17 @@ def _missing(deps):
     return r.stdout.split()
 
 
-def _repo_names(deps):
+def _repo_names(deps, flags=()):
     """The repository packages that would satisfy these (and what they need), or None
     when a repository has none of them."""
-    r = run(["pacman", "-Sp", "--needed", "--print-format", "%n", "--", *deps], ok=(0, 1))
+    r = run(["pacman", "-Sp", *flags, "--needed", "--print-format", "%n", "--", *deps], ok=(0, 1))
     return r.stdout.split() if r.returncode == 0 else None
 
 
-def aur_plan(names, log=lambda line: None):
+def aur_plan(names, log=lambda line: None, flags=()):
     """For AUR packages: the repository packages to install first, and the AUR packages to
-    build, in the order they must be built (what another needs comes first)."""
+    build, in the order they must be built (what another needs comes first). flags: pacman's
+    (sona_arch.py, lists_there)."""
     repo, order, seen = [], [], set()
 
     def visit(name, chain):
@@ -345,7 +351,7 @@ def aur_plan(names, log=lambda line: None):
             return
         deps = info.get("Depends", []) + info.get("MakeDepends", [])
         for dep in _missing(deps):
-            got = _repo_names([dep])
+            got = _repo_names([dep], flags)
             if got is not None:
                 repo.extend(n for n in got if n not in repo)
             else:
@@ -361,7 +367,7 @@ def aur_plan(names, log=lambda line: None):
     # makepkg itself, and what every PKGBUILD may use.
     tools = _missing(["base-devel"])
     if tools:
-        repo = [n for n in (_repo_names(tools) or []) if n not in repo] + repo
+        repo = [n for n in (_repo_names(tools, flags) or []) if n not in repo] + repo
     return repo, order
 
 
