@@ -206,25 +206,25 @@ step("Logged in: the chats, at the first one", lambda: log_in("+15555550100"),
 step("Down: the next chat", ["down"], log=["FOCUS list item|Alice Example"], linda=["Alice Example"])
 step("Up: the one before", ["up"], log=["FOCUS list item|Book Club"], linda=["Book Club"])
 step("Enter opens a chat, at its first unread message", lambda: press("down", "ret"),
-     log=["PAGE chat", "FOCUS list item|"], linda=["messages"])
+     log=["PAGE chat", "FOCUS list item|"], linda=["Alice Example"])
 
 # The messages.
-step("Alt+2: the last message", ["alt-2"], log=["FOCUS list item|"], linda=["Received"])
-step("Up: the message before it", ["up"], log=["FOCUS list item|"], linda=["Received"])
+step("Alt+2: the last message", ["alt-2"], log=["FOCUS list item|"], linda=["reading-list.txt"])
+step("Up: the message before it", ["up"], log=["FOCUS list item|"], linda=["Voice message"])
 step("Enter: a reply to it", ["ret"], log=["FOCUS text|Message"], linda=["Alice Example"])
 step("Escape stops the reply", ["esc"], log=["SAY"], linda=["stopped"])
-step("Alt+D: back in the messages", ["alt-d"], log=["FOCUS list item|"], linda=["Received"])
+step("Alt+D: back in the messages", ["alt-d"], log=["FOCUS list item|"], linda=["Alice Example"])
 step("Alt+W: when it was sent", ["alt-w"], log=["SAY "], linda=["Received"])
 step("F2: the message again", ["f2"], log=["SAY "], linda=[])
 
 # Menus: from the first entry on (they opened in silence once).
 step("The menu key: the message's menu, its first entry", ["compose"], log=["FOCUS menu item|React"], linda=["React"])
 step("Down: the next entry", ["down"], log=["FOCUS menu item|Reply"], linda=["Reply"])
-step("Escape: back at the message", ["esc"], log=["MENU closed"], linda=["Received"])
+step("Escape: back at the message", ["esc"], log=["MENU closed"], linda=["Alice Example"])
 step("F10: the main menu, its first entry", ["f10"], log=["FOCUS menu item|My profile"], linda=["My profile"])
 step("Down: the second", ["down"], log=["FOCUS menu item|Add an account"], linda=["Add an account"])
 step("Down: the third, with its key", ["down"], log=["FOCUS menu item|New message"], linda=["New message", "Control+N"])
-step("Escape: back at the message", ["esc"], log=["MENU closed"], linda=["Received"])
+step("Escape: back at the message", ["esc"], log=["MENU closed"], linda=["Alice Example"])
 
 # Writing.
 step("Alt+D: the message box", ["alt-d"], log=["FOCUS text|Message"], linda=["Message"])
@@ -236,6 +236,9 @@ step("Alt+2: what you sent, in the messages", ["alt-2"], log=["FOCUS list item|"
 step("Backspace, in the list: edit it", ["backspace"], log=["FOCUS text|Message"], linda=["hello from linda"])
 step("Escape stops that again", ["esc"], linda=["stopped"])
 step("Alt+T: which chat this is", ["alt-t"], log=["SAY "], linda=["Alice Example"])
+
+step("Tab, from the message box: Attach file, a button of its own", ["tab"], log=["FOCUS button|Attach file"], linda=["Attach file"])
+step("Alt+2: back in the messages", ["alt-2"], log=["FOCUS list item|"], linda=["hello from linda"])
 
 # What comes in.
 step("A new message in the open chat is read out",
@@ -269,6 +272,8 @@ step("F2: how the call is", ["f2"], log=["SAY Call with Alice Example"],
      linda=["Call with Alice Example", "microphone is on"])
 step("While you talk, nothing is said by itself", lambda: time.sleep(5), never=["seconds", "Alice"])
 step("Alt+A: the microphone is off", ["alt-a"], log=["SAY Microphone off."], linda=["Microphone off"])
+step("Alt+V: your camera is on", ["alt-v"], log=["SAY Camera on."], linda=["Camera on"])
+step("Alt+V: and off again", ["alt-v"], log=["SAY Camera off."], linda=["Camera off"])
 step("Escape: the chats, and the call goes on", ["esc"], log=["FOCUS list item|"], linda=["Example"])
 step("Alt+N hangs up", ["alt-n"], log=["CALL over", "SAY The call took"], linda=["The call took"])
 step("Alt+Shift+C calls the person of a chat", lambda: press("down", "alt-shift-c"),
