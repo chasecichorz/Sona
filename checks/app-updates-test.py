@@ -904,7 +904,7 @@ def fake_logged(cmd, log, **how):
 
 kept = {name: getattr(m, name) for name in ("pwd", "people", "drive_owner", "run_logged",
                                             "paid_connection", "as_root", "do_update_apps",
-                                            "update_flathub")}
+                                            "update_flathub", "do_update_flathub")}
 groups = os.getgrouplist
 os.getgrouplist = lambda name, gid: [gid, 5000]
 os.environ["ROOTS_OWN"] = "secret"
@@ -932,6 +932,18 @@ check("by itself, everybody gets a notice, and nothing is said",
       m.update_flathub(lambda line: None, scheduled=True) == ""
       and [cmd[-1] for cmd, _ in started] == ["--note", "--note"])
 started.clear()
+m.run_logged = lambda cmd, log, **how: log("Zoom could not be updated: no room.") or False
+lines.clear()
+check("what does not work then is in the journal, for whoever helps",
+      m.update_flathub(lines.append, scheduled=True) == ""
+      and lines == [f"The programs from Flathub of {who}: Zoom could not be updated: no room."
+                    for who in ("ann", "ben")])
+lines.clear()
+m.drive_owner = lambda: (1001, 100)
+check("but the one who asked does not hear of the others",
+      m.update_flathub(lines.append) == "Zoom could not be updated: no room." and lines == [])
+m.drive_owner = lambda: (0, 0)
+m.run_logged = fake_logged
 m.paid_connection = lambda: True
 m.update_flathub(lambda line: None, scheduled=True)
 check("not by itself over a connection that is paid for by the amount", not started)
@@ -1029,6 +1041,29 @@ with contextlib.redirect_stdout(io.StringIO()) as out:
 check("an update that fails does not hold them back, and is still said",
       (code, printed, out.getvalue())
       == (1, ["Updated from Flathub: Mines."], "Error: It did not build.\n"))
+
+# On Arch, changes take another road (change_cli). A real Arch passed them over at first.
+arch = load("sona_arch_flathub", os.path.join(TOP, "sona-tools", "sona_arch.py"))
+arch.LOCK_FILE = os.path.join(scratch, "arch-lock")
+real_geteuid, os.geteuid = os.geteuid, lambda: 0
+m.backend = arch.ArchBackend()
+m.backend.change = lambda action, args, log: "Done."
+m.do_update_apps, m.LOCK = kept["do_update_apps"], None
+m.backend.update_apps = lambda log, in_use: {"update": [], "open": [], "failed": []}
+m.update_flathub = lambda log, scheduled=False: asked.append(scheduled) or "Updated from Flathub: Mines."
+m.do_update_flathub = lambda log, whose="--user", note=False: asked.append(note) or "Mine."
+printed.clear()
+check("Arch: an update of everything brings them, another change does not",
+      brings("update", "--confirmed") == [False] and brings("upgrade", "--confirmed") == [False]
+      and brings("hold", "--confirmed", "x") == []
+      and printed == ["Done. Updated from Flathub: Mines."] * 2 + ["Done."])
+check("Arch: so does the daily update", brings("update", "apps", "--scheduled") == [True])
+os.geteuid = lambda: 1000
+with contextlib.redirect_stdout(io.StringIO()):
+    own = brings("update", "flathub"), brings("update", "flathub", "--note")
+check("Arch: a person updates their own, and root starts it for them the same way",
+      own == ([False], [True]))
+os.geteuid = real_geteuid
 m.backend, m.print_safely = real_backend, print
 for name, what in kept.items():
     setattr(m, name, what)

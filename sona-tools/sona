@@ -11446,10 +11446,13 @@ def update_flathub(log, scheduled=False):
             lines.append(line)
             if mine and line.startswith("Progress: "):
                 log(line)
-        run_logged([me, "update", "flathub", *([] if mine else ["--note"])], heard,
-                   **as_person(person))
+        worked = run_logged([me, "update", "flathub", *([] if mine else ["--note"])],
+                            heard, **as_person(person))
         if mine:
             said.append(last_line("\n".join(lines)))
+        elif scheduled and not worked:
+            # For the journal: nobody else is there to hear it.
+            log(f"The programs from Flathub of {name}: " + last_line("\n".join(lines)))
     return " ".join(words for words in said if words != FLATHUB_UP_TO_DATE)
 
 
@@ -14892,10 +14895,11 @@ def cli(argv):
         if argv and argv[0] in ("aur-find", "aur-add", "aur-updates", "needs"):
             return arch_software_cli(argv)
         if argv and argv[0] in backend.actions and "apps" not in argv[1:3] \
-                and argv[1:2] != ["early"] and not (
+                and argv[1:2] not in (["early"], ["flathub"]) and not (
                 argv[0] in ("add", "install", "remove", "uninstall") and flatpak_on()
                 and any(a.startswith("flatpak:") for a in argv[1:])):
-            return backend.change_cli(argv, print_safely)
+            return backend.change_cli(argv, print_safely, lambda update:
+                                      update_and_flathub(update, print_safely))
     if not argv or argv[0] in ("gui", "window"):
         tab = argv[argv.index("--tab") + 1] if "--tab" in argv[:-1] else None
         fix = argv[argv.index("--fix") + 1] if "--fix" in argv[:-1] else None

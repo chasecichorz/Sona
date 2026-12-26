@@ -38,6 +38,7 @@ SNAP_CONFIG = Path("/etc/snapper/configs/root")
 LABEL = "Sona Manager - "
 PROGRAM = "/usr/bin/sona"
 PENDING = Path("/run/sona-manager-rollback")
+LOCK_FILE = Path("/run/sona-manager.lock")
 FSTAB = Path("/etc/fstab")
 # Software sources (pacman.conf's repositories), changed with no terminal. Arch's own keep
 # their place at the top: a source listed before them could replace Arch's own programs.
@@ -668,7 +669,11 @@ class ArchBackend:
     sona remove NAME... remove only the packages named
     sona check          check for updates without changing the system database
     sona update         update the whole system from configured repositories,
-                        after telling you Arch's news since the last update
+                        after telling you Arch's news since the last update;
+                        then the programs from Flathub
+    sona update apps    only Sona's apps and the programs from Flathub
+    sona update flathub only your own programs from Flathub (no password)
+    sona app-updates on or off   update the apps by themselves every day
     sona snapshot       make a root restore point with Snapper
     sona snapshots      list Sona restore points
     sona undo NUMBER    select a restore point for the next boot
@@ -941,7 +946,10 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         os.replace(f.name, PACMAN_CONF)
         return done + " It counts from the next update. To go back: Put the sources back as they were."
 
-    def change_cli(self, argv, log):
+    def change_cli(self, argv, log, whole_update):
+        """A change, asked for in a terminal or by the window. whole_update
+        is given the update of everything: it does it, says how it went, and
+        does what comes after that (update_and_flathub)."""
         action, args = self.actions[argv[0]], argv[1:]
         # Only the authenticated child accepts a confirmation from its parent.
         confirmed = os.geteuid() == 0 and args[:1] == ["--confirmed"]
@@ -959,12 +967,18 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 return subprocess.run(["/usr/bin/sudo", "--", PROGRAM, action,
                                        "--confirmed", *args]).returncode
             signal.signal(signal.SIGHUP, signal.SIG_IGN)
-            with open("/run/sona-manager.lock", "a") as lock:
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    raise RuntimeError("Another Sona change is running. Try again when it finishes.") from None
-                log(self.change(action, args, log))
+
+            def change():
+                with open(LOCK_FILE, "a") as lock:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        raise RuntimeError("Another Sona change is running. Try again when it finishes.") from None
+                    return self.change(action, args, log)
+            if action == "update":
+                whole_update(change)
+            else:
+                log(change())
             return 0
         except (OSError, RuntimeError, subprocess.TimeoutExpired, EOFError) as e:
             log(f"Error: {e}")
