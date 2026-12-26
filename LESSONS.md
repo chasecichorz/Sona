@@ -1372,7 +1372,9 @@ a virtual machine.
   no timer that did it. Nobody heard of either until somebody looked, on
   December 25, 2026: an old version makes no sound. So when you add a way
   to install, or write that something happens by itself, put an old one on
-  a machine and see it move.
+  a machine and see it move. And what must not update by itself, because
+  nobody at Sona checks it (community programs, the AUR), needs a word that
+  there is a newer one (waits_for_you in sona-tools/sona).
 - A program whose words you read may speak the person's language. Flatpak
   says "Updating" on an English computer and "wird aktualisiert" on a
   German one, where Sona then found nothing in its words. LC_ALL=C.UTF-8

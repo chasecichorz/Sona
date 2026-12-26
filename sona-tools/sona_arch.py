@@ -524,6 +524,17 @@ class ArchBackend:
         known = sorted(names, key=lambda name: name not in menu)[:5]
         return f"{len(names)} packages, {say_list(sorted(known))} among them"
 
+    def waits_for_you(self):
+        """The newer versions in the AUR, as the NixOS side tells of those in Sona Community."""
+        rows = software().aur_outdated()
+        if not rows:
+            return []
+        many = len(rows) > 1
+        return [([f"{name} {new}" for name, _, new in rows],
+                 f"The AUR has {'newer versions' if many else 'a newer version'} of "
+                 f"{self.what_is_new([name for name, *_ in rows])}. You can update "
+                 f"{'them' if many else 'it'} in Sona Manager, All Software: Update AUR packages.", False)]
+
     def holds_in_the_way(self, names):
         """What keeps these updates from being installed, in words, or "". Sona stops the whole
         update when a package on hold would change (transaction), so there is nothing to ask."""

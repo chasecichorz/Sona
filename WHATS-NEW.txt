@@ -10,6 +10,14 @@ says.
 December 25, 2026
 -----------------
 
+- Sona now tells you when a program that never updates by itself has a
+  newer version. That is so for community programs, and on Arch for
+  those from the AUR, because nobody at Sona checks them: you choose
+  each time. Until now you only saw it when you opened their page.
+  Check for updates says it, an update of everything says it at its
+  end, and a short notice after you log in does: once for each version,
+  and once a week at most. It also says when a community program has
+  become one of Sona's own, which do update by themselves.
 - Sona Telegram 2.3 makes calls. Call, beside the name of a person in your
   chat with them, calls them, and so does Alt+Shift+C. When somebody calls
   you, it rings, a window comes to the front, and your screen reader says

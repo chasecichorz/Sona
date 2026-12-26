@@ -178,12 +178,15 @@ def _nix(args, **kw):
 
 
 def profile_names():
-    """The names of everything in this person's nix profile."""
+    """The names of everything in this person's nix profile, or None when nix
+    can't say it."""
     out = _nix(["profile", "list", "--json"])
     try:
-        elements = json.loads(out.stdout or "{}").get("elements", {})
-    except ValueError:
-        return set()
+        elements = json.loads(out.stdout).get("elements", {}) if out.returncode == 0 else None
+    except (ValueError, AttributeError):
+        elements = None
+    if elements is None:
+        return None
     if isinstance(elements, list):
         return {e.get("attrPath", "").rsplit(".", 1)[-1] for e in elements}
     return set(elements)
@@ -211,19 +214,21 @@ def has_window(name):
                for p in paths)
 
 
-def installed():
+def installed(forget=True):
     """{name: {"rev": the program's commit, "catalogRev": ...}} for the
     community programs this person has. One removed some other way (nix
-    profile remove) is forgotten here too."""
+    profile remove) is forgotten here too, unless nix can't say what there
+    is. What looks by itself, at any moment, asks with forget=False: while
+    a program is updated, it is not in the profile for some minutes."""
     state = _load(state_file(), {})
     have = state.get("installed", {})
     if not isinstance(have, dict):
         return {}
     there = profile_names()
-    gone = [n for n in have if n not in there]
-    if gone:
-        for n in gone:
-            del have[n]
+    gone = [] if there is None else [n for n in have if n not in there]
+    for n in gone:
+        del have[n]
+    if gone and forget:
         _save(state_file(), {**state, "installed": have})
     return have
 
@@ -346,6 +351,36 @@ def updates(catalog, have=None):
             and catalog.programs[n].get("rev") != have[n].get("rev")]
 
 
+def waiting(catalog, have=None):
+    """What this person should hear about their community programs without
+    opening the page: [(what it is about, words, a warning or not)]. Nothing
+    of it is done by itself: nobody at Sona checks these programs."""
+    have = installed() if have is None else have
+    where = "in Sona Manager, Community Programs."
+    found = []
+    down = taken_down(catalog, have)
+    for name, why in down:
+        found.append(([f"taken down: {name}"],
+                      f"Warning: {name} was taken down from Sona Community by its maintainers"
+                      f"{': ' + why.rstrip('.') if why else ''}. You can remove it {where}", True))
+    # The list can still have such a program. To remove it is all there is to say.
+    have = {name: have[name] for name in have if name not in dict(down)}
+    sonas = [name for name, _ in switches(catalog, have)]
+    for name in sonas:
+        found.append(([f"Sona's own: {name}"],
+                      f"{name} is now one of Sona's own programs, and that one updates by "
+                      f"itself. Yours is the community copy, which doesn't. You can switch {where}",
+                      False))
+    new = [name for name in updates(catalog, have) if name not in sonas]
+    if new:
+        names = new[0] if len(new) == 1 else ", ".join(new[:-1]) + " and " + new[-1]
+        found.append(([f"{name} {catalog.programs[name].get('rev')}" for name in new],
+                      "Sona Community has " + ("a newer version" if len(new) == 1 else "newer versions")
+                      + f" of {names}. You can update {'it' if len(new) == 1 else 'them'} {where}",
+                      False))
+    return found
+
+
 def flake_ref(catalog, name):
     """The catalog's flake at the commit the list was made at."""
     if FLAKE.startswith("github:") and catalog.rev:
@@ -371,7 +406,7 @@ def install(catalog, name, log=print):
         raise RuntimeError(promoted_words(name, team))
     if name in installed():
         return f"{name} is already installed for your account."
-    if name in profile_names():
+    if name in (profile_names() or ()):
         raise RuntimeError(f"Something else called {name} is already installed for your "
                            "account (in Advanced Software). Remove that first.")
     ref = flake_ref(catalog, name)
@@ -423,6 +458,7 @@ def update(catalog, name, log=print):
         if back.returncode != 0:
             _remember(name, None)
             raise RuntimeError(f"Couldn't update {name} ({why}), nor put the old version back.")
+        _remember(name, old)  # in case something looked in between (installed)
         raise RuntimeError(f"Couldn't update {name}, so the version you had is back: {why}")
     _remember(name, {"rev": p.get("rev", ""), "catalogRev": catalog.rev, "ref": ref})
     return f"Updated {name}."

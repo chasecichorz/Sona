@@ -11,6 +11,7 @@ file. Each call is written to $STANDIN_DIR/calls (one JSON list a line).
 What the stand-ins answer comes from files in $STANDIN_DIR:
 
     profile.json       what is "installed" (nix profile)
+    fail-list          nix profile list fails
     repos/OWNER__REPO  a folder standing in for a GitHub repository
     fail-add           nix profile add fails
     fail-add-REF-PART  nix profile add fails when the address has REF-PART
@@ -58,6 +59,8 @@ def fail(text, code=1):
 
 def nix(args):
     if args[:2] == ["profile", "list"]:
+        if os.path.exists(path("fail-list")):
+            fail("error: could not open the database: database is locked")
         print(json.dumps({"version": 3, "elements": load("profile.json", {})}))
         return
     if args[:2] == ["profile", "add"]:

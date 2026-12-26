@@ -3604,8 +3604,10 @@ AUR packages are built on this computer, as you and never as root, from
 recipes (PKGBUILDs) that anyone can write and nobody checks. Read its AUR
 recipe shows the recipe before you build it. What an AUR package needs
 from the repositories is installed first, then the AUR packages it needs,
-then the package. Update AUR packages builds the newer versions. In a
-terminal: sona aur-find WORDS, sona aur-add NAME, sona aur-updates, and
+then the package. Update AUR packages builds the newer versions. An
+update of everything does not, but Sona Manager says after it when the AUR
+has newer ones, and a notice after you log in does, once a week at most. In
+a terminal: sona aur-find WORDS, sona aur-add NAME, sona aur-updates, and
 sona needs NAME for what a package needs.
 
 Recommended Services and All Services change what starts at the next
@@ -3763,8 +3765,11 @@ profile), not for everyone on the computer, and need no password. If one
 has a window, it is in the menu. Enter installs the selected program,
 Delete removes it. Updates are offered on the page, never made by
 themselves. If the Sona team takes a program down, Sona Manager warns
-you and offers to remove it. The list is kept, so it still shows when
-GitHub can't be reached.
+you and offers to remove it. You hear of both without opening the page:
+Check for updates says it, and so does a notice after you log in, once
+for each version and once a week at most (a warning comes at once). The
+same goes for a program that Sona now has as its own. The list is kept,
+so it still shows when GitHub can't be reached.
 
 Submit a program, on the same page, adds your own. Fill in its name, one
 line about it, your name and the address of its public GitHub
