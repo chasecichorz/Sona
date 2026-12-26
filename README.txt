@@ -831,8 +831,11 @@ On a computer that has Sona already:
 
 To go back, do it the other way round: first Secure Boot in the setup
 screen, and then the setting. While Secure Boot is on, Sona refuses to
-switch the setting off, because the computer would not start any more.
-Reset This Computer and Restore My Setup leave it as it is.
+switch the setting off, also with Undo, because the computer would not
+start any more. Without the setting, Sona needs more room on the small
+partition that the computer starts from. If there isn't enough, as on many
+that Windows made, Sona says so, and everything stays as it is. Reset This
+Computer and Restore My Setup don't change the setting.
 
 What is different with it:
 
@@ -842,7 +845,8 @@ What is different with it:
   BCM43142, BCM4352 and BCM4360. For those, use a cable, a USB Wi-Fi
   adapter, or a phone that shares its internet over a USB cable. The
   installer and Sona Manager's Hardware category say so when your computer
-  has such a card.
+  has such a card. If you had set one of these drivers up before, it works
+  again once the setting is off.
 - The boot menu is another one. The keys are nearly the same: after the
   beep, Down Arrow and Enter start the version before. Next to Windows, W
   starts Windows at once, without Enter. "Restart into Windows" in Sona

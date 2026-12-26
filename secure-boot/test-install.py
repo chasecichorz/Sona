@@ -232,9 +232,10 @@ class Computer:
             time.sleep(25)      # what she says first
             word = "tour"
             if self.recorded:
-                # The welcome tour comes only once. So she reads the main menu.
+                # The welcome tour comes only once. So she reads the main menu:
+                # "Programs submenu, P, 1 of 8", and the next ones.
                 m.press("meta_l", "down", "down", "down", "esc", pause=4)
-                word = "Settings"
+                word = "sub-?menu"
             yield m
             m.turn_off()
         self.recorded.append((m.wav, word))
@@ -246,7 +247,7 @@ class Computer:
                 print(f"     {self.kind}: no whisper model here, so nobody listened", flush=True)
                 return
             wav.with_suffix(".txt").write_text(said + "\n")
-            self.check(word in said, f"Linda is heard ({wav.stem}): {said[:300]}")
+            self.check(re.search(word, said, re.I), f"Linda is heard ({wav.stem}): {said[:300]}")
 
 
 def everything(c):

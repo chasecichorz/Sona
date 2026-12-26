@@ -277,16 +277,22 @@ def files(computer, folder=""):
     return sorted(os.path.relpath(os.path.join(d, f), top) for d, _, names in os.walk(top) for f in names)
 
 
-def regular(computer, *names):
-    """With the menu of the regular Sona (systemd-boot)."""
+def regular(computer, *names, updated=False):
+    """With the menu of the regular Sona (systemd-boot). updated: since then,
+    there was a newer systemd-boot. It keeps the one before, and lists that one
+    from the start."""
     put(computer.esp + "/EFI/systemd/systemd-bootx64.efi", "#### LoaderInfo: systemd-boot 260 ####")
     put(computer.esp + "/EFI/BOOT/BOOTX64.EFI", "#### LoaderInfo: systemd-boot 260 ####")
     put(computer.esp + "/loader/loader.conf", "timeout 5")
     for name in names:
         put(f"{computer.esp}/EFI/nixos/{name}-bzImage.efi", "other kernel")
         put(f"{computer.esp}/loader/entries/nixos-{name}.conf", f"title Sona\nlinux /EFI/nixos/{name}-bzImage.efi")
+    if updated:
+        put(computer.esp + "/EFI/systemd/systemd-boot-fallbackx64.efi", "#### LoaderInfo: systemd-boot 259 ####")
     computer.list["0000"] = ("Linux Boot Manager", computer.partition, "\\EFI\\systemd\\systemd-bootx64.efi")
-    computer.order.insert(0, "0000")
+    computer.list["0005"] = ("Fallback Linux Boot Manager", computer.partition,
+                             "\\EFI\\systemd\\systemd-boot-fallbackx64.efi")
+    computer.order[:0] = ["0000", "0005"]
 
 
 FIRMWARE = "Settings of this computer's firmware"
@@ -435,7 +441,7 @@ check("one that is too big is refused, and the old one still starts",
 
 print("From the regular Sona, and back:")
 c = Computer()
-regular(c, "one", "two")
+regular(c, "one", "two", updated=True)
 c.add(c.build("one", signed=False))
 check("(before, it doesn't start with Secure Boot on)", c.starts(secure_boot=False) and not c.starts())
 c.install(c.add(c.build("two")))
@@ -475,11 +481,11 @@ put(c.esp + "/loader/entries/arch.conf", "title Arch")
 regular(c, "half")
 c.install("--stay")
 check("so it is when systemd-boot has another system to start",
-      [c.list[n][0] for n in c.order] == ["Sona", "Linux Boot Manager", "Another one"]
+      [c.list[n][0] for n in c.order] == ["Sona", "Linux Boot Manager", "Fallback Linux Boot Manager", "Another one"]
       and {"loader/entries/arch.conf", "EFI/systemd/systemd-bootx64.efi"} < set(files(c)) and c.starts().startswith("Sona"),
       (c.order, c.list, files(c)))
 os.remove(c.esp + "/loader/entries/arch.conf")
-for number in ("0000", "0007"):
+for number in ("0000", "0005", "0007"):
     del c.list[number]
     c.order.remove(number)
 # What NixOS's own tool does when all goes well, and what the wrapper does next.
@@ -487,7 +493,7 @@ regular(c, "three")
 code, said = c.install()
 check("back again, this menu is gone, from the firmware's list too",
       code == 0 and not [f for f in files(c) if "sona" in f or "grub" in f or "mmx64" in f]
-      and [e[0] for e in c.list.values()] == ["Linux Boot Manager"], (files(c), c.list))
+      and [c.list[n][0] for n in c.order] == ["Linux Boot Manager", "Fallback Linux Boot Manager"], (files(c), c.list))
 check("the regular Sona starts", c.starts(secure_boot=False) == "regular nixos-three.conf", c.starts(secure_boot=False))
 
 print("With the old kind of partition table (MBR), or with a firmware that is not to be touched:")

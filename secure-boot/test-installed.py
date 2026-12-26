@@ -16,11 +16,14 @@ Three machines run at once, each with the disk as it is after installing:
    kernel that isn't signed is refused, and so is a system without support for
    Secure Boot. What a pretend Windows and a pretend Ubuntu have on the start
    partition stays. The update runs, from the entry "Sona" on the firmware's
-   list. Its kernel is broken then: the version before it starts by itself.
-   Windows starts with "Restart into Windows", and with W in the menu.
+   list. Its kernel is broken then, and the firmware's list is emptied: Ubuntu's
+   start file lists Sona and Ubuntu again, and the version before the broken one
+   starts by itself. Windows starts with "Restart into Windows", and with W in
+   the menu.
 2. Secure Boot off. It starts the same way. Then sona.secureBoot.enable goes
-   off (NixOS's own boot menu and kernel come), and on again, and Secure Boot
-   with it.
+   off (NixOS's own boot menu and kernel come). The first time, the start
+   partition is too full for that, and Sona still starts as before. Then it goes
+   on again, and Secure Boot with it.
 3. Secure Boot on, and a second disk, which is encrypted, with a start partition
    that a pretend Windows has filled to a third. Sona is installed there. GRUB
    can't read that disk, so the kernels are on the start partition, which has
@@ -47,10 +50,14 @@ MENU = "/boot/EFI/sona/grub.cfg"
 # where it looks for its GRUB.
 PRETEND = """
 set -e
-mkdir -p /boot/EFI/Microsoft/Boot /boot/EFI/ubuntu
-cp /boot/EFI/sona/shimx64.efi /boot/EFI/Microsoft/Boot/bootmgfw.efi
-cp /boot/EFI/sona/shimx64.efi /boot/EFI/ubuntu/shimx64.efi
-echo "This is Ubuntu's." > /boot/EFI/ubuntu/grub.cfg
+cd /boot/EFI
+mkdir -p Microsoft/Boot ubuntu
+cp sona/shimx64.efi Microsoft/Boot/bootmgfw.efi
+cp sona/shimx64.efi sona/mmx64.efi UBUNTU/BOOTX64.CSV ubuntu/
+echo "This is Ubuntu's." > ubuntu/grub.cfg
+# Where the firmware looks when its list is empty, Ubuntu has the same shim.
+rm BOOT/grubx64.efi
+cp UBUNTU/fbx64.efi BOOT/
 """
 ON_THE_LIST = r"""
 set -e
@@ -59,7 +66,11 @@ efibootmgr -q -c -d /dev/sda -p 1 -L "Windows Boot Manager" -l '\EFI\Microsoft\B
 new=$(efibootmgr | sed -nE 's/^Boot(....).*Windows Boot Manager.*/\1/p')
 efibootmgr -q -o "$order,$new"
 """
-OTHERS = "cd /boot && sha256sum EFI/Microsoft/Boot/* EFI/ubuntu/*"
+OTHERS = "cd /boot && sha256sum EFI/Microsoft/Boot/* EFI/ubuntu/* EFI/BOOT/*"
+FORGET = r"""
+set -e
+for number in $(efibootmgr | sed -nE 's/^Boot([0-9A-F]{4}).*/\1/p'); do efibootmgr -q -b "$number" -B; done
+"""
 # A second disk, as the installer makes it.
 PASSPHRASE = "secret"
 ENCRYPT = f"""
@@ -144,9 +155,9 @@ def secure(c):
     with c.start() as m:
         listed = c.look(m, "one")
         check(started_by(listed) != "Sona", "the first time, the firmware finds it by itself")
-        code, said = m.run(PRETEND)
+        code, said = m.run(PRETEND.replace("UBUNTU", c.versions["ubuntu"]))
         others = m.run(OTHERS)[1]
-        check(code == 0 and others.count("\n") == 3, "(a pretend Windows and Ubuntu are there)", said + others)
+        check(code == 0 and others.count("\n") == 8, "(a pretend Windows and Ubuntu are there)", said + others)
         code, said = c.change(m, "two")
         check(code == 0, "an update installs", said)
         menu = m.run(f"cat {MENU}")[1]
@@ -163,22 +174,27 @@ def secure(c):
               "support for Secure Boot can't be turned off while it is on", said)
         # As after a failed update.
         code, said = m.run(f"nix-env -p {PROFILE} --switch-generation 2 && {PROFILE}/bin/switch-to-configuration boot")
-        check(code == 0 and m.run("ls /boot/EFI/sona")[1].split() == ["grub.cfg", "grubx64.efi", "mmx64.efi", "shimx64.efi"],
-              "the start partition has no kernels", said)
+        there = m.run("ls /boot/EFI/sona")[1]
+        check(code == 0 and there.split() == ["BOOTX64.CSV", "grub.cfg", "grubx64.efi", "mmx64.efi", "shimx64.efi"],
+              "the start partition has no kernels", said + there)
         m.turn_off()
     with c.start(record=True) as m:
         listed = c.look(m, "two")
         check(started_by(listed) == "Sona", 'it is started from "Sona" on the firmware\'s list', listed)
         check(m.run(OTHERS)[1] == others, "Windows and Ubuntu have their files as they were")
-        code, said = m.run(BREAK)
-        check(code == 0, "(its kernel is broken now)", said)
+        code, said = m.run(BREAK + FORGET)
+        check(code == 0 and "Sona" not in m.run("efibootmgr")[1],
+              "(its kernel is broken now, and the firmware's list is empty)", said)
         m.turn_off()
         wav = m.wav
     count = machine.beeps(wav)
     check(count == 1, f"the menu beeps once (heard: {count})")
     with c.start() as m:
-        c.look(m, "one")
+        listed = c.look(m, "one")
         check("bad shim lock signature" in m.serial(), "that was because GRUB refused the broken kernel")
+        check(re.search(r"^Boot\w+\*? Sona\t.*sona.shimx64.efi", listed, re.M)
+              and re.search(r"^Boot\w+\*? ubuntu\t.*ubuntu.shimx64.efi", listed, re.M),
+              "Ubuntu's start file has put Sona and Ubuntu on the firmware's list again", listed)
         code, said = m.run(f"{PROFILE}/bin/switch-to-configuration boot && ! grep /broken {MENU}")
         check(code == 0, "the next change mends the menu", said)
         code, said = m.run(ON_THE_LIST)
@@ -201,6 +217,19 @@ def on_and_off(c):
     check = c.check
     with c.start() as m:
         c.look(m, "one", secure_boot=False)
+        # NixOS's own menu needs room for the kernels of all versions there.
+        m.run("head -c 40M /dev/zero > /boot/full")
+        code, said = c.change(m, "regular")
+        there, listed = m.run("cd /boot && find . -type f")[1], m.run("efibootmgr")[1]
+        check(code != 0 and "No space left" in said and "this one stays" in said,
+              "with a full start partition, Secure Boot support can't be turned off, and that is said", said)
+        check("nixos" not in there and "systemd" not in there and "Linux Boot Manager" not in listed,
+              "nothing of the try is left", there + listed)
+        m.turn_off()
+    with c.start() as m:
+        listed = c.look(m, "one", secure_boot=False)
+        check(started_by(listed) == "Sona", "it still starts as before", listed)
+        m.run("rm /boot/full")
         code, said = c.change(m, "regular")
         check(code == 0, "Secure Boot support is turned off", said)
         there, listed = m.run("cd /boot && find . -type f")[1], m.run("efibootmgr")[1]

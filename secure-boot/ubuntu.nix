@@ -212,7 +212,8 @@ let
   '';
 in
 {
-  inherit kernel loader signedBy;
+  # (deb: for test-disk.nix.)
+  inherit deb kernel loader signedBy;
   # The kernel with what NixOS builds for each kernel. Its tools (cpupower, and
   # those for a guest of Hyper-V or VirtualBox) are made from a kernel's
   # source, which isn't here, and work with any kernel: they are those of

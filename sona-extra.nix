@@ -123,8 +123,8 @@ in
     # up yet: the free nouveau driver faults on these soon after the desktop
     # starts, and Linda with it, so it stays off and the screen runs on the
     # basic display. The installer writes this (sona-hardware.py); NVIDIA's
-    # driver, once set up, keeps nouveau off by itself, but for when it waits
-    # for the end of Secure Boot. ("open" is what those cards have.)
+    # driver, once set up, keeps nouveau off by itself. While that waits for
+    # Secure Boot to go off, those cards ("open") need it here too.
     ++ lib.optional (hardware.nvidia-basic or false) {
       boot.blacklistedKernelModules = [ "nouveau" ];
     }

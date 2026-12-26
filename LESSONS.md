@@ -1789,11 +1789,29 @@ a virtual machine.
   "blkid -p" reads the disk itself. So test with a second system there.
 - "bootctl update", which NixOS runs, stops when systemd-boot is not on the
   start partition. After another boot menu, NIXOS_INSTALL_BOOTLOADER=1 puts
-  it there anew.
+  it there anew. That first takes over how the computer starts, and only then
+  copies the kernels of all versions. If they don't fit, it ends there, with a
+  computer that starts an old version or nothing. So Sona puts its own menu
+  back then (install-loader.py --stay).
+- nixos-rebuild makes a new system the newest version before the boot menu is
+  written. When that fails (exit status 1), "nothing was changed" isn't true
+  yet: the newest version is one that never ran, and Clean Up, which could
+  make room on a full start partition, refuses to work. rebuild_now in
+  sona-tools/sona goes back to the version before (back_to_version).
 - A computer whose firmware demands a setting must not lose it. Look for
   every way to lose it: Settings, Reset This Computer, Restore My Setup,
   Undo, a rollback by hand, the fix for another thing. Here each of them
   needed something.
+- The start partition's EFI/BOOT is what firmware starts when it has lost its
+  list. A real Ubuntu has the same shim there, byte for byte, as Sona. What
+  tells them apart is beside it: fbx64.efi, which shim starts before GRUB, and
+  which lists every system with a BOOTX64.CSV again.
+- Whether Linux refuses drivers from elsewhere is in
+  /sys/kernel/security/lockdown. Secure Boot alone doesn't say so: Ubuntu's
+  kernel refuses them then, Arch's doesn't.
+- Ubuntu hands an update out to a part of its computers first
+  ("Phased-Update-Percentage" in its lists). As long as it does, the version
+  before that one is on no list at all, only the very first is.
 - What is unpacked from another system's package needs a fingerprint of its
   own (outputHash in ubuntu.nix), not only the package. Without it, each
   update of NixOS unpacked the same kernel again, and downloaded its 190 MB

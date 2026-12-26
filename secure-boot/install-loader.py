@@ -77,6 +77,9 @@ WINDOWS = "EFI/Microsoft/Boot/bootmgfw.efi"
 # The boot menu of the regular Sona: systemd-boot, and what NixOS gives it
 # (half written files too).
 SYSTEMD_BOOT = "EFI/systemd/systemd-bootx64.efi"
+# The version of it before that one, which it keeps, and lists even before
+# there is one.
+SYSTEMD_BOOT_BEFORE = "EFI/systemd/systemd-boot-fallbackx64.efi"
 REGULAR = ("EFI/nixos/*", "loader/entries/nixos-*", "loader/loader.tmp")
 # This much stays free on the start partition.
 SPARE = 3 << 20
@@ -319,8 +322,9 @@ def clear(paths):
     """Such files go, and systemd-boot when it has nothing left to start."""
     for path in paths:
         os.remove(path)
-    if os.path.exists(SYSTEMD_BOOT) and not glob.glob("loader/entries/*.conf") and not glob.glob("EFI/Linux/*"):
-        os.remove(SYSTEMD_BOOT)
+    if not glob.glob("loader/entries/*.conf") and not glob.glob("EFI/Linux/*"):
+        for path in filter(os.path.exists, (SYSTEMD_BOOT, SYSTEMD_BOOT_BEFORE)):
+            os.remove(path)
 
 
 def fitting(wanted):
@@ -371,12 +375,13 @@ def listed(settings):
         say("the firmware's list of systems can't be read. " + UNLISTED + " " + done.stderr.strip())
         return None
     line = re.compile(r"Boot([0-9A-F]{4})\*? .*?HD\(\d+,\w+,(?:0x)?0*" + name + r"\b.*?\\(EFI\\.*?\.efi)", re.I)
-    found = {m[1]: m[2].replace("\\", "/") for m in map(line.match, done.stdout.splitlines()) if m}
-    return {n: file for n, file in found.items() if file.lower() in (SHIM.lower(), SYSTEMD_BOOT.lower())}
+    found = {m[1]: m[2].replace("\\", "/").lower() for m in map(line.match, done.stdout.splitlines()) if m}
+    known = {file.lower(): file for file in (SHIM, SYSTEMD_BOOT, SYSTEMD_BOOT_BEFORE)}
+    return {n: known[file] for n, file in found.items() if file in known}
 
 
 def put_on_list(settings, entries):
-    if entries is None or SHIM.lower() in map(str.lower, entries.values()):
+    if entries is None or SHIM in entries.values():
         return
     entries["the new one"] = SHIM
     disk, number, _ = start_partition()
@@ -388,7 +393,7 @@ def put_on_list(settings, entries):
 
 def tidy_list(settings, entries):
     for number, file in list((entries or {}).items()):
-        if not os.path.exists(file):
+        if not os.path.exists(SHIM if file == SHIM else SYSTEMD_BOOT):
             run(settings["efibootmgr"], "-q", "-b", number, "-B")
             del entries[number]
 
@@ -496,10 +501,11 @@ def stay(settings):
         copy(SHIM, FALLBACK_SHIM)
     entries = listed(settings)
     tidy_list(settings, entries)
-    if entries and SYSTEMD_BOOT.lower() in map(str.lower, entries.values()):
+    put_on_list(settings, entries)
+    if entries and SYSTEMD_BOOT in entries.values():
         # It has other systems to start, but NixOS's tool has put it first.
         order = re.search(r"^BootOrder: (.*)", run(settings["efibootmgr"]).stdout, re.M)[1].split(",")
-        mine = [n for n, file in entries.items() if file.lower() == SHIM.lower()]
+        mine = [n for n in order if entries.get(n) == SHIM]
         run(settings["efibootmgr"], "-q", "-o", ",".join(mine + [n for n in order if n not in mine]))
     os.sync()
     say("NixOS's own boot menu could not be put in place, so this one stays, and the computer starts as before. "

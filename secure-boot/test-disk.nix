@@ -8,9 +8,15 @@
 #             and the regular kernel
 #   locked    for an encrypted disk, which GRUB can't read
 #   locked2   an update of that one, with another initrd
+# "ubuntu" there is no version, but files that a real Ubuntu beside Sona has.
 { nixpkgs, pkgs }:
 let
   inherit (nixpkgs) lib;
+  ubuntu = pkgs.runCommand "ubuntu-start-files" { nativeBuildInputs = [ pkgs.dpkg ]; } ''
+    dpkg-deb -x ${(import ./ubuntu.nix { inherit lib pkgs; }).deb.shim} shim
+    mkdir "$out"
+    cp shim/usr/lib/shim/fbx64.efi shim/usr/lib/shim/BOOTX64.CSV "$out"
+  '';
   regularKernel = pkgs.linuxPackages;
   locked = {
     boot.initrd.luks.devices.sona.device = "/dev/disk/by-partlabel/locked";
@@ -57,7 +63,9 @@ let
           boot.initrd.availableKernelModules = [ "nfs" ];
         };
       };
-  versions = lib.mapAttrs (_: system: "${system.config.system.build.toplevel}") systems;
+  versions = lib.mapAttrs (_: system: "${system.config.system.build.toplevel}") systems // {
+    ubuntu = "${ubuntu}";
+  };
   image = import "${nixpkgs}/nixos/lib/make-disk-image.nix" {
     inherit lib pkgs;
     inherit (systems.one) config;
