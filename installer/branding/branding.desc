@@ -1,0 +1,41 @@
+# How the installer (Calamares) calls Sona, and how it looks. installer.nix
+# puts this folder where Calamares looks for it, and patch-calamares.py has
+# it used in place of NixOS's own.
+---
+componentName: sona
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+windowExpanding: normal
+windowSize: 800px,560px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+  productName: Sona
+  shortProductName: Sona
+  version:
+  shortVersion:
+  versionedName: Sona
+  shortVersionedName: Sona
+  bootloaderEntryName: Sona
+  productUrl: https://sonalinux.com
+  supportUrl: https://sonalinux.com/#help
+  knownIssuesUrl:
+  releaseNotesUrl:
+images:
+  productIcon: "sona.svg"
+  productLogo: "sona.svg"
+  productWelcome: "sona.svg"
+style:
+  SidebarBackground: "#1d2b3a"
+  SidebarText: "#ffffff"
+  SidebarTextCurrent: "#1d2b3a"
+  SidebarBackgroundCurrent: "#ffd166"
+slideshow: "show.qml"
+slideshowAPI: 2
+# After an installation that failed, the installer offers to put its log on
+# the web, so that a helper can read it. As in NixOS's installer.
+uploadServer:
+  type: "fiche"
+  url: "http://termbin.com:9999"
+  sizeLimit: -1

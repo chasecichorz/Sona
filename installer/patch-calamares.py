@@ -1,9 +1,25 @@
 # Adds Sona to the NixOS installer (Calamares). Run at build time by
-# installer.nix with the installer's folder as the only argument.
+# installer.nix with the installer's folder, sona-hardware.py (which finds
+# NVIDIA graphics and virtual machines), and, for the disc that has all of
+# Sona on it, "full-disc".
 import sys
 root = sys.argv[1]
-# sona-hardware.py, which finds NVIDIA graphics and virtual machines.
 hardware = open(sys.argv[2]).read().split('\nif __name__ == "__main__":')[0]
+full_disc = sys.argv[3:] == ["full-disc"]
+
+
+def settings(name, *changes):
+    """Changes lines of one of the installer's settings files: each OLD,
+    which must be there exactly once, becomes NEW."""
+    path = root + "/etc/calamares/" + name
+    with open(path) as f:
+        text = f.read()
+    for old, new in changes:
+        assert text.count(old) == 1, f"{name}: {old!r}"
+        text = text.replace(old, new)
+    with open(path, "w") as f:
+        f.write(text)
+
 
 # 1. No Programs page: every new Sona is Full Sona (since December 21,
 #    2026; the choice of Minimal Sona was taken out, and anything not
@@ -14,13 +30,62 @@ hardware = open(sys.argv[2]).read().split('\nif __name__ == "__main__":')[0]
 #    The "Unfree software" page is left out: Sona always allows unfree
 #    programs (TeamTalk, Steam, Brave need it), and the page reads as
 #    unlabeled text to a screen reader.
-settings = root + "/etc/calamares/settings.conf"
-t = open(settings).read()
-assert t.count("  - notesqml@unfree\n") == 1
-t = t.replace("  - notesqml@unfree\n", "", 1)
-assert t.count("  - packagechooser\n") == 1
-t = t.replace("  - packagechooser\n", "", 1)
-open(settings, "w").write(t)
+#    And it calls itself Sona, not NixOS, in every sentence of its pages
+#    (installer/branding).
+#    Installing takes nearly all of the time, so it gets nearly all of the
+#    progress bar: the most that Calamares allows. The bar then shows what
+#    is said aloud, but for a few percent.
+settings("settings.conf",
+         ("  - notesqml@unfree\n", ""),
+         ("  - packagechooser\n", ""),
+         ("  weight:   48\n", "  weight:   100\n"),
+         ("\nbranding: nixos\n", "\nbranding: sona\n"))
+
+# 1b. Fewer questions on the pages that are left. Each of these was one or
+#     more stops of the Tab key, and most people had no answer to it.
+#     The disk needs room for Sona, which takes about 25 GB: 28 here, as
+#     Calamares counts them, is what a disk sold as 32 GB has. With
+#     NixOS's 10 an installation could begin that had to fail.
+settings("modules/welcome.conf",
+         ("showReleaseNotesUrl: true", "showReleaseNotesUrl: false"),
+         ("requiredStorage: 10\n", "requiredStorage: 28\n"))
+#     The disc that has all of Sona on it installs without the internet too.
+if full_disc:
+    settings("modules/welcome.conf",
+             ("        - power\n        - internet\n", "        - power\n"),
+             ("        - ram\n        - internet\n", "        - ram\n"))
+#     One password: the administrator (root) gets the user's, unless the
+#     box for that is unticked. And any password will do. NixOS's installer
+#     asked for eight characters and more, but had a box to do without.
+settings("modules/users.conf",
+         ("doReusePassword: false", "doReusePassword: true"),
+         ("""    minLength: 8
+    maxLength: 64
+    libpwquality:
+        - minlen=8
+        - maxrepeat=3
+        - maxsequence=3
+        - usersubstr=4
+        - badwords=linux
+""", "    minLength: 1\n"),
+         ("allowWeakPasswords: true\nallowWeakPasswordsDefault: false\n", "allowWeakPasswords: false\n"))
+#     Erasing the disk no longer asks for swap space and a file system: Sona
+#     swaps to compressed memory (zram, sona.nix) and uses ext4. Whoever
+#     wants others finds them all under "Manual partitioning". Only the four
+#     buttons for volume groups (LVM) are gone there: a new group whose name
+#     comes before the disks' own closed the installer, and after a change on
+#     another disk a group could get the wrong partition. Volume groups that
+#     exist already are still in the list of disks.
+settings("modules/partition.conf",
+         ("    - none\n    - small\n    - suspend\n", "    - none\n"),
+         ("    - ext4\n    - btrfs\n    - xfs\n    - f2fs\n", "    - ext4\n"),
+         ("showNotEncryptedBootMessage: false\n", "showNotEncryptedBootMessage: false\nlvm:\n    enable: false\n"))
+#     At the end, "Done" restarts the computer, unless that is unticked. No
+#     notification: sona-install-speech says that Sona is ready, and both
+#     at once could not be understood.
+settings("modules/finished.conf",
+         ("restartNowMode: user-unchecked", "restartNowMode: user-checked"),
+         ("notifyOnFinished: true", "notifyOnFinished: false"))
 
 # 2. What Sona adds to the configuration.nix the installer writes.
 py = root + "/lib/calamares/modules/nixos/main.py"
@@ -33,9 +98,55 @@ cfgsona = """\\
 
 """
 '''
+why = '''
+def sona_why(output):
+    """Says in words why Sona could not be installed. The first fault that Nix
+    names is the cause; the ones after it only follow from it."""
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    faults = [line[6:].strip() for line in lines if line.startswith("error:")]
+    reason = next((fault for fault in faults if fault), lines[-1] if lines else "")
+    if len(reason) > 300:
+        reason = reason[:300] + "..."
+    elif reason and reason[-1] not in ".:!?":
+        reason += "."
+    # The window takes "<" for the beginning of HTML.
+    return ("Sona could not be installed. " + ("The reason: " + reason.replace("<", "&lt;") + " " if reason else "")
+            + "To begin again, close this window, and open Install Sona in the menu.")
+'''
+# A person's full name can have any letter in it, and it stands between Nix's
+# quotes in the new computer's settings. Some letters mean something else
+# there, and NixOS takes no colon, which is what ends a column in the list of
+# accounts. One of them was enough to end the whole installation.
+names = r'''
+def sona_full_name(name):
+    """The full name as it is written in the new computer's settings."""
+    name = " ".join(name.replace(":", " ").split())
+    return name.replace("\\", "\\\\").replace('"', '\\"').replace("${", "\\${")
+'''
+# Without UEFI, the settings say on which disk the boot loader is. /dev/sdb
+# can be /dev/sda once the USB stick is out. The computer starts all the same,
+# but each update that brings another GRUB would fail.
+lasting = r'''
+def sona_lasting_name(disk, folder="/dev/disk/by-id"):
+    """The disk by a name that it keeps, if it has one."""
+    try:
+        for name in sorted(os.listdir(folder)):
+            path = os.path.join(folder, name)
+            if os.path.realpath(path) == os.path.realpath(disk) and re.fullmatch(r"[\w.:+-]+", name):
+                return path
+    except OSError:
+        pass
+    return disk
+'''
 anchor = "\ndef run():"
 assert s.count(anchor) == 1
-s = s.replace(anchor, cfgsona + "\n" + hardware + "\n" + anchor, 1)
+s = s.replace(anchor, "\n".join((cfgsona, hardware, why, names, lasting, anchor)), 1)
+old = 'catenate(variables, "fullname", fullname)'
+assert s.count(old) == 1
+s = s.replace(old, 'catenate(variables, "fullname", sona_full_name(fullname or ""))', 1)
+old = 'catenate(variables, "bootdev", bootdev)'
+assert s.count(old) == 1
+s = s.replace(old, 'catenate(variables, "bootdev", sona_lasting_name(bootdev))', 1)
 
 # A fault in finding the hardware must never stop an installation: then the
 # installer goes on without those lines and notes it in its log.
@@ -187,6 +298,48 @@ s = s.replace(old, old + '''        try:
             libcalamares.utils.warning("Sona: the live disc's speech speed could not be carried over: {!r}".format(e))
 ''', 1)
 
+# 3d. sona-nixos-install (installer.nix) runs nixos-install: with the newest
+#     Sona when there is one newer than the disc's, and with the disc's when
+#     that can't be fetched or installed. Then it begins again, and so do
+#     the percentages. How far it is comes from there too, in lines of its
+#     own ("SONA-DONE 0.37"): the count here (NixProgress) goes by the
+#     number of packages, which was at 90 percent after a tenth of the time.
+#     So this is only told what to show.
+old = '''            "nixos-install",
+            "--no-root-passwd",
+'''
+assert s.count(old) == 1
+s = s.replace(old, old.replace('"nixos-install"', '"sona-nixos-install"'), 1)
+old = '''            was_json = progress.handle(line)
+'''
+assert s.count(old) == 1
+s = s.replace(old, '''            if line.strip() == "SONA-AGAIN":
+                progress, sona_said, output = NixProgress(), 0, ""
+                continue
+            if line.startswith("SONA-DONE "):
+                progress.fraction, was_json = float(line.split()[1]), True
+            else:
+                was_json = progress.handle(line)
+''', 1)
+# What is kept for the window that shows a failure goes into the log a second
+# time then, and what is said aloud must not be said a second time.
+old = '''                output += line
+'''
+assert s.count(old) == 1
+s = s.replace(old, '''                output += line.removeprefix("SONA-SAY: ")
+''', 1)
+old = "    INSTALL_PROGRESS_START = 0.1\n"
+assert s.count(old) == 1
+s = s.replace(old, old.replace("0.1", "0.05"), 1)
+# What a program prints need not be text. It must not end the installation.
+old = 'proc.stdout.readline().decode("utf-8")'
+assert s.count(old) == 1
+s = s.replace(old, old[:-1] + ', "replace")', 1)
+# This step's name, in the window. The word is the same in every language.
+for old in ('return _("Installing NixOS.")', 'status = _("Installing NixOS")'):
+    assert s.count(old) == 1
+    s = s.replace(old, old + '.replace("NixOS", "Sona")', 1)
+
 # 4. Spoken progress while Sona installs. Each 10 percent, and the end,
 #    is written to the installer's log as a "SONA-SAY:" line, which
 #    sona-install-speech (installer.nix) reads and says.
@@ -210,13 +363,18 @@ s = s.replace(old, """    libcalamares.utils.debug("SONA-SAY: Sona is installed.
 # When installing Sona fails, that is said too, at once and whatever
 # Calamares writes in its log afterwards. The words are the ones
 # sona-install-speech uses for any failed installation (FAILED there), so
-# that the sentence is said once.
-for old in ('            return (_("nixos-install failed"), _(output))\n',
-            '        return (_("nixos-install failed"), _("Installation failed to complete"))\n'):
+# that the sentence is said once. The window then says why in its first
+# sentences, and has everything that was printed below them. It said only
+# "nixos-install failed", with the reason at the end of a long text.
+for old, new in (
+        ('            return (_("nixos-install failed"), _(output))\n',
+         '            return (sona_why(output), output)\n'),
+        ('        return (_("nixos-install failed"), _("Installation failed to complete"))\n',
+         '        import traceback\n        return (sona_why(""), traceback.format_exc())\n')):
     assert s.count(old) == 1
     indent = old[:len(old) - len(old.lstrip())]
     s = s.replace(old, indent + '''libcalamares.utils.debug("SONA-SAY: The installation failed. The installer's window says why.")
-''' + old, 1)
+''' + new, 1)
 
 # The result must still be a program Python can read. A mistake here would
 # otherwise only show when someone presses Install.

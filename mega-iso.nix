@@ -23,5 +23,10 @@
     added = [ ];
   };
 
+  # Whoever takes this disc wants to install Sona without fetching it. So
+  # the installer does not ask for the internet, and does not look for a
+  # newer Sona (installer.nix); the first update brings what is newer.
+  sona.fullDisc = true;
+
   image.baseName = lib.mkOverride 40 "sona-full";
 }

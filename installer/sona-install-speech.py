@@ -4,31 +4,57 @@
 # Calamares writes a log as it works: a "Starting job" line for each step
 # (partitioning, formatting, installing), and Sona's patch to the installer
 # adds "SONA-SAY:" lines with the percentage while Sona is installed. This
-# reads that log and says each step once, through speech-dispatcher, as the
-# live session's user, queued behind whatever Linda is saying. A failed
-# installation is said too.
+# reads that log and says each step once. The end is said too, and so is a
+# failed installation.
+#
+# The screen reader says it, in its own voice: it hands over what it was
+# reading and goes on with that afterwards. Speech-dispatcher, which said it
+# until December 2026, is a second voice that talks at the same time: the
+# most important sentence, that Sona is ready, could not be understood while
+# the reader read the last page. It is only used when no reader is there.
+#
+# On a slow disk or a slow connection the log can stand still for many
+# minutes. Silence sounds like a computer that has stopped, so after a
+# minute without a word it is said that the work goes on, for how long, and
+# how far it was; or that the installer is gone, when it is.
 #
 #   sona-install-speech USER [LOG...]
-#   sona-install-speech --test      reads sample lines, prints what it says
+#   sona-install-speech --say TEXT      (used by itself, as that user)
+#
+# checks/installer-speech-test.py tests it.
+import json
 import os
+import pwd
 import re
+import socket
 import subprocess
 import sys
 import time
 
 LOG = "/root/.cache/calamares/session.log"
+# The first line that Calamares writes each time it starts.
+START = "=== START CALAMARES"
+# This many seconds without a word, and it is said that the work goes on.
+QUIET = 60
 
 JOB = re.compile(r'Starting (job|EMERGENCY JOB)\s+"?(.*?)"?\s*\(\s*\d+\s*/\s*\d+\s*\)')
 SAY = re.compile(r"SONA-SAY: (.*)$")
+PERCENT = re.compile(r"Installing Sona, (\d+) percent")
 # Said when the installation fails. Calamares shows why in a window; this
 # makes sure the failure is heard, wherever the focus is. Sona's patch to
 # the installer writes the same words as a SONA-SAY line when the step that
 # installs Sona fails, and the same phrase twice in a row is said once.
 FAILED = "The installation failed. The installer's window says why."
+FINISHED = ("All done. Sona is ready. Press Alt+D to restart the computer, "
+            "and take out the USB stick while it starts again.")
+CLOSED = ("The installer closed before it was finished, so Sona is not installed. "
+          "To begin again, open Install Sona in the menu.")
 
 # Calamares' own step names are long and full of disk names, so each is
 # said as one of a few plain phrases. Steps not listed here are not said.
 STEPS = [
+    ("auto-mount", None),
+    ("temporary mounts", "Preparing the disk."),
     ("unmount", "Finishing up."),
     ("clear mounts", "Preparing the disk."),
     ("partition table", "Partitioning the disk."),
@@ -48,10 +74,17 @@ def phrase(line):
     m = SAY.search(line)
     if m:
         return m.group(1).strip().strip('"')
-    # Calamares' own report that the installation failed. (A line that
-    # nixos-install printed, which the installer repeats in its log, is not.)
-    if "Installation failed:" in line and "nixos-install:" not in line:
+    if "nixos-install:" in line:
+        # Something nixos-install printed, which the installer repeats in
+        # its log. The rest here looks for Calamares' own lines.
+        return None
+    # Calamares' own report that the installation failed.
+    if "Installation failed:" in line:
         return FAILED
+    # Its last page, "All done", has opened: "Sending notification of
+    # completion: succeeded", or "Notification not sent; completion: ...".
+    if "completion: succeeded" in line:
+        return FINISHED
     m = JOB.search(line)
     if m:
         if m.group(1) != "job":
@@ -66,6 +99,23 @@ def phrase(line):
     return None
 
 
+def tell(text):
+    """Has TEXT said in the session of the user that this runs as."""
+    # As one of Sona's notifications (sona-notify): Linda says it at once and
+    # then goes on where she was, Orca after what it is saying.
+    request = json.dumps({"kind": "alert", "text": text, "source": "Notifications", "pids": []})
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as reader:
+            reader.settimeout(2)
+            reader.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], "sona-agent-speech.sock"))
+            reader.sendall(request.encode() + b"\n")
+            if reader.recv(16) == b"ok\n":
+                return
+    except (OSError, KeyError):
+        pass
+    subprocess.run(["spd-say", "-P", "message", "--", text], check=False)
+
+
 class Speaker:
     def __init__(self, user):
         self.user = user
@@ -77,16 +127,13 @@ class Speaker:
         if text == self.last:
             return
         self.last = text
-        if self.user is None:
-            print(text)
-            return
         try:
-            uid = int(subprocess.check_output(["id", "-u", self.user]).strip())
-            subprocess.run(
-                ["runuser", "-u", self.user, "--", "env",
-                 f"XDG_RUNTIME_DIR=/run/user/{uid}",
-                 "spd-say", "-P", "message", text],
-                timeout=15, check=False)
+            # The reader listens only to its own user, and this runs as root.
+            who = pwd.getpwnam(self.user)
+            other = {"user": who.pw_uid, "group": who.pw_gid, "extra_groups": []} if os.getuid() == 0 else {}
+            subprocess.run([sys.executable, os.path.abspath(__file__), "--say", text], timeout=15, check=False,
+                           env={**os.environ, "HOME": who.pw_dir, "XDG_RUNTIME_DIR": f"/run/user/{who.pw_uid}"},
+                           **other)
         except Exception as e:  # never stop over one failed sentence
             print(f"could not say {text!r}: {e}", file=sys.stderr)
 
@@ -118,57 +165,90 @@ class Follower:
             out.append(line)
 
 
-SAMPLE = '''\
-11:05:01 [6]: void Calamares::JobThread::run()
-    .. Starting job "Clear mounts for partitioning operations on /dev/vda" ( 1 / 9 )
-    .. Starting job "Create new GPT partition table on /dev/vda" ( 2 / 9 )
-    .. Starting job "Create new 1024MiB partition on /dev/vda" ( 3 / 9 )
-    .. Starting job "Format partition sda1 (fat32, 1024MiB)" ( 4 / 9 )
-    .. Starting job "Mounting partitions" ( 5 / 9 )
-    .. Starting job "Installing NixOS" ( 6 / 9 )
-11:06:00 [6]: Python: SONA-SAY: Installing Sona, 10 percent.
-11:09:00 [6]: Python: SONA-SAY: Installing Sona, 20 percent.
-11:30:00 [6]: Python: SONA-SAY: Sona is installed.
-    .. Starting job "Unmounting file systems." ( 9 / 9 )
-'''
+def in_use(path):
+    """Whether another program has this file open. Calamares keeps its log
+    open for as long as it runs."""
+    path = os.path.realpath(path)
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit() or int(pid) == os.getpid():
+            continue
+        try:
+            files = os.listdir(f"/proc/{pid}/fd")
+        except OSError:     # it ended just now
+            continue
+        for n in files:
+            try:
+                if os.readlink(f"/proc/{pid}/fd/{n}") == path:
+                    return True
+            except OSError:     # it closed this one just now
+                continue
+    return False
 
-# The same when installing Sona fails at 40 percent: Sona's patch says so,
-# Calamares skips what is left but the unmounting, and writes the failure.
-SAMPLE_FAILED = '''\
-    .. Starting job "Mounting partitions" ( 5 / 9 )
-    .. Starting job "Installing NixOS" ( 6 / 9 )
-11:06:00 [6]: Python: SONA-SAY: Installing Sona, 40 percent.
-11:07:00 [6]: Python: SONA-SAY: The installation failed. The installer's window says why.
-    .. Skipping non-emergency job "Set up users"
-    .. Starting EMERGENCY JOB "Unmounting file systems." ( 9 / 9 )
-11:07:01 [1]: void Calamares::ViewManager::onInstallationFailed(const QString&, const QString&)
-    ERROR: Installation failed: "nixos-install failed"
-'''
+
+class Installation:
+    """What one log tells: each step as it comes, and, when nothing came for
+    a while, that the work goes on."""
+
+    def __init__(self, say, clock=time.monotonic):
+        self.say, self.clock = say, clock
+        self.began = None       # when the first step started; None: nothing runs
+        self.over = False       # it ended, well or not
+        self.percent = None     # how far it was when it last said so
+        self.spoke = 0
+
+    def read(self, lines):
+        # When Calamares starts it keeps the end of its old log. What an
+        # earlier try wrote was said then, and is not said again.
+        starts = [n for n, line in enumerate(lines) if line.startswith(START)]
+        if starts:
+            lines, self.began, self.over = lines[starts[-1]:], None, False
+        for line in lines:
+            # After a failure Calamares writes down once more all that was
+            # printed, with the sentences that were said long before.
+            text = None if self.over else phrase(line)
+            if not text:
+                continue
+            found = PERCENT.search(text)
+            self.percent = found.group(1) if found else None
+            self.spoke = self.clock()
+            if text in (FAILED, FINISHED):
+                self.began, self.over = None, True
+            elif self.began is None:
+                self.began = self.spoke
+            self.say(text)
+
+    def quiet(self, runs):
+        """Says something when it was quiet for too long. RUNS tells
+        whether the installer still runs."""
+        now = self.clock()
+        if self.began is None or now - self.spoke < QUIET:
+            return
+        self.spoke = now
+        if not runs():
+            self.began = None
+            self.say(CLOSED)
+            return
+        minutes = int(now - self.began) // 60
+        self.say(f"Still working. {minutes} {'minute' if minutes == 1 else 'minutes'} so far"
+                 + (f", {self.percent} percent done." if self.percent else "."))
 
 
 def main():
-    if sys.argv[1:] == ["--test"]:
-        for title, sample in (("An installation that works:", SAMPLE),
-                              ("An installation that fails:", SAMPLE_FAILED)):
-            print(title)
-            s = Speaker(None)
-            for line in sample.splitlines():
-                p = phrase(line)
-                if p:
-                    s.say(p)
+    if len(sys.argv) == 3 and sys.argv[1] == "--say":
+        tell(sys.argv[2])
         return
+    if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+        sys.exit("Use: sona-install-speech USER [LOG...], or sona-install-speech --say TEXT")
     user = sys.argv[1]
     # The installer's log: the live user's when it opens by itself, root's
     # when it is started from the menu (pkexec).
     paths = sys.argv[2:] or [os.path.expanduser(f"~{user}") + "/.cache/calamares/session.log", LOG]
-    s = Speaker(user)
-    followers = [Follower(p) for p in paths]
+    speaker = Speaker(user)
+    logs = [(Follower(path), Installation(speaker.say)) for path in paths]
     while True:
-        for fol in followers:
-            for line in fol.lines():
-                p = phrase(line)
-                if p:
-                    s.say(p)
+        for follower, installation in logs:
+            installation.read(follower.lines())
+            installation.quiet(lambda path=follower.path: in_use(path))
         time.sleep(0.5)
 
 

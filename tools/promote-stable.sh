@@ -18,10 +18,13 @@
 #   3. If stable already has COMMIT, there is nothing to do.
 #   4. stable must be part of COMMIT's history, so that moving it up loses
 #      nothing (it is moved forward, never forced).
-#   5. The checks every pull request must pass (AGENTS.md), on COMMIT:
-#      the programs, hardware, installer and linda-sources checks, and a
-#      whole Sona system and the install disc must evaluate. Another
-#      command can be given in SONA_PROMOTE_CHECKS (for tests).
+#   5. The checks every pull request must pass (AGENTS.md), on COMMIT: the
+#      programs, hardware and linda-sources checks, and a whole Sona system
+#      must evaluate. Another command can be given in SONA_PROMOTE_CHECKS
+#      (for tests). What is asked about the install disc is left out: no
+#      computer that runs Sona has the installer in it, so a fault there
+#      must not keep the updates from them. The daily refresh asks it, and
+#      says when it fails (tools/refresh-programs.py).
 #   6. stable is pushed forward to COMMIT (not with --dry-run).
 #
 # Exit status: 0 promoted (or nothing to do), 1 the checks failed, 2 wrong
@@ -56,9 +59,8 @@ run_checks() {
   fi
   nix build --no-link --print-build-logs \
     .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware \
-    .#checks.x86_64-linux.installer .#checks.x86_64-linux.linda-sources &&
-    nix eval --raw .#sona-system.drvPath && echo &&
-    nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath && echo
+    .#checks.x86_64-linux.linda-sources &&
+    nix eval --raw .#sona-system.drvPath && echo
 }
 
 commit=$(git rev-parse --verify --quiet "$commit^{commit}") || {

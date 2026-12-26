@@ -72,8 +72,9 @@ that looks finished but is not read aloud is not finished.
   (git worktree add), not in the person's main checkout.
 - Most Sona computers follow the stable branch (weekly updates), not
   main. Every Monday at 4 AM Chicago time, .github/workflows/
-  weekly-release.yml runs the required checks on main and, only if they
-  pass, moves stable up to that commit (tools/promote-stable.sh). So a
+  weekly-release.yml runs the required checks on main (but for those of the
+  install disc) and, only if they pass, moves stable up to that commit
+  (tools/promote-stable.sh). So a
   merged change reaches most people up to a week later; Chase, the team
   and testers choose Daily updates (sona track daily), which follow main.
   Pull requests still go to main; never push to stable or open pull

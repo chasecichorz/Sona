@@ -68,6 +68,14 @@ means a free hidden display number such as :91 or :93, never :0.
   user's). Send tool output (parted, mkfs, nix) to a log file, never to
   the screen, or Fenrir reads every line and falls minutes behind. One
   progress line a minute is enough.
+- The same on the desktop. The installer said its steps with spd-say, and
+  at the end two voices talked over each other: its "All done", and the
+  screen reader reading the last page. Nobody could understand either. A
+  program in the background hands its words to the running reader, which
+  says them in its own voice and then goes on where it was: one line of
+  JSON to $XDG_RUNTIME_DIR/sona-agent-speech.sock, answered with "ok".
+  Only when nobody answers there is it spd-say's turn ("tell" in
+  installer/sona-install-speech.py is all it takes).
 - Graphical Sona programs speak through the accessibility layer (an
   announcement that Linda reads), not through spd-say. So a test that
   listens for spd-say hears nothing from them. Read what they said from
@@ -535,6 +543,44 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   so tell "it ended" from "it can't be played".
 
 
+- A program made with Qt (the installer is one) has faults of its own:
+  - A drop-down list has no name, whatever stands beside it, unless its
+    label is its buddy (QLabel::setBuddy). Everything else gets one with
+    setAccessibleName.
+  - What appears without the focus moving there is not said. Send a
+    QAccessibleAnnouncementEvent. But Linda says a new name of the thing
+    that has the focus by itself; announced as well, it is said twice.
+  - "1 of 4" comes from the attributes posinset and setsize, which Qt 6.8
+    passes on from QAccessibleAttributesInterface. Qt keeps what it was
+    told when it first asked, so the factory has to be there before the
+    widget is made, and the widget needs its parent from the start.
+  - setFocusProxy makes Tab jump over all that stands before the proxy.
+    It has to be the first thing on the page.
+  - A screen reader asks a list about its contents far more often than it
+    is drawn, also while another thread is changing them. Calamares looked
+    at the disks in the background, and crashed when somebody pressed an
+    arrow key meanwhile, only with Linda running. So nobody who can see
+    ever met it. Never change in another thread what a window shows; if
+    another thread has to, take the list out of its views first
+    (setModel(nullptr)), or they still answer with what is gone.
+  - Keys that were pressed while the window was busy come all at once, and
+    before anything that was put off (a timer, a posted event, a signal
+    from another thread). So what is left to do after a wait has to be done
+    before the next key is let in (AfterScan in Calamares'
+    ScanningDialog.cpp). Without it two quick keys made a plan to erase the
+    disk while the page showed another choice. Trying it by hand never
+    found that. A hundred rows of random keys did in two minutes, on made-up
+    disks, with the page's plan compared to its choice after each row.
+  - A list makes its first line the current one as soon as it gets the
+    focus, and goes to a line whose first letter is typed. Where the
+    current line is a choice, the Tab key alone then chooses, here a
+    partition to be replaced. Let only the arrow keys do it
+    (PartitionLabelsView.cpp).
+  - Ask a list nothing when it says that it is about to be built anew
+    (modelAboutToBeReset). Calamares' list of partitions has locked itself
+    by then, and the window stands still for ever.
+
+
 ## 5. Hidden virtual machines
 
 ### The NixOS tests in the flake
@@ -609,6 +655,13 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   that registers with a system service must watch its bus name and
   register again when it comes back. A test that does one change and
   stops will not see this; restart the service in the test.
+- What the reader says can be read as text, word for word and with the
+  time, without a recording. In the machine, end Linda, put "loggingLevel =
+  IO" under [general] in ~/.config/linda/nvda.ini, and start her again (she
+  writes her settings when she ends, so a change made while she runs is
+  lost). Each "Speaking [...]" in ~/.local/state/linda/nvda.log is one
+  utterance, each "Input:" one key. It says what she meant to say. That
+  it is heard, and that only one voice talks, still takes a recording.
 - Rare faults need many runs. The keyring program crashed once in about
   sixteen runs of the big test. A loop of sixty first logins, before and
   after a change, was the only way to say anything about it. When a fault
@@ -1070,6 +1123,11 @@ a virtual machine.
   "codex" is Codex Access, which had taken NixOS's old Codex and would have
   gone on running it. So take the programs from the computer's own list
   (environment.systemPackages), and compare the version it says.
+- A part of a test that is left out must say so. The part of that check
+  that types into a terminal ran only with a variable set, and the check
+  itself cleared all variables that begin with CODEX_. So it was never
+  tried, and everything was "ok". Then break something, and see each part
+  fail once.
 - Do not put a newer program over NixOS's own in an overlay when other
   packages are built with it. Codex in the overlay made codex-acp, and all
   else that names it, another package at every new Codex: each computer
@@ -1211,6 +1269,14 @@ a virtual machine.
   Linda and the other mirrored programs stop getting newer, without any
   error. If a refresh finds nothing new for weeks, look at that timer, or
   run the sync by hand.
+- What stands between a new version and the computers must be about those
+  computers. The check of the installer stood before every daily refresh,
+  before the daily app list and before the weekly release. A new Calamares,
+  which only the install disc has in it, would have kept NixOS's security
+  fixes from everybody until somebody had mended Sona's changes to it. Such
+  a check is told (an issue, and a job that fails, so that GitHub sends an
+  email), and holds back nothing.
+
 
 - Look inside a big download that "only changes when its contents do".
   Open World's sounds were a fetchgit of the folder sounds, with
@@ -1273,6 +1339,85 @@ a virtual machine.
   eSpeak NG is built, and the check linda-sources fails if it stops
   fitting Linda. Flake inputs are not the problem: the disc carries them,
   and Nix does take those from the disc.
+- The installer's own pages (Calamares) are changed by
+  installer/calamares-spoken.patch; its first lines say how to change it.
+  installer/patch-calamares.py changes the words, the settings and the
+  part that installs NixOS. No new disc is needed to hear a change, which
+  takes two minutes instead of twenty: start any Sona disc in a hidden
+  machine (section 5), build
+  .#nixosConfigurations.sona-iso.pkgs.calamares-nixos, bring it into the
+  machine (nix copy, or a web server on this computer), and put its
+  bin/calamares over the disc's with "mount --bind".
+- Listen to an installation that fails, and to the second try after it,
+  not only to one that works. A stand-in for sona-nixos-install that
+  prints a few lines and ends with 1 is enough. The disk stayed mounted
+  after a failure, so the second time only "Manual partitioning" was
+  offered, without a word why; and what the window showed as the reason
+  was a page of download addresses. Do it with an encrypted disk too.
+- A window that closes does not end what it started. After Cancel,
+  nixos-install and Nix would have gone on writing to the disk, which the
+  next try then erases under them. sona-nixos-install.py sees that nobody
+  reads its words any more, or that it is told to stop, and ends all that
+  it started. Test it by closing the window in the middle, and look at what
+  still runs. In every part of the middle: the first version stopped
+  nixos-install, but not the clearing up between two tries.
+- Read the whole plan before a disk is touched, not only the part that the
+  page shows. With two disks, a partition deleted by hand on the second one
+  stayed in the plan of "Erase disk" for the first; the page showed the
+  first disk only. Calamares cleared the plan of the chosen disk, and
+  nobody had tried two. So a test of the disk page has two disks and
+  changes its mind, and compares the plan for all of them.
+- And test rules, not examples. Three rounds of walking through that page
+  by hand each found a fault that the round before had not: two start-up
+  partitions after Back and another choice, the boot loader on a memory card
+  of a computer without UEFI, "/" on two disks. Then a program pressed the
+  page's buttons by chance, two hundred times in each walk, and held each
+  plan against a few rules: every place ("/", "/boot") is there once, no
+  other disk is touched, the start-up partition and the boot loader are
+  where the page says, and after Back the page still shows the same. It
+  found all of them in about a minute, on made-up disks, with and without
+  UEFI. Run it on the old program too: rules that find nothing there are
+  worth nothing.
+- Start the new computer without the install disc, and with the disks in
+  another order, and then do what an update does. Without UEFI the installer
+  wrote "/dev/sdb" into the settings as the boot loader's disk. The computer
+  started, updates worked, and the first one with another GRUB would have
+  failed, because the disk was /dev/sda without the USB stick. Try it with
+  NIXOS_INSTALL_BOOTLOADER=1 /run/current-system/bin/switch-to-configuration
+  boot. Names under /dev/disk/by-id stay (a disk of QEMU's has one only when
+  it gets a serial number).
+- When you are done with a page, look at what else it offers. Calamares'
+  buttons for volume groups were never tried by anybody: a new group whose
+  name came before the disks' names closed the installer.
+- What a person types ends up in a Nix file. A name such as Ann "Annie" Lee
+  or Family: Smith ended the installation, when the disk was erased
+  already. Let the real Nix read back a dozen odd names
+  (checks/installer-speech-test.py).
+- How far an installation is: count bytes, not packages. The bar stood at
+  90 percent for seven of ten minutes, because the many small packages
+  came first. Nix says how many bytes it expects and has
+  (--log-format internal-json; class Nix in sona-nixos-install.py).
+- A disc gets old. A computer installed from a disc of three weeks ago got
+  three weeks old programs, and its first update fetched nearly all of
+  them again. So the disc runs installer/sona-nixos-install.py in place of
+  nixos-install. It locks the newest commit of "stable" into the new
+  computer's flake.lock, puts the app-pins list beside it, and falls back
+  to what the disc has. Two things it had to get right: "nix flake lock
+  --override-input sona github:.../COMMIT" changes only "locked" and
+  leaves "original" (the branch), so later updates still follow the
+  branch; and GitHub's API allows only 60 questions an hour for a whole
+  address, so it asks the address git asks (info/refs), which has no such
+  limit.
+- A test disc is as new as your last commit, so it never finds a newer
+  Sona. To test that, build the disc from a commit with an old date
+  (GIT_COMMITTER_DATE), in a worktree of its own.
+- The installer's log can stand still for many minutes: on a slow disk, or
+  at the end, when the start menu is written. Whoever can't see the bar
+  hears nothing, and thinks the computer has stopped. Anything that takes
+  longer than a minute must say so every minute, and must notice when what
+  it waits for is gone (sona-install-speech.py: is the log still open in
+  another program?). Otherwise it goes on saying "still working" about a
+  program that crashed.
 - To find such a download: work the system out as the administrator with
   an empty download cache, and look for "unpacking ... into the Git
   cache". Nothing should be unpacked:
@@ -1285,7 +1430,10 @@ a virtual machine.
   off, or with no network card. Run it with "nogithub" before a disc is
   uploaded, and when the installer or what an installation needs changes.
   The big disc's Minimal Sona choice was merged without one installation
-  of it; this is the test that was missing.
+  of it; this is the test that was missing. For the big disc, go through
+  the window too, with no network: it had everything on it, but its Wi-Fi
+  window had no way on without a connection, and the installer asked for
+  one as well.
 
 
 ## 10. Wine and Windows games

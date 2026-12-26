@@ -1,0 +1,2336 @@
+The installer's pages for a person who cannot see them. For Calamares 3.4.2,
+after the two patches of nixpkgs. Used by installer.nix.
+
+Calamares draws its pages for the eye. With a screen reader the boxes and
+lists had no names, a new page opened without a word and with the focus on
+nothing, and the disk was shown as a picture. This patch adds no page and no
+question. What it installs is what the page shows, which was not always so.
+
+- A page that opens is said by its name, and the focus goes to its first
+  question, once the page is filled in (ViewManager.cpp). The Tab key visits
+  every question, in the order in which they stand on the page.
+- Every box, list, field and button has a name of its own. "Change..." says
+  what it changes, and the progress bar whose progress it shows. The choices
+  of the disk page say which of how many they are (PrettyRadioButton.cpp).
+- What appears on a page without the focus moving there is said: what the
+  computer lacks, a choice of the disk page with its consequences
+  (Calamares::announce in utils/Gui.cpp). What is wrong with a name or a
+  password is said when its field is left, not at every letter
+  (announceWhenLeft).
+- The key of "Next" says so when it is not available yet. It did nothing at
+  all, and who can't see that the button is grey waits for the next page
+  (CalamaresWindow.cpp).
+- The pictures of the disk, now and afterwards, are told in words. The arrow
+  keys choose a partition in them, and move the border between two systems.
+  Only the arrow keys do: a partition that is chosen is planned to be
+  replaced, so it must not happen on the way past it.
+- The list of the manual page stays at its place on the disk after a change,
+  so that a screen reader says what became of the partition.
+- The summary is read as a whole. So is the last page, on the box that
+  restarts the computer.
+- When the installation fails, the window says so first, then why, and the
+  arrow keys read the details, from their end.
+
+And it mends what a screen reader user met there:
+
+- A crash. The disks were looked at in another thread, while the window read
+  the same lists. A screen reader reads them all the time, and pressing an
+  arrow key then ended the installer. The window now waits for the disks
+  (ScanningDialog.cpp). What is to be done after that is done before the next
+  key reaches the page. Otherwise two quick keys left a plan for one choice
+  while the page showed the other.
+- "Revert All Changes" on the manual page, and going back from it, left lists
+  that still answered with partitions that were gone (PartitionPage.cpp,
+  PartitionViewStep.cpp). "Back" while the disks were being read for the
+  first time ended the installer.
+- After an installation that failed, the disk stayed mounted, and only
+  "Manual partitioning" was offered (PartitionViewStep.cpp).
+- "Install alongside" was offered when there was not enough room, and the
+  border then stood where it could not be moved (PartUtils.cpp,
+  PartitionSplitterWidget.cpp).
+- The summary said that a partition would be made "0MiB" big, or some
+  hundred MiB smaller than chosen (ResizePartitionJob.cpp).
+
+And here the plan for the disks was not the one that the page showed
+(ChoicePage.cpp, PartitionPage.cpp, if nothing else is named):
+
+- "Erase disk" also carried out what had been planned by hand on another disk
+  before. Now each choice begins anew, on all disks.
+- "Erase disk" was offered on a disk that is too small, and the first disk was
+  chosen even if it was one.
+- From "Install alongside" to "Replace a partition", the partition that was
+  picked to be made smaller was planned to be replaced.
+- After "Back" and another choice, the start-up partition of the choice before
+  was still in the plan. With two of them the installation failed, when the
+  disk was erased already.
+- Without UEFI, the boot loader went to the first disk, also a memory card,
+  and forgot at each scan where somebody had put it. It goes to the chosen disk
+  now, and keeps the place that a person picks. A partition is no place for it
+  any more: GRUB refuses that, at the very end (BootLoaderModel.cpp).
+- On the manual page, "/" could be given on two disks.
+- The summary said that a disk will be erased when only its start-up partition
+  was going to be used (PartitionViewStep.cpp).
+
+Words that are shown as HTML are said without it (Calamares::plainText).
+
+To change it: unpack Calamares' source, apply nixpkgs' patches and this one,
+change the source, and write "git diff" below these lines. LESSONS.md,
+section 9, says how to hear the result in a virtual machine.
+
+diff --git a/src/calamares/CalamaresWindow.cpp b/src/calamares/CalamaresWindow.cpp
+index bcd43b4..24ec74b 100644
+--- a/src/calamares/CalamaresWindow.cpp
++++ b/src/calamares/CalamaresWindow.cpp
+@@ -35,6 +35,7 @@
+ #include <QFile>
+ #include <QFileInfo>
+ #include <QLabel>
++#include <QShortcut>
+ #ifdef WITH_QML
+ #include <QQmlContext>
+ #include <QQmlEngine>
+@@ -254,6 +255,34 @@ getWidgetNavigation( Calamares::DebugWindowManager*,
+         QObject::connect(
+             viewManager, &Calamares::ViewManager::backAndNextVisibleChanged, next, &QPushButton::setVisible );
+         bottomLayout->addWidget( next );
++
++        // The key of a button that is off does nothing at all. Who can't see
++        // that the button is grey waits for the next page. So it is said.
++        auto* off = new QShortcut( QKeySequence::mnemonic( next->text() ), navigation );
++        off->setEnabled( !next->isEnabled() );
++        QObject::connect( off,
++                          &QShortcut::activated,
++                          next,
++                          [ = ]
++                          {
++                              if ( next->isVisible() )
++                              {
++                                  Calamares::announce(
++                                      next,
++                                      QCoreApplication::translate( CalamaresWindow::staticMetaObject.className(),
++                                                                   "%1 is not available yet.",
++                                                                   "@info, %1 is the name of a button" )
++                                          .arg( QString( next->text() ).remove( '&' ) ) );
++                              }
++                          } );
++        QObject::connect( viewManager,
++                          &Calamares::ViewManager::nextEnabledChanged,
++                          off,
++                          [ = ] { off->setEnabled( !next->isEnabled() ); } );
++        QObject::connect( viewManager,
++                          &Calamares::ViewManager::nextLabelChanged,
++                          off,
++                          [ = ]( const QString& label ) { off->setKey( QKeySequence::mnemonic( label ) ); } );
+     }
+     bottomLayout->addSpacing( 12 );
+     {
+diff --git a/src/libcalamaresui/ViewManager.cpp b/src/libcalamaresui/ViewManager.cpp
+index a618cb4..692ea98 100644
+--- a/src/libcalamaresui/ViewManager.cpp
++++ b/src/libcalamaresui/ViewManager.cpp
+@@ -27,6 +27,7 @@
+ #include "widgets/ErrorDialog.h"
+ #include "widgets/TranslationFix.h"
+ 
++#include <QAccessibleWidget>
+ #include <QApplication>
+ #include <QBoxLayout>
+ #include <QClipboard>
+@@ -54,6 +55,56 @@ namespace Calamares
+ 
+ ViewManager* ViewManager::s_instance = nullptr;
+ 
++static const char s_isPage[] = "calamaresPage";
++
++/** @brief Pages are groups with a name for assistive technology
++ *
++ * A plain QWidget means nothing to a screen reader, so it never said which
++ * page had opened. A group with a name is said when the focus enters it.
++ */
++static QAccessibleInterface*
++pageInterface( const QString&, QObject* object )
++{
++    auto* page = qobject_cast< QWidget* >( object );
++    return page && page->property( s_isPage ).toBool() ? new QAccessibleWidget( page, QAccessible::Grouping )
++                                                        : nullptr;
++}
++
++/** @brief Opens a page, without the keyboard focus
++ *
++ * From a widget of the page before, the focus would go into the new page at
++ * once. A screen reader would then ask for names that are not there yet:
++ * most pages are filled in only in onActivate().
++ */
++static void
++openPage( QStackedWidget* pages, int index )
++{
++    QWidget* now = QApplication::focusWidget();
++    if ( now && index < pages->count() && pages->isAncestorOf( now ) )
++    {
++        now->clearFocus();
++    }
++    pages->setCurrentIndex( index );  // Does nothing if out of range
++}
++
++/** @brief Moves the keyboard focus into the page that has just opened
++ *
++ * It is nowhere now, or still on the button "Next". A page that wants the
++ * focus on one of its widgets sets that widget as its focus proxy, or gives
++ * it the focus in onActivate().
++ */
++static void
++enterPage( ViewStep* step )
++{
++    QWidget* page = step->widget();
++    const QWidget* now = QApplication::focusWidget();
++    page->setAccessibleName( step->prettyName() );
++    if ( !now || now == page || !page->isAncestorOf( now ) )
++    {
++        page->setFocus( Qt::OtherFocusReason );
++    }
++}
++
+ ViewManager*
+ ViewManager::instance()
+ {
+@@ -76,6 +127,8 @@ ViewManager::ViewManager( QObject* parent )
+ {
+     Q_ASSERT( !s_instance );
+ 
++    QAccessible::installFactory( pageInterface );
++
+     QBoxLayout* mainLayout = new QVBoxLayout;
+     mainLayout->setContentsMargins( 0, 0, 0, 0 );
+     m_widget->setObjectName( "viewManager" );
+@@ -144,6 +197,7 @@ ViewManager::insertViewStep( int before, ViewStep* step )
+             layout->setContentsMargins( margins.width(), margins.height(), margins.width(), margins.height() );
+         }
+ 
++        step->widget()->setProperty( s_isPage, true );
+         m_stack->insertWidget( before, step->widget() );
+         m_stack->setCurrentIndex( 0 );
+         step->widget()->setFocus();
+@@ -224,6 +278,7 @@ ViewManager::onInitComplete()
+     if ( m_steps.count() > 0 )
+     {
+         m_steps.first()->onActivate();
++        enterPage( m_steps.first() );
+     }
+ 
+     emit currentStepChanged();
+@@ -366,12 +421,13 @@ ViewManager::next()
+ 
+         m_currentStep++;
+ 
+-        m_stack->setCurrentIndex( m_currentStep );  // Does nothing if out of range
++        openPage( m_stack, m_currentStep );
+         step->onLeave();
+ 
+         if ( m_currentStep < m_steps.count() )
+         {
+             m_steps.at( m_currentStep )->onActivate();
++            enterPage( m_steps.at( m_currentStep ) );
+             executing = qobject_cast< ExecutionViewStep* >( m_steps.at( m_currentStep ) ) != nullptr;
+             emit currentStepChanged();
+         }
+@@ -388,6 +444,7 @@ ViewManager::next()
+     else
+     {
+         step->next();
++        enterPage( step );
+     }
+ 
+     if ( m_currentStep < m_steps.count() )
+@@ -469,14 +526,16 @@ ViewManager::back()
+     if ( step->isAtBeginning() && m_currentStep > 0 )
+     {
+         m_currentStep--;
+-        m_stack->setCurrentIndex( m_currentStep );
++        openPage( m_stack, m_currentStep );
+         step->onLeave();
+         m_steps.at( m_currentStep )->onActivate();
++        enterPage( m_steps.at( m_currentStep ) );
+         emit currentStepChanged();
+     }
+     else if ( !step->isAtBeginning() )
+     {
+         step->back();
++        enterPage( step );
+     }
+     else
+     {
+diff --git a/src/libcalamaresui/utils/Gui.cpp b/src/libcalamaresui/utils/Gui.cpp
+index 57f67ae..f20ccd8 100644
+--- a/src/libcalamaresui/utils/Gui.cpp
++++ b/src/libcalamaresui/utils/Gui.cpp
+@@ -12,12 +12,16 @@
+ 
+ #include "ImageRegistry.h"
+ 
++#include <QAccessible>
++#include <QApplication>
+ #include <QBrush>
+ #include <QFont>
+ #include <QFontMetrics>
+ #include <QLayout>
++#include <QLineEdit>
+ #include <QPainter>
+ #include <QPen>
++#include <QTextDocumentFragment>
+ #include <QWidget>
+ 
+ #define RESPATH ":/data/"
+@@ -191,4 +195,62 @@ defaultIconSize()
+     return QSize( w, w );
+ }
+ 
++QString
++plainText( const QString& html )
++{
++    QString text;
++    const QStringList lines = QTextDocumentFragment::fromHtml( html ).toPlainText().split( '\n', Qt::SkipEmptyParts );
++    for ( const QString& line : lines )
++    {
++        const QString words = line.simplified();
++        if ( words.isEmpty() )
++        {
++            continue;
++        }
++        if ( !text.isEmpty() )
++        {
++            text.append( text.back().isPunct() ? QStringLiteral( " " ) : QStringLiteral( ". " ) );
++        }
++        text.append( words );
++    }
++    return text;
++}
++
++void
++announce( QWidget* widget, const QString& message )
++{
++#if QT_VERSION >= QT_VERSION_CHECK( 6, 8, 0 )
++    const QString text = plainText( message );
++    if ( !text.isEmpty() && QAccessible::isActive() )
++    {
++        QAccessibleAnnouncementEvent event( widget, text );
++        QAccessible::updateAccessibility( &event );
++    }
++#else
++    Q_UNUSED( widget )
++    Q_UNUSED( message )
++#endif
++}
++
++void
++announceWhenLeft( const QList< QLineEdit* >& fields, const std::function< QString() >& message )
++{
++    for ( QLineEdit* field : fields )
++    {
++        QObject::connect( field, &QLineEdit::returnPressed, field, [ = ] { announce( field, message() ); } );
++        QObject::connect( qApp,
++                          &QApplication::focusChanged,
++                          field,
++                          [ = ]( QWidget* old, QWidget* now )
++                          {
++                              // Not when the whole window, or the page with the field, goes
++                              if ( old == field && now && field->isVisible()
++                                   && !fields.contains( qobject_cast< QLineEdit* >( now ) ) )
++                              {
++                                  announce( field, message() );
++                              }
++                          } );
++    }
++}
++
+ }  // namespace Calamares
+diff --git a/src/libcalamaresui/utils/Gui.h b/src/libcalamaresui/utils/Gui.h
+index 1264bc1..be4e1dc 100644
+--- a/src/libcalamaresui/utils/Gui.h
++++ b/src/libcalamaresui/utils/Gui.h
+@@ -13,11 +13,16 @@
+ 
+ #include "DllMacro.h"
+ 
++#include <QList>
+ #include <QObject>
+ #include <QPixmap>
+ #include <QSize>
+ 
++#include <functional>
++
+ class QLayout;
++class QLineEdit;
++class QWidget;
+ 
+ namespace Calamares
+ {
+@@ -89,6 +94,31 @@ UIDLLEXPORT int defaultFontHeight();  // in pixels, DPI-specific
+ UIDLLEXPORT QFont largeFont();
+ UIDLLEXPORT QSize defaultIconSize();
+ 
++/**
++ * @brief The words of @p html without its markup, on one line.
++ *
++ * A screen reader reads the name of a widget as it is, tags included.
++ */
++UIDLLEXPORT QString plainText( const QString& html );
++
++/**
++ * @brief Has a screen reader say @p message at once.
++ *
++ * For what appears on a page while the keyboard focus is somewhere else.
++ * @param widget the widget that the message is about.
++ */
++UIDLLEXPORT void announce( QWidget* widget, const QString& message );
++
++/**
++ * @brief Has a screen reader say @p message when the focus leaves @p fields.
++ *
++ * What is wrong with a field shows beside it, where a screen reader does not
++ * look. Fields that belong together, such as a password and the same password
++ * again, count as one: nothing is said on the way from one to the other.
++ * @param message what is wrong. An empty text is not said.
++ */
++UIDLLEXPORT void announceWhenLeft( const QList< QLineEdit* >& fields, const std::function< QString() >& message );
++
+ /**
+  * @brief Size constants for the main Calamares window.
+  */
+diff --git a/src/libcalamaresui/viewpages/ExecutionViewStep.cpp b/src/libcalamaresui/viewpages/ExecutionViewStep.cpp
+index 71ea85b..13d5934 100644
+--- a/src/libcalamaresui/viewpages/ExecutionViewStep.cpp
++++ b/src/libcalamaresui/viewpages/ExecutionViewStep.cpp
+@@ -82,6 +82,9 @@ ExecutionViewStep::ExecutionViewStep( QObject* parent )
+     QHBoxLayout* barLayout = new QHBoxLayout;
+ 
+     m_progressBar->setMaximum( 10000 );
++    m_progressBar->setFocusPolicy( Qt::StrongFocus );
++    CALAMARES_RETRANSLATE( m_progressBar->setAccessibleName( tr( "Progress of the installation", "@label" ) ); );
++    m_widget->setFocusProxy( m_progressBar );
+ 
+     m_tab_widget->addTab( m_slideshow->widget(), "Slideshow" );
+     m_tab_widget->addTab( m_log_widget, "Log" );
+diff --git a/src/libcalamaresui/widgets/ErrorDialog.cpp b/src/libcalamaresui/widgets/ErrorDialog.cpp
+index 8c682f9..b72e9c0 100644
+--- a/src/libcalamaresui/widgets/ErrorDialog.cpp
++++ b/src/libcalamaresui/widgets/ErrorDialog.cpp
+@@ -13,6 +13,7 @@
+ #include "widgets/TranslationFix.h"
+ #include <QDialogButtonBox>
+ #include <QIcon>
++#include <QTextCursor>
+ 
+ namespace Calamares
+ {
+@@ -25,6 +26,16 @@ ErrorDialog::ErrorDialog( QWidget* parent )
+     ui->iconLabel->setPixmap( QIcon::fromTheme( "dialog-error" ).pixmap( 64 ) );
+     ui->detailsWidget->hide();
+     ui->offerWebPasteLabel->hide();
++
++    // A screen reader reads the words of a dialog in the order of its
++    // widgets. In the .ui file the heading, which is on top, comes last.
++    ui->headingLabel->lower();
++    ui->iconLabel->lower();
++    ui->informativeTextLabel->setWordWrap( true );
++    ui->label->setBuddy( ui->detailsBrowser );
++    // With a text cursor, so that the arrow keys read the details line by line.
++    ui->detailsBrowser->setTextInteractionFlags( ui->detailsBrowser->textInteractionFlags()
++                                                 | Qt::TextSelectableByKeyboard );
+ }
+ 
+ ErrorDialog::~ErrorDialog()
+@@ -32,6 +43,16 @@ ErrorDialog::~ErrorDialog()
+     delete ui;
+ }
+ 
++/// The reason and the details are in one box. Either may be missing.
++static void
++showWhatThereIs( Ui::ErrorDialog* ui )
++{
++    const bool details = !ui->detailsBrowser->toPlainText().isEmpty();
++    ui->label->setVisible( details );
++    ui->detailsBrowser->setVisible( details );
++    ui->detailsWidget->setVisible( details || !ui->informativeTextLabel->text().isEmpty() );
++}
++
+ QString
+ ErrorDialog::heading() const
+ {
+@@ -66,6 +87,7 @@ ErrorDialog::setInformativeText( const QString& newInformativeText )
+     if ( ui->informativeTextLabel->text() != newInformativeText )
+     {
+         ui->informativeTextLabel->setText( newInformativeText );
++        showWhatThereIs( ui );
+         emit informativeTextChanged();
+     }
+ }
+@@ -75,8 +97,10 @@ ErrorDialog::setDetails( const QString& newDetails )
+ {
+     if ( ui->detailsBrowser->toPlainText() != newDetails )
+     {
+-        ui->detailsBrowser->setPlainText( newDetails );
+-        ui->detailsWidget->setVisible( !ui->detailsBrowser->toPlainText().trimmed().isEmpty() );
++        ui->detailsBrowser->setPlainText( newDetails.trimmed() );
++        // What went wrong is at the end of what a program printed.
++        ui->detailsBrowser->moveCursor( QTextCursor::End );
++        showWhatThereIs( ui );
+         emit detailsChanged();
+     }
+ }
+diff --git a/src/libcalamaresui/widgets/PrettyRadioButton.cpp b/src/libcalamaresui/widgets/PrettyRadioButton.cpp
+index 404d9c6..8c1b958 100644
+--- a/src/libcalamaresui/widgets/PrettyRadioButton.cpp
++++ b/src/libcalamaresui/widgets/PrettyRadioButton.cpp
+@@ -12,6 +12,7 @@
+ #include "utils/Gui.h"
+ #include "widgets/ClickableLabel.h"
+ 
++#include <QAccessibleWidget>
+ #include <QButtonGroup>
+ #include <QComboBox>
+ #include <QGridLayout>
+@@ -23,10 +24,96 @@ namespace Calamares
+ namespace Widgets
+ {
+ 
++#if QT_VERSION >= QT_VERSION_CHECK( 6, 8, 0 )
++/** @brief Tells a screen reader which one of how many choices this is
++ *
++ * It would count the radio buttons that stand next to each other. Each of
++ * these is alone in a widget of its own, so each was "1 of 1", as if there
++ * were no other choice. Only the ones that can be seen count.
++ */
++class RadioAccessible : public QAccessibleWidget, public QAccessibleAttributesInterface
++{
++public:
++    explicit RadioAccessible( QRadioButton* button )
++        : QAccessibleWidget( button, QAccessible::RadioButton )
++        , m_button( button )
++    {
++    }
++
++    static QAccessibleInterface* create( const QString& className, QObject* object )
++    {
++        auto* button = qobject_cast< QRadioButton* >( object );
++        return className == QLatin1String( "QRadioButton" ) && button
++                && qobject_cast< PrettyRadioButton* >( button->parentWidget() )
++            ? new RadioAccessible( button )
++            : nullptr;
++    }
++
++    void* interface_cast( QAccessible::InterfaceType type ) override
++    {
++        return type == QAccessible::AttributesInterface ? static_cast< QAccessibleAttributesInterface* >( this )
++                                                        : QAccessibleWidget::interface_cast( type );
++    }
++
++    QAccessible::State state() const override
++    {
++        auto state = QAccessibleWidget::state();
++        state.checkable = true;
++        state.checked = m_button->isChecked();
++        return state;
++    }
++
++    QStringList actionNames() const override { return QStringList { pressAction() } + QAccessibleWidget::actionNames(); }
++    void doAction( const QString& name ) override
++    {
++        if ( name == pressAction() )
++        {
++            m_button->click();
++        }
++        else
++        {
++            QAccessibleWidget::doAction( name );
++        }
++    }
++
++    QList< QAccessible::Attribute > attributeKeys() const override { return { QAccessible::Attribute::Custom }; }
++    QVariant attributeValue( QAccessible::Attribute ) const override
++    {
++        // Counted from the top. The group has them in the order of adding.
++        int place = 1;
++        int count = 0;
++        const int y = m_button->mapToGlobal( QPoint() ).y();
++        const auto buttons = m_button->group() ? m_button->group()->buttons() : QList< QAbstractButton* >();
++        for ( const auto* button : buttons )
++        {
++            count += button->isVisible() ? 1 : 0;
++            place += button->isVisible() && button->mapToGlobal( QPoint() ).y() < y ? 1 : 0;
++        }
++        return QVariant::fromValue( QHash< QString, QString > { { QStringLiteral( "posinset" ), QString::number( place ) },
++                                                                { QStringLiteral( "setsize" ), QString::number( count ) } } );
++    }
++
++private:
++    QRadioButton* m_button;
++};
++#endif
++
++static QRadioButton*
++createButton( PrettyRadioButton* parent )
++{
++#if QT_VERSION >= QT_VERSION_CHECK( 6, 8, 0 )
++    static const bool once = ( QAccessible::installFactory( RadioAccessible::create ), true );
++    Q_UNUSED( once )
++#endif
++    // With its parent from the beginning: Qt may ask for its RadioAccessible
++    // at any time from now on, and does not ask again.
++    return new QRadioButton( parent );
++}
++
+ PrettyRadioButton::PrettyRadioButton( QWidget* parent )
+     : QWidget( parent )
+     , m_label( new ClickableLabel )
+-    , m_radio( new QRadioButton )
++    , m_radio( createButton( this ) )
+     , m_mainLayout( new QGridLayout )
+     , m_optionsLayout( nullptr )
+ {
+@@ -50,6 +137,8 @@ void
+ PrettyRadioButton::setText( const QString& text )
+ {
+     m_label->setText( text );
++    // Otherwise the button is called what the label says with all its markup.
++    m_radio->setAccessibleName( Calamares::plainText( text ) );
+ }
+ 
+ 
+diff --git a/src/modules/finished/FinishedPage.cpp b/src/modules/finished/FinishedPage.cpp
+index a31595f..692eda1 100644
+--- a/src/modules/finished/FinishedPage.cpp
++++ b/src/modules/finished/FinishedPage.cpp
+@@ -17,6 +17,7 @@
+ #include "Branding.h"
+ #include "Settings.h"
+ #include "compat/CheckBox.h"
++#include "utils/Gui.h"
+ #include "utils/Retranslator.h"
+ 
+ #include <QFocusEvent>
+@@ -31,6 +32,7 @@ FinishedPage::FinishedPage( Config* config, QWidget* parent )
+     ui->mainText->setAlignment( Qt::AlignCenter );
+     ui->mainText->setWordWrap( true );
+     ui->mainText->setOpenExternalLinks( true );
++    setFocusProxy( ui->restartCheckBox );
+ 
+     connect( config,
+              &Config::restartModeChanged,
+@@ -61,6 +63,10 @@ FinishedPage::onInstallationFailed( const QString& message, const QString& detai
+ {
+     m_failure = !message.isEmpty() ? message : details;
+     retranslate();
++    // Without the box for a restart, the words themselves take the focus,
++    // so that a screen reader has something to read here.
++    ui->mainText->setFocusPolicy( Qt::StrongFocus );
++    setFocusProxy( ui->mainText );
+ }
+ 
+ void
+@@ -125,4 +131,5 @@ FinishedPage::retranslate()
+                                        .arg( message ) );
+         }
+     }
++    ui->restartCheckBox->setAccessibleDescription( Calamares::plainText( ui->mainText->text() ) );
+ }
+diff --git a/src/modules/keyboard/KeyboardPage.cpp b/src/modules/keyboard/KeyboardPage.cpp
+index dbb80c6..1e2627d 100644
+--- a/src/modules/keyboard/KeyboardPage.cpp
++++ b/src/modules/keyboard/KeyboardPage.cpp
+@@ -123,6 +123,12 @@ KeyboardPage::KeyboardPage( Config* config, QWidget* parent )
+              ui->groupSelector,
+              &QComboBox::setCurrentIndex );
+ 
++    ui->label->setBuddy( ui->physicalModelSelector );
++    ui->label_2->setBuddy( ui->groupSelector );
++    setFocusProxy( ui->layoutSelector );
++    setTabOrder( ui->LE_TestKeyboard, ui->physicalModelSelector );
++    setTabOrder( ui->physicalModelSelector, ui->buttonRestore );
++
+     CALAMARES_RETRANSLATE_SLOT( &KeyboardPage::retranslate );
+ }
+ 
+@@ -135,5 +141,9 @@ void
+ KeyboardPage::retranslate()
+ {
+     ui->retranslateUi( this );
++    ui->layoutSelector->setAccessibleName( tr( "Keyboard layout", "@label" ) );
++    ui->variantSelector->setAccessibleName( tr( "Keyboard variant", "@label" ) );
++    ui->buttonRestore->setAccessibleName( tr( "Back to the usual keyboard model", "@button" ) );
++    ui->LE_TestKeyboard->setAccessibleName( ui->LE_TestKeyboard->placeholderText() );
+     m_config->retranslate();
+ }
+diff --git a/src/modules/locale/LocalePage.cpp b/src/modules/locale/LocalePage.cpp
+index e74373a..3955152 100644
+--- a/src/modules/locale/LocalePage.cpp
++++ b/src/modules/locale/LocalePage.cpp
+@@ -104,6 +104,8 @@ LocalePage::LocalePage( Config* config, QWidget* parent )
+ 
+     connect( config, &Config::currentLCStatusChanged, m_formatsLabel, &QLabel::setText );
+     connect( config, &Config::currentLanguageStatusChanged, m_localeLabel, &QLabel::setText );
++    connect( config, &Config::currentLCStatusChanged, this, &LocalePage::updateLocaleLabels );
++    connect( config, &Config::currentLanguageStatusChanged, this, &LocalePage::updateLocaleLabels );
+     connect( config, &Config::currentLocationChanged, m_tzWidget, &TimeZoneWidget::setCurrentLocation );
+     connect( config, &Config::currentLocationChanged, this, &LocalePage::locationChanged );
+     connect( m_tzWidget,
+@@ -133,6 +135,11 @@ LocalePage::updateLocaleLabels()
+     m_formatsChangeButton->setText( tr( "&Change…", "@button" ) );
+     m_localeLabel->setText( m_config->currentLanguageStatus() );
+     m_formatsLabel->setText( m_config->currentLCStatus() );
++    // Both buttons say "Change", and a screen reader does not see beside what.
++    m_localeChangeButton->setAccessibleName(
++        Calamares::plainText( m_config->currentLanguageStatus() + "<br/>" + tr( "&Change…", "@button" ).remove( '&' ) ) );
++    m_formatsChangeButton->setAccessibleName(
++        Calamares::plainText( m_config->currentLCStatus() + "<br/>" + tr( "&Change…", "@button" ).remove( '&' ) ) );
+ }
+ 
+ 
+diff --git a/src/modules/partition/PartitionViewStep.cpp b/src/modules/partition/PartitionViewStep.cpp
+index f19d906..b15da46 100644
+--- a/src/modules/partition/PartitionViewStep.cpp
++++ b/src/modules/partition/PartitionViewStep.cpp
+@@ -21,6 +21,7 @@
+ #include "gui/PartitionBarsView.h"
+ #include "gui/PartitionLabelsView.h"
+ #include "gui/PartitionPage.h"
++#include "jobs/ClearTempMountsJob.h"
+ #include "partition/FileSystem.h"
+ 
+ #include "Branding.h"
+@@ -77,6 +78,10 @@ void
+ PartitionViewStep::initPartitionCoreModule()
+ {
+     Q_ASSERT( m_core );
++    // An installation that failed or was cancelled leaves the new system's
++    // file systems mounted. The disk page then does not offer to erase that
++    // disk any more, until the computer was restarted.
++    ClearTempMountsJob().exec();
+     m_core->init();
+ }
+ 
+@@ -94,12 +99,18 @@ PartitionViewStep::continueLoading()
+     // m_manualPartitionPage = new PartitionPage( m_core );
+     // m_widget->addWidget( m_manualPartitionPage );
+ 
++    const bool waitedFor = m_waitingWidget->isVisible();
++    m_widget->setFocusProxy( m_choicePage );
+     m_widget->removeWidget( m_waitingWidget );
+     m_waitingWidget->deleteLater();
+     m_waitingWidget = nullptr;
+ 
+     connect( m_core, &PartitionCoreModule::hasRootMountPointChanged, this, &PartitionViewStep::nextPossiblyChanged );
+     connect( m_choicePage, &ChoicePage::nextStatusChanged, this, &PartitionViewStep::nextPossiblyChanged );
++    if ( waitedFor )
++    {
++        m_widget->setFocus( Qt::OtherFocusReason );
++    }
+ }
+ 
+ PartitionViewStep::~PartitionViewStep()
+@@ -181,11 +192,28 @@ modeDescription( Config::InstallChoice choice )
+  * works differently.
+  */
+ static QString
+-diskDescription( int listLength, const PartitionCoreModule::SummaryInfo& info, Config::InstallChoice choice )
++diskDescription( int listLength,
++                 const PartitionCoreModule::SummaryInfo& info,
++                 Config::InstallChoice choice,
++                 const Partition* root )
+ {
+     const auto* branding = Calamares::Branding::instance();
++    const bool byHand = choice == Config::Manual || choice == Config::NoChoice;
+ 
+-    if ( listLength == 1 )  // this is the only disk preview
++    // Only the disk where the system goes is erased, say. Another one is here
++    // because the system starts from there.
++    if ( !byHand && root && root->devicePath() != info.deviceNode )
++    {
++        return QCoreApplication::translate(
++                   "PartitionViewStep",
++                   "The EFI system partition on disk <strong>%1</strong> (%2) will be used for starting %3",
++                   "@info" )
++            .arg( info.deviceNode )
++            .arg( info.deviceName )
++            .arg( branding->shortVersionedName() );
++    }
++
++    if ( listLength == 1 || !byHand )  // this is the only disk that is changed
+     {
+         switch ( choice )
+         {
+@@ -238,14 +266,19 @@ PartitionViewStep::prettyStatus() const
+     const QList< PartitionCoreModule::SummaryInfo > list = m_core->createSummaryInfo();
+ 
+     cDebug() << "Summary for Partition" << list.length() << choice;
+-    const QString diskInfoLabel = [ &choice, &list ]()
++    const Partition* root = m_core->findPartitionByMountPoint( "/" );
++    const QString diskInfoLabel = [ &choice, &list, &root ]()
+     {
+         QStringList s;
++        if ( list.length() > 1 && choice == Config::InstallChoice::Manual )
++        {
++            s.append( modeDescription( choice ) );
++        }
+         for ( const auto& i : list )
+         {
+-            s.append( diskDescription( 1, i, choice ) );
++            s.append( diskDescription( list.length(), i, choice, root ) );
+         }
+-        return s.join( QString() );
++        return s.join( QStringLiteral( "<br/>" ) );
+     }();
+     QStringList jobsLabels = jobDescriptions( jobs() );
+     if ( m_config->swapChoice() == Config::SwapChoice::SwapFile )
+@@ -289,10 +322,9 @@ PartitionViewStep::createSummaryWidget() const
+ #endif
+ 
+     const QList< PartitionCoreModule::SummaryInfo > list = m_core->createSummaryInfo();
+-    if ( list.length() > 1 )  // There are changes on more than one disk
++    const Partition* root = m_core->findPartitionByMountPoint( "/" );
++    if ( list.length() > 1 && choice == Config::InstallChoice::Manual )  // There are changes on more than one disk
+     {
+-        //NOTE: all of this should only happen when Manual partitioning is active.
+-        //      Any other choice should result in a list.length() == 1.
+         QLabel* modeLabel = new QLabel;
+         formLayout->addRow( modeLabel );
+         modeLabel->setText( modeDescription( choice ) );
+@@ -300,7 +332,7 @@ PartitionViewStep::createSummaryWidget() const
+     for ( const auto& info : list )
+     {
+         QLabel* diskInfoLabel = new QLabel;
+-        diskInfoLabel->setText( diskDescription( list.length(), info, choice ) );
++        diskInfoLabel->setText( diskDescription( list.length(), info, choice, root ) );
+         formLayout->addRow( diskInfoLabel );
+ 
+         PartitionBarsView* preview;
+@@ -317,6 +349,8 @@ PartitionViewStep::createSummaryWidget() const
+         previewLabels->setExtendedPartitionHidden( mode == PartitionBarsView::NoNestedPartitions );
+         preview->setModel( info.partitionModelBefore );
+         previewLabels->setModel( info.partitionModelBefore );
++        previewLabels->setTitle( tr( "Current:", "@label" ) );
++        preview->setFocusPolicy( Qt::NoFocus );
+         preview->setSelectionMode( QAbstractItemView::NoSelection );
+         previewLabels->setSelectionMode( QAbstractItemView::NoSelection );
+         info.partitionModelBefore->setParent( widget );
+@@ -333,6 +367,8 @@ PartitionViewStep::createSummaryWidget() const
+         previewLabels->setExtendedPartitionHidden( mode == PartitionBarsView::NoNestedPartitions );
+         preview->setModel( info.partitionModelAfter );
+         previewLabels->setModel( info.partitionModelAfter );
++        previewLabels->setTitle( tr( "After:", "@label" ) );
++        preview->setFocusPolicy( Qt::NoFocus );
+         preview->setSelectionMode( QAbstractItemView::NoSelection );
+         previewLabels->setSelectionMode( QAbstractItemView::NoSelection );
+         previewLabels->setCustomNewRootLabel(
+@@ -380,6 +416,7 @@ PartitionViewStep::next()
+             }
+ 
+             m_widget->setCurrentWidget( m_manualPartitionPage );
++            m_widget->setFocusProxy( m_manualPartitionPage );
+             m_manualPartitionPage->selectDeviceByIndex( m_choicePage->lastSelectedDeviceIndex() );
+             if ( m_core->isDirty() )
+             {
+@@ -396,13 +433,13 @@ PartitionViewStep::back()
+     if ( m_widget->currentWidget() != m_choicePage )
+     {
+         m_widget->setCurrentWidget( m_choicePage );
+-        m_choicePage->setLastSelectedDeviceIndex( m_manualPartitionPage->selectedDeviceIndex() );
+-
+-        if ( m_manualPartitionPage )
+-        {
+-            m_manualPartitionPage->deleteLater();
+-            m_manualPartitionPage = nullptr;
+-        }
++        m_widget->setFocusProxy( m_choicePage );
++        const int deviceIndex = m_manualPartitionPage->selectedDeviceIndex();
++        // Now, and not later: another disk is scanned at once, and the lists
++        // of this page would still show the partitions from before.
++        delete m_manualPartitionPage;
++        m_manualPartitionPage = nullptr;
++        m_choicePage->setLastSelectedDeviceIndex( deviceIndex );
+     }
+ }
+ 
+@@ -437,11 +474,8 @@ PartitionViewStep::isBackEnabled() const
+ bool
+ PartitionViewStep::isAtBeginning() const
+ {
+-    if ( m_widget->currentWidget() != m_choicePage )
+-    {
+-        return false;
+-    }
+-    return true;
++    // Also while the disks are still being read, when there is neither page
++    return !m_manualPartitionPage || m_widget->currentWidget() != m_manualPartitionPage;
+ }
+ 
+ bool
+diff --git a/src/modules/partition/core/BootLoaderModel.cpp b/src/modules/partition/core/BootLoaderModel.cpp
+index 1e5e75f..c1a292e 100644
+--- a/src/modules/partition/core/BootLoaderModel.cpp
++++ b/src/modules/partition/core/BootLoaderModel.cpp
+@@ -86,46 +86,9 @@ BootLoaderModel::updateInternal()
+         return;
+     }
+ 
+-    QString partitionText;
+-    Partition* partition = KPMHelpers::findPartitionByMountPoint( m_devices, "/boot" );
+-    if ( partition )
+-    {
+-        partitionText = tr( "Boot Partition", "@info" );
+-    }
+-    else
+-    {
+-        partition = KPMHelpers::findPartitionByMountPoint( m_devices, "/" );
+-        if ( partition )
+-        {
+-            partitionText = tr( "System Partition", "@info" );
+-        }
+-    }
+-
+-    Q_ASSERT( rowCount() > 0 );
+-    QStandardItem* last = item( rowCount() - 1 );
+-    Q_ASSERT( last );
+-    bool lastIsPartition = last->data( IsPartitionRole ).toBool();
++    // Not a partition: there GRUB refuses to go, and the installation would
++    // fail at its end.
+ 
+-    if ( !partition )
+-    {
+-        if ( lastIsPartition )
+-        {
+-            takeRow( rowCount() - 1 );
+-        }
+-    }
+-    else
+-    {
+-        QString mountPoint = PartitionInfo::mountPoint( partition );
+-        if ( lastIsPartition )
+-        {
+-            last->setText( partitionText );
+-            last->setData( mountPoint, BootLoaderPathRole );
+-        }
+-        else
+-        {
+-            appendRow( createBootLoaderItem( partitionText, PartitionInfo::mountPoint( partition ), true ) );
+-        }
+-    }
+     // Create "don't install bootloader" item. This is always available,
+     // also if there was no /boot or / partition found.
+     appendRow( createBootLoaderItem( tr( "Do not install a boot loader", "@label" ), QString(), false ) );
+@@ -195,8 +158,8 @@ restoreSelectedBootLoader( QComboBox& combo, const QString& path )
+ 
+     if ( path.isEmpty() )
+     {
+-        cDebug() << "No path to restore, choosing default";
+-        combo.setCurrentIndex( 0 );
++        cDebug() << "No path to restore, choosing the entry without a boot loader";
++        combo.setCurrentIndex( qMax( 0, combo.findData( QString(), BootLoaderModel::BootLoaderPathRole ) ) );
+         return;
+     }
+ 
+diff --git a/src/modules/partition/core/PartUtils.cpp b/src/modules/partition/core/PartUtils.cpp
+index 3652c5c..aae11f4 100644
+--- a/src/modules/partition/core/PartUtils.cpp
++++ b/src/modules/partition/core/PartUtils.cpp
+@@ -176,7 +176,8 @@ canBeResized( Partition* candidate, const Logger::Once& o )
+ 
+     // We require a little more for partitioning overhead and swap file
+     double advisedStorageGiB = requiredStorageGiB + 0.5 + 2.0;
+-    qint64 availableStorageB = candidate->available();
++    // The other system keeps a tenth more than it uses now, see ChoicePage::doAlongsideSetupSplitter()
++    qint64 availableStorageB = candidate->capacity() - qRound64( candidate->used() * 1.1 );
+     qint64 advisedStorageB = Calamares::GiBtoBytes( advisedStorageGiB );
+ 
+     if ( availableStorageB > advisedStorageB )
+diff --git a/src/modules/partition/gui/ChoicePage.cpp b/src/modules/partition/gui/ChoicePage.cpp
+index 382c1a7..28ff82b 100644
+--- a/src/modules/partition/gui/ChoicePage.cpp
++++ b/src/modules/partition/gui/ChoicePage.cpp
+@@ -24,6 +24,7 @@
+ #include "core/PartitionCoreModule.h"
+ #include "core/PartitionInfo.h"
+ #include "core/PartitionModel.h"
++#include "core/SizeUtils.h"
+ #include "gui/BootInfoWidget.h"
+ #include "gui/DeviceInfoWidget.h"
+ #include "gui/PartitionBarsView.h"
+@@ -104,6 +105,8 @@ ChoicePage::ChoicePage( Config* config, QWidget* parent )
+     m_mainLayout->setStretchFactor( m_drivesLayout, 0 );
+     m_mainLayout->setStretchFactor( m_rightLayout, 1 );
+     m_drivesLabel->setBuddy( m_drivesCombo );
++    setFocusProxy( m_drivesCombo );
++    m_itemsScrollArea->setFocusPolicy( Qt::NoFocus );
+ 
+     m_drivesLayout->addWidget( m_drivesCombo );
+ 
+@@ -168,6 +171,18 @@ setModelToComboBox( QComboBox* box, QAbstractItemModel* model )
+     }
+ }
+ 
++/** @brief Is there room for all of it on @p device ?
++ *
++ * As much as the welcome page asks for. There it is enough that one of the
++ * disks has it.
++ */
++static bool
++isBigEnough( const Device* device )
++{
++    const auto* gs = Calamares::JobQueue::instance()->globalStorage();
++    return device->capacity() >= Calamares::GiBtoBytes( gs->value( "requiredStorageGiB" ).toDouble() );
++}
++
+ void
+ ChoicePage::init( PartitionCoreModule* core )
+ {
+@@ -176,6 +191,23 @@ ChoicePage::init( PartitionCoreModule* core )
+ 
+     setupChoices();
+ 
++    // The form made these first, but the Tab key is to come to them after the
++    // disks and the choices, as on the screen. Qt's stops are a ring, in which
++    // they are behind the last choice already, so it would leave them where
++    // they are: first they go in between.
++    QWidget* before = m_grp->button( InstallChoice::Manual );
++    QList< QWidget* > stops = m_encryptWidget->findChildren< QWidget* >();
++    stops.append( m_reuseHomeCheckBox );
++    for ( QWidget* stop : stops )
++    {
++        if ( stop->focusPolicy() & Qt::TabFocus )
++        {
++            setTabOrder( m_drivesCombo, stop );
++            setTabOrder( before, stop );
++            before = stop;
++        }
++    }
++
+     // We need to do this because a PCM revert invalidates the deviceModel.
+     connect( core,
+              &PartitionCoreModule::reverted,
+@@ -186,6 +218,16 @@ ChoicePage::init( PartitionCoreModule* core )
+                  m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
+              } );
+     setModelToComboBox( m_drivesCombo, core->deviceModel() );
++    // Not a disk that is too small, and only the first by its name: mmcblk0
++    // comes before nvme0n1 and sda.
++    for ( int i = 0; i < m_drivesCombo->count(); ++i )
++    {
++        if ( isBigEnough( core->deviceModel()->deviceForIndex( core->deviceModel()->index( i ) ) ) )
++        {
++            m_drivesCombo->setCurrentIndex( i );
++            break;
++        }
++    }
+ 
+     connect( m_drivesCombo, qOverload< int >( &QComboBox::currentIndexChanged ), this, &ChoicePage::applyDeviceChoice );
+     connect( m_encryptWidget, &EncryptWidget::stateChanged, this, &ChoicePage::onEncryptWidgetStateChanged );
+@@ -440,6 +482,12 @@ ChoicePage::continueApplyDeviceChoice()
+     }
+ 
+     updateDeviceStatePreview();
++    if ( !m_isEfi )
++    {
++        // Until a person says otherwise: the disk where the system goes. Not
++        // the first one, that may be a memory card or have another system.
++        m_core->setBootLoaderInstallPath( currd->deviceNode() );
++    }
+ 
+     // Preview setup done. Now we show/hide choices as needed.
+     setupActions();
+@@ -461,13 +509,13 @@ ChoicePage::onActionChanged()
+ {
+     if ( m_enableEncryptionWidget )
+     {
+-        if ( m_config->installChoice() == InstallChoice::Erase && m_eraseFsTypesChoiceComboBox )
++        if ( m_config->installChoice() == InstallChoice::Erase )
+         {
+-            m_encryptWidget->setFilesystem( FileSystem::typeForName( m_eraseFsTypesChoiceComboBox->currentText() ) );
++            m_encryptWidget->setFilesystem( FileSystem::typeForName( m_config->eraseFsType() ) );
+         }
+-        else if ( m_config->installChoice() == InstallChoice::Replace && m_replaceFsTypesChoiceComboBox )
++        else if ( m_config->installChoice() == InstallChoice::Replace )
+         {
+-            m_encryptWidget->setFilesystem( FileSystem::typeForName( m_replaceFsTypesChoiceComboBox->currentText() ) );
++            m_encryptWidget->setFilesystem( FileSystem::typeForName( m_config->replaceModeFilesystem() ) );
+         }
+     }
+ 
+@@ -555,8 +603,9 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+                  &ChoicePage::onPartitionToReplaceSelected,
+                  Qt::UniqueConnection );
+ 
+-        // Maintain the selection for replace
+-        if ( priorSelection.isValid() )
++        // Maintain the selection for replace. But a partition that was picked
++        // to be made smaller, for "alongside", is one to keep.
++        if ( priorSelection.isValid() && m_appliedChoice == InstallChoice::Replace )
+         {
+             m_beforePartitionBarsView->selectionModel()->setCurrentIndex( priorSelection, QItemSelectionModel::Select );
+         }
+@@ -605,6 +654,7 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+     case InstallChoice::NoChoice:
+         break;
+     }
++    m_appliedChoice = choice;
+     updateNextEnabled();
+     updateActionChoicePreview( choice );
+ }
+@@ -651,6 +701,9 @@ ChoicePage::doAlongsideSetupSplitter( const QModelIndex& current, const QModelIn
+         setupEfiSystemPartitionSelector();
+     }
+ 
++    Calamares::announce( m_afterPartitionSplitterWidget,
++                         tr( "After:", "@label" ) + ' ' + m_afterPartitionSplitterWidget->accessibleName() );
++
+     cDebug() << "Partition selected for Alongside.";
+ 
+     updateNextEnabled();
+@@ -706,6 +759,17 @@ ChoicePage::onLeave()
+         }
+     }
+ 
++    // The start-up partition of an earlier plan, maybe on another disk, is not
++    // the one of this plan. With two of them the installation fails, after the
++    // disk was changed. (A new one is from "Erase disk", and stays.)
++    for ( Partition* p : m_core->efiSystemPartitions() )
++    {
++        if ( !PartitionInfo::format( p ) )
++        {
++            PartitionInfo::setMountPoint( p, QString() );
++        }
++    }
++
+     if ( m_isEfi
+          && ( m_config->installChoice() == InstallChoice::Alongside
+               || m_config->installChoice() == InstallChoice::Replace ) )
+@@ -720,7 +784,7 @@ ChoicePage::onLeave()
+         else if ( efiSystemPartitions.count() > 1 && m_efiComboBox )
+         {
+             PartitionInfo::setMountPoint(
+-                efiSystemPartitions.at( m_efiComboBox->currentIndex() ),
++                efiSystemPartitions.at( qBound( 0, m_efiComboBox->currentIndex(), efiSystemPartitions.count() - 1 ) ),
+                 Calamares::JobQueue::instance()->globalStorage()->value( "efiSystemPartition" ).toString() );
+         }
+         else
+@@ -929,9 +993,9 @@ ChoicePage::doReplaceSelectedPartition( const QModelIndex& current )
+             }
+ 
+             updateNextEnabled();
+-            if ( !m_bootloaderComboBox.isNull() && m_bootloaderComboBox->currentIndex() < 0 )
++            if ( !m_bootloaderComboBox.isNull() )
+             {
+-                m_bootloaderComboBox->setCurrentIndex( m_lastSelectedDeviceIndex );
++                Calamares::restoreSelectedBootLoader( *m_bootloaderComboBox, m_core->bootLoaderInstallPath() );
+             }
+         },
+         this );
+@@ -983,6 +1047,8 @@ ChoicePage::updateDeviceStatePreview()
+ 
+     m_beforePartitionBarsView->setModel( model );
+     m_beforePartitionLabelsView->setModel( model );
++    m_beforePartitionLabelsView->setTitle( tr( "Current:", "@label" ) );
++    m_beforePartitionBarsView->setFocusPolicy( Qt::NoFocus );
+ 
+     // Make the bars and labels view use the same selectionModel.
+     auto sm = m_beforePartitionLabelsView->selectionModel();
+@@ -1067,6 +1133,8 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
+ 
+         m_afterPartitionSplitterWidget = new PartitionSplitterWidget( m_previewAfterFrame );
+         m_afterPartitionSplitterWidget->init( selectedDevice(), mode == PartitionBarsView::DrawNestedPartitions );
++        m_afterPartitionSplitterWidget->setAccessibleDescription(
++            tr( "The arrow keys, Page Up and Page Down move the border between the two.", "@info" ) );
+         layout->addWidget( m_afterPartitionSplitterWidget );
+ 
+         QLabel* sizeLabel = new QLabel( m_previewAfterFrame );
+@@ -1083,7 +1151,13 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
+                  this,
+                  [ this, sizeLabel ]( const QString& path, qint64 size, qint64 sizeNext )
+                  {
+-                     Q_UNUSED( path )
++                     // As a screen reader says it. The keys are said once, when the Tab key gets there.
++                     m_afterPartitionSplitterWidget->setAccessibleName(
++                         tr( "%1: %2, %3: %4", "@label, %1 and %3 are names, %2 and %4 are sizes" )
++                             .arg( path.section( '/', -1 ),
++                                   formatByteSize( size ),
++                                   Calamares::Branding::instance()->shortProductName(),
++                                   formatByteSize( sizeNext ) ) );
+                      sizeLabel->setText(
+                          tr( "%1 will be shrunk to %2MiB and a new "
+                              "%3MiB partition will be created for %4.",
+@@ -1134,6 +1208,8 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
+         // see qDeleteAll above.
+         m_afterPartitionBarsView->setModel( model );
+         m_afterPartitionLabelsView->setModel( model );
++        m_afterPartitionLabelsView->setTitle( tr( "After:", "@label" ) );
++        m_afterPartitionBarsView->setFocusPolicy( Qt::NoFocus );
+         m_afterPartitionBarsView->setSelectionMode( QAbstractItemView::NoSelection );
+         m_afterPartitionLabelsView->setSelectionMode( QAbstractItemView::NoSelection );
+ 
+@@ -1210,6 +1286,9 @@ ChoicePage::updateActionChoicePreview( InstallChoice choice )
+ 
+     m_beforePartitionBarsView->setSelectionMode( previewSelectionMode );
+     m_beforePartitionLabelsView->setSelectionMode( previewSelectionMode );
++    m_beforePartitionLabelsView->setAccessibleDescription(
++        previewSelectionMode == QAbstractItemView::NoSelection ? QString()
++                                                               : Calamares::plainText( m_selectLabel->text() ) );
+ 
+     updateNextEnabled();
+ }
+@@ -1218,6 +1297,10 @@ void
+ ChoicePage::setupEfiSystemPartitionSelector()
+ {
+     Q_ASSERT( m_isEfi );
++    if ( !m_efiLabel || !m_efiComboBox )
++    {
++        return;
++    }
+ 
+     // Only the already existing ones:
+     QList< Partition* > efiSystemPartitions = m_core->efiSystemPartitions();
+@@ -1243,6 +1326,9 @@ ChoicePage::setupEfiSystemPartitionSelector()
+     {
+         m_efiComboBox->show();
+         m_efiLabel->setText( tr( "EFI system partition:", "@label" ) );
++        // This is done again for each partition that is selected to install on.
++        const QString chosenBefore = m_efiComboBox->currentText();
++        m_efiComboBox->clear();
+         for ( int i = 0; i < efiSystemPartitions.count(); ++i )
+         {
+             Partition* efiPartition = efiSystemPartitions.at( i );
+@@ -1254,6 +1340,10 @@ ChoicePage::setupEfiSystemPartitionSelector()
+                 m_efiComboBox->setCurrentIndex( i );
+             }
+         }
++        if ( m_efiComboBox->findText( chosenBefore ) >= 0 )
++        {
++            m_efiComboBox->setCurrentText( chosenBefore );
++        }
+     }
+ }
+ 
+@@ -1334,6 +1424,7 @@ ChoicePage::setupActions()
+     bool atLeastOneIsMounted = false;  // Suppress 'erase' if so
+     bool isInactiveRAID = false;
+     bool matchTableType = false;
++    const bool isTooSmall = !isBigEnough( currentDevice );
+ 
+     if ( currentDevice->type() == Device::Type::SoftwareRAID_Device
+          && static_cast< SoftwareRAID* >( currentDevice )->status() == SoftwareRAID::Status::Inactive )
+@@ -1388,6 +1479,7 @@ ChoicePage::setupActions()
+         m_osproberOneEntryName.clear();
+     }
+     updateActionDescriptionsTr();
++    m_messageLabel->hide();  // It may be there because of the disk before
+ 
+ #ifdef DEBUG_PARTITION_UNSAFE
+ #ifdef DEBUG_PARTITION_BAIL_OUT
+@@ -1419,14 +1511,15 @@ ChoicePage::setupActions()
+         force_uncheck( m_grp, m_alongsideButton );
+     }
+ 
+-    if ( !atLeastOneIsMounted && !isInactiveRAID )
++    if ( !atLeastOneIsMounted && !isInactiveRAID && !isTooSmall )
+     {
+         m_eraseButton->show();  // None mounted
+     }
+     else
+     {
+         cDebug() << "No partitions ("
+-                 << "any-mounted?" << atLeastOneIsMounted << "is-raid?" << isInactiveRAID << ") for erase-action.";
++                 << "any-mounted?" << atLeastOneIsMounted << "is-raid?" << isInactiveRAID << "too-small?" << isTooSmall
++                 << ") for erase-action.";
+         force_uncheck( m_grp, m_eraseButton );
+     }
+ 
+@@ -1461,8 +1554,18 @@ ChoicePage::setupActions()
+         force_uncheck( m_grp, m_replaceButton );
+     }
+ 
+-    if ( m_somethingElseButton->isHidden() && m_alongsideButton->isHidden() && m_replaceButton->isHidden()
+-         && m_eraseButton->isHidden() )
++    if ( isTooSmall && m_eraseButton->isHidden() )
++    {
++        const auto* gs = Calamares::JobQueue::instance()->globalStorage();
++        m_messageLabel->setText(
++            tr( "This disk is too small for %1: it has %2, and %3 are needed.", "@info, %2 and %3 are sizes" )
++                .arg( Calamares::Branding::instance()->shortProductName(),
++                      formatByteSize( currentDevice->capacity() ),
++                      formatByteSize( Calamares::GiBtoBytes( gs->value( "requiredStorageGiB" ).toDouble() ) ) ) );
++        m_messageLabel->show();
++    }
++    else if ( m_somethingElseButton->isHidden() && m_alongsideButton->isHidden() && m_replaceButton->isHidden()
++              && m_eraseButton->isHidden() )
+     {
+         if ( atLeastOneIsMounted )
+         {
+@@ -1480,6 +1583,9 @@ ChoicePage::setupActions()
+                    << "replaced?" << atLeastOneCanBeReplaced << "resized?" << atLeastOneCanBeResized
+                    << "erased? (not-mounted and not-raid)" << !atLeastOneIsMounted << "and" << !isInactiveRAID;
+     }
++    // The Tab key does not come to this text, so a screen reader says it with the disk.
++    m_drivesCombo->setAccessibleDescription(
++        m_messageLabel->isHidden() ? QString() : Calamares::plainText( m_messageLabel->text() ) );
+ }
+ 
+ OsproberEntryList
+@@ -1636,7 +1742,17 @@ void
+ ChoicePage::setLastSelectedDeviceIndex( int index )
+ {
+     m_lastSelectedDeviceIndex = index;
+-    m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
++    if ( m_drivesCombo->currentIndex() != index )
++    {
++        m_drivesCombo->setCurrentIndex( index );  // Calls applyDeviceChoice()
++    }
++    else if ( m_core->isDirty() )
++    {
++        // What was planned by hand goes, on every disk. A choice that is made
++        // next clears only the disk that is selected, and what was planned for
++        // another one would be done together with it.
++        applyDeviceChoice();
++    }
+ }
+ 
+ QWidget*
+@@ -1653,10 +1769,12 @@ ChoicePage::createBootloaderPanel()
+ 
+     QComboBox* comboForBootloader = new QComboBox( panelWidget );
+     comboForBootloader->setModel( m_core->bootLoaderModel() );
++    Calamares::restoreSelectedBootLoader( *comboForBootloader, m_core->bootLoaderInstallPath() );
+ 
+-    // When the chosen bootloader device changes, we update the choice in the PCM
++    // When a person chooses another bootloader device, we update the choice in
++    // the PCM. Not when the list goes to its first entry, because it was built anew.
+     connect( comboForBootloader,
+-             QOverload< int >::of( &QComboBox::currentIndexChanged ),
++             QOverload< int >::of( &QComboBox::activated ),
+              this,
+              [ this ]( int newIndex )
+              {
+@@ -1675,6 +1793,7 @@ ChoicePage::createBootloaderPanel()
+ 
+     connect( m_core->bootLoaderModel(),
+              &QAbstractItemModel::modelReset,
++             comboForBootloader,  // In its thread, and only as long as it is there
+              [ this ]()
+              {
+                  if ( !m_bootloaderComboBox.isNull() )
+@@ -1695,7 +1814,7 @@ ChoicePage::createBootloaderPanel()
+                     m_bootloaderComboBox->setModel( m_core->bootLoaderModel() );
+                 }
+ 
+-                m_bootloaderComboBox->setCurrentIndex( m_lastSelectedDeviceIndex );
++                Calamares::restoreSelectedBootLoader( *m_bootloaderComboBox, m_core->bootLoaderInstallPath() );
+             }
+         },
+         Qt::QueuedConnection );
+diff --git a/src/modules/partition/gui/ChoicePage.h b/src/modules/partition/gui/ChoicePage.h
+index 6a777e2..be455d7 100644
+--- a/src/modules/partition/gui/ChoicePage.h
++++ b/src/modules/partition/gui/ChoicePage.h
+@@ -169,6 +169,7 @@ private:
+     QPointer< QComboBox > m_efiComboBox;
+ 
+     int m_lastSelectedDeviceIndex = -1;
++    Config::InstallChoice m_appliedChoice = Config::InstallChoice::NoChoice;  ///< See applyActionChoice()
+     int m_osproberEntriesCount = -1;
+     QString m_osproberOneEntryName;
+ 
+diff --git a/src/modules/partition/gui/CreatePartitionDialog.cpp b/src/modules/partition/gui/CreatePartitionDialog.cpp
+index 213f5c7..79adf51 100644
+--- a/src/modules/partition/gui/CreatePartitionDialog.cpp
++++ b/src/modules/partition/gui/CreatePartitionDialog.cpp
+@@ -61,6 +61,8 @@ CreatePartitionDialog::CreatePartitionDialog( PartitionCoreModule* core,
+     , m_usedMountPoints( usedMountPoints )
+ {
+     m_ui->setupUi( this );
++    m_ui->label_3->setBuddy( m_ui->m_listFlags );
++    m_ui->label_4->setBuddy( m_ui->filesystemLabelEdit );
+     m_ui->encryptWidget->setText( tr( "En&crypt", "@action" ) );
+     m_ui->encryptWidget->hide();
+ 
+diff --git a/src/modules/partition/gui/EditExistingPartitionDialog.cpp b/src/modules/partition/gui/EditExistingPartitionDialog.cpp
+index 2b9b940..54ab698 100644
+--- a/src/modules/partition/gui/EditExistingPartitionDialog.cpp
++++ b/src/modules/partition/gui/EditExistingPartitionDialog.cpp
+@@ -71,6 +71,8 @@ EditExistingPartitionDialog::EditExistingPartitionDialog( PartitionCoreModule* c
+     , m_usedMountPoints( usedMountPoints )
+ {
+     m_ui->setupUi( this );
++    m_ui->label_4->setBuddy( m_ui->m_listFlags );
++    m_ui->fileSystemLabelLabel->setBuddy( m_ui->fileSystemLabelEdit );
+     m_ui->encryptWidget->hide();
+     standardMountPoints( *( m_ui->mountPointComboBox ), PartitionInfo::mountPoint( partition ) );
+ 
+diff --git a/src/modules/partition/gui/EncryptWidget.cpp b/src/modules/partition/gui/EncryptWidget.cpp
+index 58c1f51..b18340b 100644
+--- a/src/modules/partition/gui/EncryptWidget.cpp
++++ b/src/modules/partition/gui/EncryptWidget.cpp
+@@ -65,6 +65,10 @@ EncryptWidget::EncryptWidget( QWidget* parent )
+     connect( m_ui->m_passphraseLineEdit, &QLineEdit::textEdited, this, &EncryptWidget::onPassphraseEdited );
+     connect( m_ui->m_confirmLineEdit, &QLineEdit::textEdited, this, &EncryptWidget::onPassphraseEdited );
+ 
++    // The icon beside the fields has what is wrong as its tool tip.
++    Calamares::announceWhenLeft( { m_ui->m_passphraseLineEdit, m_ui->m_confirmLineEdit },
++                                 [ this ] { return m_ui->m_iconLabel->toolTip(); } );
++
+     setFixedHeight( m_ui->m_passphraseLineEdit->height() );  // Avoid jumping up and down
+     updateState();
+ 
+@@ -141,6 +145,8 @@ void
+ EncryptWidget::retranslate()
+ {
+     m_ui->retranslateUi( this );
++    m_ui->m_passphraseLineEdit->setAccessibleName( m_ui->m_passphraseLineEdit->placeholderText() );
++    m_ui->m_confirmLineEdit->setAccessibleName( m_ui->m_confirmLineEdit->placeholderText() );
+     onPassphraseEdited();  // For the tooltip
+ }
+ 
+diff --git a/src/modules/partition/gui/EncryptWidget.h b/src/modules/partition/gui/EncryptWidget.h
+index 6f3db75..eb4c18d 100644
+--- a/src/modules/partition/gui/EncryptWidget.h
++++ b/src/modules/partition/gui/EncryptWidget.h
+@@ -66,7 +66,7 @@ private:
+     Ui::EncryptWidget* m_ui;
+     Encryption m_state;
+ 
+-    FileSystem::Type m_filesystem;
++    FileSystem::Type m_filesystem = FileSystem::Unknown;
+ };
+ 
+ #endif  // ENCRYPTWIDGET_H
+diff --git a/src/modules/partition/gui/PartitionLabelsView.cpp b/src/modules/partition/gui/PartitionLabelsView.cpp
+index b9e315e..3386d24 100644
+--- a/src/modules/partition/gui/PartitionLabelsView.cpp
++++ b/src/modules/partition/gui/PartitionLabelsView.cpp
+@@ -27,6 +27,10 @@
+ #include <QGuiApplication>
+ #include <QMouseEvent>
+ #include <QPainter>
++#include <QStyleOption>
++
++#include <algorithm>
++#include <iterator>
+ 
+ using namespace Calamares::Units;
+ 
+@@ -93,6 +97,12 @@ PartitionLabelsView::paintEvent( QPaintEvent* event )
+     QRect lRect = labelsRect();
+ 
+     drawLabels( &painter, lRect, QModelIndex() );
++    if ( hasFocus() )
++    {
++        QStyleOptionFocusRect option;
++        option.initFrom( this );
++        style()->drawPrimitive( QStyle::PE_FrameFocusRect, &option, &painter, this );
++    }
+ }
+ 
+ QRect
+@@ -504,9 +514,48 @@ void
+ PartitionLabelsView::setCustomNewRootLabel( const QString& text )
+ {
+     m_customNewRootLabel = text;
++    updateAccessibleName();
+     viewport()->repaint();
+ }
+ 
++void
++PartitionLabelsView::setTitle( const QString& title )
++{
++    m_title = title;
++    updateAccessibleName();
++}
++
++void
++PartitionLabelsView::reset()
++{
++    QAbstractItemView::reset();
++    updateAccessibleName();
++}
++
++/** @brief Says in words what the labels show, for screen readers
++ */
++void
++PartitionLabelsView::updateAccessibleName()
++{
++    PartitionModel* modl = qobject_cast< PartitionModel* >( model() );
++    if ( !modl || !modl->device() )
++    {
++        return;
++    }
++
++    QStringList partitions;
++    const QModelIndexList indexes = getIndexesToDraw( QModelIndex() );
++    for ( const QModelIndex& index : indexes )
++    {
++        partitions.append( buildTexts( index ).join( QStringLiteral( ", " ) ).simplified() );
++    }
++    if ( !modl->rowCount() && !modl->device()->partitionTable() )
++    {
++        partitions.append( buildUnknownDisklabelTexts( modl->device() ).join( QStringLiteral( ", " ) ) );
++    }
++    setAccessibleName( ( m_title + ' ' + partitions.join( QStringLiteral( ". " ) ) ).trimmed() );
++}
++
+ void
+ PartitionLabelsView::setSelectionModel( QItemSelectionModel* selectionModel )
+ {
+@@ -529,12 +578,69 @@ PartitionLabelsView::setExtendedPartitionHidden( bool hidden )
+ QModelIndex
+ PartitionLabelsView::moveCursor( CursorAction cursorAction, Qt::KeyboardModifiers modifiers )
+ {
+-    Q_UNUSED( cursorAction )
+     Q_UNUSED( modifiers )
+ 
++    QModelIndexList choices;
++    if ( selectionMode() != QAbstractItemView::NoSelection )
++    {
++        const QModelIndexList indexes = getIndexesToDraw( QModelIndex() );
++        std::copy_if( indexes.begin(), indexes.end(), std::back_inserter( choices ), m_canBeSelected );
++    }
++    if ( choices.isEmpty() )
++    {
++        return QModelIndex();
++    }
++
++    const int now = choices.indexOf( currentIndex() );
++    const int last = choices.count() - 1;
++    switch ( cursorAction )
++    {
++    case MoveUp:
++    case MoveLeft:
++    case MovePrevious:
++        return choices.at( now < 0 ? last : qMax( 0, now - 1 ) );
++    case MoveDown:
++    case MoveRight:
++    case MoveNext:
++        return choices.at( qMin( last, now + 1 ) );
++    case MoveHome:
++    case MovePageUp:
++        return choices.first();
++    case MoveEnd:
++    case MovePageDown:
++        return choices.last();
++    }
+     return QModelIndex();
+ }
+ 
++void
++PartitionLabelsView::currentChanged( const QModelIndex& current, const QModelIndex& previous )
++{
++    QAbstractItemView::currentChanged( current, previous );
++    if ( current.isValid() && hasFocus() )
++    {
++        Calamares::announce( this,
++                             tr( "%1, selected", "@info, %1 is a partition" )
++                                 .arg( buildTexts( current.siblingAtColumn( 0 ) ).join( QStringLiteral( ", " ) ) ) );
++    }
++}
++
++void
++PartitionLabelsView::focusInEvent( QFocusEvent* event )
++{
++    // Not QAbstractItemView's, which goes to the first item. Here that item
++    // would be selected, and planned to be replaced, on the way past it.
++    QAbstractScrollArea::focusInEvent( event );
++    viewport()->update();
++}
++
++void
++PartitionLabelsView::keyboardSearch( const QString& search )
++{
++    // QAbstractItemView goes to an item by its first letter, also to one that can't be selected.
++    Q_UNUSED( search )
++}
++
+ bool
+ PartitionLabelsView::isIndexHidden( const QModelIndex& index ) const
+ {
+diff --git a/src/modules/partition/gui/PartitionLabelsView.h b/src/modules/partition/gui/PartitionLabelsView.h
+index 9b5a277..23e0c03 100644
+--- a/src/modules/partition/gui/PartitionLabelsView.h
++++ b/src/modules/partition/gui/PartitionLabelsView.h
+@@ -43,7 +43,13 @@ public:
+ 
+     void setCustomNewRootLabel( const QString& text );
+ 
++    /// What the partitions here are ("Current:"), for screen readers
++    void setTitle( const QString& title );
++
++    void reset() override;
++
+     void setSelectionModel( QItemSelectionModel* selectionModel ) override;
++    void keyboardSearch( const QString& search ) override;
+ 
+     void setSelectionFilter( SelectionFilter canBeSelected );
+ 
+@@ -56,6 +62,8 @@ protected:
+     int verticalOffset() const override;
+     bool isIndexHidden( const QModelIndex& index ) const override;
+     QModelIndex moveCursor( CursorAction cursorAction, Qt::KeyboardModifiers modifiers ) override;
++    void currentChanged( const QModelIndex& current, const QModelIndex& previous ) override;
++    void focusInEvent( QFocusEvent* event ) override;
+     void setSelection( const QRect& rect, QItemSelectionModel::SelectionFlags flags ) override;
+ 
+     void mouseMoveEvent( QMouseEvent* event ) override;
+@@ -73,11 +81,13 @@ private:
+     void drawLabel( QPainter* painter, const QStringList& text, const QColor& color, const QPoint& pos, bool selected );
+     QModelIndexList getIndexesToDraw( const QModelIndex& parent ) const;
+     QStringList buildTexts( const QModelIndex& index ) const;
++    void updateAccessibleName();
+ 
+     SelectionFilter m_canBeSelected;
+     bool m_extendedPartitionHidden;
+ 
+     QString m_customNewRootLabel;
++    QString m_title;
+     QPersistentModelIndex m_hoveredIndex;
+ };
+ 
+diff --git a/src/modules/partition/gui/PartitionPage.cpp b/src/modules/partition/gui/PartitionPage.cpp
+index 84e0e73..7a0450f 100644
+--- a/src/modules/partition/gui/PartitionPage.cpp
++++ b/src/modules/partition/gui/PartitionPage.cpp
+@@ -35,6 +35,7 @@
+ #include "Branding.h"
+ #include "GlobalStorage.h"
+ #include "JobQueue.h"
++#include "partition/PartitionIterator.h"
+ #include "partition/PartitionQuery.h"
+ #include "utils/Logger.h"
+ #include "utils/Retranslator.h"
+@@ -54,6 +55,8 @@
+ #include <QPointer>
+ #include <QtConcurrent/QtConcurrent>
+ 
++using Calamares::Partition::PartitionIterator;
++
+ PartitionPage::PartitionPage( PartitionCoreModule* core, const Config & config, QWidget* parent )
+     : QWidget( parent )
+     , m_ui( new Ui_PartitionPage )
+@@ -67,12 +70,17 @@ PartitionPage::PartitionPage( PartitionCoreModule* core, const Config & config,
+     }
+ 
+     m_ui->setupUi( this );
++    m_ui->partitionBarsView->setFocusPolicy( Qt::NoFocus );
++    m_ui->partitionLabelsView->setFocusPolicy( Qt::NoFocus );
++    m_ui->partitionTreeView->setAccessibleName( tr( "Partitions", "@label" ) );
++    setFocusProxy( m_ui->deviceComboBox );
+     m_ui->partitionLabelsView->setVisible(
+         Calamares::JobQueue::instance()->globalStorage()->value( "alwaysShowPartitionLabels" ).toBool() );
+     m_ui->deviceComboBox->setModel( m_core->deviceModel() );
+     m_ui->bootLoaderComboBox->setModel( m_core->bootLoaderModel() );
+     connect(
+         m_core->bootLoaderModel(), &QAbstractItemModel::modelReset, this, &PartitionPage::restoreSelectedBootLoader );
++    restoreSelectedBootLoader();  // At first: the disk of the page before
+     PartitionBarsView::NestedPartitionsMode mode
+         = Calamares::JobQueue::instance()->globalStorage()->value( "drawNestedPartitions" ).toBool()
+         ? PartitionBarsView::DrawNestedPartitions
+@@ -90,8 +98,11 @@ PartitionPage::PartitionPage( PartitionCoreModule* core, const Config & config,
+              QOverload< int >::of( &QComboBox::activated ),
+              this,
+              &PartitionPage::updateSelectedBootLoaderIndex );
+-    connect(
+-        m_ui->bootLoaderComboBox, &QComboBox::currentTextChanged, this, &PartitionPage::updateBootLoaderInstallPath );
++    // (Not when the list goes to its first entry, because it was built anew.)
++    connect( m_ui->bootLoaderComboBox,
++             QOverload< int >::of( &QComboBox::activated ),
++             this,
++             &PartitionPage::updateBootLoaderInstallPath );
+ 
+     connect( m_core, &PartitionCoreModule::isDirtyChanged, m_ui->revertButton, &QWidget::setEnabled );
+ 
+@@ -121,6 +132,7 @@ PartitionPage::PartitionPage( PartitionCoreModule* core, const Config & config,
+ 
+     CALAMARES_RETRANSLATE(
+         m_ui->retranslateUi( this );
++        m_ui->label_3->setText( m_ui->label_3->text().remove( '&' ) );  // Its letter is the one of "Next"
+         m_core->bootLoaderModel()->update(); // Need to re-translate entries in the combo-box
+     );
+ }
+@@ -415,6 +427,7 @@ PartitionPage::onCreateClicked()
+     if ( dlg->exec() == QDialog::Accepted )
+     {
+         Partition* newPart = dlg->getNewlyCreatedPartition();
++        m_ui->partitionTreeView->setFocus();
+         m_core->createPartition( model->device(), newPart, dlg->newFlags() );
+     }
+     delete dlg;
+@@ -450,6 +463,8 @@ PartitionPage::onDeleteClicked()
+     Partition* partition = model->partitionForIndex( index );
+     Q_ASSERT( partition );
+ 
++    // Not left to the button, which goes off now: the list says what is there instead.
++    m_ui->partitionTreeView->setFocus();
+     m_core->deletePartition( model->device(), partition );
+ }
+ 
+@@ -457,19 +472,33 @@ PartitionPage::onDeleteClicked()
+ void
+ PartitionPage::onRevertClicked()
+ {
++    const int oldIndex = m_ui->deviceComboBox->currentIndex();
++    // The scan replaces all partitions, in its own thread. Until the lists
++    // hear of it they would answer a screen reader with the ones that are gone.
++    if ( auto* model = m_ui->partitionTreeView->model() )
++    {
++        disconnect( model, nullptr, this, nullptr );
++    }
++    m_ui->partitionBarsView->setModel( nullptr );
++    m_ui->partitionLabelsView->setModel( nullptr );
++    m_ui->partitionTreeView->setModel( nullptr );
+     ScanningDialog::run(
+         QtConcurrent::run(
+             [ this ]
+             {
+                 QMutexLocker locker( &m_revertMutex );
+-
+-                int oldIndex = m_ui->deviceComboBox->currentIndex();
+                 m_core->revertAllDevices();
+-                m_ui->deviceComboBox->setCurrentIndex( ( oldIndex < 0 ) ? 0 : oldIndex );
+-                updateFromCurrentDevice();
+             } ),
+-        [ this ]
++        [ this, oldIndex ]
+         {
++            // Here, and not in the other thread: windows belong to this one.
++            // A volume group that was only planned is no longer in the list.
++            m_ui->deviceComboBox->setCurrentIndex( qBound( 0, oldIndex, m_ui->deviceComboBox->count() - 1 ) );
++            updateFromCurrentDevice();
++            if ( const auto* model = m_ui->partitionTreeView->model() )
++            {
++                m_ui->partitionTreeView->setCurrentIndex( model->index( 0, 0 ) );
++            }
+             m_lastSelectedBootLoaderIndex = -1;
+             if ( m_ui->bootLoaderComboBox->currentIndex() < 0 )
+             {
+@@ -519,6 +548,7 @@ PartitionPage::updatePartitionToCreate( Device* device, Partition* partition )
+     if ( dlg->exec() == QDialog::Accepted )
+     {
+         Partition* newPartition = dlg->getNewlyCreatedPartition();
++        m_ui->partitionTreeView->setFocus();
+         m_core->deletePartition( device, partition );
+         m_core->createPartition( device, newPartition, dlg->newFlags() );
+     }
+@@ -535,6 +565,7 @@ PartitionPage::editExistingPartition( Device* device, Partition* partition )
+         = new EditExistingPartitionDialog( m_core, device, partition, mountPoints, this );
+     if ( dlg->exec() == QDialog::Accepted )
+     {
++        m_ui->partitionTreeView->setFocus();
+         dlg->applyChanges( m_core );
+     }
+     delete dlg;
+@@ -599,6 +630,10 @@ PartitionPage::updateFromCurrentDevice()
+     }
+ 
+     PartitionModel* model = m_core->partitionModelForDevice( device );
++    if ( model != oldModel )
++    {
++        m_currentSector = -1;
++    }
+     m_ui->partitionBarsView->setModel( model );
+     m_ui->partitionLabelsView->setModel( model );
+     m_ui->partitionTreeView->setModel( model );
+@@ -639,14 +674,55 @@ PartitionPage::updateFromCurrentDevice()
+     // model changes
+     connect( m_ui->partitionTreeView->selectionModel(),
+              &QItemSelectionModel::currentChanged,
+-             [ this ]( const QModelIndex&, const QModelIndex& ) { updateButtons(); } );
++             [ this ]( const QModelIndex& current, const QModelIndex& )
++             {
++                 // Remembered here, because the model can't be asked any more
++                 // when it says that it is about to be built anew: it has
++                 // locked itself by then.
++                 if ( current.isValid() )
++                 {
++                     const auto* model = static_cast< const PartitionModel* >( current.model() );
++                     m_currentSector = model->partitionForIndex( current )->firstSector();
++                     m_currentIsLogical = current.parent().isValid();
++                 }
++                 updateButtons();
++             } );
+     connect( model, &QAbstractItemModel::modelReset, this, &PartitionPage::onPartitionModelReset );
+ }
+ 
++/** @brief The partition or free space that is at @p sector now
++ *
++ * Or the next one, when there is nothing in the list for that sector.
++ */
++static QModelIndex
++indexAtSector( const PartitionModel* model, const QModelIndex& parent, qint64 sector, bool logical )
++{
++    for ( int row = 0; row < model->rowCount( parent ); ++row )
++    {
++        const auto index = model->index( row, 0, parent );
++        if ( model->partitionForIndex( index )->lastSector() >= sector )
++        {
++            const auto inside = logical ? indexAtSector( model, index, sector, false ) : QModelIndex();
++            return inside.isValid() ? inside : index;
++        }
++    }
++    return QModelIndex();
++}
++
+ void
+ PartitionPage::onPartitionModelReset()
+ {
+     m_ui->partitionTreeView->expandAll();
++    // The list stays at its place on the disk. A screen reader then says what
++    // became of the partition, and the next key goes on from there. Not at its
++    // row: a deleted partition and the free space before it become one row,
++    // and pressing Delete again would delete the next partition.
++    const auto* model = qobject_cast< const PartitionModel* >( m_ui->partitionTreeView->model() );
++    if ( m_currentSector >= 0 && model )
++    {
++        m_ui->partitionTreeView->setCurrentIndex(
++            indexAtSector( model, QModelIndex(), m_currentSector, m_currentIsLogical ) );
++    }
+     updateButtons();
+     updateBootLoaderIndex();
+ }
+@@ -664,21 +740,20 @@ PartitionPage::updateBootLoaderIndex()
+ QStringList
+ PartitionPage::getCurrentUsedMountpoints()
+ {
+-    QModelIndex index = m_core->deviceModel()->index( m_ui->deviceComboBox->currentIndex(), 0 );
+-    if ( !index.isValid() )
+-    {
+-        return QStringList();
+-    }
+-
+-    Device* device = m_core->deviceModel()->deviceForIndex( index );
++    // On every disk, not only on the one that is shown: with "/" on two disks
++    // the installation would fail after the disks are changed.
+     QStringList mountPoints;
+-
+-    for ( Partition* partition : device->partitionTable()->children() )
++    const DeviceModel* devices = m_core->deviceModel();
++    for ( int i = 0; i < devices->rowCount(); ++i )
+     {
+-        const QString& mountPoint = PartitionInfo::mountPoint( partition );
+-        if ( !mountPoint.isEmpty() )
++        Device* device = devices->deviceForIndex( devices->index( i, 0 ) );
++        for ( auto it = PartitionIterator::begin( device ); it != PartitionIterator::end( device ); ++it )
+         {
+-            mountPoints << mountPoint;
++            const QString mountPoint = PartitionInfo::mountPoint( *it );
++            if ( !mountPoint.isEmpty() )
++            {
++                mountPoints << mountPoint;
++            }
+         }
+     }
+ 
+diff --git a/src/modules/partition/gui/PartitionPage.h b/src/modules/partition/gui/PartitionPage.h
+index 85021d5..efbd711 100644
+--- a/src/modules/partition/gui/PartitionPage.h
++++ b/src/modules/partition/gui/PartitionPage.h
+@@ -83,6 +83,9 @@ private:
+     QStringList getCurrentUsedMountpoints();
+ 
+     QMutex m_revertMutex;
++    // Where on the disk the list was before it was built anew
++    qint64 m_currentSector = -1;
++    bool m_currentIsLogical = false;
+     int m_lastSelectedBootLoaderIndex;
+     bool m_isEfi;
+ };
+diff --git a/src/modules/partition/gui/PartitionSplitterWidget.cpp b/src/modules/partition/gui/PartitionSplitterWidget.cpp
+index 9fef8e3..b8f6fbb 100644
+--- a/src/modules/partition/gui/PartitionSplitterWidget.cpp
++++ b/src/modules/partition/gui/PartitionSplitterWidget.cpp
+@@ -17,11 +17,13 @@
+ #include "utils/Logger.h"
+ 
+ #include "utils/Gui.h"
++#include "utils/Units.h"
+ 
+ #include <kpmcore/core/device.h>
+ #include <kpmcore/core/partition.h>
+ 
+ #include <QApplication>
++#include <QKeyEvent>
+ #include <QMouseEvent>
+ #include <QPainter>
+ #include <QPainterPath>
+@@ -217,11 +219,9 @@ PartitionSplitterWidget::setSplitPartition( const QString& path, qint64 minSize,
+ 
+     m_itemToResize = itemToResize;
+     m_itemToResizePath = path;
++    setFocusPolicy( Qt::StrongFocus );  // Now there is a border to move
+ 
+-    if ( preferredSize > maxSize )
+-    {
+-        preferredSize = maxSize;
+-    }
++    preferredSize = qBound( minSize, preferredSize, qMax( minSize, maxSize ) );
+ 
+     qint64 newSize = m_itemToResize.size - preferredSize;
+     m_itemToResize.size = preferredSize;
+@@ -324,6 +324,12 @@ PartitionSplitterWidget::paintEvent( QPaintEvent* event )
+     painter.setRenderHint( QPainter::Antialiasing );
+ 
+     drawPartitions( &painter, rect(), m_items );
++    if ( hasFocus() )
++    {
++        QStyleOptionFocusRect option;
++        option.initFrom( this );
++        style()->drawPrimitive( QStyle::PE_FrameFocusRect, &option, &painter, this );
++    }
+ }
+ 
+ void
+@@ -393,34 +399,7 @@ PartitionSplitterWidget::mouseMoveEvent( QMouseEvent* event )
+         qreal mx = event->position().x() * bpp - start;
+ #endif
+ 
+-        // make sure we are within resize range
+-        mx = qBound( static_cast< qreal >( m_itemMinSize ), mx, static_cast< qreal >( m_itemMaxSize ) );
+-
+-        qint64 span = m_itemPrefSize;
+-        qreal percent = mx / span;
+-        qint64 oldsize = m_itemToResize.size;
+-
+-        m_itemToResize.size = qRound64( span * percent );
+-        m_itemToResizeNext.size -= m_itemToResize.size - oldsize;
+-        countTransform( m_items,
+-                        [ this ]( PartitionSplitterItem& item ) -> bool
+-                        {
+-                            if ( item.status == PartitionSplitterItem::Resizing )
+-                            {
+-                                item.size = m_itemToResize.size;
+-                                return true;
+-                            }
+-                            else if ( item.status == PartitionSplitterItem::ResizingNext )
+-                            {
+-                                item.size = m_itemToResizeNext.size;
+-                                return true;
+-                            }
+-                            return false;
+-                        } );
+-
+-        repaint();
+-
+-        Q_EMIT partitionResized( itemPath, m_itemToResize.size, m_itemToResizeNext.size );
++        resizeSplitPartition( qRound64( mx ) );
+     }
+     else
+     {
+@@ -442,6 +421,82 @@ PartitionSplitterWidget::mouseMoveEvent( QMouseEvent* event )
+     }
+ }
+ 
++void
++PartitionSplitterWidget::resizeSplitPartition( qint64 size )
++{
++    // make sure we are within resize range
++    size = qBound( m_itemMinSize, size, qMax( m_itemMinSize, m_itemMaxSize ) );
++
++    m_itemToResizeNext.size -= size - m_itemToResize.size;
++    m_itemToResize.size = size;
++    countTransform( m_items,
++                    [ this ]( PartitionSplitterItem& item ) -> bool
++                    {
++                        if ( item.status == PartitionSplitterItem::Resizing )
++                        {
++                            item.size = m_itemToResize.size;
++                            return true;
++                        }
++                        else if ( item.status == PartitionSplitterItem::ResizingNext )
++                        {
++                            item.size = m_itemToResizeNext.size;
++                            return true;
++                        }
++                        return false;
++                    } );
++
++    repaint();
++
++    Q_EMIT partitionResized( m_itemToResize.itemPath, m_itemToResize.size, m_itemToResizeNext.size );
++}
++
++/** @brief Moves the border between the two partitions with the arrow keys
++ *
++ * By 1 GiB, with Page Up and Page Down by 10 GiB, with Home and End as far
++ * as it goes. The mouse was the only way before.
++ */
++void
++PartitionSplitterWidget::keyPressEvent( QKeyEvent* event )
++{
++    qint64 size = m_itemToResize.size;
++    switch ( event->key() )
++    {
++    case Qt::Key_Left:
++    case Qt::Key_Down:
++        size -= Calamares::GiBtoBytes( 1ULL );
++        break;
++    case Qt::Key_Right:
++    case Qt::Key_Up:
++        size += Calamares::GiBtoBytes( 1ULL );
++        break;
++    case Qt::Key_PageDown:
++        size -= Calamares::GiBtoBytes( 10ULL );
++        break;
++    case Qt::Key_PageUp:
++        size += Calamares::GiBtoBytes( 10ULL );
++        break;
++    case Qt::Key_Home:
++        size = m_itemMinSize;
++        break;
++    case Qt::Key_End:
++        size = m_itemMaxSize;
++        break;
++    default:
++        QWidget::keyPressEvent( event );
++        return;
++    }
++    if ( m_itemToResize && m_itemToResizeNext )
++    {
++        // The new sizes are in its name, and a screen reader says a new name.
++        const QString before = accessibleName();
++        resizeSplitPartition( size );
++        if ( accessibleName() == before )
++        {
++            Calamares::announce( this, before );
++        }
++    }
++}
++
+ void
+ PartitionSplitterWidget::mouseReleaseEvent( QMouseEvent* event )
+ {
+diff --git a/src/modules/partition/gui/PartitionSplitterWidget.h b/src/modules/partition/gui/PartitionSplitterWidget.h
+index 53f5b0b..94f0cb7 100644
+--- a/src/modules/partition/gui/PartitionSplitterWidget.h
++++ b/src/modules/partition/gui/PartitionSplitterWidget.h
+@@ -64,9 +64,12 @@ protected:
+     void mousePressEvent( QMouseEvent* event ) override;
+     void mouseMoveEvent( QMouseEvent* event ) override;
+     void mouseReleaseEvent( QMouseEvent* event ) override;
++    void keyPressEvent( QKeyEvent* event ) override;
+ 
+ private:
+     void setupItems( const QVector< PartitionSplitterItem >& items );
++    /// Gives the partition that is split @p size bytes, and the new one the rest
++    void resizeSplitPartition( qint64 size );
+ 
+     void drawPartitions( QPainter* painter, const QRect& rect, const QVector< PartitionSplitterItem >& itemList );
+     void drawSection( QPainter* painter, const QRect& rect_, int x, int width, const PartitionSplitterItem& item );
+diff --git a/src/modules/partition/gui/ScanningDialog.cpp b/src/modules/partition/gui/ScanningDialog.cpp
+index ce8de22..0cb26a3 100644
+--- a/src/modules/partition/gui/ScanningDialog.cpp
++++ b/src/modules/partition/gui/ScanningDialog.cpp
+@@ -10,13 +10,99 @@
+ 
+ #include "ScanningDialog.h"
+ 
++#include "utils/Gui.h"
+ #include "widgets/waitingspinnerwidget.h"
+ 
++#include <QApplication>
+ #include <QBoxLayout>
++#include <QElapsedTimer>
+ #include <QFutureWatcher>
++#include <QInputEvent>
+ #include <QLabel>
++#include <QPointer>
++#include <QThread>
+ #include <QtConcurrent/QtConcurrent>
+ 
++namespace
++{
++/** @brief What is left to do when a scan is over
++ *
++ * Not done at once, because a scan is started from the middle of other work:
++ * a list that is changing, or a page that is still being put together.
++ *
++ * But it comes before anything else. The keys that were pressed during the
++ * scan wait already, and Qt hands over all of them in one go, before it gets
++ * to posted events and timers. The second key would find a page that is not
++ * done with the first one. What the first one asked for (a plan for the whole
++ * disk, for example) would then be done after the second one had asked for
++ * something else. And the questions of a screen reader would be answered from
++ * lists of partitions that are gone.
++ */
++class AfterScan : public QObject
++{
++public:
++    static void add( QWidget* page, const std::function< void() >& callback )
++    {
++        static AfterScan* self = new AfterScan;
++        self->m_waiting.append( qMakePair( QPointer< QWidget >( page ), callback ) );
++        QCoreApplication::postEvent( self, new QEvent( QEvent::User ), Qt::HighEventPriority );
++    }
++
++protected:
++    bool event( QEvent* e ) override
++    {
++        if ( e->type() == QEvent::User )
++        {
++            run();
++            return true;
++        }
++        return QObject::event( e );
++    }
++
++    bool eventFilter( QObject* watched, QEvent* e ) override
++    {
++        // Keys and the mouse, as they reach a window; and the questions and
++        // orders that come over the accessibility bus.
++        if ( !m_waiting.isEmpty()
++             && ( ( watched->isWindowType() && dynamic_cast< QInputEvent* >( e ) )
++                  || ( e->type() == QEvent::MetaCall && watched->inherits( "AtSpiAdaptor" ) ) ) )
++        {
++            run();
++        }
++        return false;
++    }
++
++private:
++    AfterScan()
++        : QObject( qApp )
++    {
++        qApp->installEventFilter( this );
++    }
++
++    void run()
++    {
++        if ( m_running )
++        {
++            return;
++        }
++        m_running = true;
++        while ( !m_waiting.isEmpty() )
++        {
++            // First what the scan, in its own thread, told the lists and the buttons.
++            QCoreApplication::sendPostedEvents( nullptr, QEvent::MetaCall );
++            const auto next = m_waiting.takeFirst();
++            if ( next.first )
++            {
++                next.second();
++            }
++        }
++        m_running = false;
++    }
++
++    QList< QPair< QPointer< QWidget >, std::function< void() > > > m_waiting;
++    bool m_running = false;
++};
++}  // namespace
+ 
+ ScanningDialog::ScanningDialog( const QString& text, const QString& windowTitle, QWidget* parent )
+     : QDialog( parent )
+@@ -43,22 +129,24 @@ ScanningDialog::run( const QFuture< void >& future,
+                      const std::function< void() >& callback,
+                      QWidget* parent )
+ {
+-    ScanningDialog* theDialog = new ScanningDialog( text, windowTitle, parent );
+-    theDialog->show();
+-
+-    QFutureWatcher< void >* watcher = new QFutureWatcher< void >();
+-    connect( watcher,
+-             &QFutureWatcher< void >::finished,
+-             theDialog,
+-             [ watcher, theDialog, callback ]
+-             {
+-                 watcher->deleteLater();
+-                 theDialog->hide();
+-                 theDialog->deleteLater();
+-                 callback();
+-             } );
+-
+-    watcher->setFuture( future );
++    // This waits for the scan, instead of showing a dialog meanwhile. The scan
++    // replaces the disks and partitions that the lists and pictures of the
++    // page show, in another thread. Drawn once in a while, that mostly went
++    // well; a screen reader asks for them all the time, and the installer
++    // crashed. As a rule it is over in less than a second.
++    Q_UNUSED( windowTitle )
++    QElapsedTimer waited;
++    waited.start();
++    for ( qint64 next = 1000; !future.isFinished(); QThread::msleep( 5 ) )
++    {
++        if ( waited.elapsed() > next )
++        {
++            // Again and again, for a disk that has to wake up, or that is failing.
++            Calamares::announce( parent, text );
++            next += 15000;
++        }
++    }
++    AfterScan::add( parent, callback );
+ }
+ 
+ 
+diff --git a/src/modules/partition/gui/VolumeGroupBaseDialog.cpp b/src/modules/partition/gui/VolumeGroupBaseDialog.cpp
+index 818a604..9bb2b20 100644
+--- a/src/modules/partition/gui/VolumeGroupBaseDialog.cpp
++++ b/src/modules/partition/gui/VolumeGroupBaseDialog.cpp
+@@ -28,6 +28,10 @@ VolumeGroupBaseDialog::VolumeGroupBaseDialog( QString& vgName, QVector< const Pa
+     , m_usedSizeValue( 0 )
+ {
+     ui->setupUi( this );
++    ui->pvListLabel->setBuddy( ui->pvList );
++    ui->vgNameLabel->setBuddy( ui->vgName );
++    ui->vgTypeLabel->setBuddy( ui->vgType );
++    ui->peSizeLabel->setBuddy( ui->peSize );
+ 
+     for ( const Partition* p : pvList )
+     {
+diff --git a/src/modules/partition/jobs/ResizePartitionJob.cpp b/src/modules/partition/jobs/ResizePartitionJob.cpp
+index 3aec413..de668d3 100644
+--- a/src/modules/partition/jobs/ResizePartitionJob.cpp
++++ b/src/modules/partition/jobs/ResizePartitionJob.cpp
+@@ -44,8 +44,8 @@ ResizePartitionJob::prettyDescription() const
+ {
+     return tr( "Resize <strong>%2MiB</strong> partition <strong>%1</strong> to <strong>%3MiB</strong>", "@info" )
+         .arg( partition()->partitionPath() )
+-        .arg( ( BytesToMiB( m_oldLastSector - m_oldFirstSector + 1 ) * partition()->sectorSize() ) )
+-        .arg( ( BytesToMiB( m_newLastSector - m_newFirstSector + 1 ) * partition()->sectorSize() ) );
++        .arg( BytesToMiB( ( m_oldLastSector - m_oldFirstSector + 1 ) * partition()->sectorSize() ) )
++        .arg( BytesToMiB( ( m_newLastSector - m_newFirstSector + 1 ) * partition()->sectorSize() ) );
+ }
+ 
+ QString
+@@ -53,8 +53,8 @@ ResizePartitionJob::prettyStatusMessage() const
+ {
+     return tr( "Resizing %2MiB partition %1 to %3MiB…", "@status" )
+         .arg( partition()->partitionPath() )
+-        .arg( ( BytesToMiB( m_oldLastSector - m_oldFirstSector + 1 ) * partition()->sectorSize() ) )
+-        .arg( ( BytesToMiB( m_newLastSector - m_newFirstSector + 1 ) * partition()->sectorSize() ) );
++        .arg( BytesToMiB( ( m_oldLastSector - m_oldFirstSector + 1 ) * partition()->sectorSize() ) )
++        .arg( BytesToMiB( ( m_newLastSector - m_newFirstSector + 1 ) * partition()->sectorSize() ) );
+ }
+ 
+ Calamares::JobResult
+diff --git a/src/modules/summary/SummaryPage.cpp b/src/modules/summary/SummaryPage.cpp
+index 41881e4..5c82a18 100644
+--- a/src/modules/summary/SummaryPage.cpp
++++ b/src/modules/summary/SummaryPage.cpp
+@@ -53,6 +53,7 @@ SummaryPage::SummaryPage( Config* config, QWidget* parent )
+         Calamares::Branding::instance()->windowExpands() ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOn );
+     m_scrollArea->setFrameStyle( QFrame::NoFrame );
+     m_scrollArea->setContentsMargins( 0, 0, 0, 0 );
++    setFocusProxy( m_scrollArea );
+ }
+ 
+ static QLabel*
+@@ -142,6 +143,10 @@ SummaryPage::buildWidgets( Config* config, SummaryViewStep* viewstep )
+     const auto* model = config->summaryModel();
+     const auto rowCount = model->rowCount();
+ 
++    // The whole summary in words, for screen readers. The focus is on it when
++    // the page opens, so that nobody installs without having heard it.
++    QStringList inWords { config->message() };
++
+     for ( int row = 0; row < rowCount; row++ )
+     {
+         const auto rowIndex = model->index( row );
+@@ -154,6 +159,8 @@ SummaryPage::buildWidgets( Config* config, SummaryViewStep* viewstep )
+             continue;
+         }
+ 
++        inWords << title + ':' << text;
++
+         if ( row > 0 )
+         {
+             m_layout->addSpacing( SECTION_SPACING );
+@@ -165,6 +172,7 @@ SummaryPage::buildWidgets( Config* config, SummaryViewStep* viewstep )
+     m_layout->addStretch();
+ 
+     m_scrollArea->setWidget( m_contentWidget );
++    m_scrollArea->setAccessibleName( Calamares::plainText( inWords.join( QStringLiteral( "<br/>" ) ) ) );
+     ensureSize( this, m_scrollArea, viewstep );
+ }
+ 
+diff --git a/src/modules/users/UsersPage.cpp b/src/modules/users/UsersPage.cpp
+index b6867bf..994bae5 100644
+--- a/src/modules/users/UsersPage.cpp
++++ b/src/modules/users/UsersPage.cpp
+@@ -165,6 +165,13 @@ UsersPage::UsersPage( Config* config, QWidget* parent )
+             config, &Config::requireStrongPasswordsChanged, ui->checkBoxRequireStrongPassword, &QCheckBox::setChecked );
+     }
+ 
++    const auto sayProblem = []( const QList< QLineEdit* >& fields, const QLabel* problem )
++    { Calamares::announceWhenLeft( fields, [ problem ] { return problem->text(); } ); };
++    sayProblem( { ui->textBoxLoginName }, ui->labelUsernameError );
++    sayProblem( { ui->textBoxHostname }, ui->labelHostnameError );
++    sayProblem( { ui->textBoxUserPassword, ui->textBoxUserVerifiedPassword }, ui->labelUserPasswordError );
++    sayProblem( { ui->textBoxRootPassword, ui->textBoxVerifiedRootPassword }, ui->labelRootPasswordError );
++
+     // Active Directory is not checked or enabled by default
+     ui->useADCheckbox->setVisible( m_config->getActiveDirectoryEnabled() );
+     onActiveDirectoryToggled( false );
+@@ -210,6 +217,22 @@ UsersPage::retranslate()
+                                               "accounts after installation.</small>" ) );
+     }
+ 
++    // The names of the fields, for screen readers: what the label above asks.
++    // The description would be the tool tip with its markup otherwise.
++    const auto nameField = []( QLineEdit* field, const QString& name, const QString& description )
++    {
++        field->setAccessibleName( Calamares::plainText( name ) );
++        field->setAccessibleDescription( Calamares::plainText( description ) );
++    };
++    const QString twice = ui->textBoxRootPassword->toolTip();
++    nameField( ui->textBoxFullName, ui->labelWhatIsYourName->text(), QString() );
++    nameField( ui->textBoxLoginName, ui->username_label_2->text(), ui->textBoxLoginName->toolTip() );
++    nameField( ui->textBoxHostname, ui->hostnameLabel->text(), ui->textBoxHostname->toolTip() );
++    nameField( ui->textBoxUserPassword, ui->password_label_2->text(), twice );
++    nameField( ui->textBoxUserVerifiedPassword, ui->textBoxUserVerifiedPassword->placeholderText(), twice );
++    nameField( ui->textBoxRootPassword, ui->labelChooseRootPassword->text(), twice );
++    nameField( ui->textBoxVerifiedRootPassword, ui->textBoxVerifiedRootPassword->placeholderText(), twice );
++
+     const auto up = m_config->userPasswordStatus();
+     reportUserPasswordStatus( up.first, up.second );
+     const auto rp = m_config->rootPasswordStatus();
+diff --git a/src/modules/welcome/checker/ResultsListWidget.cpp b/src/modules/welcome/checker/ResultsListWidget.cpp
+index 92e6668..32559f2 100644
+--- a/src/modules/welcome/checker/ResultsListWidget.cpp
++++ b/src/modules/welcome/checker/ResultsListWidget.cpp
+@@ -84,8 +84,34 @@ ResultsListWidget::requirementsComplete()
+         m_countdown->stop();
+         m_countdown->hide();
+     }
++    if ( m_centralWidget )
++    {
++        // For screen readers: the list has a name, and what is missing is
++        // said, each time that it is not the same as before.
++        QStringList missing { m_config->warningMessage() };
++        m_centralWidget->setAccessibleName( Calamares::plainText( m_config->warningMessage() ) );
++        const auto* model = m_config->unsatisfiedRequirements();
++        for ( int row = 0; row < model->rowCount(); ++row )
++        {
++            missing.append( model->index( row, 0 ).data( Calamares::RequirementsModel::NegatedText ).toString() );
++        }
++        const QString message = missing.join( QStringLiteral( "<br/>" ) );
++        if ( !requirementsSatisfied && message != m_announced )
++        {
++            m_announced = message;
++            Calamares::announce( this, message );
++        }
++    }
+     if ( requirementsSatisfied )
+     {
++        if ( m_centralWidget && !m_announced.isEmpty() )
++        {
++            Calamares::announce( this, tr( "Nothing is missing any more.", "@info" ) );
++        }
++        if ( m_centralWidget )
++        {
++            m_centralWidget->hide();  // This gives the focus to the next widget; deleting alone does not
++        }
+         delete m_centralWidget;
+         m_centralWidget = nullptr;
+ 
+diff --git a/src/modules/welcome/checker/ResultsListWidget.h b/src/modules/welcome/checker/ResultsListWidget.h
+index 1f2f630..f91008c 100644
+--- a/src/modules/welcome/checker/ResultsListWidget.h
++++ b/src/modules/welcome/checker/ResultsListWidget.h
+@@ -35,6 +35,7 @@ private:
+     // UI parts, which need updating when the model changes
+     QLabel* m_explanation = nullptr;
+     CountdownWaitingWidget* m_countdown = nullptr;
++    QString m_announced;  ///< What was last said to be missing
+     // There is a central widget, which can be:
+     // - a list widget showing failed requirements
+     // - nullptr (when displaying a pretty label for language / splash purposes)

@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+"""sona-nixos-install: nixos-install, but with the newest Sona.
+
+    sona-nixos-install [nixos-install's own arguments]
+
+An install disc gets older every day, and a computer installed from it
+started with old programs; its first update then fetched nearly all of
+them a second time. So on the disc this runs in place of nixos-install:
+in the installer (patch-calamares.py), in the Sona Linux Installer for
+Windows, and in tools/test-install-disc.py. It takes the same arguments,
+and
+
+  1. asks GitHub for the newest Sona on the branch that the new computer
+     will follow (the weekly one, which passed Sona's checks), and writes
+     it into the new computer's flake.lock when it is newer than the
+     disc's;
+  2. puts the newest list of app versions beside it, as Sona Manager does
+     every day (sona-app-pins.json, app-pins.nix): those apps passed
+     Sona's checks since the weekly Sona came out;
+  3. installs that. When it can't be installed, it puts back what the disc
+     had, and installs that instead.
+
+Without the internet, or when GitHub does not answer, the disc's own Sona
+is installed. So it is from the full disc (mega-iso.nix), which is there
+to install Sona without fetching it. Nothing here may stop an installation
+that would have worked without it.
+
+GitHub's API is not used: it answers a home only 60 times an hour. The
+question goes to the address that git itself asks.
+
+Lines that begin with "SONA-SAY:" are said aloud (sona-install-speech.py,
+and sona_fromwindows.py in the installer for Windows). With "--log-format
+internal-json", as both installers ask for it, Nix's messages are read here
+(class Nix), and what matters goes on as plain lines: what Nix does, its
+warnings and faults, and "SONA-DONE 0.37" for how far it is, which starts
+again from nothing after "SONA-AGAIN"."""
+
+import fcntl
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
+
+GITHUB = os.environ.get("SONA_GITHUB", "https://github.com")
+FILES = os.environ.get("SONA_GITHUB_FILES", "https://raw.githubusercontent.com")
+# On the full disc only.
+FULL_DISC = os.environ.get("SONA_FULL_DISC", "/etc/sona/full-disc")
+PINS = "sona-app-pins.json"
+# Not on the new disk: this is the live disc's own memory.
+WORK = os.environ.get("SONA_INSTALL_WORK", "/run/sona-nixos-install")
+# So many seconds Nix has to stop by itself.
+STOP_WAIT = int(os.environ.get("SONA_STOP_WAIT", "15"))
+MONTHS = ("January February March April May June July August September October "
+          "November December").split()
+
+
+def log(text):
+    print("sona-nixos-install: " + text, flush=True)
+
+
+def say(text):
+    print("SONA-SAY: " + text, flush=True)
+
+
+def day(seconds):
+    t = time.gmtime(seconds)
+    return f"{MONTHS[t.tm_mon - 1]} {t.tm_mday}"
+
+
+def after(argv, name):
+    """What follows NAME in the arguments, or None."""
+    return argv[argv.index(name) + 1] if name in argv[:-1] else None
+
+
+def text_of(folder, name):
+    """A file's text, or None when there is no such file."""
+    try:
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def put(folder, files):
+    """Writes {name: text} into FOLDER, each whole or not at all: the disk
+    may be full. A file whose text is None goes."""
+    for name, text in files.items():
+        path = os.path.join(folder, name)
+        if text is None:
+            if os.path.exists(path):
+                os.remove(path)
+            continue
+        try:
+            with open(path + ".new", "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(path + ".new", path)
+        except OSError:
+            if os.path.exists(path + ".new"):
+                os.remove(path + ".new")
+            raise
+
+
+def sona_in(lock):
+    """The entry of a flake.lock that says which Sona a computer has."""
+    nodes = lock["nodes"]
+    return nodes[nodes[lock["root"]]["inputs"]["sona"]]
+
+
+def download(address):
+    request = urllib.request.Request(address, headers={"User-Agent": "git/2 (sona-nixos-install)"})
+    with urllib.request.urlopen(request, timeout=20) as answer:
+        return answer.read(50_000_000)
+
+
+def newest_commits(owner, repo):
+    """{branch: its newest commit} on GitHub, as git asks for it."""
+    answer = download(f"{GITHUB}/{owner}/{repo}.git/info/refs?service=git-upload-pack")
+    return {branch.decode(): commit.decode() for commit, branch in
+            re.findall(rb"([0-9a-f]{40}) refs/heads/(\S+)\n", answer)}
+
+
+def newer_lock(folder, mine, commit):
+    """The text of a flake.lock with the Sona of COMMIT, or None when the
+    disc's own is as new, or newer. MINE: the disc's own entry."""
+    source, have = mine["original"], mine["locked"]
+    if commit == have.get("rev"):
+        log("the disc has the newest Sona")
+        return None
+    # In a folder with nothing else in it: Nix copies the whole folder.
+    shutil.rmtree(WORK, ignore_errors=True)
+    os.makedirs(WORK, mode=0o700)
+    for name in ("flake.nix", "flake.lock"):
+        shutil.copyfile(os.path.join(folder, name), os.path.join(WORK, name))
+    # Not as Nix writes it: the installer takes the first line that begins
+    # with "error:" for the reason why an installation failed.
+    ask_nix(600, "flake", "lock", "path:" + os.path.realpath(WORK), "--override-input", "sona",
+            f"github:{source['owner']}/{source['repo']}/{commit}")
+    text = text_of(WORK, "flake.lock")
+    newer = sona_in(json.loads(text))
+    if newer["original"] != source or newer["locked"].get("rev") != commit:
+        raise ValueError("Nix wrote another Sona than the one asked for")
+    if newer["locked"]["lastModified"] <= have["lastModified"]:
+        log(f"the disc's Sona, from {day(have['lastModified'])}, is newer than {commit}")
+        return None
+    say(f"A newer Sona is out, from {day(newer['locked']['lastModified'])}. It is installed, instead of "
+        f"the one on this disc, from {day(have['lastModified'])}.")
+    return text
+
+
+def app_versions(owner, repo, commit):
+    """The newest list of app versions, as Sona Manager takes it."""
+    text = download(f"{FILES}/{owner}/{repo}/{commit}/app-pins.json").decode()
+    pins = json.loads(text)
+    if pins["version"] != 1 or not isinstance(pins["from"]["lastModified"], int):
+        raise ValueError("this disc does not know that kind of list")
+    return text
+
+
+def newest(folder):
+    """What the new computer's settings in FOLDER need for the newest Sona:
+    {file name: its text}. Nothing when the disc's own is installed."""
+    mine = sona_in(json.loads(text_of(folder, "flake.lock")))
+    source, have = mine["original"], day(mine["locked"]["lastModified"])
+    if os.path.exists(FULL_DISC):
+        say(f"This disc carries all of Sona. It is installed as it is here, from {have}. Its first "
+            "update brings what is newer.")
+        return {}
+    if source.get("type") != "github":
+        log("the new computer does not get its Sona from GitHub")
+        return {}
+    owner, repo = source["owner"], source["repo"]
+    files = {}
+    try:
+        commits = newest_commits(owner, repo)
+        lock = newer_lock(folder, mine, commits[source.get("ref", "main")])
+        if lock:
+            files["flake.lock"] = lock
+    except Exception as trouble:    # whatever it is: the disc's own can still be installed
+        log(f"the newest Sona could not be looked up: {trouble!r}")
+        say(f"The newest Sona could not be looked up, so the one on this disc, from {have}, is "
+            "installed. Its first update brings what is newer.")
+        return {}
+    try:
+        files[PINS] = app_versions(owner, repo, commits["app-pins"])
+    except Exception as trouble:    # the same
+        log(f"the newest app versions could not be looked up, so the first update brings them: {trouble!r}")
+    return files
+
+
+def generations(root):
+    folder = os.path.join(root, "nix/var/nix/profiles")
+    try:
+        return {os.path.join(folder, n) for n in os.listdir(folder) if re.fullmatch(r"system(-\d+-link)?", n)}
+    except OSError:
+        return set()
+
+
+class Nix:
+    """What Nix's messages for programs say: the lines that a person can
+    read, and how far the installation is.
+
+    It counts bytes. The installer's own count (NixProgress in Calamares'
+    nixos module) goes by the number of packages: it was at 90 percent after
+    one minute of ten, when only Sona's sources were copied, and stood still
+    from then on. It also looked at every single message, and Nix sends one
+    for each few hundred bytes: 25 million in one installation. So they are
+    taken here in large pieces, and of all that a piece tells about one
+    package only the last one counts."""
+
+    # The kinds of work and of results in those messages (Nix, logging.hh).
+    COPY_PATH, REALISE, BUILDS, PROGRESS, EXPECTED = 100, 102, 104, 105, 106
+    FLOOD = b'"type":105}'
+    # Measured with 2 cores and 4 GB: working out the new system takes about
+    # a sixth of the time, copying two thirds, and building the rest.
+    PLAN, COPYING, BUILDING = 0.15, 0.65, 0.20
+    # What is copied while the new system is worked out (the sources), and
+    # how much has to be missing before it is the new system itself.
+    SOURCES, SYSTEM = 2_700_000_000, 4_000_000_000
+
+    def __init__(self):
+        self.rest = b""         # a line that has not come to its end yet
+        self.kinds = {}         # what runs: its number and its kind
+        self.now = {}           # each copy that runs: its bytes so far
+        self.copied = 0         # the bytes of those that ended
+        self.expected = {}      # the bytes that each round of work has to copy
+        self.builds = {}        # and its builds: done, and all of them
+        self.before = None      # bytes copied before the new system was known
+        self.done = 0.0         # how far it is, from 0 to 1; never less than before
+
+    def read(self, piece):
+        """The lines to show from the next PIECE of what Nix wrote."""
+        lines = (self.rest + piece).split(b"\n")
+        self.rest = lines.pop()
+        # Of the flood, the last message about each package.
+        flood = {line.rpartition(b'"id":')[2]: line for line in lines if line.endswith(self.FLOOD)}
+        shown = []
+        for line in lines:
+            if line.endswith(self.FLOOD):
+                continue
+            # What came before the end of a copy counts, so before the line.
+            if b'"action":"stop"' in line and flood:
+                number = line.rpartition(b'"id":')[2].removesuffix(b"}")
+                late = flood.pop(number + b"," + self.FLOOD, None)
+                if late:
+                    self.message(late)
+            shown += self.message(line)
+        for line in flood.values():
+            self.message(line)
+        self.count()
+        return shown
+
+    def message(self, line):
+        """Takes one message in. What a person can read of it, in a list."""
+        text = line.decode("utf-8", "replace").rstrip()
+        if not text.startswith("@nix "):
+            return [text] if text else []
+        try:
+            told = json.loads(text[5:])
+            action, number, fields = told["action"], told.get("id"), told.get("fields", [])
+            if action == "start":
+                self.kinds[number] = told.get("type")
+                return self.plain(told.get("text"), told.get("level", 9) <= 3)
+            if action == "msg":
+                return self.plain(told.get("msg"), told.get("level", 9) <= 1)
+            kind = self.kinds.get(number)
+            if action == "stop":
+                self.kinds.pop(number, None)
+                self.copied += self.now.pop(number, 0)
+            elif action == "result" and told["type"] == self.PROGRESS and kind == self.COPY_PATH:
+                self.now[number] = fields[0]
+            elif action == "result" and told["type"] == self.PROGRESS and kind == self.BUILDS:
+                self.builds[number] = fields[0], fields[1]
+            elif action == "result" and told["type"] == self.EXPECTED and kind == self.REALISE \
+                    and fields[0] == self.COPY_PATH:
+                self.expected[number] = fields[1]
+        except (ValueError, LookupError, TypeError):
+            pass                # a message of a newer Nix: not needed
+        return []
+
+    @staticmethod
+    def plain(text, wanted):
+        # Without the colours that Nix gives its faults.
+        return re.sub(r"\x1b\[[0-9;]*m", "", text).splitlines() if text and wanted else []
+
+    def count(self):
+        copied = self.copied + sum(self.now.values())
+        missing = sum(self.expected.values()) - copied
+        if self.before is None and missing > self.SYSTEM:
+            self.before = copied
+        if self.before is None:
+            done = self.PLAN * min(1, copied / self.SOURCES)
+        else:
+            copied -= self.before
+            built, builds = (sum(n) for n in zip(*self.builds.values())) if self.builds else (0, 0)
+            # Most builds are small ones, done while the copying goes on. The
+            # long ones come at the end: hence the third power.
+            done = (self.PLAN + self.COPYING * copied / max(1, copied + missing)
+                    + self.BUILDING * (built / max(1, builds)) ** 3)
+        self.done = max(self.done, min(done, 0.99))
+
+
+def told_to_stop(*_):
+    raise SystemExit(128 + signal.SIGTERM)
+
+
+def run(command, follow, group=True, **how):
+    """Runs COMMAND, and FOLLOW(it), which reads what it says: its exit
+    status. When this program is told to stop, or the installer that reads
+    what is said here is gone, nothing goes on of all that it started."""
+    running, early = None, []
+    # Until the program is known here, a signal to stop is only noted.
+    before = signal.signal(signal.SIGTERM, lambda *_: early.append(True))
+    try:
+        # In a group of its own, so that all of it can be stopped together.
+        running = subprocess.Popen(command, process_group=0 if group else None, **how)
+        signal.signal(signal.SIGTERM, told_to_stop)
+        if early:
+            told_to_stop()
+        follow(running)
+        return running.wait()
+    except BaseException:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if running:
+            stop(running, group)
+        raise
+    finally:
+        signal.signal(signal.SIGTERM, before)
+
+
+def install(argv):
+    """nixos-install itself: its exit status."""
+    program = shutil.which("nixos-install") or "/run/current-system/sw/bin/nixos-install"
+    if after(argv, "--log-format") == "internal-json":
+        return run([program, *argv], watch, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    # In a terminal it may ask for a password, and only the terminal's own
+    # group can read what is typed.
+    return run([program, *argv], lambda running: running.wait(), group=False)
+
+
+def ask_nix(seconds, *command):
+    """A Nix command of at most so many SECONDS. Its words go into the log."""
+    until = time.monotonic() + seconds
+    said = []
+
+    def follow(running):
+        for piece in pieces(running):
+            said.append(piece)
+            if time.monotonic() > until:
+                raise subprocess.TimeoutExpired("nix " + command[0], seconds)
+    status = run(["nix", "--extra-experimental-features", "nix-command flakes", *command], follow,
+                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for line in b"".join(said).decode("utf-8", "replace").splitlines():
+        log(line)
+    if status:
+        raise subprocess.CalledProcessError(status, "nix " + command[0])
+
+
+def stop(running, group):
+    """Ends a program, and all that it started, such as Nix. Whoever cancels an
+    installation and begins again would otherwise have the first one still
+    writing to the disk that the second one erases."""
+    if not group:
+        running.terminate()
+        running.wait()
+        return
+    for how, seconds in (signal.SIGTERM, STOP_WAIT), (signal.SIGKILL, STOP_WAIT):
+        try:
+            os.killpg(running.pid, how)
+            for _ in range(seconds * 10):
+                running.poll()      # or the group is never empty
+                os.killpg(running.pid, 0)
+                time.sleep(0.1)
+        except ProcessLookupError:
+            return
+
+
+def pieces(running):
+    """What a program says, as it comes, until it ends; nothing (b"") for a
+    second without a word. Raises BrokenPipeError when nobody reads any more
+    what is said here."""
+    pipe = running.stdout.fileno()
+    try:
+        fcntl.fcntl(pipe, fcntl.F_SETPIPE_SZ, 1 << 20)      # fewer, larger pieces
+    except OSError:
+        pass
+    look = select.poll()
+    look.register(pipe, select.POLLIN)
+    look.register(1, 0)     # tells only that there is nobody at the other end
+    while True:
+        ready = dict(look.poll(1000))
+        if 1 in ready:
+            raise BrokenPipeError("the installer is gone")
+        if ready:
+            piece = os.read(pipe, 1 << 20)
+            if not piece:
+                return
+            yield piece
+        elif running.poll() is None:
+            yield b""
+        else:
+            return      # it ended, but a program that it started keeps the pipe
+
+
+def watch(running):
+    """Passes on what matters of Nix's messages until nixos-install ends."""
+    messages, told, at = Nix(), 0.0, 0.0
+    for piece in pieces(running):
+        for line in messages.read(piece):
+            print(line, flush=True)
+        if messages.done >= told + 0.001 and time.monotonic() >= at + 0.5:
+            told, at = messages.done, time.monotonic()
+            print(f"SONA-DONE {told:.3f}", flush=True)
+    for line in messages.read(b"\n"):      # a last line without its end
+        print(line, flush=True)
+
+
+def put_back(folder, discs):
+    """Puts back what the disc had. False when that can't be done."""
+    try:
+        put(folder, discs)
+        return True
+    except OSError as trouble:
+        log(f"the disc's Sona could not be put back: {trouble}")
+        return False
+
+
+def main(argv):
+    root = after(argv, "--root") or "/mnt"
+    folder = (after(argv, "--flake") or "").split("#")[0].removeprefix("path:")
+    files, discs = {}, {}
+    if folder:
+        try:
+            files = newest(folder)
+            discs = {name: text_of(folder, name) for name in files}
+            put(folder, files)
+        except Exception as trouble:    # the same
+            log(f"the disc's Sona is installed: {trouble!r}")
+            put_back(folder, discs)
+            files = {}
+    there = generations(root)
+    status = install(argv)
+    if status <= 0 or not files:
+        return status if status >= 0 else 128 - status
+    if "flake.lock" in files:
+        say("The newest Sona could not be installed. Now the one on this disc is tried. Its first "
+            "update brings what is newer.")
+    else:
+        say("The newest versions of the apps could not be installed. Now the ones on this disc are "
+            "tried. The first update brings what is newer.")
+    # What the first try left on the new disk goes, so that the start menu
+    # does not offer it and the second try has the room. First of all: the
+    # disk may be full, and then not even a small file can be written.
+    try:
+        for link in generations(root) - there:
+            os.remove(link)
+        ask_nix(900, "store", "gc", "--store", root)
+    except (OSError, subprocess.SubprocessError) as trouble:
+        log(f"the first try could not be cleared away: {trouble}")
+    if not put_back(folder, discs):
+        return status
+    print("SONA-AGAIN", flush=True)
+    status = install(argv)
+    return status if status >= 0 else 128 - status
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        os._exit(1)     # the installer is gone, and there is nobody to tell why

@@ -1,0 +1,2 @@
+/* "About", on the dark side of the window: black on dark blue without this. */
+#aboutButton { color: #ffffff; }

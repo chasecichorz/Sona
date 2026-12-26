@@ -3160,8 +3160,45 @@
           # The installer still takes Sona's changes (installer.nix). Each
           # one is fitted to a line of the NixOS installer and stops this
           # build if that line has moved, and the installer that comes out
-          # must still be a program Python can read.
-          installer = self.nixosConfigurations.sona-iso.pkgs.calamares-nixos-extensions;
+          # must still be a program Python can read. The change to the pages
+          # of Calamares is applied here, but not compiled, which takes some
+          # minutes: that is part of making a disc, and the daily refresh
+          # does it with each new NixOS. The tests of the disc's own programs
+          # are here too, and not in "programs": the disc must not hold back
+          # what installed computers get.
+          installer =
+            let
+              disc = self.nixosConfigurations.sona-iso.pkgs;
+              bigDisc = (self.nixosConfigurations.sona-iso.extendModules {
+                modules = [ ./mega-iso.nix ];
+              }).pkgs;
+            in
+            pkgs.runCommand "sona-installer-check"
+              {
+                tests = pkgs.runCommand "sona-installer-tests" { nativeBuildInputs = [ pkgs.python3 pkgs.nix ]; } ''
+                  # The window that joins Wi-Fi first, on a hidden display. On
+                  # the big disc it can go on without the internet
+                  # (checks/installer-wifi-window-test.py).
+                  GI_TYPELIB_PATH=${lib.makeSearchPath "lib/girepository-1.0" (map (p: p.out) (with pkgs; [ gtk3 glib gdk-pixbuf pango harfbuzz at-spi2-core gobject-introspection ]))} \
+                    ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ])}/bin/python3 ${./checks/installer-wifi-window-test.py} ${sonaTestRoot} \
+                    ${pkgs.xvfb}/bin/Xvfb $(mktemp -d)
+                  # What the installer says aloud: each step, that it still
+                  # works when its log stands still, and how it ended. And the
+                  # names that can be typed there, read by the real Nix
+                  # (checks/installer-speech-test.py).
+                  python3 ${./checks/installer-speech-test.py} ${sonaTestRoot}
+                  # A new computer starts with the newest Sona and apps, or
+                  # with the disc's when they can't be had
+                  # (checks/installer-newest-test.py).
+                  python3 ${./checks/installer-newest-test.py} ${sonaTestRoot}
+                  touch $out
+                '';
+                parts = [
+                  disc.calamares-nixos-extensions
+                  bigDisc.calamares-nixos-extensions
+                  (pkgs.applyPatches { name = "calamares-spoken"; inherit (disc.calamares) src patches; })
+                ];
+              } "echo $parts > $out";
         };
     };
 }

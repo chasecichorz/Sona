@@ -25,8 +25,8 @@
 #      gh workflow run weekly-release.yml
 #
 # Each time, main's newest commit must pass the same checks every pull
-# request must pass (AGENTS.md): the programs, hardware, installer and
-# linda-sources checks, and a whole Sona system and the install disc must
+# request must pass (AGENTS.md), but for those of the install disc: the
+# programs, hardware and linda-sources checks, and a whole Sona system must
 # evaluate. Only then is stable moved forward to that exact commit
 # (tools/promote-stable.sh, which can also be run anywhere by hand). If
 # the checks fail, stable stays as it was, this job fails (GitHub sends

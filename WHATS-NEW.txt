@@ -10,6 +10,66 @@ says.
 December 25, 2026
 -----------------
 
+- Installing Sona: a new computer now starts with the newest Sona and the
+  newest apps, however old the install disc is. Before, it got the versions
+  from the day the disc was made, and the first update then fetched nearly
+  everything a second time. If the newest can't be had, the Sona on the
+  disc is installed, as before. And the installer is no longer silent for
+  long: when there was nothing to say for a minute, it says that it is
+  still working, for how long, and how far it is. It says when it is all
+  done, and if the installer closed by itself. This comes with the next
+  install disc; nothing changes on a computer that already runs Sona.
+
+- The installer's pages were made for screen readers. Each page now says
+  its name and starts on its first question. Every box, list and button
+  has a name: before, the fields for your name and password had none, and
+  two buttons were both called "Change". What is wrong is said when you
+  leave a field, such as "Your passwords do not match", and Alt+N says so
+  when the next page is not available yet. The pictures of the disk are
+  told in words, and the arrow keys choose a partition there and set how
+  much room Sona gets beside another system. The summary, with the disk
+  that will be erased, is read to you when it opens; before, nothing was
+  read there. The percentages are true now: they stood at 90 for most of
+  the time. The installer asks for less: one password instead of two, as
+  short as you like, and nothing about swap space and file systems, unless
+  you partition by hand. At the end, Alt+D restarts the computer. And its
+  name is Sona, not NixOS. This too comes with the next install disc.
+
+- The installer no longer closes suddenly when you choose a partition with
+  the arrow keys. That happened only with a screen reader running. If an
+  installation fails, the window says why in one sentence, and you can try
+  again at once. Before, only "Manual partitioning" was offered then, until
+  you restarted the computer. Cancel ends an installation with everything
+  it was doing in the background. And a name with a quotation mark or a
+  colon in it no longer makes an installation fail. This too comes with the
+  next install disc.
+
+- "Erase disk" in the installer touches only the disk you chose. Before, if
+  you had first changed another disk under "Manual partitioning" and then
+  gone back, those changes were made too, and only the summary named them.
+  The first disk with enough room for Sona is now chosen when the page
+  opens. A disk that is too small says so, and "Erase disk" is not offered
+  there. If you go back from the summary and choose something else, only
+  that is done. Before, a leftover of your first choice could make the
+  installation fail, when the disk was erased already. On an older computer
+  that starts without UEFI, what starts Sona is now put on the disk you
+  chose. Before, it went to the first disk, which can be a memory card.
+  Such a computer also finds that disk again when the disks change places,
+  as they can when the USB stick is out. Before, its updates could stop
+  working then. The buttons for volume groups (LVM) under "Manual
+  partitioning" are gone, because making one could close the installer.
+  This too comes with the next install disc.
+
+- Sona's big disc, the one with all of Sona on it, can now be installed
+  without the internet. The window that looks for Wi-Fi has a button for
+  that there: Install without the internet, Alt+I. Before, the installer
+  did not go on without a connection, although it needed none. This comes
+  with the next big disc.
+
+- An update or an installation goes on sooner after the internet dropped
+  for a moment. A download that had died was only begun again after five
+  minutes, with nothing to hear. Now it takes one.
+
 - Sona Telegram has a new window, laid out like Unigram, the Telegram
   program for Windows, with its keys: your chats on the left, the open
   chat on the right, and a menu on everything (the menu key, or

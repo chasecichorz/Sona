@@ -16,13 +16,18 @@ keep      (after NETWORK) keep the installed disk, DISK.qcow2 in the
           does). The account "tester" then has the password "testerpw" and
           root "rootpw", and the installed system talks on its serial line.
 
+MEM=4096 CPUS=2 in the environment make the machine as weak as an old
+laptop: 4 GB of memory and two cores (left out: 10 GB and eight).
+
 The disc is started with no window and no sound card, so nothing is seen or
 heard on this computer. On its serial line the script does what the
 installer does once Install is pressed: one partition on an empty virtual
 disk, nixos-generate-config, the files of /run/current-system/sw/share/
 sona-install in /etc/nixos with sona-programs.json for the choice, and then
-the installer's own command, nixos-install --flake /etc/nixos#sona. It does
-not click through the installer's windows.
+the installer's own command, sona-nixos-install --flake /etc/nixos#sona (or
+nixos-install, on a disc older than that). It does not click through the
+installer's windows. It says which Sona the new computer got: the disc's,
+or a newer one from GitHub.
 
 It ends with exit status 0 when Sona was installed and 1 when not, prints
 each step, and keeps everything the machine wrote in a log file whose name
@@ -134,7 +139,8 @@ def main():
     env.pop("DISPLAY", None)
     env.pop("WAYLAND_DISPLAY", None)
     machine = subprocess.Popen(
-        ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-m", "10240", "-smp", "8",
+        ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-m", os.environ.get("MEM", "10240"),
+         "-smp", os.environ.get("CPUS", "8"),
          "-display", "none", "-monitor", "none", "-audio", "none",
          "-serial", "unix:" + line + ",server=on,wait=off",
          "-cdrom", iso,
@@ -259,11 +265,17 @@ def install(machine, line, choice, net, say, log, keep=False):
         if status != 0:
             say("FAIL at: " + step[:80] + "\n" + out[-1500:])
             return 1
-    say("Installing %s Sona, as the installer does (nixos-install --flake /mnt/etc/nixos#sona)" % choice.capitalize())
+    status, out = run("command -v sona-nixos-install")
+    program = "sona-nixos-install" if status == 0 else "nixos-install"
+    say("Installing %s Sona, as the installer does (%s --flake /mnt/etc/nixos#sona)" % (choice.capitalize(), program))
+    # With its messages for programs, as the installer's window asks for them;
+    # how far it is gets the time in front.
     began = time.time()
-    status, out = run("nixos-install --no-root-passwd --root /mnt --option build-dir /nix/var/nix/builds "
-                      "--flake /mnt/etc/nixos#sona > /tmp/install.log 2>&1; r=$?; "
-                      "grep -v '^copying path' /tmp/install.log | tail -n 25; (exit $r)", 3 * 3600)
+    status, out = run(program + " --no-root-passwd --root /mnt --option build-dir /nix/var/nix/builds "
+                      "--log-format internal-json --flake /mnt/etc/nixos#sona 2>&1 | "
+                      "while IFS= read -r line; do case $line in SONA-DONE*) echo \"$SECONDS $line\";; "
+                      "*) printf '%s\\n' \"$line\";; esac; done > /tmp/install.log; r=${PIPESTATUS[0]}; "
+                      "grep -v '^copying path\\|SONA-DONE' /tmp/install.log | tail -n 25; (exit $r)", 3 * 3600)
     minutes = (time.time() - began) / 60
     clean = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", out).replace("\r", "")
     if status != 0:
@@ -271,6 +283,25 @@ def install(machine, line, choice, net, say, log, keep=False):
         say("RESULT: %s Sona, %s: NOT INSTALLED" % (choice.capitalize(), net))
         return 1
     say("RESULT: %s Sona, %s: installed in %.0f minutes" % (choice.capitalize(), net, minutes))
+    # An installer that says how far it is has to be right about it: 50
+    # percent when half of the time has gone, more or less.
+    status, out = run("grep -a SONA-DONE /tmp/install.log | awk '{ p = int($3 * 10); if (p > last) "
+                      "{ last = p; printf \"AT %d %d.\\n\", p * 10, $1 } }'; echo ENDED $SECONDS.")
+    course = re.findall(r"AT (\d+) (\d+)\.", out)
+    if course:
+        say("How far it said it was, and when: " + ", ".join(
+            "%s percent after %d:%02d" % (p, *divmod(int(s) - int(course[0][1]), 60)) for p, s in course))
+    status, out = run("echo USED $(df --output=used -B1 /mnt | tail -n 1).")
+    used = re.search(r"USED (\d+)\.", out)
+    if used:
+        say("It takes %.1f GB of the new disk" % (int(used.group(1)) / 1e9))
+    status, out = run("grep SONA-SAY /tmp/install.log; nix --extra-experimental-features nix-command eval --impure "
+                      "--raw --expr 'let s = (builtins.fromJSON (builtins.readFile /mnt/etc/nixos/flake.lock))"
+                      ".nodes.sona.locked; in \"WHICH ${s.type} ${s.rev or s.path} of ${toString s.lastModified}.\"'")
+    which = re.search(r"WHICH (\S+) (\S+) of (\d+)\.", out)
+    say("The new computer's Sona: " + ("%s %s, from %s" % (which.group(1), which.group(2), time.strftime(
+        "%B %d %H:%M", time.gmtime(int(which.group(3))))) if which else "not found\n" + out[-600:]))
+    say("Said about it: " + (" ".join(line.strip() for line in re.findall(r"SONA-SAY: (.*)", out)) or "nothing"))
     if keep:
         # As the installer sets the person's password (and root's, for the
         # test's serial line).

@@ -4,12 +4,16 @@
 # Sona is chosen, it puts a small flake.nix (installer/flake.nix) and its
 # flake.lock in the new computer's /etc/nixos and installs from them. That
 # flake gets Sona from github:sona-linux/Sona/stable (the weekly
-# version), locked to the exact Sona this ISO was built from, and "Update
+# version). The new computer starts with the newest one there
+# (installer/sona-nixos-install.py), or with the exact Sona this ISO was
+# built from, when that is newer or the newest can't be had. "Update
 # everything" later brings new Sona versions. (The disc itself is built
 # from main, so it can be some days newer than stable; the first updates
-# then keep it until stable is newer: hold_back in sona-tools/sona.) Installing still needs the internet (the new computer's
-# system has parts the live disc doesn't carry), so "Install Sona" first
-# offers to join a Wi-Fi network (installer/sona-start-installer.py).
+# then keep it until stable is newer: hold_back in sona-tools/sona.)
+# Installing needs the internet (the new computer's system has parts the
+# live disc doesn't carry), so "Install Sona" first offers to join a Wi-Fi
+# network (installer/sona-start-installer.py). Not so on the big disc
+# (sona.fullDisc, mega-iso.nix), which has every part on it.
 
 { config, lib, pkgs, sonaInputs, sonaSelf, ... }:
 
@@ -54,6 +58,13 @@ let
     cp ${./README.txt} $dest/README.txt
   '';
 
+  # nixos-install, with the newest Sona. Not only for the installer's own
+  # window: the Sona Linux Installer for Windows runs it too.
+  sona-nixos-install = pkgs.runCommand "sona-nixos-install" { } ''
+    install -Dm755 ${./installer/sona-nixos-install.py} $out/bin/sona-nixos-install
+    sed -i '1s|.*|#!${pkgs.python3}/bin/python3|' $out/bin/sona-nixos-install
+  '';
+
   # What "Install Sona" runs: when the internet doesn't work yet, a window
   # to join a Wi-Fi network comes first (installer/sona-start-installer.py),
   # because installing needs the internet and the installer itself has no
@@ -96,12 +107,32 @@ let
   };
 in
 {
+  imports = [
+    {
+      options.sona.fullDisc = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Whether this install disc has every part of the new computer on it,
+          so that Sona can be installed without the internet.
+        '';
+      };
+    }
+  ];
+
   nixpkgs.overlays = [
     (final: prev: {
       calamares-nixos-extensions = prev.calamares-nixos-extensions.overrideAttrs (old: {
         postInstall = (old.postInstall or "") + ''
-          ${final.python3}/bin/python3 ${./installer/patch-calamares.py} $out ${./installer/sona-hardware.py}
+          cp -r ${./installer/branding} $out/share/calamares/branding/sona
+          ${final.python3}/bin/python3 ${./installer/patch-calamares.py} $out ${./installer/sona-hardware.py} ${lib.optionalString config.sona.fullDisc "full-disc"}
         '';
+      });
+      # The installer's pages for a screen reader: every box and list has a
+      # name, a page that opens is said, pictures of the disk are told in
+      # words, and what is wrong is said. The patch says more at its top.
+      calamares = prev.calamares.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ./installer/calamares-spoken.patch ];
       });
       # NixOS starts the installer when the live disc starts, and lists it
       # as "Install System", with calamares-nixos's own menu entry. Both now
@@ -121,7 +152,21 @@ in
     })
   ];
 
-  environment.systemPackages = [ sona-install sona-start-installer install-sona-menu test-computer-menu ];
+  environment.systemPackages = [ sona-install sona-nixos-install sona-start-installer install-sona-menu
+                                 test-computer-menu ];
+
+  # What installer/sona-nixos-install.py and installer/sona-start-installer.py
+  # look for.
+  environment.etc."sona/full-disc" = lib.mkIf config.sona.fullDisc { text = ""; };
+
+  # Not on the live disc: the welcome tour, which opened on top of the
+  # installer's first question, and the look for updates. Both come on the
+  # installed computer.
+  environment.extraSetup = ''
+    rm -f $out/etc/xdg/autostart/sona-welcome.desktop $out/etc/xdg/autostart/sona-update-check.desktop
+  '';
+  environment.etc."xdg/autostart/sona-welcome.desktop".enable = lib.mkForce false;
+  environment.etc."xdg/autostart/sona-update-check.desktop".enable = lib.mkForce false;
 
   # NetworkManager's check for a sign-in page (a hotel's or school's Wi-Fi
   # that wants you to sign in on a web page first), on the live disc only,
@@ -140,7 +185,7 @@ in
   systemd.services.sona-install-speech = {
     description = "Say what the Sona installer is doing";
     wantedBy = [ "multi-user.target" ];
-    path = [ pkgs.util-linux pkgs.coreutils pkgs.speechd ];
+    path = [ pkgs.speechd ];
     serviceConfig = {
       ExecStart = "${pkgs.python3}/bin/python3 ${./installer/sona-install-speech.py} ${config.services.displayManager.autoLogin.user}";
       Restart = "always";

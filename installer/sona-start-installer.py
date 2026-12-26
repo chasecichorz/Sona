@@ -12,6 +12,9 @@
 # installer starts as soon as the internet works. Plugging in a network
 # cable while the window is open does the same.
 #
+# The big disc (mega-iso.nix) has every part of the new computer on it. There
+# the window has one more button, "Install without the internet" (Alt+I).
+#
 #   sona-start-installer [COMMAND...]   COMMAND is what starts the
 #                                       installer: pkexec calamares if left out
 #
@@ -46,6 +49,8 @@ import time
 import urllib.request
 
 INSTALLER = ["pkexec", "calamares"]
+# On the big disc only (installer.nix).
+FULL_DISC = os.environ.get("SONA_FULL_DISC", "/etc/sona/full-disc")
 
 # Where the internet is looked for: where installing gets Sona's parts and
 # Sona itself. Real web requests, with the certificate checked: a hotel's
@@ -832,6 +837,11 @@ INTRO = ("Installing Sona needs the internet. Choose your Wi-Fi network in the l
          "and press Enter, then type its password. Or plug in a network cable. The "
          "installer starts as soon as the internet works. Escape stops installing, after "
          "asking.")
+INTRO_FULL = ("All of Sona is on this disc, so it can be installed without the internet: press "
+              "Alt+I for that. To have your Wi-Fi on the new computer too, choose your network "
+              "in the list and press Enter, then type its password. The installer starts as "
+              "soon as the internet works. Escape stops installing, after asking.")
+WITHOUT = " Or press Alt+I to install without the internet."
 
 
 def window_main(installer):
@@ -840,9 +850,13 @@ def window_main(installer):
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gdk, GLib, Gtk
 
+    full = os.path.exists(FULL_DISC)
+    intro = INTRO_FULL if full else INTRO
+
     class Window(Gtk.Window):
         def __init__(self):
-            super().__init__(title="Connect to the internet to install Sona")
+            super().__init__(title="Connect to the internet, or install Sona without it" if full
+                             else "Connect to the internet to install Sona")
             self.go = False
             self.busy = False
             self.doing = ""          # what is being waited for, for "Still ..."
@@ -863,7 +877,7 @@ def window_main(installer):
 
             self.intro = Gtk.Label(xalign=0)
             self.intro.set_line_wrap(True)
-            self.intro.set_text(INTRO)
+            self.intro.set_text(intro)
             box.pack_start(self.intro, False, False, 0)
 
             label = Gtk.Label(label="_Wi-Fi networks, strongest first:", xalign=0,
@@ -913,7 +927,12 @@ def window_main(installer):
             self.look_button.connect("clicked", lambda *_: self.look())
             self.cancel_button = Gtk.Button.new_with_mnemonic("Cancel installing")
             self.cancel_button.connect("clicked", lambda *_: self.cancel())
-            for b in (self.connect_button, self.look_button, self.cancel_button):
+            shown = [self.connect_button, self.look_button, self.cancel_button]
+            if full:
+                without = Gtk.Button.new_with_mnemonic("_Install without the internet")
+                without.connect("clicked", lambda *_: self.without())
+                shown.insert(2, without)
+            for b in shown:
                 b.set_size_request(-1, 44)       # big enough for a finger
                 buttons.pack_start(b, False, False, 0)
             box.pack_start(buttons, False, False, 0)
@@ -927,7 +946,7 @@ def window_main(installer):
             self.on_choose()
             self.focus_list()
             # Said after the window's name and the focused line.
-            GLib.timeout_add(1500, lambda: self.say(INTRO) and False)
+            GLib.timeout_add(1500, lambda: self.say(intro) and False)
             GLib.timeout_add(1600, lambda: self.look() and False)
             # A network cable plugged in meanwhile counts too.
             GLib.timeout_add_seconds(5, self.watch)
@@ -952,8 +971,9 @@ def window_main(installer):
         def progress(self, text):
             """From the working thread: a wait has begun."""
             def show():
-                self.doing = text
-                self.say(text)
+                if not self.go:
+                    self.doing = text
+                    self.say(text)
                 return False
             GLib.idle_add(show)
 
@@ -1008,6 +1028,10 @@ def window_main(installer):
         def add_row(self, text, net):
             r = Gtk.ListBoxRow()
             lab = Gtk.Label(label=text, xalign=0)
+            # Why there is no network is a long line: it goes on below
+            # itself, and doesn't make the window wider than the screen.
+            lab.set_line_wrap(True)
+            lab.set_max_width_chars(60)
             lab.set_margin_top(6)
             lab.set_margin_bottom(6)
             r.add(lab)
@@ -1068,7 +1092,7 @@ def window_main(installer):
 
             def work():
                 nets = scan(self.progress)
-                why = "" if nets else trouble()
+                why = "" if nets else trouble() + (WITHOUT if full else "")
                 # Other network is offered whenever there is a card to use.
                 card = wifi_state() not in (None, "", "unavailable", "unmanaged")
                 GLib.idle_add(done, nets, why, card)
@@ -1164,6 +1188,16 @@ def window_main(installer):
                 return False
             threading.Thread(target=work, daemon=True).start()
             return True
+
+        def without(self):
+            """The big disc's other way on. It need not wait for anything: a
+            join that is going on is called off, and its network forgotten."""
+            if self.go:
+                return
+            job, self.job = self.job, None
+            if job:
+                threading.Thread(target=job.cancel).start()
+            self.ready("Installing without the internet.")
 
         def ready(self, said):
             self.go = True
