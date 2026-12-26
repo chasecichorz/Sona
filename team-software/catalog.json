@@ -173,9 +173,9 @@
   },
   "sona-telegram": {
     "name": "Sona Telegram",
-    "about": "Telegram in a window made for screen readers, laid out like Unigram: chats, calls, groups and channels, several accounts, voice messages, reactions, polls, stickers, stories, files and all settings, with spoken notices of new messages. It gets Sona's Telegram API ID by itself",
+    "about": "Telegram in a window made for screen readers, laid out like Unigram: chats, calls, voice chats, groups and channels, several accounts, voice messages, reactions, polls, stickers, stories, files and all settings, with spoken notices of new messages. It gets Sona's Telegram API ID by itself",
     "by": "Chase",
-    "version": "2.3.0",
+    "version": "2.5.0",
     "commands": [
       "sona-telegram"
     ],
