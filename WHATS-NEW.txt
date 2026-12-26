@@ -10,6 +10,12 @@ says.
 December 25, 2026
 -----------------
 
+- Automatic updates (Sona Manager, Services: every night by itself) now
+  go on to their end. Such an update brings a new Sona Manager, and with
+  it a new version of the service that it runs in. So it was stopped in
+  the middle by its own work, and then began once more. And an update
+  that you started yourself could seem to hang for up to an hour, if a
+  daily one began to wait for it in the meantime. Both are mended.
 - Programs that you start with Alt+F2 stay open. Anki and some others
   closed again at once, without a word, because they end together with
   the window that started them, and that was the Run window. From the
