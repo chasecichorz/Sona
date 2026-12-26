@@ -418,6 +418,12 @@
           }
         ];
       };
+      # The big disc: the same with Full Sona and NVIDIA's drivers on it, and
+      # with what it takes to install it without the internet (mega-iso.nix).
+      nixosConfigurations.sona-mega-iso = self.nixosConfigurations.sona-iso.extendModules {
+        modules = [ ./mega-iso.nix ];
+        specialArgs = { inherit sonaSystem; };
+      };
       # The dedicated "Sona Kids" live image (kids-iso.nix): an ordinary
       # Sona that boots straight into the locked kids launcher.
       #     nix build .#sona-kids-iso
@@ -471,9 +477,7 @@
           # The mega disc: the regular disc with Full Sona's programs and
           # NVIDIA's drivers on it (mega-iso.nix), so nothing needs the
           # internet while installing: nix build .#sona-mega-iso
-          sona-mega-iso = (self.nixosConfigurations.sona-iso.extendModules {
-            modules = [ ./mega-iso.nix ];
-          }).config.system.build.isoImage;
+          sona-mega-iso = self.nixosConfigurations.sona-mega-iso.config.system.build.isoImage;
           # Separate live test. Do not use this for the regular installer.
           sona-secure-boot-iso = (self.nixosConfigurations.sona-iso.extendModules {
             modules = [ ./secure-boot/live.nix ];
@@ -3249,9 +3253,7 @@
           installer =
             let
               disc = self.nixosConfigurations.sona-iso.pkgs;
-              bigDisc = (self.nixosConfigurations.sona-iso.extendModules {
-                modules = [ ./mega-iso.nix ];
-              }).pkgs;
+              bigDisc = self.nixosConfigurations.sona-mega-iso.pkgs;
             in
             pkgs.runCommand "sona-installer-check"
               {
@@ -3271,6 +3273,13 @@
                   # with the disc's when they can't be had
                   # (checks/installer-newest-test.py).
                   python3 ${./checks/installer-newest-test.py} ${sonaTestRoot}
+                  # What the big disc carries for an installation without the
+                  # internet (checks/offline-parts-test.py), and the
+                  # installer's own code without its window, which writes the
+                  # settings for that (checks/without-window-test.py).
+                  python3 ${./checks/offline-parts-test.py} ${sonaTestRoot}
+                  python3 ${./checks/without-window-test.py} \
+                    ${bigDisc.calamares-nixos-extensions}/lib/calamares/modules/nixos/main.py ${sonaTestRoot}
                   touch $out
                 '';
                 parts = [

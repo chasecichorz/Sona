@@ -1606,10 +1606,34 @@ a virtual machine.
   off, or with no network card. Run it with "nogithub" before a disc is
   uploaded, and when the installer or what an installation needs changes.
   The big disc's Minimal Sona choice was merged without one installation
-  of it; this is the test that was missing. For the big disc, go through
-  the window too, with no network: it had everything on it, but its Wi-Fi
-  window had no way on without a connection, and the installer asked for
-  one as well.
+  of it; this is the test that was missing. For the big disc run it with
+  "full nonet" and "full deadnet", and go through the window too, with no
+  network: its Wi-Fi window had no way on without a connection, and the
+  installer asked for one as well.
+- "Installing Full Sona from the big disc needs no internet" stood on the
+  website for a week, and was not true until December 26, 2026. Nix takes
+  parts from nowhere when the computer has no address, not even from the
+  disc, unless it is told to ("--option substitute true"). And a part of
+  every system is made on the new computer, out of compilers and "-dev"
+  parts that no running system has (offline-install.nix finds them).
+- That test was run, and it said "installed". It asked bash's PIPESTATUS
+  in a zsh, where it is empty, so every installation counted as a good
+  one. Its other lines told the truth, and were read over: installed in 0
+  minutes, 0.5 GB of the new disk. So: let a test look at what was made,
+  and not at an exit status alone; see it fail once, on purpose; and when
+  a number can't be right, stop there.
+- With that mended the test installed Sona without the internet, and the
+  installer's window still could not. The test wrote the new computer's
+  settings itself, as a copy of what the installer writes, and the copy
+  lacked one line: "programs.firefox.enable". It had lacked others before
+  (December 20). A copy of what a program does tests the copy. Now the
+  test, and the list of what the big disc carries, run the installer's own
+  code (installer/without-window.py). And going through the window once
+  belongs to it still: that is how this was found.
+- The big disc takes 7 GB of memory to work out, for the computers in
+  offline-install.nix, and "nix build" keeps it until the disc is packed.
+  Work it out first, and build the recipe that comes out:
+  nix build "$(nix eval --raw .#packages.x86_64-linux.sona-mega-iso.drvPath)^*"
 
 
 ## 10. Wine and Windows games

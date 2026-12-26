@@ -628,11 +628,15 @@ Installing Sona
    chosen disk and installs Sona there. Check that it's the right disk:
    everything on it is gone afterwards. Sona needs a disk of 32 GB or
    more; a smaller one says so. Further on with Tab,
-   "Encrypt system" asks for a passphrase that you then type at each
-   start, and "Current" and "After" tell what is on the disk now and what
-   will be on it. When the disk has partitions already, there is more to
-   choose from. "Replace a partition" puts Sona in the place of one: pick
-   it with the arrow keys under "Current" (Tab alone picks nothing there).
+   "Encrypt system" asks for a passphrase. The computer then waits for it
+   at each start before it can speak, so there is nothing to hear: turn it
+   on, wait a minute, type the passphrase and press Enter. A wrong one
+   makes no sound either. If Sona doesn't speak three minutes later, type
+   it once more. "Current" and "After" tell what is on the disk now and
+   what will be on it. When the disk has partitions already, there is more
+   to choose from. "Replace a partition" puts Sona in the place of one:
+   pick it with the arrow keys under "Current" (Tab alone picks nothing
+   there).
    "Install alongside" makes one smaller, and puts Sona beside it: pick it
    in the same way, then Tab goes to the border between the two, and the
    arrow keys move it.
@@ -3977,6 +3981,15 @@ own page on GitHub says how to get it there.
   the main menu, has all calls so far. Settings, Calls: who may call you,
   whether it rings here, the microphone and the speaker. You talk without
   a picture.
+- Voice chats of groups, and live streams of channels: the list of chats
+  says "voice chat now" when one goes on. In that group, Join the voice
+  chat, or Alt+Shift+C, takes you in, with your microphone off. Alt+A
+  switches it on and off, or raises your hand where you may only listen;
+  Alt+N leaves; F2 says who speaks; Escape goes to your chats while it
+  goes on. Tab goes to the people: Left and Right arrows make one quieter
+  or louder for you, and Enter has more. Alt+D writes to everybody there.
+  In a group or channel you run, Start a voice chat, beside its name,
+  starts one, now or later.
 - New messages: the one in the chat you are reading is read out; one in
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings, Notifications and sounds: say new
@@ -3992,7 +4005,9 @@ own page on GitHub says how to get it there.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text. A passcode can lock
   the window: Settings, Privacy and security.
-- Not in it yet: video in calls, and the voice chats of groups.
+- Not in it yet: video, and live streams with more than about 30
+  listeners, or voice chats with more than about 1000: Telegram sends
+  those in another way.
 
 Berry Burst Radio
 -----------------

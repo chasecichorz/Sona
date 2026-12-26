@@ -6,11 +6,13 @@
 
 DISC.iso  the install disc: result/iso/NAME.iso after "nix build .#sona-iso",
           or the one from sonalinux.com.
-CHOICE    "minimal" or "full": Minimal Sona or Full Sona, as in the
-          installer's Programs page.
+CHOICE    "minimal" or "full": Minimal Sona or Full Sona. (The installer's
+          pages no longer ask for it, and always install Full Sona.)
 NETWORK   "net" (the internet works), "nogithub" (it works, but GitHub
-          cannot be reached) or "nonet" (the machine has no network card).
-          Left out: net.
+          cannot be reached), "nonet" (the machine has no network card) or
+          "deadnet" (it has one, and an address, but nobody answers: a router
+          without the internet). Left out: net. Without the internet only the
+          big disc can install, and only "full".
 keep      (after NETWORK) keep the installed disk, DISK.qcow2 in the
           folder it prints, to start it again (tools/test-reset-e2e.py
           does). The account "tester" then has the password "testerpw" and
@@ -21,15 +23,15 @@ laptop: 4 GB of memory and two cores (left out: 10 GB and eight).
 
 The disc is started with no window and no sound card, so nothing is seen or
 heard on this computer. On its serial line the script does what the
-installer does once Install is pressed: one partition on an empty virtual
-disk, nixos-generate-config, the files of /run/current-system/sw/share/
-sona-install in /etc/nixos with sona-programs.json for the choice, and then
-the installer's own command, sona-nixos-install --flake /etc/nixos#sona (or
-nixos-install, on a disc older than that). It does not click through the
-installer's windows. It says which Sona the new computer got: the disc's,
-or a newer one from GitHub.
+installer does once Install is pressed: it makes one partition on an empty
+virtual disk, and then it runs the disc's own installer without its window
+(installer/without-window.py), for a person who lives in Paris and reads
+English. That is the code that the window runs, so what it writes and does
+is the same. It does not click through the installer's pages. It says which
+Sona the new computer got: the disc's, or a newer one from GitHub.
 
-It ends with exit status 0 when Sona was installed and 1 when not, prints
+It ends with exit status 0 when Sona was installed (the new disk is looked
+at for that, and not only what the installer says) and 1 when not, prints
 each step, and keeps everything the machine wrote in a log file whose name
 it prints first. Why it exists: on December 17, 2026 every installation
 turned out to stop when GitHub could not be reached (linda-package.nix says
@@ -37,8 +39,10 @@ why). "nogithub" is the test for that. Run it when the installer changes,
 or what an installation needs.
 """
 import base64
+import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -46,49 +50,29 @@ import sys
 import tempfile
 import time
 
-CONFIGURATION = """{ config, pkgs, ... }:
-{
-  imports = [ ./hardware-configuration.nix ];
-  boot.loader.grub.enable = true;
-  boot.loader.grub.device = "/dev/vda";
-  networking.hostName = "nixos";
-  networking.networkmanager.enable = true;
-  time.timeZone = "America/Chicago";
-  i18n.defaultLocale = "en_US.UTF-8";
-  services.xserver.xkb = { layout = "us"; variant = ""; };
-  # Define a user account. Don't forget to set a password with ‘passwd’.
-  users.users."tester" = {
-    isNormalUser = true;
-    description = "Tester";
-    extraGroups = [ "networkmanager" "wheel" "audio" "video" "brlapi" ];
-    packages = with pkgs; [
-    #  thunderbird
-    ];
-  };
-
-  # Enable automatic login for the user.
-  services.displayManager.autoLogin.enable = true;
-  services.displayManager.autoLogin.user = "tester";
-  nixpkgs.config.allowUnfree = true;
-  # As the installer writes them for every desktop, Sona's too (Calamares'
-  # nixos module, cfgmisc): Sona's own settings must agree with these, or
-  # the install stops. Until December 20, 2026 this test left them out, and
-  # Minimal Sona installs from the real installer failed unseen.
-  services.printing.enable = true;
-  services.pulseaudio.enable = false;
-  security.rtkit.enable = true;
-  services.pipewire = {
-    enable = true;
-    alsa.enable = true;
-    alsa.support32Bit = true;
-    pulse.enable = true;
-  };
-  system.stateVersion = "26.11";
+TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# What the person answered, by the names of the installer's pages. It should
+# not be what the people in offline-install.nix answered: what the big disc
+# carries has to do for everybody.
+FORMATS = ("LC_ADDRESS", "LC_IDENTIFICATION", "LC_MEASUREMENT", "LC_MONETARY", "LC_NAME", "LC_NUMERIC",
+           "LC_PAPER", "LC_TELEPHONE", "LC_TIME")
+ANSWERS = {
+    "rootMountPoint": "/mnt",
+    "firmwareType": "bios",
+    "bootLoader": {"installPath": "/dev/vda"},
+    "partitions": [{"mountPoint": "/", "fs": "ext4", "fsName": "ext4", "claimed": True, "device": "/dev/vda1"}],
+    "username": "tester",
+    "fullname": "Tester",
+    "locationRegion": "Europe",
+    "locationZone": "Paris",
+    "localeConf": {"LANG": "en_US.UTF-8", **{name: "fr_FR.UTF-8" for name in FORMATS}},
+    "keyboardLayout": "us",
+    "keyboardVariant": "",
 }
-"""
-PROGRAMS = {
-    "minimal": '{"base": "minimal", "removed": [], "added": []}',
-    "full": '{"base": "full", "removed": ["evolution"], "added": []}',
+CHOICES = {"minimal": "sona-minimal", "full": "sona"}
+NETWORKS = {
+    "net": "user,model=virtio-net-pci", "nogithub": "user,model=virtio-net-pci",
+    "nonet": "none", "deadnet": "user,model=virtio-net-pci,restrict=on",
 }
 # Every address these names answer with is refused, and GitHub's own ranges.
 GITHUB = ("for h in github.com codeload.github.com api.github.com raw.githubusercontent.com "
@@ -100,7 +84,7 @@ GITHUB = ("for h in github.com codeload.github.com api.github.com raw.githubuser
 
 def main():
     keep = sys.argv[4:5] == ["keep"]
-    if len(sys.argv) < 3 or sys.argv[2] not in PROGRAMS or (len(sys.argv) > 3 and sys.argv[3] not in ("net", "nogithub", "nonet")) \
+    if len(sys.argv) < 3 or sys.argv[2] not in CHOICES or (len(sys.argv) > 3 and sys.argv[3] not in NETWORKS) \
             or len(sys.argv) > 5 or (len(sys.argv) == 5 and not keep):
         print(__doc__)
         return 2
@@ -148,7 +132,7 @@ def main():
          "-initrd", os.path.join(work, first.group(1).lstrip("/")),
          "-append", parameters + " console=tty0 console=ttyS0,115200",
          "-drive", "file=" + disk + ",if=virtio,cache=unsafe",
-         "-nic", ("none" if net == "nonet" else "user,model=virtio-net-pci"),
+         "-nic", NETWORKS[net],
          "-device", "virtio-rng-pci"],
         env=env, stdin=subprocess.DEVNULL)
     try:
@@ -235,62 +219,76 @@ def install(machine, line, choice, net, say, log, keep=False):
         say("FAIL: no administrator's shell on the disc")
         return 1
     say("The disc is running: " + " ".join(out.split()[-3:]))
-    if net != "nonet":
+    if net in ("net", "nogithub"):
         status, out = run("for i in $(seq 60); do curl -sI -m 5 https://cache.nixos.org >/dev/null && break; sleep 2; done; "
                           "curl -sI -m 10 https://cache.nixos.org >/dev/null", 240)
         if status != 0:
             say("FAIL: the machine has no internet, which this test needs")
             return 1
+    if net == "deadnet":
+        status, out = run("for i in $(seq 60); do ip -4 -o addr show scope global | grep -q inet && break; sleep 1; done; "
+                          "ip -4 -o addr show scope global | grep inet && ! curl -sI -m 10 https://cache.nixos.org", 120)
+        if status != 0:
+            say("FAIL: the machine has no address, or it has the internet")
+            return 1
+        say("There is a network, and nobody answers in it")
     if net == "nogithub":
         status, out = run(GITHUB, 120)
         if "GITHUB-CUT-OFF" not in out:
             say("FAIL: GitHub still answers; it could not be cut off")
             return 1
         say("GitHub is cut off; the rest of the internet works")
+    answers = {**ANSWERS, "packagechooser_packagechooser": CHOICES[choice]}
+    if keep:
+        answers["also"] = '\n  boot.kernelParams = [ "console=tty0" "console=ttyS0,115200" ];'
+    with open(os.path.join(TOP, "installer", "without-window.py"), "rb") as f:
+        files = {"/tmp/without-window.py": f.read(), "/tmp/answers.json": json.dumps(answers).encode()}
     steps = [
         "parted -s /dev/vda -- mklabel msdos mkpart primary ext4 1MiB 100%",
         "mkfs.ext4 -q -F -L nixos /dev/vda1",
         "mount /dev/vda1 /mnt",
-        "nixos-generate-config --root /mnt",
-        "cp -r /run/current-system/sw/share/sona-install/. /mnt/etc/nixos/ && chmod -R u+w /mnt/etc/nixos"
-        " && sed -i 's/@@username@@/tester/' /mnt/etc/nixos/flake.nix",
-        "echo '" + PROGRAMS[choice] + "' > /mnt/etc/nixos/sona-programs.json",
-        "echo " + base64.b64encode((CONFIGURATION.replace(
-            "  system.stateVersion",
-            '  boot.kernelParams = [ "console=tty0" "console=ttyS0,115200" ];\n  system.stateVersion')
-            if keep else CONFIGURATION).encode()).decode() + " | base64 -d > /mnt/etc/nixos/configuration.nix",
     ]
+    for path, words in files.items():
+        # A terminal takes no line of more than 4095 letters.
+        words = base64.b64encode(words).decode()
+        steps += ["rm -f " + path + ".64"] + ["echo " + words[i:i + 2000] + " >> " + path + ".64"
+                                              for i in range(0, len(words), 2000)]
+        steps.append("base64 -d " + path + ".64 > " + path)
     for step in steps:
         status, out = run(step)
         if status != 0:
             say("FAIL at: " + step[:80] + "\n" + out[-1500:])
             return 1
-    status, out = run("command -v sona-nixos-install")
-    program = "sona-nixos-install" if status == 0 else "nixos-install"
-    say("Installing %s Sona, as the installer does (%s --flake /mnt/etc/nixos#sona)" % (choice.capitalize(), program))
-    # With its messages for programs, as the installer's window asks for them;
-    # how far it is gets the time in front.
+    say("Installing %s Sona, with the installer's own code" % choice.capitalize())
     began = time.time()
-    status, out = run(program + " --no-root-passwd --root /mnt --option build-dir /nix/var/nix/builds "
-                      "--log-format internal-json --flake /mnt/etc/nixos#sona 2>&1 | "
-                      "while IFS= read -r line; do case $line in SONA-DONE*) echo \"$SECONDS $line\";; "
-                      "*) printf '%s\\n' \"$line\";; esac; done > /tmp/install.log; r=${PIPESTATUS[0]}; "
-                      "grep -v '^copying path\\|SONA-DONE' /tmp/install.log | tail -n 25; (exit $r)", 3 * 3600)
+    status, out = run("bash -c " + shlex.quote(
+        "installer=$(ls /nix/store/*-calamares-nixos-extensions-*/lib/calamares/modules/nixos/main.py); "
+        "python=$(sed -n '1s/^#!//p' \"$(command -v sona-nixos-install)\"); "
+        "\"$python\" -I /tmp/without-window.py install \"$installer\" < /tmp/answers.json > /tmp/install.log 2>&1; r=$?; "
+        "grep -v 'copying path\\|^SONA-PROGRESS' /tmp/install.log | tail -n 25; exit $r"), 3 * 3600)
     minutes = (time.time() - began) / 60
     clean = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", out).replace("\r", "")
     if status != 0:
-        say("nixos-install failed after %.0f minutes. Its last lines:\n%s" % (minutes, clean[-3000:]))
+        say("The installer failed after %.0f minutes. Its last lines:\n%s" % (minutes, clean[-3000:]))
         say("RESULT: %s Sona, %s: NOT INSTALLED" % (choice.capitalize(), net))
+        return 1
+    # Its word for it is not enough: is there a system, and does the start
+    # menu name it?
+    status, out = run("p=/mnt/nix/var/nix/profiles; s=$(readlink $p/$(readlink $p/system)); "
+                      "test -n \"$s\" && test -e /mnt$s/init && grep -q \"$s\" /mnt/boot/grub/grub.cfg")
+    if status != 0:
+        say("RESULT: %s Sona, %s: NOT INSTALLED. It said that all went well, and there is nothing to start on "
+            "the new disk. Its last lines:\n%s" % (choice.capitalize(), net, clean[-3000:]))
         return 1
     say("RESULT: %s Sona, %s: installed in %.0f minutes" % (choice.capitalize(), net, minutes))
     # An installer that says how far it is has to be right about it: 50
     # percent when half of the time has gone, more or less.
-    status, out = run("grep -a SONA-DONE /tmp/install.log | awk '{ p = int($3 * 10); if (p > last) "
-                      "{ last = p; printf \"AT %d %d.\\n\", p * 10, $1 } }'; echo ENDED $SECONDS.")
+    status, out = run("grep -a ^SONA-PROGRESS /tmp/install.log | awk '{ p = int($3 * 10); if (p > last) "
+                      "{ last = p; printf \"AT %d %d.\\n\", p * 10, $2 } }'")
     course = re.findall(r"AT (\d+) (\d+)\.", out)
     if course:
         say("How far it said it was, and when: " + ", ".join(
-            "%s percent after %d:%02d" % (p, *divmod(int(s) - int(course[0][1]), 60)) for p, s in course))
+            "%s percent after %d:%02d" % (p, *divmod(int(s), 60)) for p, s in course))
     status, out = run("echo USED $(df --output=used -B1 /mnt | tail -n 1).")
     used = re.search(r"USED (\d+)\.", out)
     if used:
@@ -301,9 +299,10 @@ def install(machine, line, choice, net, say, log, keep=False):
     which = re.search(r"WHICH (\S+) (\S+) of (\d+)\.", out)
     say("The new computer's Sona: " + ("%s %s, from %s" % (which.group(1), which.group(2), time.strftime(
         "%B %d %H:%M", time.gmtime(int(which.group(3))))) if which else "not found\n" + out[-600:]))
-    say("Said about it: " + (" ".join(line.strip() for line in re.findall(r"SONA-SAY: (.*)", out)) or "nothing"))
+    said = [line.strip() for line in re.findall(r"SONA-SAY: (.*)", out) if not re.search(r"\d+ percent\.$", line.strip())]
+    say("Said about it: " + (" ".join(said) or "nothing"))
     if keep:
-        # As the installer sets the person's password (and root's, for the
+        # As Calamares sets the person's password (and root's, for the
         # test's serial line).
         status, out = run("nixos-enter --root /mnt -c 'echo tester:testerpw | chpasswd && echo root:rootpw | chpasswd'", 120)
         if status != 0:

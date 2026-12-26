@@ -210,8 +210,9 @@ check("the newer one is installed", done.returncode == 0 and [c["lock"] for c in
 check("with the newest list of app versions, to the letter", installs[0]["pins"] == PINS, installs[0]["pins"])
 check("and it is said, with both dates", said == [
     "A newer Sona is out, from December 21. It is installed, instead of the one on this disc, from December 1."], said)
-check("nixos-install gets its own arguments, unchanged", installs[0]["args"] == [
-    "--no-root-passwd", "--root", ROOT, "--log-format", "internal-json", "--flake", ETC + "#sona"], installs[0]["args"])
+check("nixos-install gets its own arguments, and takes parts from the disc without a network too", installs[0]["args"] == [
+    "--no-root-passwd", "--root", ROOT, "--log-format", "internal-json", "--flake", ETC + "#sona",
+    "--option", "substitute", "true"], installs[0]["args"])
 asked = [c["args"] for c in calls if c["me"] == "nix"]
 check("Nix is asked once, for exactly the commit GitHub named", len(asked) == 1
       and asked[0][-3:] == ["--override-input", "sona", "github:sona-linux/Sona/" + NEW], asked)

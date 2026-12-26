@@ -15,8 +15,8 @@
 #   - what Linda spoke (Linda's log, which holds each "Speaking [...]").
 #
 # Telegram itself is a stand-in inside the machine (standin_td.py in Sona
-# Telegram's repository), and so is the sound of a call (standin_engine.py):
-# made-up people, and nothing goes to the internet.
+# Telegram's repository), and so is the sound of a call or a voice chat
+# (standin_engine.py): made-up people, and nothing goes to the internet.
 #
 # Every step is tried even when one before it failed; the list of what
 # passed and what failed is printed at the end, and the test fails if
@@ -37,6 +37,7 @@ LOG = "/home/sona/.local/state/linda/nvda.log"
 WORK = "/tmp/keys-test"
 APP_LOG = WORK + "/said.log"
 INBOX = WORK + "/inject.json"
+ROOM = WORK + "/room.txt"
 PID = WORK + "/telegram.pid"
 TESTS = "/etc/sona-telegram-tests"
 RESULTS = []
@@ -144,10 +145,22 @@ def their_sound(words, number):
                "data": base64.b64encode(words.encode()).decode()})
 
 
+def voice(what, **more):
+    """What becomes of the voice chat of the group Book Club, and of who is
+    there (standin_voice.py)."""
+    arrives(**dict({"@type": "standinVoice", "chat_id": -100, "what": what}, **more))
+
+
+def room(words):
+    """What the sound of the voice chat says (standin_engine.py)."""
+    machine.succeed(person(f"echo '{words}' >> {ROOM}"))
+
+
 def telegram():
     names = {"SONA_TELEGRAM_TD_STANDIN": f"{TESTS}/standin_td.py", "SONA_TELEGRAM_API": f"{TESTS}/made-up-api.json",
              "SONA_TELEGRAM_CALL_STANDIN": f"{TESTS}/standin_engine.py",
-             "SONA_TELEGRAM_TEST_LOG": APP_LOG, "STANDIN_INJECT": INBOX, "XDG_DATA_HOME": WORK + "/data",
+             "SONA_TELEGRAM_TEST_LOG": APP_LOG, "STANDIN_INJECT": INBOX, "STANDIN_ROOM": ROOM,
+             "XDG_DATA_HOME": WORK + "/data",
              "XDG_CONFIG_HOME": WORK + "/config", "XDG_STATE_HOME": WORK + "/state"}
     settings = " ".join(f"{k}={v}" for k, v in names.items())
     machine.execute(person(f"env {settings} sona-telegram > {WORK}/out 2>&1 & echo $! > {PID}") + " >/dev/null 2>&1 &")
@@ -264,6 +277,32 @@ call("rings")
 time.sleep(3)
 step("Nobody answers there", lambda: call("ends", reason="Missed"), log=["SAY Alice Example did not answer."],
      linda=["Alice Example did not answer"])
+
+# A voice chat.
+step("A voice chat starts in a group", lambda: (voice("starts", people=[2, 3]), voice("is", who=2, mic="on")),
+     log=["SAY Book Club: Alice Example started a voice chat"], linda=["Alice Example started a voice chat"])
+step("The row of the group says so", ["up"], log=["FOCUS list item|Book Club"], linda=["Book Club", "voice chat now"])
+step("Alt+Shift+C takes you in, with your microphone off", ["alt-shift-c"],
+     log=["VOICE joins Voice chat of Book Club", "FOCUS button|Unmute"],
+     linda=["You are in", "3 people", "microphone is off", "Alt+A"], timeout=30)
+time.sleep(2)
+step("Alt+A: your microphone is on", ["alt-a"], log=["SAY Microphone on."], linda=["Microphone on"])
+step("Tab goes to the people", ["tab", "tab", "tab"], log=["FOCUS list item|You, microphone on"],
+     linda=["You, microphone on"])
+step("Down: Alice", ["down"], log=["FOCUS list item|Alice Example"], linda=["Alice Example, microphone on"])
+step("While you are on Alice, it is not said that she speaks", lambda: (room("speaks 2001 yes"), time.sleep(3)),
+     never=["speaks", "Alice"])
+step("F2 says it", ["f2"], log=["SAY Voice chat of Book Club"], linda=["3 people", "Alice Example speaks now"])
+step("Left arrow: quieter, for you", ["left"], log=["SAY 90 percent."], linda=["90 percent"])
+step("Somebody writes a message there", lambda: voice("says", who=3, text="Can you all hear me"),
+     log=["SAY Bob Example: Can you all hear me"], linda=["Bob Example", "Can you all hear me"])
+step("Escape: the chats, and the voice chat goes on", ["esc"], log=["FOCUS list item|Book Club"], linda=["Book Club"])
+step("Somebody comes there", lambda: voice("comes", who=4), log=["SAY Carol Sample came."],
+     linda=["Carol Sample came"])
+step("Alt+N leaves", ["alt-n"], log=["VOICE over", "SAY You left the voice chat."], linda=["You left the voice chat"])
+step("It ends for everybody", lambda: voice("ends"), log=["ended the voice chat"], linda=["ended the voice chat"])
+press("down")
+time.sleep(1)
 
 # Two accounts.
 step("The main menu adds an account: a login page", lambda: press("f10", "down", "ret", pause=1),
