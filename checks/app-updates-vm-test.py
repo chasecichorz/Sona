@@ -30,7 +30,14 @@
 #     together, and the list is then passed over;
 #   - the programs from Flathub (flatpak is a stand-in) are updated with the
 #     apps, for each person as that person, never as root. The one who asked
-#     hears of their own, and the other one finds a notice.
+#     hears of their own and does not wait for the other one's, which a
+#     service brings with a notice. The nightly update of everything brings
+#     them, too;
+#   - an update that brings a newer Sona Manager, and with it newer services,
+#     is not stopped by its own switch when it runs in one of them (the
+#     nightly update), doesn't wait for one that waits for it, and doesn't
+#     end one that still downloads from Flathub. For these three the switch
+#     is a real one, to a system version that is there already.
 
 import json
 
@@ -133,11 +140,23 @@ mv /tmp/built.new /tmp/built
 # As the new system's /etc/sona/app-versions.json (app-pins.nix).
 rm -f /etc/sona/app-versions.json
 mv /tmp/versions.new /etc/sona/app-versions.json
-exit 0
+# At the end of this test it takes its time, and then really switches, the
+# way nixos-rebuild does it.
+[ -s /tmp/switch-to ] || exit 0
+touch /tmp/building
+while [ -e /tmp/hold ]; do sleep 0.2; done
+new=$(cat /tmp/switch-to)
+ln -sfn "$new" /nix/var/nix/profiles/system
+exec systemd-run --collect --no-ask-password --quiet --service-type=exec \
+  --unit=nixos-rebuild-switch-to-configuration --wait --verbose --output=cat \
+  "$new/bin/switch-to-configuration" test
 EOF
       chmod +x /tmp/fakebin/nixos-rebuild
       sed -i "1s|.*|#!$(readlink -f /run/current-system/sw/bin/sh)|" /tmp/fakebin/nixos-rebuild
+      # In this system version and in the one it switches to.
+      newer=$(readlink -f /run/current-system/specialisation/newer/sw)
       mount --bind /tmp/fakebin "$sw/bin"
+      mountpoint -q "$newer/bin" || mount --bind /tmp/fakebin "$newer/bin"
     """)
     machine.succeed("grep -q STAND-IN /run/current-system/sw/bin/nixos-rebuild")
     # A test machine has no system profile. On a real computer it names the
@@ -254,12 +273,13 @@ with subtest("Closed, it is updated by the half-hourly service; the core stays")
     assert "Updated: Sona Studio." in changes, changes
 
 
-def daily():
+def daily(service="sona-app-updates.service"):
     """The daily timer's service, and what it said this time."""
     since = machine.succeed("date '+%F %T'").strip()
-    machine.succeed("sleep 1; systemctl start sona-app-updates.service")
-    said = machine.succeed(f"journalctl -u sona-app-updates.service --no-pager -o cat --since '{since}'")
+    code, out = machine.execute(f"sleep 1; systemctl start {service} 2>&1")
+    said = machine.succeed(f"journalctl -u {service} --no-pager -o cat --since '{since}'")
     print(said)
+    assert code == 0, out
     return said
 
 
@@ -348,15 +368,17 @@ with subtest("Each person's programs from Flathub are updated, as that person"):
       set -e
       cat > /tmp/fakebin/flatpak <<'EOF'
 #!/bin/sh
-# STAND-IN: one program, whose version is in a file in the home folder. It
-# notes who runs it, and how.
+# STAND-IN: one program, whose version is in a file in the home folder. The
+# newest one is in /srv/flathub. It notes who runs it, and how.
 app=$HOME/.local/share/flatpak/app/org.gnome.Mines
 case "$1" in
-  list) printf 'org.gnome.Mines\\t%s\\tMines\\n' "$(cat "$app/version")" ;;
+  list) printf 'org.gnome.Mines\\t%s\\tMines\\tflathub\\n' "$(cat "$app/version")" ;;
   update)
+    while [ -e "/srv/hold-$(id -un)" ]; do touch "/tmp/held-$(id -un)"; sleep 0.2; done
     echo "$(id -un) $(id -gn) $HOME ${XDG_RUNTIME_DIR-none} ${ROOTS_OWN-none} $(ps -o tty= -p $$)" >> "/srv/ran/$(id -un)"
+    if cmp -s /srv/flathub "$app/version"; then echo "Nothing to update."; exit; fi
     echo "Updating app/org.gnome.Mines/x86_64/stable"
-    date +%N > "$app/version" ;;
+    cat /srv/flathub > "$app/version" ;;
 esac
 EOF
       chmod +x /tmp/fakebin/flatpak
@@ -366,6 +388,9 @@ EOF
         echo old | runuser -u $who -- tee /home/$who/.local/share/flatpak/app/org.gnome.Mines/version
       done
     """)
+
+    def new_version():
+        machine.succeed("date +%N > /srv/flathub")
 
     def ran():
         out = machine.succeed("cd /srv/ran; for f in *; do [ -e $f ] && cat $f; done; rm -f /srv/ran/*")
@@ -377,6 +402,11 @@ EOF
         assert not out or (out[0] == who and json.loads(out[1])["programs"] == ["Mines"]), out
         return bool(out)
 
+    def others():
+        """The service for the other people's has done its work."""
+        machine.wait_until_fails("systemctl is-active sona-flathub.service", timeout=60)
+
+    new_version()
     daily()
     got = ran()
     print(got)
@@ -384,17 +414,103 @@ EOF
     assert all(line[-1] == "?" for line in got), got
     assert news("sona") and news("mia")
     # Asked for by sona, as sudo tells it.
-    out = machine.succeed("ROOTS_OWN=secret SUDO_USER=sona SUDO_UID=$(id -u sona) sona update apps 2>&1")
+    new_version()
+    machine.succeed("rm -f /tmp/held-mia; touch /srv/hold-mia")
+    out = machine.succeed("ROOTS_OWN=secret SUDO_USER=sona SUDO_UID=$(id -u sona) timeout 60 sona update apps 2>&1")
     print(out)
     assert "Updated from Flathub: Mines. Your other apps are up to date." in out, out
     assert out.count("Progress: Updating Mines.") == 1, out
+    # Hers is still being downloaded, and was not waited for.
+    machine.succeed("systemctl is-active sona-flathub.service")
+    assert not news("mia")
+    machine.succeed("rm /srv/hold-mia")
+    others()
+    print(machine.succeed("journalctl -b -u sona-flathub.service --no-pager -o cat"))
     got = ran()
-    assert [line[0] for line in got] == ["mia", "sona"] and all(line[4] == "none" for line in got), got
+    assert "mia" in [line[0] for line in got] and all(line[4] == "none" for line in got), got
     assert news("mia") and not news("sona")
+    new_version()
     machine.succeed("sona app-updates off")
     daily()
     assert ran() == []
     out = machine.succeed("SUDO_USER=sona SUDO_UID=$(id -u sona) sona update 2>&1")
     print(out)
     assert "Updated from Flathub: Mines. Everything else was already up to date." in out, out
+    others()
+    assert news("mia") and not news("sona")
+    new_version()
+    said = daily("sona-auto-update.service")
+    assert all(f"For {who}: Updated from Flathub: Mines." in said for who in ("mia", "sona")), said
+    assert news("mia") and news("sona")
     machine.fail("test -e /root/.local/share/flatpak")
+
+def next_release(day):
+    machine.succeed(f"""
+      set -e
+      {GIT}
+      cd /srv/Sona
+      echo '- A change of the core on day {day}.' >> WHATS-NEW.txt
+      git add -A
+      {at(day)} git commit --quiet -m "day {day}"
+      git branch -f stable main
+    """)
+
+
+this_version = machine.succeed("readlink -f /run/current-system").strip()
+newer_version = machine.succeed("readlink -f /run/current-system/specialisation/newer").strip()
+
+with subtest("The nightly update changes its own service, and goes on to its end"):
+    next_release(10)
+    machine.succeed(f"echo {newer_version} > /tmp/switch-to")
+    said = daily("sona-auto-update.service")
+    assert "The update is done." in said, said
+    assert machine.succeed("readlink -f /run/current-system").strip() == newer_version
+    changes = machine.succeed("sona changes")
+    print(changes)
+    assert changes.count("The update is done.") == 2, changes
+
+with subtest("An update does not wait for a service that waits for it"):
+    next_release(11)
+    machine.succeed(f"""
+      set -e
+      echo {this_version} > /tmp/switch-to
+      rm -f /tmp/building
+      touch /tmp/hold /var/lib/sona/app-updates-waiting
+      systemd-run --unit=somebody -E SUDO_USER=sona -E SUDO_UID=$(id -u sona) $(readlink -f /run/current-system/sw/bin/sona) update
+    """)
+    machine.wait_until_succeeds("test -e /tmp/building", timeout=120)
+    machine.succeed("systemctl start --no-block sona-app-updates-waiting.service")
+    machine.wait_until_succeeds("journalctl -b -u sona-app-updates-waiting.service | grep -q 'Waiting for it to finish'", timeout=60)
+    machine.succeed("rm /tmp/hold")
+    machine.wait_until_fails("systemctl is-active somebody.service", timeout=120)
+    said = machine.succeed("journalctl -b -u somebody.service --no-pager -o cat")
+    print(said)
+    assert "The update is done." in said, said
+    assert machine.succeed("readlink -f /run/current-system").strip() == this_version
+    # And then it has its turn.
+    machine.wait_until_succeeds("systemctl show -p ActiveState --value sona-app-updates-waiting.service | grep -qx inactive", timeout=120)
+
+with subtest("An update does not end a download from Flathub that is still going on"):
+    next_release(12)
+    new_version()
+    news("mia")
+    machine.succeed(f"""
+      set -e
+      echo {newer_version} > /tmp/switch-to
+      sona app-updates on
+      rm -f /tmp/held-mia
+      touch /srv/hold-mia
+      systemctl start --no-block sona-app-updates.service
+    """)
+    machine.wait_until_succeeds("test -e /tmp/held-mia", timeout=60)
+    out = machine.succeed("SUDO_USER=sona SUDO_UID=$(id -u sona) timeout 90 sona update 2>&1")
+    print(out)
+    assert "The update is done." in out, out
+    assert machine.succeed("readlink -f /run/current-system").strip() == newer_version
+    others()
+    said = machine.succeed("journalctl -b -u sona-flathub.service --no-pager -o cat")
+    assert "For mia: The programs from Flathub are being updated already." in said, said
+    machine.succeed("systemctl show -p ActiveState --value sona-app-updates.service | grep -qx activating")
+    machine.succeed("rm /srv/hold-mia")
+    machine.wait_until_succeeds("systemctl show -p ActiveState --value sona-app-updates.service | grep -qx inactive", timeout=60)
+    assert news("mia")

@@ -10933,10 +10933,10 @@ def read_or_none(path):
         return None
 
 
-def run_with_heartbeat(cmd, log, what, cwd=None, timeout=None):
+def run_with_heartbeat(cmd, log, what, cwd=None, timeout=None, env=None):
     """Run a long command, passing its output to log as Progress would,
     and saying every half minute that it is still going. Its exit code.
-    timeout: as run_logged has it."""
+    timeout and env: as run_logged has them."""
     import threading
     stop = threading.Event()
 
@@ -10955,7 +10955,7 @@ def run_with_heartbeat(cmd, log, what, cwd=None, timeout=None):
         if cwd:
             os.makedirs(cwd, exist_ok=True)
             os.chdir(cwd)
-        return run_logged(cmd, Progress(log), codes=True, timeout=timeout)
+        return run_logged(cmd, Progress(log), codes=True, timeout=timeout, env=env)
     finally:
         os.chdir(old)
         stop.set()
@@ -11377,12 +11377,25 @@ FLATHUB_UP_TO_DATE = "Your programs from Flathub are up to date."
 FLATHUB_NEWS = os.path.expanduser("~/.local/state/sona/flathub-news.json")
 
 
+def flatpak_env():
+    """For a flatpak command whose words are read here: they are in English,
+    whatever the person's language is. LANGUAGE still tells it that one, or
+    a new runtime would come without its translations."""
+    language = next((os.environ[name] for name in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
+                     if os.environ.get(name)), "")
+    return dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE=language)
+
+
 def flathub_versions(whose):
-    """{ID: (version, name)} of the installed programs from Flathub."""
-    out = subprocess.run(["flatpak", "list", whose, "--app", "--columns=application,active,name"],
+    """{ID: (version, name, where it is from)} of the programs that Flatpak
+    installed."""
+    out = subprocess.run(["flatpak", "list", whose, "--app",
+                          "--columns=application,active,name,origin"], env=flatpak_env(),
                          capture_output=True, text=True, errors="replace", timeout=120)
+    if out.returncode:
+        raise RuntimeError("Flatpak can't list them: " + last_line(out.stderr))
     rows = [line.split("\t") for line in out.stdout.splitlines()]
-    return {row[0]: (row[1], row[2] or row[0]) for row in rows if len(row) == 3}
+    return {row[0]: (row[1], row[2] or row[0], row[3]) for row in rows if len(row) == 4}
 
 
 def do_update_flathub(log, whose="--user", note=False):
@@ -11391,44 +11404,62 @@ def do_update_flathub(log, whose="--user", note=False):
     note: nobody hears that now, so it is kept for a notice."""
     if not flatpak_on():
         raise RuntimeError("Switch on Flatpak in Services first.")
+    import fcntl
+    os.makedirs(os.path.dirname(FLATHUB_NEWS), exist_ok=True)
+    with open(os.path.join(os.path.dirname(FLATHUB_NEWS), "flathub.lock"), "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            # Somebody asks while the daily update is still downloading.
+            return "The programs from Flathub are being updated already."
+        return newest_from_flathub(log, whose, note)
+
+
+def newest_from_flathub(log, whose, note):
+    """do_update_flathub, one at a time."""
     before = flathub_versions(whose)
     if not before:
         return FLATHUB_UP_TO_DATE
-    said, failed, why = [], [], ""
+    said, failed, silent, why = [], [], [], ""
+
+    def name_of(app):
+        return before.get(app, ("", app))[1]
 
     def heard(line):
         if line.startswith("Progress: "):
             log(line)
             return
         said.append(line)
-        what = re.match(r"(Updating app/|Error: Failed to update )([^/:]+)", line)
-        if what:
-            name = before.get(what[2], ("", what[2]))[1]
-            if what[1].startswith("Error"):
-                failed.append(name)
-            else:
-                log(f"Progress: Updating {name}.")
+        if what := re.match(r"Updating app/([^/]+)", line):
+            log(f"Progress: Updating {name_of(what[1])}.")
+        elif what := re.match(r"Error: Failed to update ([^/:]+)", line):
+            failed.append(name_of(what[1]))
+        elif what := re.search(r"remote fetch error .* since app/([^/]+)/", line):
+            silent.append(name_of(what[1]))
     log("Progress: Looking for new versions of the programs from Flathub.")
     try:
         if run_with_heartbeat(["flatpak", "update", whose, "-y", "--noninteractive"], heard,
-                              "updating the programs from Flathub", timeout=3600):
+                              "updating the programs from Flathub", timeout=3600,
+                              env=flatpak_env()):
             why = flatpak_reason([line for line in said if line.startswith("Error: ")] or said, log)
     except RuntimeError:
         why = "it took more than an hour, so it was stopped"
     # A program whose ID was changed has a new version, too.
-    new = sorted({name for app, (version, name) in flathub_versions(whose).items()
+    new = sorted({name for app, (version, name, _) in flathub_versions(whose).items()
                   if before.get(app, ("",))[0] != version}, key=str.lower)
     if new and note:
         import time
-        os.makedirs(os.path.dirname(FLATHUB_NEWS), exist_ok=True)
         write_file(FLATHUB_NEWS, json.dumps({"time": int(time.time()), "programs": new}) + "\n")
     words = ["Updated from Flathub: " + said_list(new) + "."] if new else []
-    if sum("remote fetch error" in line and " app/" in line for line in said) >= len(before):
-        # Flatpak may call this "Nothing to update".
+    # Without an answer, Flatpak itself says "Nothing to update".
+    if not new and any(name in silent and origin == "flathub" for _, name, origin in before.values()):
         words.append("Flathub didn't answer, so the programs from there are as they were.")
-    elif why:
-        words.append(f"{said_list(failed) or 'The programs from Flathub'} could not be updated: "
-                     + why.split(": ")[-1].rstrip(".") + ".")
+    else:
+        if why:
+            words.append(f"{said_list(failed) or 'The programs from Flathub'} could not be "
+                         "updated: " + why.split(": ")[-1].rstrip(".") + ".")
+        if silent:
+            words.append(f"There was no answer about new versions of {said_list(silent)}.")
     return " ".join(words) or FLATHUB_UP_TO_DATE
 
 
@@ -11436,7 +11467,8 @@ def as_person(person):
     """For subprocess, how root runs something as this person, with nothing
     of root's around it: not its environment, and not its terminal."""
     env = {"HOME": person.pw_dir, "USER": person.pw_name, "LOGNAME": person.pw_name,
-           "PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8"}
+           "PATH": os.environ.get("PATH", os.defpath),
+           "LANG": os.environ.get("LANG", "C.UTF-8")}
     runtime = f"/run/user/{person.pw_uid}"
     if os.path.isdir(runtime):
         env["XDG_RUNTIME_DIR"] = runtime
@@ -11446,17 +11478,23 @@ def as_person(person):
 
 
 def update_flathub(log, scheduled=False):
-    """Update everybody's programs from Flathub (root). Returns what there
-    is to say about it, or "", to the person who asked for the update: about
-    their own programs, and those that are there for everybody. The other
-    people's are nobody's business but theirs, so they get a notice, as
-    everyone does after an update that nobody asked for."""
+    """Update the programs from Flathub (root). Returns what there is to
+    say about it, or "", to the person who asked for the update: about their
+    own programs, and those that are there for everybody. The other people's
+    are nobody's business but theirs, and nobody waits for them: a service
+    of its own brings them afterwards. scheduled: nobody asked, so this
+    brings everybody's, and each gets a notice."""
     if not flatpak_on() or (scheduled and paid_connection()):
         return ""
-    asked, said = drive_owner()[0], []
+    asked, said, others = drive_owner()[0], [], False
     me = os.path.realpath(sys.argv[0]) if isinstance(backend, NixOSBackend) else "/usr/bin/sona"
+    trouble = (RuntimeError, OSError, subprocess.SubprocessError)
     if os.path.isdir("/var/lib/flatpak/app"):
-        said.append(do_update_flathub(log, "--system"))
+        try:
+            said.append(do_update_flathub(log, "--system"))
+        except trouble as e:    # Nobody's own programs wait for that.
+            said.append("The programs from Flathub that everybody has could not be updated: "
+                        f"{str(e).rstrip('.')}.")
     for name, *_ in people():
         try:
             person = pwd.getpwnam(name)
@@ -11465,15 +11503,31 @@ def update_flathub(log, scheduled=False):
         if not os.path.isdir(os.path.join(person.pw_dir, ".local/share/flatpak/app")):
             continue
         mine, lines = person.pw_uid == asked, []
+        if not (mine or scheduled):
+            others = True
+            continue
 
         def heard(line):
             lines.append(line)
             if mine and line.startswith("Progress: "):
                 log(line)
-        run_logged([me, "update", "flathub", *([] if mine else ["--note"])], heard,
-                   **as_person(person))
+        try:
+            run_logged([me, "update", "flathub", *([] if mine else ["--note"])], heard,
+                       **as_person(person))
+        except trouble as e:
+            lines.append(f"Error: {str(e).rstrip('.')}.")
+        words = re.sub("^Error: ", "The programs from Flathub could not be updated: ",
+                       last_line("\n".join(lines)))
         if mine:
-            said.append(last_line("\n".join(lines)))
+            said.append(words)
+        else:
+            # For the journal: nobody else is there to hear it.
+            log(f"For {name}: {words}")
+    if others:
+        # If it is still at work from before, that one brings them.
+        subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=sona-flathub", "--nice=15",
+                        "--description=Update everybody's programs from Flathub",
+                        me, "update", "flathub", "--scheduled"], capture_output=True)
     return " ".join(words for words in said if words != FLATHUB_UP_TO_DATE)
 
 
@@ -11502,16 +11556,18 @@ def with_flathub(result, log, scheduled=False):
 
 
 def update_and_flathub(update, log, scheduled=False):
-    """An update, and then the programs from Flathub. They don't depend on
-    it, so they have their turn also when it fails: an app that can't be
-    built must not hold them back."""
+    """An update, and then the programs from Flathub. scheduled: nobody is
+    there. Then they have their turn also when it fails: an app that can't
+    be built must not hold them back day after day. A person who asked
+    hears that it failed, and not after a long download."""
     try:
         result = update()
     except (RuntimeError, OSError, subprocess.SubprocessError):
-        change_made()
-        words = with_flathub("", log, scheduled)
-        if words:
-            print_safely(words)
+        if scheduled:
+            change_made()
+            words = with_flathub("", log, True)
+            if words:
+                print_safely(words)
         raise
     result_out(result, lambda text: with_flathub(text, log, scheduled))
 
@@ -14917,10 +14973,11 @@ def cli(argv):
         if argv and argv[0] in ("aur-find", "aur-add", "aur-updates", "needs"):
             return arch_software_cli(argv)
         if argv and argv[0] in backend.actions and "apps" not in argv[1:3] \
-                and argv[1:2] != ["early"] and not (
+                and argv[1:2] not in (["early"], ["flathub"]) and not (
                 argv[0] in ("add", "install", "remove", "uninstall") and flatpak_on()
                 and any(a.startswith("flatpak:") for a in argv[1:])):
-            return backend.change_cli(argv, print_safely)
+            return backend.change_cli(argv, print_safely, lambda update, scheduled:
+                                      update_and_flathub(update, print_safely, scheduled))
     if not argv or argv[0] in ("gui", "window"):
         tab = argv[argv.index("--tab") + 1] if "--tab" in argv[:-1] else None
         fix = argv[argv.index("--fix") + 1] if "--fix" in argv[:-1] else None
@@ -15626,12 +15683,15 @@ def cli(argv):
                 update_and_flathub(lambda: do_update_apps(log, scheduled=scheduled), log,
                                    scheduled)
         elif cmd in ("update", "upgrade") and args[:1] == ["flathub"]:
-            # The person's own programs, so without a password. --note: root
-            # started this for them (update_flathub).
-            if args[1:] not in ([], ["--note"]):
+            # The person's own programs, so without a password. --note and
+            # --scheduled: root started this (update_flathub).
+            root = os.geteuid() == 0
+            if args[1:] not in ([], ["--scheduled" if root else "--note"]):
                 raise RuntimeError("Say sona update flathub.")
-            if os.geteuid() == 0:
-                print(update_flathub(log) or FLATHUB_UP_TO_DATE)
+            if root:
+                words = update_flathub(log, "--scheduled" in args)
+                if words or "--scheduled" not in args:
+                    print(words or FLATHUB_UP_TO_DATE)
             else:
                 # Told to stop, stop flatpak as well (run_logged does).
                 import signal
@@ -15674,7 +15734,7 @@ def cli(argv):
             elif cmd in ("remove", "uninstall"):
                 result_out(backend.remove(args, log))
             elif cmd in ("update", "upgrade"):
-                update_and_flathub(lambda: backend.update(log), log)
+                update_and_flathub(lambda: backend.update(log), log, "--scheduled" in args)
             else:
                 result_out(backend.undo(log))
         elif cmd == "linda-updates":

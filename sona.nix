@@ -1470,6 +1470,9 @@ in
   # Each person's trash and cache have their own timer (home.nix).
   systemd.services.sona-clean = {
     description = "Sona's scheduled cleaning";
+    # It waits for an update that is at work, so that one must not start it
+    # again and wait for it (sona-tools.nix, the update services).
+    restartIfChanged = false;
     path = [ config.nix.package config.systemd.package ];
     serviceConfig = {
       Type = "oneshot";

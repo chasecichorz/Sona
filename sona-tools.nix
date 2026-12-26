@@ -920,9 +920,18 @@ in
     # off); the service then does nothing. While an app waits to be closed,
     # a second timer looks every half hour (only while the waiting file is
     # there), with the list fetched before, so it asks GitHub nothing.
+    #
+    # All of Sona's update services name Sona Manager, so nearly every
+    # update changes them, and a switch to the new system would stop and
+    # start again the ones that are at work. The nightly update would so stop
+    # itself halfway. And one that waits for an update to be done (the lock)
+    # would be started again by that update, which then waits for it.
+    # restartIfChanged = false lets them finish. (Switched off while it
+    # waits, the nightly update is gone from the new system, and is stopped.)
     (lib.mkIf (config.sona.flake != "") {
       systemd.services.sona-app-updates = {
         description = "Update Sona's apps that are not open";
+        restartIfChanged = false;
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         serviceConfig = {
@@ -941,6 +950,7 @@ in
       };
       systemd.services.sona-app-updates-waiting = {
         description = "Update Sona's apps that were open, once they are closed";
+        restartIfChanged = false;
         unitConfig.ConditionPathExists = "/var/lib/sona/app-updates-waiting";
         serviceConfig = {
           Type = "oneshot";
@@ -959,10 +969,11 @@ in
     (lib.mkIf (on.autoupdate && config.sona.flake != "") {
       systemd.services.sona-auto-update = {
         description = "Update Sona";
+        restartIfChanged = false;
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         serviceConfig.Type = "oneshot";
-        script = "${sona-manager}/bin/sona update";
+        script = "${sona-manager}/bin/sona update --scheduled";
       };
       systemd.timers.sona-auto-update = {
         wantedBy = [ "timers.target" ];
