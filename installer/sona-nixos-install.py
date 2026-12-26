@@ -313,15 +313,21 @@ def run(command, follow, group=True, **how):
     """Runs COMMAND, and FOLLOW(it), which reads what it says: its exit
     status. When this program is told to stop, or the installer that reads
     what is said here is gone, nothing goes on of all that it started."""
-    # In a group of its own, so that all of it can be stopped together.
-    running = subprocess.Popen(command, process_group=0 if group else None, **how)
-    before = signal.signal(signal.SIGTERM, told_to_stop)
+    running, early = None, []
+    # Until the program is known here, a signal to stop is only noted.
+    before = signal.signal(signal.SIGTERM, lambda *_: early.append(True))
     try:
+        # In a group of its own, so that all of it can be stopped together.
+        running = subprocess.Popen(command, process_group=0 if group else None, **how)
+        signal.signal(signal.SIGTERM, told_to_stop)
+        if early:
+            told_to_stop()
         follow(running)
         return running.wait()
     except BaseException:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        stop(running, group)
+        if running:
+            stop(running, group)
         raise
     finally:
         signal.signal(signal.SIGTERM, before)

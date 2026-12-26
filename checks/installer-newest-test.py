@@ -338,11 +338,30 @@ check("without a flake nothing is looked up", done.returncode == 0 and len(calls
 done, said, calls, installs = run("{}", NEWEST, [0])
 check("a lock it can't read is left alone", done.returncode == 0 and [c["lock"] for c in installs] == ["{}"])
 
-print("How far it is:")
 spec = importlib.util.spec_from_file_location("newest", PROGRAM)
 newest = importlib.util.module_from_spec(spec)
 sys.dont_write_bytecode = True
 spec.loader.exec_module(newest)
+started, popen = [], subprocess.Popen
+
+
+def told_meanwhile(*args, **more):
+    started.append(popen(*args, **more))
+    os.kill(os.getpid(), signal.SIGTERM)
+    return started[0]
+
+
+subprocess.Popen, ended = told_meanwhile, None
+try:
+    newest.run(["sleep", "60"], lambda running: running.wait())
+except SystemExit as end:
+    ended = end.code
+finally:
+    subprocess.Popen = popen
+check("told to stop in the moment in which a program starts, it ends that too",
+      ended == 128 + signal.SIGTERM and started[0].poll() is not None, (ended, started[0].poll()))
+
+print("How far it is:")
 GB = 1_000_000_000
 
 
