@@ -943,6 +943,8 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
      and -Si and -Sp say that there is no such program. With a single
      list missing, -Sp and -S say "could not find database" for every
      program there is (lists_there in sona-tools/sona_arch.py).
+     And what is missing may come while the window is open: ask again each
+     time, and don't keep "nothing is there" as an answer (known, there).
 
 
 ## 6. Made-up hardware

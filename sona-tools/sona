@@ -19346,9 +19346,7 @@ def run_gui(update=False, tab=None, fix=None):
             if backend.no_lists_yet():
                 self.tell(self.SW_LISTS_NOTE, True)
                 return
-            items = backend.edition(minimal)
-            missing = [p["name"] for p in items if not p["installed"] and not p["available"]]
-            picks = {p["id"]: p["name"] for p in items if not p["installed"] and p["available"]}
+            picks, missing = backend.edition_picks(minimal)
             self.picked.update(picks)
             self.update_pick_buttons()
             self.refresh_popular()
@@ -21442,7 +21440,8 @@ def run_gui(update=False, tab=None, fix=None):
             self.sw_no_lists = False
             self.fill(self.sw_kinds, self.sw_views())
             self.sw_kinds.connect("row-selected", self.sw_kind_chosen)
-            page.on_show = lambda: self.sw_refill() if self.sw_stale else None
+            # Without Arch's lists it looks again each time: they may have come by themselves.
+            page.on_show = lambda: self.sw_refill() if self.sw_stale or self.sw_no_lists else None
             page.search_widget = self.sw_find
             self.add_tab(page, "A_ll Software",
                          [self.sw_kinds, self.sw_find, self.sw_list] + btns
@@ -21615,7 +21614,6 @@ def run_gui(update=False, tab=None, fix=None):
                 no_lists = on_arch() and backend.no_lists_yet()
                 if self.sw_no_lists and not no_lists:
                     # They came since the list was filled last: what can be had is known now.
-                    backend.refresh()
                     for key in ("sync", "all", "categorized"):
                         self.sw_cache.pop(key, None)
                 self.sw_no_lists = no_lists
@@ -21763,6 +21761,9 @@ def run_gui(update=False, tab=None, fix=None):
             line = self.selected(self.sw_list)
             if line == self.SW_MORE:
                 self.sw_show_more()
+            elif line == self.SW_LISTS and not backend.no_lists_yet():
+                # They came by themselves since this page was filled. No password for nothing.
+                self.sw_changed("This computer has the lists of Arch's programs now.", False)
             elif line == self.SW_LISTS:
                 self.work("Getting the lists of Arch's programs. You may be asked for your password.",
                           self.as_root(["repo", "lists"]), self.sw_changed)

@@ -1607,9 +1607,13 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
 
     def without_list(self):
         """The software sources in use that this computer has no list of programs from."""
+        return [f.stem for f in self.lists_missing()]
+
+    def lists_missing(self):
+        """The files of those lists: where each will be once this computer has it."""
         lists = self.lists_folder()
-        return [name for name in self.query(["pacman-conf", "--repo-list"])
-                if not (lists / f"{name}.db").exists()]
+        return [f for name in self.query(["pacman-conf", "--repo-list"])
+                if not (f := lists / f"{name}.db").exists()]
 
     @contextlib.contextmanager
     def lists_there(self):
@@ -1765,29 +1769,41 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         return set(held)
 
     def inventory(self):
+        """What is installed ({name: version}), what of it the person asked for, and what the
+        lists of programs have."""
+        return self.known()[:3]
+
+    def known(self):
+        """The same, and whether nobody can say of the rest that it can't be had, because a
+        software source has given no list of its programs yet."""
         # Cache only until the next refresh. Opening a row must not run
-        # pacman once for every program in the catalog.
-        if not hasattr(self, "_available"):
-            self._versions = dict(line.split(maxsplit=1) for line in self.query(["pacman", "-Q"]))
-            self._explicit = set(self.installed())
+        # pacman once for every program in the catalog. The window's threads
+        # share this, so it is kept and forgotten in one piece.
+        known = self.__dict__.get("_known")
+        # A list that was missing may have come since: sona-package-lists.service gets them
+        # on a new computer, whose Sona Manager may be open already.
+        if known is None or any(f.exists() for f in known[4]):
+            versions = dict(line.split(maxsplit=1) for line in self.query(["pacman", "-Q"]))
+            explicit = set(self.installed())
             try:
-                self._available = set(self.query(["pacman", "-Slq"], 1))
-                self._unsure = bool(self.without_list())
+                # Asked first: one that comes between the two is noticed the next time.
+                missing = self.lists_missing()
+                available, unsure = set(self.query(["pacman", "-Slq"], 1)), bool(missing)
             except RuntimeError:
                 # Missing sync databases must not prevent local recovery.
-                self._available, self._unsure = set(), True
-        return self._versions, self._explicit, self._available
+                available, unsure, missing = set(), True, []
+            known = self._known = (versions, explicit, available, unsure, missing)
+        return known
 
     def refresh(self):
-        for key in ("_versions", "_explicit", "_available", "_unsure"):
-            self.__dict__.pop(key, None)
+        self.__dict__.pop("_known", None)
 
     def catalog(self):
         """Sona's own programs. "available" says whether this computer can get one: True, False,
         or None while nobody can say, because a software source has given no list of its
         programs yet (on a computer fresh from the install disc, none has). Adding a program
         gets the missing lists first, so then it can be chosen."""
-        versions, _, available = self.inventory()
+        versions, _, available, unsure, _ = self.known()
         items = read_json(DATA / "catalog.json", [])
         teams = read_json(DATA / "team.json", {})
         items.extend(dict(app, id=key, optional=True) for key, app in sorted(teams.items()))
@@ -1798,13 +1814,20 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 item.update(about=DESCRIPTIONS[item["id"]], commands=[])
                 item.pop("with", None)
             result.append(dict(item, id=name, installed=name in versions,
-                               available=name in available or (None if self._unsure else False), removed=False,
+                               available=name in available or (None if unsure else False), removed=False,
                                commands=[item["id"], *item.get("commands", [])]))
         return result
 
     def edition(self, minimal):
         return [p for p in self.catalog() if not p.get("optional")
                 and (not minimal or p.get("minimal"))]
+
+    def edition_picks(self, minimal):
+        """What to pick for an edition: {id: name} of its programs that are not installed, and
+        the names of those that this computer can't get."""
+        items = [p for p in self.edition(minimal) if not p["installed"]]
+        return ({p["id"]: p["name"] for p in items if p["available"] is not False},
+                [p["name"] for p in items if p["available"] is False])
 
     def installed_rows(self):
         versions, explicit, _ = self.inventory()
@@ -2299,6 +2322,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 commands = [Path(p) for p in self.query(["pacman", "-Qlq", "--", name])
                             if Path(p).parent == Path("/usr/bin")]
             else:
+                self.need_lists()  # said before a password is asked for
                 launcher = "sudo" if wait else "pkexec"
                 lines = self.query([launcher, PROGRAM, "download-trial", name], timeout=None)
                 files = [line[12:] for line in lines if line.startswith("Trial file: ")]

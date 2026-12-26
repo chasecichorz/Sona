@@ -3007,12 +3007,24 @@
               cp -rL /etc/. $t/etc/ || true
               printf 'ID=nixos\nNAME=NixOS\n' > $t/etc/os-release
               export HOME=$t/home
+              # At the same time: All Software on an Arch computer without lists of
+              # Arch's programs, with an /etc that says Arch, a display and
+              # stand-ins of its own (checks/all-software-arch-test.py).
+              cp -r $t/etc $t/etc-arch
+              printf 'ID=arch\nNAME="Arch Linux"\n' > $t/etc-arch/os-release
+              ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --bind $t/etc-arch /etc -- \
+                ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+                ${python}/bin/python3 ${./checks/all-software-arch-test.py} $t/tree \
+                ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $t/work-arch > $t/arch.log 2>&1 &
+              arch=$!
               # Real programs that only change the test's own home folder.
               export SONA_TEST_EXTRA_PATH=${pkgs.gnupg}/bin
               ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --bind $t/etc /etc -- \
                 ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
                 ${python}/bin/python3 ${./checks/manager-no-terminal-test.py} $t/tree \
                 ${pkgs.xvfb}/bin/Xvfb ${pkgs.xdotool}/bin/xdotool $t/work $t/standins $t/etc
+              wait $arch || { cat $t/arch.log; exit 1; }
+              cat $t/arch.log
               touch $out
             '';
           # The Main Menu's "Open on the NVIDIA card" (sona-menu), typed on a

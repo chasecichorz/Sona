@@ -468,7 +468,7 @@ with tempfile.TemporaryDirectory() as tmp:
             '{"id":"dictation","name":"Dictation","minimal":true,"about":"speech"}]')
         (folder / "team.json").write_text('{"missing":{"name":"Not built","about":"sample","by":"test"}}')
         query.side_effect = [["sona-tray 1", "linda-git 2"], ["linda-git", "sona-tray"],
-                             ["sona-tray", "sona-dictate"], ["/var/lib/pacman/"], []]
+                             ["/var/lib/pacman/"], [], ["sona-tray", "sona-dictate"]]
         assert [p["id"] for p in arch.edition(True)] == ["sona-dictate"]
         assert [p["id"] for p in arch.edition(False)] == ["sona-tray", "sona-dictate"]
         assert not arch.catalog()[-1]["available"]
@@ -828,9 +828,11 @@ with tempfile.TemporaryDirectory() as tmp:
         plan = arch.update_apps(told.append, lambda files: set())
         return {what: names for what, names in plan.items() if names}
 
-    def picks():
-        """Whether each of Sona's picks can be had, as Sona Manager sees it when it is opened."""
-        arch.refresh()
+    def picks(opened=True):
+        """Whether each of Sona's picks can be had, as Sona Manager sees it when it is opened
+        (or, not opened: in the window that was open all the time)."""
+        if opened:
+            arch.refresh()
         return {p["id"]: p["available"] for p in arch.catalog()}
 
     def said_of(name):
@@ -861,8 +863,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "not available" not in said_of("nano") + said_of("nowhere"), said_of("nano")
         assert "Enter picks it to install" in said_of("nano"), said_of("nano")
         for work in (lambda: arch.plan_add(["nano"]), lambda: arch.aur_plan(["thing"]), lambda: shop.needs("nano"),
-                     lambda: arch.download_trial("nano")):
-            refuses(work, "no list of Arch's programs yet")
+                     lambda: arch.download_trial("nano"), lambda: arch.try_program("nano", told.append)):
+            refuses(work, "no list of Arch's programs yet")  # and before any password is asked for
         assert arch.time_to_ask()  # a new computer is as old as its install disc
         dead.add("extra")  # without Arch's own, no app either: is this one good enough for it?
         for work in (update_apps, lambda: arch.change("add", ["nano"], told.append)):
@@ -877,6 +879,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert "Installed" in arch.change("add", ["nano"], lambda line: None)
         assert fetched == ["core", "extra", "extra", "extra", "jenux", "sona"], fetched
         assert go.call_args.args[:2] == ("add", ["nano"])
+        # A window that was open while the lists came (a job of the computer gets them) knows it.
+        assert picks(opened=False) == {"nano": True, "nowhere": None, "sona-jukebox": True}, picks(opened=False)
         assert arch.search(["nano"]) == [("nano", "9-1", "Editor")] and arch.search(["nothing"]) == []
         assert [row["name"] for row in shop.everything()] == ["nano"]
         # With a single source that has given no list, pacman works out no change of anything
@@ -893,6 +897,7 @@ with tempfile.TemporaryDirectory() as tmp:
         refuses(lambda: shop.needs("nowhere"), "No repository or the AUR has")
         # What none of the others has may be in the source that has no list, and is said so.
         assert not arch.no_lists_yet() and picks() == {"nano": True, "nowhere": None, "sona-jukebox": True}
+        assert arch.edition_picks(False) == ({"nano": "nano", "nowhere": "nowhere"}, [])
         try:
             arch.change("add", ["nowhere"], lambda line: None)
         except RuntimeError as e:
@@ -906,7 +911,11 @@ with tempfile.TemporaryDirectory() as tmp:
         text = arch.change("repo", ["lists"], lambda line: None)
         assert "lists of programs" in text and "jenux" not in text and arch.without_list() == [], text
         # With all of them there, what is in none of them can't be had.
-        assert picks() == {"nano": True, "nowhere": False, "sona-jukebox": True}
+        assert picks(opened=False) == picks() == {"nano": True, "nowhere": False, "sona-jukebox": True}
+        assert arch.edition_picks(False) == ({"nano": "nano"}, ["nowhere"])
+        # Another thread of the window may forget what is known just while it is read.
+        with patch.object(arch, "without_list", side_effect=lambda: arch.refresh() or []):
+            assert picks() == {"nano": True, "nowhere": False, "sona-jukebox": True}
         assert "not available" in said_of("nowhere") and "Enter picks it" in said_of("nano")
         assert conf.read_text().count("Server") == 4 and not (Path(tmp) / "state").exists()  # nothing else changed
         (lists / "jenux.db").unlink()
