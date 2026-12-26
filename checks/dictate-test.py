@@ -74,7 +74,7 @@ with open(log, "a") as f:
             "prompt" if "--prompt" in args else "-"))
 if mode == "fail":
     print("ggml_vulkan: device lost", file=sys.stderr); sys.exit(1)
-if mode == "slow":
+if mode == "slow" and not os.path.exists(os.environ.get("FAKE_UNTIL", "")):
     time.sleep(float(os.environ.get("FAKE_SLOW", "3")))
 words, i, n = [], 0, len(a)
 while i < n:
@@ -234,7 +234,9 @@ check("old driver: processor until tried again", {x.split()[0] for x in log}, {"
 
 # ----- Stopping while a part is still being written down (slow computer) -----
 plan = [("w", 3, 5), ("q", 1.0), ("w", 4, 3)]
-text, log = dictate("slow", speech(plan), env={"FAKE_MODE": "slow", "FAKE_SLOW": "4"}, after=0.7)
+# What begins before the stop is never done in time, however late the stop comes.
+text, log = dictate("slow", speech(plan), after=0.7, env={
+    "FAKE_MODE": "slow", "FAKE_SLOW": "100", "FAKE_UNTIL": os.path.join(TMP, "slow", "finish")})
 check("slow: the words", text, "w3 w4")
 check("slow: the unfinished part is done together with the rest",
       int(log[-1].split()[1]), len(speech(plan)))
