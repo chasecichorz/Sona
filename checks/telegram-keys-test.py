@@ -301,6 +301,16 @@ step("Somebody comes there", lambda: voice("comes", who=4), log=["SAY Carol Samp
      linda=["Carol Sample came"])
 step("Alt+N leaves", ["alt-n"], log=["VOICE over", "SAY You left the voice chat."], linda=["You left the voice chat"])
 step("It ends for everybody", lambda: voice("ends"), log=["ended the voice chat"], linda=["ended the voice chat"])
+step("Somebody sends a live stream with another program", lambda: voice("starts", people=[2], is_rtmp_stream=True),
+     log=["SAY Book Club: Alice Example started a voice chat"], linda=["Alice Example started a voice chat"])
+step("Alt+Shift+C: you are in, and there is no button for your microphone", ["alt-shift-c"],
+     log=["VOICE joins Voice chat of Book Club", "FOCUS button|Say how it is"],
+     linda=["You are in", "2 people", "You only listen", "Say how it is"], timeout=30)
+step("Alt+A says why", ["alt-a"], log=["SAY Nobody can speak here."],
+     linda=["Nobody can speak here", "Another program sends what you hear"])
+step("Alt+N leaves it", ["alt-n"], log=["VOICE over", "SAY You left the voice chat."], linda=["You left the voice chat"])
+voice("ends")
+time.sleep(3)
 press("down")
 time.sleep(1)
 
