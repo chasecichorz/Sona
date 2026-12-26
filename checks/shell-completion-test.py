@@ -28,21 +28,20 @@ def check(ok, what):
         failures.append(what)
 
 
-def drain(fd, wait=0.35):
+def drain(fd, words, wait=30):
+    """What the shell writes, until all of WORDS are in it and it is quiet
+    again. (Not until it is quiet: on a busy computer a shell writes back
+    the keys, and needs a good while for the answer.)"""
     out = b""
     deadline = time.monotonic() + wait
     while True:
         rem = deadline - time.monotonic()
         if rem <= 0:
             break
-        r, _, _ = select.select([fd], [], [], min(rem, 0.1))
+        done = all(word in out for word in words)
+        r, _, _ = select.select([fd], [], [], min(rem, 0.1) if done else rem)
         if not r:
-            if out:
-                # Give a tiny grace window for trailing bytes
-                r2, _, _ = select.select([fd], [], [], 0.08)
-                if not r2:
-                    break
-            continue
+            break
         try:
             chunk = os.read(fd, 4096)
         except OSError:
@@ -53,7 +52,9 @@ def drain(fd, wait=0.35):
     return out.decode("utf-8", "replace")
 
 
-def run_pty_session(argv, env, cwd, steps):
+def run_pty_session(argv, env, cwd, prompt, steps):
+    """What the shell writes before it asks for the first command, and then
+    for each of the steps: what is typed, and the words to wait for."""
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(cwd)
@@ -61,10 +62,10 @@ def run_pty_session(argv, env, cwd, steps):
     outputs = []
     try:
         # Initial prompt
-        outputs.append(drain(fd, 1.5))
-        for send, wait in steps:
+        outputs.append(drain(fd, [prompt]))
+        for send, words in steps:
             os.write(fd, send)
-            outputs.append(drain(fd, wait))
+            outputs.append(drain(fd, words))
     finally:
         try:
             os.close(fd)
@@ -205,10 +206,10 @@ def main():
                 [zsh_bin, "-i"],
                 zenv,
                 home,
+                b"ZPROMPT>",
                 [
-                    (b"echo doc\t\n", 0.6),
-                    (b"ls ap\t", 0.6),
-                    (b"\x15echo sona sp\t", 0.6),
+                    (b"echo doc\t\n", [b"Documents", b"ZPROMPT>"]),
+                    (b"ls ap\t", [b"apple.txt", b"apricot.txt"]),
                 ],
             )
             # Also test sona subcommand completion directly at command position
@@ -216,9 +217,10 @@ def main():
                 [zsh_bin, "-i"],
                 zenv,
                 home,
+                b"ZPROMPT>",
                 [
-                    (b"sona sp\t", 0.6),
-                    (b"\x15sona mic-effects on chi\t", 0.6),
+                    (b"sona sp\t", [b"speech-rate"]),
+                    (b"\x15sona mic-effects on chi\t", [b"chipmunk"]),
                 ],
             )
             check("ZPROMPT>" in outs[0] and "zsh-newuser-install" not in outs[0],
@@ -249,11 +251,12 @@ def main():
                 [bash_bin, "--rcfile", rcfile, "-i"],
                 base_env,
                 home,
+                b"BPROMPT>",
                 [
-                    (b"echo doc\t\n", 0.6),
-                    (b"ls ap\t", 0.6),
-                    (b"\x15sona sp\t", 0.6),
-                    (b"\x15sona mic-effects on chi\t", 0.6),
+                    (b"echo doc\t\n", [b"Documents", b"BPROMPT>"]),
+                    (b"ls ap\t", [b"apple.txt", b"apricot.txt"]),
+                    (b"\x15sona sp\t", [b"speech-rate"]),
+                    (b"\x15sona mic-effects on chi\t", [b"chipmunk"]),
                 ],
             )
             check("BPROMPT>" in outs[0], "Bash starts cleanly with Sona readline settings")
