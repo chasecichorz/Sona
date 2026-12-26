@@ -987,9 +987,36 @@ def shortcuts_add_and_back():
 
 check("Keyboard Shortcuts: back to Sona's key, and a shortcut of your own", shortcuts_add_and_back,
       tidy=["Sona Manager", "Unsaved Document"])
+
+
+def session_call(method):
+    return ("gdbus call --session --dest org.gnome.SessionManager --object-path "
+            f"/org/sona/Session --method org.sona.Session.{method}")
+
+
+def shortcuts_quick():
+    """Sona Manager gives the keys back and asks for the new list within a few thousandths
+    of a second, while the keys program is still starting, which then forgot the order to
+    stop and went on with the old list. Five times, since it is a matter of timing."""
+    to_desktop()
+    for turn in range(5):
+        run(f"{session_call('PauseKeys true')}; sleep 1; "
+            f"printf 'ctrl + alt + p\\n    touch /tmp/quick-{turn}\\n' > /tmp/new-keys; "
+            f"{session_call('PauseKeys false')}; mv /tmp/new-keys ~/.config/sona/keys; "
+            f"{session_call('ReloadKeys')}")
+        time.sleep(2)
+        key("ctrl+alt+p")
+        time.sleep(1)
+        there = machine.execute(f"test -e /tmp/quick-{turn}")[0]
+        assert there == 0, f"the new list was not taken, turn {turn + 1} of 5"
+        count = run("pgrep -u sona -xc sxhkd").strip()
+        assert count == "1", f"{count} keys programs run, turn {turn + 1} of 5"
+    return "five new lists, each taken at once"
+
+
+check("Keyboard Shortcuts: a new list is taken even while the keys program starts", shortcuts_quick)
 run("rm -f ~/.config/sona/keys")
-machine.succeed(person("gdbus call --session --dest org.gnome.SessionManager "
-                       "--object-path /org/sona/Session --method org.sona.Session.ReloadKeys"))
+machine.succeed(person(session_call("ReloadKeys")))
 time.sleep(3)
 
 
