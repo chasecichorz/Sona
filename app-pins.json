@@ -31,10 +31,10 @@
       "version": "3.3.0"
     },
     "health-access": {
-      "hash": "sha256-EGRCfIU86RrLoKKix2kuRkulAlbi1jZmzA+tX0Mi2Fs=",
+      "hash": "sha256-ZW3o4SphoSFDY1/3p998TMvmg8JFOtp75/0Lr5iqXNU=",
       "repo": "sona-groop/health-access",
-      "rev": "2078ab35f5321bcdc034f274baba7ab6d5e7cff8",
-      "version": "2078ab3"
+      "rev": "22b53f58c56fb7ecb5e36fd2309b8f827fc8c415",
+      "version": "22b53f5"
     },
     "museum-mystery": {
       "hash": "sha256-+DitkEmNvvdz+B5Dl4B5SmHUAqacbkdJW5ZHTAZJkU8=",
@@ -103,16 +103,16 @@
       "version": "1.0"
     },
     "sona-telegram": {
-      "hash": "sha256-bbmME1o+guIs3zWrNL4MVuLmPK2Z+C6cQkBazU/hsfU=",
+      "hash": "sha256-p3nZGwuKR4FBtBUASXG4zXV6QHn8FOoxAOMopzV3W3Q=",
       "repo": "sona-linux/sona-telegram",
-      "rev": "643bf4fd2e3f7b8db4574264ab09e07b25ff0eb9",
-      "version": "2.3.0"
+      "rev": "8392e5899b7f4f90a066f48c8ddf8e9f99edceb8",
+      "version": "2.5.0"
     },
     "spell-buddy": {
-      "hash": "sha256-/Xd2Bt5UFtghdyvAAURfZvLEIok31WCwLbm4w6Pu7GE=",
+      "hash": "sha256-w7BJ1Pnc5EM+C7EBiz+YSEG1NVr6ZSKK8UQRw8ZDzbc=",
       "repo": "sona-groop/spell-buddy",
-      "rev": "e577999bbfa1b6a76d5de9aafdec16addc28fcc6",
-      "version": "e577999"
+      "rev": "0dace59cddce9b7b73f2250745da2a9d8133d6d5",
+      "version": "0dace59"
     },
     "thunder-ridge-heroes": {
       "hash": "sha256-rKQfwRRx3qjC8As/bluog7islkaBwFkvruTGWr1gY9s=",
@@ -152,8 +152,8 @@
     }
   },
   "from": {
-    "lastModified": 1798267975,
-    "rev": "3e2d6f6a4cd18bc64686d350e73789c3c61e2fba"
+    "lastModified": 1798305531,
+    "rev": "ac40c159d5e303b021ebf5c96e929cf1744f8eed"
   },
   "inputs": {
     "audiovault-desktop": {
@@ -178,11 +178,11 @@
       "rev": "98f4ad300db27e8e91b610d216c6291030f689fc"
     },
     "codex-access": {
-      "lastModified": 1798236141,
-      "narHash": "sha256-F331wu7biALXIaOPCBpF8LdHXuY5StavWzPQtu8kKTs=",
+      "lastModified": 1798283201,
+      "narHash": "sha256-a/N+yi3xLXTS0G/ipO4zPihXhwcz+PeZGCcBohkDpnw=",
       "owner": "sona-linux",
       "repo": "codex-access",
-      "rev": "451b610774879c82567df8984f87e765ea4d8f82"
+      "rev": "1b18ac53b20d08b9a732ab93a84ef1c3a9e3ba69"
     },
     "postroom": {
       "lastModified": 1798106255,
