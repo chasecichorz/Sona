@@ -1579,12 +1579,13 @@ a virtual machine.
   cache". Nothing should be unpacked:
   sudo env XDG_CACHE_HOME=/tmp/empty nix eval --raw
   /etc/nixos#nixosConfigurations.sona.config.system.build.toplevel.drvPath
-- A real installation from a disc, hidden, in three minutes:
-  tools/test-install-disc.py DISC.iso minimal nogithub
+- A real installation from a disc, hidden, in about ten minutes:
+  tools/test-install-disc.py DISC.iso full nogithub
   (its first lines say how to run it). It installs Minimal Sona or Full
   Sona as the installer does, with the internet working, with GitHub cut
-  off, or with no network card. Run it with "nogithub" before a disc is
-  uploaded, and when the installer or what an installation needs changes.
+  off, with a network that drops again and again, or with no network card.
+  Run it with "nogithub" and with "drops" before a disc is uploaded, and
+  when the installer or what an installation needs changes.
   The big disc's Minimal Sona choice was merged without one installation
   of it; this is the test that was missing. For the big disc run it with
   "full nonet" and "full deadnet", and go through the window too, with no
@@ -1610,6 +1611,24 @@ a virtual machine.
   test, and the list of what the big disc carries, run the installer's own
   code (installer/without-window.py). And going through the window once
   belongs to it still: that is how this was found.
+- Test what people do. "nogithub" was the test before each upload, but
+  with Minimal Sona, which the installer had stopped offering. With Full
+  Sona it failed (December 26, 2026): Steam Audio, Codex and RS Games come
+  from GitHub, and the disc may not carry them. Five other servers can end
+  an installation in the same way (Google's, Ubuntu's, BearWare's and
+  more). Now such a program is left out, by name (sona-programs.json).
+- Nix does not wait for the internet. It tries a file five times, all in
+  about one second, and then the installation is over; what a Wi-Fi does
+  when it drops for a moment. What it has by then stays, so
+  sona-nixos-install.py waits until cache.nixos.org answers, and runs it
+  again. Worse is the store's very first answer (nix-cache-info): without
+  it Nix goes on without that store and builds everything from its
+  sources, beginning with a compiler for the compiler: 621 builds for
+  "hello". So the installer stops Nix at the warning "unable to download
+  '.../nix-cache-info'" that has no "retrying" in it. To see all this in
+  seconds: "nix copy" a small package to file:///tmp/x, serve that folder
+  with a few lines of Python that can refuse to answer, and build the
+  package with --store /tmp/y --substituters http://127.0.0.1:PORT.
 - The big disc takes 7 GB of memory to work out, for the computers in
   offline-install.nix, and "nix build" keeps it until the disc is packed.
   Work it out first, and build the recipe that comes out:

@@ -10,6 +10,14 @@ says.
 December 26, 2026
 -----------------
 
+- Installing Sona no longer fails when your connection to the internet
+  drops for a moment. Until now two seconds were enough to end it, when
+  the disk was erased already. Now the installer says that the connection
+  is gone, waits for it for up to an hour, and goes on by itself where it
+  was. And when one program can't be downloaded, because its maker's
+  server is down, Sona is installed without that program instead of not at
+  all. The installer says which one, and you can add it later in Sona
+  Manager, Installed Programs. This comes with the next install disc.
 - Sona Telegram 2.4 has the voice chats of groups, where many people talk
   with each other, and the live streams of channels. Your list of chats
   says "voice chat now" when one goes on. Open the group and press Join

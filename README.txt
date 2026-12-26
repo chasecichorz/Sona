@@ -665,8 +665,14 @@ so the computer needs a connection. They are the newest ones, however old
 your USB stick is: the installer looks for the newest weekly Sona and the
 newest versions of the apps, and says so when it finds a newer Sona than
 the one on the stick. If the newest can't be had, it installs the one on
-the stick. Sona's big disc (sona-full.iso) installs without a connection,
-exactly what is on it. The first update then brings what is newer.
+the stick. If the connection drops in the middle, the installer says so,
+waits for it for up to an hour, and goes on by itself where it was. Some
+programs come from their makers' own servers (Sona MUD's sound library,
+TeamTalk and Codex, for example). If one of those does not answer, Sona is
+installed without that program. The installer says which one, and you can
+add it later in Sona Manager, Installed Programs. Sona's big disc
+(sona-full.iso) installs without a connection, exactly what is on it. The
+first update then brings what is newer.
 
 On an Intel Mac, hold the Option key at the startup chime and choose
 "EFI Boot". Both install discs carry Broadcom's Wi-Fi driver, which most
