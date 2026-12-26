@@ -901,7 +901,8 @@ in
     # start again the ones that are at work. The nightly update would so stop
     # itself halfway. And one that waits for an update to be done (the lock)
     # would be started again by that update, which then waits for it.
-    # restartIfChanged = false lets them finish.
+    # restartIfChanged = false lets them finish. (Switched off while it
+    # waits, the nightly update is gone from the new system, and is stopped.)
     (lib.mkIf (config.sona.flake != "") {
       systemd.services.sona-app-updates = {
         description = "Update Sona's apps that are not open";
@@ -943,9 +944,7 @@ in
     (lib.mkIf (on.autoupdate && config.sona.flake != "") {
       systemd.services.sona-auto-update = {
         description = "Update Sona";
-        # Not stopped by its own update, also when that one turns it off.
         restartIfChanged = false;
-        unitConfig.X-StopOnRemoval = false;
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         serviceConfig.Type = "oneshot";
