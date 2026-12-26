@@ -42,6 +42,12 @@
 #   - The notice: an update by the daily timer notes what it updated, and
 #     the person's session (sona notify) says it once, in a notification;
 #     not after an update by hand, not when turned off, not a day later.
+#   - The programs from Flathub (sona update flathub, with a stand-in for
+#     flatpak): the new ones are named; what could not be updated, and a
+#     Flathub that doesn't answer, are said. After an update, root starts
+#     that as each person, never as itself; the one who asked hears of
+#     their own programs, the others get a notice. The change is in Recent
+#     Changes, and the next one can be made, before that begins.
 #   - Arch: only installed Sona app packages that are not open, and not one
 #     whose new version would change a package of the core.
 #   - tools/app-pins.py makes the list from a checkout, tells a new list
@@ -50,8 +56,10 @@
 #     reads of its entry is on the list.
 
 import atexit
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
@@ -548,6 +556,7 @@ def fake_nix_build(cmd, log, **kw):
     return "sona-studio" not in pins["inputs"]
 
 
+real_logged = m.run_logged
 m.run_logged = fake_nix_build
 out = run()
 pins = json.loads(read(m.APP_PINS_FILE))
@@ -588,6 +597,7 @@ check("and the one that does not build keeps its own version from before",
       json.loads(read(m.APP_PINS_FILE))["inputs"]["sona-studio"]
       == dict(pin("s4", 2900), held=True, **{"from": 3000}) and "Updated: Virtual Cables." in out)
 world["works"] = True
+m.run_logged = real_logged
 
 # ----- a computer that does not run what its files name -----
 
@@ -708,7 +718,7 @@ news = m.load_app_state().get("news") or {}
 check("the daily run notes what it updated, by name", news.get("apps") == ["Sona Studio"])
 m.app_update_notice()
 check("the person's session gives one short notice about it",
-      toasts == [("Sona apps updated", "Sona Studio was updated.")])
+      toasts == [("Apps updated", "Sona Studio was updated.")])
 m.app_update_notice()
 check("only once", len(toasts) == 1)
 world["published"] = {"version": 1, "from": {"rev": "main8", "lastModified": 8000},
@@ -732,6 +742,297 @@ check("news already told is not told again", m.app_news_text(state, 4, now=2000)
 check("odd news is ignored", m.app_news_text({"news": {"time": "x"}}, 0) is None
       and m.app_news_text({"news": {"number": 2, "time": 1000, "apps": [3]}}, 0, now=2000)
       is None)
+
+
+# ----- the programs from Flathub -----
+
+HOME = os.environ["HOME"]
+standins = os.path.join(scratch, "standins")
+os.makedirs(standins)
+with open(os.path.join(standins, "flatpak"), "w") as f:
+    f.write("#!" + sys.executable + """
+# STAND-IN, with the words of flatpak 1.18.6. ~/flathub.json: what is here,
+# what Flathub has, what can't be updated, and whether Flathub answers.
+import json, os, sys
+path = os.path.join(os.environ["HOME"], "flathub.json")
+with open(path) as f:
+    now = json.load(f)
+if sys.argv[1:] == ["list", "--user", "--app", "--columns=application,active,name"]:
+    for app, (version, name) in now["here"].items():
+        print(app, version, name, sep="\\t")
+elif sys.argv[1:] == ["update", "--user", "-y", "--noninteractive"]:
+    broken = 0
+    for app, (version, name) in list(now["there"].items()):
+        old = now["instead"].get(app, app)
+        if not now["answers"]:
+            print(f"F: Warning: Treating remote fetch error as non-fatal since app/{app}/x86_64/stable "
+                  f"is already installed: No such ref 'app/{app}/x86_64/stable' in remote flathub")
+        elif now["here"].get(old, [""])[0] != version:
+            print("Info: org.gnome.Platform is end-of-life, with reason: no longer supported.")
+            print(f"Updating app/{old}/x86_64/stable")
+            if app in now["broken"]:
+                print(f"Error: Failed to update {app}: While pulling app/{app}/x86_64/stable from "
+                      "remote flathub: Can't create deploy directory", file=sys.stderr)
+                broken = 1
+            else:
+                now["here"].pop(old, None)
+                now["here"][app] = [version, name]
+    with open(path, "w") as f:
+        json.dump(now, f)
+    if not now["answers"]:
+        print("\\nNothing to update.")
+    sys.exit(broken)
+else:
+    sys.exit(f"stand-in flatpak: {sys.argv[1:]}")
+""")
+os.chmod(os.path.join(standins, "flatpak"), 0o755)
+path_before = os.environ["PATH"]
+MINES, ZOOM, OLD = "org.gnome.Mines", "us.zoom.Zoom", "org.example.Before"
+
+
+def flathub(here, there, broken=(), answers=True, instead=None):
+    """What this person has, and what Flathub has now. Then: sona update
+    flathub, the lines it logs and what it says."""
+    with open(os.path.join(HOME, "flathub.json"), "w") as f:
+        json.dump({"here": here, "there": there, "broken": list(broken), "answers": answers,
+                   "instead": instead or {}}, f)
+
+
+def flathub_update(**kw):
+    lines = []
+    return m.do_update_flathub(lines.append, **kw), lines
+
+
+try:
+    flathub_update()
+    refused = ""
+except RuntimeError as e:
+    refused = str(e)
+check("without Flatpak, sona update flathub says how to switch it on", "Services" in refused)
+check("and an update passes Flathub over", m.update_flathub(lambda line: None) == "")
+os.environ["PATH"] = standins + os.pathsep + path_before
+flathub({}, {})
+check("nothing from Flathub, nothing to do", flathub_update() == (m.FLATHUB_UP_TO_DATE, []))
+flathub({MINES: ["m1", "Mines"], ZOOM: ["z1", "Zoom"]}, {MINES: ["m2", "Mines"], ZOOM: ["z1", "Zoom"]})
+said, lines = flathub_update()
+check("a program from Flathub with a new version is updated, and named",
+      said == "Updated from Flathub: Mines." and "Progress: Updating Mines." in lines)
+check("and only that one", not [line for line in lines if "Zoom" in line])
+check("then there is nothing left to do", flathub_update()[0] == m.FLATHUB_UP_TO_DATE)
+check("the person asked, so no notice is kept", not os.path.exists(m.FLATHUB_NEWS))
+flathub({MINES: ["m1", "Mines"], ZOOM: ["z1", "Zoom"]}, {MINES: ["m2", "Mines"], ZOOM: ["z2", "Zoom"]},
+        broken=[ZOOM])
+check("one that can't be updated is named, with Flatpak's reason, and the rest is updated",
+      flathub_update()[0] == "Updated from Flathub: Mines. Zoom could not be updated: Can't create "
+                             "deploy directory.")
+flathub({MINES: ["m1", "Mines"]}, {MINES: ["m2", "Mines"]}, answers=False)
+check("when Flathub doesn't answer, that is said, not that all is up to date",
+      flathub_update()[0] == "Flathub didn't answer, so the programs from there are as they were.")
+flathub({OLD: ["o1", "Before"]}, {"org.example.After": ["a1", "After"]},
+        instead={"org.example.After": OLD})
+check("a program that goes by another ID now is updated, too",
+      flathub_update()[0] == "Updated from Flathub: After.")
+
+
+def too_long(cmd, log, **kw):
+    raise RuntimeError("That took more than 1 hour and was stopped. Is the internet connected?")
+
+
+flathub({MINES: ["m1", "Mines"]}, {MINES: ["m2", "Mines"]})
+m.run_logged = too_long
+check("a download that never ends is stopped, and that is said", flathub_update()[0]
+      == "The programs from Flathub could not be updated: it took more than an hour, so it was stopped.")
+m.run_logged = real_logged
+
+# The notice.
+flathub_update(note=True)
+toasts.clear()
+m.app_update_notice()
+check("what was updated by itself is told in the person's session",
+      toasts == [("Apps updated", "Mines was updated.")])
+m.app_update_notice()
+check("once", len(toasts) == 1 and not os.path.exists(m.FLATHUB_NEWS))
+flathub({MINES: ["m1", "Mines"]}, {MINES: ["m2", "Mines"]})
+flathub_update(note=True)
+world["published"] = {"version": 1, "from": {"rev": "main9", "lastModified": 9000},
+                      "inputs": {"sona-studio": pin("s10", 8900)}, "catalog": {}}
+run("--scheduled")
+toasts.clear()
+m.app_update_notice()
+check("together with Sona's own apps", toasts == [("Apps updated", "Sona Studio and Mines were updated.")])
+flathub({MINES: ["m1", "Mines"]}, {MINES: ["m2", "Mines"]})
+flathub_update(note=True)
+m.do_app_notices(False)
+toasts.clear()
+m.app_update_notice()
+m.do_app_notices(True)
+m.app_update_notice()
+check("not when the person wants no notices, and not later either", toasts == [])
+with open(m.FLATHUB_NEWS, "w") as f:
+    json.dump({"time": 1000, "programs": ["Mines"]}, f)
+m.app_update_notice()
+check("nor a day later", toasts == [])
+
+
+# Root, for everybody: Ann and Ben have programs from Flathub, Cas has none,
+# and Dee was added but is not on the computer yet.
+class Person:
+    def __init__(self, name, uid, programs):
+        self.pw_name, self.pw_uid, self.pw_gid = name, uid, 100
+        self.pw_dir = os.path.join(scratch, "home", name)
+        os.makedirs(os.path.join(self.pw_dir, ".local/share/flatpak/app") if programs else self.pw_dir)
+
+
+class Accounts:
+    everybody = {p.pw_name: p for p in (Person("ann", 1001, True), Person("ben", 1002, True),
+                                        Person("cas", 1003, False))}
+    getpwnam = staticmethod(lambda name: Accounts.everybody[name])
+
+
+answers = {"ann": ["Progress: Updating Mines.", "Updating app/org.gnome.Mines/x86_64/stable",
+                   "Updated from Flathub: Mines."],
+           "ben": ["Progress: Updating Zoom.", "Updated from Flathub: Zoom."]}
+started = []
+
+
+def fake_logged(cmd, log, **how):
+    started.append((cmd[1:], how))
+    for line in answers[how["env"]["USER"]]:
+        log(line)
+    return True
+
+
+kept = {name: getattr(m, name) for name in ("pwd", "people", "drive_owner", "run_logged",
+                                            "paid_connection", "as_root", "do_update_apps",
+                                            "update_flathub")}
+groups = os.getgrouplist
+os.getgrouplist = lambda name, gid: [gid, 5000]
+os.environ["ROOTS_OWN"] = "secret"
+m.pwd = Accounts
+m.people = lambda: [(name, name, False, False) for name in ("ann", "ben", "cas", "dee")]
+m.run_logged = fake_logged
+m.paid_connection = lambda: False
+m.drive_owner = lambda: (1001, 100)
+lines = []
+said = m.update_flathub(lines.append)
+check("root updates the programs of everybody who has some",
+      [how["user"] for _, how in started] == [1001, 1002])
+check("each as that person, with their groups and home, and nothing of root's",
+      all(how["group"] == 100 and how["extra_groups"] == [100, 5000] and how["cwd"] == "/"
+          and how["env"]["HOME"] == Accounts.getpwnam(how["env"]["USER"]).pw_dir
+          and "ROOTS_OWN" not in how["env"] and how["start_new_session"]
+          and how["stdin"] == subprocess.DEVNULL for _, how in started))
+check("the one who asked hears what happens to their own programs, and only that",
+      said == "Updated from Flathub: Mines." and lines == ["Progress: Updating Mines."])
+check("the other one gets a notice", [cmd for cmd, _ in started]
+      == [["update", "flathub"], ["update", "flathub", "--note"]])
+started.clear()
+m.drive_owner = lambda: (0, 0)
+check("by itself, everybody gets a notice, and nothing is said",
+      m.update_flathub(lambda line: None, scheduled=True) == ""
+      and [cmd[-1] for cmd, _ in started] == ["--note", "--note"])
+started.clear()
+m.paid_connection = lambda: True
+m.update_flathub(lambda line: None, scheduled=True)
+check("not by itself over a connection that is paid for by the amount", not started)
+m.update_flathub(lambda line: None)
+check("but when somebody asks", len(started) == 2)
+os.getgrouplist = groups
+m.pwd, m.run_logged = kept["pwd"], kept["run_logged"]
+
+# Said with the result of the update that it comes after.
+m.update_flathub = lambda log, scheduled=False: "Updated from Flathub: Mines."
+check("after an update, both are said", m.with_flathub("Updated: Sona Studio.", None)
+      == "Updated: Sona Studio. Updated from Flathub: Mines.")
+check("nothing is called up to date right before that",
+      m.with_flathub(m.APPS_UP_TO_DATE, None)
+      == "Updated from Flathub: Mines. Your other apps are up to date."
+      and m.with_flathub(m.NOTHING_NEW + " No restart is needed.", None)
+      == "Updated from Flathub: Mines. Everything else was already up to date. No restart is needed.")
+m.update_flathub = lambda log, scheduled=False: ""
+check("and nothing is said when there was nothing to do",
+      m.with_flathub(m.APPS_UP_TO_DATE, None) == m.APPS_UP_TO_DATE)
+
+
+def broken_flathub(log, scheduled=False):
+    raise OSError("no such thing")
+
+
+m.update_flathub = broken_flathub
+check("trouble there does not make the update itself fail", m.with_flathub("Updated: X.", None)
+      == "Updated: X. The programs from Flathub could not be updated: no such thing.")
+
+# The order: the change is made, on record, and the next one may come.
+printed = []
+m.print_safely = printed.append
+m.LOCK = os.open(os.path.join(scratch, "lock"), os.O_RDWR | os.O_CREAT)
+m.BEFORE, m.REBUILT = {}, True
+
+
+def rest(text):
+    check("Recent Changes has the update before the programs from Flathub come",
+          m.recent_changes()[0]["text"] == "Updated: Y." and not printed)
+    check("and no other change has to wait for them", m.LOCK is None)
+    raise KeyboardInterrupt
+
+
+try:
+    m.result_out("Updated: Y.", rest)
+except KeyboardInterrupt:
+    pass
+check("stopped then, the update is still said", printed == ["Updated: Y."])
+
+# Which updates bring them along.
+asked = []
+m.as_root = lambda argv: None
+m.do_update_apps = lambda log, scheduled=False, waiting=False: "Apps."
+m.update_flathub = lambda log, scheduled=False: asked.append(scheduled) or ""
+real_backend = m.backend
+
+
+class Backend(m.NixOSBackend):    # not this computer's: the sealed build has none
+    update = staticmethod(lambda log: "Everything.")
+    add = staticmethod(lambda args, log: "Added.")
+
+
+m.backend = Backend()
+
+
+def brings(*argv):
+    asked.clear()
+    m.cli(list(argv))
+    return asked[:]
+
+
+check("Update apps now brings them, and so does the daily update, which nobody asked for",
+      brings("update", "apps") == [False] and brings("update", "apps", "--scheduled") == [True])
+check("not the one that waits for an app to be closed",
+      brings("update", "apps", "--scheduled", "--waiting") == [])
+check("an update of everything brings them, another change does not",
+      brings("update") == [False] and brings("add", "x") == [])
+m.do_app_updates_choice(False)
+check("with daily updates turned off, they come only when somebody asks",
+      brings("update", "apps", "--scheduled") == [] and brings("update", "apps") == [False])
+m.do_app_updates_choice(True)
+
+
+def does_not_build(log, scheduled=False, waiting=False):
+    raise RuntimeError("It did not build.")
+
+
+m.do_update_apps, m.LOCK = does_not_build, os.open(os.path.join(scratch, "lock"), os.O_RDWR)
+m.update_flathub = lambda log, scheduled=False: ("Updated from Flathub: Mines."
+                                                 if m.LOCK is None else "too early")
+printed.clear()
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    code = m.cli(["update", "apps"])
+check("an update that fails does not hold them back, and is still said",
+      (code, printed, out.getvalue())
+      == (1, ["Updated from Flathub: Mines."], "Error: It did not build.\n"))
+m.backend, m.print_safely = real_backend, print
+for name, what in kept.items():
+    setattr(m, name, what)
+os.environ["PATH"] = path_before
 
 
 # ----- Arch -----

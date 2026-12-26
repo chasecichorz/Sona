@@ -102,6 +102,18 @@ means a free hidden display number such as :91 or :93, never :0.
   The System Tray changes the volume with Left and Right Arrow, which
   Linda leaves to the window; AGENTS.md, Keys, says what to do when a list
   needs letters of its own.
+- A menu that a GTK 3 program makes itself (Gtk.Menu) can open in silence.
+  Sona Telegram's main menu did, with Orca on Fedora (December 25, 2026):
+  nothing was said for its first entry nor for the second, and from the
+  third on all was read. GTK makes what a screen reader sees of an entry
+  only when something asks for it, and an entry that was chosen before
+  that is never told. So ask for all of it when the menu is built, before
+  it opens: item.get_accessible() for every entry, and
+  menu.get_accessible(). The list of a Gtk.ComboBoxText is such a menu
+  too: combo.get_popup_accessible().get_widget(). A test that listens to
+  an entry's "select" signal passes all the same; let it listen to
+  "selection-changed" of menu.get_accessible(), which is what a screen
+  reader gets (menus.py in Sona Telegram's repository does both).
 - Linda accepts only one Linda Remote session at a time. A helper session
   started while the person is already in one fails silently. Check for an
   existing connection first and say so in words.
@@ -588,7 +600,10 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - The tests: sona-vm-test (Sona starts, reaches the desktop and talks;
   checks/vm-test.py), sona-desktop-keys-test (every key of the desktop),
   sona-login-test (the talking login screen), sona-touch-test (a made-up
-  touchscreen), sona-braille-test, sona-kids-vm-test. Run each with:
+  touchscreen), sona-braille-test, sona-kids-vm-test, and programs by
+  keyboard with Linda: sona-studio-keys-test, sona-mud-keys-test,
+  sona-telegram-keys-test (the shortest: start a new one from it). Run
+  each with:
   env -u DISPLAY -u WAYLAND_DISPLAY nix build -L --no-link .#NAME
 - Stand-ins for nixos-rebuild prove the files, not the rebuild. The first
   real Reset this computer (tools/test-reset-e2e.py: a Sona installed from
@@ -614,6 +629,11 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
     $d/bin/nixos-test-driver --test-script SCRIPT -o /tmp/NAME/out
   The output folder gets Linda's log, the recordings and a picture of the
   screen for each failed check.
+- To write such a test step by step, without a minute of starting for each
+  try: let SCRIPT start the machine and Linda, and then loop: while a file
+  FOLDER/held is there, look for FOLDER/cmd.py, rename it, and run it with
+  exec(compile(text, "cmd.py", "exec"), globals()). Then a few steps at a
+  time go into cmd.py, on the machine that stays on.
 - A shortened copy of checks/desktop-keys-test.py (to try one new
   check) must keep the part that starts "linda --debug-logging": without
   it Linda writes nothing of what it says, and every "Linda said" check
@@ -846,7 +866,20 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
      follow it inside the mount instead.
   4. Linda's welcome dialog comes back at every start until someone
      presses OK in it. That is what is heard first after every restart.
-  5. Without --sona-tools, the update is made by the Sona Manager that the
+  5. pacman -Syu updates nothing at all when a single source gives no
+     answer: one friend's server was slow for some seconds on December 25,
+     2026, and Arch's own updates stopped with it, on every computer and in
+     the automatic rebuild. checkupdates fails too, and does not say why.
+     Sona Manager now leaves such a source out for that time (transaction
+     and updates in sona-tools/sona_arch.py). pacman's reason differs: "failed to
+     retrieve some files" as root, "unexpected error" without. When a mirror
+     fails and the next one works, pacman still writes a line that starts
+     with "error:", and ends well. With a source off, pacman takes a program
+     of the same name from the next one, so what comes from the silent one
+     is held (IgnorePkg); that does not hold for a program asked for by
+     name with --noconfirm. A test that needs a dead server puts
+     "Server = http://127.0.0.1:9" in the container's pacman.conf.
+  6. Without --sona-tools, the update is made by the Sona Manager that the
      published disc installed, not today's. The disc of December 23 has
      one from before the fix in point 1, so a run without --sona-tools
      (with only --package, for example) stops at sdl2-compat, whatever the
@@ -1289,6 +1322,15 @@ a virtual machine.
   fixes from everybody until somebody had mended Sona's changes to it. Such
   a check is told (an issue, and a job that fails, so that GitHub sends an
   email), and holds back nothing.
+- Each way to install a program needs a way to update it. Sona Manager
+  installed programs from Flathub, but those are in the person's home
+  folder, where no update of the system comes, and nothing else updated
+  them. They stayed as they were on the day they were installed. On Arch,
+  Sona Manager said that Sona's apps update every day, and its package had
+  no timer that did it. Nobody heard of either until somebody looked, on
+  December 25, 2026: an old version makes no sound. So when you add a way
+  to install, or write that something happens by itself, put an old one on
+  a machine and see it move.
 
 
 - Look inside a big download that "only changes when its contents do".

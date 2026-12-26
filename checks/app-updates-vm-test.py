@@ -27,7 +27,10 @@
 #     not installed is not spoken of, and one of the core waits;
 #   - with daily app updates turned off, the daily service does nothing;
 #   - the next weekly release brings the core and that app version
-#     together, and the list is then passed over.
+#     together, and the list is then passed over;
+#   - the programs from Flathub (flatpak is a stand-in) are updated with the
+#     apps, for each person as that person, never as root. The one who asked
+#     hears of their own, and the other one finds a notice.
 
 import json
 
@@ -67,6 +70,7 @@ with subtest("A stand-in GitHub, with a made-up Sona and its app"):
         genAttrs = names: f: builtins.listToAttrs (map (n: {{ name = n; value = f n; }}) names);
         filterAttrs = p: s: builtins.listToAttrs (builtins.filter (x: p x.name x.value)
           (map (n: {{ name = n; value = s.${{n}}; }}) (builtins.attrNames s)));
+        optionalString = yes: text: if yes then text else "";
       }};
       # As Sona's flake.nix reads the computer's sona-app-pins.json.
       pinsFor = dir: import ./app-pins.nix {{
@@ -338,3 +342,59 @@ with subtest("The weekly release brings the core, and the list is passed over"):
     assert versions["from"] is None and versions["inputs"]["sona-studio"]["pinned"] is False, versions
     out = machine.succeed("sona update apps 2>&1")
     assert "up to date" in out, out
+
+with subtest("Each person's programs from Flathub are updated, as that person"):
+    machine.succeed("""
+      set -e
+      cat > /tmp/fakebin/flatpak <<'EOF'
+#!/bin/sh
+# STAND-IN: one program, whose version is in a file in the home folder. It
+# notes who runs it, and how.
+app=$HOME/.local/share/flatpak/app/org.gnome.Mines
+case "$1" in
+  list) printf 'org.gnome.Mines\\t%s\\tMines\\n' "$(cat "$app/version")" ;;
+  update)
+    echo "$(id -un) $(id -gn) $HOME ${XDG_RUNTIME_DIR-none} ${ROOTS_OWN-none} $(ps -o tty= -p $$)" >> "/srv/ran/$(id -un)"
+    echo "Updating app/org.gnome.Mines/x86_64/stable"
+    date +%N > "$app/version" ;;
+esac
+EOF
+      chmod +x /tmp/fakebin/flatpak
+      mkdir -m 777 /srv/ran
+      for who in sona mia; do
+        runuser -u $who -- mkdir -p /home/$who/.local/share/flatpak/app/org.gnome.Mines
+        echo old | runuser -u $who -- tee /home/$who/.local/share/flatpak/app/org.gnome.Mines/version
+      done
+    """)
+
+    def ran():
+        out = machine.succeed("cd /srv/ran; for f in *; do [ -e $f ] && cat $f; done; rm -f /srv/ran/*")
+        return sorted(line.split() for line in out.splitlines())
+
+    def news(who):
+        path = f"/home/{who}/.local/state/sona/flathub-news.json"
+        out = machine.succeed(f"[ -e {path} ] && stat -c %U {path} && cat {path}; rm -f {path}").splitlines()
+        assert not out or (out[0] == who and json.loads(out[1])["programs"] == ["Mines"]), out
+        return bool(out)
+
+    daily()
+    got = ran()
+    print(got)
+    assert [line[:3] for line in got] == [["mia", "users", "/home/mia"], ["sona", "users", "/home/sona"]], got
+    assert all(line[-1] == "?" for line in got), got
+    assert news("sona") and news("mia")
+    # Asked for by sona, as sudo tells it.
+    out = machine.succeed("ROOTS_OWN=secret SUDO_USER=sona SUDO_UID=$(id -u sona) sona update apps 2>&1")
+    print(out)
+    assert "Updated from Flathub: Mines. Your other apps are up to date." in out, out
+    assert out.count("Progress: Updating Mines.") == 1, out
+    got = ran()
+    assert [line[0] for line in got] == ["mia", "sona"] and all(line[4] == "none" for line in got), got
+    assert news("mia") and not news("sona")
+    machine.succeed("sona app-updates off")
+    daily()
+    assert ran() == []
+    out = machine.succeed("SUDO_USER=sona SUDO_UID=$(id -u sona) sona update 2>&1")
+    print(out)
+    assert "Updated from Flathub: Mines. Everything else was already up to date." in out, out
+    machine.fail("test -e /root/.local/share/flatpak")

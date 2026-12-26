@@ -230,8 +230,9 @@ Run these from inside your worktree:
   nix build -L --no-link .#sona-desktop-keys-test
 - For changes to the keys or the lists of a program's window, the keys
   typed on the virtual machine's own keyboard with the screen reader
-  running (Sona Studio, Virtual Cables, Sona Manager):
+  running (Sona Studio, Virtual Cables, Sona Manager; then Sona Telegram):
   nix build -L --no-link .#sona-studio-keys-test
+  nix build -L --no-link .#sona-telegram-keys-test
 - Windows are tested on a private Xvfb display with stand-ins for every
   command that would change something, never on the real display.
 - Stand-ins on PATH are not enough for Sona Manager (sona-tools/sona): it

@@ -3525,12 +3525,19 @@ shortcuts for those same buttons.
   Claude Code, Codex and Antigravity are not waited for: the new one
   runs the next time you start it.) One that can't be updated on this
   computer keeps the version it has, and is tried again two days later.
+  Your programs from Flathub are updated with them, and with every
+  update of Sona. One that is open goes on as it is; the new one runs
+  the next time you start it. Everyone on the computer hears only of
+  their own. In a terminal, without a password: sona update flathub.
   "Update apps by myself every day" does the same quietly every day,
   between noon and 4 PM (or at the next start if the computer was off);
   it is on unless you turn it off. App updates ask nothing and show no
   "update available"; each one is in Recent Changes, where it can be
   taken back. A version you took back doesn't come again by itself; the
-  next newer one does. Afterwards a short notification says which apps
+  next newer one does. (Programs from Flathub are not part of the
+  system, so Recent Changes doesn't have them. They are not fetched by
+  themselves while the connection is paid for by the amount, such as a
+  phone's.) Afterwards a short notification says which apps
   were updated ("Postroom was updated."); Do not disturb keeps it
   silent, and "Tell me when apps were updated by themselves" turns it
   off for you. In a terminal: sona update apps updates the apps now,
@@ -3620,6 +3627,9 @@ explicitly installed packages, and sona check for pending updates. A check
 uses checkupdates from pacman-contrib and leaves the live database alone.
 Use sona add NAME to install and fully update Arch, sona remove NAME to
 remove just that package, and sona update for a full system upgrade.
+If a software source that is neither Arch's nor Sona's own does not work,
+an update leaves it out that time, updates everything else and says so.
+What you have from that source stays as it is until it works again.
 Type yes to confirm in a terminal. Manager refuses to remove core speech,
 sound and desktop packages. It stops if pacman proposes extra removals.
 Review replacements separately. See /var/log/sona-manager-pacman.log
@@ -3943,6 +3953,11 @@ own page on GitHub says how to get it there.
   Enter shows those chats, and Enter on one its stories, a row for each.
   Enter plays or shows a story, typing answers it, and New story posts a
   photo of yours. Whoever posted a story sees that you were on it.
+- Several accounts, each with its own phone number: Add an account, in the
+  main menu (F10), logs in to one more. The window shows one at a time.
+  The main menu, or Control+Shift+1, 2 and so on, goes to another. New
+  messages of all are said, with the name of the account; Settings,
+  Accounts, can switch that off, and logs out of one.
 - New messages: the one in the chat you are reading is read out; one in
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings, Notifications and sounds: say new
@@ -3958,7 +3973,7 @@ own page on GitHub says how to get it there.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text. A passcode can lock
   the window: Settings, Privacy and security.
-- Not in it yet: calls, and several accounts at once.
+- Not in it yet: calls.
 
 Berry Burst Radio
 -----------------
@@ -4056,7 +4071,7 @@ press Enter or Space; it asks before changing anything.
 - Bluetooth, Printing, Fingerprint reader, Braille displays: On.
 - Flatpak: many more programs from Flathub. When it is on, Find programs
   also searches Flathub, and Flathub programs install for your account
-  without a password. Off.
+  without a password. They are updated with your other apps. Off.
 - Tailscale: reach your computers from anywhere. After switching it on,
   press Sign in to Tailscale, below the list: your web browser opens
   Tailscale's sign-in page, and Sona Manager shows its address to copy.
@@ -4421,6 +4436,13 @@ sona.newestPrograms = false; in configuration.nix. A program may then go
 back to an older version. Programs that you write into configuration.nix
 by hand always come from the release. On Arch there is nothing to choose:
 Arch always has the newest.
+
+The programs from Flathub are not in the system at all. Each person's are
+in their own home folder (~/.local/share/flatpak), where Flatpak installs
+and updates them. After an update of the apps or of everything, Sona
+starts "sona update flathub" as each person who has some, never as root,
+because root must not touch what is in someone's home folder. Those that
+were installed for everybody, with Flatpak itself, are updated too.
 
 Your computer's own part is in /etc/nixos:
 

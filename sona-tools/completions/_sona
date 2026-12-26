@@ -142,7 +142,7 @@ _sona() {
       ;;
     update|upgrade)
       if (( CURRENT == 3 )); then
-        compadd apps core early
+        compadd apps core early flathub
       fi
       ;;
     app-updates)

@@ -1052,6 +1052,8 @@
                 users = [ "sona" ];
                 modules = [ testMachine ];
               };
+              # A second person, with programs from Flathub of their own.
+              users.users.mia.isNormalUser = true;
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
               virtualisation.diskSize = 8192;
@@ -1649,6 +1651,55 @@
                 ];
               };
               testScript = builtins.readFile ./checks/sound-editor-keys-test.py;
+            };
+          # Sona Telegram by keyboard while Linda runs, in a virtual machine
+          # nobody sees (checks/telegram-keys-test.py): that its keys arrive,
+          # and what Linda says of the chats, the messages, the menus, new
+          # messages and a second account. Telegram is a stand-in inside the
+          # machine. Not run by GitHub; by hand, after a change to its window
+          # or a new Linda:
+          #     nix build -L .#sona-telegram-keys-test
+          sona-telegram-keys-test =
+            let
+              telegram = self.lib.teamPrograms.sona-telegram;
+            in
+            nixpkgs.lib.nixos.runTest {
+              name = "sona-telegram-keys-with-linda";
+              hostPkgs = nixpkgs.legacyPackages.x86_64-linux;
+              node.specialArgs = sonaArgs;
+              nodes.machine = { pkgs, ... }: {
+                imports = sonaModules {
+                  dir = ./.;
+                  users = [ "sona" ];
+                  modules = [ testMachine ];
+                };
+                virtualisation.memorySize = 4096;
+                virtualisation.cores = 4;
+                virtualisation.diskSize = 8192;
+                # A sound card that leads nowhere.
+                virtualisation.qemu.options = [
+                  "-audiodev none,id=nowhere"
+                  "-device intel-hda"
+                  "-device hda-duplex,audiodev=nowhere"
+                ];
+                environment.etc."sona-telegram-tests".source = "${telegram.src}/tests";
+                environment.systemPackages = [
+                  telegram
+                  (pkgs.writeShellScriptBin "sona-test-as" ''
+                    uid=$(id -u sona)
+                    file=$(${pkgs.coreutils}/bin/mktemp /tmp/sona-test-as.XXXXXX)
+                    {
+                      echo "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid"
+                      echo "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
+                      echo "rm -f $file"
+                      printf '%s\n' "$1"
+                    } > "$file"
+                    ${pkgs.coreutils}/bin/chown sona "$file"
+                    exec su - sona -c ". $file"
+                  '')
+                ];
+              };
+              testScript = builtins.readFile ./checks/telegram-keys-test.py;
             };
           # Sona MUD's keys, typed on the keyboard of a virtual machine nobody
           # sees while Linda runs (checks/mud-keys-test.py): Control+Left and

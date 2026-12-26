@@ -66,6 +66,10 @@ has a newer one of a program you added, your computer takes that one
 has a list of these programs, newest-programs.json, which the daily job
 makes new every day.
 
+Programs from Flathub are outside all of this. They are in each person's
+home folder, and Flatpak updates them there; Sona asks it to after every
+update of the apps or of everything.
+
 A new computer starts that way too: the installer writes the newest weekly
 Sona into flake.lock and puts the newest list beside it, however old the
 install disc is (installer/sona-nixos-install.py). Without the internet it

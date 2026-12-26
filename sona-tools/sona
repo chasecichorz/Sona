@@ -18,6 +18,8 @@ Terminal:
     sona update apps     update only the apps (Sona's own programs and the
                          team's), not the ones that are open; sona update
                          core (or sona update) updates Sona itself
+    sona update flathub  update your programs from Flathub, without a
+                         password (every update does that as well)
     sona app-updates     say whether apps update by themselves every day;
                          sona app-updates off (or on) changes it; sona
                          app-updates notices off (or on): a short notice
@@ -602,17 +604,17 @@ def main_program(name):
     return name.split(".")[-1]
 
 
-def run_logged(cmd, log, codes=False, timeout=None, env=None):
+def run_logged(cmd, log, codes=False, timeout=None, env=None, **more):
     """Run a command, passing each output line to log. True if it worked,
     or with codes=True, the command's exit code. With timeout (seconds), a
     command that is still going after that long is stopped, and that is an
     error: a download on a connection that went dead would otherwise wait
-    for ever."""
+    for ever. more: for subprocess (as_person)."""
     import threading
     # errors="replace": one byte in a build's output that isn't proper text
     # must not stop the reading here, with the command left running.
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         text=True, errors="replace", bufsize=1, env=env)
+                         text=True, errors="replace", bufsize=1, env=env, **more)
     late = threading.Event()
 
     def stop():
@@ -1264,6 +1266,9 @@ def do_update(log):
     return (moved + " " + result) if moved else result
 
 
+NOTHING_NEW = "Everything was already up to date, so nothing changed."
+
+
 def update_now(directory, log, stay=None):
     """The update itself. stay: for sona update early, the flake.nix
     (weekly) to put back once the newest versions are downloaded from
@@ -1300,8 +1305,7 @@ def update_now(directory, log, stay=None):
     log("Progress: The update is in place. Working out what changed.")
     report = update_report(old_nodes, lock_nodes(directory), old_system,
                            os.path.realpath(SYSTEM_PROFILE), log)
-    start = ("The update is done. " + report if report else
-             "Everything was already up to date, so nothing changed.")
+    start = "The update is done. " + report if report else NOTHING_NEW
     if held:
         start = HELD_BACK + " " + start
     if WAITS_FOR_RESTART:
@@ -1797,11 +1801,11 @@ APP_KINDS = ("inputs", "catalog", "programs")
 # Parts of every Sona, with no command of their own.
 APPS_ALWAYS = ("sound-packs",)
 APP_UPDATES_ON = (
-    "Apps update by themselves every day: Sona's own programs, the team's, and "
-    "others such as TeamTalk, quietly, and never while one is open. (Claude Code, Codex "
-    "and Antigravity are updated while they are open too: the one that runs keeps its "
-    "version until you start it again.) Sona itself (NixOS, Linda and the desktop) still "
-    "updates as you chose")
+    "Apps update by themselves every day: Sona's own programs, the team's, others such "
+    "as TeamTalk, and those from Flathub, quietly, and never while one is open. (Claude "
+    "Code, Codex, Antigravity and those from Flathub are updated while they are open too: "
+    "the one that runs keeps its version until you start it again.) Sona itself (NixOS, "
+    "Linda and the desktop) still updates as you chose")
 # How long an app whose update did not build here is left alone.
 APP_FAILED_DAYS = 2
 APP_UPDATES_OFF = (
@@ -2231,6 +2235,9 @@ def fetch_app_pins(log):
     return pins
 
 
+APPS_UP_TO_DATE = "Your apps are up to date."
+
+
 def app_result(plan, done):
     """What to say after "sona update apps"."""
     words = []
@@ -2253,9 +2260,7 @@ def app_result(plan, done):
                          "tries again in two days.")
     if plan.get("back"):
         words.append(taken_back_words(plan["back"]))
-    if not words:
-        words.append("Your apps are up to date.")
-    return " ".join(words)
+    return " ".join(words) or APPS_UP_TO_DATE
 
 
 def taken_back_words(keys):
@@ -2492,22 +2497,39 @@ APP_NOTICES_ON_WORDS = ("A short notice says which apps were updated by themselv
 APP_NOTICES_OFF_WORDS = "Apps are updated by themselves without a notice"
 
 
-def app_news_text(state=None, told=0, now=None):
+def app_news_text(state=None, told=0, now=None, flathub=()):
     """The notice about apps that updated by themselves since "told" (the
-    number of the news told last), or None if there is none to give."""
-    import time
+    number of the news told last), and the programs in flathub, or None if
+    there is none to give."""
     state = load_app_state() if state is None else state
     news = state.get("news")
-    if not isinstance(news, dict) or not isinstance(news.get("time"), int) \
-            or not isinstance(news.get("number"), int):
-        return None
-    now = time.time() if now is None else now
-    if news["number"] == told or now - news["time"] > APP_NEWS_FRESH:
-        return None
-    apps = [a for a in news.get("apps") or [] if isinstance(a, str) and a]
+    apps = []
+    if isinstance(news, dict) and isinstance(news.get("number"), int) and news["number"] != told:
+        apps = fresh_news(news, "apps", now)
+    apps += flathub
     if not apps:
         return None
     return said_list(apps) + (" was" if len(apps) == 1 else " were") + " updated."
+
+
+def fresh_news(news, key, now=None):
+    """The names under key in news of an update, unless it is too old."""
+    import time
+    now = time.time() if now is None else now
+    if not isinstance(news, dict) or not isinstance(news.get("time"), int) \
+            or now - news["time"] > APP_NEWS_FRESH:
+        return []
+    return [name for name in news.get(key) or [] if isinstance(name, str) and name]
+
+
+def flathub_news():
+    """This person's programs from Flathub that updated by themselves since
+    this was asked last."""
+    news = load_json(FLATHUB_NEWS, None)
+    if news is None:
+        return []
+    os.remove(FLATHUB_NEWS)
+    return fresh_news(news, "programs")
 
 
 def app_update_notice():
@@ -2517,13 +2539,13 @@ def app_update_notice():
         told = int(read(APP_NOTICES_TOLD) or 0)
     except (OSError, ValueError):
         told = 0
-    text = app_news_text(state, told)
+    text = app_news_text(state, told, flathub=flathub_news())
     news = state.get("news") if isinstance(state.get("news"), dict) else {}
     if isinstance(news.get("number"), int) and news["number"] != told:
         os.makedirs(os.path.dirname(APP_NOTICES_TOLD), exist_ok=True)
         write_file(APP_NOTICES_TOLD, str(news["number"]))
     if text and app_notices_on():
-        toast("Sona apps updated", text)
+        toast("Apps updated", text)
 
 
 def app_updates_status():
@@ -9550,6 +9572,8 @@ def health_check():
             pending = backend.updates()
             if pending:
                 warn(f"{len(pending)} Arch updates are available.", "Go to Updates to review them.")
+            elif backend.unchecked():
+                warn("Not all Arch packages could be checked.", backend.unchecked())
             else:
                 ok("Arch packages are up to date.")
         except (RuntimeError, OSError, subprocess.TimeoutExpired):
@@ -10909,9 +10933,10 @@ def read_or_none(path):
         return None
 
 
-def run_with_heartbeat(cmd, log, what, cwd=None):
+def run_with_heartbeat(cmd, log, what, cwd=None, timeout=None):
     """Run a long command, passing its output to log as Progress would,
-    and saying every half minute that it is still going. Its exit code."""
+    and saying every half minute that it is still going. Its exit code.
+    timeout: as run_logged has it."""
     import threading
     stop = threading.Event()
 
@@ -10930,7 +10955,7 @@ def run_with_heartbeat(cmd, log, what, cwd=None):
         if cwd:
             os.makedirs(cwd, exist_ok=True)
             os.chdir(cwd)
-        return run_logged(cmd, Progress(log), codes=True)
+        return run_logged(cmd, Progress(log), codes=True, timeout=timeout)
     finally:
         os.chdir(old)
         stop.set()
@@ -11334,6 +11359,161 @@ def flatpak_remove(app_id, log):
                        app_id], said.append, timeout=600):
         raise RuntimeError(f"Couldn't remove {app_id}: " + flatpak_reason(said, log))
     return f"Removed: {app_id}."
+
+
+# ----- updates of the programs from Flathub -----
+
+# They are no part of the system: each person's are in that person's home
+# folder, and no update of Sona reaches them. Until December 25, 2026 nothing
+# else did either, so they stayed as they were on the day they were
+# installed. Now every update brings them along, the daily one of the apps
+# as well as those that someone asks for. For that, root starts "sona update
+# flathub" as each person: root never touches what is in someone's home
+# folder, where a link could point anywhere. A program that is open goes on
+# as it is, and is the new one the next time it is opened (Flatpak keeps the
+# old one for it until then).
+FLATHUB_UP_TO_DATE = "Your programs from Flathub are up to date."
+# What was updated by itself, for the notice in the person's own session.
+FLATHUB_NEWS = os.path.expanduser("~/.local/state/sona/flathub-news.json")
+
+
+def flathub_versions(whose):
+    """{ID: (version, name)} of the installed programs from Flathub."""
+    out = subprocess.run(["flatpak", "list", whose, "--app", "--columns=application,active,name"],
+                         capture_output=True, text=True, errors="replace", timeout=120)
+    rows = [line.split("\t") for line in out.stdout.splitlines()]
+    return {row[0]: (row[1], row[2] or row[0]) for row in rows if len(row) == 3}
+
+
+def do_update_flathub(log, whose="--user", note=False):
+    """Update this person's own programs from Flathub, or (root, --system)
+    those that are there for everybody, and say which have a new version.
+    note: nobody hears that now, so it is kept for a notice."""
+    if not flatpak_on():
+        raise RuntimeError("Switch on Flatpak in Services first.")
+    before = flathub_versions(whose)
+    if not before:
+        return FLATHUB_UP_TO_DATE
+    said, failed, why = [], [], ""
+
+    def heard(line):
+        if line.startswith("Progress: "):
+            log(line)
+            return
+        said.append(line)
+        what = re.match(r"(Updating app/|Error: Failed to update )([^/:]+)", line)
+        if what:
+            name = before.get(what[2], ("", what[2]))[1]
+            if what[1].startswith("Error"):
+                failed.append(name)
+            else:
+                log(f"Progress: Updating {name}.")
+    log("Progress: Looking for new versions of the programs from Flathub.")
+    try:
+        if run_with_heartbeat(["flatpak", "update", whose, "-y", "--noninteractive"], heard,
+                              "updating the programs from Flathub", timeout=3600):
+            why = flatpak_reason([line for line in said if line.startswith("Error: ")] or said, log)
+    except RuntimeError:
+        why = "it took more than an hour, so it was stopped"
+    # A program whose ID was changed has a new version, too.
+    new = sorted({name for app, (version, name) in flathub_versions(whose).items()
+                  if before.get(app, ("",))[0] != version}, key=str.lower)
+    if new and note:
+        import time
+        os.makedirs(os.path.dirname(FLATHUB_NEWS), exist_ok=True)
+        write_file(FLATHUB_NEWS, json.dumps({"time": int(time.time()), "programs": new}) + "\n")
+    words = ["Updated from Flathub: " + said_list(new) + "."] if new else []
+    if sum("remote fetch error" in line and " app/" in line for line in said) >= len(before):
+        # Flatpak may call this "Nothing to update".
+        words.append("Flathub didn't answer, so the programs from there are as they were.")
+    elif why:
+        words.append(f"{said_list(failed) or 'The programs from Flathub'} could not be updated: "
+                     + why.split(": ")[-1].rstrip(".") + ".")
+    return " ".join(words) or FLATHUB_UP_TO_DATE
+
+
+def as_person(person):
+    """For subprocess, how root runs something as this person, with nothing
+    of root's around it: not its environment, and not its terminal."""
+    env = {"HOME": person.pw_dir, "USER": person.pw_name, "LOGNAME": person.pw_name,
+           "PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8"}
+    runtime = f"/run/user/{person.pw_uid}"
+    if os.path.isdir(runtime):
+        env["XDG_RUNTIME_DIR"] = runtime
+    return {"user": person.pw_uid, "group": person.pw_gid,
+            "extra_groups": os.getgrouplist(person.pw_name, person.pw_gid),
+            "env": env, "cwd": "/", "stdin": subprocess.DEVNULL, "start_new_session": True}
+
+
+def update_flathub(log, scheduled=False):
+    """Update everybody's programs from Flathub (root). Returns what there
+    is to say about it, or "", to the person who asked for the update: about
+    their own programs, and those that are there for everybody. The other
+    people's are nobody's business but theirs, so they get a notice, as
+    everyone does after an update that nobody asked for."""
+    if not flatpak_on() or (scheduled and paid_connection()):
+        return ""
+    asked, said = drive_owner()[0], []
+    me = os.path.realpath(sys.argv[0]) if isinstance(backend, NixOSBackend) else "/usr/bin/sona"
+    if os.path.isdir("/var/lib/flatpak/app"):
+        said.append(do_update_flathub(log, "--system"))
+    for name, *_ in people():
+        try:
+            person = pwd.getpwnam(name)
+        except KeyError:
+            continue    # Added, but not on this computer yet.
+        if not os.path.isdir(os.path.join(person.pw_dir, ".local/share/flatpak/app")):
+            continue
+        mine, lines = person.pw_uid == asked, []
+
+        def heard(line):
+            lines.append(line)
+            if mine and line.startswith("Progress: "):
+                log(line)
+        run_logged([me, "update", "flathub", *([] if mine else ["--note"])], heard,
+                   **as_person(person))
+        if mine:
+            said.append(last_line("\n".join(lines)))
+    return " ".join(words for words in said if words != FLATHUB_UP_TO_DATE)
+
+
+def paid_connection():
+    """Whether this connection is paid for by the amount, like a phone's, as
+    far as NetworkManager knows or guesses."""
+    out = subprocess.run(["busctl", "get-property", "org.freedesktop.NetworkManager",
+                          "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager",
+                          "Metered"], capture_output=True, text=True)
+    return out.stdout.split() in (["u", "1"], ["u", "3"])
+
+
+def with_flathub(result, log, scheduled=False):
+    """The rest of an update, once its own part is done: the programs from
+    Flathub. Returns the result with what there is to say about them."""
+    try:
+        words = update_flathub(log, scheduled)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+        words = f"The programs from Flathub could not be updated: {str(e).rstrip('.')}."
+    if words:
+        for nothing, else_ in ((APPS_UP_TO_DATE, "Your other apps are up to date."),
+                               (NOTHING_NEW, "Everything else was already up to date.")):
+            if nothing in result:
+                return words + " " + result.replace(nothing, else_)
+    return " ".join(filter(None, [result, words]))
+
+
+def update_and_flathub(update, log, scheduled=False):
+    """An update, and then the programs from Flathub. They don't depend on
+    it, so they have their turn also when it fails: an app that can't be
+    built must not hold them back."""
+    try:
+        result = update()
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        change_made()
+        words = with_flathub("", log, scheduled)
+        if words:
+            print_safely(words)
+        raise
+    result_out(result, lambda text: with_flathub(text, log, scheduled))
 
 
 # ---------- getting help with Linda Remote ----------
@@ -14147,6 +14327,15 @@ def one_change_at_a_time(argv):
     LOCK = fd
 
 
+def change_made():
+    """The next change to the system need not wait any longer
+    (one_change_at_a_time)."""
+    global LOCK
+    if LOCK is not None:
+        os.close(LOCK)
+        LOCK = None
+
+
 def as_root(argv):
     """Run this program again as root, for changes to the system."""
     if on_arch():
@@ -14177,20 +14366,24 @@ def print_safely(line=""):
         pass
 
 
-def result_out(text):
-    """Say how a change went, and add it to Recent Changes."""
-    if on_arch():
-        print_safely(text)
-        return
+def result_out(text, rest=None):
+    """Say how a change went, and add it to Recent Changes. rest: what is
+    still done after it, without keeping others from changing the system. It
+    gets the text, and returns the one to say."""
     if WAITS_FOR_RESTART and "restart" not in text.lower():
         # Built for the next start only (see login_change_waiting), so
         # "Installed" or "Turned on" isn't true yet.
         text += (" This takes effect after the computer is restarted, because a "
                  "change to how it logs in is waiting for a restart.")
     # Recent Changes first: the change is made, whether or not anyone is
-    # still there to hear how it went. Undo goes by this list.
+    # still there to hear how it went. Undo goes by this list. (Arch has its
+    # restore points for that.)
     try:
-        record(text)
+        if not on_arch():
+            record(text)
+        if rest:
+            change_made()
+            text = rest(text)
     finally:
         print_safely(text)
 
@@ -14318,6 +14511,12 @@ class NixOSBackend:
     def updates():
         need_flake()
         return check_updates()
+
+    @staticmethod
+    def unchecked():
+        """What the last check for updates could not look at, in words: nothing here (it is
+        all or nothing on NixOS)."""
+        return ""
 
     tools = staticmethod(lambda: NixSoftware)
     add = staticmethod(do_add)
@@ -14949,6 +15148,8 @@ def cli(argv):
             if changed:
                 print("Updates are available for: " + ", ".join(changed) +
                       "." + backend.update_hint)
+                if backend.unchecked():
+                    print(backend.unchecked())
                 return 10
             waiting = weekly_waiting()
             if waiting:
@@ -14957,7 +15158,8 @@ def cli(argv):
                 print("Everything is up to date for Weekly updates. "
                       + waiting_words(waiting) + " " + WAITING_CLI)
             else:
-                print("Everything is up to date.")
+                print("Everything is up to date." if not backend.unchecked() else
+                      "Nothing to update was found. " + backend.unchecked())
         elif cmd == "fingerprint":
             failed = False
             try:
@@ -15417,8 +15619,24 @@ def cli(argv):
             code = as_root(argv)
             if code is not None:
                 return code
-            result_out(do_update_apps(log, scheduled="--scheduled" in args,
-                                      waiting="--waiting" in args))
+            scheduled, waiting = "--scheduled" in args, "--waiting" in args
+            if waiting or (scheduled and not app_updates_daily()):
+                result_out(do_update_apps(log, scheduled=scheduled, waiting=waiting))
+            else:
+                update_and_flathub(lambda: do_update_apps(log, scheduled=scheduled), log,
+                                   scheduled)
+        elif cmd in ("update", "upgrade") and args[:1] == ["flathub"]:
+            # The person's own programs, so without a password. --note: root
+            # started this for them (update_flathub).
+            if args[1:] not in ([], ["--note"]):
+                raise RuntimeError("Say sona update flathub.")
+            if os.geteuid() == 0:
+                print(update_flathub(log) or FLATHUB_UP_TO_DATE)
+            else:
+                # Told to stop, stop flatpak as well (run_logged does).
+                import signal
+                signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+                print(do_update_flathub(log, note="--note" in args))
         elif cmd in ("update", "upgrade") and args[:1] == ["early"]:
             # This week's changes now, staying on weekly updates.
             if args != ["early"]:
@@ -15430,7 +15648,7 @@ def cli(argv):
                 if code == 0:
                     print_finish_advice()
                 return code
-            result_out(do_update_early(log))
+            update_and_flathub(lambda: do_update_early(log), log)
         elif cmd == "app-updates":
             if not args or args == ["status"]:
                 print(app_updates_status())
@@ -15452,14 +15670,13 @@ def cli(argv):
                     print_finish_advice()
                 return code
             if cmd in ("add", "install"):
-                result = backend.add(args, log)
+                result_out(backend.add(args, log))
             elif cmd in ("remove", "uninstall"):
-                result = backend.remove(args, log)
+                result_out(backend.remove(args, log))
             elif cmd in ("update", "upgrade"):
-                result = backend.update(log)
+                update_and_flathub(lambda: backend.update(log), log)
             else:
-                result = backend.undo(log)
-            result_out(result)
+                result_out(backend.undo(log))
         elif cmd == "linda-updates":
             if not args:
                 now = linda_direct()
@@ -15719,8 +15936,9 @@ on one goes back to how things were before it.
 Updates: check for updates and install them, undo the last change,
 choose how Linda updates, and choose weekly or daily updates of Sona.
 Update apps now updates Sona's own programs, the team's, and others such as
-TeamTalk and Claude Code, but not the ones that are open; Update apps by
-myself every day does that quietly every day (on unless you turn it off).
+TeamTalk and Claude Code, but not the ones that are open, and your programs
+from Flathub; Update apps by myself every day does that quietly every day
+(on unless you turn it off).
 
 Get Support: every way of getting help from a person. Control+Alt+H, from
 anywhere on the computer, opens Sona Manager here. Ask a Sona helper to
@@ -17368,14 +17586,17 @@ def run_gui(update=False, tab=None, fix=None):
                     if waiting:
                         self.offer_waiting(waiting)
                         return
-                    self.tell("Everything is up to date. There is nothing to install.",
-                              False)
+                    self.tell("Everything is up to date. There is nothing to install."
+                              if not backend.unchecked() else
+                              "Nothing to install was found. " + backend.unchecked(), False)
                     return
                 text = "Updates are available."
                 detail = ("New versions of: " + ", ".join(changed) + ". Install them "
                           "now? It can take a while, and asks for your password.")
                 if on_arch():
                     detail += " This updates the entire Arch system."
+                if backend.unchecked():
+                    detail += " " + backend.unchecked()
                 self.say(text + " " + detail, speak=False)
                 d = Gtk.MessageDialog(transient_for=self, modal=True,
                                       message_type=Gtk.MessageType.QUESTION,
