@@ -1309,6 +1309,17 @@ a virtual machine.
   fixes from everybody until somebody had mended Sona's changes to it. Such
   a check is told (an issue, and a job that fails, so that GitHub sends an
   email), and holds back nothing.
+- An update changes the services that run updates. Sona's nightly update
+  runs in a service that names Sona Manager, so nearly every update has a
+  new version of it, and the switch to the new system stopped the old one,
+  with the update inside it, and started it again. A service that waits
+  for an update to be done is "at work" for systemd too: the switch
+  started it again and waited for it, while it waited for the switch. So
+  every service here that changes the system, or waits its turn to do so,
+  says restartIfChanged = false, as NixOS's own nightly upgrade does. No
+  test had a real switch, so nobody saw it. checks/app-updates-vm-test.py
+  has one now: a specialisation is a second system version that is there
+  from the start, and its switch-to-configuration is the real one.
 
 
 - Look inside a big download that "only changes when its contents do".
