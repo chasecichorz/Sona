@@ -1320,12 +1320,12 @@ a virtual machine.
   by hand each found a fault that the round before had not: two start-up
   partitions after Back and another choice, the boot loader on a memory card
   of a computer without UEFI, "/" on two disks. Then a program pressed the
-  page's buttons by chance, two hundred steps in a second, and held each
+  page's buttons by chance, two hundred times in each walk, and held each
   plan against a few rules: every place ("/", "/boot") is there once, no
   other disk is touched, the start-up partition and the boot loader are
   where the page says, and after Back the page still shows the same. It
-  found all of them in half a minute, on made-up disks, with and without
-  UEFI. Run it on the old program first: rules that find nothing there are
+  found all of them in about a minute, on made-up disks, with and without
+  UEFI. Run it on the old program too: rules that find nothing there are
   worth nothing.
 - When you are done with a page, look at what else it offers. Calamares'
   buttons for volume groups were never tried by anybody: a new group whose
