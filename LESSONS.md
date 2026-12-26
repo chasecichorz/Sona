@@ -1221,10 +1221,39 @@ a virtual machine.
   - "nix copy" refuses a part whose needs are not in the same store.
     ready-built.py first fetches the narinfo files of those needs, then
     copies with --no-recursive, and uploads nar files before narinfos.
-  - When the store's server is down, each Nix run waits about half a
-    minute and then builds locally. Slower, never broken.
+  - When the store's server is down, Nix does not simply build the parts.
+    It ends with an error, if it asked that store in the last seven days
+    (we had long believed "slower, never broken"). So everything in Sona
+    that builds asks the stores first and runs Nix without one that is
+    down (nix_env in sona-tools/sona), never without cache.nixos.org.
   - An install disc only uses the store if it was built after the store
     was added. Old discs build everything.
+- A timer that was missed fires the moment a laptop wakes up, some seconds
+  before its Wi-Fi is back. network-online.target does not help: it was
+  reached at the last start. The daily and the nightly update found no
+  internet then, and waited for the next day, when it was the same again.
+  So what a timer starts waits for the internet itself, before it takes
+  the lock (update_by_timer in sona-tools/sona). What fails all the same
+  leaves a file, and a half-hourly timer looks at that, also after the
+  computer was switched off. Not with Restart= in the service: while
+  systemd waits to start it again, each switch to a new NixOS says "the
+  following units failed" and ends with 4.
+- Nix gives a download five tries, all within a second or two. A Wi-Fi
+  that drops for a moment ends an update that was at work for an hour. So
+  everything that builds goes through run_nix, which waits for the
+  connection and runs Nix again; what it has by then stays. It must know a
+  lost connection by Nix's words, so checks/updates-connection-test.py has
+  them. If Nix words them anew one day, only the waiting is lost.
+- "Nothing new" and "I could not ask" look the same in Nix. When GitHub
+  can't be reached, but Nix still knows its last answer, "nix flake update
+  --refresh" only warns ("using cached version") and ends with 0. The lock
+  file is as before, and Sona said "up to date" for days on a computer
+  whose GitHub was blocked. old_answer in sona-tools/sona looks for these
+  words. Test such things with the server really away (unshare -rn is
+  enough for Nix), not with a stand-in that ends with 1.
+- Take nothing away before the new one is there. The update of a community
+  program removed the old one, and then built the new one: without the
+  internet both were gone.
 - Claude Code, Codex and the other agents are updated by the daily
   refresh. The agent windows (sona-claude, sona-codex, sona-antigravity)
   depend on their headless modes (flags and message shapes), and a change
