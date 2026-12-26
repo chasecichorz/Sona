@@ -2524,6 +2524,51 @@ def app_update_notice():
         toast("Apps updated", text)
 
 
+# ----- newer versions that wait for the person's word -----
+
+# Nobody at Sona checks the programs of Sona Community, or on Arch those from
+# the AUR, and what they do can change with every version. So Sona never
+# brings a new one by itself: each time the person chooses. But an old
+# version makes no sound. So Sona says that there is a newer one, and where
+# to get it: with Check for updates, after an update of everything, and once
+# for each version in a notice, which comes once a week at most.
+WAITS_TOLD = os.path.expanduser("~/.local/state/sona/waits-told.json")
+WAITS_DAYS = 7
+
+
+def what_waits():
+    """In words, what waits for this person's word, or "". That it can't be
+    known now (no internet) is no error of what was asked for."""
+    try:
+        return " ".join(words for _, words, _ in backend.waits_for_you())
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
+        return ""
+
+
+def tell_what_waits():
+    """The notice, in the person's session. A warning doesn't wait a week."""
+    import time
+    found = backend.waits_for_you()
+    if not found:
+        return
+    told = load_json(WAITS_TOLD, {})
+    told = told if isinstance(told, dict) else {}
+    known = {what for what in told.get("told") or [] if isinstance(what, str)}
+    last = told.get("time") if isinstance(told.get("time"), int) else 0
+    week = not 0 <= time.time() - last < WAITS_DAYS * 86400
+    new = [(about, words, warning) for about, words, warning in found
+           if not known.issuperset(about) and (warning or week)]
+    if not new:
+        return
+    toast("Sona: a warning" if any(warning for *_, warning in new) else
+          "Newer versions that wait for you", " ".join(words for _, words, _ in new))
+    # What isn't there any more needs no remembering.
+    known &= {what for about, *_ in found for what in about}
+    os.makedirs(os.path.dirname(WAITS_TOLD), exist_ok=True)
+    save_json(WAITS_TOLD, {"time": int(time.time()) if week else last,
+                           "told": sorted(known.union(*(about for about, *_ in new)))})
+
+
 def app_updates_status():
     """What "sona app-updates" says."""
     state = load_app_state()
@@ -13040,8 +13085,15 @@ def notify_at_login():
             app_update_notice()
         except Exception as e:  # noqa: BLE001  (nor must this)
             print(f"sona notify: the app update notice didn't work: {e}", file=sys.stderr)
+
+    def waits_told():
+        try:
+            tell_what_waits()
+        except Exception as e:  # noqa: BLE001  (nor must this; no internet, mostly)
+            print(f"sona notify: what waits for you can't be known now: {e}", file=sys.stderr)
     check(at_login=True)
     apps_told()
+    waits_told()
     looked = time.monotonic()
     while True:
         # Every five minutes for the apps' notice, which only reads a file;
@@ -13057,6 +13109,7 @@ def notify_at_login():
             due = True
         if due:
             check()
+            waits_told()
 
 
 GUEST_TOOLS_ASKED = os.path.join(STATE_DIR, "guest-tools-asked.json")
@@ -14565,6 +14618,14 @@ class NixOSBackend:
         return ", ".join(names)
 
     @staticmethod
+    def waits_for_you():
+        """The newer versions that only come when the person asks (what_waits), and what else to
+        know about such programs: [(what it is about, words, a warning or not)]."""
+        community = community_module()
+        have = community.installed()
+        return community.waiting(community.load_catalog(), have) if have else []
+
+    @staticmethod
     def unchecked():
         """What the last check for updates could not look at, in words: nothing here (it is
         all or nothing on NixOS)."""
@@ -15196,7 +15257,9 @@ def cli(argv):
             return subprocess.run(["sona-wifi", *args]).returncode
         elif cmd == "check":
             print("Checking for updates.")
-            changed = backend.updates()
+            changed, mine = backend.updates(), what_waits()
+            if mine:
+                print(mine)
             if changed:
                 print("Updates are available for: " + ", ".join(changed) +
                       "." + backend.update_hint)
@@ -15210,7 +15273,8 @@ def cli(argv):
                 print("Everything is up to date for Weekly updates. "
                       + waiting_words(waiting) + " " + WAITING_CLI)
             else:
-                print("Everything is up to date." if not backend.unchecked() else
+                print(("Everything else is up to date." if mine else "Everything is up to date.")
+                      if not backend.unchecked() else
                       "Nothing to update was found. " + backend.unchecked())
         elif cmd == "fingerprint":
             failed = False
@@ -17575,7 +17639,11 @@ def run_gui(update=False, tab=None, fix=None):
             else:
                 start = ("Updating everything. This can take a while. You may be "
                          "asked for your password.")
-            self.work(start, self.as_root(["update"]), self.after_update)
+
+            def run(log):
+                result = self.as_root(["update"])(log)
+                return " ".join(filter(None, [result, what_waits()]))
+            self.work(start, run, self.after_update)
 
         def after_update(self, result, error):
             """Say how the update went. If part of it only takes effect after
@@ -17628,22 +17696,23 @@ def run_gui(update=False, tab=None, fix=None):
                 changed = backend.updates()
                 # On weekly updates, with nothing new this week: how many
                 # changes Daily updates already have.
-                return changed, (None if changed else weekly_waiting())
+                return changed, (None if changed else weekly_waiting()), what_waits()
 
             def found(result, error):
                 if error:
                     self.tell(result, True)
                     return
-                changed, waiting = result
+                changed, waiting, mine = result
                 if not changed:
                     set_pending_updates(None)
                     self.refresh_pending()
                     if waiting:
-                        self.offer_waiting(waiting)
+                        self.offer_waiting(waiting, mine)
                         return
-                    self.tell("Everything is up to date. There is nothing to install."
-                              if not backend.unchecked() else
-                              "Nothing to install was found. " + backend.unchecked(), False)
+                    self.tell("Nothing to install was found. " + " ".join(
+                              filter(None, [backend.unchecked(), mine])) if backend.unchecked() else
+                              mine + " Everything else is up to date." if mine else
+                              "Everything is up to date. There is nothing to install.", False)
                     return
                 text = "Updates are available."
                 detail = ("New versions of: " + backend.what_is_new(changed) + ". Install them "
@@ -17674,11 +17743,11 @@ def run_gui(update=False, tab=None, fix=None):
                           "The button is there now, after Check for updates.", False)
             self.work("Checking for updates.", look, found)
 
-        def offer_waiting(self, waiting):
+        def offer_waiting(self, waiting, mine=""):
             """Nothing new for Weekly updates, but Daily updates have
             changes: say how many and when they come, and offer them now."""
             text = "Everything is up to date for Weekly updates."
-            detail = waiting_words(waiting) + " " + WAITING_GUI
+            detail = " ".join(filter(None, [waiting_words(waiting), WAITING_GUI, mine]))
             self.say(text + " " + detail, speak=False)
             d = Gtk.MessageDialog(transient_for=self, modal=True,
                                   message_type=Gtk.MessageType.INFO,

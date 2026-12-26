@@ -184,6 +184,10 @@ code, out, _ = run_cli(["list"])
 check("a new commit is offered as an update, not made", "an update is available" in out
       and json.load(open(os.path.join(HOME, ".local", "state", "sona", "community.json")))
       ["installed"]["hello-talk"]["rev"] == "e" * 40, out)
+waits = C.waiting(C.load_catalog())
+check("Sona Manager says so without its page open", waits == [(
+      ["hello-talk " + "9" * 40], "Sona Community has a newer version of hello-talk. You can "
+      "update it in Sona Manager, Community Programs.", False)], waits)
 write(os.path.join(SD, "fail-add-" + "2" * 40), "")
 code, out, _ = run_cli(["update", "hello-talk"])
 os.remove(os.path.join(SD, "fail-add-" + "2" * 40))
@@ -197,6 +201,7 @@ check("update brings the new commit, from the new address", code == 0 and "Updat
       ["installed"]["hello-talk"]["rev"] == "9" * 40
       and json.load(open(os.path.join(SD, "profile.json")))["hello-talk"]["originalUrl"]
       == "github:sona-linux/sona-community/" + "2" * 40 + "#hello-talk", out)
+check("and then nothing waits any more", C.waiting(C.load_catalog()) == [])
 C.FLAKE = "path:" + CAT
 
 # ----- search, remove -----
@@ -217,6 +222,10 @@ code, out, _ = run_cli(["list"])
 check("a program that was taken down is warned about, with how to remove it",
       "Warning: hello-talk was taken down" in out and "sona community remove hello-talk" in out
       and "TAKEN DOWN" in out, out)
+waits = C.waiting(C.load_catalog())
+check("and that is a warning, which comes at once", len(waits) == 1 and waits[0][2]
+      and "Warning: hello-talk was taken down" in waits[0][1]
+      and "it sent your files away. You can remove it in Sona Manager" in waits[0][1], waits)
 code, out, _ = run_cli(["install", "hello-talk"])
 check("and it can't be installed", code == 1 and "taken down" in out, out)
 code, out, _ = run_cli(["update", "hello-talk"])

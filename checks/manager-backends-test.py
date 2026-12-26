@@ -55,7 +55,7 @@ assert invoke("arch", ["list"], "vim\n")[2] == [["pacman", "-Qqe"]]
 assert "None." in invoke("arch", ["list"], code=1)[1]
 status, text, commands = invoke("arch", ["check"], "vim 1 -> 2\n")
 assert status == 10 and "vim" in text and "sona update" in text
-assert commands == [["checkupdates"]]
+assert commands[0] == ["checkupdates"]
 assert invoke("arch", ["check"], code=2)[0] == 0
 assert invoke("arch", ["check"], code=1)[0] == 1
 for args in (["undo"], ["undo", "0"], ["undo", "-1"], ["update", "--ignore"],
@@ -768,6 +768,34 @@ with tempfile.TemporaryDirectory() as tmp, \
             assert "Nothing to install was found" in said and "friends" in said, said
         with patch("os.path.isdir", side_effect=lambda path: path == "/run/archiso"):
             assert not notify()["app_update_notice"].called  # the install disc
+
+# The AUR's newer versions are never built by themselves, so they are said: in Check for updates,
+# after an update, and in a notice once for each version, once a week at most.
+aur = Mock(aur_outdated=Mock(return_value=[("google-chrome", "142.0-1", "143.0-1")]))
+with patch.dict(arch_globals, {"software": lambda: aur}), tempfile.TemporaryDirectory() as tmp:
+    said = manager["what_waits"]()
+    assert said == ("The AUR has a newer version of google-chrome. You can update it in Sona "
+                    "Manager, All Software: Update AUR packages."), said
+    with patch.object(arch, "updates", return_value=[]), \
+            contextlib.redirect_stdout(io.StringIO()) as out:
+        assert cli(["check"]) == 0
+    assert said in out.getvalue() and "Everything else is up to date." in out.getvalue(), out.getvalue()
+    with patch.dict(manager, {"WAITS_TOLD": str(Path(tmp) / "told"), "toast": Mock()}):
+        def told():
+            """What the notice says now, or None."""
+            manager["toast"].reset_mock()
+            manager["tell_what_waits"]()
+            return manager["toast"].call_args and manager["toast"].call_args.args[1]
+        assert told() == said and told() is None
+        aur.aur_outdated.return_value = [("google-chrome", "142.0-1", "144.0-1")]
+        assert told() is None  # a newer one still, in the same week
+        week = json.loads((Path(tmp) / "told").read_text())
+        (Path(tmp) / "told").write_text(json.dumps(dict(week, time=week["time"] - 8 * 86400)))
+        assert told() == said and told() is None
+        aur.aur_outdated.return_value = []
+        assert told() is None
+    aur.aur_outdated.side_effect = RuntimeError("no internet")
+    assert manager["what_waits"]() == ""
 
 # Package upkeep with no terminal: new versions of settings files (.pacnew), pacman's lock and
 # the package keys.
