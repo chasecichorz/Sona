@@ -3968,12 +3968,21 @@ own page on GitHub says how to get it there.
   The main menu, or Control+Shift+1, 2 and so on, goes to another. New
   messages of all are said, with the name of the account; Settings,
   Accounts, can switch that off, and logs out of one.
+- Calls: Call, beside the name of a person in your chat with them, or
+  Alt+Shift+C, calls them. When somebody calls you, it rings, a window
+  comes to the front, and your screen reader says who it is. Alt+Y takes
+  the call, Alt+N does not, or hangs up; Alt+A switches your microphone
+  off and on; F2 says how the call is; Escape goes to your chats while you
+  talk on. With headphones they don't hear your screen reader. Calls, in
+  the main menu, has all calls so far. Settings, Calls: who may call you,
+  whether it rings here, the microphone and the speaker. You talk without
+  a picture.
 - New messages: the one in the chat you are reading is read out; one in
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings, Notifications and sounds: say new
   messages of all chats, only private chats, or none, and the sound on or
   off. Do not disturb (Super+Control+N, or its box in the Notifications
-  window) silences it too.
+  window) silences it too, and calls don't ring then.
 - While its window is in front, others see you online, as with every
   Telegram program.
 - It starts when you log in, so notices come while its window is
@@ -3983,7 +3992,7 @@ own page on GitHub says how to get it there.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text. A passcode can lock
   the window: Settings, Privacy and security.
-- Not in it yet: calls.
+- Not in it yet: video in calls, and the voice chats of groups.
 
 Berry Burst Radio
 -----------------

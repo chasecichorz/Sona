@@ -15,7 +15,8 @@
 #   - what Linda spoke (Linda's log, which holds each "Speaking [...]").
 #
 # Telegram itself is a stand-in inside the machine (standin_td.py in Sona
-# Telegram's repository): made-up people, and nothing goes to the internet.
+# Telegram's repository), and so is the sound of a call (standin_engine.py):
+# made-up people, and nothing goes to the internet.
 #
 # Every step is tried even when one before it failed; the list of what
 # passed and what failed is printed at the end, and the test fails if
@@ -26,6 +27,7 @@
 # Keys are named as QEMU names them: ret is Enter, spc is Space, esc is
 # Escape, compose is the menu key.
 
+import base64
 import datetime
 import json
 import re
@@ -130,8 +132,21 @@ def arrives(**update):
     machine.succeed(person(f"echo '{line}' >> {INBOX}"))
 
 
+def call(what, **more):
+    """What becomes of a call at the other side: it comes, rings, answers or
+    ends."""
+    arrives(**dict({"@type": "standinCall", "what": what}, **more))
+
+
+def their_sound(words, number):
+    """What the sound of a call says (standin_engine.py)."""
+    arrives(**{"@type": "updateNewCallSignalingData", "call_id": number,
+               "data": base64.b64encode(words.encode()).decode()})
+
+
 def telegram():
     names = {"SONA_TELEGRAM_TD_STANDIN": f"{TESTS}/standin_td.py", "SONA_TELEGRAM_API": f"{TESTS}/made-up-api.json",
+             "SONA_TELEGRAM_CALL_STANDIN": f"{TESTS}/standin_engine.py",
              "SONA_TELEGRAM_TEST_LOG": APP_LOG, "STANDIN_INJECT": INBOX, "XDG_DATA_HOME": WORK + "/data",
              "XDG_CONFIG_HOME": WORK + "/config", "XDG_STATE_HOME": WORK + "/state"}
     settings = " ".join(f"{k}={v}" for k, v in names.items())
@@ -229,6 +244,27 @@ step("Enter opens the page", ["ret"], log=["TITLE Notifications"], linda=["Notif
 step("Escape: back in the list", ["esc"], log=["FOCUS list item|Notifications"], linda=["Notifications"])
 step("Escape: the chats", ["esc"], log=["FOCUS list item|"], linda=[])
 
+# Calls.
+step("Somebody calls: who it is, and the way to answer", lambda: call("comes"),
+     log=["CALL Alice Example is calling you", "FOCUS button|Answer"],
+     linda=["Alice Example is calling you", "Answer", "Alt+Y"], timeout=30)
+time.sleep(2)
+step("Alt+Y takes the call", ["alt-y"], log=["CALL connecting", "FOCUS button|Mute"], linda=["Mute"])
+their_sound("state connected", 1)
+time.sleep(3)
+step("F2: how the call is", ["f2"], log=["SAY Call with Alice Example"],
+     linda=["Call with Alice Example", "microphone is on"])
+step("While you talk, nothing is said by itself", lambda: time.sleep(5), never=["seconds", "Alice"])
+step("Alt+A: the microphone is off", ["alt-a"], log=["SAY Microphone off."], linda=["Microphone off"])
+step("Escape: the chats, and the call goes on", ["esc"], log=["FOCUS list item|"], linda=["Example"])
+step("Alt+N hangs up", ["alt-n"], log=["CALL over", "SAY The call took"], linda=["The call took"])
+step("Alt+Shift+C calls the person of a chat", lambda: press("down", "alt-shift-c"),
+     log=["CALL Calling Alice Example", "FOCUS button|Hang up"], linda=["Calling Alice Example", "Hang up"])
+call("rings")
+time.sleep(3)
+step("Nobody answers there", lambda: call("ends", reason="Missed"), log=["SAY Alice Example did not answer."],
+     linda=["Alice Example did not answer"])
+
 # Two accounts.
 step("The main menu adds an account: a login page", lambda: press("f10", "down", "ret", pause=1),
      log=["PAGE login", "FOCUS text|Phone number"], linda=["phone number"])
@@ -247,6 +283,11 @@ time.sleep(3)
 step("With the window closed, a new message is said",
      lambda: arrives(**{"@type": "standinNewMessage", "chat_id": 2, "id": 2010 << 20, "sender": 2,
                         "text": "Merry Christmas from Alice"}), linda=["Merry Christmas from Alice"])
+step("With the window closed, somebody calls: a window comes to the front", lambda: call("comes"),
+     log=["CALL Alice Example is calling you", "FOCUS button|Answer"],
+     linda=["Alice Example is calling you", "Answer"], timeout=30)
+time.sleep(2)
+step("Alt+N: not now", ["alt-n"], log=["CALL over"])
 
 errors = machine.execute(f"grep -E 'Traceback|Error|CRITICAL' {WORK}/out || true")[1].strip()
 RESULTS.append(("No error while all that was done", "Traceback" not in errors, errors[:600] or "none"))
