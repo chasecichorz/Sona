@@ -1095,6 +1095,30 @@ a virtual machine.
     "Compilation error"), a speech service, an accessibility bus, a system
     bus, /etc/machine-id, nix-ld's libraries. A window whose name speaks
     of an error is no success.
+  - A web browser that opens its window may still be silent: its pages
+    reach a screen reader over the accessibility bus. So Brave has to open
+    a small page there, and its heading, link, text field and button must
+    be found. Chromium's programs (Brave, Chrome, Electron) join that bus
+    only if a client listens for events as they start (IsEnabled), and
+    show what is in their windows only once somebody has asked for the
+    attributes of a part (GetAttributes). A test that does neither sees an
+    empty window. libatspi also remembers the window as it was at the
+    first look; without its main loop it never hears of the page that came
+    later (set_cache_mask NONE).
+  - When the refresh holds a version back, make sure that nothing else
+    brings it. Brave's recipe first said "or NixOS's, if that is newer", and
+    so the very version that failed here would have come with the next
+    NixOS.
+  - The refresh asks for a new version with a made-up fingerprint, and Nix
+    names the right one. A recipe that takes NixOS's own package when it has
+    the same version must compare the fingerprint too. Else NixOS's fits,
+    nothing is named, and the program stays old just when NixOS was quick.
+    lostFingerprints in refresh.nix tries it.
+  - A file that every Sona needs must still be there when its maker takes
+    it back. One that is gone stops an installation, and the whole update of
+    each computer that doesn't have it yet, Linda and the security fixes
+    with it. So its address is a copy in sona-linux (tools/mirrors.conf),
+    or has one behind it (urls of brave in sona.nix).
   - A recipe copies all of a program's files and leaves out what it knows
     it doesn't need. A list of files to copy is old at the next version.
   - A test with all of Sona in it (sonaTestRoot, or a NixOS machine) looks
@@ -1321,6 +1345,32 @@ a virtual machine.
   most, and never for a fixed time. To find such tests:
   nix build -L --impure -f tools/busy-checks.nix runs them all while the
   computer is kept busy, and names each one that fails.
+- Each way to install a program needs a way to update it. Sona Manager
+  installed programs from Flathub, but those are in the person's home
+  folder, where no update of the system comes, and nothing else updated
+  them. They stayed as they were on the day they were installed. On Arch,
+  Sona Manager said that Sona's apps update every day, and its package had
+  no timer that did it. Nobody heard of either until somebody looked, on
+  December 25, 2026: an old version makes no sound. So when you add a way
+  to install, or write that something happens by itself, put an old one on
+  a machine and see it move.
+- A program whose words you read may speak the person's language. Flatpak
+  says "Updating" on an English computer and "wird aktualisiert" on a
+  German one, where Sona then found nothing in its words. LC_ALL=C.UTF-8
+  makes it English. But look at what else the program takes from the
+  language: Flatpak also chooses which translations to download, so
+  LANGUAGE still has to name the person's (flatpak_env in sona-tools/sona).
+- An update changes the services that run updates. Sona's nightly update
+  runs in a service that names Sona Manager, so nearly every update has a
+  new version of it, and the switch to the new system stopped the old one,
+  with the update inside it, and started it again. A service that waits
+  for an update to be done is "at work" for systemd too: the switch
+  started it again and waited for it, while it waited for the switch. So
+  every service here that changes the system, or waits its turn to do so,
+  says restartIfChanged = false, as NixOS's own nightly upgrade does. No
+  test had a real switch, so nobody saw it. checks/app-updates-vm-test.py
+  has one now: a specialisation is a second system version that is there
+  from the start, and its switch-to-configuration is the real one.
 
 
 - Look inside a big download that "only changes when its contents do".
@@ -1542,6 +1592,12 @@ a virtual machine.
   asks the session to let go of the keys (PauseKeys true) while it asks,
   and to take them back after (PauseKeys false); the session takes them
   back by itself after two minutes in case the window never says so.
+- sxhkd loses a SIGTERM in its first 25 thousandths of a second: it sets
+  "running" only after it has taken its keys, and that overwrites the
+  order to stop. PauseKeys false starts it and ReloadKeys stops it that
+  quickly, so it went on with the old list. sona-session tells it again
+  until it is gone (stop_part). A program that starts and stops others
+  should check that they really went.
 - sona-super-tap (a tap of Super opens the Main Menu) replaced xcape,
   which lost taps. With --mate-menu (in MATE) it sends MATE's panel the
   same message Marco sends for Alt+F1. Check a change to it with

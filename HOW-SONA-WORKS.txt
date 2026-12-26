@@ -59,6 +59,10 @@ holds the app versions that passed Sona's checks on main, which "sona
 update apps" takes every day without moving the rest (app-pins.nix). Once
 the weekly Sona is as new as that list, the list is passed over by itself.
 
+Programs from Flathub are outside all of this. They are in each person's
+home folder, and Flatpak updates them there; Sona asks it to after every
+update of the apps or of everything.
+
 A new computer starts that way too: the installer writes the newest weekly
 Sona into flake.lock and puts the newest list beside it, however old the
 install disc is (installer/sona-nixos-install.py). Without the internet it

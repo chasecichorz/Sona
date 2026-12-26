@@ -1053,6 +1053,17 @@
                 users = [ "sona" ];
                 modules = [ testMachine ];
               };
+              # A second person, with programs from Flathub of their own.
+              users.users.mia.isNormalUser = true;
+              # The nightly update, which the test starts by hand.
+              sona.services.autoupdate = true;
+              systemd.timers.sona-auto-update.wantedBy = nixpkgs.lib.mkForce [ ];
+              # The next system version, for a real switch to it: Sona Manager
+              # is newer there, and so are the services that start it.
+              system.switch.enable = true;
+              specialisation.newer.configuration.systemd.services = nixpkgs.lib.genAttrs
+                [ "sona-app-updates" "sona-app-updates-waiting" "sona-auto-update" "sona-clean" ]
+                (_: { environment.SONA_TEST = "newer"; });
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
               virtualisation.diskSize = 8192;
@@ -1958,6 +1969,8 @@
           codex = pkgs.callPackage ./codex.nix { };
           codex-acp = pkgs.callPackage ./codex-acp.nix { };
           antigravity-cli = pkgs.antigravity-cli;
+          # Sona's web browser (program-versions.json, in sona.nix).
+          brave = pkgs.brave;
           virtual-cables = pkgs.callPackage "${sonaApps.virtual-cables}/package.nix" { };
           xp-theme = pkgs.callPackage ./xp-theme.nix { };
           postroom = pkgs.callPackage ./postroom.nix { src = postroom; };
@@ -2221,7 +2234,9 @@
             assert lib.assertMsg
               (lib.all (x: lib.all lib.isDerivation (x.packages ++ x.tests)) (lib.attrValues refresh.proofs))
               "refresh.nix names a proof that can't be built";
-            "the daily version refresh: every program has its proof";
+            assert lib.assertMsg (refresh.lostFingerprints == [ ])
+              "The daily version refresh could not find a new version's fingerprint for these (lostFingerprints in refresh.nix): ${lib.concatStringsSep ", " refresh.lostFingerprints}";
+            "the daily version refresh: every program has its proof, and its fingerprint can be found";
           # What a computer accepts of a list of app versions (app-pins.nix),
           # on a made-up Sona (checks/app-pins-check.nix).
           appPinsChecked =
