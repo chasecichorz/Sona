@@ -6,10 +6,18 @@
 #   unsigned  with a kernel that Canonical didn't sign, which must be refused
 #   regular   with sona.secureBoot.enable off again: NixOS's own boot menu,
 #             and the regular kernel
+#   locked    for an encrypted disk, which GRUB can't read
+#   locked2   an update of that one, with another initrd
 { nixpkgs, pkgs }:
 let
   inherit (nixpkgs) lib;
   regularKernel = pkgs.linuxPackages;
+  locked = {
+    boot.initrd.luks.devices.sona.device = "/dev/disk/by-partlabel/locked";
+    fileSystems."/".device = lib.mkForce "/dev/mapper/sona";
+    fileSystems."/boot".device = lib.mkForce "/dev/disk/by-partlabel/start";
+    boot.consoleLogLevel = 7; # so that the test sees when to type
+  };
   systems =
     lib.mapAttrs
       (
@@ -28,7 +36,7 @@ let
               fileSystems."/" = { device = "/dev/disk/by-label/nixos"; fsType = "ext4"; };
               fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; };
               environment.etc."sona-version".text = name;
-              environment.systemPackages = [ pkgs.efibootmgr ];
+              environment.systemPackages = [ pkgs.cryptsetup pkgs.efibootmgr ];
               services.qemuGuest.enable = true;
               users.users.root.initialHashedPassword = "!";
               documentation.enable = false;
@@ -43,6 +51,11 @@ let
         two = { };
         unsigned.boot.kernelPackages = lib.mkOverride 10 regularKernel;
         regular.sona.secureBoot.enable = false;
+        inherit locked;
+        locked2 = {
+          imports = [ locked ];
+          boot.initrd.availableKernelModules = [ "nfs" ];
+        };
       };
   versions = lib.mapAttrs (_: system: "${system.config.system.build.toplevel}") systems;
   image = import "${nixpkgs}/nixos/lib/make-disk-image.nix" {

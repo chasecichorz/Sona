@@ -10,7 +10,7 @@ or, to keep the serial lines, pictures and sound:
     nix build .#sona-secure-boot-disk -o /tmp/disk
     python3 secure-boot/test-installed.py /tmp/disk NEW-FOLDER
 
-Two machines run at once, each with the disk as it is after installing:
+Three machines run at once, each with the disk as it is after installing:
 
 1. Secure Boot on. The first start, by the firmware itself. An update. A
    kernel that isn't signed is refused. What a pretend Windows and a pretend
@@ -21,6 +21,10 @@ Two machines run at once, each with the disk as it is after installing:
 2. Secure Boot off. It starts the same way. Then sona.secureBoot.enable goes
    off (NixOS's own boot menu and kernel come), and on again, and Secure Boot
    with it.
+3. Secure Boot on, and a second disk, which is encrypted, with a start partition
+   that a pretend Windows has filled to a third. Sona is installed there. GRUB
+   can't read that disk, so the kernels are on the start partition, which has
+   room for one version. An update has to take the place of the one before.
 """
 
 import argparse
@@ -56,6 +60,25 @@ new=$(efibootmgr | sed -nE 's/^Boot(....).*Windows Boot Manager.*/\1/p')
 efibootmgr -q -o "$order,$new"
 """
 OTHERS = "cd /boot && sha256sum EFI/Microsoft/Boot/* EFI/ubuntu/*"
+# A second disk, as the installer makes it.
+PASSPHRASE = "secret"
+ENCRYPT = f"""
+set -e
+printf 'label: gpt\\nsize=100M, type=U, name=start\\nname=locked\\n' | sfdisk -q /dev/sdb
+udevadm settle
+mkfs.vfat -F 32 /dev/sdb1
+printf {PASSPHRASE} | cryptsetup luksFormat -q --pbkdf-memory 65536 --iter-time 200 /dev/sdb2 -
+printf {PASSPHRASE} | cryptsetup open /dev/sdb2 sona -
+mkfs.ext4 -q /dev/mapper/sona
+mount --mkdir /dev/mapper/sona /mnt
+mount --mkdir /dev/sdb1 /mnt/boot
+mkdir -p /mnt/boot/EFI/Microsoft/Boot
+head -c 32M /dev/zero > /mnt/boot/EFI/Microsoft/Boot/fonts
+nix --extra-experimental-features nix-command copy --no-check-sigs --to /mnt LOCKED LOCKED2
+nixos-install --system LOCKED --no-root-passwd --no-channel-copy
+umount -R /mnt
+cryptsetup close sona
+"""
 # The first version in the menu gets a kernel with one changed byte.
 BREAK = f"""
 set -e
@@ -72,9 +95,9 @@ class Computer:
     def __init__(self, name, disk, folder, out, **firmware):
         self.name, self.folder, self.out = name, folder, out
         self.versions = json.loads((disk / "versions.json").read_text())
-        self.drive = folder / "disk.qcow2"
+        self.drives = [folder / "disk.qcow2"]
         subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", (disk / "disk.img").resolve(),
-                        self.drive], check=True)
+                        self.drives[0]], check=True)
         self.settings = machine.firmware(folder, "2014", **firmware)
         self.lines, self.good, self.starts = [], True, 0
 
@@ -84,14 +107,15 @@ class Computer:
 
     def start(self, **options):
         self.starts += 1
+        disks = [part for number, drive in enumerate(self.drives) for part in machine.disk(drive, "qcow2", number)]
         # Two cores, as many small computers of 2014 have.
-        return machine.Machine(self.folder, f"{self.name}-{self.starts}", machine.disk(self.drive, "qcow2"),
+        return machine.Machine(self.folder, f"{self.name}-{self.starts}", disks,
                                settings=self.settings, cpu="Haswell-noTSX", memory=2048, cores=2, **options)
 
-    def look(self, m, version, secure_boot=True, kernel=r".*-generic"):
+    def look(self, m, version, secure_boot=True, kernel=r".*-generic", passphrase=None):
         """Waits for the system, and looks what started."""
         m.wait_for_firmware()
-        seconds = m.wait_for_system(120)
+        seconds = m.unlock(passphrase) if passphrase else m.wait_for_system(120)
         found = machine.state(m)
         runs = m.run("cat /etc/sona-version")[1]
         what = "with Secure Boot on" if secure_boot else "with Secure Boot off"
@@ -196,15 +220,50 @@ def on_and_off(c):
               "the menu leaves out the version that can't start with it", shown[-1500:])
 
 
+def encrypted(c):
+    check = c.check
+    second = c.folder / "second.qcow2"
+    subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", second, "8G"], check=True)
+    c.drives.append(second)
+    with c.start() as m:
+        c.look(m, "one")
+        code, said = m.run(re.sub("LOCKED2?", lambda name: c.versions[name[0].lower()], ENCRYPT), limit=300)
+        check(code == 0, "Sona is installed on an encrypted disk", said[-3000:])
+        m.turn_off()
+    c.drives = [second]
+    with c.start() as m:
+        listed = c.look(m, "locked", passphrase=PASSPHRASE)
+        check(started_by(listed) == "Sona", 'it is started from "Sona" on the firmware\'s list', listed)
+        before = m.run("ls /boot/EFI/sona/kernels")[1].split()
+        check(len(before) == 2, "its kernel and initrd are on the start partition", before)
+        code, said = c.change(m, "locked2")
+        after, room = m.run("ls /boot/EFI/sona/kernels")[1].split(), m.run("df -m /boot")[1]
+        check(code == 0 and "room for 1 of the 2 versions" in said, "an update installs, though both don't fit", said + room)
+        check(len(after) == 2 and len(set(before + after)) == 3 and c.menu(m)[0] == "Sona, version 2"
+              and "Sona, version 1" not in c.menu(m), "it took the place of the one before", (before, after, c.menu(m)))
+        m.turn_off()
+    with c.start() as m:
+        c.look(m, "locked2", passphrase=PASSPHRASE)
+        code, said = m.run("cmp /boot/EFI/Microsoft/Boot/fonts <(head -c 32M /dev/zero)")
+        check(code == 0, "Windows has its files as they were", said)
+
+
+MACHINES = {"on": (secure, {}), "off": (on_and_off, {"secure_boot": False}), "encrypted": (encrypted, {})}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("disk", type=Path)
     parser.add_argument("out", type=Path, help="a new folder")
+    parser.add_argument("names", nargs="*", metavar="NAME", help="only these machines: " + ", ".join(MACHINES))
     options = parser.parse_args()
+    if unknown := set(options.names) - set(MACHINES):
+        parser.error("no such machine: " + ", ".join(sorted(unknown)))
     machine.with_tools("qemu-system-x86_64", "qemu-img", "virt-fw-vars", "openssl")
     options.out.mkdir()
 
-    def go(name, steps, firmware):
+    def go(name):
+        steps, firmware = MACHINES[name]
         with tempfile.TemporaryDirectory(prefix="sb-", dir="/tmp") as folder:
             c = Computer(name, options.disk, Path(folder), options.out, **firmware)
             try:
@@ -218,7 +277,7 @@ def main():
 
     began = time.monotonic()
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        good = list(pool.map(go, ("on", "off"), (secure, on_and_off), ({}, {"secure_boot": False})))
+        good = list(pool.map(go, options.names or MACHINES))
     print(f"{'ALL PASSED' if all(good) else 'FAILED'} ({time.monotonic() - began:.0f} seconds)")
     return 0 if all(good) else 1
 

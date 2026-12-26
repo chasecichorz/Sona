@@ -66,6 +66,7 @@ REGULAR = ("EFI/nixos/*", "loader/entries/nixos-*.conf")
 # This much stays free on the start partition.
 SPARE = 3 << 20
 FIRMWARE = "/sys/firmware/efi/efivars"
+UNLISTED = "It still finds Sona by itself if there is no other system."
 
 
 class Trouble(Exception):
@@ -253,12 +254,12 @@ def copy(source, path):
 
 
 def place(path):
-    """The file system that a path is in, and the partition it is on."""
+    """The file system that a path is in, what it is on, and the disk of that."""
     def ask(*command):
         done = run(*command)
         return next(iter(json.loads(done.stdout).values()))[0] if done.returncode == 0 else {}
     found = ask("findmnt", "-J", "-v", "-o", "FSTYPE,SOURCE,UUID,TARGET,FSROOT", "-T", path)
-    return found | ask("lsblk", "-J", "-d", "-o", "TYPE,PKNAME,PARTN,PARTUUID", found.get("source") or "")
+    return found | ask("lsblk", "-J", "-d", "-o", "TYPE,PKNAME", found.get("source") or "")
 
 
 def own_disk():
@@ -313,6 +314,20 @@ def fitting(wanted):
 
 # ----- the firmware's list of systems -----
 
+def start_partition():
+    """Its disk, its number there, and the name that the list has for it. (Not
+    from lsblk: that asks udev, which a new computer doesn't have while it is
+    installed.)"""
+    here = place(os.getcwd())
+    done = run("blkid", "-p", "-o", "export", here.get("source") or "")
+    table = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
+    # It has the identity of a partition, or that of the whole disk when the
+    # table is of the old kind (MBR): what comes before the first "-" in both
+    # cases.
+    name = table.get("PART_ENTRY_UUID", "").split("-")[0].lstrip("0")
+    return f"/dev/{here.get('pkname')}", table.get("PART_ENTRY_NUMBER", ""), name
+
+
 def listed(settings):
     """The entries of this menu and of the regular Sona's, on this start
     partition: {number: file}. None: there is no list, or it isn't to be
@@ -320,32 +335,31 @@ def listed(settings):
     if not settings["canTouchEfiVariables"] or not os.path.isdir(FIRMWARE):
         return None
     done = run(settings["efibootmgr"])
-    # The number of a partition, or of the whole disk when it has the old kind
-    # of partition table (MBR): what comes before the first "-" in both cases.
-    number = (place(os.getcwd()).get("partuuid") or "").split("-")[0].lstrip("0")
-    if done.returncode != 0 or not number:
+    *_, name = start_partition()
+    if done.returncode != 0 or not name:
+        say("the firmware's list of systems can't be read. " + UNLISTED + " " + done.stderr.strip())
         return None
-    line = re.compile(r"Boot([0-9A-F]{4})\*? .*?HD\(\d+,\w+,(?:0x)?0*" + number + r"\b.*?\\(EFI\\.*?\.efi)", re.I)
+    line = re.compile(r"Boot([0-9A-F]{4})\*? .*?HD\(\d+,\w+,(?:0x)?0*" + name + r"\b.*?\\(EFI\\.*?\.efi)", re.I)
     found = {m[1]: m[2].replace("\\", "/") for m in map(line.match, done.stdout.splitlines()) if m}
     return {n: file for n, file in found.items() if file.lower() in (SHIM.lower(), SYSTEMD_BOOT.lower())}
 
 
-def put_on_list(settings):
-    entries = listed(settings)
+def put_on_list(settings, entries):
     if entries is None or SHIM.lower() in map(str.lower, entries.values()):
         return
-    here = place(os.getcwd())
-    done = run(settings["efibootmgr"], "-q", "-c", "-d", "/dev/" + here["pkname"], "-p", str(here["partn"]),
-               "-L", "Sona", "-l", "\\" + SHIM.replace("/", "\\"))
+    entries["the new one"] = SHIM
+    disk, number, _ = start_partition()
+    done = run(settings["efibootmgr"], "-q", "-c", "-d", disk, "-p", number, "-L", "Sona",
+               "-l", "\\" + SHIM.replace("/", "\\"))
     if done.returncode != 0:
-        say("the firmware didn't take Sona into its list of systems. It still finds Sona by itself if there is no "
-            "other system. " + done.stderr.strip())
+        say("the firmware didn't take Sona into its list of systems. " + UNLISTED + " " + done.stderr.strip())
 
 
-def tidy_list(settings):
-    for number, file in (listed(settings) or {}).items():
+def tidy_list(settings, entries):
+    for number, file in list((entries or {}).items()):
         if not os.path.exists(file):
             run(settings["efibootmgr"], "-q", "-b", number, "-B")
+            del entries[number]
 
 
 # ----- all of it -----
@@ -371,6 +385,7 @@ def install(settings, system):
 
     if not disk:
         wanted, needed = fitting(wanted)
+    entries = listed(settings)
 
     def lead_here(versions):
         """The menu with these versions, then what the firmware starts, then
@@ -381,13 +396,13 @@ def install(settings, system):
         if ours:
             copy(shim, fallback)
         copy(shim, SHIM)
-        put_on_list(settings)
+        put_on_list(settings, entries)
         os.sync()
         for path in set(in_place()) - {f"{KERNELS}/{name}" for name in needed}:
             os.remove(path)
         if os.path.exists(SYSTEMD_BOOT) and not glob.glob("loader/entries/*.conf") and not glob.glob("EFI/Linux/*"):
             os.remove(SYSTEMD_BOOT)
-        tidy_list(settings)
+        tidy_list(settings, entries)
 
     missing = {name: f for name, f in needed.items() if not same(f, f"{KERNELS}/{name}")}
     if sum(map(on_disk, missing.values())) > free():
@@ -407,7 +422,7 @@ def take_away(settings):
     with contextlib.suppress(OSError):
         os.remove(WAY)
         os.removedirs(os.path.dirname(WAY))
-    tidy_list(settings)
+    tidy_list(settings, listed(settings))
     os.sync()
 
 

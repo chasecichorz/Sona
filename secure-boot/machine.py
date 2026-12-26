@@ -23,6 +23,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import wave
 
@@ -46,6 +47,7 @@ KEYS = {
 }
 MICROSOFT = "77fa9abd-0359-4d32-bd60-28f4e78f784b"
 MODELS = ("ggml-large-v3-turbo-q5_0.bin", "ggml-small.en-q5_1.bin")
+LISTENING = threading.Lock()
 
 for name in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
     os.environ.pop(name, None)
@@ -105,12 +107,12 @@ def stick(path, form="raw"):
 
 def cd(path, form="raw"):
     return ["-drive", f"if=none,id=cd,media=cdrom,readonly=on,format={form},file={path}",
-            "-device", "ide-cd,drive=cd,bootindex=1"]
+            "-device", "ide-cd,drive=cd,bus=ide.5,bootindex=1"]
 
 
 def disk(path, form="raw", number=0):
     return ["-drive", f"if=none,id=disk{number},format={form},file={path},discard=unmap",
-            "-device", f"ide-hd,drive=disk{number},bootindex={number + 2}"]
+            "-device", f"ide-hd,drive=disk{number},bus=ide.{number},bootindex={number + 2}"]
 
 
 class Channel:
@@ -191,11 +193,13 @@ class Machine:
                      "TMPDIR": str(self.folder)})
         try:
             until = time.monotonic() + 15
-            while not (self.folder / "q").is_socket():
+            while True:
+                with contextlib.suppress(OSError):
+                    self.qemu = Channel(self.folder / "q")
+                    break
                 if self.process.poll() is not None or time.monotonic() > until:
                     raise RuntimeError("QEMU did not start: " + (self.folder / f"{self.name}.qemu").read_text())
                 time.sleep(.05)
-            self.qemu = Channel(self.folder / "q")
             self.qemu.message(time.monotonic() + 10)        # its greeting
             self.qemu.call("qmp_capabilities")
             if self.record:
@@ -263,7 +267,8 @@ class Machine:
         """Until the firmware starts something. One time in twenty, QEMU's UEFI
         firmware first stands still for a minute, before it has read anything
         from what is plugged in. Times are counted from here."""
-        if any("pflash" in part for part in self.command) and not self.wait_for("BdsDxe: loading", limit=120):
+        if any("pflash" in part for part in self.command) and (
+                self.wait_for("BdsDxe: loading", "No bootable option", limit=120) != "BdsDxe: loading"):
             raise TimeoutError(f"{self.name}: the firmware found nothing to start:\n{self.serial()[-800:]}")
         self.began = time.monotonic()
 
@@ -278,6 +283,21 @@ class Machine:
                 return round(time.monotonic() - self.began)
         raise TimeoutError(f"{self.name}: the system did not start in {limit} seconds. The end of the serial "
                            f"line:\n{self.serial()[-1500:]}")
+
+    def unlock(self, passphrase):
+        """Types the passphrase of the disk, which has to be a word, once Linux
+        asks for it. Then as wait_for_system()."""
+        if not self.wait_for("device-mapper: ", limit=60):
+            raise TimeoutError(f"{self.name}: Linux did not come to the encrypted disk:\n{self.serial()[-1500:]}")
+        for _ in range(4):
+            # Nothing says when the question is there. Typed too early, the
+            # passphrase is lost, or taken for a wrong one.
+            time.sleep(4)
+            self.press(*passphrase, "ret")
+            with contextlib.suppress(TimeoutError):
+                return self.wait_for_system(20)
+        self.picture(self.name + "-locked")
+        raise TimeoutError(f"{self.name}: the disk stays locked")
 
     def run(self, script, limit=120):
         """A shell script inside, as root: (exit status, what it printed)."""
@@ -381,6 +401,10 @@ def heard(wav):
     small = wav.with_suffix(".16k.wav")
     subprocess.run(["sox", wav, "-r", "16000", "-c", "1", "-b", "16", small,
                     "silence", "-l", "1", "0.1", "1%", "-1", "1.5", "1%"], check=True, stderr=subprocess.DEVNULL)
-    out = subprocess.run(["whisper-cli", "-m", model, "-f", small, "-mc", "0", "-nt", "-np", "-l", "en", "-t", "8"],
-                         check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
-    return " ".join(out.split())
+    # One at a time: several at once, beside the machines, have failed.
+    with LISTENING:
+        done = subprocess.run(["whisper-cli", "-m", model, "-f", small, "-mc", "0", "-nt", "-np", "-l", "en", "-t", "8"],
+                              capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"whisper stopped with {done.returncode}: {done.stderr[-800:]}")
+    return " ".join(done.stdout.split())

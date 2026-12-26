@@ -136,10 +136,14 @@ class Computer:
                 fs = {"fstype": "vfat", "source": "/dev/sda1", "uuid": "1234-ABCD", "target": self.esp, "fsroot": "/"}
             return done(json.dumps({"filesystems": [fs]}))
         if tool == "lsblk":
-            device = {"/dev/sda1": ("part", "sda", 1, self.partition),
-                      "/dev/sda2": ("part", "sdb" if self.other_disk else "sda", 2, "another"),
-                      "/dev/mapper/sona": ("crypt", "sda2", None, None)}[rest[-1]]
-            return done(json.dumps({"blockdevices": [dict(zip(("type", "pkname", "partn", "partuuid"), device))]}))
+            assert rest[3] == "TYPE,PKNAME", "lsblk knows more only where udev runs"
+            device = {"/dev/sda1": ("part", "sda"), "/dev/sda2": ("part", "sdb" if self.other_disk else "sda"),
+                      "/dev/mapper/sona": ("crypt", "sda2")}[rest[-1]]
+            return done(json.dumps({"blockdevices": [dict(zip(("type", "pkname"), device))]}))
+        if tool == "blkid":
+            assert rest == ["-p", "-o", "export", "/dev/sda1"], rest
+            return done(f"DEVNAME=/dev/sda1\nTYPE=vfat\nPART_ENTRY_UUID={self.partition}\nPART_ENTRY_NUMBER=1\n"
+                        if self.partition else "", code=0 if self.partition else 2)
         assert tool == "efibootmgr", command
         if "-c" in rest:
             number = f"{len(self.list):04X}"
@@ -404,6 +408,11 @@ c = Computer()
 c.settings["canTouchEfiVariables"] = False
 c.install(c.add(c.build("one")))
 check("the firmware's list stays as it is, and it starts all the same", not c.list and c.starts(), c.list)
+c = Computer()
+c.partition = None
+code, said = c.install(c.add(c.build("one")))
+check("when the list can't be read, that is said, and it starts all the same",
+      code == 0 and said.count("list of systems can't be read") == 1 and c.starts(), said)
 
 print("A power cut after any step:")
 

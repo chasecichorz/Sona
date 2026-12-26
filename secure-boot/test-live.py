@@ -132,19 +132,22 @@ def try_kind(kind, iso, out, refused):
                     check(linda, "Linda runs")
             except (OSError, RuntimeError, TimeoutError) as error:
                 check(False, str(error))
-        if "kernel" in plan and (folder / f"{kind}.wav").exists():
-            wav = folder / f"{kind}.wav"
-            if plan["keys"]:
-                count = machine.beeps(wav)
-                check(count == 2, f"the start menu beeps twice (heard: {count})")
+        for file in folder.glob(f"{kind}.*"):
+            shutil.copy(file, out)
+    if "kernel" in plan and (wav := out / f"{kind}.wav").exists():
+        if plan["keys"]:
+            count = machine.beeps(wav)
+            check(count == 2, f"the start menu beeps twice (heard: {count})")
+        try:
             said = machine.heard(wav)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            check(False, str(error))
+        else:
             if said is None:
                 lines.append(f"     {kind}: no whisper model here, so nobody listened")
             else:
-                (folder / f"{kind}.txt").write_text(said + "\n")
+                (out / f"{kind}.txt").write_text(said + "\n")
                 check(len(said.split()) > 12, f"Linda is heard: {said[:300]}")
-        for file in folder.glob(f"{kind}.*"):
-            shutil.copy(file, out)
     print("\n".join(lines), flush=True)
     return ok
 
