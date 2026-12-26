@@ -891,7 +891,11 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   2. A system installed from the disc of December 23 says "Arch Linux"
      (ID=arch) in os-release until its first update, and has no package
      lists (pacman's sync databases) until then. Anything that asks
-     pacman -Sl which repository a package came from gets nothing there.
+     pacman -Sl which repository a package came from gets nothing there,
+     no program is found, and as long as a single source has no list,
+     pacman -S ends with "could not find database". Sona Manager gets the
+     missing ones by itself (fetch_missing_lists in
+     sona-tools/sona_arch.py), and leaves out a source that gives none.
   3. /etc/os-release is an absolute link. Read from a mounted disk (the
      live disc after the install), it leads to the live disc's own file;
      follow it inside the mount instead.

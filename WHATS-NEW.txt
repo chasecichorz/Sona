@@ -21,6 +21,12 @@ December 25, 2026
   download, and 1 to 2 GB on the disk. If you have added none, nothing
   changes. To keep NixOS's older versions: Sona Manager, Settings, search
   for newest, and turn it off.
+- On Sona on Arch, a computer that was just installed could not find or
+  install programs in Sona Manager, and its apps did not update by
+  themselves, until its first update of everything. Now Sona gets the
+  lists of programs that it needs for that, and it asks about updates
+  from your first login on. Also, one app or one software source that
+  has a problem no longer keeps your other apps from being updated.
 - Sona now tells you when a program that never updates by itself has a
   newer version. That is so for community programs, and on Arch for
   those from the AUR, because nobody at Sona checks them: you choose

@@ -37,6 +37,11 @@ def run(command, ok=(0,), timeout=300):
 
 # ----- repositories and installed packages -----
 
+# On a computer fresh from the install disc (sona_arch.py, fetch_missing_lists).
+NO_LISTS_YET = ("This computer has no list of Arch's programs yet, so they can't be found. To get it, "
+                "press Update apps now in Sona Manager, Updates (in a terminal: sona update apps).")
+
+
 def repositories():
     return [line.strip() for line in run(["pacman-conf", "--repo-list"]).stdout.splitlines()
             if line.strip()]
