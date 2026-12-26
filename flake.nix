@@ -2267,7 +2267,7 @@
           # the shell scripts pass shellcheck, the JSON files are valid,
           # and no merge markers are left in a file (checks/programs.sh).
           programs = pkgs.runCommand "sona-programs-check"
-            { nativeBuildInputs = [ pkgs.python3 pkgs.python3Packages.pyflakes pkgs.shellcheck pkgs.git ]; }
+            { nativeBuildInputs = [ pkgs.python3 pkgs.python3Packages.pyflakes pkgs.shellcheck pkgs.git pkgs.procps ]; }
             ''
               bash ${./checks/programs.sh} ${sonaTestRoot}
               # Programs that come with Sona and can be removed and put back
