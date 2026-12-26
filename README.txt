@@ -3946,6 +3946,11 @@ own page on GitHub says how to get it there.
   Enter shows those chats, and Enter on one its stories, a row for each.
   Enter plays or shows a story, typing answers it, and New story posts a
   photo of yours. Whoever posted a story sees that you were on it.
+- Several accounts, each with its own phone number: Add an account, in the
+  main menu (F10), logs in to one more. The window shows one at a time.
+  The main menu, or Control+Shift+1, 2 and so on, goes to another. New
+  messages of all are said, with the name of the account; Settings,
+  Accounts, can switch that off, and logs out of one.
 - New messages: the one in the chat you are reading is read out; one in
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings, Notifications and sounds: say new
@@ -3961,7 +3966,7 @@ own page on GitHub says how to get it there.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text. A passcode can lock
   the window: Settings, Privacy and security.
-- Not in it yet: calls, and several accounts at once.
+- Not in it yet: calls.
 
 Berry Burst Radio
 -----------------
