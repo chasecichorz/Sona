@@ -9,10 +9,12 @@ DISC.iso  the install disc: result/iso/NAME.iso after "nix build .#sona-iso",
 CHOICE    "minimal" or "full": Minimal Sona or Full Sona. (The installer's
           pages no longer ask for it, and always install Full Sona.)
 NETWORK   "net" (the internet works), "nogithub" (it works, but GitHub
-          cannot be reached), "nonet" (the machine has no network card) or
-          "deadnet" (it has one, and an address, but nobody answers: a router
-          without the internet). Left out: net. Without the internet only the
-          big disc can install, and only "full".
+          cannot be reached), "nosona" (Sona's own server goes away in the
+          middle), "drops" (the internet goes away for 40 seconds, time and
+          again, like Wi-Fi in a far corner), "nonet" (the machine has no
+          network card) or "deadnet" (it has one, and an address, but nobody
+          answers: a router without the internet). Left out: net. Without
+          the internet only the big disc can install, and only "full".
 keep      (after NETWORK) keep the installed disk, DISK.qcow2 in the
           folder it prints, to start it again (tools/test-reset-e2e.py
           does). The account "tester" then has the password "testerpw" and
@@ -36,7 +38,8 @@ each step, and keeps everything the machine wrote in a log file whose name
 it prints first. Why it exists: on December 17, 2026 every installation
 turned out to stop when GitHub could not be reached (linda-package.nix says
 why). "nogithub" is the test for that. Run it when the installer changes,
-or what an installation needs.
+or what an installation needs. What only GitHub has is left out then, and
+"Said about it" has the names.
 """
 import base64
 import json
@@ -72,6 +75,8 @@ ANSWERS = {
 CHOICES = {"minimal": "sona-minimal", "full": "sona"}
 NETWORKS = {
     "net": "user,model=virtio-net-pci", "nogithub": "user,model=virtio-net-pci",
+    "nosona": "user,model=virtio-net-pci",
+    "drops": "user,id=n,model=virtio-net-pci",
     "nonet": "none", "deadnet": "user,model=virtio-net-pci,restrict=on",
 }
 # Every address these names answer with is refused, and GitHub's own ranges.
@@ -80,6 +85,10 @@ GITHUB = ("for h in github.com codeload.github.com api.github.com raw.githubuser
           "do iptables -I OUTPUT -d $a -j REJECT; done; done; "
           "iptables -I OUTPUT -d 140.82.112.0/20 -j REJECT; iptables -I OUTPUT -d 185.199.108.0/22 -j REJECT; "
           "if curl -sI -m 8 https://github.com >/dev/null; then echo GITHUB-STILL-ANSWERS; else echo GITHUB-CUT-OFF; fi")
+# Nobody answers there any more, when most of the parts are still to come.
+SONA = ("echo 'sleep 100; for x in $(getent ahosts sonalinux.com | cut -d\" \" -f1 | sort -u); do case $x in "
+        "*:*) ip6tables -I OUTPUT -d $x -j DROP;; *) iptables -I OUTPUT -d $x -j DROP;; esac; touch /tmp/sona-gone; done' "
+        "> /tmp/cut-sona && systemd-run --quiet --setenv=PATH=\"$PATH\" bash /tmp/cut-sona")
 
 
 def main():
@@ -125,7 +134,7 @@ def main():
     machine = subprocess.Popen(
         ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-m", os.environ.get("MEM", "10240"),
          "-smp", os.environ.get("CPUS", "8"),
-         "-display", "none", "-monitor", "none", "-audio", "none",
+         "-display", "none", "-monitor", "unix:" + line + "m,server=on,wait=off", "-audio", "none",
          "-serial", "unix:" + line + ",server=on,wait=off",
          "-cdrom", iso,
          "-kernel", os.path.join(work, kernel.group(1).lstrip("/")),
@@ -179,13 +188,15 @@ def install(machine, line, choice, net, say, log, keep=False):
 
     count = [0]
 
-    def run(command, seconds=180):
-        """Runs command in the machine's shell: its exit status, and what it printed."""
+    def run(command, seconds=180, meanwhile=lambda passed: None):
+        """Runs command in the machine's shell: its exit status, and what it printed.
+        MEANWHILE gets the seconds that passed, once a second."""
         count[0] += 1
         heard[0] = ""
         serial.sendall((command + " ; echo SONA_END_%d_$?_\n" % count[0]).encode())
         end = time.time() + seconds
         while time.time() < end:
+            meanwhile(time.time() + seconds - end)
             if machine.poll() is not None:
                 return -2, heard[0]
             done = re.search(r"SONA_END_%d_(\d+)_" % count[0], heard[0])
@@ -219,7 +230,7 @@ def install(machine, line, choice, net, say, log, keep=False):
         say("FAIL: no administrator's shell on the disc")
         return 1
     say("The disc is running: " + " ".join(out.split()[-3:]))
-    if net in ("net", "nogithub"):
+    if net in ("net", "nogithub", "nosona", "drops"):
         status, out = run("for i in $(seq 60); do curl -sI -m 5 https://cache.nixos.org >/dev/null && break; sleep 2; done; "
                           "curl -sI -m 10 https://cache.nixos.org >/dev/null", 240)
         if status != 0:
@@ -238,6 +249,11 @@ def install(machine, line, choice, net, say, log, keep=False):
             say("FAIL: GitHub still answers; it could not be cut off")
             return 1
         say("GitHub is cut off; the rest of the internet works")
+    if net == "nosona":
+        status, out = run(SONA, 60)
+        if status != 0:
+            say("FAIL: Sona's own server can't be cut off\n" + out[-600:])
+            return 1
     answers = {**ANSWERS, "packagechooser_packagechooser": CHOICES[choice]}
     if keep:
         answers["also"] = '\n  boot.kernelParams = [ "console=tty0" "console=ttyS0,115200" ];'
@@ -259,13 +275,28 @@ def install(machine, line, choice, net, say, log, keep=False):
         if status != 0:
             say("FAIL at: " + step[:80] + "\n" + out[-1500:])
             return 1
+    dropped = []
+
+    def drop(passed):
+        """Pulls the network cable out, and puts it back in."""
+        gone = net == "drops" and passed % 150 > 110
+        if gone != bool(len(dropped) % 2):
+            dropped.append(int(passed))
+            with socket.socket(socket.AF_UNIX) as monitor:
+                monitor.connect(line + "m")
+                monitor.sendall(b"set_link n %s\n" % (b"off" if gone else b"on"))
+                answer = b""
+                while answer.count(b"(qemu)") < 2:      # at once, and when it is done
+                    answer += monitor.recv(65536)
+            log.write("\n### The network is %s, after %d seconds\n" % ("gone" if gone else "back", passed))
+
     say("Installing %s Sona, with the installer's own code" % choice.capitalize())
     began = time.time()
     status, out = run("bash -c " + shlex.quote(
         "installer=$(ls /nix/store/*-calamares-nixos-extensions-*/lib/calamares/modules/nixos/main.py); "
         "python=$(sed -n '1s/^#!//p' \"$(command -v sona-nixos-install)\"); "
         "\"$python\" -I /tmp/without-window.py install \"$installer\" < /tmp/answers.json > /tmp/install.log 2>&1; r=$?; "
-        "grep -v 'copying path\\|^SONA-PROGRESS' /tmp/install.log | tail -n 25; exit $r"), 3 * 3600)
+        "grep -v 'copying path\\|^SONA-PROGRESS' /tmp/install.log | tail -n 25; exit $r"), 3 * 3600, drop)
     minutes = (time.time() - began) / 60
     clean = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", out).replace("\r", "")
     if status != 0:
@@ -281,6 +312,11 @@ def install(machine, line, choice, net, say, log, keep=False):
             "the new disk. Its last lines:\n%s" % (choice.capitalize(), net, clean[-3000:]))
         return 1
     say("RESULT: %s Sona, %s: installed in %.0f minutes" % (choice.capitalize(), net, minutes))
+    if dropped:
+        say("The network was gone %d times" % (len(dropped) // 2))
+    if net == "nosona":
+        status, out = run("test -e /tmp/sona-gone && ! curl -sI -m 10 https://sonalinux.com")
+        say("Sona's own server " + ("went away in the middle" if status == 0 else "still answers, so this tested nothing"))
     # An installer that says how far it is has to be right about it: 50
     # percent when half of the time has gone, more or less.
     status, out = run("grep -a ^SONA-PROGRESS /tmp/install.log | awk '{ p = int($3 * 10); if (p > last) "

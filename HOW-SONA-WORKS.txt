@@ -66,7 +66,9 @@ update of the apps or of everything.
 A new computer starts that way too: the installer writes the newest weekly
 Sona into flake.lock and puts the newest list beside it, however old the
 install disc is (installer/sona-nixos-install.py). Without the internet it
-installs the Sona that is on the disc.
+installs the Sona that is on the disc. A program that can't be downloaded
+just then is left out: the installer notes it as removed, in
+sona-programs.json, as if its person had removed it in Sona Manager.
 
 To see it for yourself:
   cat /etc/nixos/flake.nix

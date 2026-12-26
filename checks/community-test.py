@@ -12,10 +12,11 @@ the catalog can't be reached; every line says it is not checked by the
 Sona team; the first install asks once, and "no" installs nothing; a
 program is installed with nix profile add from the catalog's flake, and
 remembered; an update is offered only when the program's commit changed,
-and a failed update puts the old version back; what is installed isn't
-forgotten while nix can't say it, or while an update runs; a program that
-was taken down is warned about and can't be installed; search and remove
-work;
+and is built before the old version goes, so that one that fails takes
+nothing away; if putting it in fails, the old version comes back; Nix
+goes without the stores that are down; what is installed isn't forgotten
+while nix can't say it, or while an update runs; a program that was taken
+down is warned about and can't be installed; search and remove work;
 submitting finds the license (and stops without one), the commit, the
 hash, the recipe and a go or rust program's hash, tries the build, and
 opens the pull request (fork, one file on a branch, pull request on
@@ -199,7 +200,16 @@ write(os.path.join(SD, "fail-list"), "")
 check("nix can't say what is installed: nothing is forgotten",
       set(C.installed()) == {"hello-talk", "big-clock"} == set(remembered()), remembered())
 os.remove(os.path.join(SD, "fail-list"))
-# While it is updated, a program is out of the profile for some minutes, and
+# The new one is built while the old one is still there.
+write(os.path.join(SD, "fail-build-" + "2" * 40), "")
+before = len(calls("nix"))
+code, out, _ = run_cli(["update", "hello-talk"])
+os.remove(os.path.join(SD, "fail-build-" + "2" * 40))
+check("a new version that can't be downloaded or built takes nothing away",
+      code == 1 and "you still have the version you had: error: unable to download" in out
+      and not [c for c in calls("nix")[before:] if c[:2] == ["profile", "remove"]]
+      and remembered().get("hello-talk") == "e" * 40, out)
+# While they are exchanged, a program is out of the profile for a moment, and
 # something can look just then: a notice, or the list in another window.
 real, seen = C._nix, []
 
@@ -213,8 +223,11 @@ def looked_at(args, **kw):
 
 write(os.path.join(SD, "fail-add-" + "2" * 40), "")
 C._nix = looked_at
+before = len(calls("nix"))
 code, out, _ = run_cli(["update", "hello-talk"])
 C._nix = real
+steps = [c[:2] for c in calls("nix")[before:] if c[0] == "build" or c[:2] == ["profile", "remove"]]
+check("it is built first", steps == [["build", "--no-link"], ["profile", "remove"]], steps)
 os.remove(os.path.join(SD, "fail-add-" + "2" * 40))
 check("a notice that looks while an update runs forgets nothing",
       seen[0] == (["big-clock"], ["big-clock", "hello-talk"]), seen)
@@ -224,7 +237,16 @@ check("a failed update says so, and the version from before is back",
       code == 1 and "the version you had is back" in out
       and json.load(open(os.path.join(SD, "profile.json")))["hello-talk"]["originalUrl"]
       == "github:chasecichorz/sona-community/" + "1" * 40 + "#hello-talk", out)
+# Sona Manager's nix_env says which stores answer (checks/updates-connection-test.py).
+run_it, given = subprocess.run, []
+C.nix_env = lambda: dict(os.environ, NIX_CONFIG="substituters = https://there.example")
+C.subprocess.run = lambda cmd, **kw: (given.append((cmd[1:3], (kw.get("env") or {}).get("NIX_CONFIG"))),
+                                      run_it(cmd, **kw))[1]
 code, out, _ = run_cli(["update"])
+C.subprocess.run, C.nix_env = run_it, None
+check("Nix builds without the stores that are down, and is asked as always",
+      {(" ".join(c), bool(e)) for c, e in given} == {("build --no-link", True), ("profile add", True),
+                                                     ("profile remove", False), ("profile list", False)}, given)
 check("update brings the new commit, from the new address", code == 0 and "Updated hello-talk" in out
       and json.load(open(os.path.join(HOME, ".local", "state", "sona", "community.json")))
       ["installed"]["hello-talk"]["rev"] == "9" * 40

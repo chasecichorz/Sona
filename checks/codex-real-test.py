@@ -297,13 +297,26 @@ def on_message(server, kind, message):
 server = cx.AppServer(lambda function, *a: inbox.put((function, a)), on_message, lambda s, code: None)
 
 
-def wait(done, seconds=60, alive=lambda: server.alive()):
+# How long to wait for something that Codex does. It writes its databases
+# through to the disk, 45 times before its first answer: while an install disc
+# was packed on the same computer, a minute was not enough. After one wait in
+# vain the next ones are short, so a Codex that is really broken is soon told.
+patience = 300
+
+
+def in_vain():
+    global patience
+    patience = 30
+    return False
+
+
+def wait(done, alive=lambda: server.alive()):
     """Runs what the app server posts, as the window's own loop does."""
-    end = time.time() + seconds
+    end = time.time() + patience
     while not done():
         left = end - time.time()
         if left <= 0:
-            return False
+            return in_vain()
         try:
             function, a = inbox.get(timeout=min(left, 1))
         except queue.Empty:
@@ -314,11 +327,11 @@ def wait(done, seconds=60, alive=lambda: server.alive()):
     return True
 
 
-def ask(method, params, seconds=60):
+def ask(method, params):
     """(answer, error) of one request, or (None, why) when none came."""
     got = []
     server.request(method, params, lambda result, error: got.append((result, error)))
-    if not wait(lambda: got, seconds):
+    if not wait(lambda: got):
         return None, {"message": "no answer. " + " ".join(list(server.errors)[-3:])}
     return got[0]
 
@@ -334,6 +347,20 @@ def understood(method, params, must=False, what=""):
     check(f"{method}{what} " + ("works" if must else "is understood"), ok, json.dumps(error)[:600])
     return result or {}
 
+
+# Codex Access, the command codex in a terminal, asks this before the greeting.
+# It is refused, and so Codex Access knows that the server is there.
+early = subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, text=True, cwd=WORK)
+late = threading.Timer(patience, early.kill)
+late.start()
+early.stdin.write('{"id": "sona-ready", "method": "thread/loaded/list", "params": {}}\n')
+early.stdin.flush()
+answer = early.stdout.readline()
+early.stdin.close()     # that ends it
+early.wait()
+late.cancel()
+check("a question before the greeting is refused", '"sona-ready"' in answer and '"error"' in answer, answer[:300])
 
 wrong = server.start(WORK)
 check("the app server starts", wrong is None, wrong)
@@ -413,7 +440,7 @@ def turn(text, mode="auto"):
                 answered.add(m["id"])
                 server.respond(m["id"], {"decision": "accept"})
         return finished()
-    ended = wait(done, 120)
+    ended = wait(done)
     check(f"the turn is completed ({text})", ended and finished()[0].get("status") == "completed",
           json.dumps([m for _, m in told][-3:])[:1200])
     return number
@@ -578,8 +605,8 @@ if len(sys.argv) > 4:
     from sonaagent import window as agent_window
     w = Window(gpt.GPT)
 
-    def wait_for(done, seconds=120):
-        return wait(done, seconds, lambda: w.backend.running() or not w.session)
+    def wait_for(done):
+        return wait(done, lambda: w.backend.running() or not w.session)
 
     wrong = w.backend.start(WORK)
     check("GPT Window: codex-acp opens a conversation", wrong is None and wait_for(lambda: w.session),
@@ -658,18 +685,18 @@ else:
         """Types the keys, a few times if need be, until that is said, after
         what was heard before."""
         global heard_to
-        for _ in range(4 if keys else 1):
+        for tries_left in range(3 if keys else 0, -1, -1):
             for key in keys:
                 os.write(ours, key)
                 time.sleep(1)       # Codex takes fast keys for a paste
-            end = time.time() + (15 if keys else 60)
+            end = time.time() + (15 if tries_left else patience)
             while time.time() < end:
                 for number in range(heard_to, len(spoken)):
                     if words in spoken[number]:
                         heard_to = number + 1
                         return True
                 time.sleep(0.05)
-        return False
+        return in_vain()
 
     def last_seen():
         text = re.sub(rb"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b.", b" ", screen[0])

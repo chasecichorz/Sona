@@ -63,8 +63,8 @@ for d in (ETC, STATE, VAR, os.environ["HOME"]):
 failures = []
 
 
-def check(what, ok):
-    print(("ok    " if ok else "FAIL  ") + what)
+def check(what, ok, more=""):
+    print(("ok    " if ok else "FAIL  ") + what + ("" if ok or not more else f": {more}"))
     if not ok:
         failures.append(what)
 
@@ -127,7 +127,16 @@ def locked_for(url):
                     "original": {"type": "github", "owner": "NixOS", "repo": "nixpkgs"}}}}
 
 
+# What Nix says when it can't ask GitHub, but has the answer from the last time.
+NO_ANSWER = ("warning: unable to download 'https://api.github.com/repos/sona-linux/Sona/commits/stable': {}; "
+             "using cached version")
+OFFLINE = NO_ANSWER.format("Could not resolve hostname (6) Could not resolve host: api.github.com")
+LIMIT = NO_ANSWER.format("HTTP error 403\n\nresponse body:\n\n{\"message\": \"API rate limit exceeded\"}")
+
+
 def fake_update(directory):
+    if nix.get("old answer") and not nix.get("partly"):     # nothing seems to be new
+        return True
     directory = directory.removeprefix("path:")
     with open(os.path.join(directory, "flake.nix")) as f:
         url = m.track_url(f.read())
@@ -144,6 +153,8 @@ def fake_run_logged(cmd, log, codes=False, timeout=None, env=None):
     ok = True
     if cmd[:3] == ["nix", "flake", "update"]:
         ok = fake_update(cmd[cmd.index("--flake") + 1])
+        for line in nix.get("old answer", "").splitlines():
+            log(line)
         if not ok:
             log("error: unable to download 'https://api.github.com/repos/sona-linux/"
                 "Sona/commits/stable': HTTP error 422")
@@ -165,7 +176,7 @@ def fake_subprocess_run(cmd, **kw):
         nix["checked"] = open(os.path.join(cmd[cmd.index("--flake") + 1].removeprefix("path:"),
                                            "flake.nix")).read()
         return types.SimpleNamespace(returncode=0 if ok else 1, stdout="",
-                                     stderr="" if ok else "error: HTTP error 422")
+                                     stderr=nix.get("old answer", "") if ok else "error: HTTP error 422")
     # Anything else (nix flake prefetch for What's new, diff-closures): no answer.
     return types.SimpleNamespace(returncode=1, stdout="", stderr="")
 
@@ -429,6 +440,38 @@ def scenario(home):
     changed = m.check_updates()
     check("without a stable branch, the check looks at main instead" + tag,
           f'"{home}"' in nix["checked"] and "Sona" in " ".join(changed))
+
+    # ---------- GitHub can't be asked, and Nix takes its old answer ----------
+
+    set_branches(main=("m3", 300), stable=("m2", 200))
+    for words, limit in ((OFFLINE, False), (LIMIT, True)):
+        for have in (("m1", 100), ("m3", 300)):
+            setup(inst, have)
+            nix["old answer"] = words
+            told = []
+            for ask in (m.check_updates, lambda: m.do_update(log)):
+                try:
+                    told.append(ask())
+                except RuntimeError as e:
+                    told.append(str(e))
+            del nix["old answer"]
+            check(f"no answer from GitHub{', whose limit is reached' * limit}, with {have[0]}: nobody says that all is up to "
+                  "date" + tag, told == ([f"Couldn't check for updates just now. {m.GITHUB_LIMIT}",
+                                          f"Couldn't download the updates just now. {m.GITHUB_LIMIT} Your system is unchanged."]
+                                         if limit else ["Couldn't check for updates. Is the internet connected?",
+                                                        "Couldn't download the updates. Is the internet connected?"])
+                  and nix["rebuilds"] == 0 and sona_rev() == have[0], told)
+    for what, more in (("with an answer", {}),
+                       ("with one for Sona, but not for another part", {"old answer": OFFLINE, "partly": True})):
+        setup(inst, ("m1", 100))
+        nix.update(more)
+        try:
+            came = m.check_updates() and m.do_update(log) and sona_rev() == "m2"
+        except RuntimeError as e:
+            came = str(e)
+        for key in more:
+            del nix[key]
+        check(f"{what}, the update comes" + tag, came is True, came)
 
     # ---------- what waits for the weekly release ----------
 

@@ -53,6 +53,9 @@ FLAKE = os.environ.get("SONA_COMMUNITY_FLAKE", f"github:{CATALOG_REPO}")
 NIX = [os.environ.get("SONA_COMMUNITY_NIX") or "nix"]
 # Found when first needed: gh, or gh from nixpkgs (gh_command).
 GH = [os.environ["SONA_COMMUNITY_GH"]] if os.environ.get("SONA_COMMUNITY_GH") else None
+# Sona Manager puts its nix_env here: the environment for a Nix that
+# downloads and builds, without the stores that are down.
+nix_env = None
 SYSTEM = "x86_64-linux"
 FAKE_HASH = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
@@ -174,6 +177,8 @@ def load_catalog(refresh=True):
 # ---------- what is installed ----------
 
 def _nix(args, **kw):
+    if nix_env and (args[0] == "build" or args[:2] == ["profile", "add"]):
+        kw["env"] = nix_env()
     return subprocess.run(NIX + args, capture_output=True, text=True, **kw)
 
 
@@ -445,12 +450,16 @@ def update(catalog, name, log=print):
     p = catalog.get(name)
     if p is None or p.get("rev") == have[name].get("rev"):
         return f"{name} is up to date."
-    old = have[name]
+    old, ref = have[name], flake_ref(catalog, name)
     log(f"Progress: Updating {name}.")
-    r = _nix(["profile", "remove", name])
-    if r.returncode != 0:
-        raise RuntimeError(f"Couldn't update {name}: {_why(r.stderr)}")
-    ref = flake_ref(catalog, name)
+    # Built first, while the one from before is still in its place: a new
+    # version that doesn't build, or a connection that is lost, takes
+    # nothing away.
+    for step in (["build", "--no-link", ref], ["profile", "remove", name]):
+        r = _nix(step)
+        if r.returncode != 0:
+            raise RuntimeError(f"Couldn't update {name}, so you still have the version you had: "
+                               + _why(r.stderr))
     r = _nix(["profile", "add", ref])
     if r.returncode != 0:
         why = _why(r.stderr)
