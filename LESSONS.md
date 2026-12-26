@@ -761,7 +761,11 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   install disc was packed on the same computer, a minute was not enough:
   checks/codex-real-test.py failed. Let a test wait minutes for an answer,
   which costs nothing when all is well, and only seconds once one wait was
-  in vain. To try a program with a slow disk: strace -f -qq -o /dev/null
+  in vain. (Sona Manager waits for the disk too: it writes its settings
+  through when a category opens, and a window took more than 40 seconds to
+  open. Start such a program with python -X faulthandler and end it with
+  SIGABRT when the wait was in vain: it writes down where it stands.)
+  To try a program with a slow disk: strace -f -qq -o /dev/null
   -e trace=fsync,fdatasync -e inject=fsync,fdatasync:delay_exit=1500000
   PROGRAM (each such write then takes 1.5 seconds longer).
 - Claude Code takes a reasoning effort per run with --effort LEVEL, and
@@ -954,6 +958,20 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
      "--sona-tools ." to test today's Sona Manager; when a run fails at
      the update, its log now shows pacman's questions and its list of
      packages ("pacman asked"), with any "[removal]", from every try.
+  7. "No package lists yet" has many faces. The fix of December 25 let a
+     fresh computer search and add. But Sona Manager still said of each of
+     Sona's picks that it was "not available in your Arch repositories",
+     and refused it before it came to the part that gets the lists: 72 of
+     81 on Chase's own machine, the day after. When something is missing
+     that many parts read, look at every part that reads it (here: each
+     pacman -S), and at what a person hears there, not only at the parts
+     that ended with an error. Ask the real pacman, in Arch's bootstrap
+     folder (section 2): without lists -Slq ends well and prints nothing,
+     and -Si and -Sp say that there is no such program. With a single
+     list missing, -Sp and -S say "could not find database" for every
+     program there is (lists_there in sona-tools/sona_arch.py).
+     And what is missing may come while the window is open: keep an answer
+     only as long as what it was read from is unchanged (lists_now, there).
 
 
 ## 6. Made-up hardware

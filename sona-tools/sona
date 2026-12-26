@@ -15337,7 +15337,7 @@ def arch_software_cli(argv):
         if not args:
             print("Use sona aur-add NAME.")
             return 2
-        repo, order = sw.aur_plan(args, print_safely)
+        repo, order = backend.aur_plan(args, print_safely)
         print("Built from the AUR, in this order: " + ", ".join(i["name"] for i in order) + ".")
         print("From the repositories first: " + (", ".join(repo) or "nothing") + ".")
         print("AUR recipes are made by anyone and checked by nobody. Read them first with "
@@ -19586,15 +19586,15 @@ def run_gui(update=False, tab=None, fix=None):
             self.reselect(self.system, keep)
 
         def pick_edition(self, minimal):
-            items = backend.edition(minimal)
-            missing = [p["name"] for p in items if not p["installed"] and not p["available"]]
-            picks = {p["id"]: p["name"] for p in items if not p["installed"] and p["available"]}
+            if backend.no_lists_yet():
+                self.tell(self.SW_LISTS_NOTE, True)
+                return
+            picks, others = backend.edition_picks(minimal)
             self.picked.update(picks)
             self.update_pick_buttons()
             self.refresh_popular()
             self.tell(f"Picked {len(picks)} programs. Control+Enter reviews all picks. "
-                      "Your other programs stay installed." +
-                      (" Unavailable in your repositories: " + ", ".join(missing) + "." if missing else ""))
+                      "Your other programs stay installed." + others)
 
         def sw_popular_item(self, row=None):
             """(category, name, label, description, state) of one of Sona's picks:
@@ -21679,9 +21679,11 @@ def run_gui(update=False, tab=None, fix=None):
             self.sw_timer = None
             self.sw_again = False
             self.sw_stale = True
+            self.sw_no_lists = False
+            self.sw_lists = None
             self.fill(self.sw_kinds, self.sw_views())
             self.sw_kinds.connect("row-selected", self.sw_kind_chosen)
-            page.on_show = lambda: self.sw_refill() if self.sw_stale else None
+            page.on_show = self.sw_shown
             page.search_widget = self.sw_find
             self.add_tab(page, "A_ll Software",
                          [self.sw_kinds, self.sw_find, self.sw_list] + btns
@@ -21827,6 +21829,17 @@ def run_gui(update=False, tab=None, fix=None):
                 return "local" in self.sw_cache
             return ("libs" if source == "libs" else "sync") in self.sw_cache
 
+        def sw_lists_now(self):
+            """On Arch: which lists of programs this computer has now, and from when."""
+            return backend.lists_now() if on_arch() else None
+
+        def sw_shown(self):
+            """The page is opened: it is filled again when something changed since it was
+            filled. On Arch the lists of programs may have come by themselves meanwhile. (Not
+            while work goes on: a search would lose its answer. The next time notices it.)"""
+            if self.sw_stale or (not self.busy and self.sw_lists_now() != self.sw_lists):
+                self.sw_refill()
+
         def sw_refill(self, announce=False, announce_toggle=False, focus=False, online=False,
                       quiet=False):
             """Fill Programs for the chosen category, or for the search."""
@@ -21851,14 +21864,16 @@ def run_gui(update=False, tab=None, fix=None):
             sw = backend.tools()
 
             def fn(log=None):
-                curated = curated_software(include_core=show_core or bool(words))
-                catalog = self.sw_load(source) if source else []
-                found, note = [], ""
-                if on_arch() and self.sw_cache.get("sync") == []:
-                    # Fresh from the install disc: read them again next time.
+                lists = self.sw_lists_now()
+                if lists != self.sw_lists:
+                    # One came, or a newer one: what was read from them before is old.
                     for key in ("sync", "all", "categorized"):
                         self.sw_cache.pop(key, None)
-                    note = sw.NO_LISTS_YET
+                    self.sw_lists = lists
+                self.sw_no_lists = on_arch() and backend.no_lists_yet()
+                curated = curated_software(include_core=show_core or bool(words))
+                catalog = self.sw_load(source) if source else []
+                found, note = [], self.SW_LISTS_NOTE if self.sw_no_lists else ""
                 if online and words and (on_arch() or flatpak_on()):
                     try:
                         found = sw.aur_search(words) if on_arch() else sw.flathub(words)
@@ -21910,7 +21925,7 @@ def run_gui(update=False, tab=None, fix=None):
                                  if self.sw_aur_found and words else "")
                         self.say((("1 program" if len(shown) == 1 else
                                    f"{len(shown)} programs") + f"{extra}.{more} {note}").strip())
-                if (announce or focus) and shown and self.current_id() == "all-software":
+                if (announce or focus) and (shown or note) and self.current_id() == "all-software":
                     row = self.sw_list.get_selected_row() or self.sw_list.get_row_at_index(0)
                     if row:
                         row.grab_focus()
@@ -21957,6 +21972,10 @@ def run_gui(update=False, tab=None, fix=None):
                 self.sw_refill()
 
         SW_MORE = "__show_more__"
+        # On Arch, while this computer has no lists of Arch's programs (sona_arch.py, no_lists_yet).
+        SW_LISTS = "__get_lists__"
+        SW_LISTS_NOTE = ("This computer doesn't have the lists of Arch's programs yet, so most programs are "
+                         "missing here. To get them, press Enter on the first line of Programs.")
 
         def sw_items(self):
             """The rows shown now, and the Show more line when there are more."""
@@ -21964,6 +21983,9 @@ def run_gui(update=False, tab=None, fix=None):
             shown = getattr(self, "sw_all_shown", [])
             count = getattr(self, "sw_shown_count", 0)
             items = []
+            if self.sw_no_lists:
+                items.append((self.SW_LISTS, "Get the lists of Arch's programs: this computer doesn't have them "
+                                             "yet, so most programs are missing here. Press Enter."))
             for r, text in shown[:count]:
                 self.sw_rows[r["name"]] = r
                 items.append((r["name"], text or sw.describe(r)))
@@ -21981,18 +22003,25 @@ def run_gui(update=False, tab=None, fix=None):
             first_new = self.sw_shown_count
             self.sw_shown_count = min(len(shown), self.sw_shown_count + self.SW_LIMIT)
             self.fill(self.sw_list, self.sw_items())
-            row = self.sw_list.get_row_at_index(first_new)
+            row = self.sw_list.get_row_at_index(first_new + bool(self.sw_no_lists))
             if row:
                 self.sw_list.select_row(row)
                 row.grab_focus()
             self.say(f"Showing {self.sw_shown_count} of {len(shown)} programs.")
 
         def sw_on_more(self):
-            """True (and more are shown) when the Show more line is selected."""
-            if self.selected(self.sw_list) == self.SW_MORE:
+            """True when the line selected is no program, but one that does something: Show
+            more, or getting the lists that this computer doesn't have. It is done then."""
+            line = self.selected(self.sw_list)
+            if line == self.SW_MORE:
                 self.sw_show_more()
-                return True
-            return False
+            elif line == self.SW_LISTS and not backend.no_lists_yet():
+                # They came by themselves since this page was filled. No password for nothing.
+                self.sw_changed("This computer has the lists of Arch's programs now.", False)
+            elif line == self.SW_LISTS:
+                self.work("Getting the lists of Arch's programs. You may be asked for your password.",
+                          self.as_root(["repo", "lists"]), self.sw_changed)
+            return line in (self.SW_MORE, self.SW_LISTS)
 
         def sw_needs(self):
             if self.sw_on_more():
@@ -22067,6 +22096,8 @@ def run_gui(update=False, tab=None, fix=None):
                           f"The AUR recipe (PKGBUILD) of {row['name']}", r))
 
         def sw_install(self):
+            if self.sw_on_more():
+                return
             row = self.sw_selected()
             if not row or not self.free():
                 return
@@ -22090,7 +22121,6 @@ def run_gui(update=False, tab=None, fix=None):
             if row.get("installed") and row["repo"] != "AUR":
                 self.say(f"{row['name']} is already installed.")
                 return
-            sw = backend.tools()
             if row["repo"] == "AUR":
                 self.sw_aur_install([row["name"]])
                 return
@@ -22112,7 +22142,7 @@ def run_gui(update=False, tab=None, fix=None):
                     "system is updated too, as Arch needs.")
                 if self.ask(text):
                     self.work(f"Installing {name}.", self.as_root(["add", name]), self.sw_changed)
-            self.work(f"Working out what {name} needs.", lambda log: sw.plan_add([name]), asked)
+            self.work(f"Working out what {name} needs.", lambda log: backend.plan_add([name]), asked)
 
         def sw_nix_install(self, row):
             name = row["name"]
@@ -22174,7 +22204,7 @@ def run_gui(update=False, tab=None, fix=None):
                     return ("Updated" if update else "Installed") + " from the AUR: " + ", ".join(names) + "."
                 self.work("Building from the AUR. This can take a while.", build, self.sw_changed)
             self.work("Working out what it needs from the AUR and the repositories.",
-                      lambda log: sw.aur_plan(names, log), asked)
+                      lambda log: backend.aur_plan(names, log), asked)
 
         def sw_remove(self):
             if self.sw_on_more():
