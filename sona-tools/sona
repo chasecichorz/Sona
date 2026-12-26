@@ -12998,12 +12998,16 @@ def notify_at_login():
     speak up when there is something to install."""
     import time
     clear_interrupted_assist()
-    note_session_system()
+    if on_arch():
+        if os.path.isdir("/run/archiso"):
+            return 0  # the install disc
+    else:
+        note_session_system()
     try:
         accounts = cloud_accounts()  # keeps the Google Drive note in the Cloud folder
     except OSError:
         accounts = []
-    if not flake():
+    if not on_arch() and not flake():
         return 0
     time.sleep(60)
     try:
@@ -13019,7 +13023,8 @@ def notify_at_login():
     except Exception:  # noqa: BLE001
         pass
     try:
-        guest_tools_offer()
+        if not on_arch():
+            guest_tools_offer()
     except Exception as e:  # noqa: BLE001  (nor must this)
         print(f"sona notify: the guest tools question didn't work: {e}", file=sys.stderr)
 
@@ -13123,8 +13128,10 @@ def check_once(at_login=False):
     """Check for updates once, and offer them if there are any. At login,
     also say when there are none."""
     import time
+    if not backend.time_to_ask():
+        return 0
     try:
-        changed = check_updates()
+        changed = backend.updates()
     except RuntimeError:
         return 0  # no internet: try again in an hour
     os.makedirs(STATE_DIR, exist_ok=True)
@@ -13137,6 +13144,8 @@ def check_once(at_login=False):
             if waiting:
                 toast("Sona is up to date for Weekly updates",
                       waiting_words(waiting) + " To get them now: Sona Manager, Updates.")
+            elif backend.unchecked():
+                toast("Nothing to install was found", backend.unchecked())
             else:
                 toast("Sona is up to date", "There are no updates to install.")
         return 0
@@ -13159,7 +13168,7 @@ def check_once(at_login=False):
                           buttons=Gtk.ButtonsType.NONE,
                           text="Updates are available for Sona.")
     d.set_title("Sona updates")
-    d.format_secondary_text("New versions of: " + ", ".join(changed) +
+    d.format_secondary_text("New versions of: " + backend.what_is_new(changed) +
                             ". Install them now? It can take a while, and asks "
                             "for your password.")
     d.add_button("_Not now", Gtk.ResponseType.NO)
@@ -14543,6 +14552,17 @@ class NixOSBackend:
     def updates():
         need_flake()
         return check_updates()
+
+    @staticmethod
+    def time_to_ask():
+        """Whether the person should be asked about updates now (sona notify):
+        whenever there are some."""
+        return True
+
+    @staticmethod
+    def what_is_new(names):
+        """The parts that have new versions (updates), in words."""
+        return ", ".join(names)
 
     @staticmethod
     def unchecked():
@@ -17525,7 +17545,7 @@ def run_gui(update=False, tab=None, fix=None):
             """Show Install pending updates only while updates are waiting."""
             waiting = pending_updates()
             self.pending_btn.set_label(
-                "Install pending updates: " + ", ".join(waiting) if waiting
+                "Install pending updates: " + backend.what_is_new(waiting) if waiting
                 else "Install pending updates")
             if not waiting and self.pending_btn.is_focus():
                 # The update was started with this button, and hiding the
@@ -17626,7 +17646,7 @@ def run_gui(update=False, tab=None, fix=None):
                               "Nothing to install was found. " + backend.unchecked(), False)
                     return
                 text = "Updates are available."
-                detail = ("New versions of: " + ", ".join(changed) + ". Install them "
+                detail = ("New versions of: " + backend.what_is_new(changed) + ". Install them "
                           "now? It can take a while, and asks for your password.")
                 if on_arch():
                     detail += " This updates the entire Arch system."

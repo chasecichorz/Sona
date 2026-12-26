@@ -3558,7 +3558,9 @@ few minutes. A message tells you when they are done.
 When you log in, Sona checks for updates once a day. If there are any, a
 window asks whether to update now. Choose Update now, or Not now to be
 asked again tomorrow. To check yourself: Check for Updates in Sona
-Manager's Actions menu, or sona check in a terminal.
+Manager's Actions menu, or sona check in a terminal. (On Arch something is
+new nearly every day, so there the window comes once a week: when your last
+update of the whole system is seven days old.)
 
 Sona Manager on Arch Linux
 

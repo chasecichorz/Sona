@@ -1,5 +1,6 @@
 """Exercise Manager's distribution dispatch without running any package manager."""
 import contextlib
+import datetime
 import io
 import re
 import json
@@ -709,6 +710,64 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "foo 2.0" in text and "Older news" in text and text.index("foo 2.0") < text.index("Older news")
     with patch.dict(arch_globals, {"PACMAN_LOG": log}):
         assert arch.question("update", []) == ask_update  # offline
+
+# At login (sona notify) Arch's updates are asked about once a week, not each day that something
+# is new, and a few of the packages are named, not hundreds.
+with tempfile.TemporaryDirectory() as tmp:
+    log = Path(tmp) / "pacman.log"
+    now = datetime.datetime.now(datetime.timezone.utc)
+    with patch.dict(arch_globals, {"PACMAN_LOG": log}):
+        assert arch.time_to_ask()  # nobody knows when the last update was
+        for days, ask in ((8, True), (6, False)):
+            when = now - datetime.timedelta(days=days)
+            log.write_text(f"[{when:%Y-%m-%dT%H:%M:%S}+0000] [PACMAN] starting full system upgrade\n")
+            assert arch.time_to_ask() is ask, days
+assert arch.what_is_new(["vim"]) == "vim"
+menu = Mock(desktop_entries=Mock(return_value={"thunar": "", "firefox": ""}))
+with patch.dict(arch_globals, {"software": lambda: menu}):
+    said = arch.what_is_new(["acl", "bash", "curl", "dbus", "expat", "firefox", "thunar"])
+    assert said == "7 packages, acl, bash, curl, firefox and thunar among them", said
+
+
+class Enough(Exception):
+    """The first five minutes are over."""
+
+
+def notify(**parts):
+    """sona notify on Arch, up to its first look at the news of the apps."""
+    def nap(seconds):
+        if seconds == 300:
+            raise Enough
+    done = {name: Mock(return_value=[]) for name in (
+        "clear_interrupted_assist", "note_session_system", "cloud_accounts", "old_help_key_once",
+        "google_notice_once", "show_whats_new_after_update", "guest_tools_offer", "app_update_notice",
+        "toast")}
+    done.update(parts)
+    with patch.dict(manager, done), patch("time.sleep", side_effect=nap):
+        try:
+            assert cli(["notify"]) == 0
+        except Enough:
+            pass
+    return done
+
+
+with tempfile.TemporaryDirectory() as tmp, \
+        patch.dict(manager, {"STATE_DIR": tmp, "LAST_CHECK": str(Path(tmp) / "last"),
+                             "PENDING_UPDATES": str(Path(tmp) / "pending")}):
+    with patch.object(arch, "time_to_ask", return_value=False), patch.object(arch, "updates") as look:
+        done = notify()
+        assert not look.called and not done["toast"].called
+        assert done["app_update_notice"].called and done["show_whats_new_after_update"].called
+        # These two are about NixOS's own ways.
+        assert not done["guest_tools_offer"].called and not done["note_session_system"].called
+    with patch.object(arch, "time_to_ask", return_value=True), \
+            patch.object(arch, "updates", return_value=[]):
+        assert notify()["toast"].call_args.args[0] == "Sona is up to date"
+        with patch.object(arch, "left_out", ["friends"], create=True):
+            said = " ".join(notify()["toast"].call_args.args)
+            assert "Nothing to install was found" in said and "friends" in said, said
+        with patch("os.path.isdir", side_effect=lambda path: path == "/run/archiso"):
+            assert not notify()["app_update_notice"].called  # the install disc
 
 # Package upkeep with no terminal: new versions of settings files (.pacnew), pacman's lock and
 # the package keys.

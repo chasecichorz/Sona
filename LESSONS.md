@@ -1335,8 +1335,14 @@ a virtual machine.
   test had a real switch, so nobody saw it. checks/app-updates-vm-test.py
   has one now: a specialisation is a second system version that is there
   from the start, and its switch-to-configuration is the real one.
-
-
+- A part of Sona Manager that runs by itself on NixOS does not run on Arch
+  because it is in the program. "sona notify" asks about updates at login.
+  On Arch it was not in the list of commands that work there
+  (ArchBackend.commands), no package started it, and its first lines ended
+  it, because it looked for a flake.nix. So nobody on Arch heard that there
+  were updates. Three places, and each one alone keeps it silent. When you
+  add such a part, look at all three, and start it once in the Arch
+  container.
 - Look inside a big download that "only changes when its contents do".
   Open World's sounds were a fetchgit of the folder sounds, with
   sparseCheckout = [ "sounds" ]. That is Git's "cone mode", which always

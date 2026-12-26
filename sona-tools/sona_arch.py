@@ -430,7 +430,7 @@ class ArchBackend:
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
                 "hold", "unhold", "holds", "try", "download-trial", "edition",
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
-                "needs", "mic-effects", "app-updates", "repo", "repos",
+                "needs", "mic-effects", "app-updates", "notify", "repo", "repos",
                 "pacnew", "pacnews", "orphans", "unlock", "keyring-fix",
                 "mirrors", "mirror-list", "downgrade", "versions", "kernel", "kernels",
                 "firewall", "firewall-status",
@@ -493,6 +493,29 @@ class ArchBackend:
         many = len(self.left_out) > 1
         return (f"The software source{'s' if many else ''} {say_list(self.left_out)} did not work, so there may be "
                 f"more updates from {'them' if many else 'it'}.")
+
+    # Something of Arch is new nearly every day. "sona notify" asks about it once a week, as
+    # often as Sona's weekly release asks on NixOS.
+    ASK_DAYS = 7
+
+    def time_to_ask(self):
+        """Whether the person should be asked about updates now (sona notify)."""
+        import datetime
+        last = last_full_update()
+        now = datetime.datetime.now(datetime.timezone.utc)
+        return last is None or now - last >= datetime.timedelta(days=self.ASK_DAYS)
+
+    def what_is_new(self, names):
+        """The packages that have new versions, in words. There can be hundreds, so of many
+        it names five: programs in the menu, if there are any."""
+        if len(names) <= 5:
+            return say_list(names)
+        try:
+            menu = software().desktop_entries()
+        except (RuntimeError, OSError, subprocess.TimeoutExpired):
+            menu = {}
+        known = sorted(names, key=lambda name: name not in menu)[:5]
+        return f"{len(names)} packages, {say_list(sorted(known))} among them"
 
     def updates(self):
         self.left_out = []

@@ -10,6 +10,14 @@ says.
 December 25, 2026
 -----------------
 
+- Sona on Arch now tells you when there are updates, as it does on
+  NixOS. Until now you had to look for them yourself. When your last
+  update of the whole system is a week old, a window asks after you log
+  in whether to update now. Not now is always fine: it asks again the
+  next day. A short notice also says which apps were updated by
+  themselves, and after an update of Sona a window reads you what is
+  new. To switch it off: Sona Manager, Startup Programs, Sona update
+  check.
 - Programs from Flathub now update by themselves, with your other apps,
   once a day. Until now nothing updated them: they stayed as they were on
   the day you installed them, and no update of Sona reached them. So the
