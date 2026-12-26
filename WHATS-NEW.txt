@@ -23,6 +23,10 @@ December 26, 2026
   one that a few Broadcom Wi-Fi cards need. There is also an install disc
   that starts with Secure Boot on; it is not on sonalinux.com yet. The
   Sona Manual says more, under "Secure Boot".
+- When an update fails because the small partition that the computer starts
+  from is full, Clean Up can make room now. Until now it refused, and asked
+  for a restart that changed nothing. The update that failed also no longer
+  stays in the list of versions, where it wanted room for itself.
 - There are new install discs on sonalinux.com: the regular one, the big
   one, and the one for Arch. The regular one and the big one have all that
   is described below as coming with the next install disc. With the one

@@ -942,16 +942,31 @@ def newest_version():
         return None
 
 
+# The boot menus that Sona can have: systemd-boot, GRUB on a computer without
+# UEFI, and the one for Secure Boot.
+BOOT_MENUS = ("/boot/loader/entries/*.conf", "/boot/grub/grub.cfg", "/boot/EFI/sona/grub.cfg")
+
+
+def in_boot_menu(system):
+    import glob
+    return any(system in (read_or_none(menu) or "") for menus in BOOT_MENUS for menu in glob.glob(menus))
+
+
 def back_to_version(was, log):
     """nixos-rebuild first makes a new system the newest version, and then
     writes the boot menu. When it can't (exit status 1), the computer goes on
     starting the version before, and that is the newest again here. Clean Up
     works only on a computer that runs its newest version, and it is what
-    makes room on a full start partition. (The new one stays in the list: if
-    it is in the boot menu after all, its files must not be cleaned away.)"""
-    if was and newest_version() != was:
-        run_logged(["nix-env", "-p", SYSTEM_PROFILE, "--switch-generation",
-                    str(version_number(was))], log)
+    makes room on a full start partition. The new one goes, as each version
+    wants room there, unless it got into the boot menu after all."""
+    failed, system = newest_version(), os.path.realpath(SYSTEM_PROFILE)
+    if not was or failed == was or running_newest():
+        return
+    versions = ["nix-env", "-p", SYSTEM_PROFILE]
+    run_logged([*versions, "--switch-generation", str(version_number(was))], log)
+    # (Undo can have tried an older one, which stays.)
+    if version_number(failed) > version_number(was) and not in_boot_menu(system):
+        run_logged([*versions, "--delete-generations", str(version_number(failed))], log)
 
 
 def rebuild_now(log):
@@ -4943,6 +4958,12 @@ def do_hardware_fix(fix_id, log):
     other = {n: v for n, v in settings.items() if n != SECURE_BOOT}
     if found["config"].get("secure-boot", True) or other == settings:
         other = None
+    # That was turned on a moment ago, and the regular kernel still runs.
+    if (drivers_that_wait(found["config"])
+            and starts_with_secure_boot(settings if other is None else other, new)):
+        return ("Nothing was changed. This driver doesn't work with Secure Boot, and Settings has "
+                f"{SECURE_BOOT} switched on, so Sona would leave the driver out. If you want the "
+                "driver, switch that setting off first.")
     if other is not None:
         save_json(SETTINGS_FILE, other)
     save_json(HARDWARE_FILE, new)
@@ -11344,11 +11365,12 @@ def start_next_with(system, log):
     """Make system the one the computer starts next (what nixos-rebuild boot
     does, without working it all out again). True if it worked."""
     log("Progress: Setting the reset system as the one the computer starts with.")
+    was = newest_version()
     if not run_logged(["nix-env", "-p", SYSTEM_PROFILE, "--set", system], log):
         return False
     if run_logged([os.path.join(system, "bin", "switch-to-configuration"), "boot"], log):
         return True
-    run_logged(["nix-env", "-p", SYSTEM_PROFILE, "--rollback"], log)
+    back_to_version(was, log)
     return False
 
 

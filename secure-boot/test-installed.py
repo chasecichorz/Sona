@@ -23,7 +23,7 @@ Three machines run at once, each with the disk as it is after installing:
 2. Secure Boot off. It starts the same way. Then sona.secureBoot.enable goes
    off (NixOS's own boot menu and kernel come). The first time, the start
    partition is too full for that, and Sona still starts as before. Then it goes
-   on again, and Secure Boot with it.
+   on again, though the partition is all but full, and Secure Boot with it.
 3. Secure Boot on, and a second disk, which is encrypted, with a start partition
    that a pretend Windows has filled to a third. Sona is installed there. GRUB
    can't read that disk, so the kernels are on the start partition, which has
@@ -239,8 +239,12 @@ def on_and_off(c):
     with c.start() as m:
         listed = c.look(m, "regular", secure_boot=False, kernel=r"[\d.]+")
         check(started_by(listed) == "Linux Boot Manager", "NixOS's own menu starts it", listed)
+        left = m.run("cd /boot && left=$(df --output=avail -B1M . | tail -1) && head -c $((left - 4))M /dev/zero > full"
+                     " && df --output=avail -BM . | tail -1")[1].strip()
         code, said = c.change(m, "two")
-        check(code == 0, "Secure Boot support is turned on again", said)
+        check(code == 0, f"with {left}B left on the start partition, Secure Boot support is turned on again", said)
+        code, said = m.run("cd /boot/EFI && cmp BOOT/BOOTX64.EFI sona/shimx64.efi && cmp BOOT/grubx64.efi sona/grubx64.efi")
+        check(code == 0, "its start files are where the firmware looks when its list is empty, too", said)
         there, listed = m.run("cd /boot && find . -type f")[1], m.run("efibootmgr")[1]
         check("nixos" not in there and "systemd" not in there and "Linux Boot Manager" not in listed,
               "nothing of NixOS's menu is left", there + listed)

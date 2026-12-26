@@ -10,6 +10,7 @@ check of the signatures are stand-ins. (With the real
 ones, in hidden machines: secure-boot/test-installed.py.)"""
 
 import contextlib
+import errno
 import glob
 import importlib.machinery
 import importlib.util
@@ -64,7 +65,7 @@ class Computer:
     """A made-up computer. Everything of it is in a folder: its start partition
     (esp), and Sona's own (root), with the store in it."""
 
-    def __init__(self, *, encrypted=False, room=1024 * MB, table="gpt", other_disk=False):
+    def __init__(self, *, encrypted=False, room=1024 * MB, table="gpt", other_disk=False, sizes=(0, 0, 0)):
         self.home = tempfile.mkdtemp(dir=FOLDER.name)
         self.esp, self.root = self.home + "/esp", self.home + "/root"
         self.store = self.root + "/nix/store"
@@ -75,9 +76,11 @@ class Computer:
         self.number = self.steps = 0
         self.cut_after = None
         self.most = 0
+        # What kind each partition of the disk is.
+        self.kinds = ["C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "0FC63DAF-8483-4772-8E79-3D69D8477DE4"]
         os.makedirs(self.esp + "/EFI")
-        for name in ("shimx64.efi", "grubx64.efi", "mmx64.efi"):
-            put(f"{self.home}/ubuntu/{name}", name + " of Ubuntu")
+        for name, size in zip(("shimx64.efi", "grubx64.efi", "mmx64.efi"), sizes):
+            put(f"{self.home}/ubuntu/{name}", (name + " of Ubuntu").ljust(size))
         self.settings = {
             "esp": self.esp, "loader": self.home + "/ubuntu", "signedBy": "signed-by", "efibootmgr": "efibootmgr",
             "profiles": self.home + "/profiles", "versions": 10, "timeout": 5, "canTouchEfiVariables": True}
@@ -143,6 +146,9 @@ class Computer:
             device = {"/dev/sda1": ("part", "sda"), "/dev/sda2": ("part", "sdb" if self.other_disk else "sda"),
                       "/dev/mapper/sona": ("crypt", "sda2")}[rest[-1]]
             return done(json.dumps({"blockdevices": [dict(zip(("type", "pkname"), device))]}))
+        if tool == "sfdisk":
+            assert rest == ["-J", "/dev/sda"], rest
+            return done(json.dumps({"partitiontable": {"partitions": [{"type": kind} for kind in self.kinds]}}))
         if tool == "blkid":
             assert rest == ["-p", "-o", "export", "/dev/sda1"], rest
             return done(f"DEVNAME=/dev/sda1\nTYPE=vfat\nPART_ENTRY_UUID={self.partition}\nPART_ENTRY_NUMBER=1\n"
@@ -173,11 +179,14 @@ class Computer:
             return done("\n".join(lines))
         return done()
 
+    def used(self):
+        """What is taken of the start partition: whole blocks."""
+        return sum(-(-os.path.getsize(os.path.join(d, f)) // 4096) * 4096 for d, _, files in os.walk(self.esp) for f in files)
+
     def step(self):
         """Something was changed. The power may go now."""
         self.steps += 1
-        used = sum(os.path.getsize(os.path.join(d, f)) for d, _, files in os.walk(self.esp) for f in files)
-        self.most = max(self.most, used)
+        self.most = max(self.most, self.used())
         if self.steps == self.cut_after:
             raise PowerCut
 
@@ -212,7 +221,11 @@ class Computer:
         def grub(folder):
             if folder == "/EFI/BOOT" and os.path.exists(f"{self.esp}{folder}/fbx64.efi"):
                 return "every system that has a BOOTX64.CSV is listed again"
-            if not (get(f"{self.esp}/{folder}/grubx64.efi") or "").startswith("grubx64.efi of Ubuntu"):
+            text = get(f"{self.esp}/{folder}/grubx64.efi") or ""
+            if text == TRIALS_GRUB:
+                there = re.findall(r"^  (?:linux|initrd) (\S+)", get(self.esp + "/EFI/ubuntu/grub.cfg") or "", re.M)
+                return "the trial's menu" if there and all(get(self.esp + file) for file in there) else None
+            if not text.startswith("grubx64.efi of Ubuntu"):
                 return None
             way = get(self.esp + "/boot/grub/x86_64-efi/grub.cfg") or ""
             for title, kernel, initrd, _ in self.menu(secure_boot=secure_boot)[:2] if MENU in way else []:
@@ -224,7 +237,9 @@ class Computer:
             return "GRUB, which is stuck"
 
         def regular():
-            for path in sorted(glob.glob(self.esp + "/loader/entries/nixos-*.conf"), reverse=True):
+            first = re.findall(r"^default (.*)", get(self.esp + "/loader/loader.conf") or "", re.M)
+            for path in sorted(glob.glob(self.esp + "/loader/entries/nixos-*.conf"), reverse=True,
+                               key=lambda path: (os.path.basename(path) in first, path)):
                 files = re.findall(r"^(?:linux|initrd) (.*)", get(path), re.M)
                 if not secure_boot and all(os.path.exists(self.esp + f) for f in files):
                     return "regular " + os.path.basename(path)
@@ -243,7 +258,7 @@ class Computer:
 @contextlib.contextmanager
 def standing_in(computer):
     """The program sees the made-up computer."""
-    real = {name: getattr(os, name) for name in ("replace", "remove", "statvfs", "sync")}
+    real = {name: getattr(os, name) for name in ("replace", "remove", "statvfs", "sync", "fsync")}
     old = program.run, program.FIRMWARE
 
     def then(function):
@@ -255,11 +270,14 @@ def standing_in(computer):
         return both
 
     def statvfs(_):
-        used = sum(-(-os.path.getsize(os.path.join(d, f)) // 4096) for d, _, files in os.walk(computer.esp) for f in files)
-        return types.SimpleNamespace(f_frsize=4096, f_bavail=computer.room // 4096 - used)
+        return types.SimpleNamespace(f_frsize=4096, f_bavail=(computer.room - computer.used()) // 4096)
+
+    def fsync(_):
+        if statvfs(_).f_bavail < 0:
+            raise OSError(errno.ENOSPC, "No space left on device")
 
     program.run, program.FIRMWARE = computer.run, computer.home
-    os.replace, os.remove, os.statvfs, os.sync = then(os.replace), then(os.remove), statvfs, lambda: None
+    os.replace, os.remove, os.statvfs, os.sync, os.fsync = then(os.replace), then(os.remove), statvfs, lambda: None, fsync
     try:
         yield
     finally:
@@ -277,15 +295,15 @@ def files(computer, folder=""):
     return sorted(os.path.relpath(os.path.join(d, f), top) for d, _, names in os.walk(top) for f in names)
 
 
-def regular(computer, *names, updated=False):
-    """With the menu of the regular Sona (systemd-boot). updated: since then,
-    there was a newer systemd-boot. It keeps the one before, and lists that one
-    from the start."""
+def regular(computer, *names, updated=False, size=0):
+    """With the menu of the regular Sona (systemd-boot), which starts the last
+    one of these versions. updated: since then, there was a newer systemd-boot.
+    It keeps the one before, and lists that one from the start."""
     put(computer.esp + "/EFI/systemd/systemd-bootx64.efi", "#### LoaderInfo: systemd-boot 260 ####")
     put(computer.esp + "/EFI/BOOT/BOOTX64.EFI", "#### LoaderInfo: systemd-boot 260 ####")
-    put(computer.esp + "/loader/loader.conf", "timeout 5")
+    put(computer.esp + "/loader/loader.conf", f"timeout 5\ndefault nixos-{names[-1]}.conf\n")
     for name in names:
-        put(f"{computer.esp}/EFI/nixos/{name}-bzImage.efi", "other kernel")
+        put(f"{computer.esp}/EFI/nixos/{name}-bzImage.efi", "other kernel".ljust(size))
         put(f"{computer.esp}/loader/entries/nixos-{name}.conf", f"title Sona\nlinux /EFI/nixos/{name}-bzImage.efi")
     if updated:
         put(computer.esp + "/EFI/systemd/systemd-boot-fallbackx64.efi", "#### LoaderInfo: systemd-boot 259 ####")
@@ -293,6 +311,26 @@ def regular(computer, *names, updated=False):
     computer.list["0005"] = ("Fallback Linux Boot Manager", computer.partition,
                              "\\EFI\\systemd\\systemd-boot-fallbackx64.efi")
     computer.order[:0] = ["0000", "0005"]
+
+
+TRIALS_GRUB = "another GRUB of Ubuntu, which looks in EFI/ubuntu"
+
+
+def trial(computer, *names, size=0):
+    """With the menu of the trial that was in Sona from December 20, 2026."""
+    menu = ""
+    for name in names:
+        put(f"{computer.esp}/EFI/sona-secure-boot/{name}-bzImage", "signed kernel".ljust(size))
+        put(f"{computer.esp}/EFI/sona-secure-boot/{name}-initrd", "initrd")
+        menu += (f"menuentry 'Sona {name}' {{\n  linux /EFI/sona-secure-boot/{name}-bzImage quiet\n"
+                 f"  initrd /EFI/sona-secure-boot/{name}-initrd\n}}\n")
+    for folder, shim in (("ubuntu", "shimx64.efi"), ("BOOT", "BOOTX64.EFI")):
+        for name, text in {shim: get(computer.home + "/ubuntu/shimx64.efi"), "grubx64.efi": TRIALS_GRUB,
+                           "mmx64.efi": "mmx64.efi of Ubuntu", "sona-secure-boot": "Sona's"}.items():
+            put(f"{computer.esp}/EFI/{folder}/{name}", text)
+    put(computer.esp + "/EFI/ubuntu/grub.cfg", menu)
+    computer.list["0000"] = ("Sona", computer.partition, "\\EFI\\ubuntu\\shimx64.efi")
+    computer.order.insert(0, "0000")
 
 
 FIRMWARE = "Settings of this computer's firmware"
@@ -357,6 +395,27 @@ check("all their files stay as they are", {n: get(f"{c.esp}/{n}") for n in other
 check("they stay on the firmware's list", {"0000", "0001"} < set(c.list), c.list)
 check("Windows is in the menu", titles(c) == ["Sona, version 1", "Windows", FIRMWARE], titles(c))
 check("Sona starts first", c.starts().startswith("Sona"), c.starts())
+
+print("Beside a Linux that starts with systemd-boot too, and has its entries on a partition for them:")
+for what, sona_was_there in (("Sona is new there", False), ("the regular Sona was there", True)):
+    c = Computer()
+    c.kinds.append("BC13C2FF-59E6-4262-A352-B275FD6F7172")
+    regular(c, "one")
+    if not sona_was_there:
+        for name in ("EFI/nixos/one-bzImage.efi", "loader/entries/nixos-one.conf"):
+            os.remove(f"{c.esp}/{name}")
+    c.install(c.add(c.build("one")))
+    c.install(c.add(c.build("two")))
+    check(f"{what}: systemd-boot stays, and Sona starts first",
+          "EFI/systemd/systemd-bootx64.efi" in files(c) and c.starts().startswith("Sona, version 2")
+          and [c.list[n][0] for n in c.order] == ["Sona", "Linux Boot Manager", "Fallback Linux Boot Manager"]
+          and not glob.glob(c.esp + "/loader/entries/*"), (files(c), c.order, c.list))
+c = Computer()
+regular(c, "one")
+os.remove(c.esp + "/EFI/nixos/one-bzImage.efi")
+os.remove(c.esp + "/loader/entries/nixos-one.conf")
+c.install(c.add(c.build("one")))
+check("one that Sona never used stays, wherever its entries are", "EFI/systemd/systemd-bootx64.efi" in files(c), files(c))
 
 print("Beside an Ubuntu that has the same shim, where the firmware looks when its list is empty:")
 SHIM = "shimx64.efi of Ubuntu"
@@ -436,7 +495,7 @@ check("the start partition was never too full", c.most <= 96 * MB, c.most >> 20)
 before = get(c.esp + "/EFI/sona/grub.cfg")
 code, said = c.install(c.add(c.build("three", size=(17 * MB, 80 * MB))))
 check("one that is too big is refused, and the old one still starts",
-      code == 1 and "too small" in said and "97 MB" in said and get(c.esp + "/EFI/sona/grub.cfg") == before
+      code == 1 and "too small" in said and "40 MB more" in said and get(c.esp + "/EFI/sona/grub.cfg") == before
       and c.starts().startswith("Sona, version 2"), said)
 
 print("From the regular Sona, and back:")
@@ -469,7 +528,7 @@ regular(c, "half")
 os.rename(c.esp + "/loader/entries/nixos-half.conf", c.esp + "/loader/entries/nixos-half.conf1234.tmp")
 put(c.esp + "/loader/loader.tmp", "")
 check("(NixOS's menu is half done, and first on the firmware's list)", c.list[c.order[0]][0] == "Linux Boot Manager")
-c.most, c.room = 0, sum(os.path.getsize(f"{c.esp}/{f}") for f in files(c))
+c.most, c.room = 0, c.used()
 code, said = c.install("--stay")
 check("when NixOS's own menu can't be put in place, this one stays, and it says so",
       code == 0 and "stays" in said and c.starts().startswith("Sona, version 2")
@@ -495,6 +554,59 @@ check("back again, this menu is gone, from the firmware's list too",
       code == 0 and not [f for f in files(c) if "sona" in f or "grub" in f or "mmx64" in f]
       and [c.list[n][0] for n in c.order] == ["Linux Boot Manager", "Fallback Linux Boot Manager"], (files(c), c.list))
 check("the regular Sona starts", c.starts(secure_boot=False) == "regular nixos-three.conf", c.starts(secure_boot=False))
+
+print("From a regular Sona that has filled the start partition:")
+START_SIZES = (966768, 2398088, 856280)
+
+
+def full(*names, left, encrypted=False, size=20 * MB, kernel=0):
+    """Its versions, of this size each, and what is left beside them."""
+    computer = Computer(encrypted=encrypted, sizes=START_SIZES)
+    regular(computer, *names, size=size)
+    computer.room = computer.used() + left
+    computer.add(computer.build("one", signed=False))
+    return computer, computer.add(computer.build("two", size=(kernel, 0)))
+
+
+def start_files_are_there(computer):
+    return ([f for f in files(computer) if f != "loader/loader.conf"] == START_FILES
+            and get(computer.esp + "/EFI/BOOT/BOOTX64.EFI") == get(computer.home + "/ubuntu/shimx64.efi"))
+
+
+for what, kind in {
+        "by three versions": {"names": ("a1", "a2", "a3"), "left": MB},
+        "by one, with room for one of the two copies of the start files": {"names": ("a1",), "left": 9 * MB},
+}.items():
+    c, system = full(*kind["names"], left=kind["left"])
+    code, said = c.install(system)
+    check(f"{what}: this menu needs less, and comes all the same",
+          code == 0 and start_files_are_there(c) and c.starts().startswith("Sona, version 2"), (said, files(c)))
+    check(f"{what}: the start partition was never too full", c.most <= c.room, (c.most, c.room))
+c, system = full("a1", left=5 * MB)
+there = {f: get(f"{c.esp}/{f}") for f in files(c)}
+code, said = c.install(system)
+check("by one, with room for no copy at all: refused, and nothing is changed, not even the free room",
+      code == 1 and "too small" in said and "Nothing was changed" in said
+      and there == {f: get(f"{c.esp}/{f}") for f in files(c)}, (said, files(c)))
+c, system = full("a1", left=30 * MB, encrypted=True, kernel=60 * MB)
+there = files(c)
+code, said = c.install(system)
+check("the same when the kernels have to be there, and are too big",
+      code == 1 and "too small" in said and files(c) == there, (said, files(c)))
+
+print("From the trial that was in Sona from December 20, 2026:")
+for encrypted in (False, True):
+    c = Computer(encrypted=encrypted, sizes=START_SIZES)
+    trial(c, "a1", "a2", "a3", size=20 * MB)
+    c.room = c.used() + 10 * MB
+    code, said = c.install(c.add(c.build("one", size=(20 * MB, 0))))
+    check(f"its files make room for this menu, {'and its kernels' if encrypted else 'and all of them go'}",
+          code == 0 and [f for f in files(c) if "/kernels/" not in f] == START_FILES
+          and c.starts().startswith("Sona, version 1"), (said, files(c)))
+    check("the firmware's list has one Sona", list(c.list.values()) == [("Sona", c.partition, "\\EFI\\sona\\shimx64.efi")],
+          c.list)
+    c.list, c.order = {}, []
+    check("it starts by itself too", c.starts().startswith("Sona, version 1"), c.starts())
 
 print("With the old kind of partition table (MBR), or with a firmware that is not to be touched:")
 c = Computer(table="mbr")
@@ -559,6 +671,24 @@ cut("an update", update)
 cut("an update of an encrypted computer", lambda: update(encrypted=True))
 cut("from the regular Sona, with Secure Boot off", from_regular, secure_boot=False)
 cut("the same on an encrypted computer", lambda: from_regular(encrypted=True), secure_boot=False)
+cut("the same with a full start partition", lambda: full("a1", "a2", "a3", left=MB), secure_boot=False)
+cut("the same with room for one of the two copies, and hardly more", lambda: full("a1", left=int(7.4 * MB)),
+    secure_boot=False)
+cut("the same on an encrypted computer, where an older version makes enough room",
+    lambda: full("a1", "a2", "a3", left=MB, encrypted=True, kernel=25 * MB), secure_boot=False)
+
+
+def from_trial(left=100 * MB, **kind):
+    computer = Computer(sizes=START_SIZES, **kind)
+    trial(computer, "a1", "a2", size=20 * MB)
+    computer.room = computer.used() + left
+    computer.add(computer.build("one"))
+    return computer, computer.add(computer.build("two"))
+
+
+cut("from the trial", from_trial)
+cut("the same on an encrypted computer", lambda: from_trial(encrypted=True))
+cut("the same with a full start partition", lambda: from_trial(left=8 * MB))
 
 print("Restart into Windows (sona-tools/sona-session):")
 

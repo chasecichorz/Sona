@@ -17,6 +17,7 @@
 import importlib.machinery
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -461,6 +462,14 @@ said, settings, written_file = fix("nvidia")
 check("Hardware sets up NVIDIA: the regular kernel comes back, other settings stay",
       set(settings) == {"networking.hostName"} and written_file["secure-boot"] is False and "nvidia" in written_file,
       f"{said} {settings} {written_file}")
+# The setting was turned on a moment ago: the regular kernel still runs, and
+# the next start would leave the driver out.
+f = found(computer(**BOTH))
+manager.save_json(manager.HARDWARE_FILE, {})
+for what in ("nvidia", "broadcom-wl"):
+    said, *now = fix(what, works=None)
+    check(f"Hardware, {what}, when the setting for Secure Boot was just turned on: nothing is changed, and it says why",
+          "Secure Boot" in said and "Settings" in said and now == [before, {}], said)
 f = found(computer(), vm="oracle")
 said, settings, written_file = fix("virtualbox-guest")
 check("Hardware adds guest tools: Secure Boot stays on", settings == before, f"{said} {settings}")
@@ -544,53 +553,122 @@ said, done = undo({manager.SETTINGS_FILE: before}, on=True, hardware={"secure-bo
 check("also when it takes the installer's note away, but not the setting", done and not said, said)
 
 # When a new system is built, but its boot menu can't be written, the computer
-# goes on starting the one before. That is the newest version again then: Clean
-# Up works only from there, and it is what makes room on a full start partition.
-profile = manager.SYSTEM_PROFILE = etc + "/profiles/system"
-os.makedirs(os.path.dirname(profile))
+# goes on starting the one before. All is as before the try then: that one is
+# the newest version again (Clean Up works only from there, and it is what makes
+# room on a full start partition), and the new one is gone, as each version in
+# the list wants room there. But a version that is in a boot menu stays.
+profiles = etc + "/profiles"
+manager.SYSTEM_PROFILE = profiles + "/system"
+manager.BOOT_MENUS = (etc + "/boot/loader/entries/*.conf", etc + "/boot/EFI/sona/grub.cfg")
 manager.login_change_waiting = lambda: False
+manager.HISTORY, manager.PREVIOUS_FILE = etc + "/no-history", etc + "/no-previous"
 
 
-def link(number):
-    if os.path.islink(profile):
-        os.remove(profile)
-    os.symlink(f"system-{number}-link", profile)
+def numbers():
+    return sorted(int(name.split("-")[1]) for name in os.listdir(profiles) if name != "system")
 
 
-def ends(code, moves=True, undoing=False):
-    """nixos-rebuild ends so: (whether that counts as done, the version that is
-    the newest one after it)."""
-    link(4)
+def newest(number):
+    if os.path.lexists(profiles + "/system"):
+        os.remove(profiles + "/system")
+    os.symlink(f"system-{number}-link", profiles + "/system")
 
-    def build(cmd, log, codes=False, **more):
-        if cmd[0] == "nixos-rebuild":
-            if moves:
-                link(3 if undoing else 5)
-            return code if codes else code == 0
-        assert cmd == ["nix-env", "-p", profile, "--switch-generation", "4"], cmd
-        link(4)
-        return 0 if codes else True
-    manager.run_nix = manager.run_logged = build
-    if not undoing:
-        return manager.rebuild_now(lambda line: None), os.readlink(profile)
-    manager.HISTORY = etc + "/no-history"
-    manager.PREVIOUS_FILE = etc + "/no-previous"
+
+def versions(*those):
+    """Those are there, and the last one is the newest."""
+    shutil.rmtree(profiles, ignore_errors=True)
+    shutil.rmtree(etc + "/boot", ignore_errors=True)
+    os.makedirs(profiles)
+    os.makedirs(etc + "/boot/loader/entries")
+    for number in those:
+        os.symlink(f"{etc}/store/system-of-{number}", f"{profiles}/system-{number}-link")
+    newest(those[-1])
+
+
+def nix_env(what, *more):
+    """As the real one does it."""
+    now = int(os.readlink(profiles + "/system").split("-")[1])
+    if what == "--set":
+        number = max(numbers()) + 1
+        os.symlink(more[0], f"{profiles}/system-{number}-link")
+        newest(number)
+    elif what == "--rollback":
+        newest(max(n for n in numbers() if n < now))
+    elif what == "--switch-generation":
+        newest(int(*more))
+    else:
+        assert what == "--delete-generations" and more != (str(now),), (what, more)
+        os.remove(f"{profiles}/system-{int(*more)}-link")
+
+
+def ends(try_it, code, *, built=True, in_menu=False, there=(3, 4)):
+    """A try, in which the switch to the system ends with this code: (whether it
+    counts as done, the newest version after it, all the versions)."""
+    versions(*there)
+
+    def switch(system):
+        if in_menu:
+            manager.write_file(etc + "/boot/loader/entries/nixos-new.conf", f"options init={system}/init quiet\n")
+        return code
+
+    def run(cmd, log, codes=False, **more):
+        done = 0
+        if cmd[0] == "nixos-rebuild" and built:
+            nix_env(*["--rollback"] if "--rollback" in cmd else ["--set", etc + "/store/new"])
+            done = switch(os.path.realpath(manager.SYSTEM_PROFILE))
+        elif cmd[0] == "nixos-rebuild":
+            done = 1
+        elif cmd[0] == "nix-env":
+            assert cmd[1:3] == ["-p", manager.SYSTEM_PROFILE], cmd
+            nix_env(*cmd[3:])
+        else:
+            assert cmd == [etc + "/store/reset/bin/switch-to-configuration", "boot"], cmd
+            done = switch(etc + "/store/reset")
+        return done if codes else done == 0
+    manager.run_nix = manager.run_logged = run
     try:
-        manager.do_undo(lambda line: None)
-        return True, os.readlink(profile)
+        done = try_it() not in (False, None)
     except RuntimeError:
-        return False, os.readlink(profile)
+        done = False
+    return done, int(os.readlink(manager.SYSTEM_PROFILE).split("-")[1]), numbers()
 
 
-for words, undoing in (("a new system", False), ("the one before, where no change was noted", True)):
-    new = "system-3-link" if undoing else "system-5-link"
-    check(f"{words}: its boot menu can't be written: the running one is the newest version again",
-          ends(1, undoing=undoing) == (False, "system-4-link"), ends(1, undoing=undoing))
-    check(f"{words}: it can't be built: nothing to put back", ends(1, moves=False, undoing=undoing) == (False, "system-4-link"))
-    check(f"{words}: it is in place: it stays the newest", ends(0, undoing=undoing) == (True, new), ends(0, undoing=undoing))
-    check(f"{words}: a service doesn't start: so it does", ends(4, undoing=undoing) == (True, new), ends(4, undoing=undoing))
-    check(f"{words}: the switch to it stops halfway: so it does, as the computer starts it next",
-          ends(2, undoing=undoing) == (False, new), ends(2, undoing=undoing))
+def rebuild():
+    return manager.rebuild_now(lambda line: None)
+
+
+def undo_last():
+    return manager.do_undo(lambda line: None)
+
+
+def reset():
+    return manager.start_next_with(etc + "/store/reset", lambda line: None)
+
+
+for words, try_it in (("a new system", rebuild), ("a reset", reset)):
+    for what, how, wanted in (
+            ("its boot menu can't be written: all is as before", {"code": 1}, (False, 4, [3, 4])),
+            ("the same, but it is in the menu: it stays, but not as the newest", {"code": 1, "in_menu": True},
+             (False, 4, [3, 4, 5])),
+            ("the same after one that stayed", {"code": 1, "there": (3, 5, 4)}, (False, 4, [3, 4, 5])),
+            ("it is in place: it is the newest", {"code": 0}, (True, 5, [3, 4, 5]))):
+        ended = ends(try_it, **how)
+        check(f"{words}: {what}", ended == wanted, ended)
+for what, how, wanted in (
+        ("it can't be built: nothing to put back", {"code": None, "built": False}, (False, 4, [3, 4])),
+        ("a service doesn't start: it is the newest", {"code": 4}, (True, 5, [3, 4, 5])),
+        ("the switch to it stops halfway: so it is, as the computer starts it next", {"code": 2}, (False, 5, [3, 4, 5]))):
+    ended = ends(rebuild, **how)
+    check(f"a new system: {what}", ended == wanted, ended)
+really = manager.running_newest
+manager.running_newest = lambda: True
+ended = ends(rebuild, 1)
+check("a new system: the computer runs it already, whatever the exit status says: it stays", ended == (False, 5, [3, 4, 5]), ended)
+manager.running_newest = really
+for what, code, wanted in (("its boot menu can't be written: all is as before", 1, (False, 4, [3, 4])),
+                           ("it is in place", 0, (True, 3, [3, 4])), ("a service doesn't start", 4, (True, 3, [3, 4]))):
+    ended = ends(undo_last, code)
+    check(f"Undo, where no change was noted, to the version before: {what}", ended == wanted, ended)
 
 manager.save_json(manager.HARDWARE_FILE, {})
 manager.save_json(manager.SETTINGS_FILE, before)

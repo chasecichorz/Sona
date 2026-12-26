@@ -71,6 +71,7 @@ SHIM = HOME + "/shimx64.efi"
 WAY = "boot/grub/x86_64-efi/grub.cfg"
 FALLBACK = "EFI/BOOT"
 FALLBACK_SHIM = FALLBACK + "/BOOTX64.EFI"
+SHIMS = {FALLBACK: FALLBACK_SHIM, HOME: SHIM}
 # Shim starts this one instead of GRUB when it is beside it, in FALLBACK.
 RELISTS = FALLBACK + "/fbx64.efi"
 WINDOWS = "EFI/Microsoft/Boot/bootmgfw.efi"
@@ -81,6 +82,14 @@ SYSTEMD_BOOT = "EFI/systemd/systemd-bootx64.efi"
 # there is one.
 SYSTEMD_BOOT_BEFORE = "EFI/systemd/systemd-boot-fallbackx64.efi"
 REGULAR = ("EFI/nixos/*", "loader/entries/nixos-*", "loader/loader.tmp")
+# The kind of a partition on which another Linux has more for systemd-boot to
+# start (XBOOTLDR).
+MORE_TO_START = "bc13c2ff-59e6-4262-a352-b275fd6f7172"
+# A trial of this menu was in Sona from December 20 to 26, 2026. It had its
+# kernels in a folder of this name, and a file of this name beside its start
+# files. (What is here for that can go in the summer of 2027.)
+TRIAL = "sona-secure-boot"
+TRIALS_SHIM = "EFI/ubuntu/shimx64.efi"
 # This much stays free on the start partition.
 SPARE = 3 << 20
 FIRMWARE = "/sys/firmware/efi/efivars"
@@ -312,36 +321,71 @@ def free():
     return about.f_bavail * about.f_frsize - SPARE
 
 
-def in_place(patterns=(KERNELS + "/*", *REGULAR)):
-    """The files of Sona's versions on the start partition, the regular
-    Sona's too."""
+def size(files):
+    return sum(map(on_disk, files))
+
+
+def found(*patterns):
     return [path for pattern in patterns for path in glob.glob(pattern) if os.path.isfile(path)]
 
 
+def in_place():
+    """The files of Sona's versions on the start partition: this menu's, the
+    regular Sona's, and what the trial had."""
+    trial = [f"EFI/{TRIAL}/*"] + ["EFI/ubuntu/*"] * os.path.exists(f"EFI/ubuntu/{TRIAL}")
+    return found(KERNELS + "/*", *REGULAR, *trial)
+
+
+def older_regular():
+    """The files of the regular Sona's versions but for the one that it starts
+    by itself. When it can't be told which that is, no files."""
+    with contextlib.suppress(OSError), open("loader/loader.conf", encoding="utf-8") as conf:
+        if first := re.search(r"^default\s+(\S+)", conf.read(), re.M):
+            entry = "loader/entries/" + first[1]
+            with open(entry, encoding="utf-8") as f:
+                its = re.findall(r"^(?:linux|initrd)\s+/(\S+)", f.read(), re.M)
+            return set(found(*REGULAR)) - {entry, *its}
+    return set()
+
+
+def others_use_systemd_boot():
+    """Whether it has another system to start, from here or from a partition
+    that is there for that."""
+    if set(glob.glob("loader/entries/*.conf")) - set(found(*REGULAR)) or glob.glob("EFI/Linux/*"):
+        return True
+    table = run("sfdisk", "-J", start_partition()[0])
+    return table.returncode != 0 or MORE_TO_START in table.stdout.lower()
+
+
 def clear(paths):
-    """Such files go, and systemd-boot when it has nothing left to start."""
-    for path in paths:
-        os.remove(path)
-    if not glob.glob("loader/entries/*.conf") and not glob.glob("EFI/Linux/*"):
+    """Such files go. With the last of the regular Sona's goes systemd-boot,
+    unless others use it."""
+    regular = set(found(*REGULAR))
+    if regular and regular <= set(paths) and not others_use_systemd_boot():
         for path in filter(os.path.exists, (SYSTEMD_BOOT, SYSTEMD_BOOT_BEFORE)):
             os.remove(path)
+    # What tells whose a folder is goes last.
+    for path in sorted(paths, key=lambda path: os.path.basename(path) == TRIAL):
+        os.remove(path)
 
 
-def fitting(wanted):
-    """The versions that fit once the files of the old ones are gone, the first
-    ones first, and what they need: {name: file}."""
-    room = free() + sum(map(on_disk, in_place()))
+def too_small(lacks):
+    return Trouble(f"the start partition ({os.getcwd()}) is too small. It would need {-(-lacks >> 20)} MB more. "
+                   "Nothing was changed.")
+
+
+def fitting(wanted, room):
+    """The versions whose files fit in this room, the first ones first, and
+    those files: {name: file}."""
     chosen, needed = [], {}
     for version in wanted:
         more = {name: f for name, f in version.files.items() if name not in needed}
-        size = sum(map(on_disk, more.values()))
-        if size <= room:
-            room -= size
+        if size(more.values()) <= room:
+            room -= size(more.values())
             needed |= more
             chosen.append(version)
         elif version is wanted[0]:
-            raise Trouble(f"the start partition ({os.getcwd()}) is too small. This version needs {size >> 20} MB "
-                          f"there, and there is room for {max(room, 0) >> 20} MB. Nothing was changed.")
+            raise too_small(size(more.values()) - room)
     if len(chosen) < len(wanted):
         say(f"the start partition has room for {len(chosen)} of the {len(wanted)} versions.")
     return chosen, needed
@@ -376,8 +420,8 @@ def listed(settings):
         return None
     line = re.compile(r"Boot([0-9A-F]{4})\*? .*?HD\(\d+,\w+,(?:0x)?0*" + name + r"\b.*?\\(EFI\\.*?\.efi)", re.I)
     found = {m[1]: m[2].replace("\\", "/").lower() for m in map(line.match, done.stdout.splitlines()) if m}
-    known = {file.lower(): file for file in (SHIM, SYSTEMD_BOOT, SYSTEMD_BOOT_BEFORE)}
-    return {n: known[file] for n, file in found.items() if file in known}
+    known = [SHIM, SYSTEMD_BOOT, SYSTEMD_BOOT_BEFORE] + [TRIALS_SHIM] * os.path.exists(f"EFI/ubuntu/{TRIAL}")
+    return {n: file for n, there in found.items() for file in known if file.lower() == there}
 
 
 def put_on_list(settings, entries):
@@ -393,7 +437,7 @@ def put_on_list(settings, entries):
 
 def tidy_list(settings, entries):
     for number, file in list((entries or {}).items()):
-        if not os.path.exists(SHIM if file == SHIM else SYSTEMD_BOOT):
+        if not os.path.exists(SYSTEMD_BOOT if file == SYSTEMD_BOOT_BEFORE else file):
             run(settings["efibootmgr"], "-q", "-b", number, "-B")
             del entries[number]
 
@@ -405,12 +449,19 @@ def is_systemd_boot(path):
         return b"systemd-boot" in f.read()
 
 
+def new_in(folder):
+    """Whether this menu's start files come there for the first time. Until
+    then, the regular Sona's are there, or the trial's."""
+    return (not os.path.exists(SHIMS[folder]) or is_systemd_boot(SHIMS[folder])
+            or os.path.exists(f"{folder}/{TRIAL}"))
+
+
 def fallback_is_ours(loader):
     """Whether what firmware starts when its list is empty is this menu's, or
     may become it. Systemd-boot is the regular Sona's, and Secure Boot would
     refuse it. An Ubuntu on the same computer has the same shim there, but with
     the start file that makes the list anew, or with a GRUB of its own."""
-    if not os.path.exists(FALLBACK_SHIM) or is_systemd_boot(FALLBACK_SHIM):
+    if new_in(FALLBACK):
         return True
 
     def like_ours(path, name):
@@ -418,6 +469,12 @@ def fallback_is_ours(loader):
     grub = FALLBACK + "/grubx64.efi"
     return (not os.path.exists(RELISTS) and like_ours(FALLBACK_SHIM, "shimx64.efi")
             and (not os.path.exists(grub) or like_ours(grub, "grubx64.efi")))
+
+
+def lacking(loader, folder):
+    """What the start files that aren't there yet take in this folder."""
+    names = {"shimx64.efi": os.path.basename(SHIMS[folder]), "grubx64.efi": "grubx64.efi", "mmx64.efi": "mmx64.efi"}
+    return size(f"{loader}/{name}" for name, there in names.items() if not same(f"{loader}/{name}", f"{folder}/{there}"))
 
 
 def put_grub(loader, folder):
@@ -433,42 +490,56 @@ def put_grub(loader, folder):
 
 def install(settings, system):
     wanted, needed = versions(settings, os.path.realpath(system)), {}
-    disk = own_disk()
-
-    loader = settings["loader"]
-    shim, ours = loader + "/shimx64.efi", fallback_is_ours(loader)
+    disk, loader = own_disk(), settings["loader"]
     # The own folder comes last each time: while its files are the old ones,
     # what is in the other place can still be told from another system's.
-    for folder in (FALLBACK, HOME) if ours else (HOME,):
-        put_grub(loader, folder)
-    write(HOME + "/BOOTX64.CSV", "shimx64.efi,Sona,,This is the boot entry for Sona\n", "utf-16-le")
-    write(WAY, f"# Written by Sona, whose menu is on this partition too.\nsource /{MENU}\n")
+    folders = (FALLBACK, HOME) if fallback_is_ours(loader) else (HOME,)
 
+    # Whether there is room, before anything is changed: for all of it in the
+    # end, and for the start files in the own folder beside what starts the
+    # computer now. (Where they are already, new ones replace them one after the
+    # other. SPARE is enough for that.)
+    takes = {folder: lacking(loader, folder) if new_in(folder) else 0 for folder in folders}
+    start_files, older = sum(takes.values()), older_regular()
     if not disk:
-        wanted, needed = fitting(wanted)
+        wanted, needed = fitting(wanted, free() + size(in_place()) - start_files)
+    for more, room in (start_files, free() + size(in_place())), (takes[HOME], free() + size(older)):
+        if more > max(room, 0):
+            raise too_small(more - room)
+    missing = {name: f for name, f in needed.items() if not same(f, f"{KERNELS}/{name}")}
     entries = listed(settings)
 
-    def lead_here(versions):
+    def fits(more):
+        return more <= max(free(), 0)
+
+    def lead_here(versions, folders):
         """The menu with these versions, then what the firmware starts, then
         the end of all that isn't needed any more."""
+        for folder in folders:
+            put_grub(loader, folder)
+        write(HOME + "/BOOTX64.CSV", "shimx64.efi,Sona,,This is the boot entry for Sona\n", "utf-16-le")
+        write(WAY, f"# Written by Sona, whose menu is on this partition too.\nsource /{MENU}\n")
         # GRUB doesn't see what is only in ext4's journal so far.
         os.sync()
         write(MENU, menu(settings, versions, disk))
-        if ours:
-            copy(shim, FALLBACK_SHIM)
-        copy(shim, SHIM)
+        for folder in folders:
+            copy(loader + "/shimx64.efi", SHIMS[folder])
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(f"{folder}/{TRIAL}")
         put_on_list(settings, entries)
         os.sync()
         clear(set(in_place()) - {f"{KERNELS}/{name}" for name in needed})
         tidy_list(settings, entries)
 
-    missing = {name: f for name, f in needed.items() if not same(f, f"{KERNELS}/{name}")}
-    if sum(map(on_disk, missing.values())) > free():
-        # The old versions have to make room first.
-        lead_here([v for v in wanted if not set(v.files) & set(missing)])
+    if not fits(start_files + size(missing.values())):
+        clear(older)
+    if not fits(start_files + size(missing.values())):
+        # All the old versions have to make room, and before that this menu has
+        # to be there, in its own folder at least.
+        lead_here([v for v in wanted if not set(v.files) & set(missing)], folders if fits(start_files) else (HOME,))
     for name, source in missing.items():
         copy(source, f"{KERNELS}/{name}")
-    lead_here(wanted)
+    lead_here(wanted, folders)
     os.sync()
 
 
@@ -495,7 +566,7 @@ def take_away(settings):
 
 def stay(settings):
     # First, as these may have filled the partition.
-    clear(in_place(REGULAR))
+    clear(found(*REGULAR))
     if fallback_is_ours(HOME):
         put_grub(HOME, FALLBACK)
         copy(SHIM, FALLBACK_SHIM)

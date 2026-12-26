@@ -1796,8 +1796,17 @@ a virtual machine.
 - nixos-rebuild makes a new system the newest version before the boot menu is
   written. When that fails (exit status 1), "nothing was changed" isn't true
   yet: the newest version is one that never ran, and Clean Up, which could
-  make room on a full start partition, refuses to work. rebuild_now in
-  sona-tools/sona goes back to the version before (back_to_version).
+  make room on a full start partition, refuses to work. back_to_version in
+  sona-tools/sona goes back to the version before, and removes the new one.
+  "nix-env --rollback" is not that: it goes to the next lower number, which
+  can be another one that never ran.
+- Before a boot loader is taken away, ask whose it is. systemd-boot can be
+  another Linux's, though it has no entries on the start partition: they can
+  be on a partition of their own (its kind is XBOOTLDR).
+- A start partition is full at some size that nobody thought of. The test of
+  the menu gives its made-up partition a size, and writing past the end fails.
+  A sweep over all sizes from 1 to 15 MB of free room, with the power cut after
+  each step, showed that every try either changes nothing or ends well.
 - A computer whose firmware demands a setting must not lose it. Look for
   every way to lose it: Settings, Reset This Computer, Restore My Setup,
   Undo, a rollback by hand, the fix for another thing. Here each of them
