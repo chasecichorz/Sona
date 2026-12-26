@@ -348,6 +348,20 @@ def understood(method, params, must=False, what=""):
     return result or {}
 
 
+# Codex Access, the command codex in a terminal, asks this before the greeting.
+# It is refused, and so Codex Access knows that the server is there.
+early = subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, text=True, cwd=WORK)
+late = threading.Timer(patience, early.kill)
+late.start()
+early.stdin.write('{"id": "sona-ready", "method": "thread/loaded/list", "params": {}}\n')
+early.stdin.flush()
+answer = early.stdout.readline()
+early.stdin.close()     # that ends it
+early.wait()
+late.cancel()
+check("a question before the greeting is refused", '"sona-ready"' in answer and '"error"' in answer, answer[:300])
+
 wrong = server.start(WORK)
 check("the app server starts", wrong is None, wrong)
 check("it answers the window's greeting", wait(lambda: server.ready), " ".join(server.errors))
