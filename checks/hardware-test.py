@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 ROOT = os.path.abspath(args[0] if args else os.path.join(os.path.dirname(__file__), ".."))
@@ -452,6 +453,56 @@ f = found(s)
 said, settings, _ = fix("nvidia", works=None)
 check("Hardware with Secure Boot on: only says what to do",
       "Secure Boot" in said and "firmware" in said and settings == before, said)
+
+# While Secure Boot is on, a Sona without that setting would not start any
+# more. So nothing in Sona Manager takes it away then.
+SECURE = "sona.secureBoot.enable"
+manager.setting_info = lambda name: {"name": name, "loc": name.split(".")}
+manager.check_value = lambda item, value: value
+
+
+def change(value, on, hardware=None):
+    """(what it says, whether it is still in the settings), after a change of
+    the setting with Secure Boot on or off in the firmware."""
+    manager.save_json(manager.SETTINGS_FILE, before)
+    manager.save_json(manager.HARDWARE_FILE, hardware or {})
+    manager.hardware_module = lambda: types.SimpleNamespace(secure_boot=lambda: on)
+    manager.rebuild = lambda log: True
+    try:
+        said = manager.do_set({SECURE: value}, None)
+    except RuntimeError as error:
+        said = str(error)
+    return said, manager.load_json(manager.SETTINGS_FILE, {}).get(SECURE, {}).get("value")
+
+
+for words, value in (("turned off", False), ("put back to Sona's default", manager.REMOVE)):
+    said, now = change(value, on=True)
+    check(f"with Secure Boot on, its setting can't be {words}, and it says why",
+          now is True and "would not start" in said and "firmware" in said, said)
+    said, now = change(value, on=False)
+    check(f"with Secure Boot off, it can be {words}", now is not True and said.startswith("Changed"), said)
+said, now = change(manager.REMOVE, on=True, hardware={"secure-boot": True})
+check("also when the installer turned Secure Boot support on anyway", now is None and said.startswith("Changed"), said)
+said, now = change(False, on=True, hardware={"secure-boot": True})
+check("but not turned off then either", now is True and "would not start" in said, said)
+
+manager.save_json(manager.SETTINGS_FILE, before)
+manager.nixos_dir, manager.program_base = lambda: etc, lambda: "full"
+for name in ("configuration.nix", "flake.nix"):
+    manager.write_file(f"{etc}/{name}", "{ }\n")
+for mode in ("keep-files", "everything"):
+    kept = manager.json.loads(manager.reset_files(mode)[manager.SETTINGS_FILE] or "{}")
+    check(f"a reset ({mode}) keeps it, and no other setting", kept == {SECURE: before[SECURE]}, str(kept))
+saved = os.path.join(etc, "saved")
+os.mkdir(saved)
+manager.save_json(saved + "/sona-settings.json", {"time.timeZone": {"value": "UTC"}})
+restored = manager.json.loads(manager.restore_checked(saved, lambda line: None)[manager.SETTINGS_FILE])
+check("Restore My Setup keeps it on this computer", restored.get(SECURE) == before[SECURE]
+      and restored["time.timeZone"]["value"] == "UTC", str(restored))
+manager.save_json(saved + "/sona-settings.json", before)
+manager.save_json(manager.SETTINGS_FILE, {})
+restored = manager.json.loads(manager.restore_checked(saved, lambda line: None)[manager.SETTINGS_FILE])
+check("and does not bring it to another one", restored == {}, str(restored))
 
 
 # ----- No NVIDIA driver on the disc: nouveau stays off on new cards -----

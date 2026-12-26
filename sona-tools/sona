@@ -4913,7 +4913,7 @@ def do_hardware_fix(fix_id, log):
     # A driver that Ubuntu's kernel doesn't have needs the regular one, also
     # when Secure Boot was turned on in the settings.
     settings = changed_settings()
-    other = {n: v for n, v in settings.items() if n != "sona.secureBoot.enable"}
+    other = {n: v for n, v in settings.items() if n != SECURE_BOOT}
     if found["config"].get("secure-boot", True) or other == settings:
         other = None
     if other is not None:
@@ -5560,6 +5560,8 @@ def do_braille(choice, address="", name=""):
 
 SETTINGS_LIST = "/etc/sona/settings.json"
 SETTINGS_FILE = "/etc/nixos/sona-settings.json"
+# With this one, Sona starts with Secure Boot on (secure-boot/installed.nix).
+SECURE_BOOT = "sona.secureBoot.enable"
 SYSTEM_STATE = "/etc/sona/system.json"
 # The same, for the system the computer starts with next time. It differs
 # from SYSTEM_STATE after a change that waits for a restart (how the
@@ -5918,6 +5920,11 @@ def do_set(changes, log):
             words.append(f"{name} is now {show_value(new[name]['value'])}")
     if new == settings:
         return "Nothing to change."
+    if SECURE_BOOT in changes and hardware_module().secure_boot() and not (
+            new[SECURE_BOOT]["value"] if SECURE_BOOT in new else load_json(HARDWARE_FILE, {}).get("secure-boot")):
+        raise RuntimeError("Secure Boot is on in this computer's firmware, and without this setting the "
+                           "computer would not start any more. So nothing was changed. Switch Secure Boot "
+                           "off in the settings of the firmware first.")
     if not new:
         need_flake()
         os.remove(SETTINGS_FILE)
@@ -11054,6 +11061,9 @@ def note_taken_back(gone):
 # system changes and the keyboard layout (RESET_KEEP_SETTINGS): a password
 # typed on another layout is not the same password.
 #
+# Both keep the setting for Secure Boot (SECURE_BOOT). When that is on in the
+# firmware, the computer would not start any more without it.
+#
 # The new system is made and set as the one the computer starts next; the
 # rest is done at that start, before anyone can log in (reset.nix,
 # sona-tools/sona-reset): each account's settings are put back then, when
@@ -11200,10 +11210,11 @@ def reset_files(mode):
     files[PROGRAMS_FILE] = json.dumps(
         {"base": base, "removed": ["evolution"] if base == "full" else [], "added": []},
         indent=2, sort_keys=True) + "\n"
+    stay = (SECURE_BOOT, *(RESET_KEEP_SETTINGS if mode == "keep-files" else ()))
+    kept = {k: v for k, v in changed_settings().items() if k.startswith(stay)}
+    if kept:
+        files[SETTINGS_FILE] = json.dumps(kept, indent=2, sort_keys=True) + "\n"
     if mode == "keep-files":
-        kept = {k: v for k, v in changed_settings().items() if k.startswith(RESET_KEEP_SETTINGS)}
-        if kept:
-            files[SETTINGS_FILE] = json.dumps(kept, indent=2, sort_keys=True) + "\n"
         return files
     # Remove everything: no accounts left in the setup either.
     directory = nixos_dir()
@@ -12686,8 +12697,8 @@ def restore_system(source, log):
 
 
 # Settings that belong to one computer, and are not copied to another: its
-# name, and who it logs in as (that person may not exist here).
-NOT_RESTORED = {"networking.hostName", "services.displayManager.autoLogin.user"}
+# name, who it logs in as (that person may not exist here), and how it starts.
+NOT_RESTORED = {"networking.hostName", "services.displayManager.autoLogin.user", SECURE_BOOT}
 
 
 def restore_checked(folder, log):
@@ -12786,8 +12797,8 @@ def restore_checked(folder, log):
                 except RuntimeError:
                     log(f"Skipped the setting {name}: its saved value isn't one it "
                         "can have.")
-        # This computer keeps its own name and its own automatic-login
-        # person. Skipping the saved ones is not enough for that: the file
+        # This computer keeps its own name, its own automatic-login person
+        # and the like. Skipping the saved ones is not enough for that: the file
         # made here takes the place of this computer's, so what this
         # computer has for them is carried over into it.
         here = load_json(SETTINGS_FILE, {})

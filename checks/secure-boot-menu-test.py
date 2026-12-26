@@ -106,7 +106,8 @@ class Computer:
         return system
 
     def install(self, system=None, cut_after=None):
-        """What NixOS does: (exit code, what it said)."""
+        """What NixOS does: (exit code, what it said). system: "--may-go"
+        only asks whether this menu may go."""
         said = io.StringIO()
         self.steps, self.cut_after = 0, cut_after
         put(self.home + "/settings.json", json.dumps(self.settings))
@@ -390,7 +391,19 @@ check("after, it does", c.starts() == c.menu()[0][0] and titles(c)[0] == "Sona, 
 check("the old menu is gone, from the firmware's list too",
       files(c) == sorted([*START_FILES, "loader/loader.conf"]) and [e[0] for e in c.list.values()] == ["Sona"],
       (files(c), c.list))
-# What NixOS's own tool does then, and what the wrapper around it does next (installed.nix).
+# Before NixOS's own tool puts the old menu back, the wrapper around it asks (installed.nix).
+SWITCH = c.home + "/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+put(SWITCH, b"\6\0\0\0\1")
+there = files(c)
+code, said = c.install("--may-go")
+check("with Secure Boot on, this menu may not go: nothing would start any more",
+      code == 1 and "would not start" in said and "firmware" in said and files(c) == there, said)
+put(SWITCH, b"\6\0\0\0\0")
+code, said = c.install("--may-go")
+check("with Secure Boot off, it may", code == 0 and not said and files(c) == there, said)
+os.remove(SWITCH)
+check("so it may when the firmware doesn't say", c.install("--may-go") == (0, "") and files(c) == there)
+# What NixOS's own tool does then, and what the wrapper does next.
 regular(c, "three")
 code, said = c.install()
 check("back again, this menu is gone, from the firmware's list too",

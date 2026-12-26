@@ -3,6 +3,9 @@
 
     install-loader.py SETTINGS.json SYSTEM   NixOS runs this each time a version
                                              of the system is installed or chosen
+    install-loader.py SETTINGS.json --may-go  before NixOS's own menu takes its
+                                             place: refuses while Secure Boot is
+                                             on, which would not start that one
     install-loader.py SETTINGS.json          takes the menu away again, after
                                              NixOS's own took its place
 
@@ -66,6 +69,7 @@ REGULAR = ("EFI/nixos/*", "loader/entries/nixos-*.conf")
 # This much stays free on the start partition.
 SPARE = 3 << 20
 FIRMWARE = "/sys/firmware/efi/efivars"
+SECURE_BOOT = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 UNLISTED = "It still finds Sona by itself if there is no other system."
 
 
@@ -414,6 +418,14 @@ def install(settings, system):
     os.sync()
 
 
+def may_go():
+    with contextlib.suppress(OSError), open(f"{FIRMWARE}/{SECURE_BOOT}", "rb") as f:
+        if f.read()[4:] == b"\1":
+            raise Trouble("Secure Boot is on in the computer's firmware, and this version of the system has no support "
+                          "for it. The computer would not start any more. Nothing was changed. Switch Secure Boot off "
+                          "in the settings of the firmware first.")
+
+
 def take_away(settings):
     for name in ("grubx64.efi", "mmx64.efi"):
         if same(f"{FALLBACK}/{name}", f"{HOME}/{name}"):
@@ -433,7 +445,9 @@ def main():
     try:
         if not (os.path.ismount(".") or os.path.isdir("EFI")):
             raise Trouble(f"{settings['esp']} is not a start partition.")
-        if len(sys.argv) > 2:
+        if sys.argv[2:] == ["--may-go"]:
+            may_go()
+        elif len(sys.argv) > 2:
             install(settings, sys.argv[2])
         else:
             take_away(settings)

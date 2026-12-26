@@ -13,7 +13,8 @@ or, to keep the serial lines, pictures and sound:
 Three machines run at once, each with the disk as it is after installing:
 
 1. Secure Boot on. The first start, by the firmware itself. An update. A
-   kernel that isn't signed is refused. What a pretend Windows and a pretend
+   kernel that isn't signed is refused, and so is a system without support for
+   Secure Boot. What a pretend Windows and a pretend
    Ubuntu have on the start partition stays. The update runs, from the entry
    "Sona" on the firmware's list. Its kernel is broken then: the version before
    it starts by itself. Windows starts with "Restart into Windows", and with W in
@@ -157,8 +158,12 @@ def secure(c):
         code, said = c.change(m, "unsigned")
         check(code != 0 and "not signed by Canonical" in said and m.run(f"cat {MENU}")[1] == menu,
               "a kernel that isn't signed is refused, and the menu stays as it was", said)
+        code, said = c.change(m, "regular")
+        check(code != 0 and "would not start any more" in said and m.run(f"cat {MENU}")[1] == menu
+              and "systemd" not in m.run("cd /boot && find . -type f")[1],
+              "support for Secure Boot can't be turned off while it is on", said)
         # As after a failed update.
-        code, said = m.run(f"nix-env -p {PROFILE} --rollback && {PROFILE}/bin/switch-to-configuration boot")
+        code, said = m.run(f"nix-env -p {PROFILE} --switch-generation 2 && {PROFILE}/bin/switch-to-configuration boot")
         check(code == 0 and m.run("ls /boot/EFI/sona")[1].split() == ["grub.cfg", "grubx64.efi", "mmx64.efi", "shimx64.efi"],
               "the start partition has no kernels", said)
         m.turn_off()

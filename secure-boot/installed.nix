@@ -55,7 +55,8 @@ in
       description = ''
         Start with Secure Boot on, with the start files and the Linux kernel
         that Ubuntu has signed. Turn this on, restart, and only then turn on
-        Secure Boot in the settings of the computer's firmware. Drivers that
+        Secure Boot in the settings of the computer's firmware. The other way
+        round, turn Secure Boot off there first, and then this. Drivers that
         are not part of Ubuntu's kernel don't work with it: NVIDIA's own, and
         Broadcom's for some Wi-Fi cards.
       '';
@@ -67,9 +68,10 @@ in
     };
   };
 
-  # When it was on until now, NixOS's own boot menu (systemd-boot) has to be
-  # put in place anew, as on a new computer. An update of it alone would stop
-  # at a start partition where it isn't. After that, this one goes.
+  # When it was on until now, NixOS's own boot menu (systemd-boot) takes the
+  # place of this one. Not while Secure Boot is on, which would refuse that
+  # menu. It has to be put in place anew, as on a new computer: an update of it
+  # alone would stop at a start partition where it isn't. Then this one goes.
   options.system.build.installBootLoader = lib.mkOption {
     apply =
       install:
@@ -78,6 +80,7 @@ in
       else
         pkgs.writeShellScript "install-boot-menu" ''
           if [ -e ${loader.efi.efiSysMountPoint}/EFI/sona/grub.cfg ]; then
+            ${bootMenu { }} --may-go || exit
             NIXOS_INSTALL_BOOTLOADER=1 ${install} "$@" || exit
             exec ${bootMenu { }}
           fi
