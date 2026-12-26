@@ -136,6 +136,8 @@ link = os.path.join(os.environ["PROFILES"], f"system-{n}-link")
 if not os.path.lexists(link):
     os.symlink("/nix/store/made-by-run-%d" % n, link)
 print("building the flake...", flush=True)
+if n <= plan["parts"]:      # one more part comes to the new disk
+    open(os.path.join(os.path.dirname(os.path.dirname(etc)), "nix/store/part-%d" % n), "w").close()
 words = plan["messages"][min(n, len(plan["messages"])) - 1]
 if plan["goes on"] and n == 1:
     go_on(*plan["goes on"], words)
@@ -150,7 +152,7 @@ sys.exit(plan["install"][n - 1])
 
 def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pins=None, full=False, messages=b"",
           leaves=False, no_room=None, goes_on=None, slow=None, store="y", sona="y", minute=0.5, recipes=(),
-          choice=None, programs=True):
+          choice=None, programs=True, parts=0):
     """Starts one installation. DISCS: the flake.lock on the disc; MADE: the
     one Nix writes; INSTALL: the exit status of each nixos-install; PINS: the
     list of app versions; FULL: from the full disc; MESSAGES: what Nix
@@ -160,7 +162,7 @@ def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pin
     until it is stopped ("deaf" or not, "loud" or not); SLOW: the command of
     Nix ("lock" or "gc") that does so; STORE, SONA: GitHub's; RECIPES: those in
     the new computer's store; CHOICE: its programs; PROGRAMS: the disc has the
-    list of all that there are."""
+    list of all that there are; PARTS: so many tries bring a new part each."""
     if os.path.isdir(ETC):
         os.chmod(ETC, 0o755)
     shutil.rmtree(ROOT, ignore_errors=True)
@@ -185,7 +187,7 @@ def begin(discs, made, install, commit=NEW, more=("--flake", ETC + "#sona"), pin
     with open(os.path.join(SCRATCH, "plan"), "w") as f:
         json.dump({"lock": made, "install": install, "leaves": leaves,
                    "messages": [m.decode() for m in (messages if isinstance(messages, list) else [messages])],
-                   "full": no_room, "goes on": goes_on, "slow": slow, "stores": f"{STORE}/ {SONA}"}, f)
+                   "full": no_room, "goes on": goes_on, "slow": slow, "stores": f"{STORE}/ {SONA}", "parts": parts}, f)
     GitHub.commit, GitHub.pins, GitHub.asked, GitHub.store, GitHub.sona = commit, pins, [], store, sona
     return subprocess.Popen([sys.executable, PROGRAM, "--no-root-passwd", "--root", ROOT, "--log-format",
                              "internal-json", *more], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -257,6 +259,7 @@ def less_at_once(memory=None, cores=None):
     if memory:
         os.sysconf = lambda name: {"SC_PAGE_SIZE": 4096, "SC_PHYS_PAGES": int(memory * 2**30 / 4096)}[name]
         os.cpu_count = lambda: cores
+    newest.TOLD.clear()
     try:
         newest.less_at_once()
     finally:
@@ -386,6 +389,8 @@ check("the installer counts its percentages anew", done.stdout.splitlines().coun
 SONAS = fault(f"unable to download '{SONA}/8pga4pj15p7y.narinfo': Could not resolve hostname (6)")
 # When it has to make many parts itself, it makes less at the same time.
 LESS = less_at_once()
+MEMORY = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+HALF, QUARTER = (less_at_once(MEMORY / n, os.cpu_count()) for n in (2, 4))
 WITHOUT_SONA = {"substituters": f"{STORE}/", **LESS}
 done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, messages=[SONAS, b""])
 check("only for a moment, and it was a file of Sona's own store: it goes on at once", done.returncode == 0
@@ -397,6 +402,13 @@ done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, sona="n", 
 check("for longer: it goes on without that one, and says so once", done.returncode == 0 and said == [
     NEWER, "Sona's own server does not answer. This computer now makes the parts from there itself, which takes longer."]
       and [c["told"] for c in installs] == [{}] + [WITHOUT_SONA] * 2, (said, installs))
+done, said, calls, installs = run(DISC, NEWEST, [1, 1, 1, 0], pins=PINS, messages=[SONAS, SONAS, SONAS, b""], parts=1)
+check("Sona's own server answers, but does not give the parts, twice in a row: it goes on without that one, too",
+      done.returncode == 0 and len(said) == 2 and said[1].startswith("Sona's own server does not answer.")
+      and [c["told"] for c in installs] == [{}] * 3 + [WITHOUT_SONA], (said, installs))
+done, said, calls, installs = run(DISC, NEWEST, [1, 1, 1, 0], pins=PINS, messages=[SONAS, SONAS, SONAS, b""], parts=3)
+check("but not when there were new parts each time: then it was the connection", done.returncode == 0
+      and said == [NEWER] and [c["told"] for c in installs] == [{}] * 4, (said, installs))
 done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, sona="n", store="yyny", minute=0.1, messages=[
     SONAS, fault(f"unable to download '{STORE}{PART}': Timeout (28)"), b""])
 check("NixOS's store is always asked", done.returncode == 0 and len(said) == 4 and said[2:] == [GONE, BACK]
@@ -427,10 +439,17 @@ check("for good: it ends, and says why", done.returncode == 1 and len(installs) 
       and done.stdout.splitlines()[-1] == reasons[0], done.stdout)
 check("and meanwhile that it still waits", len(said) > 3 and all(
     line == "Still no connection to the internet. Minutes so far: 0." for line in said[2:]), said)
-done, said, calls, installs = run(DISC, NEWEST, [1] * 20, pins=PINS, messages=fault(
-    f"unable to download '{STORE}{PART}': HTTP error 503"))
-check("again and again: at some time it is enough", done.returncode == 1 and [c["lock"] for c in installs] == [
-    NEWEST] * 11 + [DISC] and "The newest Sona could not be installed." in said[1], (said, len(installs)))
+done, said, calls, installs = run(DISC, NEWEST, [1], pins=PINS, store="n", minute=0.02)
+check("from the beginning, and for good: the same, after one hour and not two", done.returncode == 1 and not installs
+      and said.count(GONE) == 1 and done.stdout.splitlines()[-1] == reasons[0], done.stdout)
+BAD = fault(f"unable to download '{STORE}{PART}': HTTP error 503")
+done, said, calls, installs = run(DISC, NEWEST, [1] * 30, pins=PINS, messages=BAD)
+check("again and again: at some time it is enough, and the disc's Sona has as many tries", done.returncode == 1
+      and [c["lock"] for c in installs] == [NEWEST] * 11 + [DISC] * 11
+      and "The newest Sona could not be installed." in said[1], (said, len(installs)))
+done, said, calls, installs = run(DISC, NEWEST, [1] * 15 + [0], pins=PINS, messages=[BAD] * 15 + [b""], parts=15)
+check("but tries that brought something new do not count", done.returncode == 0 and len(said) == 1
+      and [c["lock"] for c in installs] == [NEWEST] * 16, (said, len(installs)))
 done, said, calls, installs = run(DISC, NEWEST, [0], full=True, store="n", messages=fault(
     f"unable to download '{STORE}/nix-cache-info{EMPTY}", level=1))
 check("the full disc does without it", done.returncode == 0 and len(installs) == 1 and GONE not in said, said)
@@ -457,27 +476,32 @@ def without(*programs):
 
 MUD_FAILS = failed(FILE, STEAM, MUD, PATH, SYSTEM)
 done, said, calls, installs = run(DISC, NEWEST, [1, 0], pins=PINS, recipes=ALL, choice=WISH, messages=[MUD_FAILS, b""])
-check("Sona is installed without it", done.returncode == 0 and [(c["lock"], c["pins"], c["choice"]) for c in installs]
-      == [(NEWEST, PINS, WISH), (NEWEST, PINS, without("sona-mud"))], installs)
+check("only once, as when the connection was gone for a moment: nothing is left out", done.returncode == 0
+      and said == [NEWER] and [(c["lock"], c["choice"]) for c in installs] == [(NEWEST, WISH)] * 2, (said, installs))
+done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, recipes=ALL, choice=WISH, messages=[MUD_FAILS] * 2 + [b""])
+check("twice: Sona is installed without it", done.returncode == 0 and [(c["lock"], c["pins"], c["choice"]) for c in installs]
+      == [(NEWEST, PINS, WISH)] * 2 + [(NEWEST, PINS, without("sona-mud"))], installs)
 check("and says so, at once and at the end", said == [
     NEWER, "Sona MUD could not be downloaded just now. Sona is installed without it. You can add it later in Sona "
     "Manager, Installed Programs.", "Not installed, because the download failed: Sona MUD. Sona Manager, Installed "
     "Programs, adds what is missing."], said)
-check("the installer counts its percentages anew", done.stdout.splitlines().count("SONA-AGAIN") == 1)
-done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, recipes=ALL, messages=[
-    failed(TT_FILE, TEAMTALK, BOT, PATH, SYSTEM), failed(ZIP, RS, PATH, SYSTEM), b""])
-check("a file that two programs need, then another one", done.returncode == 0 and [c["choice"] for c in installs] == [
-    None, {"base": "full", "removed": ["teamtalk", "sona-teamtalk-bot"]},
-    {"base": "full", "removed": ["teamtalk", "sona-teamtalk-bot", "rs-games"]}], installs)
+check("the installer counts its percentages anew", done.stdout.splitlines().count("SONA-AGAIN") == 2)
+TT_FAILS, RS_FAILS = failed(TT_FILE, TEAMTALK, BOT, PATH, SYSTEM), failed(ZIP, RS, PATH, SYSTEM)
+done, said, calls, installs = run(DISC, NEWEST, [1] * 4 + [0], pins=PINS, recipes=ALL, messages=[
+    TT_FAILS, RS_FAILS, TT_FAILS, RS_FAILS, b""])
+check("a file that two programs need, and another one", done.returncode == 0 and [c["choice"] for c in installs] == [
+    None] * 3 + [{"base": "full", "removed": ["teamtalk", "sona-teamtalk-bot"]},
+                 {"base": "full", "removed": ["teamtalk", "sona-teamtalk-bot", "rs-games"]}], installs)
 check("all are named", said[1].startswith("TeamTalk and Sona TeamTalk Bot could not be downloaded just now. Sona is "
       "installed without them. You can add them later") and said[2].startswith("RS Games could not") and said[3]
       == "Not installed, because the download failed: TeamTalk, Sona TeamTalk Bot and RS Games. Sona Manager, "
       "Installed Programs, adds what is missing.", said)
-done, said, calls, installs = run(DISC, NEWEST, [1, 1, 0], pins=PINS, recipes=ALL, choice=WISH, messages=MUD_FAILS)
-check("it is needed all the same: then the disc's Sona is tried, also without it", done.returncode == 0
-      and [(c["lock"], c["choice"]) for c in installs] == [
-          (NEWEST, WISH), (NEWEST, without("sona-mud")), (DISC, without("sona-mud"))]
-      and said[2].startswith("The newest Sona could not be installed."), (said, installs))
+for choice in (WISH, None):
+    done, said, calls, installs = run(DISC, NEWEST, [1, 1, 1, 0], pins=PINS, recipes=ALL, choice=choice, messages=[MUD_FAILS] * 3 + [b""])
+    less = without("sona-mud") if choice else {"base": "full", "removed": ["sona-mud"]}
+    check("it is needed all the same: then the disc's Sona is tried, with all of its programs", done.returncode == 0
+          and [(c["lock"], c["choice"]) for c in installs] == [(NEWEST, choice)] * 2 + [(NEWEST, less), (DISC, choice)]
+          and len(said) == 3 and said[2].startswith("The newest Sona could not be installed."), (said, installs))
 BIG = [recipe(letter, f"app-{letter}-1", FILE) for letter in "abcdf"]
 for what, messages, more in (
         ("something could not be built", failed(MUD, PATH, SYSTEM), {}),
@@ -492,9 +516,11 @@ for what, messages, more in (
 
 print("The memory is full, and the kernel ends Nix:")
 FULL = "The memory of this computer was full. The installation goes on, and does less at the same time."
-done, said, calls, installs = run(DISC, NEWEST, [137, 137, 0], pins=PINS)
-check("it goes on with the same, and does less at the same time", done.returncode == 0 and said == [NEWER, FULL, FULL]
-      and [(c["lock"], c["told"]) for c in installs] == [(NEWEST, {}), (NEWEST, LESS), (NEWEST, LESS)], (said, installs))
+done, said, calls, installs = run(DISC, NEWEST, [137, 137, 137, 0], pins=PINS)
+check("it goes on with the same, and does less at the same time, and less again", done.returncode == 0
+      and said == [NEWER] + [FULL] * 3 and [(c["lock"], c["told"]) for c in installs] == [
+          (NEWEST, {}), (NEWEST, LESS), (NEWEST, HALF), (NEWEST, QUARTER)], (said, installs))
+check("the installer counts its percentages anew each time", done.stdout.splitlines().count("SONA-AGAIN") == 3)
 check("what is made by then is kept", "system-1-link" in installs[2]["links"] and not any("gc" in c["args"] for c in calls))
 done, said, calls, installs = run(DISC, NEWEST, [137] * 9, pins=PINS)
 check("again and again: it ends, and says why", done.returncode == 137 and len(installs) == 4
@@ -650,7 +676,7 @@ for what, lost, *messages in (
         ("nor another fault", False, fault("no room"), nix(action="msg", level=0), b"unable to download 'x/nar/y'\n")):
     count = newest.Nix()
     shown = count.read(b"".join(messages))
-    check(what, count.lost == lost and len(count.faults) == len([line for line in shown if line.startswith("error:")]),
+    check(what, count.lost == (messages[0].split(b"'")[1].decode() if lost else "") and len(count.faults) == len([line for line in shown if line.startswith("error:")]),
           (count.lost, count.faults))
 
 whole, pieces, parts = newest.Nix(), newest.Nix(), (START + SOURCES, SYSTEM, SMALL + copy(300, "large", 10 * GB))

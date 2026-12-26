@@ -24,12 +24,12 @@ and
      so a Wi-Fi that dropped for a moment ended the whole installation. When
      only Sona's own server is gone, what that has is made here instead, with
      as much at the same time as the computer's memory allows;
-  5. leaves out the programs that can't be downloaded just then. Some of
-     Sona's programs may only be passed on by their makers, so their files
-     come from half a dozen other servers, and one of those that did not
-     answer ended it too. Such a program is noted as removed in the new
-     computer's settings (sona-programs.json), and Sona Manager can put it
-     back.
+  5. leaves out the programs that can't be downloaded just then, not even
+     the second time. Some of Sona's programs may only be passed on by their
+     makers, so their files come from half a dozen other servers, and one of
+     those that did not answer ended it too. Such a program is noted as
+     removed in the new computer's settings (sona-programs.json), and Sona
+     Manager can put it back.
 
 Whatever ends an installation, the disk is erased by then.
 
@@ -74,8 +74,11 @@ STORE = os.environ.get("SONA_NIXOS_STORE", "https://cache.nixos.org")
 # sixty times as long. A little less than a minute, or sona-install-speech
 # would say "Still working" in between.
 MINUTE = float(os.environ.get("SONA_MINUTE", "55"))
-# What Nix is told beside the disc's own settings (tell_nix).
-TOLD = {}
+# What Nix is told beside the disc's own settings (tell_nix), and how many
+# times less at once than fits, because the memory was full all the same.
+TOLD, SHARE = {}, 1
+# After so many tries in a row that brought not one new part, it is enough.
+VAIN = 10
 # With less room than this on the new disk, a download may have failed for that.
 ROOM = 500_000_000
 # A recipe (.drv) of Nix's: how a fault names it, and how one begins that makes
@@ -268,7 +271,7 @@ class Nix:
         self.before = None      # bytes copied before the new system was known
         self.done = 0.0         # how far it is, from 0 to 1; never less than before
         self.faults = []        # the first line of each fault
-        self.lost = False       # the connection to the internet is gone
+        self.lost = ""          # what it gave up, because the connection is gone
 
     def read(self, piece):
         """The lines to show from the next PIECE of what Nix wrote."""
@@ -306,7 +309,8 @@ class Nix:
                 return self.plain(told.get("text"), told.get("level", 9) <= 3)
             if action == "msg":
                 words = self.plain(told.get("msg"), told.get("level", 9) <= 1)
-                self.lost = self.lost or bool(self.GIVEN_UP.match("\n".join(words)))
+                given_up = self.GIVEN_UP.match("\n".join(words))
+                self.lost = self.lost or (given_up.group(1) if given_up else "")
                 return words
             kind = self.kinds.get(number)
             if action == "stop":
@@ -523,21 +527,27 @@ def tell_nix(**settings):
     os.environ["NIX_CONFIG"] = "".join(f"{name} = {value}\n" for name, value in TOLD.items() if value)
 
 
-def less_at_once():
+def less_at_once(still_full=False):
     """Has Nix make only so much at the same time as fits into the memory, 2
     GB for each process. Left alone, a computer with six cores makes six
     parts, each with six processes, while Nix itself holds 4 GB: 6 GB of
-    memory were full, and that ended the installation."""
-    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    memory were full, and that ended the installation. STILL_FULL: so they
+    were with that, too, and now it is half as much."""
+    global SHARE
+    if still_full and "max-jobs" in TOLD:
+        SHARE *= 2
+    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30 / SHARE
     parts = max(1, int(memory / 8))
     tell_nix(max_jobs=parts, cores=max(1, min(os.cpu_count() or 1, int(memory / 2 / parts))))
 
 
-def only_stores_that_answer():
+def only_stores_that_answer(in_vain):
     """Nix ends with a fault when a store that answered it before is down,
     although it can do without: what Sona's own store has can be made here. So
     one that is silent for three minutes is left out until it answers again.
-    Never NixOS's: then Nix would make everything itself, for hours."""
+    Never NixOS's: then Nix would make everything itself, for hours. IN_VAIN:
+    what Nix could not get time and again. The store that it is in is as good
+    as down, although it answers here."""
     left_out = TOLD.get("substituters")
     tell_nix(substituters=None)
     try:
@@ -547,7 +557,8 @@ def only_stores_that_answer():
         return
     until = time.monotonic() + 3 * MINUTE
     while (silent := [store for store in stores if store.startswith("http") and not store.startswith(STORE)
-                      and not answers(store.rstrip("/"))]) and not left_out and time.monotonic() < until:
+                      and (in_vain.startswith(store) or not answers(store.rstrip("/")))]) \
+            and not left_out and not in_vain and time.monotonic() < until:
         time.sleep(min(5, MINUTE / 2))
     if silent:
         log("without the stores that do not answer: " + " ".join(silent))
@@ -577,15 +588,21 @@ def not_downloaded(recipes):
             if packages & {program["id"], *program["commands"]}}
 
 
-def go_without(root, folder, recipes, left_out):
+def go_without(root, folder, recipes, left_out, missed):
     """Leaves out the programs that can't be downloaded now, and says so.
-    LEFT_OUT: those that are left out already, and then these too. False when
-    that is not what went wrong."""
+    LEFT_OUT: those that are left out already, and then these too. MISSED:
+    what failed before. What fails for the first time only goes in there, and
+    is tried once more: the connection may have been gone for a moment. False
+    when that is not what went wrong."""
     try:
         programs = {program: name for program, name in not_downloaded(recipes).items() if program not in left_out}
         # What more than a few need is a part of NixOS, not one maker's file.
         if not 0 < len(programs) <= 5 or shutil.disk_usage(root).free < ROOM:
             return False
+        if not missed.issuperset(recipes):
+            missed.update(recipes)
+            log(f"tried once more, before it is left out: {in_words(programs.values())}")
+            return True
         choice = json.loads(text_of(folder, CHOICE) or '{"base": "full"}')
         choice["removed"] = [*choice.get("removed", []), *programs]
         put(folder, {CHOICE: json.dumps(choice, indent=2) + "\n"})
@@ -599,41 +616,57 @@ def go_without(root, folder, recipes, left_out):
     return True
 
 
+def parts(root):
+    """How many parts of Sona are on the new disk by now."""
+    try:
+        return len(os.listdir(os.path.join(root, "nix/store")))
+    except OSError:
+        return 0
+
+
 def tell_why(reason):
     """The installer takes this for the reason, before anything Nix says."""
     log("The reason: " + reason)
+
+
+def tell_why_no_connection():
+    tell_why("There is no connection to the internet any more, and not everything was downloaded.")
 
 
 def main(argv):
     root = after(argv, "--root") or "/mnt"
     folder = (after(argv, "--flake") or "").split("#")[0].removeprefix("path:")
     files, discs = {}, {}
-    # So many times it begins again because the connection was gone.
-    again = 10 if folder and not os.path.exists(FULL_DISC) else 0
+    # Whether it waits for the internet, and goes on when that is back.
+    waits = bool(folder) and not os.path.exists(FULL_DISC)
+    if waits and not back():
+        tell_why_no_connection()
+        return 1
     if folder:
         try:
-            if again:
-                back()
             files = newest(folder)
-            discs = {name: text_of(folder, name) for name in files}
+            # And the choice of programs, which changes when one is left out.
+            discs = {name: text_of(folder, name) for name in (*files, CHOICE)}
             put(folder, files)
         except Exception as trouble:    # the same
             log(f"the disc's Sona is installed: {trouble!r}")
             put_back(folder, discs)
             files = {}
-    there, left_out = generations(root), {}
+    there, left_out, missed = generations(root), {}, set()
     full = 3    # so many times it goes on after the memory was full
+    vain, have = 0, parts(root)
     while (status := install(argv, messages := Nix())) > 0:
         recipes = {path: text_of(root, path[1:]) or "" for path in RECIPE.findall("\n".join(messages.faults))}
-        if again and (messages.lost or not connected()):
+        had, have = have, parts(root)
+        if waits and vain < VAIN and (messages.lost or not connected()):
             if not back():
-                tell_why("There is no connection to the internet any more, and not everything was downloaded.")
+                tell_why_no_connection()
                 break
-            only_stores_that_answer()
-            again -= 1
+            vain = 0 if have > had else vain + 1
+            only_stores_that_answer(messages.lost if vain > 1 else "")
             print("SONA-AGAIN", flush=True)
             continue
-        if folder and recipes and go_without(root, folder, recipes, left_out):
+        if folder and recipes and go_without(root, folder, recipes, left_out, missed):
             print("SONA-AGAIN", flush=True)
             continue
         if status == 128 + signal.SIGKILL:
@@ -643,7 +676,7 @@ def main(argv):
                 tell_why("The memory of this computer was full.")
                 break
             full -= 1
-            less_at_once()
+            less_at_once(still_full=True)
             say("The memory of this computer was full. The installation goes on, and does less at the same time.")
             print("SONA-AGAIN", flush=True)
             continue
@@ -661,7 +694,9 @@ def main(argv):
         else:
             say("The newest versions of the apps could not be installed. Now the ones on this disc are "
                 "tried. The first update brings what is newer.")
-        files = {}
+        # It may well have what the newest one could not get.
+        files, vain = {}, 0
+        left_out.clear()
         # What the first try left on the new disk goes, so that the start menu
         # does not offer it and the second try has the room. First of all: the
         # disk may be full, and then not even a small file can be written.
