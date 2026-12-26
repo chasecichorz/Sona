@@ -71,10 +71,15 @@ settings("modules/users.conf",
          ("allowWeakPasswords: true\nallowWeakPasswordsDefault: false\n", "allowWeakPasswords: false\n"))
 #     Erasing the disk no longer asks for swap space and a file system: Sona
 #     swaps to compressed memory (zram, sona.nix) and uses ext4. Whoever
-#     wants others finds them all under "Manual partitioning".
+#     wants others finds them all under "Manual partitioning". Only the four
+#     buttons for volume groups (LVM) are gone there: a new group whose name
+#     comes before the disks' own closed the installer, and after a change on
+#     another disk a group could get the wrong partition. Volume groups that
+#     exist already are still in the list of disks.
 settings("modules/partition.conf",
          ("    - none\n    - small\n    - suspend\n", "    - none\n"),
-         ("    - ext4\n    - btrfs\n    - xfs\n    - f2fs\n", "    - ext4\n"))
+         ("    - ext4\n    - btrfs\n    - xfs\n    - f2fs\n", "    - ext4\n"),
+         ("showNotEncryptedBootMessage: false\n", "showNotEncryptedBootMessage: false\nlvm:\n    enable: false\n"))
 #     At the end, "Done" restarts the computer, unless that is unticked. No
 #     notification: sona-install-speech says that Sona is ready, and both
 #     at once could not be understood.
