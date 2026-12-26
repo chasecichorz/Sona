@@ -134,7 +134,7 @@ def shim_for_all(pin):
     return OLD_KEY in signers.decode(errors="replace").split("signature 2\n")[0]
 
 
-def choose(entries, have, fits=shim_for_all):
+def choose(entries, have, fits):
     """The four packages for Sona, as ubuntu.json names them. entries: what
     Ubuntu's lists have; have: what Sona has now; fits: may Sona have this
     shim?"""
@@ -211,7 +211,7 @@ def main(arguments):
         with concurrent.futures.ThreadPoolExecutor() as pool:
             asked = [pool.submit(packages, suite, Path(folder)) for suite in suites]
             entries = [entry for answer in asked for entry in answer.result()]
-    chosen = choose(entries, have)
+    chosen = choose(entries, have, shim_for_all)
     if all(chosen[key] == have[key] for key in chosen):
         say(f"Sona has the newest already: {words(chosen)}.")
         return
