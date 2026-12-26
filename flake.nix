@@ -1053,6 +1053,8 @@
                 users = [ "sona" ];
                 modules = [ testMachine ];
               };
+              # A second person, with programs from Flathub of their own.
+              users.users.mia.isNormalUser = true;
               # The nightly update, which the test starts by hand.
               sona.services.autoupdate = true;
               systemd.timers.sona-auto-update.wantedBy = nixpkgs.lib.mkForce [ ];

@@ -3525,12 +3525,19 @@ shortcuts for those same buttons.
   Claude Code, Codex and Antigravity are not waited for: the new one
   runs the next time you start it.) One that can't be updated on this
   computer keeps the version it has, and is tried again two days later.
+  Your programs from Flathub are updated with them, and with every
+  update of Sona. One that is open goes on as it is; the new one runs
+  the next time you start it. Everyone on the computer hears only of
+  their own. In a terminal, without a password: sona update flathub.
   "Update apps by myself every day" does the same quietly every day,
   between noon and 4 PM (or at the next start if the computer was off);
   it is on unless you turn it off. App updates ask nothing and show no
   "update available"; each one is in Recent Changes, where it can be
   taken back. A version you took back doesn't come again by itself; the
-  next newer one does. Afterwards a short notification says which apps
+  next newer one does. (Programs from Flathub are not part of the
+  system, so Recent Changes doesn't have them. They are not fetched by
+  themselves while the connection is paid for by the amount, such as a
+  phone's.) Afterwards a short notification says which apps
   were updated ("Postroom was updated."); Do not disturb keeps it
   silent, and "Tell me when apps were updated by themselves" turns it
   off for you. In a terminal: sona update apps updates the apps now,
@@ -4064,7 +4071,7 @@ press Enter or Space; it asks before changing anything.
 - Bluetooth, Printing, Fingerprint reader, Braille displays: On.
 - Flatpak: many more programs from Flathub. When it is on, Find programs
   also searches Flathub, and Flathub programs install for your account
-  without a password. Off.
+  without a password. They are updated with your other apps. Off.
 - Tailscale: reach your computers from anywhere. After switching it on,
   press Sign in to Tailscale, below the list: your web browser opens
   Tailscale's sign-in page, and Sona Manager shows its address to copy.
@@ -4410,6 +4417,13 @@ back like any other. While the computer runs an older version from the
 boot menu, the apps stay as they are too. On Arch, the same buttons update
 Sona's installed app packages from Sona's repository, apart from the rest
 of Arch.
+
+The programs from Flathub are not in the system at all. Each person's are
+in their own home folder (~/.local/share/flatpak), where Flatpak installs
+and updates them. After an update of the apps or of everything, Sona
+starts "sona update flathub" as each person who has some, never as root,
+because root must not touch what is in someone's home folder. Those that
+were installed for everybody, with Flatpak itself, are updated too.
 
 Your computer's own part is in /etc/nixos:
 

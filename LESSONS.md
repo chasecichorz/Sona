@@ -1309,6 +1309,21 @@ a virtual machine.
   fixes from everybody until somebody had mended Sona's changes to it. Such
   a check is told (an issue, and a job that fails, so that GitHub sends an
   email), and holds back nothing.
+- Each way to install a program needs a way to update it. Sona Manager
+  installed programs from Flathub, but those are in the person's home
+  folder, where no update of the system comes, and nothing else updated
+  them. They stayed as they were on the day they were installed. On Arch,
+  Sona Manager said that Sona's apps update every day, and its package had
+  no timer that did it. Nobody heard of either until somebody looked, on
+  December 25, 2026: an old version makes no sound. So when you add a way
+  to install, or write that something happens by itself, put an old one on
+  a machine and see it move.
+- A program whose words you read may speak the person's language. Flatpak
+  says "Updating" on an English computer and "wird aktualisiert" on a
+  German one, where Sona then found nothing in its words. LC_ALL=C.UTF-8
+  makes it English. But look at what else the program takes from the
+  language: Flatpak also chooses which translations to download, so
+  LANGUAGE still has to name the person's (flatpak_env in sona-tools/sona).
 - An update changes the services that run updates. Sona's nightly update
   runs in a service that names Sona Manager, so nearly every update has a
   new version of it, and the switch to the new system stopped the old one,

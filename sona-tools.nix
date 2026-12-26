@@ -948,7 +948,7 @@ in
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         serviceConfig.Type = "oneshot";
-        script = "${sona-manager}/bin/sona update";
+        script = "${sona-manager}/bin/sona update --scheduled";
       };
       systemd.timers.sona-auto-update = {
         wantedBy = [ "timers.target" ];

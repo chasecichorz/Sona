@@ -10,6 +10,19 @@ says.
 December 25, 2026
 -----------------
 
+- Programs from Flathub now update by themselves, with your other apps,
+  once a day. Until now nothing updated them: they stayed as they were on
+  the day you installed them, and no update of Sona reached them. So the
+  first time can be a big one. They also come with "Update apps now" and
+  with every update of Sona. One that is open goes on as it is, and the new
+  one runs the next time you start it. A short notice names what was
+  updated, and everyone on the computer hears only of their own. If you
+  turned daily app updates off, they come only with an update of Sona, or
+  when you ask. In a terminal, without a password: sona update flathub.
+- Sona on Arch: Sona's own apps now really update by themselves every day.
+  Sona Manager has said so for a while, but on Arch nothing did it. They
+  come around noon, never while one is open, and the switch is where it
+  was: Sona Manager, Updates, Update apps by myself every day.
 - A new keyboard shortcut works as soon as you have chosen it. Often it
   did nothing until your next log in: the program that watches the keys
   was just starting again, missed that its list had changed, and went on
@@ -43,7 +56,6 @@ December 25, 2026
   see. With one account nothing changes. With Orca, its menus are now read
   from the first entry on; before, they opened in silence. It comes with
   your next update if you have Sona Telegram.
-
 - Installing Sona: a new computer now starts with the newest Sona and the
   newest apps, however old the install disc is. Before, it got the versions
   from the day the disc was made, and the first update then fetched nearly
