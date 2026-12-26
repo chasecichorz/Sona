@@ -524,6 +524,22 @@ class ArchBackend:
         known = sorted(names, key=lambda name: name not in menu)[:5]
         return f"{len(names)} packages, {say_list(sorted(known))} among them"
 
+    def holds_in_the_way(self, names):
+        """What keeps these updates from being installed, in words, or "". Sona stops the whole
+        update when a package on hold would change (transaction), so there is nothing to ask."""
+        held = sorted(self.holds().intersection(names))
+        if not held:
+            return ""
+        return (f"{say_list(held)} {'are' if len(held) > 1 else 'is'} on hold, and Arch can only be updated as a "
+                "whole, so nothing can be installed now. To update, release the hold: Sona Manager, Updates, "
+                "Hold a package or release a hold.")
+
+    @staticmethod
+    def updated_since(when):
+        """Whether the whole system was updated since then, also with pacman or an AUR helper."""
+        last = last_full_update()
+        return last is not None and last.timestamp() > when
+
     def updates(self):
         self.left_out = []
         # pacman-contrib uses a separate sync database. Never run pacman -Sy.

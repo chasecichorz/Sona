@@ -3639,8 +3639,10 @@ for details of the last transaction. AUR helpers are outside this tool.
 
 Use Updates to hold a package that breaks speech. Or type sona hold NAME,
 sona holds and sona unhold NAME. If a held package would change, Manager
-stops the entire transaction. Running pacman outside Manager bypasses
-these holds. Nightly updates are off unless you turn them on in Services.
+stops the entire transaction, so nothing else is updated either. A notice
+after you log in tells you so, once a week, until you release the hold.
+Running pacman outside Manager bypasses these holds. Nightly updates are
+off unless you turn them on in Services.
 
 Recovery is optional. Without a configured Snapper root, there are no
 automatic restore points. With a Btrfs root config, Manager makes one
