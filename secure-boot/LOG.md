@@ -1,9 +1,8 @@
 # Sona Secure Boot work log
 
-Read this file first when picking up the experiment. Work in the
-sona-ubuntu-boot worktree on the ubuntu-secure-boot branch, starting from
-f2dfa03. Read AGENTS.md, ai-rules/on-a-sona-computer.md and LESSONS.md.
-Keep this log current after each test. Local work only.
+Read this file first when picking up the work. The newest part is at the
+end. Read AGENTS.md, ai-rules/on-a-sona-computer.md and LESSONS.md too.
+Keep this log current after each test.
 
 ## 2026-12-20. First experiment
 
@@ -240,3 +239,51 @@ Not tested: real hardware, the installer's windows themselves (the test
 runs the same steps), Full Sona, a computer that already has Ubuntu, a
 computer that trusts only Microsoft's 2023 key, and the Windows
 installer (it still refuses Secure Boot).
+
+## 2026-12-26. One disc for every computer: the plan
+
+Chase asked for a Sona that starts with Secure Boot on, with what Ubuntu
+has signed, and that still works on PCs of about 2014.
+
+Nobody gets Ubuntu's signing key. "Ubuntu's keys" means: Sona passes on,
+unchanged, the files that Ubuntu has signed. Microsoft signed Ubuntu's
+shim, which every PC with Secure Boot trusts; shim trusts Canonical, who
+signed GRUB, the kernel and its modules.
+
+Done means: one disc starts and installs Sona
+- with Secure Boot on, on firmware that knows only Microsoft's keys of
+  2011, as every PC of 2014 does;
+- on a PC without UEFI;
+- with UEFI and Secure Boot off;
+on a processor of 2014 or older. The installed Sona starts, updates and
+goes back in the same way, next to Windows and next to Ubuntu too, and
+Ubuntu's kernel gets its security updates by itself. Tests in hidden
+machines prove each of these, and what Linda says was recorded and turned
+into text. The regular disc (.#sona-iso) stays as it is until Chase says
+that this one takes its place.
+
+The steps:
+1. ubuntu.nix and refresh.py: only a shim signed with Microsoft's key of
+   2011 is ever taken. Microsoft signs new ones only with its key of 2023,
+   which no PC of 2014 knows. Ubuntu's kernel and GRUB must be signed by
+   whom this shim trusts. Old packages come from Launchpad once Ubuntu's
+   servers drop them.
+   Done: the build stops with a shim or a kernel that breaks these rules.
+2. live.nix: the regular disc, plus Ubuntu's kernel as a second way to
+   start. GRUB picks it when Secure Boot is on; otherwise, and without
+   UEFI, everything is as on the regular disc.
+   Done: test-live.py passes on each kind of firmware, as a USB stick and
+   as a CD, and Linda is heard.
+3. installed.nix and install-loader.py: Sona gets a folder of its own on
+   the start partition (EFI/sona), so a real Ubuntu keeps EFI/ubuntu;
+   Windows is in the boot menu, which beeps, as on every Sona; a small
+   start partition is no problem.
+   Done: test-installed.py passes, with a start partition of 100 MB too.
+4. The installer: a whole install through the installer's own code, with
+   Secure Boot on, and one without UEFI. When the Wi-Fi card needs a
+   driver that Secure Boot refuses, the installer says so.
+   Done: test-install.py passes, and Linda is heard on the new computer.
+5. The daily version refresh moves Ubuntu's kernel and GRUB, and starts
+   them with Secure Boot on before it takes them.
+6. README, WHATS-NEW and LESSONS; the required checks; a second opinion;
+   the pull request; the disc for Chase to try on a real PC.
