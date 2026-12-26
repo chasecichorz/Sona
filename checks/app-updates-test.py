@@ -1187,8 +1187,8 @@ upgradable = ["sona-jukebox 1-1 -> 2-1", "sona-media-center 1-1 -> 2-1", "postro
               "glibc 1-1 -> 2-1", "talking-maps 1-1 -> 2-1", "virtual-cables 1-1 -> 2-1"]
 needs = {"sona-jukebox": ["sona-jukebox"], "postroom": ["postroom", "glibc"],
          "sona-media-center": ["sona-media-center", "mpv"], "talking-maps": ["talking-maps"]}
-ran = {"sync": 0, "change": [], "flags": set()}
-no_answer, troubles = [], {}
+ran = {"sync": 0, "change": [], "flags": set(), "fetched": []}
+no_answer, ahead, gone, cannot = [], [False], set(), set()
 
 
 def fake_query(cmd, empty_code=None, timeout=120):
@@ -1212,13 +1212,14 @@ b.query = fake_query
 
 def fake_change(action, args, log, without=()):
     ran["change"].append((action, list(args), list(without)))
-    if trouble := troubles.get(args[0]):
-        raise RuntimeError(trouble)
+    b.stuck = [name for name in args if name in cannot]
     return "Updated."
 
 
 b.sync_sona_repo = lambda log: ran.__setitem__("sync", ran["sync"] + 1)
 b.fetch_missing_lists = lambda log: no_answer
+b.lists_ahead = lambda: ahead[0]
+b.fetch_app = lambda name, flags: ran["fetched"].append(name) or name not in gone
 b.conf_without = lambda sources, folder: "without " + " ".join(sources)
 b.holds = lambda: set()
 b.change = fake_change
@@ -1231,28 +1232,34 @@ check("Arch: only Sona's own list is refreshed", ran["sync"] == 1)
 check("Arch: only installed app packages with a new version are looked at",
       sorted(seen) == ["postroom", "sona-jukebox", "sona-media-center", "talking-maps", "virtual-cables"])
 check("Arch: an open app waits", plan["open"] == ["sona-jukebox"])
-check("Arch: an app whose update would change a core package (glibc) waits",
-      "postroom" in plan["failed"])
-check("Arch: so does one that needs something Arch's list doesn't have yet, and it stops no other",
-      plan["failed"] == ["postroom", "virtual-cables"])
-check("Arch: the rest is updated, and one that needs a new package (mpv) goes by itself",
-      ran["change"] == [("update-apps", ["talking-maps"], []), ("update-apps", ["sona-media-center"], [])]
-      and plan["update"] == ["talking-maps", "sona-media-center"] and not ran["flags"])
-# Arch's list is some days old by now, and the file of that new package is gone.
-troubles["sona-media-center"], ran["change"] = "Pacman failed. error: failed to commit transaction", []
+check("Arch: an app whose update would change a core package (glibc) waits, and so does one "
+      "that needs something Arch's list doesn't have yet", plan["failed"] == ["postroom", "virtual-cables"])
+check("Arch: the rest is updated together, a new package it needs (mpv) is fine",
+      ran["change"] == [("update-apps", ["sona-media-center", "talking-maps"], [])]
+      and plan["update"] == ["sona-media-center", "talking-maps"] == ran["fetched"]
+      and not plan["later"] and not ran["flags"])
+ahead[0] = True
+plan = b.update_apps(lambda line: None, lambda files: {"sona-jukebox"})
+check("Arch: but not while Arch's lists are newer than the system",
+      plan["failed"] == ["postroom", "sona-media-center", "virtual-cables"] and plan["update"] == ["talking-maps"])
+ahead[0] = False
+gone.add("sona-media-center")
+ran["change"] = []
 plan = b.update_apps(lambda line: None, lambda files: set())
-check("Arch: when it can't be fetched, only that one waits", plan["update"] == ["sona-jukebox", "talking-maps"]
-      and plan["failed"] == ["postroom", "virtual-cables", "sona-media-center"] and len(ran["change"]) == 2)
-troubles["sona-jukebox"], ran["change"] = "Pacman failed. error: disk full", []
-try:
-    b.update_apps(lambda line: None, lambda files: set())
-    said = ""
-except RuntimeError as e:
-    said = str(e)
-check("Arch: when none can be installed, that is said", "disk full" in said and len(ran["change"]) == 1)
-troubles.clear()
+check("Arch: one whose files can't be had is left for later, and stops no other",
+      plan["later"] == ["sona-media-center"] and ran["change"] == [("update-apps", ["sona-jukebox", "talking-maps"], [])]
+      and plan["update"] == ["sona-jukebox", "talking-maps"])
+cannot.add("sona-jukebox")
+plan = b.update_apps(lambda line: None, lambda files: set())
+check("Arch: so is one that can't be installed", plan["update"] == ["talking-maps"]
+      and plan["later"] == ["sona-media-center", "sona-jukebox"])
+m.backend, was = b, m.backend
+check("Arch: and that is said", "Sona Jukebox" in m.app_result(plan, plan["update"]) and
+      "could not be updated now. Sona tries again" in m.app_result(plan, plan["update"]))
+m.backend = was
 # A source that never gave its list: pacman works out no change while it is asked for that one.
 no_answer.append("jenux")
+gone.clear(), cannot.clear()
 ran["change"] = []
 plan = b.update_apps(lambda line: None, lambda files: {"sona-media-center"})
 check("Arch: a source that has no list is left out, and holds back no app",

@@ -2246,6 +2246,9 @@ def app_result(plan, done):
         else:
             words.append(said_list(names) + " could not be updated on this Sona yet. Sona "
                          "tries again in two days.")
+    if plan.get("later"):  # Arch only
+        words.append(said_list(app_names(plan["later"])) + " could not be updated now. Sona "
+                     "tries again with the next update of the apps.")
     if plan.get("back"):
         words.append(taken_back_words(plan["back"]))
     return " ".join(words) or APPS_UP_TO_DATE
@@ -21603,7 +21606,12 @@ def run_gui(update=False, tab=None, fix=None):
             def fn(log=None):
                 curated = curated_software(include_core=show_core or bool(words))
                 catalog = self.sw_load(source) if source else []
-                found = []
+                found, note = [], ""
+                if on_arch() and self.sw_cache.get("sync") == []:
+                    # Fresh from the install disc: read them again next time.
+                    for key in ("sync", "all", "categorized"):
+                        self.sw_cache.pop(key, None)
+                    note = sw.NO_LISTS_YET
                 if online and words and (on_arch() or flatpak_on()):
                     try:
                         found = sw.aur_search(words) if on_arch() else sw.flathub(words)
@@ -21612,7 +21620,7 @@ def run_gui(update=False, tab=None, fix=None):
                         if log:
                             log(f"{where} couldn't be searched, so only the others are "
                                 f"listed. {e}")
-                return software_page_rows(view, words, curated, catalog, sw.search), found
+                return software_page_rows(view, words, curated, catalog, sw.search), found, note
 
             def done(result, error):
                 again, self.sw_again = self.sw_again, False
@@ -21621,7 +21629,7 @@ def run_gui(update=False, tab=None, fix=None):
                 if error:
                     self.tell(result, True)
                     return
-                rows, found = result
+                rows, found, note = result
                 if online:
                     self.sw_aur_found = found
                 elif not words:
@@ -21647,14 +21655,14 @@ def run_gui(update=False, tab=None, fix=None):
                     if view in ("aur", "flathub") and not words:
                         self.say("Type what to look for in the search box, then press Enter.")
                     elif not shown:
-                        self.say("Nothing found. Try other words." if words else "Nothing here.")
+                        self.say(note or ("Nothing found. Try other words." if words else "Nothing here."))
                     else:
                         more = (f" Showing the first {self.SW_LIMIT}; the last line, Show more, "
                                 "adds more." if len(shown) > self.SW_LIMIT else "")
                         extra = (f", {len(self.sw_aur_found)} of them from {where}"
                                  if self.sw_aur_found and words else "")
-                        self.say(("1 program" if len(shown) == 1 else
-                                  f"{len(shown)} programs") + f"{extra}.{more}")
+                        self.say((("1 program" if len(shown) == 1 else
+                                   f"{len(shown)} programs") + f"{extra}.{more} {note}").strip())
                 if (announce or focus) and shown and self.current_id() == "all-software":
                     row = self.sw_list.get_selected_row() or self.sw_list.get_row_at_index(0)
                     if row:
