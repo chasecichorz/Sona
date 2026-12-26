@@ -18,6 +18,10 @@ December 25, 2026
   themselves, and after an update of Sona a window reads you what is
   new. To switch it off: Sona Manager, Startup Programs, Sona update
   check.
+- After an update of Sona, a window reads you what is new when you log
+  in. The short notices, such as which apps were updated by themselves,
+  now wait until you have closed it. Until now they came at the same
+  moment, and nobody could hear them.
 - Brave, Sona's web browser, now comes with the daily app updates, also
   when your Sona updates weekly. Until now a new Brave came with NixOS,
   often some days after its release, and most computers had to wait for

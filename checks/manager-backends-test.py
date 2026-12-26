@@ -799,6 +799,12 @@ with tempfile.TemporaryDirectory() as tmp, \
         assert done["app_update_notice"].called and done["show_whats_new_after_update"].called
         # These two are about NixOS's own ways.
         assert not done["guest_tools_offer"].called and not done["note_session_system"].called
+        # While the window with what is new is open, nothing talks over it, for ten minutes at most.
+        for closed, looks in (([None, None, 0], 3), ([None] * 400, 300)):
+            window, told = Mock(poll=Mock(side_effect=closed)), []
+            notify(show_whats_new_after_update=Mock(return_value=window),
+                   app_update_notice=lambda window=window, told=told: told.append(window.poll.call_count))
+            assert told == [looks], told
     with patch.object(arch, "time_to_ask", return_value=True), \
             patch.object(arch, "updates", return_value=[]):
         assert notify()["toast"].call_args.args[0] == "Sona is up to date"

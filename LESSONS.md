@@ -1379,6 +1379,12 @@ a virtual machine.
   takes long, such as asking the internet. So do that beside GLib's main
   loop (answering and rest in sona-tools/sona; work in Sona Manager's
   window).
+- Two things that Sona says at the same moment are one thing said. At login
+  the notice about updated apps came in the same second as the window with
+  what is new, on Arch each time. The screen reader read the window, nobody
+  heard the notice, and a notice is given once. The log said that it was
+  given; only the recording showed that it could not be heard. So a thing
+  that comes by itself waits until the one before it is closed.
 - Look inside a big download that "only changes when its contents do".
   Open World's sounds were a fetchgit of the folder sounds, with
   sparseCheckout = [ "sounds" ]. That is Git's "cone mode", which always

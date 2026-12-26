@@ -12904,11 +12904,12 @@ def google_notice_once(accounts):
 
 def show_whats_new_after_update():
     """If Sona updated and there are unseen entries in WHATS-NEW.txt, show a
-    plain accessible window with only those new entries."""
+    plain accessible window with only those new entries. Gives back the
+    program that shows it, or None."""
     unseen = unseen_whats_new(init_if_missing=True)
     if not unseen or not os.environ.get("DISPLAY"):
-        return
-    subprocess.Popen(
+        return None
+    return subprocess.Popen(
         [os.path.realpath(sys.argv[0]), "whats-new", "--window", "--unseen"],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, start_new_session=True,
@@ -13077,9 +13078,17 @@ def notify_at_login():
     except Exception:  # noqa: BLE001  (a notice must never stop the update check)
         pass
     try:
-        show_whats_new_after_update()
+        reading = show_whats_new_after_update()
     except Exception:  # noqa: BLE001
-        pass
+        reading = None
+    # One thing after the other. The rest are notices and questions, and one
+    # that comes while the screen reader starts on that window is not heard,
+    # and is not given again. (For ten minutes at most: a window left open
+    # must not hold them back all day.)
+    for _ in range(300):
+        if not reading or reading.poll() is not None:
+            break
+        rest(2)
     try:
         if not on_arch():
             guest_tools_offer()
