@@ -851,6 +851,11 @@ check("one from elsewhere that has no answer is named, and Flathub's are updated
       == "Updated from Flathub: Mines. There was no answer about new versions of Zoom.")
 check("and Flathub is not blamed for it", flathub_update()[0]
       == "There was no answer about new versions of Zoom.")
+with open(os.path.join(os.path.dirname(m.FLATHUB_NEWS), "flathub.lock"), "a") as f:
+    import fcntl
+    fcntl.flock(f, fcntl.LOCK_EX)
+    check("they are not downloaded twice at once", flathub_update()
+          == ("The programs from Flathub are being updated already.", []))
 flathub(both_old, both_new, unreadable=True)
 check("a list that Flatpak can't read is not taken for an empty one", flathub_update()[0]
       == "Error: Flatpak can't list them: error: While opening repository: opendir(objects): "

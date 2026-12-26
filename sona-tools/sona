@@ -11380,6 +11380,19 @@ def do_update_flathub(log, whose="--user", note=False):
     note: nobody hears that now, so it is kept for a notice."""
     if not flatpak_on():
         raise RuntimeError("Switch on Flatpak in Services first.")
+    import fcntl
+    os.makedirs(os.path.dirname(FLATHUB_NEWS), exist_ok=True)
+    with open(os.path.join(os.path.dirname(FLATHUB_NEWS), "flathub.lock"), "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            # Somebody asks while the daily update is still downloading.
+            return "The programs from Flathub are being updated already."
+        return newest_from_flathub(log, whose, note)
+
+
+def newest_from_flathub(log, whose, note):
+    """do_update_flathub, one at a time."""
     before = flathub_versions(whose)
     if not before:
         return FLATHUB_UP_TO_DATE
@@ -11412,7 +11425,6 @@ def do_update_flathub(log, whose="--user", note=False):
                   if before.get(app, ("",))[0] != version}, key=str.lower)
     if new and note:
         import time
-        os.makedirs(os.path.dirname(FLATHUB_NEWS), exist_ok=True)
         write_file(FLATHUB_NEWS, json.dumps({"time": int(time.time()), "programs": new}) + "\n")
     words = ["Updated from Flathub: " + said_list(new) + "."] if new else []
     # Without an answer, Flatpak itself says "Nothing to update".

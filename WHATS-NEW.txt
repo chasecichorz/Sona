@@ -23,6 +23,12 @@ December 25, 2026
   Sona Manager has said so for a while, but on Arch nothing did it. They
   come around noon, never while one is open, and the switch is where it
   was: Sona Manager, Updates, Update apps by myself every day.
+- Automatic updates (Sona Manager, Services: every night by itself) now
+  go on to their end. Such an update brings a new Sona Manager, and with
+  it a new version of the service that it runs in. So it was stopped in
+  the middle by its own work, and then began once more. And an update
+  that you started yourself could seem to hang for up to an hour, if a
+  daily one began to wait for it in the meantime. Both are mended.
 - Sona on Arch: one server that is down no longer stops all your updates.
   Arch updates everything in one go, from Arch's servers, Sona's and those
   of two friends of Sona. When a single one did not answer, nothing was
