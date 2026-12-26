@@ -103,10 +103,10 @@
       "version": "1.0"
     },
     "sona-telegram": {
-      "hash": "sha256-Xz42pzp1Fc3KYu4cg7WmDiNqsW66h4BZct+CQmnNHO4=",
+      "hash": "sha256-bbmME1o+guIs3zWrNL4MVuLmPK2Z+C6cQkBazU/hsfU=",
       "repo": "sona-linux/sona-telegram",
-      "rev": "7387b9bdb574b691abb1dee62a3c999fccf650b0",
-      "version": "1.3.0"
+      "rev": "643bf4fd2e3f7b8db4574264ab09e07b25ff0eb9",
+      "version": "2.3.0"
     },
     "spell-buddy": {
       "hash": "sha256-/Xd2Bt5UFtghdyvAAURfZvLEIok31WCwLbm4w6Pu7GE=",
@@ -152,8 +152,8 @@
     }
   },
   "from": {
-    "lastModified": 1798226737,
-    "rev": "b8ad3b8e3f7f8bc6b456fcc8fec936d678f564bc"
+    "lastModified": 1798267975,
+    "rev": "3e2d6f6a4cd18bc64686d350e73789c3c61e2fba"
   },
   "inputs": {
     "audiovault-desktop": {
@@ -178,11 +178,11 @@
       "rev": "98f4ad300db27e8e91b610d216c6291030f689fc"
     },
     "codex-access": {
-      "lastModified": 1797446822,
-      "narHash": "sha256-FTavbvx94b4ytBU2LS3BVUQ7PzDgVrmzLwitgN7fpCY=",
+      "lastModified": 1798236141,
+      "narHash": "sha256-F331wu7biALXIaOPCBpF8LdHXuY5StavWzPQtu8kKTs=",
       "owner": "sona-linux",
       "repo": "codex-access",
-      "rev": "4d23bc9b2764616bff7e998ef5f7cdd986848f20"
+      "rev": "451b610774879c82567df8984f87e765ea4d8f82"
     },
     "postroom": {
       "lastModified": 1798106255,
@@ -213,11 +213,11 @@
       "rev": "3846b1e895b2057fb40f9bc3c76f05721a10682d"
     },
     "sona-magnifier": {
-      "lastModified": 1797883557,
-      "narHash": "sha256-WLmV/EBSBRLxGC5sSQqaU87zmi/Uo6j15UWunOf9QNU=",
+      "lastModified": 1798240332,
+      "narHash": "sha256-vPuSoM5S4pxBqb0ysxOXUk/QfimQm9Umcsl8HcHXKH0=",
       "owner": "sona-linux",
       "repo": "sona-magnifier",
-      "rev": "af0151357f744aba03c45018281b201c962d94ed"
+      "rev": "8d8ee9312e602a2583aacc734ad951604060aadd"
     },
     "sona-media-center": {
       "lastModified": 1797934901,
@@ -312,6 +312,14 @@
     }
   },
   "programs": {
+    "antigravity-cli": {
+      "rev": "1.6.5-6315821237141504",
+      "set": {
+        "build": "6315821237141504",
+        "hash": "sha256-CvXeHk0oEV+nuGChIXqXXoAnj/x9mqxFrrVx7kspnwY=",
+        "version": "1.6.5"
+      }
+    },
     "arrow-shooter": {
       "rev": "1.9.0",
       "set": {
@@ -324,6 +332,13 @@
       "set": {
         "hash": "sha256-0X9rp6bYHPOdSk9OrwMiEwkQLbHKBWGUYN/RWGR2VtQ=",
         "version": "3.3.0"
+      }
+    },
+    "brave": {
+      "rev": "1.101.68",
+      "set": {
+        "hash": "sha256-tCzUSlAAXEuul3nOY3YFEzZyLaPeBnL7UmDZxHKgyyU=",
+        "version": "1.101.68"
       }
     },
     "claude-code": {
@@ -421,6 +436,13 @@
         "version": "2.1.358"
       }
     },
+    "codex": {
+      "rev": "0.180.0",
+      "set": {
+        "hash": "sha256-3Ml6vAo29XfJcF+ZBuP9+wQVYTidrPHh7Rjj8J8BKKE=",
+        "version": "0.180.0"
+      }
+    },
     "freight-fate": {
       "rev": "1.9.9",
       "set": {
@@ -438,9 +460,24 @@
     "open-world": {
       "rev": "e3e0a0341c28187bb3aa4f18f81848af586c6759",
       "set": {
+        "abSoundsHash": "sha256-jnAOy0AI4t9q2D4vnwZ+PICnAaez8XHMP0b1JFeAb1M=",
+        "cSoundsHash": "sha256-K4yjNT4kUWTa9Ygm/wj86O7RrGcDQETBbMawEK2XLm4=",
         "codeHash": "sha256-JSP5/6x3OJf8rnB4wTSGlJIb1T+FIuq65+sfvcORHxw=",
+        "dfSoundsHash": "sha256-wqs7yMPvKOfDQLFp/TojiETGiSnzpu1bR6rXPUQSdN0=",
+        "ghSoundsHash": "sha256-V38R7CX8PSFE3YbjaHs5eYeltJczDz3i1vM1hFdz26w=",
+        "ilSoundsHash": "sha256-6SySpkAdbwRjfQS0SRgLejOlifhaw4/v26NWqT6MZTA=",
+        "mSoundsHash": "sha256-6cvXjTZY+yQppwVAO3Sl2KMUYZO/lxsvoJ8xTlh21jU=",
+        "musicSoundsHash": "sha256-O+cXw6ee3nG1vqCbiho0pJrKcr9GSOxQMpasuQGNYAU=",
+        "nrSoundsHash": "sha256-v0M0546Plv4UaxEzieuGQxdOIi9nH0/b/9UUGP4g9i4=",
+        "otherSoundsHash": "sha256-4446dxj01X4nV9LKx31ToX4D21F7J/wipVUdodLkCZQ=",
+        "pSoundsHash": "sha256-t5MbHpodsS/pSwarRaTTdM4uaekE6V6ynFyO4ywCZj4=",
+        "pageALSoundsHash": "sha256-4RcKDGVbnpBIFfm6BJ4PeZtwRPEI+KhXNpCC2nXjouc=",
+        "pageMSoundsHash": "sha256-R0VyIMQjUQCpAIaGd2k9pAexPjWCAmXBpWrOjpmVo+g=",
+        "pageRestSoundsHash": "sha256-Dv3xu25XMZBo7bXRUCFiRu8gcRkZB10Kj4F3kfwxljU=",
         "rev": "e3e0a0341c28187bb3aa4f18f81848af586c6759",
-        "soundsHash": "sha256-6lX+JSUs9TKR8AqLIy9ZNpx+Vs/QJFGI0GHOsIs2tPI=",
+        "sSoundsHash": "sha256-KrTPypDATG1iC7jzisBxbBJjXmHwukmbA3VoIz6syJ0=",
+        "tzSoundsHash": "sha256-LF1w/fdKt832vSO3mvYNMTDPOF99oAtJzYzmR/MRc1g=",
+        "vSoundsHash": "sha256-sk025XS1sgD78qjarpkKkMxvGvFHcaASea85aNs5Ocg=",
         "version": "2.38.0"
       }
     },
