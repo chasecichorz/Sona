@@ -883,6 +883,44 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             raise AssertionError("it went on without Sona's list")
 
+# On NixOS, a program that people add can come in a newer version than Sona's own NixOS has
+# (newest-programs.nix). That one is tried and looked at, by its own command. Without internet it
+# can't be looked at, but the other one is still there.
+with tempfile.TemporaryDirectory() as tmp:
+    Path(tmp, "newest.json").write_text(json.dumps({"releases": {"c" * 40: {
+        "narHash": "sha256-a+b=", "of": "2026-12-24", "programs": {"editor": "2.0"}}}}))
+    online, asked = True, []
+    release = f"github:NixOS/nixpkgs/{'c' * 40}?narHash=sha256-a%2Bb%3D#"
+
+    def nix(command, **how):
+        ref = command[-1]
+        asked.append(ref)
+        knows = {"own#editor.outPath": "/nix/store/1-editor-1.0", "own#editor.meta.mainProgram": "edit",
+                 "own#player.meta.mainProgram": "play"}
+        if online:
+            knows.update({release + "editor.outPath": "/nix/store/2-editor-2.0",
+                          release + "editor.meta.mainProgram": "editor2"})
+        if command[1] == "path-info":
+            return subprocess.CompletedProcess(command, 0 if online else 1, json.dumps({ref: {}}),
+                                               "" if online else "error: unable to download 'https://cache.nixos.org'")
+        return subprocess.CompletedProcess(command, 0 if ref in knows else 1, knows.get(ref, ""), "")
+    with patch.dict(manager, {"NEWEST_FILE": tmp + "/newest.json", "nixpkgs_ref": lambda: "own"}), \
+            patch("subprocess.run", side_effect=nix):
+        assert manager["program_ref"]("editor") == release + "editor"
+        assert manager["program_ref"]("player") == "own#player"
+        assert [manager["main_program"](name) for name in ("editor", "player")] == ["editor2", "play"]
+        look = manager["NixSoftware"]._closure
+        assert look("editor") == ("/nix/store/2-editor-2.0", {"/nix/store/2-editor-2.0": {}})
+        online = False
+        for name, words in (("editor", "Is the internet on?"), ("no-such-program", "no package called")):
+            try:
+                look(name)
+            except RuntimeError as e:
+                assert words in str(e), e
+            else:
+                raise AssertionError("nothing was said")
+        assert asked[-4:-1] == [release + "editor.outPath", "own#editor.outPath", "/nix/store/1-editor-1.0"], asked
+
 # At login (sona notify) Arch's updates are asked about once a week, not each day that something
 # is new, and a few of the packages are named, not hundreds.
 with tempfile.TemporaryDirectory() as tmp:

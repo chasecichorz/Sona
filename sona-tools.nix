@@ -512,6 +512,7 @@ let
     inherit (config.nixpkgs) config overlays;
     list = lib.importJSON ./newest-programs.json;
     on = config.sona.newestPrograms;
+    kde = config.services.desktopManager.plasma6.enable;
   };
   picked = lib.genAttrs config.sona.apps (name: newest.pick name (newest.get name pkgs));
   programFor = name: picked.${name}.program;

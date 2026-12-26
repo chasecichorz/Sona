@@ -19,7 +19,8 @@
 # computer. So each program is also started (program-starts.nix).
 #
 # config: the settings of a whole Sona computer, and pkgs its programs.
-{ lib, inputs, pkgs, config, packages, checks, teamPrograms, sonaApps }:
+# everyDesktop: the settings of one that has all of Sona's desktops too.
+{ lib, inputs, pkgs, config, everyDesktop, packages, checks, teamPrograms, sonaApps }:
 
 let
   p = packages;
@@ -232,12 +233,12 @@ in
   # get in their newest version.
   added = {
     mine = {
-      # What every Sona computer has, by the names of the packages.
-      parts = lib.unique (map (p: p.pname or (lib.getName p)) (lib.filter lib.isDerivation (
-        config.environment.systemPackages
-        ++ lib.concatMap (user: user.home.packages) (lib.attrValues config.home-manager.users)
-        ++ config.systemd.packages ++ config.services.dbus.packages ++ config.services.udev.packages
-        ++ config.fonts.packages ++ config.xdg.portal.extraPortals)));
+      # What Sona computers have, by the names of the packages. (KDE's programs
+      # are not among them: newest-programs.nix.)
+      parts = with everyDesktop; lib.unique (map (p: p.pname or (lib.getName p)) (lib.filter lib.isDerivation (
+        environment.systemPackages ++ lib.concatMap (user: user.home.packages) (lib.attrValues home-manager.users)
+        ++ systemd.packages ++ services.dbus.packages ++ services.udev.packages ++ fonts.packages
+        ++ xdg.portal.extraPortals)));
       # The programs that Sona makes in a way of its own (its overlays), and
       # the ones that it changes only so that they can be read.
       changed = lib.subtractLists readable

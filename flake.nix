@@ -382,6 +382,10 @@
         refresh = import ./refresh.nix {
           inherit lib inputs sonaApps;
           inherit (systemWithPrograms [ ]) pkgs config;
+          # (KDE apart: newest-programs.nix says why.)
+          everyDesktop = ((systemWithPrograms [ ]).extendModules {
+            modules = [ { sona.desktopChoice = lib.mkForce { desktops = [ "sona" "mate" "i3" "lindeck" ]; }; } ];
+          }).config;
           inherit (self.lib) teamPrograms;
           packages = self.packages.x86_64-linux;
           checks = self.checks.x86_64-linux;

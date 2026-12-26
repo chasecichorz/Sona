@@ -596,7 +596,7 @@ def exists(name):
 def main_program(name):
     if name in SONA_PROGRAMS:
         return SONA_PROGRAMS[name]
-    out = subprocess.run(["nix", "eval", "--raw", f"{nixpkgs_ref()}#{name}.meta.mainProgram"],
+    out = subprocess.run(["nix", "eval", "--raw", f"{program_ref(name)}.meta.mainProgram"],
                          capture_output=True, text=True)
     if out.returncode == 0 and out.stdout.strip():
         return out.stdout.strip()
@@ -14950,9 +14950,13 @@ class NixSoftware:
         {path: info}. Nothing is downloaded or built."""
         if not re.fullmatch(r"[A-Za-z0-9_+][A-Za-z0-9_+.\-]*", name):
             raise RuntimeError("Not a package name.")
-        out = subprocess.run(["nix", "eval", "--raw", f"{program_ref(name)}.outPath"],
-                             capture_output=True, text=True, timeout=300)
-        if out.returncode != 0:
+        # Without internet, a newer version than this computer's NixOS has can't be looked at.
+        for ref in dict.fromkeys((program_ref(name), f"{nixpkgs_ref()}#{name}")):
+            out = subprocess.run(["nix", "eval", "--raw", f"{ref}.outPath"],
+                                 capture_output=True, text=True, timeout=300)
+            if out.returncode == 0:
+                break
+        else:
             raise RuntimeError(f"nixpkgs has no package called {name}.")
         path = out.stdout.strip()
         info = subprocess.run(["nix", "path-info", "-r", "--json", "--store", cls.STORE, path],

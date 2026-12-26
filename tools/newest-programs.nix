@@ -42,6 +42,14 @@ in
     })
     (builtins.fromJSON (builtins.readFile file));
 
+  # Those of a list that NixOS warns of: a known hole that nobody mended.
+  unsafe = { file }: answers
+    (p: if (p.meta.knownVulnerabilities or [ ]) != [ ] then true else null)
+    (builtins.fromJSON (builtins.readFile file));
+
+  # The programs of a list themselves, for nix-instantiate.
+  programs = { file }: map program (builtins.fromJSON (builtins.readFile file));
+
   # Of two lists of versions, the names that are newer in the second.
   newer = { here, there }:
     let old = builtins.fromJSON (builtins.readFile here); in

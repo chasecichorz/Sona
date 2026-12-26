@@ -15,6 +15,7 @@
 #     release too. A computer that builds programs in a way of its own, or
 #     changes one itself, keeps what it has.
 #   - What Sona changes so that a program can be read is changed there too.
+#   - With the KDE desktop, KDE's programs come with it.
 #   - A release that nobody uses is never fetched, and with the setting off
 #     none is.
 #   - Sona Manager is told exactly what this computer would install.
@@ -107,6 +108,10 @@ let
       gets (computer { overlays = [ (_: _: { editor = null; }) ]; }) "editor" == own "editor";
     "and the others still come in their newest version" =
       gets (computer { overlays = [ (_: _: { editor = null; }) ]; }) "slow" == "1.5 from earlier";
+    "with the KDE desktop, KDE's programs come from the same NixOS as the desktop" =
+      gets (computer { kde = true; }) "kdePackages.video" == "1.0 from Sona's NixOS"
+      && !((computer { kde = true; }).offers.newest.programs ? "kdePackages.video");
+    "and the others in their newest version" = gets (computer { kde = true; }) "editor" == "2.0 from newest";
     "Sona's own changes to two programs don't count as that" =
       gets (computer { overlays = [ readable ]; }) "google-chrome" == "2.0 from newest";
     "but the person's do" =
@@ -117,9 +122,11 @@ let
 
     "the files of a release can be kept" = sona.source "newest" == "files of newest";
     "Sona Manager is told what is on the list" = sona.offers.newest.programs ? editor && sona.offers.unused.programs == { other = "9.0"; };
-    "but not what this computer keeps as it is" =
+    "but not what Sona's own NixOS has caught up with" = !(sona.offers.newest.programs ? caught-up);
+    "nor what this computer keeps as it is" =
       !((computer { overlays = [ (_: _: { editor = null; }) ]; }).offers.newest.programs ? editor);
-    "and nothing with the setting off" =
+    "one whose version in Sona's own NixOS is refused is named" = sona.offers.newest.programs ? gone;
+    "and nothing is with the setting off" =
       lib.all (r: r.programs == { }) (lib.attrValues (computer { on = false; }).offers);
   };
 in

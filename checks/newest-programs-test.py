@@ -10,7 +10,8 @@
 # What it proves:
 #   - Only what is newer, ready-built and a program gets on the list; nothing
 #     that Sona is made of or changes, that other programs load into
-#     themselves, or that a person keeps back.
+#     themselves, that NixOS warns of, or that a person keeps back. When a
+#     program becomes one of those, it leaves the list.
 #   - The recommended programs are started first, and only when they changed.
 #     One that does not start is tried twice, holds back no other, and the
 #     report says so. One that can't be started here in any version is not
@@ -102,7 +103,11 @@ class World:
         self.commit = list(releases)[-1]
         self.when = {commit: START + i * DAY for i, commit in enumerate(releases)}
         self.files = {}        # name: what is in it (APP if left out), or None: not in the store
-        self.unfree, self.no_command = set(), set()
+        self.unfree, self.no_command, self.unsafe = set(), set(), set()
+        self.pname = {}        # name: what the package calls itself
+        self.written = set()   # the recipes that are there
+        self.takes = 0         # seconds that each build takes
+        self.now = START       # what the clock says
         self.mine = {"parts": [], "changed": [], "readable": []}
         self.fails = {}        # what is built ("start player 2.0"): how often it fails
         self.parts = {}        # "player 2.0": what a computer would have to build of it
@@ -125,9 +130,12 @@ class World:
             return [n for n in b if n in a and number(b[n]) > number(a[n])]
         with open(args["file"], encoding="utf-8") as f:
             asked = json.load(f)
-        return {n: {"drv": self.drv(folder, n), "outputs": [f"/nix/store/{self.drv(folder, n)}"], "name": n,
+        if what == "unsafe":
+            return {n: True for n in asked if n in self.unsafe}
+        return {n: {"drv": self.drv(folder, n), "outputs": [f"/nix/store/{self.drv(folder, n)}"],
+                    "name": self.pname.get(n, n),
                     "command": None if n in self.no_command else "x", "free": n not in self.unfree}
-                for n in asked if n in self.branch(folder) and self.branch(folder)[n] != "refused"}
+                for n in asked if n in self.branch(folder) and "refused" not in self.branch(folder)[n]}
 
     def contents(self, paths):
         found = {}
@@ -149,9 +157,19 @@ class World:
         assert what == "paths", what
         return {n: [f"/nix/store/{n} {self.other_path or version[n]}"] for n in asked}
 
-    def build(self, drvs):
+    def write_recipes(self, folder, names):
+        self.written |= {self.drv(folder, name) for name in names}
+
+    def to_build(self, drv):
+        assert drv in self.written, drv
+        return self.parts.get(drv, 0)
+
+    def build(self, drvs, until):
         drvs, bad = list(drvs), []
         self.built += drvs
+        self.now += self.takes
+        if self.now > until and self.takes:
+            return Said(False, "", "error: stopped after a while")
         for drv in drvs:
             left = self.fails.get(drv, 0)
             if left:
@@ -171,8 +189,8 @@ class World:
             "newest_commit": lambda: self.commit, "own_commit": lambda: "own",
             "files_of": lambda c: ("sha256-" + c[:1] * 43 + "=", c, self.when.get(c, START)),
             "ask": self.ask, "of_sona": self.of_sona, "contents": self.contents, "build": self.build,
-            "is_built": lambda drv: drv in self.done,
-            "to_build": lambda drv: self.parts.get(drv, 0), **changes}
+            "is_built": lambda drv: drv in self.done, "to_build": self.to_build, "write_recipes": self.write_recipes,
+            "time": types.SimpleNamespace(time=lambda: self.now), **changes}
         before = {name: getattr(m, name) for name in stand_ins}
         said = io.StringIO()
         try:
@@ -195,17 +213,18 @@ class World:
 
 w = World(own={"player": "1.0", "same": "1.0", "older": "2.0", "sound": "1.0", "books": "1.0", "nothing": "1.0",
                "game": "1.0", "kernel-tools": "1.0", "bin": "1.0", "coder": "1.0", "secret": "1.0", "chat": "1.0",
-               "virtualboxHeadless": "1.0", "kdePackages.video": "1.0", "refused": "1.0", "windowless": "1.0"},
+               "virtualboxHeadless": "1.0", "kdePackages.video": "1.0", "refused": "1.0", "windowless": "1.0",
+               "files": "1.0", "hole": "1.0"},
           releases={A: {"player": "2.0", "same": "1.0", "older": "1.0", "sound": "2.0", "books": "2.0", "nothing": "2.0",
                         "game": "2.0", "kernel-tools": "2.0", "bin": "2.0", "coder": "2.0", "secret": "2.0", "chat": "2.0",
-                        "virtualboxHeadless": "2.0", "kdePackages.video": "2.0", "refused": "refused",
-                        "windowless": "2.0", "brand-new": "1.0"}})
+                        "virtualboxHeadless": "2.0", "kdePackages.video": "2.0", "refused": "2.0 refused",
+                        "windowless": "2.0", "brand-new": "1.0", "files": "2.0", "hole": "2.0 refused"}})
 w.files = {"sound": {"bin": {"x": 1}, "lib": {"lv2": {"x": 1}}}, "nothing": {"lib": {"x": 1}}, "game": None,
            "windowless": {"share": {"applications": {"x.desktop": 1}}}}
 w.no_command = {"bin", "windowless"}
 w.files["bin"] = {"bin": {"x": 1}}
-w.mine = {"parts": ["books"], "changed": ["coder"], "readable": []}
-w.unfree = {"secret"}
+w.mine = {"parts": ["books", "files-with-extensions"], "changed": ["coder"], "readable": []}
+w.unfree, w.unsafe = {"secret"}, {"hole"}
 w.run()
 check("what is newer, ready-built and a program gets on the list, also one in a group, and one without a command",
       {n: v for n, (v, _) in w.found.items()}
@@ -231,7 +250,8 @@ def why(name, world=w):
 for name, words in {
         "sound": "load parts of it", "nothing": "no menu entry", "bin": "no menu entry", "game": "ready-built",
         "books": "Sona itself has it", "coder": "its own way", "secret": "does not recommend it",
-        "virtualboxHeadless": "kernel modules"}.items():
+        "virtualboxHeadless": "kernel modules", "files": "Sona itself has it", "refused": "does not install it",
+        "hole": "warns of it"}.items():
     check(f"it says why {name} is not on it", words in why(name), why(name))
 
 # ----- the recommended ones are started -----
@@ -285,6 +305,12 @@ check("what is in Sona or made by Sona stays out, also when it is recommended",
       sorted(w.found) == ["other", "paint"], w.found)
 check("and nobody is told that it is held back", not w.held, w.held)
 
+w = three(fails={f"start {n} 2.0": 9 for n in ("chat", "player")}, takes=1000).run()
+check("no new build begins when the time is up, and the list is made all the same",
+      sorted(w.found) == ["other", "paint"] and w.built[3:] == ["start player 2.0", "start player 1.0", "start chat 2.0"]
+      and "**player** (1.0 → 2.0): it does not start" in w.held and w.held.count(m.refresh.NO_TIME) == 1,
+      (w.built, w.held))
+
 # ----- one release after another -----
 
 LIST = {"about": "", "releases": {A: {"of": m.refresh.day(START), "narHash": "sha256-" + "a" * 43 + "=",
@@ -327,6 +353,17 @@ w = later({"player": "3.0", "chat": "3.0", "paint": "2.0", "other": "2.0"},
           own={"player": "3.0", "chat": "1.0", "paint": "2.0", "other": "2.5"}).run()
 check("what Sona's own NixOS has caught up with leaves the list", sorted(w.found) == ["chat"], w.found)
 check("and the report names it", "has caught up with them: other, paint, player" in w.body, w.body)
+
+w = later({"player": "3.0", "chat": "3.0", "paint": "3.0", "other": "3.0"}, files={"paint": {
+    "bin": {"x": 1}, "lib": {"fcitx5": {"x.so": 1}}}}, mine={"parts": ["chat"], "changed": [], "readable": []}).run()
+check("what is not for the list any more leaves it, and does not stay with an earlier release",
+      w.found == {"player": ("3.0", B), "other": ("3.0", B)}, w.found)
+check("and the report says why", "No longer for the list:\n\n- chat: Sona itself has it" in w.body
+      and "- paint: other programs load parts" in w.body and "caught up" not in w.body, w.body)
+w = later({"player": "3.0", "chat": "1.0", "paint": "3.0 refused", "other": "3.0 refused"}, unsafe={"paint"},
+          mine={"parts": [], "changed": ["chat"], "readable": []}).run()
+check("so does one that NixOS warns of now, and one that Sona makes itself, also when nothing newer is there",
+      w.found == {"player": ("3.0", B), "other": ("2.0", A)}, w.found)
 
 # ----- when something goes wrong -----
 
@@ -383,6 +420,35 @@ try:
         check("a store that has nothing at all is no answer", True)
 finally:
     m.refresh.command, m.refresh.nix = real_command, real_nix
+
+# What a computer would have to build: Nix says it, and also ends well when
+# it does not know the program at all.
+SAYS = {"none": "", "one": "this derivation will be built:\n  /nix/store/x.drv\n",
+        "some": "these 12 derivations will be built:\n  /nix/store/x.drv\n",
+        "unknown": "don't know how to build these paths:\n  /nix/store/x.drv^*\n"}
+stored = []
+
+
+def nix(args, timeout=600):
+    """It knows only the recipes that were copied into the empty store."""
+    store = args[args.index("--to" if args[0] == "copy" else "--store") + 1]
+    if args[0] == "copy":
+        stored.append((store, args[-1]))
+        return Said(True, "", "")
+    name = args[-1].removesuffix("^*")
+    return Said(True, "", SAYS[name if (store, name) in stored else "unknown"])
+
+
+m.refresh.nix = nix
+try:
+    check("what a computer would have to build is counted", [m.to_build(x) for x in ("none", "one", "some")] == [0, 1, 12])
+    try:
+        m.to_build("unknown")
+        check("and a recipe that isn't there is not taken for nothing to build", False)
+    except m.Trouble:
+        check("and a recipe that isn't there is not taken for nothing to build", True)
+finally:
+    m.refresh.nix = real_nix
 
 os.chdir("/")
 if failures:

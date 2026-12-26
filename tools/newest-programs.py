@@ -25,7 +25,7 @@ A program is on the list when
   - other programs don't load parts of it into themselves (PLUGINS). A sound
     plugin made for a newer system does not load into a program made for an
     older one;
-  - it is not in NOT, where a person wrote why.
+  - it is not in NOT, where a person wrote why; and NixOS does not warn of it.
 Of the programs that Sona Manager recommends (sona-tools/popular.json), each
 new version is also started here (program-starts.nix), and the ones that
 NixOS's store may not have, such as Discord, are built first. One that Sona
@@ -34,13 +34,14 @@ changes so that it can be read (readable-programs.nix) counts as those.
 Nothing on the list goes back to an older version. When a program is not
 ready in a new release of NixOS, or does not start, it stays with the release
 it had, while the others move on. It leaves the list when Sona's own NixOS
-has caught up with it; or after KEEP days, as nothing in an old release gets
-security fixes any more.
+has caught up with it; when it should not be on the list any more, by the
+rules above; or after KEEP days, as nothing in an old release gets security
+fixes any more.
 
 --report writes for the workflow: changed (yes or no), body.md (the pull
 request), held.md (the recommended programs that could not move, and why).
 --release takes that commit of nixpkgs in place of the newest.
---hours stops trying to start programs after that many hours.
+--hours: after that many hours, no program is built or started any more.
 """
 
 import argparse
@@ -83,13 +84,16 @@ PLUGINS = [
     # Graphics.
     "lib/dri", "lib/gbm", "lib/vdpau", "lib/xorg", "share/vulkan", "share/glvnd",
     # The look of windows, and what is typed into them.
-    "lib/gio/modules", "lib/gtk-2.0", "lib/gtk-3.0", "lib/gtk-4.0",
+    "lib/gio/modules", "lib/gtk-2.0", "lib/gtk-3.0", "lib/gtk-4.0", "lib/fcitx5",
     *(f"lib/qt-{qt}/plugins/{kind}" for qt in ("5", "6") for kind in (
         "platforms", "platformthemes", "platforminputcontexts", "styles", "iconengines",
         "imageformats", "multimedia", "texttospeech")),
     # Logging in, printing, speech.
     "lib/security", "lib/cups", "lib/speech-dispatcher", "lib/speech-dispatcher-modules",
 ]
+# What is at the end of a package's name when it is a program with something
+# around it: caja-with-extensions is Caja.
+AROUND = re.compile(r"-(with-[a-z]+|wrapped|wrapper|unwrapped)$")
 
 
 # ----- the outside world (the test puts stand-ins here) -----
@@ -162,24 +166,38 @@ def contents(paths):
     return found
 
 
-def to_build(drv):
-    """How many parts a computer would have to build for this one, and what
-    NixOS's store has is downloaded. (In an empty store, so that what this
-    computer has by chance does not count.)"""
+def write_recipes(nixpkgs, names):
+    """Have Nix write down how these are made. facts() only asks, and leaves
+    no recipe behind for to_build and build."""
     with tempfile.TemporaryDirectory(prefix="newest-") as folder:
-        said = refresh.nix(["build", "--dry-run", "--eval-store", "auto", "--store", f"local?root={folder}",
-                            drv + "^*"], timeout=900)
-        refresh.command(["chmod", "-R", "u+w", folder])
+        write_json(folder + "/names", list(names))
+        said = refresh.command(["nix-instantiate", QUESTIONS, "-A", "programs", "--argstr", "nixpkgs", nixpkgs,
+                                "--argstr", "file", folder + "/names"], timeout=1800)
     if not said.ok:
+        raise Trouble("The recipes of programs could not be written:\n" + refresh.reason(said.log))
+
+
+def to_build(drv):
+    """How many parts a computer would have to build for this one, when what
+    NixOS's store has is downloaded. (In an empty store, so that what this
+    computer has by chance does not count.) Its recipe must be there."""
+    with tempfile.TemporaryDirectory(prefix="newest-") as folder:
+        store = f"local?root={folder}"
+        said = refresh.nix(["copy", "--derivation", "--no-check-sigs", "--to", store, drv], timeout=300)
+        if said.ok:
+            said = refresh.nix(["build", "--dry-run", "--store", store, drv + "^*"], timeout=300)
+        refresh.command(["chmod", "-R", "u+w", folder])
+    # Nix also ends well when it has no recipe for it.
+    if not said.ok or "don't know how to build" in said.log:
         raise Trouble(refresh.last_words(said.log))
     m = re.search(r"these (\d+) derivations will be built|(this derivation) will be built", said.log)
     return 0 if m is None else 1 if m[2] else int(m[1])
 
 
-def build(drvs):
-    """Build these, as far as it goes. The Said of refresh.command."""
+def build(drvs, until):
+    """Build these, as far as it goes before that time. The Said of refresh.command."""
     return refresh.nix(["build", "--no-link", "--print-build-logs", "--keep-going", *(d + "^*" for d in drvs)],
-                       timeout=3 * 3600)
+                       timeout=max(60, min(3 * 3600, int(until - time.time()))))
 
 
 def is_built(drv):
@@ -222,7 +240,7 @@ def newer(nixpkgs, a, b):
         return set(ask(nixpkgs, "newer", here=folder + "/a", there=folder + "/b"))
 
 
-def facts(nixpkgs, names, at_once=750):
+def facts(nixpkgs, names, what="facts", at_once=750):
     """What Nix knows about programs, some hundred at a time: a whole branch
     at once would need more memory than GitHub's computers have."""
     names, found = sorted(names), {}
@@ -230,7 +248,7 @@ def facts(nixpkgs, names, at_once=750):
         asked = []
         for i in range(0, len(names), at_once):
             write_json(f"{folder}/{i}", names[i:i + at_once])
-            asked.append(pool.submit(ask, nixpkgs, "facts", file=f"{folder}/{i}"))
+            asked.append(pool.submit(ask, nixpkgs, what, file=f"{folder}/{i}"))
         for answer in asked:
             found.update(answer.result())
     return found
@@ -244,13 +262,15 @@ def has(tree, path):
     return tree
 
 
-def fit(fact, trees):
-    """Why a program is not for the list, by what is in it; None if it is."""
+def loaded_by_others(trees):
+    """The folder in a program that others load parts of it from, or None."""
+    return next((folder for folder in PLUGINS for tree in trees if tree and has(tree, folder)), None)
+
+
+def not_ready(fact, trees):
+    """Why a program can't be had, by what NixOS's store has of it, or None."""
     if any(tree is None for tree in trees):
         return "NixOS's store does not have it ready-built"
-    loaded = next((folder for folder in PLUGINS for tree in trees if has(tree, folder)), None)
-    if loaded:
-        return f"other programs load parts of it into themselves ({loaded})"
     menu = any(name.endswith(".desktop") for tree in trees
                for name in (has(tree, "share/applications") or {}).get("entries") or {})
     if not menu and not (fact["command"] and any(has(tree, "bin") for tree in trees)):
@@ -260,58 +280,78 @@ def fit(fact, trees):
 
 class Newest:
     """What the newest release has for people: offers ({name: version}), and
-    why it has not ({name: reason})."""
+    why it has not ({name: reason}). Those in barred are not for the list in
+    any version, so an earlier one does not stay on it either."""
 
     def __init__(self, own, release):
         """own, release: the folders of Sona's own NixOS and of the newest."""
+        self.folder = release
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
             here_, there, sona = (pool.submit(ask, own, "versions"), pool.submit(ask, release, "versions"),
                                   pool.submit(of_sona, "mine"))
-            self.here, self.there, mine = here_.result(), there.result(), sona.result()
+            self.here, self.there, self.mine = here_.result(), there.result(), sona.result()
+        self.parts = {AROUND.sub("", name) for name in self.mine["parts"]}
         self.popular = [row[1] for row in read_json(POPULAR) if row[1] in self.here]
         self.newer = newer(own, self.here, self.there)
         self.facts = facts(release, self.newer)
-        self.offers, self.why = {}, {}
+        unsafe = facts(release, self.newer.difference(self.facts), "unsafe")
+        self.offers, self.why, self.barred = {}, {}, set()
         look = []
         for name in sorted(self.newer):
             fact = self.facts.get(name)
-            if kept_back(name):
-                self.why[name] = kept_back(name)
+            if reason := self.of_sona_itself(name, fact):
+                self.bar(name, reason)
+            elif name in unsafe:
+                self.bar(name, "NixOS warns of it: it has a known hole")
             elif fact is None:
-                self.why[name] = "NixOS does not install it"
-            elif name.split(".")[0] in mine["changed"]:
-                self.why[name] = "Sona has its own way of making it"
-            elif {name.split(".")[-1], fact["name"]} & set(mine["parts"]):
-                self.why[name] = "Sona itself has it, and it comes with Sona"
-            elif fact["free"] and name not in mine["readable"]:
+                self.drop(name, "NixOS does not install it")
+            elif fact["free"] and name not in self.mine["readable"]:
                 look.append(name)
             elif name in self.popular:
                 self.offers[name] = self.there[name]
             else:
-                self.why[name] = ("NixOS's store may not have it, and Sona Manager does not recommend it, so "
-                                  "nobody would see whether it still can be built")
+                self.bar(name, "NixOS's store may not have it, and Sona Manager does not recommend it, so "
+                               "nobody would see whether it still can be built")
         inside = contents([path for name in look for path in self.facts[name]["outputs"]])
         for name in look:
-            reason = fit(self.facts[name], [inside[path] for path in self.facts[name]["outputs"]])
-            if reason is None:
-                self.offers[name] = self.there[name]
+            trees = [inside[path] for path in self.facts[name]["outputs"]]
+            loaded, reason = loaded_by_others(trees), not_ready(self.facts[name], trees)
+            if loaded:
+                self.bar(name, f"other programs load parts of it into themselves ({loaded})")
+            elif reason:
+                self.drop(name, reason)
             else:
-                self.why[name] = reason
+                self.offers[name] = self.there[name]
+
+    def of_sona_itself(self, name, fact=None):
+        """Why this one keeps to Sona's own NixOS, whatever its version, or None."""
+        if kept_back(name):
+            return kept_back(name)
+        if name.split(".")[0] in self.mine["changed"]:
+            return "Sona has its own way of making it"
+        if self.parts & {AROUND.sub("", n) for n in (name.split(".")[-1], fact["name"] if fact else "")}:
+            return "Sona itself has it, and it comes with Sona"
+        return None
 
     def drop(self, name, why):
         self.offers.pop(name, None)
         self.why[name] = why
 
+    def bar(self, name, why):
+        self.drop(name, why)
+        self.barred.add(name)
 
-def merged(old, offers, here, commit, gone_back, still_newer, too_old):
+
+def merged(old, offers, here, commit, gone_back, still_newer, too_old, barred=()):
     """The new list, {name: (version, commit)}, and what stays behind.
     old: the list as it is; offers: what the newest release has; gone_back:
     names whose version on the old list is newer than the newest release's;
     still_newer: names whose version on the old list is newer than in Sona's
-    own NixOS; too_old: releases that nothing may stay with any longer."""
+    own NixOS; too_old: releases that nothing may stay with any longer;
+    barred: names that are not for the list any more."""
     found, kept = {}, []
     for name in {*old, *offers}:
-        may_stay = (name in old and name in here and name in still_newer and not kept_back(name)
+        may_stay = (name in old and name in here and name in still_newer and name not in barred
                     and old[name][1] not in too_old)
         if name in offers and not (name in gone_back and may_stay):
             found[name] = (offers[name], commit)
@@ -325,8 +365,13 @@ def merged(old, offers, here, commit, gone_back, still_newer, too_old):
 
 def prove(newest, old, own, old_folder, until):
     """The recommended programs that would move: each is built, and started.
-    What does not work is taken out of newest.offers. Returns notes for the
-    report."""
+    What does not work, or not before that time, is taken out of
+    newest.offers. Returns notes for the report."""
+    def tried(drv):
+        said = build([drv], until) if time.time() < until else None
+        if said is None or not said.ok and time.time() >= until:
+            raise Trouble(refresh.NO_TIME)
+        return said
     notes = {}
     todo = []
     for name in newest.popular:
@@ -344,6 +389,8 @@ def prove(newest, old, own, old_folder, until):
     if not todo:
         return notes
     mine = facts(own, todo)
+    write_recipes(newest.folder, todo)
+    write_recipes(own, mine)
     for name in list(todo):
         fact = newest.facts[name]
         try:
@@ -360,28 +407,27 @@ def prove(newest, old, own, old_folder, until):
     drvs = of_sona("starts", "f: builtins.mapAttrs (_: d: d.drvPath) (builtins.listToAttrs (map (name: "
                    "{ inherit name; value = f name; }) [ " + " ".join(json.dumps(n) for n in todo) + " ]))")
     print(f"Starting {', '.join(todo)}.", flush=True)
-    said = build(drvs.values())
+    said = build(drvs.values(), until)
     for name in todo:
         if said.ok or is_built(drvs[name]):
             continue
-        # Nothing is judged by one failure: once more, alone.
-        if time.time() > until:
-            newest.drop(name, refresh.NO_TIME)
-            continue
-        again = build([drvs[name]])
-        if again.ok:
-            continue
-        # Some don't start here at all: they want a graphics card, say. That
-        # says nothing about the new version.
-        before = of_sona("startsNow", f"f: (f {json.dumps(name)}).drvPath")
-        if build([before]).ok:
-            newest.drop(name, "it does not start:\n\n```\n" + refresh.reason(again.log, 15) + "\n```")
-        else:
-            built = build([newest.facts[name]["drv"]])
+        try:
+            # Nothing is judged by one failure: once more, alone.
+            again = tried(drvs[name])
+            if again.ok:
+                continue
+            # Some don't start here at all: they want a graphics card, say.
+            # That says nothing about the new version.
+            if tried(of_sona("startsNow", f"f: (f {json.dumps(name)}).drvPath")).ok:
+                newest.drop(name, "it does not start:\n\n```\n" + refresh.reason(again.log, 15) + "\n```")
+                continue
+            built = tried(newest.facts[name]["drv"])
             if built.ok:
                 notes[name] = "It can't be started in this test, in any version, so only that it is there was looked at."
             else:
                 newest.drop(name, "it can't be built:\n\n```\n" + refresh.reason(built.log, 15) + "\n```")
+        except Trouble as e:
+            newest.drop(name, str(e))
     return notes
 
 
@@ -419,9 +465,13 @@ def report(folder, old, found, kept, newest, notes, release):
                   + (" and more" if len(others) > 300 else "") + ".", ""]
     if kept:
         lines += ["Not ready in this release, so they stay with an earlier one: " + ", ".join(kept[:100]) + ".", ""]
-    if left:
+    caught_up = [n for n in left if n not in newest.barred]
+    if caught_up:
         lines += ["No longer on the list, as Sona's own NixOS has caught up with them: "
-                  + ", ".join(left[:100]) + ".", ""]
+                  + ", ".join(caught_up[:100]) + ".", ""]
+    if set(left) - set(caught_up):
+        lines += ["No longer for the list:", "",
+                  *(f"- {n}: {newest.why[n]}" for n in left if n in newest.barred), ""]
     write_text(folder + "/body.md", "\n".join(lines) + "\n")
     # Those that come with Sona are no trouble; neither are the ones that a
     # person keeps back.
@@ -451,12 +501,15 @@ def run(options):
     print(f"{len(newest.newer)} programs are newer in NixOS {commit[:7]} of {releases[commit][1]}; "
           f"{len(newest.offers)} of them are for people, and ready.", flush=True)
 
+    for name in old:
+        if reason := newest.of_sona_itself(name):
+            newest.bar(name, reason)
     too_old = {c for c, (_, of) in releases.items() if of < refresh.day(when - KEEP * 86400)}
 
     def put_together():
         versions = {name: version for name, (version, _) in old.items()}
         found, kept = merged(old, newest.offers, newest.here, commit, newer(own, newest.offers, versions),
-                             newer(own, newest.here, versions), too_old)
+                             newer(own, newest.here, versions), too_old, newest.barred)
         write_json(LIST, as_list(found, releases))
         return found, kept
     before = refresh.read_text(LIST)

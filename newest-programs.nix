@@ -20,7 +20,9 @@
 #     by the refresh),
 #   - are no part of Sona itself, and nothing that other programs load into
 #     themselves (sound plugins, say): a part made for a newer system does not
-#     work inside a program made for an older one.
+#     work inside a program made for an older one. KDE's programs load parts of
+#     each other. On a computer with the KDE desktop, they come with it, from
+#     Sona's own NixOS, so that all are from the same one.
 # When a new release has a fault in one program, that one stays with the
 # release it had, by itself. So it does not go back to an older version (which
 # may not be able to read the files of the newer one), and holds back no other.
@@ -39,6 +41,8 @@
 # checks/newest-programs-check.nix tests this file with made-up programs.
 { lib, pkgs, list
 , on ? true
+  # Whether this computer has the KDE desktop.
+, kde ? false
   # The computer's own nixpkgs.config and nixpkgs.overlays.
 , config ? { }
 , overlays ? [ ]
@@ -90,25 +94,27 @@ let
     let top = builtins.head (lib.splitString "." name); in
     lib.count (n: n == top) changed > (if readable pkgs pkgs ? ${top} then 1 else 0);
 
-  usable = if on && plain then lib.filterAttrs (name: _: !(own name)) listed else { };
+  usable = if !(on && plain) then { } else
+    lib.filterAttrs (name: _: !(own name || (kde && lib.hasPrefix "kdePackages." name))) listed;
+
+  # What has this name, or null when that is no program.
+  at = name: from:
+    let found = builtins.tryEval (lib.attrByPath (lib.splitString "." name) null from); in
+    if found.success && lib.isDerivation found.value then found.value else null;
 
   # The program for a name, or null when there is none that can be used.
   get = name: from:
-    let
-      found = builtins.tryEval (lib.attrByPath (lib.splitString "." name) null from);
-      p = if found.success then found.value else null;
-    in
-    if p != null && lib.isDerivation p && (builtins.tryEval p.drvPath).success then p else null;
+    let p = at name from; in
+    if p != null && (builtins.tryEval p.drvPath).success then p else null;
+
+  # Whether the one on the list is newer than this one of Sona's own NixOS.
+  newer = name: here:
+    here == null || lib.versionOlder (here.version or (lib.getVersion here)) listed.${name}.version;
 
   pick = name: here:
-    let
-      entry = usable.${name} or null;
-      newest = get name packages.${entry.rev};
-    in
-    if entry != null
-      && (here == null || lib.versionOlder (here.version or (lib.getVersion here)) entry.version)
-      && newest != null
-    then { program = newest; inherit (entry) rev; }
+    let newest = get name packages.${listed.${name}.rev}; in
+    if usable ? ${name} && newer name here && newest != null
+    then { program = newest; inherit (listed.${name}) rev; }
     else { program = here; rev = null; };
 in
 {
@@ -120,8 +126,11 @@ in
   # needs them at every change, also without the internet.
   source = rev: sources.${rev};
   # What this computer would install in a newer version, for Sona Manager, in
-  # the shape of newest-programs.json.
+  # the shape of newest-programs.json. (Of its own programs, only the versions
+  # are looked at here. That takes half a second for all of them.)
   offers = lib.mapAttrs
-    (_: release: release // { programs = lib.filterAttrs (name: _: usable ? ${name}) release.programs; })
+    (_: release: release // {
+      programs = lib.filterAttrs (name: _: usable ? ${name} && newer name (at name pkgs)) release.programs;
+    })
     list.releases;
 }

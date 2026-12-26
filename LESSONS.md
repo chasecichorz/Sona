@@ -1176,6 +1176,13 @@ a virtual machine.
   computer 45 MB, more time at every change, and 1 to 2 GB. So everything
   on the list moves to the newest release together, and only what has a
   fault there stays behind.
+- "nix build --dry-run" ends with 0 also when Nix has no recipe for what it
+  was asked: it only says "don't know how to build these paths". Asked in
+  an empty store (--store local?root=FOLDER), it never has one until
+  "nix copy --derivation" put it there. So a check that counted what a
+  computer would have to build found 0 every time, and its test, with a
+  stand-in for the count, was content. Try such a check once for real, on
+  something where the answer must not be 0.
 - "nix build -f FILE" of a set with lists in it, or with store paths as
   names, builds nothing and still ends with 0. Look for the results, or
   build the .drv files by name ("nix build /nix/store/X.drv^*").
