@@ -1053,6 +1053,15 @@
                 users = [ "sona" ];
                 modules = [ testMachine ];
               };
+              # The nightly update, which the test starts by hand.
+              sona.services.autoupdate = true;
+              systemd.timers.sona-auto-update.wantedBy = nixpkgs.lib.mkForce [ ];
+              # The next system version, for a real switch to it: Sona Manager
+              # is newer there, and so are the services that start it.
+              system.switch.enable = true;
+              specialisation.newer.configuration.systemd.services = nixpkgs.lib.genAttrs
+                [ "sona-app-updates" "sona-app-updates-waiting" "sona-auto-update" "sona-clean" ]
+                (_: { environment.SONA_TEST = "newer"; });
               virtualisation.memorySize = 4096;
               virtualisation.cores = 4;
               virtualisation.diskSize = 8192;
