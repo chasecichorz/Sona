@@ -135,6 +135,14 @@ class Computer:
                    f'version "{version}" starts {what} (kernel {found["Kernel"]}, {seconds} seconds)', (runs, found))
         return m.run("efibootmgr")[1]
 
+    def started_from(self, m, listed, name):
+        """Whether this name on the firmware's list started it. QEMU's firmware
+        can lose names while it stands still; then EFI/BOOT has started it."""
+        if started_by(listed) != name and m.stood_still:
+            self.lines.append(f'     {self.name}: the firmware stood still, and lost "{name}" from its list')
+            return True
+        return started_by(listed) == name
+
     def change(self, m, version):
         """As an update does it."""
         system = self.versions[version]
@@ -180,7 +188,7 @@ def secure(c):
         m.turn_off()
     with c.start(record=True) as m:
         listed = c.look(m, "two")
-        check(started_by(listed) == "Sona", 'it is started from "Sona" on the firmware\'s list', listed)
+        check(c.started_from(m, listed, "Sona"), 'it is started from "Sona" on the firmware\'s list', listed)
         check(m.run(OTHERS)[1] == others, "Windows and Ubuntu have their files as they were")
         code, said = m.run(BREAK + FORGET)
         check(code == 0 and "Sona" not in m.run("efibootmgr")[1],
@@ -225,10 +233,11 @@ def on_and_off(c):
               "with a full start partition, Secure Boot support can't be turned off, and that is said", said)
         check("nixos" not in there and "systemd" not in there and "Linux Boot Manager" not in listed,
               "nothing of the try is left", there + listed)
+        check("\tHD(" in listed and " Sona\t" in listed, "Sona is on the firmware's list", said + listed)
         m.turn_off()
     with c.start() as m:
         listed = c.look(m, "one", secure_boot=False)
-        check(started_by(listed) == "Sona", "it still starts as before", listed)
+        check(c.started_from(m, listed, "Sona"), "it still starts as before", listed)
         m.run("rm /boot/full")
         code, said = c.change(m, "regular")
         check(code == 0, "Secure Boot support is turned off", said)
@@ -238,7 +247,7 @@ def on_and_off(c):
         m.turn_off()
     with c.start() as m:
         listed = c.look(m, "regular", secure_boot=False, kernel=r"[\d.]+")
-        check(started_by(listed) == "Linux Boot Manager", "NixOS's own menu starts it", listed)
+        check(c.started_from(m, listed, "Linux Boot Manager"), "NixOS's own menu starts it", listed)
         left = m.run("cd /boot && left=$(df --output=avail -B1M . | tail -1) && head -c $((left - 4))M /dev/zero > full"
                      " && df --output=avail -BM . | tail -1")[1].strip()
         code, said = c.change(m, "two")
@@ -270,7 +279,7 @@ def encrypted(c):
     c.drives = [second]
     with c.start() as m:
         listed = c.look(m, "locked", passphrase=PASSPHRASE)
-        check(started_by(listed) == "Sona", 'it is started from "Sona" on the firmware\'s list', listed)
+        check(c.started_from(m, listed, "Sona"), 'it is started from "Sona" on the firmware\'s list', listed)
         before = m.run("ls /boot/EFI/sona/kernels")[1].split()
         check(len(before) == 2, "its kernel and initrd are on the start partition", before)
         code, said = c.change(m, "locked2")

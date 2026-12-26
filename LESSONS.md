@@ -1781,7 +1781,9 @@ a virtual machine.
   to read, too: "Failed to read header: Unsupported", "Device Error", or no
   word at all. That is not the disc: a bare stick with only Ubuntu's shim and
   GRUB does the same. (Compare with such a stick before you look for a fault in
-  the disc, or say that it is QEMU's.)
+  the disc, or say that it is QEMU's.) After standing still it can also have
+  lost "Sona" from its list of systems; the start files in EFI/BOOT start it
+  then. (Seen in 5 of 48 restarts, each time after standing still.)
 - QEMU leaves the silence out of a recording when the computer is busy, so two
   beeps can sound like one. Measure how long it beeps in all.
 - GRUB reads ext4 without its journal. What was written a moment ago may be

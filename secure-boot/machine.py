@@ -267,10 +267,13 @@ class Machine:
     def wait_for_firmware(self):
         """Until the firmware starts something. One time in twenty, QEMU's UEFI
         firmware first stands still for a minute, before it has read anything
-        from what is plugged in. Times are counted from here."""
+        from what is plugged in. (stood_still says so. It can lose systems from
+        its list then, which it would have to look for on a disk.) Times are
+        counted from here."""
         if any("pflash" in part for part in self.command) and (
                 self.wait_for("BdsDxe: loading", "No bootable option", limit=120) != "BdsDxe: loading"):
             raise TimeoutError(f"{self.name}: the firmware found nothing to start:\n{self.serial()[-800:]}")
+        self.stood_still = time.monotonic() - self.began > 15
         self.began = time.monotonic()
 
     def wait_for_system(self, limit=240):

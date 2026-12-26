@@ -68,7 +68,7 @@ The parts, in seconds, without a machine:
 (GRUB-SCRIPT-CHECK is bin/grub-script-check of nixpkgs#grub2_efi. All three
 are in the "hardware" check, which every pull request must pass.)
 
-An installed computer, about six minutes. It updates, goes back, has
+An installed computer, about three minutes. It updates, goes back, has
 Windows and Ubuntu beside it, a full start partition and an encrypted disk:
 
     nix build -L --no-link .#sona-secure-boot-test
@@ -87,7 +87,31 @@ and starts it with Secure Boot on before it takes it):
 
 ## What was tested
 
-RESULTS
+All on December 26, 2026, in hidden machines (QEMU, KVM, OVMF):
+
+- The final disc on ten kinds of PC (test-live.py): 75 checks, none failed.
+  Eight kinds reach the desktop and Linda is heard: stick, CD, each without the
+  other's start record, a PC of 2014 with every update since, Secure Boot off,
+  and no UEFI. The other two refuse what they should.
+- Installing from it on five kinds of PC (test-install.py), with an earlier
+  disc of the same day: with Secure Boot, beside Windows, with Secure Boot off,
+  without UEFI, and from the disc's second kernel. All start afterwards, and
+  Linda is heard. Not done again with the final disc, whose installer is the
+  same but for the boot menu step, which has changed since.
+- An installed computer (test-installed.py): updates, going back, Windows and
+  Ubuntu beside it, a broken kernel, a full start partition, an encrypted disk.
+- The boot menu step on made-up computers, with the power cut after every step,
+  and over 160 sizes and kinds of start partition. Where the new version has
+  no room beside the only old one, a cut in the wrong seconds leaves nothing to
+  start. That is only so on encrypted computers, or with two disks.
+- Sona in a hidden machine reaches the desktop and speaks (.#sona-vm-test), and
+  Reset This Computer (.#sona-reset-test).
+- Arch: installed in a hidden machine, Linda was heard, and Sona Manager's Get
+  Support, Speech, Installed Programs and System worked. Then the question of the
+  daily update check took the keyboard, so All Software and Updates were not
+  tried. Nothing for Secure Boot is done on Arch.
+- The newest lists of refused start files: those up to May 2025 let the disc
+  start, those of November 2025 and October 2026 don't.
 
 ## What is left
 
