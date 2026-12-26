@@ -16,6 +16,8 @@ What the stand-ins answer comes from files in $STANDIN_DIR:
     fail-add           nix profile add fails
     fail-add-REF-PART  nix profile add fails when the address has REF-PART
     fail-build         nix build fails
+    fail-build-REF-PART  nix build fails for a program of the catalog when
+                       its address has REF-PART
     gh-signed-in       gh is signed in
     gh-approve         gh auth login --web finishes (the code was typed)
 
@@ -102,6 +104,13 @@ def nix(args):
     if args[:1] == ["build"]:
         where = args[-1]
         folder, name = where.removeprefix("path:").rsplit("#", 1)
+        if where.startswith("github:"):     # a program of the catalog, for an update
+            if any(n.startswith("fail-build-") and n[len("fail-build-"):] in where
+                   for n in os.listdir(DIR)):
+                fail("error: unable to download 'https://github.com/pat/hello-talk/archive/x.tar.gz': "
+                     "Could not resolve hostname (6) Could not resolve host: github.com")
+            print(f"/nix/store/{'d' * 32}-{name}")
+            return
         try:
             with open(os.path.join(folder, "programs", name + ".json")) as f:
                 entry = json.load(f)

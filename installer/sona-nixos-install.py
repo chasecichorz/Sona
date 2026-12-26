@@ -18,7 +18,20 @@ and
      every day (sona-app-pins.json, app-pins.nix): those apps passed
      Sona's checks since the weekly Sona came out;
   3. installs that. When it can't be installed, it puts back what the disc
-     had, and installs that instead.
+     had, and installs that instead;
+  4. waits when the connection to the internet is gone, and then goes on
+     where it was. Nix gives a file five tries, all within a second or two,
+     so a Wi-Fi that dropped for a moment ended the whole installation. When
+     only Sona's own server is gone, what that has is made here instead, with
+     as much at the same time as the computer's memory allows;
+  5. leaves out the programs that can't be downloaded just then, not even
+     the second time. Some of Sona's programs may only be passed on by their
+     makers, so their files come from half a dozen other servers, and one of
+     those that did not answer ended it too. Such a program is noted as
+     removed in the new computer's settings (sona-programs.json), and Sona
+     Manager can put it back.
+
+Whatever ends an installation, the disk is erased by then.
 
 Without the internet, or when GitHub does not answer, the disc's own Sona
 is installed. So it is from the full disc (mega-iso.nix), which is there
@@ -52,6 +65,26 @@ FILES = os.environ.get("SONA_GITHUB_FILES", "https://raw.githubusercontent.com")
 # On the full disc only.
 FULL_DISC = os.environ.get("SONA_FULL_DISC", "/etc/sona/full-disc")
 PINS = "sona-app-pins.json"
+CHOICE = "sona-programs.json"
+# What Sona's programs are called, and what their packages are (sona-programs.nix).
+PROGRAMS = os.environ.get("SONA_PROGRAMS", "/etc/sona/programs.json")
+# Where nearly everything comes from. When it answers, the internet is there.
+STORE = os.environ.get("SONA_NIXOS_STORE", "https://cache.nixos.org")
+# How often it says that it still waits for the internet, and it waits for
+# sixty times as long. A little less than a minute, or sona-install-speech
+# would say "Still working" in between.
+MINUTE = float(os.environ.get("SONA_MINUTE", "55"))
+# What Nix is told beside the disc's own settings (tell_nix), and how many
+# times less at once than fits, because the memory was full all the same.
+TOLD, SHARE = {}, 1
+# After so many tries in a row that brought not one new part, it is enough.
+VAIN = 10
+# With less room than this on the new disk, a download may have failed for that.
+ROOM = 500_000_000
+# A recipe (.drv) of Nix's: how a fault names it, and how one begins that makes
+# a file whose checksum is known before. That is a download.
+RECIPE = re.compile(r"'(/nix/store/[0-9a-z]{32}-[^']+\.drv)'")
+DOWNLOAD = re.compile(r'Derive\(\[\("[^"]+","[^"]*","[^"]+"')
 # Not on the new disk: this is the live disc's own memory.
 WORK = os.environ.get("SONA_INSTALL_WORK", "/run/sona-nixos-install")
 # So many seconds Nix has to stop by itself.
@@ -203,7 +236,7 @@ def generations(root):
 
 class Nix:
     """What Nix's messages for programs say: the lines that a person can
-    read, and how far the installation is.
+    read, how far the installation is, and what went wrong.
 
     It counts bytes. The installer's own count (NixProgress in Calamares'
     nixos module) goes by the number of packages: it was at 90 percent after
@@ -222,6 +255,11 @@ class Nix:
     # What is copied while the new system is worked out (the sources), and
     # how much has to be missing before it is the new system itself.
     SOURCES, SYSTEM = 2_700_000_000, 4_000_000_000
+    # A file of a store that it does not try again. Then the installation ends.
+    # Or it was NixOS's nix-cache-info: then Nix goes on without that store,
+    # and builds everything from its sources, down to the compiler, for hours.
+    GIVEN_UP = re.compile(r"\w+: unable to download '(" + re.escape(STORE) + r"/nix-cache-info|[^']+\.narinfo"
+                          r"|[^']+/nar/[^']+)'(?!.*; retrying )", re.DOTALL)
 
     def __init__(self):
         self.rest = b""         # a line that has not come to its end yet
@@ -232,6 +270,8 @@ class Nix:
         self.builds = {}        # and its builds: done, and all of them
         self.before = None      # bytes copied before the new system was known
         self.done = 0.0         # how far it is, from 0 to 1; never less than before
+        self.faults = []        # the first line of each fault
+        self.lost = ""          # what it gave up, because the connection is gone
 
     def read(self, piece):
         """The lines to show from the next PIECE of what Nix wrote."""
@@ -253,6 +293,7 @@ class Nix:
         for line in flood.values():
             self.message(line)
         self.count()
+        self.faults += [line for line in shown if line.startswith("error:")]
         return shown
 
     def message(self, line):
@@ -267,7 +308,10 @@ class Nix:
                 self.kinds[number] = told.get("type")
                 return self.plain(told.get("text"), told.get("level", 9) <= 3)
             if action == "msg":
-                return self.plain(told.get("msg"), told.get("level", 9) <= 1)
+                words = self.plain(told.get("msg"), told.get("level", 9) <= 1)
+                given_up = self.GIVEN_UP.match("\n".join(words))
+                self.lost = self.lost or (given_up.group(1) if given_up else "")
+                return words
             kind = self.kinds.get(number)
             if action == "stop":
                 self.kinds.pop(number, None)
@@ -305,6 +349,10 @@ class Nix:
         self.done = max(self.done, min(done, 0.99))
 
 
+class Lost(Exception):
+    """The connection to the internet is gone, in the middle of it all."""
+
+
 def told_to_stop(*_):
     raise SystemExit(128 + signal.SIGTERM)
 
@@ -333,22 +381,27 @@ def run(command, follow, group=True, **how):
         signal.signal(signal.SIGTERM, before)
 
 
-def install(argv):
-    """nixos-install itself: its exit status."""
+def install(argv, messages):
+    """nixos-install itself: its exit status. MESSAGES: a Nix() for what it
+    says."""
     program = shutil.which("nixos-install") or "/run/current-system/sw/bin/nixos-install"
     # Without a network Nix takes no part of a system from anywhere, unless it
     # is told to: not from the internet, which makes sense, but not from this
     # disc either. So an installation without the internet failed at once.
     argv = [*argv, "--option", "substitute", "true"]
     if after(argv, "--log-format") == "internal-json":
-        return run([program, *argv], watch, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            return run([program, *argv], lambda running: watch(running, messages), stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT)
+        except Lost:
+            return 1
     # In a terminal it may ask for a password, and only the terminal's own
     # group can read what is typed.
     return run([program, *argv], lambda running: running.wait(), group=False)
 
 
 def ask_nix(seconds, *command):
-    """A Nix command of at most so many SECONDS. Its words go into the log."""
+    """What a Nix command of at most so many SECONDS says. It goes into the log, too."""
     until = time.monotonic() + seconds
     said = []
 
@@ -359,10 +412,12 @@ def ask_nix(seconds, *command):
                 raise subprocess.TimeoutExpired("nix " + command[0], seconds)
     status = run(["nix", "--extra-experimental-features", "nix-command flakes", *command], follow,
                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    for line in b"".join(said).decode("utf-8", "replace").splitlines():
+    words = b"".join(said).decode("utf-8", "replace")
+    for line in words.splitlines():
         log(line)
     if status:
         raise subprocess.CalledProcessError(status, "nix " + command[0])
+    return words
 
 
 def stop(running, group):
@@ -411,12 +466,15 @@ def pieces(running):
             return      # it ended, but a program that it started keeps the pipe
 
 
-def watch(running):
-    """Passes on what matters of Nix's messages until nixos-install ends."""
-    messages, told, at = Nix(), 0.0, 0.0
+def watch(running, messages):
+    """Passes on what matters of Nix's MESSAGES until nixos-install ends, or
+    until the connection is Lost. The full disc does without one."""
+    told, at = 0.0, 0.0
     for piece in pieces(running):
         for line in messages.read(piece):
             print(line, flush=True)
+        if messages.lost and not os.path.exists(FULL_DISC):
+            raise Lost
         if messages.done >= told + 0.001 and time.monotonic() >= at + 0.5:
             told, at = messages.done, time.monotonic()
             print(f"SONA-DONE {told:.3f}", flush=True)
@@ -434,42 +492,226 @@ def put_back(folder, discs):
         return False
 
 
+def answers(store):
+    try:
+        download(store + "/nix-cache-info")
+        return True
+    except Exception:       # no answer, half of one, or that of a hotel's Wi-Fi
+        return False
+
+
+def connected():
+    return answers(STORE)
+
+
+def back():
+    """Waits for the connection to the internet. False when it stays away."""
+    if connected():
+        return True
+    say("The connection to the internet is gone. The installation waits for it, and then goes on by itself.")
+    began = said = time.monotonic()
+    while time.monotonic() < began + 60 * MINUTE:
+        time.sleep(min(5, MINUTE / 2))
+        if connected():
+            say("The connection is back. The installation goes on.")
+            return True
+        if time.monotonic() > said + MINUTE:
+            said = time.monotonic()
+            say(f"Still no connection to the internet. Minutes so far: {round((said - began) / 60)}.")
+    return False
+
+
+def tell_nix(**settings):
+    """Settings for Nix from now on. None: as the disc has it."""
+    TOLD.update({name.replace("_", "-"): value for name, value in settings.items()})
+    os.environ["NIX_CONFIG"] = "".join(f"{name} = {value}\n" for name, value in TOLD.items() if value)
+
+
+def less_at_once(still_full=False):
+    """Has Nix make only so much at the same time as fits into the memory, 2
+    GB for each process. Left alone, a computer with six cores makes six
+    parts, each with six processes, while Nix itself holds 4 GB: 6 GB of
+    memory were full, and that ended the installation. STILL_FULL: so they
+    were with that, too, and now it is half as much."""
+    global SHARE
+    if still_full and "max-jobs" in TOLD:
+        SHARE *= 2
+    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30 / SHARE
+    parts = max(1, int(memory / 8))
+    tell_nix(max_jobs=parts, cores=max(1, min(os.cpu_count() or 1, int(memory / 2 / parts))))
+
+
+def only_stores_that_answer(in_vain):
+    """Nix ends with a fault when a store that answered it before is down,
+    although it can do without: what Sona's own store has can be made here. So
+    one that is silent for three minutes is left out until it answers again.
+    Never NixOS's: then Nix would make everything itself, for hours. IN_VAIN:
+    what Nix could not get time and again. The store that it is in is as good
+    as down, although it answers here."""
+    left_out = TOLD.get("substituters")
+    tell_nix(substituters=None)
+    try:
+        stores = (ask_nix(60, "config", "show", "substituters").splitlines() or [""])[-1].split()
+    except (OSError, subprocess.SubprocessError) as trouble:
+        log(f"Nix does not say which stores it asks: {trouble}")
+        return
+    until = time.monotonic() + 3 * MINUTE
+    while (silent := [store for store in stores if store.startswith("http") and not store.startswith(STORE)
+                      and (in_vain.startswith(store) or not answers(store.rstrip("/")))]) \
+            and not left_out and not in_vain and time.monotonic() < until:
+        time.sleep(min(5, MINUTE / 2))
+    if silent:
+        log("without the stores that do not answer: " + " ".join(silent))
+        tell_nix(substituters=" ".join(store for store in stores if store not in silent))
+        less_at_once()
+        if not left_out:
+            say("Sona's own server does not answer. This computer now makes the parts from there itself, which "
+                "takes longer.")
+
+
+def in_words(names):
+    names = list(names)
+    return " and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)
+
+
+def not_downloaded(recipes):
+    """The programs that can't be installed because a file of theirs can't be
+    downloaded: {what they are in the settings: their name}. RECIPES: {each
+    one that Nix could not carry out: its text}. {} when it is not that."""
+    for path, recipe in recipes.items():
+        # Those that only wait for another one do not count.
+        if not DOWNLOAD.match(recipe) and not any(f'"{other}"' in recipe for other in recipes if other != path):
+            return {}
+    # /nix/store/...-rsgames-2.3.drv: rsgames
+    packages = {re.sub(r"-[^a-zA-Z].*", "", path[44:-4]) for path in recipes}
+    return {program["id"]: program["name"] for program in json.loads(text_of("/", PROGRAMS))["programs"]
+            if packages & {program["id"], *program["commands"]}}
+
+
+def go_without(root, folder, recipes, left_out, missed):
+    """Leaves out the programs that can't be downloaded now, and says so.
+    LEFT_OUT: those that are left out already, and then these too. MISSED:
+    what failed before. What fails for the first time only goes in there, and
+    is tried once more: the connection may have been gone for a moment. False
+    when that is not what went wrong."""
+    try:
+        programs = {program: name for program, name in not_downloaded(recipes).items() if program not in left_out}
+        # What more than a few need is a part of NixOS, not one maker's file.
+        if not 0 < len(programs) <= 5 or shutil.disk_usage(root).free < ROOM:
+            return False
+        if not missed.issuperset(recipes):
+            missed.update(recipes)
+            log(f"tried once more, before it is left out: {in_words(programs.values())}")
+            return True
+        choice = json.loads(text_of(folder, CHOICE) or '{"base": "full"}')
+        choice["removed"] = [*choice.get("removed", []), *programs]
+        put(folder, {CHOICE: json.dumps(choice, indent=2) + "\n"})
+    except Exception as trouble:    # whatever it is: the installation failed before this
+        log(f"nothing could be left out: {trouble!r}")
+        return False
+    left_out.update(programs)
+    it = "it" if len(programs) == 1 else "them"
+    say(f"{in_words(programs.values())} could not be downloaded just now. Sona is installed without {it}. You can "
+        f"add {it} later in Sona Manager, Installed Programs.")
+    return True
+
+
+def parts(root):
+    """How many parts of Sona are on the new disk by now."""
+    try:
+        return len(os.listdir(os.path.join(root, "nix/store")))
+    except OSError:
+        return 0
+
+
+def tell_why(reason):
+    """The installer takes this for the reason, before anything Nix says."""
+    log("The reason: " + reason)
+
+
+def tell_why_no_connection():
+    tell_why("There is no connection to the internet any more, and not everything was downloaded.")
+
+
 def main(argv):
     root = after(argv, "--root") or "/mnt"
     folder = (after(argv, "--flake") or "").split("#")[0].removeprefix("path:")
     files, discs = {}, {}
+    # Whether it waits for the internet, and goes on when that is back.
+    waits = bool(folder) and not os.path.exists(FULL_DISC)
+    if waits and not back():
+        tell_why_no_connection()
+        return 1
     if folder:
         try:
             files = newest(folder)
-            discs = {name: text_of(folder, name) for name in files}
+            # And the choice of programs, which changes when one is left out.
+            discs = {name: text_of(folder, name) for name in (*files, CHOICE)}
             put(folder, files)
         except Exception as trouble:    # the same
             log(f"the disc's Sona is installed: {trouble!r}")
             put_back(folder, discs)
             files = {}
-    there = generations(root)
-    status = install(argv)
-    if status <= 0 or not files:
-        return status if status >= 0 else 128 - status
-    if "flake.lock" in files:
-        say("The newest Sona could not be installed. Now the one on this disc is tried. Its first "
-            "update brings what is newer.")
-    else:
-        say("The newest versions of the apps could not be installed. Now the ones on this disc are "
-            "tried. The first update brings what is newer.")
-    # What the first try left on the new disk goes, so that the start menu
-    # does not offer it and the second try has the room. First of all: the
-    # disk may be full, and then not even a small file can be written.
-    try:
-        for link in generations(root) - there:
-            os.remove(link)
-        ask_nix(900, "store", "gc", "--store", root)
-    except (OSError, subprocess.SubprocessError) as trouble:
-        log(f"the first try could not be cleared away: {trouble}")
-    if not put_back(folder, discs):
-        return status
-    print("SONA-AGAIN", flush=True)
-    status = install(argv)
+    there, left_out, missed = generations(root), {}, set()
+    full = 3    # so many times it goes on after the memory was full
+    vain, have = 0, parts(root)
+    while (status := install(argv, messages := Nix())) > 0:
+        recipes = {path: text_of(root, path[1:]) or "" for path in RECIPE.findall("\n".join(messages.faults))}
+        had, have = have, parts(root)
+        if waits and vain < VAIN and (messages.lost or not connected()):
+            if not back():
+                tell_why_no_connection()
+                break
+            vain = 0 if have > had else vain + 1
+            only_stores_that_answer(messages.lost if vain > 1 else "")
+            print("SONA-AGAIN", flush=True)
+            continue
+        if folder and recipes and go_without(root, folder, recipes, left_out, missed):
+            print("SONA-AGAIN", flush=True)
+            continue
+        if status == 128 + signal.SIGKILL:
+            # The kernel ended Nix. What it has made by now is kept, so it is
+            # nearer to its end each time.
+            if not full:
+                tell_why("The memory of this computer was full.")
+                break
+            full -= 1
+            less_at_once(still_full=True)
+            say("The memory of this computer was full. The installation goes on, and does less at the same time.")
+            print("SONA-AGAIN", flush=True)
+            continue
+        if not files:
+            if recipes and RECIPE.search(messages.faults[0]):
+                # Nix only gives the recipe's file name, with 32 letters in it.
+                path, recipe = next(iter(recipes.items()))
+                user = next((other for other, text in recipes.items() if f'"{path}"' in text), path)
+                tell_why(f"A file for {user[44:-4]} could not be downloaded." if DOWNLOAD.match(recipe)
+                         else f"{path[44:-4]} could not be made.")
+            break
+        if "flake.lock" in files:
+            say("The newest Sona could not be installed. Now the one on this disc is tried. Its first "
+                "update brings what is newer.")
+        else:
+            say("The newest versions of the apps could not be installed. Now the ones on this disc are "
+                "tried. The first update brings what is newer.")
+        # It may well have what the newest one could not get.
+        files, vain = {}, 0
+        left_out.clear()
+        # What the first try left on the new disk goes, so that the start menu
+        # does not offer it and the second try has the room. First of all: the
+        # disk may be full, and then not even a small file can be written.
+        try:
+            for link in generations(root) - there:
+                os.remove(link)
+            ask_nix(900, "store", "gc", "--store", root)
+        except (OSError, subprocess.SubprocessError) as trouble:
+            log(f"the first try could not be cleared away: {trouble}")
+        if not put_back(folder, discs):
+            break
+        print("SONA-AGAIN", flush=True)
+    if status == 0 and left_out:
+        say(f"Not installed, because the download failed: {in_words(left_out.values())}. Sona Manager, Installed "
+            "Programs, adds what is missing.")
     return status if status >= 0 else 128 - status
 
 

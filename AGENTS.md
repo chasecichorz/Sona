@@ -215,9 +215,11 @@ Run these from inside your worktree:
   nix eval --raw .#nixosConfigurations.sona-iso.config.system.build.toplevel.drvPath
 - For changes to the installer, or to what an installation needs: a real
   installation from the install disc in a hidden virtual machine, with
-  GitHub cut off (the top of the script says more).
+  GitHub cut off (the top of the script says more), one with "full drops"
+  (the network goes away again and again), and one with "full nosona"
+  (Sona's own server goes away in the middle).
   nix build .#sona-iso
-  nix shell --inputs-from . nixpkgs#qemu nixpkgs#libarchive -c python3 tools/test-install-disc.py result/iso/*.iso minimal nogithub
+  nix shell --inputs-from . nixpkgs#qemu nixpkgs#libarchive -c python3 tools/test-install-disc.py result/iso/*.iso full nogithub
   The big disc (.#sona-mega-iso) has to install without any internet: test
   it with "full nonet" instead.
 - For changes to startup, the desktop, keys or speech, the big test: a

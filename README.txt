@@ -665,8 +665,15 @@ so the computer needs a connection. They are the newest ones, however old
 your USB stick is: the installer looks for the newest weekly Sona and the
 newest versions of the apps, and says so when it finds a newer Sona than
 the one on the stick. If the newest can't be had, it installs the one on
-the stick. Sona's big disc (sona-full.iso) installs without a connection,
-exactly what is on it. The first update then brings what is newer.
+the stick. If the connection drops in the middle, the installer says so,
+waits for it for up to an hour, and goes on by itself where it was. Some
+programs come from their makers' own servers (Sona MUD's sound library,
+TeamTalk and Codex, for example). If one of those does not answer, Sona is
+installed without that program. The installer says which one, and you can
+add it later in Sona Manager, Installed Programs. If Sona's own server is
+down, your computer makes the parts from there itself, which takes longer.
+Sona's big disc (sona-full.iso) installs without a connection, exactly
+what is on it. The first update then brings what is newer.
 
 On an Intel Mac, hold the Option key at the startup chime and choose
 "EFI Boot". Both install discs carry Broadcom's Wi-Fi driver, which most
@@ -3536,7 +3543,9 @@ shortcuts for those same buttons.
   their own. In a terminal, without a password: sona update flathub.
   "Update apps by myself every day" does the same quietly every day,
   between noon and 4 PM (or at the next start if the computer was off);
-  it is on unless you turn it off. App updates ask nothing and show no
+  it is on unless you turn it off. If there is no internet just then, as
+  when a laptop was opened a moment ago, Sona waits for it, and tries
+  again every half hour until it works. App updates ask nothing and show no
   "update available"; each one is in Recent Changes, where it can be
   taken back. A version you took back doesn't come again by itself; the
   next newer one does. (Programs from Flathub are not part of the
@@ -4120,7 +4129,8 @@ press Enter or Space; it asks before changing anything.
 - Docker: containers. Off.
 - File sharing: the Shared folder in your home folder can be read by
   Windows and Mac computers on your network, without a password. Off.
-- Automatic updates: update every night at 3:30 by itself. Off.
+- Automatic updates: update every night at 3:30 by itself. If the computer
+  is off then, or has no internet, it updates as soon as it can. Off.
 - iPhone screen mirroring: an iPhone can show its screen and play its
   sound here (AirPlay), from Your phone on this computer. It announces
   this computer on your home network and opens the ports AirPlay uses

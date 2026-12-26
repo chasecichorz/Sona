@@ -19,8 +19,11 @@
 #   the server only has to hold files; it cannot change what a Sona
 #   computer installs, and neither can anyone on the way.
 # - If the server does not answer, the parts are built on the computer,
-#   as they always were. A server that is down costs about half a minute
-#   at an update (measured: five tries of five seconds each).
+#   as they always were. Nix does not do that by itself: it ends with an
+#   error when a store is down that it asked in the last seven days. So
+#   Sona Manager asks the stores first, and runs Nix without one that is
+#   down (nix_env in sona-tools/sona). In a terminal:
+#       sudo nixos-rebuild switch --option substituters https://cache.nixos.org
 # - Only free software is in it. NVIDIA's driver, VMware, Spotify, Steam
 #   and the like may not be passed on by us; each computer goes on
 #   fetching those from their makers.
@@ -67,8 +70,9 @@ in
       extra-substituters = [ store ];
       extra-trusted-public-keys = [ key ];
       # How long a store is given to answer each time it is tried. Nix
-      # tries five times, so a server that is down holds an update up for
-      # about half a minute. Left alone it was 76 seconds when measured.
+      # tries five times, so a server that goes away while Nix is at work
+      # holds it up for about half a minute. Left alone it was 76 seconds
+      # when measured.
       connect-timeout = 5;
     };
   };

@@ -306,6 +306,10 @@ check("the first fault that Nix names, not what follows from it", why(
 check("also when it stands on a later line", why(
     "error:\n       … while calling z\n\n       error: undefined variable 'foo'\n") ==
     "The reason: undefined variable 'foo'. ")
+check("what sona-nixos-install says goes before that", why(
+    "error: Cannot build '/nix/store/0abc-x.drv'.\n  Reason: builder failed.\n"
+    "sona-nixos-install: The reason: A file for x could not be downloaded.\n") ==
+    "The reason: A file for x could not be downloaded. ")
 check("without one, the last line", why("one\ntwo\n\n") == "The reason: two. ")
 check("nothing when there is nothing", why("") == "")
 check("nothing that looks like HTML", why("error: no <nixpkgs>") == "The reason: no &lt;nixpkgs>. ")

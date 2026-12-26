@@ -1212,10 +1212,39 @@ a virtual machine.
   - "nix copy" refuses a part whose needs are not in the same store.
     ready-built.py first fetches the narinfo files of those needs, then
     copies with --no-recursive, and uploads nar files before narinfos.
-  - When the store's server is down, each Nix run waits about half a
-    minute and then builds locally. Slower, never broken.
+  - When the store's server is down, Nix does not simply build the parts.
+    It ends with an error, if it asked that store in the last seven days
+    (we had long believed "slower, never broken"). So everything in Sona
+    that builds asks the stores first and runs Nix without one that is
+    down (nix_env in sona-tools/sona), never without cache.nixos.org.
   - An install disc only uses the store if it was built after the store
     was added. Old discs build everything.
+- A timer that was missed fires the moment a laptop wakes up, some seconds
+  before its Wi-Fi is back. network-online.target does not help: it was
+  reached at the last start. The daily and the nightly update found no
+  internet then, and waited for the next day, when it was the same again.
+  So what a timer starts waits for the internet itself, before it takes
+  the lock (update_by_timer in sona-tools/sona). What fails all the same
+  leaves a file, and a half-hourly timer looks at that, also after the
+  computer was switched off. Not with Restart= in the service: while
+  systemd waits to start it again, each switch to a new NixOS says "the
+  following units failed" and ends with 4.
+- Nix gives a download five tries, all within a second or two. A Wi-Fi
+  that drops for a moment ends an update that was at work for an hour. So
+  everything that builds goes through run_nix, which waits for the
+  connection and runs Nix again; what it has by then stays. It must know a
+  lost connection by Nix's words, so checks/updates-connection-test.py has
+  them. If Nix words them anew one day, only the waiting is lost.
+- "Nothing new" and "I could not ask" look the same in Nix. When GitHub
+  can't be reached, but Nix still knows its last answer, "nix flake update
+  --refresh" only warns ("using cached version") and ends with 0. The lock
+  file is as before, and Sona said "up to date" for days on a computer
+  whose GitHub was blocked. old_answer in sona-tools/sona looks for these
+  words. Test such things with the server really away (unshare -rn is
+  enough for Nix), not with a stand-in that ends with 1.
+- Take nothing away before the new one is there. The update of a community
+  program removed the old one, and then built the new one: without the
+  internet both were gone.
 - Claude Code, Codex and the other agents are updated by the daily
   refresh. The agent windows (sona-claude, sona-codex, sona-antigravity)
   depend on their headless modes (flags and message shapes), and a change
@@ -1601,12 +1630,14 @@ a virtual machine.
   cache". Nothing should be unpacked:
   sudo env XDG_CACHE_HOME=/tmp/empty nix eval --raw
   /etc/nixos#nixosConfigurations.sona.config.system.build.toplevel.drvPath
-- A real installation from a disc, hidden, in three minutes:
-  tools/test-install-disc.py DISC.iso minimal nogithub
+- A real installation from a disc, hidden, in about ten minutes:
+  tools/test-install-disc.py DISC.iso full nogithub
   (its first lines say how to run it). It installs Minimal Sona or Full
   Sona as the installer does, with the internet working, with GitHub cut
-  off, or with no network card. Run it with "nogithub" before a disc is
-  uploaded, and when the installer or what an installation needs changes.
+  off, with Sona's own server gone, with a network that drops again and
+  again, or with no network card. Run it with "nogithub", "nosona" and
+  "drops" before a disc is uploaded, and when the installer or what an
+  installation needs changes.
   The big disc's Minimal Sona choice was merged without one installation
   of it; this is the test that was missing. For the big disc run it with
   "full nonet" and "full deadnet", and go through the window too, with no
@@ -1632,6 +1663,38 @@ a virtual machine.
   test, and the list of what the big disc carries, run the installer's own
   code (installer/without-window.py). And going through the window once
   belongs to it still: that is how this was found.
+- Test what people do. "nogithub" was the test before each upload, but
+  with Minimal Sona, which the installer had stopped offering. With Full
+  Sona it failed (December 26, 2026): Steam Audio, Codex and RS Games come
+  from GitHub, and the disc may not carry them. Five other servers can end
+  an installation in the same way (Google's, Ubuntu's, BearWare's and
+  more). Now such a program is left out, by name (sona-programs.json).
+- Nix does not wait for the internet. It tries a file five times, all in
+  about one second, and then the installation is over; what a Wi-Fi does
+  when it drops for a moment. What it has by then stays, so
+  sona-nixos-install.py waits until cache.nixos.org answers, and runs it
+  again. Worse is the store's very first answer (nix-cache-info): without
+  it Nix goes on without that store and builds everything from its
+  sources, beginning with a compiler for the compiler: 621 builds for
+  "hello". So the installer stops Nix at the warning "unable to download
+  '.../nix-cache-info'" that has no "retrying" in it. To see all this in
+  seconds: "nix copy" a small package to file:///tmp/x, serve that folder
+  with a few lines of Python that can refuse to answer, and build the
+  package with --store /tmp/y --substituters http://127.0.0.1:PORT.
+- A store that answered before, and is down now, ends every work of Nix
+  that needs a part which the other stores don't have, even when the part
+  could be made here: "error: unable to download '.../x.narinfo'". Nix
+  keeps a store's first answer for seven days, and then takes for granted
+  that it is there. Only a store that it never asked is passed over with a
+  warning, so a test with a new, empty cache shows the wrong thing. When
+  Sona's own server is silent for three minutes, the installer leaves it
+  out ("substituters" in NIX_CONFIG), and Nix makes the parts itself.
+- Making them needs memory. Nix makes as many parts at once as there are
+  cores, each with as many processes, and "nix build" of a whole system
+  holds 4 GB meanwhile. With 6 GB of memory the kernel ended Nix (exit
+  status 137), and the installation with it. Now it makes only as much at
+  the same time as fits (less_at_once), and when the memory is full all
+  the same, it goes on where it was: what is made by then is kept.
 - The big disc takes 7 GB of memory to work out, for the computers in
   offline-install.nix, and "nix build" keeps it until the disc is packed.
   Work it out first, and build the recipe that comes out:
