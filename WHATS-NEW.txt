@@ -10,6 +10,16 @@ says.
 December 26, 2026
 -----------------
 
+- Installing Sona no longer fails when your connection to the internet
+  drops for a moment. Until now two seconds were enough to end it, when
+  the disk was erased already. Now the installer says that the connection
+  is gone, waits for it for up to an hour, and goes on by itself where it
+  was. And when one program can't be downloaded, because its maker's
+  server is down, Sona is installed without that program instead of not at
+  all. The installer says which one, and you can add it later in Sona
+  Manager, Installed Programs. When Sona's own server is down, your
+  computer makes the parts from there itself, which takes longer. This
+  comes with the next install disc.
 - Updates no longer give up when the internet is away for a moment. A
   laptop that was just opened looked for its updates some seconds before
   its Wi-Fi was back. It found no internet and waited for the next day,
