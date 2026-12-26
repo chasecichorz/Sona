@@ -859,11 +859,17 @@ What is different with it:
   does not check the rest of Sona. So it is no reason to leave out
   "Encrypt system", if somebody else could get hold of the computer.
 
-If the disc doesn't start with Secure Boot on: some PCs from about 2022
-on trust only Windows at first. Their setup screen has a switch for the
-others; on a Lenovo it is "Allow Microsoft 3rd Party UEFI CA". A new PC
-that knows only Microsoft's key of 2023 can't start it yet, because Ubuntu
-has nothing for those so far.
+If the disc doesn't start with Secure Boot on, there are no beeps and no
+speech. These are the reasons, and with Secure Boot off it starts in each
+case:
+- Some PCs from about 2022 on trust only Windows at first. Their setup
+  screen has a switch for the others; on a Lenovo it is "Allow Microsoft
+  3rd Party UEFI CA".
+- A new PC that knows only Microsoft's key of 2023 can't start it yet,
+  because Ubuntu has nothing for those so far.
+- A PC can have a list of older start files that it must refuse. It gets
+  one from another Linux, or from Windows. The newest list, of autumn 2026,
+  has Ubuntu's present files on it too, until Ubuntu brings new ones.
 
 If the disc starts and the Sona that you installed from it doesn't: some
 Acer computers want to be told about each new system. It is in their setup

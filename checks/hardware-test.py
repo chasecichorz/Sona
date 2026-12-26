@@ -560,7 +560,7 @@ check("also when it takes the installer's note away, but not the setting", done 
 profiles = etc + "/profiles"
 manager.SYSTEM_PROFILE = profiles + "/system"
 manager.BOOT_MENUS = (etc + "/boot/loader/entries/*.conf", etc + "/boot/EFI/sona/grub.cfg")
-manager.login_change_waiting = lambda: False
+manager.login_change_waiting, manager.failed_services = lambda: False, lambda: ["one.service"]
 manager.HISTORY, manager.PREVIOUS_FILE = etc + "/no-history", etc + "/no-previous"
 
 

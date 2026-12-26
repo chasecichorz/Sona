@@ -95,6 +95,11 @@ RESULTS
   was made like that of a PC of 2014. Nobody has tried it on a real PC yet.
 - PCs that trust only Microsoft's key of 2023: Ubuntu has no shim for them.
   The kind "stick-2023" of test-live.py fails on the day it has one.
+- PCs that have shim's newest list of what must not start any more (that of
+  November 2025 or later, for GRUB's flaws up to CVE-2026-97876). It refuses
+  the GRUB of every Ubuntu there is. On its page about that flaw, Ubuntu still
+  says "Needs evaluation" (seen December 26, 2026). The daily version refresh
+  takes a new GRUB when there is one. Then a new disc has to be made too.
 - PCs with a 64 bit processor and 32 bit UEFI (cheap tablets of about 2014).
   The regular disc doesn't start there either.
 - The program that installs Sona from Windows

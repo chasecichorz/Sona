@@ -1821,6 +1821,13 @@ a virtual machine.
 - Ubuntu hands an update out to a part of its computers first
   ("Phased-Update-Percentage" in its lists). As long as it does, the version
   before that one is on no list at all, only the very first is.
+- Two lists tell a PC which start files to refuse: the firmware's (dbx), and
+  shim's (SbatLevel), which goes by generations: "strings" shows a file's own
+  in its section .sbat, such as grub,5. shim's lists are in its repository
+  (SbatLevel_Variable.txt), and "virt-fw-vars --set-sbat-level FILE" gives one
+  to a pretend PC. On December 26, 2026 Ubuntu's GRUB started with all lists
+  up to that of May 2025, and not with the newer ones (grub,6 and grub,7),
+  which shim 17 brings. All of Ubuntu's releases have that same GRUB.
 - What is unpacked from another system's package needs a fingerprint of its
   own (outputHash in ubuntu.nix), not only the package. Without it, each
   update of NixOS unpacked the same kernel again, and downloaded its 190 MB
