@@ -791,6 +791,13 @@ else:
     sys.exit(f"stand-in flatpak: {sys.argv[1:]}")
 """)
 os.chmod(os.path.join(standins, "flatpak"), 0o755)
+with open(os.path.join(standins, "systemd-run"), "w") as f:
+    f.write(f"""#!{sys.executable}
+# STAND-IN: notes which service was started.
+import sys
+open({os.path.join(scratch, "service")!r}, "a").write(" ".join(sys.argv[1:]) + "\\n")
+""")
+os.chmod(os.path.join(standins, "systemd-run"), 0o755)
 path_before = os.environ["PATH"]
 MINES, ZOOM, OLD = "org.gnome.Mines", "us.zoom.Zoom", "org.example.Before"
 
@@ -947,20 +954,36 @@ m.people = lambda: [(name, name, False, False) for name in ("ann", "ben", "cas",
 m.run_logged = fake_logged
 m.paid_connection = lambda: False
 m.drive_owner = lambda: (1001, 100)
+
+
+def service_started():
+    """The service for the other people's programs, if one was started."""
+    path = os.path.join(scratch, "service")
+    if not os.path.exists(path):
+        return ""
+    with open(path) as f:
+        said = f.read()
+    os.remove(path)
+    return said
+
+
 lines = []
 said = m.update_flathub(lines.append)
-check("root updates the programs of everybody who has some",
-      [how["user"] for _, how in started] == [1001, 1002])
+check("the one who asked hears what happens to their own programs, and only that",
+      said == "Updated from Flathub: Mines." and lines == ["Progress: Updating Mines."])
+check("and does not wait for the other people's: a service brings them",
+      [(cmd, how["user"]) for cmd, how in started] == [(["update", "flathub"], 1001)]
+      and service_started().endswith(" update flathub --scheduled\n"))
+started.clear()
+m.update_flathub(lambda line: None, scheduled=True)
+check("which is one for everybody who has some",
+      [how["user"] for _, how in started] == [1001, 1002] and service_started() == "")
 check("each as that person, with their groups and home, and nothing of root's",
       all(how["group"] == 100 and how["extra_groups"] == [100, 5000] and how["cwd"] == "/"
           and how["env"]["HOME"] == Accounts.getpwnam(how["env"]["USER"]).pw_dir
           and "ROOTS_OWN" not in how["env"] and how["start_new_session"]
           and how["env"]["LANG"] == "de_DE.UTF-8"
           and how["stdin"] == subprocess.DEVNULL for _, how in started))
-check("the one who asked hears what happens to their own programs, and only that",
-      said == "Updated from Flathub: Mines." and lines == ["Progress: Updating Mines."])
-check("the other one gets a notice", [cmd for cmd, _ in started]
-      == [["update", "flathub"], ["update", "flathub", "--note"]])
 started.clear()
 m.drive_owner = lambda: (0, 0)
 check("by itself, everybody gets a notice, and nothing is said",
@@ -977,6 +1000,7 @@ lines.clear()
 m.drive_owner = lambda: (1001, 100)
 check("but the one who asked does not hear of the others",
       m.update_flathub(lines.append) == "Zoom could not be updated: no room." and lines == [])
+service_started()
 
 
 def no_system(log, whose="--user", note=False):
@@ -987,12 +1011,15 @@ for_everybody.append("a program")
 m.do_update_flathub = no_system
 answers.update(worked, ann=OSError("no such account"))
 started.clear()
-m.drive_owner = lambda: (1002, 100)
+lines.clear()
+m.drive_owner = lambda: (0, 0)
 check("trouble with one person's, or with everybody's, does not stop the others",
-      m.update_flathub(lambda line: None)
+      m.update_flathub(lines.append, scheduled=True)
       == "The programs from Flathub that everybody has could not be updated: Flatpak can't list "
-         "them: no such file. Updated from Flathub: Zoom."
-      and [how["user"] for _, how in started] == [1001, 1002])
+         "them: no such file."
+      and [how["user"] for _, how in started] == [1001, 1002]
+      and lines == ["For ann: The programs from Flathub could not be updated: no such account.",
+                    "For ben: Updated from Flathub: Zoom."])
 for_everybody.clear()
 m.do_update_flathub = kept["do_update_flathub"]
 answers.update(worked)
@@ -1001,8 +1028,12 @@ m.drive_owner = lambda: (0, 0)
 m.paid_connection = lambda: True
 m.update_flathub(lambda line: None, scheduled=True)
 check("not by itself over a connection that is paid for by the amount", not started)
+m.drive_owner = lambda: (1002, 100)
 m.update_flathub(lambda line: None)
-check("but when somebody asks", len(started) == 2)
+check("but when somebody asks", len(started) == 1)
+m.drive_owner = lambda: (1003, 100)
+check("somebody without any hears nothing of them, and the others still get theirs",
+      m.update_flathub(lambda line: None) == "" and len(started) == 1 and service_started())
 os.getgrouplist = groups
 del os.environ["LANG"]
 if languages["LANG"] is not None:
@@ -1115,6 +1146,9 @@ m.do_update_apps, m.LOCK = kept["do_update_apps"], None
 m.backend.update_apps = lambda log, in_use: {"update": [], "open": [], "failed": []}
 m.update_flathub = lambda log, scheduled=False: asked.append(scheduled) or "Updated from Flathub: Mines."
 m.do_update_flathub = lambda log, whose="--user", note=False: asked.append(note) or "Mine."
+with contextlib.redirect_stdout(io.StringIO()):
+    check("the service for the other people's is an update that nobody asked for",
+          brings("update", "flathub", "--scheduled") == [True])
 printed.clear()
 check("Arch: an update of everything brings them, another change does not",
       brings("update", "--confirmed") == [False] and brings("upgrade", "--confirmed") == [False]

@@ -30,8 +30,9 @@
 #     together, and the list is then passed over;
 #   - the programs from Flathub (flatpak is a stand-in) are updated with the
 #     apps, for each person as that person, never as root. The one who asked
-#     hears of their own, and the other one finds a notice. The nightly
-#     update of everything brings them, too.
+#     hears of their own and does not wait for the other one's, which a
+#     service brings with a notice. The nightly update of everything brings
+#     them, too.
 
 import json
 
@@ -349,15 +350,17 @@ with subtest("Each person's programs from Flathub are updated, as that person"):
       set -e
       cat > /tmp/fakebin/flatpak <<'EOF'
 #!/bin/sh
-# STAND-IN: one program, whose version is in a file in the home folder. It
-# notes who runs it, and how.
+# STAND-IN: one program, whose version is in a file in the home folder. The
+# newest one is in /srv/flathub. It notes who runs it, and how.
 app=$HOME/.local/share/flatpak/app/org.gnome.Mines
 case "$1" in
   list) printf 'org.gnome.Mines\\t%s\\tMines\\tflathub\\n' "$(cat "$app/version")" ;;
   update)
+    while [ -e "/srv/hold-$(id -un)" ]; do sleep 0.2; done
     echo "$(id -un) $(id -gn) $HOME ${XDG_RUNTIME_DIR-none} ${ROOTS_OWN-none} $(ps -o tty= -p $$)" >> "/srv/ran/$(id -un)"
+    if cmp -s /srv/flathub "$app/version"; then echo "Nothing to update."; exit; fi
     echo "Updating app/org.gnome.Mines/x86_64/stable"
-    date +%N > "$app/version" ;;
+    cat /srv/flathub > "$app/version" ;;
 esac
 EOF
       chmod +x /tmp/fakebin/flatpak
@@ -367,6 +370,9 @@ EOF
         echo old | runuser -u $who -- tee /home/$who/.local/share/flatpak/app/org.gnome.Mines/version
       done
     """)
+
+    def new_version():
+        machine.succeed("date +%N > /srv/flathub")
 
     def ran():
         out = machine.succeed("cd /srv/ran; for f in *; do [ -e $f ] && cat $f; done; rm -f /srv/ran/*")
@@ -378,6 +384,11 @@ EOF
         assert not out or (out[0] == who and json.loads(out[1])["programs"] == ["Mines"]), out
         return bool(out)
 
+    def others():
+        """The service for the other people's has done its work."""
+        machine.wait_until_fails("systemctl is-active sona-flathub.service", timeout=60)
+
+    new_version()
     daily()
     got = ran()
     print(got)
@@ -385,23 +396,32 @@ EOF
     assert all(line[-1] == "?" for line in got), got
     assert news("sona") and news("mia")
     # Asked for by sona, as sudo tells it.
-    out = machine.succeed("ROOTS_OWN=secret SUDO_USER=sona SUDO_UID=$(id -u sona) sona update apps 2>&1")
+    new_version()
+    machine.succeed("touch /srv/hold-mia")
+    out = machine.succeed("ROOTS_OWN=secret SUDO_USER=sona SUDO_UID=$(id -u sona) timeout 60 sona update apps 2>&1")
     print(out)
     assert "Updated from Flathub: Mines. Your other apps are up to date." in out, out
     assert out.count("Progress: Updating Mines.") == 1, out
+    # Hers is still being downloaded, and was not waited for.
+    machine.succeed("systemctl is-active sona-flathub.service")
+    assert not news("mia")
+    machine.succeed("rm /srv/hold-mia")
+    others()
+    print(machine.succeed("journalctl -b -u sona-flathub.service --no-pager -o cat"))
     got = ran()
-    assert [line[0] for line in got] == ["mia", "sona"] and all(line[4] == "none" for line in got), got
+    assert "mia" in [line[0] for line in got] and all(line[4] == "none" for line in got), got
     assert news("mia") and not news("sona")
+    new_version()
     machine.succeed("sona app-updates off")
     daily()
     assert ran() == []
     out = machine.succeed("SUDO_USER=sona SUDO_UID=$(id -u sona) sona update 2>&1")
     print(out)
     assert "Updated from Flathub: Mines. Everything else was already up to date." in out, out
-    assert [line[0] for line in ran()] == ["mia", "sona"]
+    others()
     assert news("mia") and not news("sona")
+    new_version()
     said = daily("sona-auto-update.service")
-    assert "For mia: Updated from Flathub: Mines." in said and "For sona: " in said, said
-    assert [line[0] for line in ran()] == ["mia", "sona"]
+    assert all(f"For {who}: Updated from Flathub: Mines." in said for who in ("mia", "sona")), said
     assert news("mia") and news("sona")
     machine.fail("test -e /root/.local/share/flatpak")

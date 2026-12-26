@@ -11442,14 +11442,15 @@ def as_person(person):
 
 
 def update_flathub(log, scheduled=False):
-    """Update everybody's programs from Flathub (root). Returns what there
-    is to say about it, or "", to the person who asked for the update: about
-    their own programs, and those that are there for everybody. The other
-    people's are nobody's business but theirs, so they get a notice, as
-    everyone does after an update that nobody asked for."""
+    """Update the programs from Flathub (root). Returns what there is to
+    say about it, or "", to the person who asked for the update: about their
+    own programs, and those that are there for everybody. The other people's
+    are nobody's business but theirs, and nobody waits for them: a service
+    of its own brings them afterwards. scheduled: nobody asked, so this
+    brings everybody's, and each gets a notice."""
     if not flatpak_on() or (scheduled and paid_connection()):
         return ""
-    asked, said = drive_owner()[0], []
+    asked, said, others = drive_owner()[0], [], False
     me = os.path.realpath(sys.argv[0]) if isinstance(backend, NixOSBackend) else "/usr/bin/sona"
     trouble = (RuntimeError, OSError, subprocess.SubprocessError)
     if os.path.isdir("/var/lib/flatpak/app"):
@@ -11466,6 +11467,9 @@ def update_flathub(log, scheduled=False):
         if not os.path.isdir(os.path.join(person.pw_dir, ".local/share/flatpak/app")):
             continue
         mine, lines = person.pw_uid == asked, []
+        if not (mine or scheduled):
+            others = True
+            continue
 
         def heard(line):
             lines.append(line)
@@ -11475,14 +11479,19 @@ def update_flathub(log, scheduled=False):
             run_logged([me, "update", "flathub", *([] if mine else ["--note"])], heard,
                        **as_person(person))
         except trouble as e:
-            lines.append(f"Error: {e}")
+            lines.append(f"Error: {str(e).rstrip('.')}.")
         words = re.sub("^Error: ", "The programs from Flathub could not be updated: ",
                        last_line("\n".join(lines)))
         if mine:
             said.append(words)
-        elif scheduled:
+        else:
             # For the journal: nobody else is there to hear it.
             log(f"For {name}: {words}")
+    if others:
+        # If it is still at work from before, that one brings them.
+        subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=sona-flathub", "--nice=15",
+                        "--description=Update everybody's programs from Flathub",
+                        me, "update", "flathub", "--scheduled"], capture_output=True)
     return " ".join(words for words in said if words != FLATHUB_UP_TO_DATE)
 
 
@@ -15637,12 +15646,15 @@ def cli(argv):
                 update_and_flathub(lambda: do_update_apps(log, scheduled=scheduled), log,
                                    scheduled)
         elif cmd in ("update", "upgrade") and args[:1] == ["flathub"]:
-            # The person's own programs, so without a password. --note: root
-            # started this for them (update_flathub).
-            if args[1:] not in ([], ["--note"]):
+            # The person's own programs, so without a password. --note and
+            # --scheduled: root started this (update_flathub).
+            root = os.geteuid() == 0
+            if args[1:] not in ([], ["--scheduled" if root else "--note"]):
                 raise RuntimeError("Say sona update flathub.")
-            if os.geteuid() == 0:
-                print(update_flathub(log) or FLATHUB_UP_TO_DATE)
+            if root:
+                words = update_flathub(log, "--scheduled" in args)
+                if words or "--scheduled" not in args:
+                    print(words or FLATHUB_UP_TO_DATE)
             else:
                 # Told to stop, stop flatpak as well (run_logged does).
                 import signal
