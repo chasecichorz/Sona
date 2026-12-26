@@ -199,7 +199,9 @@ check("without the internet a change that needs none works", ok is True and sett
 ok, said, settings, _ = run(up={"sona": False}, env={**os.environ, "NIX_CONFIG": "access-tokens = x"})
 check("other settings for Nix stay", settings == ["access-tokens = x" + WITHOUT_SONA], settings)
 ok, said, settings, _ = run(up={"sona": False}, stores=f"daemon {NIXOS}?priority=40 {SONA}/?priority=50")
-check("a store may have its settings in its address", settings == [f"\nsubstituters = {NIXOS}?priority=40{LESS}"], settings)
+check("a store may have its settings in its address", settings == [f"\nsubstituters = daemon {NIXOS}?priority=40{LESS}"], settings)
+ok, said, settings, _ = run(up={"sona": False}, stores=f"/mnt/parts {NIXOS}/ {SONA}")
+check("one that is a folder on this computer stays", settings == [f"\nsubstituters = /mnt/parts {NIXOS}/{LESS}"], settings)
 ok, said, settings, _ = run(up={"sona": False}, stores=SONA)
 check("where NixOS's store is not among them, none is left out", settings == [None], settings)
 check("community programs do without it, too", m.community_module().nix_env is m.nix_env)
@@ -226,7 +228,10 @@ ok, said, settings, took = run([LOST, 1], up=GONE)
 check("there was none to begin with: it does not wait", ok is False and len(settings) == 1 and not said
       and m.NO_INTERNET, said)
 ok, said, settings, took = run([LOST, 1])
-check("again and again: three times are enough", ok is False and len(settings) == 3 and m.NO_INTERNET, settings)
+check("again and again, though all else answers: three times are enough, and it is that server", ok is False
+      and len(settings) == 3 and not m.NO_INTERNET and m.MAKER_SILENT, settings)
+ok, said, settings, took = run([LOST, 1], [LOST, 1], [LOST, 1, GONE])
+check("but not when the internet is gone at the end", ok is False and len(settings) == 3 and m.NO_INTERNET, settings)
 ok, said, settings, took = run([SONAS, 1, {"sona": False}], ["", 0], wait=1.5)
 check("only Sona's store is lost: it waits a little for that one, and goes on without it", ok is True
       and settings == [None, WITHOUT_SONA] and said == [f"No answer from {SONA}. Waiting for it, 1.5 seconds at most.", ON],
@@ -252,6 +257,10 @@ while works() and time.monotonic() < until:
     time.sleep(0.1)
 check("and so is what it started", not works())
 
+ok, said, settings, took = run([FIRST, 0], up=GONE)
+check("not when there was no internet to begin with: a small change needs none", ok is True and settings == [None]
+      and not said, (ok, said, settings))
+
 print("What is no lost connection:")
 for what, words in (("a build that fails", "error: Cannot build '/nix/store/aaa-linda.drv'."),
                     ("a file that Nix tries again", RETRY),
@@ -267,7 +276,7 @@ check("the new system is in place, and a service of it has no connection: that i
       ok == 4 and len(settings) == 1 and not m.NO_INTERNET, (ok, settings))
 ok, said, settings, _ = run([MAKER, 1], ["", 0])
 check("a file that its maker's server does not give: neither, and it says why", ok is False and len(settings) == 1
-      and m.MAKER_SILENT and "maker did not give the file" in m.download_words(), (ok, settings))
+      and m.MAKER_SILENT and "comes from did not give it" in m.download_words(), (ok, settings))
 ok, said, settings, _ = run([MAKER, 1, FOR_A_MOMENT], ["", 0])
 check("but when the internet is gone, that was the reason: it waits", ok is True and len(settings) == 2
       and said[:2] == [NO_CONNECTION, BACK] and not m.MAKER_SILENT, (said, settings))
@@ -279,6 +288,18 @@ check("one that lost the connection works after all", m.rebuild(lines.append) is
     ["nixos-rebuild", ["switch", "--flake", "/etc/nixos#sona"]]] * 2 and NO_CONNECTION in lines, lines)
 prepare([LOST, 1, GONE], wait=1.5)
 check("or does not", m.rebuild(lambda line: None) is False and m.NO_INTERNET)
+
+
+def switched_off(line):
+    if line.startswith("these "):
+        raise KeyboardInterrupt
+
+
+prepare(["these 4 paths will be fetched (1 MiB)", 0])
+check("the computer is switched off meanwhile: that is another reason", m.rebuild(switched_off) is False
+      and m.INTERRUPTED and not m.NO_INTERNET)
+prepare()
+check("and the next change starts anew", m.rebuild(lambda line: None) is True and not m.INTERRUPTED)
 
 
 def ends(trouble, no_internet=False, maker=False, by_timer=False, up=None, waited=None, wait=10):
@@ -318,7 +339,7 @@ check("but it is asked only once", code == 75 and said == [
     "Error: Couldn't download the updates. Is the internet connected?"], (code, said))
 code, said = ends(FAILED, maker=True)
 check("a maker's server that is down is named, and is no reason to try again soon", code == 1
-      and "maker did not give the file" in said[0], (code, said))
+      and "comes from did not give it" in said[0], (code, said))
 
 def again():
     """What the half-hourly timer is to start again."""

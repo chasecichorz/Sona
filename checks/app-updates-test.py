@@ -396,6 +396,11 @@ for what, code, words, expected in (
          WARNING.format(GITHUBS, "Timeout (28)"), "Couldn't get the list of new app versions. Is the internet connected?"),
         ("GitHub's limit is reached: the same", 0, WARNING.format(GITHUBS, "HTTP error 403\n\nresponse body:\n\n{}"),
          "Couldn't look for app updates just now. " + m.GITHUB_LIMIT),
+        ("a password for GitHub that is not good any more: the same", 0,
+         WARNING.format(GITHUBS, "HTTP error 401\n\nresponse body:\n\n{}"),
+         "Couldn't get the list of new app versions. Is the internet connected?"),
+        ("something that somebody added is gone from GitHub for good: that is an answer", 0,
+         WARNING.format("api.github.com/repos/me/mine/commits/HEAD", "HTTP error 404\n\nresponse body:\n\n{}"), LIST),
         ("there is no list from the last time", 1, f"error: unable to download 'https://{GITHUBS}': Timeout (28)",
          "Couldn't get the list of new app versions. Is the internet connected?")):
     m.subprocess.run = lambda cmd, **kw: subprocess.CompletedProcess(
@@ -679,6 +684,55 @@ out = trouble("--scheduled", "--waiting")
 check("lost in the half-hourly run: the apps go on waiting", out == "did it: The app updates could not be downloaded, "
       "so nothing was changed. Sona tries again within half an hour."
       and sorted(m.load_app_state()["waiting"]) == ["sona-studio", "virtual-cables"])
+
+
+def lost_then(cmd, log, **kw):
+    """Each app on its own: then the connection is lost."""
+    m.NO_INTERNET = True
+    return False
+
+
+world["works"], real_nix = False, m.run_nix
+m.run_nix, m.NO_INTERNET = lost_then, False
+out = trouble("--scheduled", "--waiting")
+check("the same when it is lost while each is tried alone", out == "did it: The app updates could not be downloaded, "
+      "so nothing was changed. Sona tries again within half an hour."
+      and sorted(m.load_app_state()["waiting"]) == ["sona-studio", "virtual-cables"]
+      and not m.load_app_state().get("failed"), out)
+
+
+def told_to_stop(cmd, log, **kw):
+    tried.append("stopped")
+    raise KeyboardInterrupt
+
+
+m.run_nix = told_to_stop
+for have in (None, json.dumps({"version": 1, "from": {}, "inputs": {}, "mine": True})):
+    once_more()
+    if have:
+        with open(m.APP_PINS_FILE, "w") as f:
+            f.write(have)
+    try:
+        out = trouble("--scheduled")
+    except KeyboardInterrupt:
+        out = "stopped"
+    check("the computer is switched off while each is tried alone: the list is as it was, " + ("no list" if not have else "with it"),
+          out == "stopped" and tried == ["stopped"]
+          and (read(m.APP_PINS_FILE) == have if have else not os.path.exists(m.APP_PINS_FILE)), out)
+once_more()
+
+
+def switched_off():
+    m.INTERRUPTED = True
+    return False
+
+
+world["works"] = switched_off
+out = trouble("--scheduled")
+check("switched off before that: nothing else is tried, and no app counts as failed",
+      out == "RuntimeError: The update of the apps was stopped, so nothing was changed." and not tried
+      and not os.path.exists(m.APP_PINS_FILE) and not m.load_app_state().get("failed"), out)
+m.INTERRUPTED, m.run_nix = False, real_nix
 
 
 def makers_file(cmd, log, **kw):
