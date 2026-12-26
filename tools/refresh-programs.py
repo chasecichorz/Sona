@@ -19,6 +19,7 @@ What it moves:
     the team's programs                   team-software/catalog.json
     the programs with a recipe here       program-versions.json,
                                           claude-code.json, open-world.json
+    what Ubuntu signed for Secure Boot    secure-boot/ubuntu.json
 refresh.nix says which part each belongs to and what proves that it works.
 One kind of program never moves by itself: a team program by somebody
 outside the team. A person reads each new version of it first
@@ -64,10 +65,11 @@ How one run goes:
 Proven, for the programs: they build, they start, their own tests pass, the
 checks every pull request must pass do too, and a Sona computer and the
 install disc can still be worked out. For the core (NixOS, Linda, Home
-Manager, and the speech programs) all of that, for every program in Sona
-that it changes; and a whole Sona is built and started in a virtual machine,
-and it must talk (checks/vm-test.py, checks/login-test.py). A system that
-builds can still be silent. Do not weaken that.
+Manager, the speech programs, and Ubuntu's kernel for Secure Boot) all of
+that, for every program in Sona that it changes; and a whole Sona is built and
+started in a virtual machine, and it must talk (checks/vm-test.py,
+checks/login-test.py). A system that builds can still be silent. Do not weaken
+that.
 Two things do not hold back the core, only because so much more depends on
 it (the web browsers' security fixes come with NixOS): a program outside the
 core that still builds, but fails a test of its own with the new core; and
@@ -102,7 +104,9 @@ CATALOG = "team-software/catalog.json"
 VERSIONS = "program-versions.json"
 CLAUDE = "claude-code.json"
 WORLD = "open-world.json"
-FILES = (LOCK, CATALOG, VERSIONS, CLAUDE, WORLD)
+UBUNTU = "secure-boot/ubuntu.json"
+UBUNTU_SCRIPT = "secure-boot/refresh.py"
+FILES = (LOCK, CATALOG, VERSIONS, CLAUDE, WORLD, UBUNTU)
 MIRRORS = "tools/mirrors.conf"
 
 # The checks every pull request must pass (AGENTS.md), but for one.
@@ -583,9 +587,9 @@ class Recipe(Program):
 class Script(Program):
     """A program with a script of its own that brings its file up to date."""
 
-    def __init__(self, name, file, script, newest):
+    def __init__(self, name, file, script, newest, part="programs"):
         super().__init__(name)
-        self.file, self.script, self._newest = file, script, newest
+        self.file, self.script, self._newest, self.part = file, script, newest, part
 
     def now(self):
         d = read_json(self.file)
@@ -671,6 +675,13 @@ def newest_world():
     if not commit:
         raise Trouble("github.com/sona-groop/open-world has no branch main")
     return None if commit == read_json(WORLD)["rev"] else commit
+
+
+def newest_ubuntu():
+    said = command([UBUNTU_SCRIPT, "--look"], timeout=1800)
+    if not said.ok:
+        raise Trouble(last_words(said.log))
+    return said.out.strip() or None
 
 
 def fingerprint(name, version):
@@ -763,6 +774,8 @@ def everything():
     found += [Recipe(n) for n in read_json(VERSIONS)]
     found.append(Script("claude-code", CLAUDE, "tools/update-claude-code.sh", newest_claude))
     found.append(Script("open-world", WORLD, "tools/update-open-world.sh", newest_world))
+    # With Secure Boot on, a computer starts with these. So they are the core's.
+    found.append(Script("ubuntu-signed", UBUNTU, UBUNTU_SCRIPT, newest_ubuntu, part="core"))
     return found
 
 

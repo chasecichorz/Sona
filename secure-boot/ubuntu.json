@@ -1,4 +1,5 @@
 {
+  "version": "kernel 7.0.0-56.56, GRUB 1.215+2.14-2ubuntu1, shim 1.59+15.8-0ubuntu2",
   "grub": {
     "path": "pool/main/g/grub2-signed/grub-efi-amd64-signed_1.215+2.14-2ubuntu1_amd64.deb",
     "sha256": "603fe7db065634780d9576bab48fce8143a0451697c5be75a6cdb1f6a5e39188"
@@ -14,5 +15,7 @@
   "modules": {
     "path": "pool/main/l/linux/linux-modules-7.0.0-56-generic_7.0.0-56.56_amd64.deb",
     "sha256": "2434e3476eb8f77d37905fd3faddf87026507e4a66aa3e04d12ddccf2e3d34ae"
-  }
+  },
+  "loader": "sha256-GmmgkBN7Hn1DpSWIHprefbxwt3Dmka74FxdisPjZrcc=",
+  "kernel": "sha256-G8XM68R6AYWBv//z9O9BnFvrov9jop+Z+dTyThC4O2Y="
 }

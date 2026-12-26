@@ -16,7 +16,7 @@
 # or when shim doesn't trust GRUB or the kernel.
 { lib, pkgs }:
 let
-  pins = removeAttrs (builtins.fromJSON (builtins.readFile ./ubuntu.json)) [ "version" ];
+  pins = lib.importJSON ./ubuntu.json;
   deb = lib.mapAttrs (
     _: pin:
     pkgs.fetchurl {
@@ -29,7 +29,15 @@ let
       ];
       inherit (pin) sha256;
     }
-  ) pins;
+  ) { inherit (pins) grub shim image modules; };
+  # What comes out of the packages has a fingerprint too, as it is the same
+  # with whatever it was unpacked. So an update of Sona that brings no newer
+  # kernel has nothing to unpack, and needn't download the packages (190 MB)
+  # again, which Sona's daily cleaning has deleted by then.
+  known = hash: {
+    outputHashMode = "recursive";
+    outputHash = hash;
+  };
 
   # signed-by WHO.pem FILE: is FILE unchanged since it was signed, and does the
   # certificate it was signed with come from WHO? sbverify answers only the
@@ -76,7 +84,7 @@ let
   # trusted.pem is whom shim trusts: Canonical's certificate, out of shim.
   loader =
     pkgs.runCommand "sona-ubuntu-loader"
-      {
+      (known pins.loader // {
         nativeBuildInputs = [
           pkgs.binutils
           pkgs.dpkg
@@ -85,7 +93,7 @@ let
           signedBy
         ];
         meta.platforms = [ "x86_64-linux" ];
-      }
+      })
       ''
         dpkg-deb -x ${deb.shim} shim
         dpkg-deb -x ${deb.grub} grub
@@ -139,10 +147,9 @@ let
     }:
     assert lib.assertMsg (kernelPatches == [ ]) "Ubuntu's kernel is signed, so it can't be patched";
     pkgs.runCommand "linux-ubuntu-${release}"
-      {
+      (known pins.kernel // {
         nativeBuildInputs = [
           pkgs.dpkg
-          pkgs.kmod
           signedBy
         ];
         meta = {
@@ -151,7 +158,7 @@ let
           platforms = [ "x86_64-linux" ];
         };
         passthru = {
-          inherit version;
+          inherit modules version;
           modDirVersion = release;
           configfile = "${kernel}/config";
           target = "bzImage";
@@ -174,7 +181,7 @@ let
           isLTS = false;
           isZen = false;
         };
-      }
+      })
       ''
         dpkg-deb -x ${deb.image} image
         dpkg-deb -x ${deb.modules} modules
@@ -192,10 +199,17 @@ let
         # Shim would refuse a kernel that isn't signed by whom it trusts.
         signed-by ${loader}/trusted.pem "$out/bzImage"
         cp -r modules/usr/lib/modules/${release} "$out/lib/modules/"
-        depmod -b "$out" ${release}
       ''
   );
   kernel = mkKernel { };
+  # What NixOS takes a kernel's modules from: the same ones, with the lists of
+  # which needs which. Another version of the tool may write those another way,
+  # so they are no part of what has a fingerprint.
+  modules = pkgs.runCommand "linux-ubuntu-${release}-modules" { nativeBuildInputs = [ pkgs.kmod ]; } ''
+    mkdir -p "$out/lib/modules/${release}"
+    ln -s ${kernel}/lib/modules/${release}/* "$out/lib/modules/${release}/"
+    depmod -b "$out" ${release}
+  '';
 in
 {
   inherit kernel loader signedBy;

@@ -468,6 +468,7 @@
             ];
           };
           pkgs = system.pkgs;
+          ubuntu = import ./secure-boot/ubuntu.nix { inherit lib pkgs; };
         in
         {
           sona-iso = self.nixosConfigurations.sona-iso.config.system.build.isoImage;
@@ -481,6 +482,10 @@
           sona-secure-boot-iso = (self.nixosConfigurations.sona-iso.extendModules {
             modules = [ ./secure-boot/live.nix ];
           }).config.system.build.isoImage;
+          # What Ubuntu signed, which Sona starts with then: shim and GRUB, and
+          # the kernel (secure-boot/ubuntu.nix).
+          sona-ubuntu-loader = ubuntu.loader;
+          sona-ubuntu-kernel = ubuntu.kernel;
           # An installed computer with Secure Boot on, in hidden machines
           # (secure-boot/test-installed.py): it starts, updates, goes back,
           # refuses what isn't signed, and leaves other systems alone.
@@ -571,6 +576,14 @@
               ];
             };
             testScript = builtins.readFile ./checks/vm-test.py;
+          };
+          # The same, all of it, on Ubuntu's signed kernel, which a computer
+          # with Secure Boot has: its drivers for sound, screens and USB
+          # sticks are others. (sona-secure-boot-test is for how that starts.)
+          #     nix build -L .#sona-ubuntu-kernel-test
+          sona-ubuntu-kernel-test = self.packages.x86_64-linux.sona-vm-test.extendNixOS {
+            module.sona.secureBoot.enable = true;
+            specialArgs = sonaArgs;
           };
           # Sona with KDE Plasma chosen as the computer's desktop, in a
           # virtual machine nobody sees: it must log in to KDE, and Linda
@@ -3204,7 +3217,7 @@
           # new NVIDIA cards, virtual machines. What it writes for each
           # must be right, and must be Nix (checks/hardware-test.py).
           hardware = pkgs.runCommand "sona-hardware-check"
-            { nativeBuildInputs = [ pkgs.python3 pkgs.nix ]; }
+            { nativeBuildInputs = [ pkgs.python3 pkgs.nix pkgs.gnupg pkgs.dpkg ]; }
             ''
               export NIX_STATE_DIR=$TMPDIR/nix-state NIX_STORE_DIR=$TMPDIR/nix-store
               export NIX_LOG_DIR=$TMPDIR/nix-log NIX_CONF_DIR=$TMPDIR/nix-conf HOME=$TMPDIR
@@ -3215,6 +3228,8 @@
               # alone and bears a power cut (checks/secure-boot-menu-test.py).
               echo "${builtins.unsafeDiscardStringContext self.packages.x86_64-linux.sona-secure-boot-system.drvPath}"
               python3 ${./checks/secure-boot-menu-test.py} ${sonaTestRoot} ${pkgs.grub2_efi}/bin/grub-script-check
+              # And how it gets Ubuntu's newest signed kernel.
+              python3 ${./checks/secure-boot-refresh-test.py} ${sonaTestRoot}
               touch $out
             '';
           # Working a Sona system out must not download the sources of

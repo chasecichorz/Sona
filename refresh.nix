@@ -65,6 +65,7 @@ let
   # starting. New versions of these go in only after a whole Sona was
   # built, started in a virtual machine and heard to speak. The programs of
   # program-versions.json that belong to it say so there ("part": "core").
+  # What Ubuntu signed for Secure Boot belongs to it too ("ubuntu-signed").
   coreInputs = [ "nixpkgs" "linda" "home-manager" "retro-tts-pack" ];
 
   inputProofs = {
@@ -192,6 +193,13 @@ let
         (app "sona-mud")
         (app "space-battles")
       ];
+      # What a computer with Secure Boot on starts with, signed by Ubuntu
+      # (secure-boot/ubuntu.json): such a computer must start, update and go
+      # back, and a whole Sona must talk on Ubuntu's kernel.
+      ubuntu-signed = {
+        packages = [ p.sona-ubuntu-loader p.sona-ubuntu-kernel ];
+        tests = [ p.sona-secure-boot-test p.sona-ubuntu-kernel-test ];
+      };
     }
     // inputProofs;
 in

@@ -75,8 +75,9 @@ git init --quiet --bare --initial-branch=main "$scratch/origin.git"
 git clone --quiet "$scratch/origin.git" "$scratch/work" 2>/dev/null
 cd "$scratch/work" || exit 2
 git checkout --quiet -b main
-mkdir -p team-software
-lists="flake.lock team-software/catalog.json program-versions.json claude-code.json open-world.json"
+mkdir -p team-software secure-boot
+lists="flake.lock team-software/catalog.json program-versions.json claude-code.json open-world.json
+  secure-boot/ubuntu.json"
 for file in $lists; do echo old > "$file"; done
 echo old > sona.nix
 git add -A
