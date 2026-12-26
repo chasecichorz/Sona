@@ -1327,6 +1327,14 @@ a virtual machine.
   found all of them in about a minute, on made-up disks, with and without
   UEFI. Run it on the old program too: rules that find nothing there are
   worth nothing.
+- Start the new computer without the install disc, and with the disks in
+  another order, and then do what an update does. Without UEFI the installer
+  wrote "/dev/sdb" into the settings as the boot loader's disk. The computer
+  started, updates worked, and the first one with another GRUB would have
+  failed, because the disk was /dev/sda without the USB stick. Try it with
+  NIXOS_INSTALL_BOOTLOADER=1 /run/current-system/bin/switch-to-configuration
+  boot. Names under /dev/disk/by-id stay (a disk of QEMU's has one only when
+  it gets a serial number).
 - When you are done with a page, look at what else it offers. Calamares'
   buttons for volume groups were never tried by anybody: a new group whose
   name came before the disks' names closed the installer.

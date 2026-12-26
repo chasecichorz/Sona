@@ -123,12 +123,30 @@ def sona_full_name(name):
     name = " ".join(name.replace(":", " ").split())
     return name.replace("\\", "\\\\").replace('"', '\\"').replace("${", "\\${")
 '''
+# Without UEFI, the settings say on which disk the boot loader is. /dev/sdb
+# can be /dev/sda once the USB stick is out. The computer starts all the same,
+# but each update that brings another GRUB would fail.
+lasting = r'''
+def sona_lasting_name(disk, folder="/dev/disk/by-id"):
+    """The disk by a name that it keeps, if it has one."""
+    try:
+        for name in sorted(os.listdir(folder)):
+            path = os.path.join(folder, name)
+            if os.path.realpath(path) == os.path.realpath(disk) and re.fullmatch(r"[\w.:+-]+", name):
+                return path
+    except OSError:
+        pass
+    return disk
+'''
 anchor = "\ndef run():"
 assert s.count(anchor) == 1
-s = s.replace(anchor, cfgsona + "\n" + hardware + "\n" + why + "\n" + names + "\n" + anchor, 1)
+s = s.replace(anchor, "\n".join((cfgsona, hardware, why, names, lasting, anchor)), 1)
 old = 'catenate(variables, "fullname", fullname)'
 assert s.count(old) == 1
 s = s.replace(old, 'catenate(variables, "fullname", sona_full_name(fullname or ""))', 1)
+old = 'catenate(variables, "bootdev", bootdev)'
+assert s.count(old) == 1
+s = s.replace(old, 'catenate(variables, "bootdev", sona_lasting_name(bootdev))', 1)
 
 # A fault in finding the hardware must never stop an installation: then the
 # installer goes on without those lines and notes it in its log.

@@ -53,10 +53,12 @@ December 25, 2026
   that is done. Before, a leftover of your first choice could make the
   installation fail, when the disk was erased already. On an older computer
   that starts without UEFI, what starts Sona is now put on the disk you
-  chose. Before, it went to the first disk, which can be a memory card. The
-  buttons for volume groups (LVM) under "Manual partitioning" are gone,
-  because making one could close the installer. This too comes with the next
-  install disc.
+  chose. Before, it went to the first disk, which can be a memory card.
+  Such a computer also finds that disk again when the disks change places,
+  as they can when the USB stick is out. Before, its updates could stop
+  working then. The buttons for volume groups (LVM) under "Manual
+  partitioning" are gone, because making one could close the installer.
+  This too comes with the next install disc.
 
 - Sona's big disc, the one with all of Sona on it, can now be installed
   without the internet. The window that looks for Wi-Fi has a button for

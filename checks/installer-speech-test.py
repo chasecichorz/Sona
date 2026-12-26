@@ -12,6 +12,7 @@ import ast
 import importlib.util
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -270,9 +271,9 @@ with open(os.path.join(TOP, "installer", "patch-calamares.py"), encoding="utf-8"
     patch = f.read()
 check("the installer says a failure in the same words, so it is said once", speech.FAILED in patch)
 # The functions that the patch adds to the installer.
-its = {}
+its = {"os": os, "re": re}
 for part in ast.parse(patch).body:
-    if isinstance(part, ast.Assign) and part.targets[0].id in ("why", "names"):
+    if isinstance(part, ast.Assign) and part.targets[0].id in ("why", "names", "lasting"):
         exec(ast.literal_eval(part.value), its)
 
 
@@ -303,6 +304,20 @@ for typed, there in (
     done = subprocess.run(["nix-instantiate", "--store", "dummy://", "--eval", "--json", "-"], input=written,
                           capture_output=True, encoding="utf-8", timeout=60)
     check(f"{typed!r}", done.returncode == 0 and json.loads(done.stdout) == there, (written, done.stdout, done.stderr))
+
+print("The boot loader's disk, by a name that it keeps:")
+links = os.path.join(folder.name, "by-id")
+os.mkdir(links)
+for link, disk in (("wwn-0x5002", "sdb"), ("ata-Some_Disk_1TB_S3R1AL", "sdb"), ("ata-Some_Disk_1TB_S3R1AL-part1", "sdb1"),
+                   ("ata-A\\x20Disk", "sdb"), ("ata-Another", "sda"), ("dm-name-x", "gone")):
+    os.symlink("../" + disk, os.path.join(links, link))
+for disk in "sda", "sdb", "sdb1", "sdc":
+    open(os.path.join(folder.name, disk), "w").close()
+name = its["sona_lasting_name"]
+check("the disk's own, not one of its partitions', and none that Nix would read otherwise",
+      name(folder.name + "/sdb", links) == links + "/ata-Some_Disk_1TB_S3R1AL", name(folder.name + "/sdb", links))
+check("a disk without such a name keeps the one it has", name(folder.name + "/sdc", links) == folder.name + "/sdc")
+check("so it does on a computer without that folder", name("/dev/vda", links + "/none") == "/dev/vda")
 folder.cleanup()
 if failures:
     sys.exit(f"{len(failures)} failed")
