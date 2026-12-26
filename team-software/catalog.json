@@ -67,10 +67,10 @@
     "name": "Health Access",
     "about": "track daily health goals and record readings",
     "by": "Carol Weeks",
-    "version": "2078ab3",
+    "version": "22b53f5",
     "repo": "sona-groop/health-access",
-    "rev": "2078ab35f5321bcdc034f274baba7ab6d5e7cff8",
-    "hash": "sha256-EGRCfIU86RrLoKKix2kuRkulAlbi1jZmzA+tX0Mi2Fs="
+    "rev": "22b53f58c56fb7ecb5e36fd2309b8f827fc8c415",
+    "hash": "sha256-ZW3o4SphoSFDY1/3p998TMvmg8JFOtp75/0Lr5iqXNU="
   },
   "museum-mystery": {
     "name": "Museum Mystery",
@@ -188,10 +188,10 @@
     "name": "Spell Buddy",
     "about": "an accessible spelling and word practice app",
     "by": "Carol Weeks",
-    "version": "e577999",
+    "version": "0dace59",
     "repo": "sona-groop/spell-buddy",
-    "rev": "e577999bbfa1b6a76d5de9aafdec16addc28fcc6",
-    "hash": "sha256-/Xd2Bt5UFtghdyvAAURfZvLEIok31WCwLbm4w6Pu7GE="
+    "rev": "0dace59cddce9b7b73f2250745da2a9d8133d6d5",
+    "hash": "sha256-w7BJ1Pnc5EM+C7EBiz+YSEG1NVr6ZSKK8UQRw8ZDzbc="
   },
   "thunder-ridge-heroes": {
     "name": "Thunder Ridge Heroes",
