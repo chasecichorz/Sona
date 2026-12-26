@@ -49,6 +49,10 @@ let
     '';
 in
 {
+  # The trial of this menu, which was in Sona from December 20 to 26, 2026, had
+  # a limit of time of its own. (This can go in the summer of 2027.)
+  imports = [ (lib.mkRenamedOptionModule [ "sona" "secureBoot" "menuSeconds" ] [ "boot" "loader" "timeout" ]) ];
+
   options.sona.secureBoot = {
     enable = lib.mkOption {
       type = lib.types.bool;
