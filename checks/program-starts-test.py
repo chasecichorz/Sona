@@ -11,6 +11,8 @@ menu entry of PACKAGE (share/applications), as the Main Menu does:
 - a program with a window gets a hidden display of its own (Xvfb), and must
   show a window with a name within a minute (and not the name of an error),
   and still be there some seconds later;
+- a web browser (its category in the menu says so) opens a small page as
+  well, and a screen reader must find what is on it;
 - a program in a text window (Terminal=true) gets a pretend terminal, and
   must write something and still be there some seconds later.
 
@@ -50,9 +52,22 @@ ERRORS = re.compile(r"^(?:.*Traceback \(most recent call last\):"
 # The names of the windows that tell of a fault: NVGT's "Compilation error".
 WRONG_NAME = re.compile(r"\b(error|exception|crash(ed)?|fail(ed|ure))\b", re.I)
 
+# What a web browser opens, and what a screen reader must find there: the
+# kinds and names of its parts, as the accessibility bus says them.
+PAGE = """<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>News of the day</title>
+<h1>Good morning</h1>
+<p>Here is <a href="#more">one more story</a>.</p>
+<form><label>Your name <input type="text"></label> <button type="button">Send it</button></form>
+</html>
+"""
+PAGE_PARTS = (("heading", "Good morning"), ("link", "one more story"), ("entry", "Your name"),
+              ("button", "Send it"))
+
 
 def entries(package):
-    """[(name, command, in a text window)] of PACKAGE's menu entries."""
+    """[(name, command, "text", "browser" or "window")] of PACKAGE's menu
+    entries."""
     folder = os.path.join(package, "share", "applications")
     found = []
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
@@ -72,8 +87,63 @@ def entries(package):
         command = [part.replace("%%", "%") for part in shlex.split(fields["Exec"])
                    if not re.fullmatch(r"%[a-zA-Z]", part)]
         found.append((fields.get("Name", name), command,
-                      fields.get("Terminal", "").lower() == "true"))
+                      "text" if fields.get("Terminal", "").lower() == "true" else
+                      "browser" if "WebBrowser" in fields.get("Categories", "").split(";") else "window"))
     return found
+
+
+def screen_reader_on():
+    """Do what a screen reader does as it starts: ask to be told what happens
+    in the programs. The accessibility bus then tells every program that
+    somebody listens (IsEnabled), and a browser looks for that once, at its
+    start. Returns what must be kept for as long as the programs run."""
+    import gi
+    gi.require_version("Atspi", "2.0")
+    from gi.repository import Atspi, Gio, GLib
+    Atspi.init()
+    listener = Atspi.EventListener.new(lambda event: None)
+    listener.register("object:state-changed:focused")
+
+    def told():
+        return Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(
+            "org.a11y.Bus", "/org/a11y/bus", "org.freedesktop.DBus.Properties", "Get",
+            GLib.Variant("(ss)", ("org.a11y.Status", "IsEnabled")),
+            None, Gio.DBusCallFlags.NONE, 20000).unpack()[0]
+    wait_for(told, 20, "the accessibility bus")
+    return listener
+
+
+def not_read():
+    """What a screen reader doesn't find of PAGE, asking for a while."""
+    from gi.repository import Atspi
+    # Ask the program itself each time: what is remembered from the first
+    # look has no page in it yet.
+    Atspi.get_desktop(0).set_cache_mask(Atspi.Cache.NONE)
+
+    def look(node, found, depth=0):
+        try:
+            # Brave and all others made of Chromium show what is in their
+            # windows only once somebody has asked for the attributes of a
+            # part, as nobody but a screen reader does.
+            node.get_attributes()
+            found.add((node.get_role_name().removeprefix("push "), (node.get_name() or "").strip()))
+            for i in range(node.get_child_count() if depth < 60 else 0):
+                if child := node.get_child_at_index(i):
+                    look(child, found, depth + 1)
+        except Exception:  # noqa: BLE001  (a part that went away meanwhile)
+            pass
+    end = time.monotonic() + WINDOW_SECONDS
+    while True:
+        found = set()
+        look(Atspi.get_desktop(0), found)
+        missing = [f"the {kind} \"{name}\"" for kind, name in PAGE_PARTS if (kind, name) not in found]
+        if not missing:
+            return []
+        if time.monotonic() > end:
+            print("     what a screen reader finds: "
+                  + "; ".join(f"{kind} \"{name}\"" for kind, name in sorted(found)))
+            return missing
+        time.sleep(0.5)
 
 
 def windows(display):
@@ -151,8 +221,9 @@ def sound(program, env):
     return process
 
 
-def in_a_window(command, env, log, display):
-    """What is wrong with a program that shows windows, or None."""
+def in_a_window(command, env, log, display, reads=False):
+    """What is wrong with a program that shows windows, or None. reads: it is
+    a web browser, and COMMAND opens PAGE."""
     with open(log, "wb") as out:
         process = run(command, env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
     try:
@@ -172,6 +243,10 @@ def in_a_window(command, env, log, display):
         if wrong := [name for name in names if WRONG_NAME.search(name)]:
             return f"its window is \"{wrong[0]}\""
         print(f"     its window: {names[0]}")
+        if reads:
+            if missing := not_read():
+                return "a screen reader does not find what is on a web page: " + ", ".join(missing)
+            print("     a screen reader finds what is on a web page")
     finally:
         stop(process)
     return None
@@ -216,8 +291,8 @@ def main():
     if not found:
         print(f"{package} has no menu entry, so there is nothing to start.")
     from Xlib.display import Display
-    bad = []
-    for number, (name, command, text) in enumerate(found):
+    bad, reader = [], None
+    for number, (name, command, kind) in enumerate(found):
         here = os.path.join(work, str(number))
         for folder in ("home", "run"):
             os.makedirs(os.path.join(here, folder), mode=0o700)
@@ -247,11 +322,17 @@ def main():
             servers.append(speech(speechd, env, here))
             if not shutil.which(command[0], path=env["PATH"]):
                 wrong = f"its menu entry starts {command[0]}, which is not there"
-            elif text:
+            elif kind == "text":
                 wrong = in_a_terminal(command, env, log)
             else:
+                if kind == "browser":
+                    page = os.path.join(here, "page.html")
+                    with open(page, "w", encoding="utf-8") as f:
+                        f.write(PAGE)
+                    reader = reader or screen_reader_on()
+                    command = [*command, "--no-first-run", "file://" + page]
                 display = Display(env["DISPLAY"])
-                wrong = in_a_window(command, env, log, display)
+                wrong = in_a_window(command, env, log, display, kind == "browser")
                 display.close()
         finally:
             for server in servers:

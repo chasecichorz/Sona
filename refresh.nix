@@ -130,6 +130,7 @@ let
     antigravity-cli = pkgs.antigravity-cli;
     arrow-shooter = teamPrograms.arrow-shooter;
     brailleblaster = recipe ./brailleblaster.nix;
+    brave = pkgs.brave;
     claude-code = pkgs.claude-code;
     codex = recipe ./codex.nix;
     cthulhu = recipe ./cthulhu.nix;
@@ -165,6 +166,22 @@ let
 
   inputNames = lib.attrNames (removeAttrs inputs [ "self" ]);
   versionNames = lib.attrNames (import ./program-versions.nix lib);
+
+  # NixOS's programs whose version Sona keeps itself (the overlays in
+  # sona.nix). The refresh asks for a new version with a made-up fingerprint,
+  # and Nix names the right one (fingerprint in tools/refresh-programs.py).
+  # Here each is asked for like that, at the very version that NixOS has.
+  # (Not Claude Code: Anthropic's own list names its fingerprints.)
+  nixosPrograms = [ "antigravity-cli" "brave" ];
+  askedWithFake = name:
+    (pkgs.extend (_: before: {
+      sonaVersions = before.sonaVersions // {
+        ${name} = before.sonaVersions.${name} // {
+          inherit (inputs.nixpkgs.legacyPackages.x86_64-linux.${name}) version;
+          hash = lib.fakeHash;
+        };
+      };
+    })).${name};
 
   proofs = lib.mapAttrs (_: program) teamPrograms
     // lib.mapAttrs (name: package: tested (moreTests.${name} or [ ]) (program package)) recipes
@@ -205,4 +222,10 @@ in
     # Its tests would never be made again when something else changes it.
     ++ map (name: "${name}, which has tests in refresh.nix but no packages")
       (lib.attrNames (lib.filterAttrs (_: x: x.tests != [ ] && x.packages == [ ]) proofs));
+  # The programs whose overlay in sona.nix does not hand the made-up
+  # fingerprint on; empty when all is well. Brave's took NixOS's own package
+  # when that had the same version. That one builds, so Nix would have named
+  # no fingerprint, and Brave would have stayed at its old version, every
+  # day, just when NixOS was quick.
+  lostFingerprints = lib.filter (name: (askedWithFake name).src.outputHash != lib.fakeHash) nixosPrograms;
 }

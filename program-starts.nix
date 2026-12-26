@@ -57,7 +57,7 @@ else
 pkgs.runCommand "${name}-starts"
   {
     nativeBuildInputs = [
-      (pkgs.python3.withPackages (ps: [ ps.xlib ]))
+      (pkgs.python3.withPackages (ps: [ ps.xlib ps.pygobject3 ]))
       pkgs.dbus
       pkgs.bubblewrap
       pkgs.systemd          # systemctl, which some programs ask at the start
@@ -71,6 +71,12 @@ pkgs.runCommand "${name}-starts"
       "${pkgs.dconf}/share"
       "${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}"
       "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}"
+    ];
+    # The accessibility bus, for a web browser's page.
+    GI_TYPELIB_PATH = lib.makeSearchPath "lib/girepository-1.0" [
+      pkgs.at-spi2-core
+      pkgs.glib.out
+      pkgs.gobject-introspection-unwrapped
     ];
     LANG = "C.UTF-8";
     NIX_LD = pkgs.stdenv.cc.bintools.dynamicLinker;

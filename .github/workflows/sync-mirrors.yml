@@ -19,8 +19,8 @@
 #       retro-tts-pack, flake-utils, nix-systems, cthulhu, fenrir, I38,
 #       dectalk, dtpc1, windows-xp-theme, windows-xp-icons, cmudict,
 #       brailleblaster-releases, rsgames-client-releases,
-#       steam-audio-releases, freight-fate-releases, codex-releases (and
-#       each new mirror, added to the token later)
+#       steam-audio-releases, freight-fate-releases, codex-releases,
+#       brave-releases (and each new mirror, added to the token later)
 #     - Repository permissions: Contents "Read and write" (Metadata
 #       "Read-only" comes with it). Nothing else.
 #     - An expiry date he is happy to renew (at most a year).
