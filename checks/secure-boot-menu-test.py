@@ -84,7 +84,7 @@ class Computer:
 
     # ----- versions of Sona -----
 
-    def build(self, name, *, signed=True, kernel=None, size=(0, 0), parameters="quiet", variants=()):
+    def build(self, name, *, signed=True, kernel=None, size=(0, 0), parameters="quiet", variants=(), secrets=False):
         """A version of the system in the store."""
         kernel = kernel or name
         put(f"{self.store}/{kernel}-linux/bzImage", (f"{'signed' if signed else 'other'} kernel {kernel}").ljust(size[0]))
@@ -93,6 +93,8 @@ class Computer:
         put(system + "/kernel-params", parameters)
         os.symlink(f"{self.store}/{kernel}-linux/bzImage", system + "/kernel")
         os.symlink(f"{self.store}/{name}-initrd/initrd", system + "/initrd")
+        if secrets:
+            put(system + "/append-initrd-secrets", "#!/bin/sh")
         for variant in variants:
             os.makedirs(system + "/specialisation", exist_ok=True)
             os.symlink(self.build(f"{name}{variant}", signed=signed), f"{system}/specialisation/{variant}")
@@ -106,8 +108,8 @@ class Computer:
         return system
 
     def install(self, system=None, cut_after=None):
-        """What NixOS does: (exit code, what it said). system: "--may-go"
-        only asks whether this menu may go."""
+        """What NixOS does: (exit code, what it said). system may be
+        "--may-go" or "--stay", too."""
         said = io.StringIO()
         self.steps, self.cut_after = 0, cut_after
         put(self.home + "/settings.json", json.dumps(self.settings))
@@ -157,6 +159,11 @@ class Computer:
             del self.list[number]
             self.order.remove(number)
             self.step()
+        elif "-o" in rest:
+            order = rest[rest.index("-o") + 1].split(",")
+            assert sorted(order) == sorted(self.order), (order, self.order)
+            self.order = order
+            self.step()
         else:
             lines = ["BootCurrent: 0000", "BootOrder: " + ",".join(self.order)]
             for number, (name, partition, file) in self.list.items():
@@ -203,7 +210,9 @@ class Computer:
         """What starts by itself: from the firmware's list, the first that is
         there. GRUB doesn't go back to the list when it finds nothing."""
         def grub(folder):
-            if get(f"{self.esp}/{folder}/grubx64.efi") != "grubx64.efi of Ubuntu":
+            if folder == "/EFI/BOOT" and os.path.exists(f"{self.esp}{folder}/fbx64.efi"):
+                return "every system that has a BOOTX64.CSV is listed again"
+            if not (get(f"{self.esp}/{folder}/grubx64.efi") or "").startswith("grubx64.efi of Ubuntu"):
                 return None
             way = get(self.esp + "/boot/grub/x86_64-efi/grub.cfg") or ""
             for title, kernel, initrd, _ in self.menu(secure_boot=secure_boot)[:2] if MENU in way else []:
@@ -268,9 +277,22 @@ def files(computer, folder=""):
     return sorted(os.path.relpath(os.path.join(d, f), top) for d, _, names in os.walk(top) for f in names)
 
 
+def regular(computer, *names):
+    """With the menu of the regular Sona (systemd-boot)."""
+    put(computer.esp + "/EFI/systemd/systemd-bootx64.efi", "#### LoaderInfo: systemd-boot 260 ####")
+    put(computer.esp + "/EFI/BOOT/BOOTX64.EFI", "#### LoaderInfo: systemd-boot 260 ####")
+    put(computer.esp + "/loader/loader.conf", "timeout 5")
+    for name in names:
+        put(f"{computer.esp}/EFI/nixos/{name}-bzImage.efi", "other kernel")
+        put(f"{computer.esp}/loader/entries/nixos-{name}.conf", f"title Sona\nlinux /EFI/nixos/{name}-bzImage.efi")
+    computer.list["0000"] = ("Linux Boot Manager", computer.partition, "\\EFI\\systemd\\systemd-bootx64.efi")
+    computer.order.insert(0, "0000")
+
+
 FIRMWARE = "Settings of this computer's firmware"
-START_FILES = ["EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/grubx64.efi", "EFI/BOOT/mmx64.efi", "EFI/sona/grub.cfg",
-               "EFI/sona/grubx64.efi", "EFI/sona/mmx64.efi", "EFI/sona/shimx64.efi", "boot/grub/x86_64-efi/grub.cfg"]
+START_FILES = ["EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/grubx64.efi", "EFI/BOOT/mmx64.efi", "EFI/sona/BOOTX64.CSV",
+               "EFI/sona/grub.cfg", "EFI/sona/grubx64.efi", "EFI/sona/mmx64.efi", "EFI/sona/shimx64.efi",
+               "boot/grub/x86_64-efi/grub.cfg"]
 
 print("A computer that isn't encrypted:")
 c = Computer()
@@ -330,6 +352,50 @@ check("they stay on the firmware's list", {"0000", "0001"} < set(c.list), c.list
 check("Windows is in the menu", titles(c) == ["Sona, version 1", "Windows", FIRMWARE], titles(c))
 check("Sona starts first", c.starts().startswith("Sona"), c.starts())
 
+print("Beside an Ubuntu that has the same shim, where the firmware looks when its list is empty:")
+SHIM = "shimx64.efi of Ubuntu"
+for what, there in {
+        "as Ubuntu's installer leaves it": {"BOOTX64.EFI": SHIM, "fbx64.efi": "Ubuntu's", "mmx64.efi": "mmx64.efi of Ubuntu"},
+        "with a GRUB of its own": {"BOOTX64.EFI": SHIM, "grubx64.efi": "Ubuntu's", "mmx64.efi": "mmx64.efi of Ubuntu"},
+}.items():
+    c = Computer()
+    for name, text in there.items():
+        put(f"{c.esp}/EFI/BOOT/{name}", text)
+
+    def as_it_was(*but):
+        return {n: get(f"{c.esp}/EFI/BOOT/{n}") for n in there if n not in but} == {
+            n: text for n, text in there.items() if n not in but} and set(files(c, "/EFI/BOOT")) == set(there)
+    c.install(c.add(c.build("one")))
+    c.install(c.add(c.build("two")))
+    check(f"{what}: it stays so, and Sona starts from the list", as_it_was() and c.starts().startswith("Sona, version 2"),
+          files(c, "/EFI/BOOT"))
+    with open(c.esp + "/EFI/sona/BOOTX64.CSV", encoding="utf-16-le") as f:
+        check("Ubuntu's start file, which makes the list anew, finds Sona", f.read().split(",")[:3] == ["shimx64.efi", "Sona", ""])
+    # NixOS's own tool puts systemd-boot there, whoever's place it is.
+    put(f"{c.esp}/EFI/BOOT/BOOTX64.EFI", "#### LoaderInfo: systemd-boot 260 ####")
+    c.install()
+    check(f"{what}: what is Ubuntu's stays when Sona's menu goes", as_it_was("BOOTX64.EFI"), files(c, "/EFI/BOOT"))
+c = Computer()
+regular(c, "one")
+put(c.esp + "/EFI/BOOT/fbx64.efi", "Ubuntu's")
+c.install(c.add(c.build("one")))
+c.list, c.order = {}, []
+check("where the regular Sona had taken Ubuntu's place, it stays Sona's", c.starts().startswith("Sona, version 1"), c.starts())
+c.install(c.add(c.build("two")))
+c.list, c.order = {}, []
+check("(after an update too)", c.starts().startswith("Sona, version 2"), c.starts())
+
+print("Versions whose initrd needs secrets (boot.initrd.secrets), which systemd-boot adds when it copies it:")
+c = Computer()
+c.add(c.build("one", secrets=True))
+code, said = c.install(c.add(c.build("two")))
+check("an older one is left out, as it would not start, and that is said",
+      code == 0 and titles(c, secure_boot=False) == ["Sona, version 2", FIRMWARE] and "version 1" in said, said)
+before = get(c.esp + "/EFI/sona/grub.cfg")
+code, said = c.install(c.add(c.build("three", secrets=True)))
+check("as the new one it is refused, and the menu stays",
+      code == 1 and "boot.initrd.secrets" in said and get(c.esp + "/EFI/sona/grub.cfg") == before, said)
+
 print("An encrypted computer, or one with its start partition on another disk:")
 for what in ({"encrypted": True}, {"other_disk": True}):
     c = Computer(**what)
@@ -368,20 +434,6 @@ check("one that is too big is refused, and the old one still starts",
       and c.starts().startswith("Sona, version 2"), said)
 
 print("From the regular Sona, and back:")
-
-
-def regular(computer, *names):
-    """With the menu of the regular Sona (systemd-boot)."""
-    put(computer.esp + "/EFI/systemd/systemd-bootx64.efi", "#### LoaderInfo: systemd-boot 260 ####")
-    put(computer.esp + "/EFI/BOOT/BOOTX64.EFI", "#### LoaderInfo: systemd-boot 260 ####")
-    put(computer.esp + "/loader/loader.conf", "timeout 5")
-    for name in names:
-        put(f"{computer.esp}/EFI/nixos/{name}-bzImage.efi", "other kernel")
-        put(f"{computer.esp}/loader/entries/nixos-{name}.conf", f"title Sona\nlinux /EFI/nixos/{name}-bzImage.efi")
-    computer.list["0000"] = ("Linux Boot Manager", computer.partition, "\\EFI\\systemd\\systemd-bootx64.efi")
-    computer.order.insert(0, "0000")
-
-
 c = Computer()
 regular(c, "one", "two")
 c.add(c.build("one", signed=False))
@@ -403,7 +455,34 @@ code, said = c.install("--may-go")
 check("with Secure Boot off, it may", code == 0 and not said and files(c) == there, said)
 os.remove(SWITCH)
 check("so it may when the firmware doesn't say", c.install("--may-go") == (0, "") and files(c) == there)
-# What NixOS's own tool does then, and what the wrapper does next.
+# NixOS's own tool can fail in the middle: it has put its start files in place
+# then, and what it copied has filled the partition.
+c.list["0007"] = ("Another one", c.partition, "\\EFI\\other\\start.efi")
+c.order.append("0007")
+regular(c, "half")
+os.rename(c.esp + "/loader/entries/nixos-half.conf", c.esp + "/loader/entries/nixos-half.conf1234.tmp")
+put(c.esp + "/loader/loader.tmp", "")
+check("(NixOS's menu is half done, and first on the firmware's list)", c.list[c.order[0]][0] == "Linux Boot Manager")
+c.most, c.room = 0, sum(os.path.getsize(f"{c.esp}/{f}") for f in files(c))
+code, said = c.install("--stay")
+check("when NixOS's own menu can't be put in place, this one stays, and it says so",
+      code == 0 and "stays" in said and c.starts().startswith("Sona, version 2")
+      and [f for f in files(c) if f != "loader/loader.conf"] == START_FILES, (said, files(c)))
+check("it is first on the firmware's list again, and other systems stay there",
+      [c.list[n][0] for n in c.order] == ["Sona", "Another one"], (c.order, c.list))
+check("and what filled the partition goes first", c.most < c.room, (c.most, c.room))
+put(c.esp + "/loader/entries/arch.conf", "title Arch")
+regular(c, "half")
+c.install("--stay")
+check("so it is when systemd-boot has another system to start",
+      [c.list[n][0] for n in c.order] == ["Sona", "Linux Boot Manager", "Another one"]
+      and {"loader/entries/arch.conf", "EFI/systemd/systemd-bootx64.efi"} < set(files(c)) and c.starts().startswith("Sona"),
+      (c.order, c.list, files(c)))
+os.remove(c.esp + "/loader/entries/arch.conf")
+for number in ("0000", "0007"):
+    del c.list[number]
+    c.order.remove(number)
+# What NixOS's own tool does when all goes well, and what the wrapper does next.
 regular(c, "three")
 code, said = c.install()
 check("back again, this menu is gone, from the firmware's list too",
@@ -430,6 +509,10 @@ check("when the list can't be read, that is said, and it starts all the same",
 print("A power cut after any step:")
 
 
+GRUBS = {"grubx64.efi": "grubx64.efi", "mmx64.efi": "mmx64.efi"}
+STARTS = {"BOOT": {"BOOTX64.EFI": "shimx64.efi", **GRUBS}, "sona": {"shimx64.efi": "shimx64.efi", **GRUBS}}
+
+
 def cut(what, make, secure_boot=True):
     """make(): a computer, and the version to install on it."""
     computer, system = make()
@@ -442,7 +525,9 @@ def cut(what, make, secure_boot=True):
         found = computer.starts(secure_boot)
         if not found or "firmware" in found or "stuck" in found:
             bad.append(step)
-        elif computer.install(system)[0] != 0 or not computer.starts(secure_boot).startswith("Sona, version 2"):
+        elif (computer.install(system)[0] != 0 or not computer.starts(secure_boot).startswith("Sona, version 2")
+              or any(get(f"{computer.esp}/EFI/{folder}/{name}") != get(f"{computer.home}/ubuntu/{file}")
+                     for folder in ("BOOT", "sona") for name, file in STARTS[folder].items())):
             bad.append(f"{step}, and the next try")
     check(f"{what} ({steps} steps)", steps > 1 and not bad, bad)
 
@@ -451,7 +536,9 @@ def update(**kind):
     computer = Computer(**kind)
     computer.install(computer.add(computer.build("one")))
     # And Ubuntu's files are new too.
-    put(computer.home + "/ubuntu/mmx64.efi", "a newer one")
+    for name in GRUBS.values():
+        put(f"{computer.home}/ubuntu/{name}", name + " of Ubuntu, a newer one")
+    put(computer.home + "/ubuntu/shimx64.efi", "shimx64.efi of Ubuntu, a newer one")
     return computer, computer.add(computer.build("two"))
 
 

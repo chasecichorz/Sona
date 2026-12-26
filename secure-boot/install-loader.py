@@ -8,12 +8,17 @@
                                              on, which would not start that one
     install-loader.py SETTINGS.json          takes the menu away again, after
                                              NixOS's own took its place
+    install-loader.py SETTINGS.json --stay   or, when NixOS's own could not be put
+                                             in place, what there is of that one
 
 On the start partition (the EFI system partition) it keeps:
 
 EFI/sona/   a folder of Sona's own, so that a real Ubuntu on the same computer
             keeps its EFI/ubuntu:
     shimx64.efi, grubx64.efi, mmx64.efi   what Ubuntu signed, unchanged
+    BOOTX64.CSV for the start file of another Linux (fbx64.efi): when the
+                firmware has forgotten its list, that one lists every system
+                with such a file again
     grub.cfg    the menu: the version that was chosen, then the others, newest
                 first, then Windows, when it starts from this partition too.
                 When the first one can't be started, GRUB starts the next one
@@ -28,8 +33,8 @@ boot/grub/x86_64-efi/grub.cfg
             looks. Without it, GRUB would take the menu of an Ubuntu stick that
             happens to be plugged in.
 EFI/BOOT/BOOTX64.EFI
-            what firmware starts when it has forgotten its list: shim, unless
-            the file belongs to another system.
+            what firmware starts when it has forgotten its list: shim, with
+            GRUB beside it, unless the place belongs to another system.
 
 The firmware's own list gets an entry "Sona".
 
@@ -40,6 +45,9 @@ A power cut does no harm: a file is written beside its place and then renamed,
 a menu comes after the kernels it names, and before the end of those it names
 no more. Only where the start partition has to hold the kernels, and has room
 for one version, is there a moment without any.
+
+A version with secrets for its start (boot.initrd.secrets) is not in the menu:
+the regular Sona's adds them when it copies the initrd, and this one doesn't.
 """
 
 import contextlib
@@ -62,10 +70,14 @@ MENU = HOME + "/grub.cfg"
 SHIM = HOME + "/shimx64.efi"
 WAY = "boot/grub/x86_64-efi/grub.cfg"
 FALLBACK = "EFI/BOOT"
+FALLBACK_SHIM = FALLBACK + "/BOOTX64.EFI"
+# Shim starts this one instead of GRUB when it is beside it, in FALLBACK.
+RELISTS = FALLBACK + "/fbx64.efi"
 WINDOWS = "EFI/Microsoft/Boot/bootmgfw.efi"
-# The boot menu of the regular Sona: systemd-boot, and what NixOS gives it.
+# The boot menu of the regular Sona: systemd-boot, and what NixOS gives it
+# (half written files too).
 SYSTEMD_BOOT = "EFI/systemd/systemd-bootx64.efi"
-REGULAR = ("EFI/nixos/*", "loader/entries/nixos-*.conf")
+REGULAR = ("EFI/nixos/*", "loader/entries/nixos-*", "loader/loader.tmp")
 # This much stays free on the start partition.
 SPARE = 3 << 20
 FIRMWARE = "/sys/firmware/efi/efivars"
@@ -84,6 +96,7 @@ class Version:
     initrd: str
     parameters: str
     signed: bool
+    secrets: bool
 
     @property
     def files(self):
@@ -128,7 +141,8 @@ def versions_in(settings, system, title):
     with open(f"{system}/kernel-params", encoding="utf-8") as f:
         parameters = f"init={system}/init {f.read().strip()}"
     found = [Version(title, kernel, initrd, parameters,
-                     signed(settings["signedBy"], settings["loader"] + "/trusted.pem", kernel))]
+                     signed(settings["signedBy"], settings["loader"] + "/trusted.pem", kernel),
+                     os.path.exists(f"{system}/append-initrd-secrets"))]
     for variant in sorted(glob.glob(f"{system}/specialisation/*")):
         found += versions_in(settings, os.path.realpath(variant), f"{title}, {os.path.basename(variant)}")
     return found
@@ -156,7 +170,12 @@ def versions(settings, system):
     if not chosen[0].signed:
         raise Trouble("the kernel of this version is not signed by Canonical, so it can't start with Secure Boot on. "
                       "Nothing was changed.")
-    return chosen + others
+    if chosen[0].secrets:
+        raise Trouble("this version needs secrets to start (boot.initrd.secrets), and the menu for Secure Boot can't "
+                      "give it any. Nothing was changed.")
+    if left_out := [v.title for v in chosen + others if v.secrets]:
+        say(f"not in the menu, as they need secrets to start (boot.initrd.secrets): {'; '.join(left_out)}.")
+    return [v for v in chosen + others if not v.secrets]
 
 
 # ----- the menu -----
@@ -246,9 +265,9 @@ def new_file(path):
         raise
 
 
-def write(path, text):
+def write(path, text, encoding="utf-8"):
     with new_file(path) as f:
-        f.write(text.encode())
+        f.write(text.encode(encoding))
 
 
 def copy(source, path):
@@ -290,10 +309,18 @@ def free():
     return about.f_bavail * about.f_frsize - SPARE
 
 
-def in_place():
+def in_place(patterns=(KERNELS + "/*", *REGULAR)):
     """The files of Sona's versions on the start partition, the regular
     Sona's too."""
-    return [path for pattern in (KERNELS + "/*", *REGULAR) for path in glob.glob(pattern) if os.path.isfile(path)]
+    return [path for pattern in patterns for path in glob.glob(pattern) if os.path.isfile(path)]
+
+
+def clear(paths):
+    """Such files go, and systemd-boot when it has nothing left to start."""
+    for path in paths:
+        os.remove(path)
+    if os.path.exists(SYSTEMD_BOOT) and not glob.glob("loader/entries/*.conf") and not glob.glob("EFI/Linux/*"):
+        os.remove(SYSTEMD_BOOT)
 
 
 def fitting(wanted):
@@ -366,25 +393,50 @@ def tidy_list(settings, entries):
             del entries[number]
 
 
-# ----- all of it -----
+# ----- what the firmware starts -----
 
 def is_systemd_boot(path):
     with open(path, "rb") as f:
         return b"systemd-boot" in f.read()
 
 
+def fallback_is_ours(loader):
+    """Whether what firmware starts when its list is empty is this menu's, or
+    may become it. Systemd-boot is the regular Sona's, and Secure Boot would
+    refuse it. An Ubuntu on the same computer has the same shim there, but with
+    the start file that makes the list anew, or with a GRUB of its own."""
+    if not os.path.exists(FALLBACK_SHIM) or is_systemd_boot(FALLBACK_SHIM):
+        return True
+
+    def like_ours(path, name):
+        return any(same(path, f"{folder}/{name}") for folder in (HOME, loader))
+    grub = FALLBACK + "/grubx64.efi"
+    return (not os.path.exists(RELISTS) and like_ours(FALLBACK_SHIM, "shimx64.efi")
+            and (not os.path.exists(grub) or like_ours(grub, "grubx64.efi")))
+
+
+def put_grub(loader, folder):
+    """What shim starts, before shim itself is there."""
+    for name in ("grubx64.efi", "mmx64.efi"):
+        copy(f"{loader}/{name}", f"{folder}/{name}")
+    if folder == FALLBACK and os.path.exists(RELISTS):
+        # From a system whose shim is not there any more.
+        os.remove(RELISTS)
+
+
+# ----- all of it -----
+
 def install(settings, system):
     wanted, needed = versions(settings, os.path.realpath(system)), {}
     disk = own_disk()
 
     loader = settings["loader"]
-    shim, fallback = loader + "/shimx64.efi", FALLBACK + "/BOOTX64.EFI"
-    # Systemd-boot is the regular Sona's, and Secure Boot would refuse it.
-    ours = (not os.path.exists(fallback) or same(fallback, SHIM) or same(fallback, shim)
-            or is_systemd_boot(fallback))
-    for folder in (HOME, FALLBACK) if ours else (HOME,):
-        for name in ("grubx64.efi", "mmx64.efi"):
-            copy(f"{loader}/{name}", f"{folder}/{name}")
+    shim, ours = loader + "/shimx64.efi", fallback_is_ours(loader)
+    # The own folder comes last each time: while its files are the old ones,
+    # what is in the other place can still be told from another system's.
+    for folder in (FALLBACK, HOME) if ours else (HOME,):
+        put_grub(loader, folder)
+    write(HOME + "/BOOTX64.CSV", "shimx64.efi,Sona,,This is the boot entry for Sona\n", "utf-16-le")
     write(WAY, f"# Written by Sona, whose menu is on this partition too.\nsource /{MENU}\n")
 
     if not disk:
@@ -398,14 +450,11 @@ def install(settings, system):
         os.sync()
         write(MENU, menu(settings, versions, disk))
         if ours:
-            copy(shim, fallback)
+            copy(shim, FALLBACK_SHIM)
         copy(shim, SHIM)
         put_on_list(settings, entries)
         os.sync()
-        for path in set(in_place()) - {f"{KERNELS}/{name}" for name in needed}:
-            os.remove(path)
-        if os.path.exists(SYSTEMD_BOOT) and not glob.glob("loader/entries/*.conf") and not glob.glob("EFI/Linux/*"):
-            os.remove(SYSTEMD_BOOT)
+        clear(set(in_place()) - {f"{KERNELS}/{name}" for name in needed})
         tidy_list(settings, entries)
 
     missing = {name: f for name, f in needed.items() if not same(f, f"{KERNELS}/{name}")}
@@ -427,8 +476,9 @@ def may_go():
 
 
 def take_away(settings):
+    ours = not os.path.exists(RELISTS) and same(FALLBACK + "/grubx64.efi", HOME + "/grubx64.efi")
     for name in ("grubx64.efi", "mmx64.efi"):
-        if same(f"{FALLBACK}/{name}", f"{HOME}/{name}"):
+        if ours and same(f"{FALLBACK}/{name}", f"{HOME}/{name}"):
             os.remove(f"{FALLBACK}/{name}")
     shutil.rmtree(HOME)
     with contextlib.suppress(OSError):
@@ -436,6 +486,25 @@ def take_away(settings):
         os.removedirs(os.path.dirname(WAY))
     tidy_list(settings, listed(settings))
     os.sync()
+
+
+def stay(settings):
+    # First, as these may have filled the partition.
+    clear(in_place(REGULAR))
+    if fallback_is_ours(HOME):
+        put_grub(HOME, FALLBACK)
+        copy(SHIM, FALLBACK_SHIM)
+    entries = listed(settings)
+    tidy_list(settings, entries)
+    if entries and SYSTEMD_BOOT.lower() in map(str.lower, entries.values()):
+        # It has other systems to start, but NixOS's tool has put it first.
+        order = re.search(r"^BootOrder: (.*)", run(settings["efibootmgr"]).stdout, re.M)[1].split(",")
+        mine = [n for n, file in entries.items() if file.lower() == SHIM.lower()]
+        run(settings["efibootmgr"], "-q", "-o", ",".join(mine + [n for n in order if n not in mine]))
+    os.sync()
+    say("NixOS's own boot menu could not be put in place, so this one stays, and the computer starts as before. "
+        f"Often the start partition ({settings['esp']}) is too small for the other one: it keeps a kernel there for "
+        "each version of the system.")
 
 
 def main():
@@ -447,6 +516,8 @@ def main():
             raise Trouble(f"{settings['esp']} is not a start partition.")
         if sys.argv[2:] == ["--may-go"]:
             may_go()
+        elif sys.argv[2:] == ["--stay"]:
+            stay(settings)
         elif len(sys.argv) > 2:
             install(settings, sys.argv[2])
         else:

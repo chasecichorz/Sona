@@ -72,6 +72,8 @@ in
   # place of this one. Not while Secure Boot is on, which would refuse that
   # menu. It has to be put in place anew, as on a new computer: an update of it
   # alone would stop at a start partition where it isn't. Then this one goes.
+  # That can fail halfway, as NixOS's needs a start partition with room for the
+  # kernels of all versions. Then what there is of it goes, and this one stays.
   options.system.build.installBootLoader = lib.mkOption {
     apply =
       install:
@@ -81,8 +83,11 @@ in
         pkgs.writeShellScript "install-boot-menu" ''
           if [ -e ${loader.efi.efiSysMountPoint}/EFI/sona/grub.cfg ]; then
             ${bootMenu { }} --may-go || exit
-            NIXOS_INSTALL_BOOTLOADER=1 ${install} "$@" || exit
-            exec ${bootMenu { }}
+            if NIXOS_INSTALL_BOOTLOADER=1 ${install} "$@"; then
+              exec ${bootMenu { }}
+            fi
+            ${bootMenu { }} --stay
+            exit 1
           fi
           exec ${install} "$@"
         '';
