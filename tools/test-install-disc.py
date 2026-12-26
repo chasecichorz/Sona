@@ -9,8 +9,10 @@ DISC.iso  the install disc: result/iso/NAME.iso after "nix build .#sona-iso",
 CHOICE    "minimal" or "full": Minimal Sona or Full Sona, as in the
           installer's Programs page.
 NETWORK   "net" (the internet works), "nogithub" (it works, but GitHub
-          cannot be reached) or "nonet" (the machine has no network card).
-          Left out: net.
+          cannot be reached), "nonet" (the machine has no network card) or
+          "deadnet" (it has one, and an address, but nobody answers: a router
+          without the internet). Left out: net. Without the internet only the
+          big disc can install, and only "full".
 keep      (after NETWORK) keep the installed disk, DISK.qcow2 in the
           folder it prints, to start it again (tools/test-reset-e2e.py
           does). The account "tester" then has the password "testerpw" and
@@ -29,7 +31,8 @@ nixos-install, on a disc older than that). It does not click through the
 installer's windows. It says which Sona the new computer got: the disc's,
 or a newer one from GitHub.
 
-It ends with exit status 0 when Sona was installed and 1 when not, prints
+It ends with exit status 0 when Sona was installed (the new disk is looked
+at for that, and not only what the installer says) and 1 when not, prints
 each step, and keeps everything the machine wrote in a log file whose name
 it prints first. Why it exists: on December 17, 2026 every installation
 turned out to stop when GitHub could not be reached (linda-package.nix says
@@ -39,6 +42,7 @@ or what an installation needs.
 import base64
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -90,6 +94,10 @@ PROGRAMS = {
     "minimal": '{"base": "minimal", "removed": [], "added": []}',
     "full": '{"base": "full", "removed": ["evolution"], "added": []}',
 }
+NETWORKS = {
+    "net": "user,model=virtio-net-pci", "nogithub": "user,model=virtio-net-pci",
+    "nonet": "none", "deadnet": "user,model=virtio-net-pci,restrict=on",
+}
 # Every address these names answer with is refused, and GitHub's own ranges.
 GITHUB = ("for h in github.com codeload.github.com api.github.com raw.githubusercontent.com "
           "objects.githubusercontent.com; do for a in $(getent ahostsv4 $h | cut -d' ' -f1 | sort -u); "
@@ -100,7 +108,7 @@ GITHUB = ("for h in github.com codeload.github.com api.github.com raw.githubuser
 
 def main():
     keep = sys.argv[4:5] == ["keep"]
-    if len(sys.argv) < 3 or sys.argv[2] not in PROGRAMS or (len(sys.argv) > 3 and sys.argv[3] not in ("net", "nogithub", "nonet")) \
+    if len(sys.argv) < 3 or sys.argv[2] not in PROGRAMS or (len(sys.argv) > 3 and sys.argv[3] not in NETWORKS) \
             or len(sys.argv) > 5 or (len(sys.argv) == 5 and not keep):
         print(__doc__)
         return 2
@@ -148,7 +156,7 @@ def main():
          "-initrd", os.path.join(work, first.group(1).lstrip("/")),
          "-append", parameters + " console=tty0 console=ttyS0,115200",
          "-drive", "file=" + disk + ",if=virtio,cache=unsafe",
-         "-nic", ("none" if net == "nonet" else "user,model=virtio-net-pci"),
+         "-nic", NETWORKS[net],
          "-device", "virtio-rng-pci"],
         env=env, stdin=subprocess.DEVNULL)
     try:
@@ -235,12 +243,19 @@ def install(machine, line, choice, net, say, log, keep=False):
         say("FAIL: no administrator's shell on the disc")
         return 1
     say("The disc is running: " + " ".join(out.split()[-3:]))
-    if net != "nonet":
+    if net in ("net", "nogithub"):
         status, out = run("for i in $(seq 60); do curl -sI -m 5 https://cache.nixos.org >/dev/null && break; sleep 2; done; "
                           "curl -sI -m 10 https://cache.nixos.org >/dev/null", 240)
         if status != 0:
             say("FAIL: the machine has no internet, which this test needs")
             return 1
+    if net == "deadnet":
+        status, out = run("for i in $(seq 60); do ip -4 -o addr show scope global | grep -q inet && break; sleep 1; done; "
+                          "ip -4 -o addr show scope global | grep inet && ! curl -sI -m 10 https://cache.nixos.org", 120)
+        if status != 0:
+            say("FAIL: the machine has no address, or it has the internet")
+            return 1
+        say("There is a network, and nobody answers in it")
     if net == "nogithub":
         status, out = run(GITHUB, 120)
         if "GITHUB-CUT-OFF" not in out:
@@ -269,18 +284,29 @@ def install(machine, line, choice, net, say, log, keep=False):
     program = "sona-nixos-install" if status == 0 else "nixos-install"
     say("Installing %s Sona, as the installer does (%s --flake /mnt/etc/nixos#sona)" % (choice.capitalize(), program))
     # With its messages for programs, as the installer's window asks for them;
-    # how far it is gets the time in front.
+    # how far it is gets the time in front. Bash reads this: root's own shell
+    # on the disc is zsh, where PIPESTATUS is nothing at all, and until December
+    # 26, 2026 every installation counted as a good one here.
     began = time.time()
-    status, out = run(program + " --no-root-passwd --root /mnt --option build-dir /nix/var/nix/builds "
-                      "--log-format internal-json --flake /mnt/etc/nixos#sona 2>&1 | "
-                      "while IFS= read -r line; do case $line in SONA-DONE*) echo \"$SECONDS $line\";; "
-                      "*) printf '%s\\n' \"$line\";; esac; done > /tmp/install.log; r=${PIPESTATUS[0]}; "
-                      "grep -v '^copying path\\|SONA-DONE' /tmp/install.log | tail -n 25; (exit $r)", 3 * 3600)
+    status, out = run("bash -c " + shlex.quote(
+        program + " --no-root-passwd --root /mnt --option build-dir /nix/var/nix/builds "
+        "--log-format internal-json --flake /mnt/etc/nixos#sona 2>&1 | "
+        "while IFS= read -r line; do case $line in SONA-DONE*) echo \"$SECONDS $line\";; "
+        "*) printf '%s\\n' \"$line\";; esac; done > /tmp/install.log; r=${PIPESTATUS[0]}; "
+        "grep -v '^copying path\\|SONA-DONE' /tmp/install.log | tail -n 25; exit $r"), 3 * 3600)
     minutes = (time.time() - began) / 60
     clean = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", out).replace("\r", "")
     if status != 0:
         say("nixos-install failed after %.0f minutes. Its last lines:\n%s" % (minutes, clean[-3000:]))
         say("RESULT: %s Sona, %s: NOT INSTALLED" % (choice.capitalize(), net))
+        return 1
+    # Its word for it is not enough: is there a system, and does the start
+    # menu name it?
+    status, out = run("p=/mnt/nix/var/nix/profiles; s=$(readlink $p/$(readlink $p/system)); "
+                      "test -n \"$s\" && test -e /mnt$s/init && grep -q \"$s\" /mnt/boot/grub/grub.cfg")
+    if status != 0:
+        say("RESULT: %s Sona, %s: NOT INSTALLED. It said that all went well, and there is nothing to start on "
+            "the new disk. Its last lines:\n%s" % (choice.capitalize(), net, clean[-3000:]))
         return 1
     say("RESULT: %s Sona, %s: installed in %.0f minutes" % (choice.capitalize(), net, minutes))
     # An installer that says how far it is has to be right about it: 50

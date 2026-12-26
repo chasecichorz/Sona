@@ -14,7 +14,7 @@
 { lib, ... }:
 {
   disabledModules = [ ./live-graphics.nix ];
-  imports = [ ./mega-hardware.nix ];
+  imports = [ ./mega-hardware.nix ./offline-install.nix ];
 
   # Full Sona, as the installer's "Full Sona (recommended)" installs it.
   sona.programChoice = lib.mkForce {
