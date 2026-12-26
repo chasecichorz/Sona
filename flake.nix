@@ -3257,6 +3257,9 @@
                   # with the disc's when they can't be had
                   # (checks/installer-newest-test.py).
                   python3 ${./checks/installer-newest-test.py} ${sonaTestRoot}
+                  # What the big disc carries for an installation without the
+                  # internet (checks/offline-parts-test.py).
+                  python3 ${./checks/offline-parts-test.py} ${sonaTestRoot}
                   touch $out
                 '';
                 parts = [
