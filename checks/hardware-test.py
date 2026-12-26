@@ -14,6 +14,7 @@
 # made-up computer below is a small copy of the kernel's /sys folder with
 # only the files the detection reads.
 
+import importlib.machinery
 import importlib.util
 import os
 import subprocess
@@ -410,6 +411,47 @@ check("Ubuntu's kernel, Secure Boot off: a driver from elsewhere brings the regu
 check("Ubuntu's kernel in a virtual machine: the guest tools leave it alone",
       found(computer(), vm="oracle")["virtualbox-guest"]["config"] == {"virtualbox-guest": True})
 hw.ubuntu_kernel = regular_kernel
+
+# What Sona Manager does with that (sona-tools/sona, do_hardware_fix), with a
+# made-up /etc/nixos, where Secure Boot was turned on in the settings.
+loader = importlib.machinery.SourceFileLoader("sona_manager", os.path.join(ROOT, "sona-tools/sona"))
+manager = importlib.util.module_from_spec(importlib.util.spec_from_loader("sona_manager", loader))
+sys.dont_write_bytecode = True
+loader.exec_module(manager)
+etc = tempfile.mkdtemp(prefix="sona-hw-")
+manager.HARDWARE_FILE, manager.SETTINGS_FILE = etc + "/hardware.json", etc + "/settings.json"
+manager.on_arch, manager.need_flake = lambda: False, lambda: None
+manager.hardware_findings = lambda: list(f.values())
+before = {"sona.secureBoot.enable": {"value": True}, "networking.hostName": {"value": "x"}}
+
+
+def fix(what, works=True):
+    """(what it says, the settings, the hardware file). works: whether the
+    rebuild does; None: there must be none."""
+    manager.save_json(manager.SETTINGS_FILE, before)
+    manager.rebuild = lambda log: sys.exit("FAIL: it rebuilt the system") if works is None else works
+    try:
+        said = manager.do_hardware_fix(what, None)
+    except RuntimeError as error:
+        said = str(error)
+    return said, manager.load_json(manager.SETTINGS_FILE, {}), manager.load_json(manager.HARDWARE_FILE, {})
+
+
+said, settings, written_file = fix("nvidia", works=False)
+check("Hardware sets up NVIDIA, which fails: all as before", (settings, written_file) == (before, {}), said)
+said, settings, written_file = fix("nvidia")
+check("Hardware sets up NVIDIA: the regular kernel comes back, other settings stay",
+      set(settings) == {"networking.hostName"} and written_file["secure-boot"] is False and "nvidia" in written_file,
+      f"{said} {settings} {written_file}")
+f = found(computer(), vm="oracle")
+said, settings, written_file = fix("virtualbox-guest")
+check("Hardware adds guest tools: Secure Boot stays on", settings == before, f"{said} {settings}")
+s = computer(cards=[(NV, 0x2782, "0000:01:00.0")])
+efivar(s, "SecureBoot", 1)
+f = found(s)
+said, settings, _ = fix("nvidia", works=None)
+check("Hardware with Secure Boot on: only says what to do",
+      "Secure Boot" in said and "firmware" in said and settings == before, said)
 
 
 # ----- No NVIDIA driver on the disc: nouveau stays off on new cards -----

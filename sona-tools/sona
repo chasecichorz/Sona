@@ -4910,9 +4910,19 @@ def do_hardware_fix(fix_id, log):
     old = load_json(HARDWARE_FILE, {})
     new = dict(old, **found["config"])
     had_file = os.path.exists(HARDWARE_FILE)
+    # A driver that Ubuntu's kernel doesn't have needs the regular one, also
+    # when Secure Boot was turned on in the settings.
+    settings = changed_settings()
+    other = {n: v for n, v in settings.items() if n != "sona.secureBoot.enable"}
+    if found["config"].get("secure-boot", True) or other == settings:
+        other = None
+    if other is not None:
+        save_json(SETTINGS_FILE, other)
     save_json(HARDWARE_FILE, new)
     if rebuild(log):
         return f"Fixed. {found['fix']} Restart the computer to finish."
+    if other is not None:
+        save_json(SETTINGS_FILE, settings)
     if had_file:
         save_json(HARDWARE_FILE, old)
     else:
