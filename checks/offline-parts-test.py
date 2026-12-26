@@ -16,7 +16,8 @@ import tempfile
 
 TOP = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROGRAM = os.path.join(TOP, "installer", "offline-parts.py")
-STORE = tempfile.mkdtemp(prefix="sona-offline-")
+FOLDER = tempfile.TemporaryDirectory(prefix="sona-offline-")     # gone when the test ends
+STORE = FOLDER.name
 failures = []
 
 
