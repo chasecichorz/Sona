@@ -1,6 +1,7 @@
 # mega-iso.nix: Sona's mega install disc (.#sona-mega-iso, sona-full.iso):
 # the regular disc (iso.nix) with everything on it.
-#   - Full Sona: every program of Full Sona is on the disc, so installing
+#   - Full Sona: every program of Full Sona is on the disc, and what each
+#     installation makes the rest from (offline-install.nix), so installing
 #     Full Sona needs no internet. (The regular disc carries Minimal Sona
 #     since December 19, 2026, and Full Sona's programs come from the
 #     internet while installing.)
@@ -14,7 +15,7 @@
 { lib, ... }:
 {
   disabledModules = [ ./live-graphics.nix ];
-  imports = [ ./mega-hardware.nix ];
+  imports = [ ./mega-hardware.nix ./offline-install.nix ];
 
   # Full Sona, as the installer's "Full Sona (recommended)" installs it.
   sona.programChoice = lib.mkForce {
