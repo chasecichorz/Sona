@@ -16664,10 +16664,9 @@ def run_gui(update=False, tab=None, fix=None):
                      "changes category. F1 for keyboard help, F10 for the menus.",
                      speak=False)
             self.find.grab_focus()
-            if update and on_arch():
-                GLib.idle_add(lambda: self.check() and False)
-            elif update:
-                GLib.idle_add(lambda: self.start_update() and False)
+            if update:
+                # The question at login was answered with Install now.
+                GLib.idle_add(lambda: self.start_update(confirmed=True) and False)
 
         # ----- building -----
         def make_menu(self, title, items):
@@ -17567,8 +17566,13 @@ def run_gui(update=False, tab=None, fix=None):
             self.start_update()
 
         def start_update(self, confirmed=False):
-            if on_arch() and not confirmed and not self.ask(backend.question("update", [])):
-                return
+            """confirmed: the person has just said yes to it, so another
+            question comes only when Arch has news: that can name a step to
+            do by hand first."""
+            if on_arch():
+                question = backend.question("update", [])
+                if not (confirmed and question == backend.update_question) and not self.ask(question):
+                    return
             if self.no_password_needed():
                 start = ("Passwordless mode is on for your account, so starting "
                          "the updates now. This can take a while.")

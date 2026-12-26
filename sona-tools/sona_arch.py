@@ -494,6 +494,7 @@ class ArchBackend:
         return (f"The software source{'s' if many else ''} {say_list(self.left_out)} did not work, so there may be "
                 f"more updates from {'them' if many else 'it'}.")
 
+    update_question = "Update the whole Arch system from its configured repositories?"
     # Something of Arch is new nearly every day. "sona notify" asks about it once a week, as
     # often as Sona's weekly release asks on NixOS.
     ASK_DAYS = 7
@@ -849,7 +850,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             "add-built": f"Install {names}, built from the AUR?",
             "add-built-deps": f"Install {names}, built from the AUR as dependencies?",
             "remove": f"Remove {names} from this computer?",
-            "update": "Update the whole Arch system from its configured repositories?",
+            "update": ArchBackend.update_question,
             "snapshot": "Create a Snapper restore point for the root filesystem?",
             "undo": (f"Restore the entire system root from point {names} at the next boot? "
                      "Later changes to system files will be lost. Save your work first."),
