@@ -10,6 +10,10 @@ says.
 December 26, 2026
 -----------------
 
+- Codex in the terminal now also starts while your computer is busy, during
+  an update for example. The very first time it could end with "timed out
+  waiting for initialize response". Now it says that it is still starting,
+  and opens when it is ready. It comes with your next update.
 - Sona Telegram 2.5 has the voice chats of groups, where many people talk
   with each other, and the live streams of channels. Your list of chats
   says "voice chat now" when one goes on. Open the group and press Join
@@ -174,6 +178,14 @@ December 25, 2026
   working then. The buttons for volume groups (LVM) under "Manual
   partitioning" are gone, because making one could close the installer.
   This too comes with the next install disc.
+
+- If you encrypt your disk while installing Sona, the installer now tells
+  you what each start will be like. The computer waits for your passphrase
+  before it can speak, so there is nothing to hear, and it sounds like one
+  that doesn't start. Turn it on, wait a minute, type the passphrase and
+  press Enter. The installer says it at the box "Encrypt system", and again
+  at the end, before the restart. This too comes with the next install
+  disc. The passphrase works as it did before.
 
 - Sona's big disc, the one with all of Sona on it, can now be installed
   without the internet. The window that looks for Wi-Fi has a button for
