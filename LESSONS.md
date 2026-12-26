@@ -351,6 +351,30 @@ means a free hidden display number such as :91 or :93, never :0.
   stayed: it kept the session "closing" (loginctl session-status shows
   what is left in the session's scope), so the person's user manager and
   sound server never stopped, and the login screen after them was silent.
+- Calls between two computers (WebRTC) need no ready-built library:
+  GStreamer's webrtcbin does them (gst-plugins-bad and libnice; Sona
+  Telegram's callengine.py). What it does not do for you:
+  - It does not listen to a stranger in between, who has another
+    certificate than the one that was told, but it sends your voice there
+    all the same. Compare the certificate yourself (the remote-certificate
+    of its DTLS transport), and keep the microphone off until it fits.
+  - A side that sends no sound, like a call on hold, still says that it is
+    there, but only every 2.5 to 7.5 seconds. Who calls it lost after four
+    seconds says "the connection is gone" for nothing.
+  - libnice ties its sockets to a network card. A helper program on the
+    same computer must listen on that card's address: 127.0.0.1 can't be
+    reached from there.
+- Nobody presses a key during a call, so the desktop switches the screen
+  off, locks it and goes to sleep in the middle of it. Ask it not to, for
+  as long as the call goes on (Gtk.Application.inhibit; on KDE
+  org.freedesktop.ScreenSaver).
+- A window that comes to the front by itself, like that of a call, comes
+  while the person types somewhere else. Let its plain keys do nothing for
+  a second, and as long as they go on typing: a space must not take the
+  call.
+- "Do not disturb" is each desktop's own: GNOME, MATE and Cinnamon keep it
+  in their settings, KDE's part for notices says it (Inhibited). A program
+  that speaks or rings by itself has to look (quiet.py in Sona Telegram).
 
 
 ## 4. Testing windows on a private display
@@ -815,6 +839,13 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   (Fedora's own desktop disc with Orca, keys typed on the machine's
   keyboard, its speech recorded and compared). Both need only Nix. For
   another program that is to work on Fedora, start from them.
+- A package for Fedora that brings its own package source (a .repo file)
+  has to make that source's key known as well, with rpmkeys --import after
+  the installation. Fedora's Software program can't ask about a key: then
+  it installs no updates at all, not even Fedora's own, and says nothing.
+  The list of keys is locked while the package is being installed, so it
+  has to happen a moment later (systemd-run in %posttrans; see
+  packaging/fedora/sona-telegram.spec in Sona Telegram).
 
 ### Sona on Arch in a hidden machine (tools/test-arch.py)
 
