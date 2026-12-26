@@ -10,6 +10,13 @@ says.
 December 26, 2026
 -----------------
 
+- There are new install discs on sonalinux.com: the regular one, the big
+  one, and the one for Arch. The regular one and the big one have all that
+  is described below as coming with the next install disc. With the one
+  for Arch, "Encrypt system" works now. Before, it failed at the very end,
+  when the disk was erased already. If you have an older disc on a USB
+  stick, write the new one before you install Sona on another computer. A
+  computer that runs Sona already needs no disc.
 - Installing Sona no longer fails when your connection to the internet
   drops for a moment. Until now two seconds were enough to end it, when
   the disk was erased already. Now the installer says that the connection
