@@ -404,6 +404,8 @@ def prove(newest, old, own, old_folder, until):
         if parts > max(usual, 0 if fact["free"] and usual == 0 else 3):
             newest.drop(name, f"a computer would have to build {parts} parts of it itself")
             todo.remove(name)
+    if not todo:
+        return notes
     drvs = of_sona("starts", "f: builtins.mapAttrs (_: d: d.drvPath) (builtins.listToAttrs (map (name: "
                    "{ inherit name; value = f name; }) [ " + " ".join(json.dumps(n) for n in todo) + " ]))")
     print(f"Starting {', '.join(todo)}.", flush=True)
