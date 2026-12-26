@@ -1784,6 +1784,12 @@ APP_UPDATES_ON = (
     "(Brave, Claude Code, Codex, Antigravity and those from Flathub are updated while they are open too: "
     "the one that runs keeps its version until you start it again.) Sona itself (NixOS, "
     "Linda and the desktop) still updates as you chose")
+# On Arch, all that is not from Sona or Flathub comes with Arch itself.
+APP_UPDATES_ON_ARCH = (
+    "Apps update by themselves every day: Sona's own programs, the team's, and those from Flathub, "
+    "quietly, and never while one is open. (Those from Flathub are updated while they are open too: "
+    "the one that runs keeps its version until you start it again.) Everything else, Brave too, comes "
+    "when you update the whole system")
 # How long an app whose update did not build here is left alone.
 APP_FAILED_DAYS = 2
 APP_UPDATES_OFF = (
@@ -1825,6 +1831,10 @@ def save_app_state(state, choice=False):
         os.remove(flag)
 
 
+def app_updates_on_words():
+    return APP_UPDATES_ON_ARCH if on_arch() else APP_UPDATES_ON
+
+
 def app_updates_daily(state=None):
     """The person's choice: True (the default) if apps update by themselves
     every day. Only the person changes it (sona app-updates on or off)."""
@@ -1836,7 +1846,7 @@ def do_app_updates_choice(on):
     state = load_app_state()
     state["daily"] = bool(on)
     save_app_state(state, choice=True)
-    return (APP_UPDATES_ON if on else APP_UPDATES_OFF) + "."
+    return (app_updates_on_words() if on else APP_UPDATES_OFF) + "."
 
 
 # ----- which apps are open -----
@@ -2529,7 +2539,7 @@ def app_update_notice():
 def app_updates_status():
     """What "sona app-updates" says."""
     state = load_app_state()
-    lines = [(APP_UPDATES_ON if app_updates_daily(state) else APP_UPDATES_OFF) + "."]
+    lines = [(app_updates_on_words() if app_updates_daily(state) else APP_UPDATES_OFF) + "."]
     lines.append((APP_NOTICES_ON_WORDS if app_notices_on() else APP_NOTICES_OFF_WORDS) + ".")
     if state.get("waiting"):
         lines.append("Waiting to be closed: " + said_list(app_names(state["waiting"])) + ".")

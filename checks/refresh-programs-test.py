@@ -390,10 +390,12 @@ for latest, words in (("<html>Sorry</html>", "could not be read"), ("1.6.4\n", "
     except m.Trouble as e:
         said = "Trouble: " + str(e)
     check(f"trouble, in words: {words}", said.startswith("Trouble: ") and words in said, said)
-moves(m.Recipe("lion"), {"version": "1.101.110", "hash": "sha256-new-hash"}, [m.VERSIONS])
-m.put_back(start)
+for listed in (brave["list"], brave_list(("brave-browser", "1.101.66"), ("brave-browser", "1.101.110"))):
+    brave["list"] = listed        # the second time without the version that Sona has
+    moves(m.Recipe("lion"), {"version": "1.101.110", "hash": "sha256-new-hash"}, [m.VERSIONS])
+    m.put_back(start)
 for listed, words in ((brave_list(("brave-browser", "1.101.67"), ("brave-origin", "1.102.1")), "None"),
-                      (brave_list(("brave-browser", "1.101.66")), "Brave took it back"),
+                      (brave_list(("brave-browser", "1.101.66")), "Did Brave take it back"),
                       ("<html>Sorry</html>", "written another way now"),
                       (brave_list(("brave-browser", "1.101.67"), ("brave-browser", "1.101.68")).replace("_amd64", "_x64"),
                        "an address of another form")):
@@ -548,6 +550,13 @@ for part, name, what, counts in (("programs", "chat", "chat-2", True), ("program
         failure is None and list(prover.notes) == [name] and m.CORE_TALKS in nix.built)
     check(f"in the {part} part, {name}, which did not move, fails at {what}: " +
           ("that counts" if counts else "that is noted, and holds back nobody"), ok, f"{failure} {prover.notes}")
+m.NEEDED, needed = ("chat",), m.NEEDED
+failure, prover, _ = proven("core", ["dice"], bad={"chat-2-starts": MORE})
+check("in the core part, a program that nobody can do without fails its tests: that counts",
+      failure and failure.other == "chat" and not prover.notes, f"{failure} {prover.notes}")
+m.NEEDED = needed
+check("Sona's web browser is such a program", "brave" in needed and set(needed) <= set(m.read_json(
+    os.path.join(TOP, m.VERSIONS))), str(needed))
 failure, prover, nix = proven("programs", ["dice"], bad={"chat-2": MORE},
                               prepare=lambda p: p.broken.update(chat="it was broken before"))
 check("one that is known to be broken is not tried, but noted",

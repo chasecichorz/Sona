@@ -124,6 +124,10 @@ WINDOWS = "sona-linux-installer"
 # The core's proof: a whole Sona, and Sona started and heard.
 CORE_BUILDS = [".#sona-system", ".#checks.x86_64-linux.linda-sources"]
 CORE_TALKS = [".#sona-vm-test", ".#sona-login-test"]
+# Programs that nobody can do without. When the core moves and one of the
+# others no longer passes its tests, that is only told. Not with these: a
+# NixOS with which a screen reader can't read a web page has to wait.
+NEEDED = ("brave",)
 
 # Recipes with a fingerprint typed in them on purpose: nothing says when
 # there is a newer one, or there never is one. A person looks after these.
@@ -645,16 +649,21 @@ def newest_brave(e):
         fields = dict(re.findall(r"^(Package|Version|Filename): (.*)$", package, re.M))
         if fields.get("Package") == "brave-browser" and re.fullmatch(r"\d+(\.\d+)+", fields.get("Version", "")):
             listed[fields["Version"]] = fields.get("Filename")
-    if e["version"] not in listed:
-        raise Trouble(f"Brave's list of versions does not have {e['version']}, the one Sona has. Either Brave took "
-                      "it back, and a person has to put another one into Sona, or the list is written another "
-                      "way now, and newest_brave in tools/refresh-programs.py has to be mended")
+    if not listed:
+        raise Trouble("Brave's list of versions is written another way now. Mend newest_brave in "
+                      "tools/refresh-programs.py")
     version = max(listed, key=version_key)
+    if not newer(version, e["version"]):
+        if e["version"] in listed:
+            return None
+        raise Trouble(f"Brave does not list {e['version']} any more, the version Sona has, and nothing newer than "
+                      f"{version}. Did Brave take it back? Computers still get it, from Sona's copy of the file. A "
+                      f"person has to say whether Sona goes back to {version}")
     # The address is made from the version (sona.nix).
     if listed[version] != f"pool/main/b/brave-browser/brave-browser_{version}_amd64.deb":
         raise Trouble(f"Brave keeps version {version} at an address of another form now ({str(listed[version])[:200]}). "
                       "Mend brave in sona.nix, and newest_brave in tools/refresh-programs.py")
-    return {"version": version} if version != e["version"] else None
+    return {"version": version}
 
 
 def newest_world():
@@ -890,7 +899,7 @@ class Prover:
                 except Trouble as e:
                     if name in moved:
                         return Failure(str(e), culprit=name)
-                    if self.part == "core" and name not in self.core and kind == "tests":
+                    if self.part == "core" and name not in self.core and name not in NEEDED and kind == "tests":
                         self.notes[name] = str(e)
                     else:
                         return Failure(f"{name}, which did not move, does not work with it any more.\n{e}",

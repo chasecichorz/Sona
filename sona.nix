@@ -714,17 +714,27 @@ in
     # Its mends are nearly all for security, and NixOS has them some days
     # later; most computers then had them with the next weekly Sona. This is
     # the package that Brave makes for Debian and Ubuntu (newest_brave in
-    # tools/refresh-programs.py). Should Sona's version ever stay behind
-    # NixOS's, NixOS's it is.
+    # tools/refresh-programs.py).
+    # When NixOS has the same version, NixOS's it is: its store has that one
+    # ready-built. When NixOS has a newer one, it stays with Sona's: then the
+    # newer one was tried, and a screen reader could not read a page in it.
+    # Sona's copy of the file is for the day when Brave takes a version back.
+    # Without it, a computer that does not have that version yet could not
+    # be updated at all, and nothing could be installed.
     (final: prev: {
       brave =
-        let new = final.sonaVersions.brave; in
-        if lib.versionOlder new.version prev.brave.version then prev.brave
+        let
+          new = final.sonaVersions.brave;
+          file = "brave-browser_${new.version}_amd64.deb";
+        in
+        if new.version == prev.brave.version then prev.brave
         else prev.brave.overrideAttrs (_: {
           inherit (new) version;
           src = final.fetchurl {
-            url = "https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-browser/"
-              + "brave-browser_${new.version}_amd64.deb";
+            urls = [
+              "https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-browser/${file}"
+              "https://github.com/sona-linux/brave-releases/releases/download/v${new.version}/${file}"
+            ];
             inherit (new) hash;
           };
         });

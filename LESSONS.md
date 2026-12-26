@@ -1105,6 +1105,15 @@ a virtual machine.
     empty window. libatspi also remembers the window as it was at the
     first look; without its main loop it never hears of the page that came
     later (set_cache_mask NONE).
+  - When the refresh holds a version back, make sure that nothing else
+    brings it. Brave's recipe first said "or NixOS's, if that is newer", and
+    so the very version that failed here would have come with the next
+    NixOS.
+  - A file that every Sona needs must still be there when its maker takes
+    it back. One that is gone stops an installation, and the whole update of
+    each computer that doesn't have it yet, Linda and the security fixes
+    with it. So its address is a copy in sona-linux (tools/mirrors.conf),
+    or has one behind it (urls of brave in sona.nix).
   - A recipe copies all of a program's files and leaves out what it knows
     it doesn't need. A list of files to copy is old at the next version.
   - A test with all of Sona in it (sonaTestRoot, or a NixOS machine) looks
