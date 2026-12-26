@@ -10,6 +10,16 @@ says.
 December 25, 2026
 -----------------
 
+- Sona on Arch: one server that is down no longer stops all your updates.
+  Arch updates everything in one go, from Arch's servers, Sona's and those
+  of two friends of Sona. When a single one did not answer, nothing was
+  updated, not even your browser. Now Sona Manager tries once more, then
+  leaves that one out, updates everything else and tells you. Its programs
+  come with the next update. The check for updates does the same. Only
+  Arch's own servers and Sona's must answer, so that nothing moves ahead
+  of your screen reader. And when one of Arch's mirrors fails and the next
+  one works, Sona Manager no longer calls that an error.
+
 - Installing Sona: a new computer now starts with the newest Sona and the
   newest apps, however old the install disc is. Before, it got the versions
   from the day the disc was made, and the first update then fetched nearly
