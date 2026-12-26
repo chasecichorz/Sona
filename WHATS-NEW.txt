@@ -82,6 +82,19 @@ December 26, 2026
   an update for example. The very first time it could end with "timed out
   waiting for initialize response". Now it says that it is still starting,
   and opens when it is ready. It comes with your next update.
+- Sona Telegram's calls can have pictures now. Video call, beside Call, or
+  Alt+Shift+V calls somebody with your camera on. In every call, Alt+V
+  switches your camera on and off. When somebody makes a video call to
+  you, Answer leaves your camera off, and Answer with camera does not. It
+  is said when a camera goes on or off, yours or theirs. Also, a message
+  says less before its words: only the time, and no longer "Sent" or
+  "Received". Alt+W still says that. "Not seen" comes after the words.
+  Attach file is a button of its own now, the first one after the message
+  box. Polls, places, contacts and such are in More to send. Calls with
+  pictures are new and were not tried with Telegram's own servers yet. If
+  one does not work, please tell us (Sona Manager, Feedback). It comes
+  with your next update if you have Sona Telegram. Thanks to serrebidev,
+  who made all of this.
 - Sona Telegram 2.5 has the voice chats of groups, where many people talk
   with each other, and the live streams of channels. Your list of chats
   says "voice chat now" when one goes on. Open the group and press Join
