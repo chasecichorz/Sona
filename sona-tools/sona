@@ -11477,6 +11477,21 @@ def with_flathub(result, log, scheduled=False):
     return " ".join(filter(None, [result, words]))
 
 
+def update_and_flathub(update, log, scheduled=False):
+    """An update, and then the programs from Flathub. They don't depend on
+    it, so they have their turn also when it fails: an app that can't be
+    built must not hold them back."""
+    try:
+        result = update()
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        change_made()
+        words = with_flathub("", log, scheduled)
+        if words:
+            print_safely(words)
+        raise
+    result_out(result, lambda text: with_flathub(text, log, scheduled))
+
+
 # ---------- getting help with Linda Remote ----------
 
 LINDA_INI = os.path.expanduser("~/.config/linda/nvda.ini")
@@ -15580,9 +15595,11 @@ def cli(argv):
             if code is not None:
                 return code
             scheduled, waiting = "--scheduled" in args, "--waiting" in args
-            flathub = not waiting and (not scheduled or app_updates_daily())
-            result_out(do_update_apps(log, scheduled=scheduled, waiting=waiting),
-                       (lambda text: with_flathub(text, log, scheduled)) if flathub else None)
+            if waiting or (scheduled and not app_updates_daily()):
+                result_out(do_update_apps(log, scheduled=scheduled, waiting=waiting))
+            else:
+                update_and_flathub(lambda: do_update_apps(log, scheduled=scheduled), log,
+                                   scheduled)
         elif cmd in ("update", "upgrade") and args[:1] == ["flathub"]:
             # The person's own programs, so without a password. --note: root
             # started this for them (update_flathub).
@@ -15606,7 +15623,7 @@ def cli(argv):
                 if code == 0:
                     print_finish_advice()
                 return code
-            result_out(do_update_early(log), lambda text: with_flathub(text, log))
+            update_and_flathub(lambda: do_update_early(log), log)
         elif cmd == "app-updates":
             if not args or args == ["status"]:
                 print(app_updates_status())
@@ -15628,15 +15645,13 @@ def cli(argv):
                     print_finish_advice()
                 return code
             if cmd in ("add", "install"):
-                result = backend.add(args, log)
+                result_out(backend.add(args, log))
             elif cmd in ("remove", "uninstall"):
-                result = backend.remove(args, log)
+                result_out(backend.remove(args, log))
             elif cmd in ("update", "upgrade"):
-                result = backend.update(log)
+                update_and_flathub(lambda: backend.update(log), log)
             else:
-                result = backend.undo(log)
-            result_out(result, (lambda text: with_flathub(text, log))
-                       if cmd in ("update", "upgrade") else None)
+                result_out(backend.undo(log))
         elif cmd == "linda-updates":
             if not args:
                 now = linda_direct()

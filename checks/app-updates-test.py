@@ -56,8 +56,10 @@
 #     reads of its entry is on the list.
 
 import atexit
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
@@ -988,7 +990,7 @@ m.update_flathub = lambda log, scheduled=False: asked.append(scheduled) or ""
 real_backend = m.backend
 
 
-class Backend(type(real_backend)):
+class Backend(m.NixOSBackend):    # not this computer's: the sealed build has none
     update = staticmethod(lambda log: "Everything.")
     add = staticmethod(lambda args, log: "Added.")
 
@@ -1012,6 +1014,21 @@ m.do_app_updates_choice(False)
 check("with daily updates turned off, they come only when somebody asks",
       brings("update", "apps", "--scheduled") == [] and brings("update", "apps") == [False])
 m.do_app_updates_choice(True)
+
+
+def does_not_build(log, scheduled=False, waiting=False):
+    raise RuntimeError("It did not build.")
+
+
+m.do_update_apps, m.LOCK = does_not_build, os.open(os.path.join(scratch, "lock"), os.O_RDWR)
+m.update_flathub = lambda log, scheduled=False: ("Updated from Flathub: Mines."
+                                                 if m.LOCK is None else "too early")
+printed.clear()
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    code = m.cli(["update", "apps"])
+check("an update that fails does not hold them back, and is still said",
+      (code, printed, out.getvalue())
+      == (1, ["Updated from Flathub: Mines."], "Error: It did not build.\n"))
 m.backend, m.print_safely = real_backend, print
 for name, what in kept.items():
     setattr(m, name, what)
