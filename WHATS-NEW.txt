@@ -26,6 +26,15 @@ December 25, 2026
   with your normal updates if you have Sona Telegram. It also works on
   Fedora now.
 
+- Updates of Open World are much smaller. Until now almost every new
+  version of the game made your computer download all of its sounds again,
+  about 2 GB, even when no sound had changed. Now it downloads only what is
+  new: nothing when the sounds are the same, and otherwise the small part
+  that the new sounds are in, at most about 60 MB for each part. The next
+  update brings all the sounds once more, for the last time. If you don't
+  play it, you can take Open World out in Sona Manager, and then none of
+  this is downloaded.
+
 - When you choose the speech speed by listening, Linda now speaks as fast
   as the sample you picked. Before, she spoke four to eight times as fast:
   50 percent was heard at 180 words a minute, and then Linda spoke at
