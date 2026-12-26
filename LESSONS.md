@@ -667,6 +667,9 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   turns system.switch.enable off). A test of something that runs it, even
   as a stand-in put over it with mount --bind, must set
   system.switch.enable = true (checks/reset-keep-test.py).
+- The same test with another setting is a few lines (extendNixOS in
+  flake.nix, sona-ubuntu-kernel-test). It needs "specialArgs = sonaArgs"
+  once more, or Nix stops with "infinite recursion encountered".
 - Only one test driver at a time on a computer. A second one hangs at
   "start all VLans".
 - To try a changed test script without rebuilding the machine:
@@ -844,6 +847,14 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   Linda's whole welcome after a reset seemed missing. Transcribe in pieces
   of about 15 seconds (tools/test-reset.py in the Arch packaging does), and
   accept "Lindo" too: whisper mishears the name.
+- Linda also speaks faster than whisper is used to. Then it writes words
+  that nobody said ("I'm going to go to the next one"), or only "you". Give
+  it each part between two silences by itself, at three quarters of the
+  speed and louder (sox: tempo -s 0.75 norm -3), the short parts too:
+  "Settings, submenu" takes less than a second. heard() in
+  secure-boot/machine.py does that. And run one whisper at a time: several
+  at once, beside the hidden machines, ended with errors. A test that asks
+  for a certain word is worth more than one that counts words.
 - Only let the sound be heard if the person asks: -audiodev pa,id=a plays
   on their default output while wavcapture still records. Say so aloud
   before it starts and when it is over.
@@ -862,6 +873,13 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - Every network install uses about twenty of GitHub's unsigned requests
   (section 8). Do not run several in a row.
 - For sendkey, the context menu key is called "compose".
+- pkexec gives the program that it starts a new environment. The installer
+  starts nixos-install with it, so variables that a test sets don't arrive:
+  one thought that GitHub was cut off, and it wasn't. Bind a file over
+  /etc/nix/nix.conf instead, refuse GitHub's addresses with iptables, and
+  look in the installer's log whether it was so.
+- "mount" without "-t" asks udev what kind of file system it is. That may
+  not know it yet when it was made a moment ago, so name the kind.
 - xdotool sends Alt+F2 when it is asked for F2 on some newer keyboard
   descriptions (Fedora 44). Press function keys by their key code there.
 - When speech is recorded, also print what the program itself says it
@@ -1546,9 +1564,10 @@ a virtual machine.
   store cut a test install from 8.5 to 5.5 minutes.
 - The voice chosen in the network installer is not carried into the
   installed system.
-- Secure Boot is not supported (no signing, no shim). The Windows
-  installer only detects it and explains how to turn it off. That was a
-  decision, not an oversight.
+- The regular discs can't start with Secure Boot on. The one that can is
+  .#sona-secure-boot-iso ("Secure Boot", at the end of this section). The
+  Windows installer starts the regular disc, so it only detects Secure
+  Boot and explains how to turn it off.
 - The Windows side (github.com/sona-linux/sona-linux-installer) needs
   a network installer built from a branch that has its support in it.
   A published disc older than that cannot be used by it.
@@ -1727,6 +1746,103 @@ a virtual machine.
   Work it out first, and build the recipe that comes out:
   nix build "$(nix eval --raw .#packages.x86_64-linux.sona-mega-iso.drvPath)^*"
 
+
+### Secure Boot (secure-boot/)
+
+- What it is: Sona with Ubuntu's shim, GRUB and kernel, as Microsoft and
+  Canonical signed them. Nobody else has their keys, and nobody needs
+  them. ubuntu.nix says who signed what, live.nix is the disc,
+  installed.nix and install-loader.py are the installed computer, and
+  refresh.py brings newer versions. LOG.md says how each was tried.
+- A newer shim is worse. PCs from before 2023 know only Microsoft's key of
+  2011, and Microsoft signs new ones with that of 2023. Of two signatures,
+  older firmware looks only at the first. So ubuntu.nix and refresh.py
+  refuse a shim whose first signature is not of the key of 2011. That this
+  key ran out in June 2026 does no harm: firmware doesn't look at the date.
+- "sbverify --cert WHO FILE" passes a file that somebody else has signed,
+  when the signature has its own chain of certificates with it. signed-by
+  (ubuntu.nix) looks at who stands at the end. Let such a check say no
+  once, on purpose, in the same build.
+- A kernel that is not one of NixOS's own must say what it can
+  (passthru.features, such as ia32Emulation), or Nix refuses to work the
+  system out. The first test installed Minimal Sona, which has no 32 bit
+  programs, and passed. Full Sona, which is what the installer installs,
+  could not be installed at all.
+- Give a hidden PC the keys that a real one of its age has. The settings
+  that come with QEMU's firmware have the new keys too. machine.py makes
+  its own (virt-fw-vars): "2014", "updated" and "2023".
+- Firmware finds a disc in two ways: by the partition table (a USB stick)
+  or by the CD's start record (El Torito). test-live.py tries each without
+  the other. To take the record away, change only its name, "EL TORITO
+  SPECIFICATION": without that whole sector GRUB can't read the disc.
+- One time in twenty QEMU's UEFI firmware stands still for a minute before
+  it reads anything. Count the time from "BdsDxe: loading" on the serial
+  line (wait_for_firmware in machine.py). A few starts in a hundred then fail
+  to read, too: "Failed to read header: Unsupported", "Device Error", or no
+  word at all. That is not the disc: a bare stick with only Ubuntu's shim and
+  GRUB does the same. (Compare with such a stick before you look for a fault in
+  the disc, or say that it is QEMU's.) After standing still it can also have
+  lost "Sona" from its list of systems; the start files in EFI/BOOT start it
+  then. (Seen in 5 of 48 restarts, each time after standing still.)
+- QEMU leaves the silence out of a recording when the computer is busy, so two
+  beeps can sound like one. Measure how long it beeps in all.
+- GRUB reads ext4 without its journal. What was written a moment ago may be
+  only in there, so "sync" comes before the menu that names it. Otherwise a
+  power cut leaves a menu whose files GRUB can't find.
+  checks/secure-boot-menu-test.py cuts the power after every step.
+- While Sona is being installed, the new system has no udev, and "lsblk"
+  has no partition numbers then. Sona never got onto the firmware's list of
+  systems, and nothing said so. On an empty disk it started all the same;
+  next to Windows, the computer would have gone on starting Windows.
+  "blkid -p" reads the disk itself. So test with a second system there.
+- "bootctl update", which NixOS runs, stops when systemd-boot is not on the
+  start partition. After another boot menu, NIXOS_INSTALL_BOOTLOADER=1 puts
+  it there anew. That first takes over how the computer starts, and only then
+  copies the kernels of all versions. If they don't fit, it ends there, with a
+  computer that starts an old version or nothing. So Sona puts its own menu
+  back then (install-loader.py --stay).
+- nixos-rebuild makes a new system the newest version before the boot menu is
+  written. When that fails (exit status 1), "nothing was changed" isn't true
+  yet: the newest version is one that never ran, and Clean Up, which could
+  make room on a full start partition, refuses to work. back_to_version in
+  sona-tools/sona goes back to the version before, and removes the new one.
+  "nix-env --rollback" is not that: it goes to the next lower number, which
+  can be another one that never ran.
+- Before a boot loader is taken away, ask whose it is. systemd-boot can be
+  another Linux's, though it has no entries on the start partition: they can
+  be on a partition of their own (its kind is XBOOTLDR).
+- A start partition is full at some size that nobody thought of. The test of
+  the menu gives its made-up partition a size, and writing past the end fails.
+  Give the old versions their real size too: with tiny ones "enough room" was
+  always there, and the test hid that a menu without any version came first.
+- Before the old way to start goes, ask what starts the new one. The firmware
+  may refuse an entry for its list (its memory is full), or have no list, and
+  the place where it looks by itself may be Windows's.
+- A computer whose firmware demands a setting must not lose it. Look for
+  every way to lose it: Settings, Reset This Computer, Restore My Setup,
+  Undo, a rollback by hand, the fix for another thing. Here each of them
+  needed something.
+- The start partition's EFI/BOOT is what firmware starts when it has lost its
+  list. A real Ubuntu has the same shim there, byte for byte, as Sona. What
+  tells them apart is beside it: fbx64.efi, which shim starts before GRUB, and
+  which lists every system with a BOOTX64.CSV again.
+- Whether Linux refuses drivers from elsewhere is in
+  /sys/kernel/security/lockdown. Secure Boot alone doesn't say so: Ubuntu's
+  kernel refuses them then, Arch's doesn't.
+- Ubuntu hands an update out to a part of its computers first
+  ("Phased-Update-Percentage" in its lists). As long as it does, the version
+  before that one is on no list at all, only the very first is.
+- Two lists tell a PC which start files to refuse: the firmware's (dbx), and
+  shim's (SbatLevel), which goes by generations: "strings" shows a file's own
+  in its section .sbat, such as grub,5. shim's lists are in its repository
+  (SbatLevel_Variable.txt), and "virt-fw-vars --set-sbat-level FILE" gives one
+  to a pretend PC. On December 26, 2026 Ubuntu's GRUB started with all lists
+  up to that of May 2025, and not with the newer ones (grub,6 and grub,7),
+  which shim 17 brings. All of Ubuntu's releases have that same GRUB.
+- What is unpacked from another system's package needs a fingerprint of its
+  own (outputHash in ubuntu.nix), not only the package. Without it, each
+  update of NixOS unpacked the same kernel again, and downloaded its 190 MB
+  for that, because the package had been cleaned away.
 
 ## 10. Wine and Windows games
 

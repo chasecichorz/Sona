@@ -1,182 +1,183 @@
-"""Boot the live ISO without touching the host display, audio or firmware.
+#!/usr/bin/env python3
+"""Starts the install disc on hidden PCs of each kind (machine.py), and looks
+which kernel runs, whether Secure Boot is on, and whether Linda speaks.
 
-Run from the worktree as documented in LOG.md. The guest has no network
-or writable disk. Its own QEMU guest agent reports the firmware state.
+    nix build .#sona-secure-boot-iso -o /tmp/disc
+    python3 secure-boot/test-live.py /tmp/disc/iso/sona-secure-boot.iso NEW-FOLDER [KIND ...]
+
+The kinds (left out: all of them):
+    stick-2014      a USB stick in a PC as sold in 2014: Secure Boot on, and
+                    only Microsoft's keys of 2011
+    cd-2014         the disc on a CD in it
+    partition-2014  a stick whose CD start record is gone, so that the firmware
+                    has to use the partition table, as many do
+    record-2014     a stick whose partition table is gone, so that it has to
+                    use the CD start record
+    stick-updated   the same PC with every update until today (with
+                    --refused FILE also Microsoft's newest list of what must
+                    not start any more)
+    stick-off       Secure Boot switched off
+    stick-bios      a PC of 2008 without UEFI, with 4 GB of memory
+    cd-bios         the disc on a CD in it
+    unsigned        Secure Boot on, and the regular kernel asked for by hand:
+                    GRUB must refuse it
+    stick-2023      a PC that knows only Microsoft's keys of 2023: its firmware
+                    must refuse the disc. (Nothing of Ubuntu's starts there
+                    yet. When this one fails, it is good news.)
+
+In NEW-FOLDER are, for each, the serial line, a picture of the screen, the
+recorded sound (KIND.wav) and what whisper heard in it (KIND.txt).
 """
+
 import argparse
-import base64
-import json
+import concurrent.futures
 import os
 from pathlib import Path
-import select
+import re
 import shutil
-import socket
 import subprocess
+import sys
 import tempfile
 import time
 
+import machine
 
-class Channel:
-    def __init__(self, path, timeout):
-        self.sock = socket.socket(socket.AF_UNIX)
-        self.sock.settimeout(timeout)
-        self.sock.connect(str(path))
-        self.reader = self.sock.makefile('rb')
-        self.request = 0
-
-    def call(self, command, **args):
-        self.request += 1
-        data = dict(execute=command, arguments=args, id=self.request)
-        self.sock.sendall((json.dumps(data) + '\n').encode())
-        if command == 'guest-ping' and not select.select([self.sock], [], [], 2)[0]:
-            return None
-        while True:
-            msg = json.loads(self.reader.readline())
-            if msg.get('id') != self.request:
-                continue
-            if 'error' in msg:
-                raise RuntimeError(msg['error'])
-            if 'return' in msg:
-                return msg['return']
+UBUNTU, REGULAR = r"\d+\.\d+\.\d+-\d+-generic", r"\d+\.\d+(\.\d+)?"
+# Processors: a PC of 2014 (Haswell) and one of 2008 (Penryn).
+KINDS = {
+    "stick-2014": dict(keys="2014", kernel=UBUNTU, cpu="Haswell-noTSX"),
+    "cd-2014": dict(keys="2014", kernel=UBUNTU, cpu="Haswell-noTSX", plug=machine.cd),
+    "partition-2014": dict(keys="2014", kernel=UBUNTU, cpu="Haswell-noTSX", without="record"),
+    "record-2014": dict(keys="2014", kernel=UBUNTU, cpu="Haswell-noTSX", without="table"),
+    "stick-updated": dict(keys="updated", kernel=UBUNTU, cpu="Haswell-noTSX"),
+    "stick-off": dict(keys="2014", secure_boot=False, kernel=REGULAR, cpu="Haswell-noTSX"),
+    "stick-bios": dict(keys=None, kernel=REGULAR, cpu="Penryn"),
+    "cd-bios": dict(keys=None, kernel=REGULAR, cpu="Penryn", plug=machine.cd),
+    "unsigned": dict(keys="2014", refuse="GRUB"),
+    "stick-2023": dict(keys="2023", refuse="firmware"),
+}
 
 
-def report(agent):
-    script = """
-    set -eu
-    export PATH=/run/current-system/sw/bin
-    echo "Kernel $(uname -r)"
-    echo "System $(readlink -f /run/current-system)"
-    for variable in SecureBoot SetupMode; do
-      file=/sys/firmware/efi/efivars/$variable-8be4df61-93ca-11d2-aa0d-00e098032b8c
-      echo "$variable=$(od -An -tu1 -j4 -N1 "$file" | tr -d ' ')"
-    done
-    cat /sys/kernel/security/lockdown
-    systemctl is-active display-manager
-    findmnt -n -o FSTYPE /iso
-    cat /proc/asound/cards
-    echo "Audio module signature type: $(modinfo -F sig_id snd_hda_intel)"
-    # Linda tracks a separate lock per display. This is the guest's X socket.
-    set -- /tmp/.X11-unix/X*
-    test -S "$1"
-    display=${1##*/X}
-    userdir=/run/user/$(id -u nixos)
-    runuser -u nixos -- env DISPLAY=":$display" HOME=/home/nixos XDG_RUNTIME_DIR="$userdir" \
-      DBUS_SESSION_BUS_ADDRESS="unix:path=$userdir/bus" sona-reader
-    """
-    pid = agent.call('guest-exec', path='/bin/sh', arg=['-c', script],
-                     **{'capture-output': True})['pid']
-    for _ in range(50):
-        status = agent.call('guest-exec-status', pid=pid)
-        if status['exited']:
-            out = base64.b64decode(status.get('out-data', '')).decode()
-            if status.get('exitcode') != 0:
-                raise RuntimeError(out + base64.b64decode(status.get('err-data', '')).decode())
-            return out
-        time.sleep(.2)
-    raise TimeoutError('guest status')
+def try_kind(kind, iso, out, refused, again=False):
+    plan = KINDS[kind]
+    lines, ok, came = [], True, None
 
+    def check(good, what):
+        nonlocal ok
+        ok = ok and bool(good)
+        lines.append(f"{'ok  ' if good else 'FAIL'} {kind}: {what}")
 
-def boot(args, tmp):
-    out = args.output.resolve()
-    out.mkdir(mode=0o700)
-    for folder in ('home', 'run', 'config', 'bin'):
-        (tmp / folder).mkdir(mode=0o700)
-    stub = tmp / 'bin/spd-say'
-    stub.write_text('#!/bin/sh\nexit 1\n')
-    stub.chmod(0o700)
-    env = dict(HOME=str(tmp / 'home'), XDG_CONFIG_HOME=str(tmp / 'config'),
-               XDG_RUNTIME_DIR=str(tmp / 'run'), PATH=str(tmp / 'bin') + ':' + os.environ['PATH'])
-    if shutil.which('spd-say', path=env['PATH']) != str(stub):
-        raise RuntimeError('Missing speech stand-in')
-    shutil.copyfile(args.firmware / 'OVMF_VARS.ms.fd', tmp / 'vars.fd')
-    # Only a temporary copy of the firmware variables is ever writable.
-    os.symlink(args.image.resolve(strict=True), tmp / 'live.iso')
-    os.symlink((args.firmware / 'OVMF_CODE.ms.fd').resolve(strict=True), tmp / 'code.fd')
-    media = ['-cdrom', 'live.iso']
-    if args.usb:
-        media = ['-device', 'qemu-xhci', '-drive', 'if=none,id=usb,format=raw,readonly=on,file=live.iso',
-                 '-device', 'usb-storage,drive=usb,removable=on,bootindex=1']
-    cmd = ['dbus-run-session', '--', 'qemu-system-x86_64', '-enable-kvm', '-cpu', 'host',
-           '-machine', 'q35,smm=on', '-global', 'driver=cfi.pflash01,property=secure,value=on',
-           '-m', '6144', '-smp', '4', '-display', 'none', '-vga', 'std', '-nic', 'none',
-           '-audiodev', 'none,id=a', '-device', 'intel-hda', '-device', 'hda-output,audiodev=a',
-           '-drive', 'if=pflash,format=raw,unit=0,file=code.fd,readonly=on',
-           '-drive', 'if=pflash,format=raw,unit=1,file=vars.fd',
-           '-device', 'virtio-serial-pci', '-chardev', 'socket,id=ga,path=agent,server=on,wait=off',
-           '-device', 'virtserialport,chardev=ga,name=org.qemu.guest_agent.0',
-           '-serial', 'file:serial.log', '-qmp', 'unix:qmp,server=on,wait=off',
-           '-no-reboot', '-S', *media]
-    qmp = None
-    with (out / 'qemu.log').open('w') as log, subprocess.Popen(
-            cmd, cwd=tmp, env=env, stdout=log, stderr=subprocess.STDOUT) as process:
-        try:
-            for _ in range(100):
-                if (tmp / 'qmp').is_socket():
-                    break
-                if process.poll() is not None:
-                    raise RuntimeError('See qemu.log')
-                time.sleep(.1)
-            qmp = Channel(tmp / 'qmp', 10)
-            if 'QMP' not in json.loads(qmp.reader.readline()):
-                raise RuntimeError('Could not connect to QEMU')
-            qmp.call('qmp_capabilities')
-            reply = qmp.call('human-monitor-command', **{'command-line': 'wavcapture boot.wav a'})
-            if reply.strip() and "deprecated" not in reply:
-                raise RuntimeError(reply)
-            qmp.call('cont')
-            if args.expect_rejection:
-                for _ in range(60):
-                    serial = (tmp / 'serial.log').read_text(errors='replace')
-                    if 'error: bad shim lock signature' in serial.lower():
-                        print('GRUB rejected the unsigned kernel.')
-                        return
-                    time.sleep(.5)
-                raise RuntimeError('No explicit GRUB signature rejection. See serial.log and desktop.png')
-            # Firmware and the virtio driver may discard early messages.
-            # Keep retrying the harmless ping until the guest replies.
-            agent = Channel(tmp / 'agent', 15)
-            for _ in range(60):
-                if agent.call('guest-ping') is not None:
-                    break
-            else:
-                raise TimeoutError('No guest agent after 120 seconds')
-            print('Guest agent ready. Recording desktop startup.', flush=True)
-            time.sleep(32)
-            state = report(agent)
-            (out / 'state.txt').write_text(state)
-            print(state, flush=True)
-            if not {'SecureBoot=1', 'SetupMode=0', 'active', 'iso9660'}.issubset(state.splitlines()):
-                raise RuntimeError('Unexpected boot state')
-            if 'Your screen reader is Linda. It is running.' not in state:
-                raise RuntimeError('Linda did not report running')
-            if '[integrity]' not in state and '[confidentiality]' not in state:
-                raise RuntimeError('Kernel lockdown is off')
-        finally:
-            if qmp and process.poll() is None:
-                try:
-                    qmp.call('screendump', filename='desktop.png', format='png')
-                    qmp.call('human-monitor-command', **{'command-line': 'stopcapture 0'})
-                except (OSError, ValueError, RuntimeError):
-                    pass
-                try:
-                    qmp.call('quit')
-                except (OSError, ValueError, RuntimeError):
-                    pass
+    with tempfile.TemporaryDirectory(prefix="sb-", dir="/tmp") as folder:
+        folder = Path(folder)
+        drive, form = iso, "raw"
+        if "without" in plan:
+            # A thin copy, without the partition tables or without the name
+            # that makes the CD start record one. (The rest of the record
+            # stays: a disc with a hole there can't be read any more.)
+            drive, form = folder / "changed.qcow2", "qcow2"
+            subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-b", iso, "-F", "raw", drive], check=True)
+            at, size = (17 * 2048, 512) if plan["without"] == "record" else (0, 16 * 2048)
+            with open(iso, "rb") as disc:
+                disc.seek(at)
+                part = disc.read(size)
+            name = b"EL TORITO SPECIFICATION"
+            part = part.replace(name, bytes(len(name))) if name in part else bytes(size)
+            (folder / "part").write_bytes(part)
+            subprocess.run(["qemu-io", "-c", f"write -s part {at} {size}", drive], check=True, cwd=folder,
+                           stdout=subprocess.DEVNULL)
+        settings = plan["keys"] and machine.firmware(
+            folder, plan["keys"], secure_boot=plan.get("secure_boot", True),
+            refused=refused if plan["keys"] == "updated" else None)
+        with machine.Machine(folder, kind, plan.get("plug", machine.stick)(drive, form), settings=settings,
+                             cpu=plan.get("cpu", "host"), record="kernel" in plan) as m:
             try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.terminate()
-            for name in ('serial.log', 'desktop.png', 'boot.wav'):
-                if (tmp / name).exists():
-                    shutil.move(tmp / name, out / name)
+                m.wait_for_firmware()
+                if plan.get("refuse") == "firmware":
+                    came = m.wait_for("Access Denied", "Security Violation", "Sona, with Secure Boot", limit=40)
+                    check(came in ("Access Denied", "Security Violation"), "the firmware refuses the disc")
+                elif plan.get("refuse") == "GRUB":
+                    came = m.wait_for("Sona, with Secure Boot")
+                    check(came, "GRUB shows its menu")
+                    # The regular kernel's place on the disc, typed at GRUB's
+                    # command line.
+                    menu = subprocess.run(["bsdtar", "-xOf", iso, "boot/grub/grub.cfg"], check=True,
+                                          stdout=subprocess.PIPE, text=True).stdout
+                    kernel = re.search(r"^\s*linux (\S+)", menu, re.M)[1]
+                    m.press("c", pause=1)
+                    m.type(f"linux {kernel}")
+                    m.press("ret")
+                    check(m.wait_for("bad shim lock signature", limit=30), "GRUB refuses the regular kernel")
+                else:
+                    came = m.wait_for("Sona, with Secure Boot", "Sona with Ubuntu's kernel", "Automatic boot in")
+                    seconds = time.monotonic() - m.began
+                    check(came and seconds < 20, f"the disc's menu comes (after {seconds:.0f} seconds)")
+                    m.press("ret")
+                    seconds = m.wait_for_system()
+                    linda = machine.linda_runs(m, "nixos")
+                    time.sleep(25)      # what she says first
+                    found = machine.state(m)
+                    lines.append(f"     {kind}: kernel {found['Kernel']} after {seconds} seconds, {found['Processor']}, "
+                                 f"{found['Firmware']}, Secure Boot {found.get('SecureBoot', 'unknown')}, "
+                                 f"lockdown {found['Lockdown']}")
+                    on = plan["keys"] and plan.get("secure_boot", True)
+                    check(re.fullmatch(plan["kernel"], found["Kernel"]),
+                          "Ubuntu's kernel runs" if plan["kernel"] == UBUNTU else "the regular kernel runs")
+                    check(found["Firmware"] == ("UEFI" if plan["keys"] else "BIOS"), "started as it should")
+                    if on:
+                        check(found.get("SecureBoot") == "1" and found.get("SetupMode") == "0", "Secure Boot is on")
+                        check(found["Lockdown"] == "integrity", "the kernel is locked down")
+                        check(found["Unsigned"] == "0", "every module is signed")
+                    else:
+                        check(found.get("SecureBoot", "0") == "0", "Secure Boot is off")
+                    check(found["Desktop"] == "active", "the desktop runs")
+                    check(linda, "Linda runs")
+            except (OSError, RuntimeError, TimeoutError) as error:
+                check(False, str(error))
+        for file in folder.glob(f"{kind}.*"):
+            shutil.copy(file, out)
+    if not came and not again:
+        # QEMU's UEFI firmware does this with a few starts in a hundred, with
+        # any drive that has Ubuntu's start files on it (LESSONS.md).
+        print(f"     {kind}: no menu came, so it is started once more", flush=True)
+        return try_kind(kind, iso, out, refused, again=True)
+    if "kernel" in plan and (wav := out / f"{kind}.wav").exists():
+        if plan["keys"]:
+            count = machine.beeps(wav, 1 / 16)
+            check(count == 2, f"the start menu beeps twice (heard: {count})")
+        try:
+            said = machine.heard(wav)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            check(False, str(error))
+        else:
+            if said is None:
+                lines.append(f"     {kind}: no whisper model here, so nobody listened")
+            else:
+                (out / f"{kind}.txt").write_text(said + "\n")
+                check(len(said.split()) > 12, f"Linda is heard: {said[:300]}")
+    print("\n".join(lines), flush=True)
+    return ok
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('image', type=Path)
-    parser.add_argument('firmware', type=Path, help='OVMFFull.fd/FV directory')
-    parser.add_argument('output', type=Path, help='new evidence folder')
-    parser.add_argument('--usb', action='store_true')
-    parser.add_argument('--expect-rejection', action='store_true', help='test an unsigned control kernel')
-    with tempfile.TemporaryDirectory(prefix='sb.', dir='/tmp') as folder:
-        boot(parser.parse_args(), Path(folder))
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("iso", type=Path)
+    parser.add_argument("out", type=Path, help="a new folder")
+    parser.add_argument("kinds", nargs="*", metavar="KIND")
+    parser.add_argument("--refused", type=Path, help="Microsoft's list (DBXUpdate-amd64.bin)")
+    parser.add_argument("--at-once", type=int, default=3, help="how many PCs run at once (4 GB of memory each)")
+    options = parser.parse_args()
+    if unknown := set(options.kinds) - set(KINDS):
+        parser.error("no such kind: " + ", ".join(sorted(unknown)))
+    machine.TOOLS["bsdtar"] = "libarchive"
+    machine.with_tools()
+    os.environ["SONA_OVMF"] = str(machine.ovmf())
+    options.out.mkdir()
+    iso, refused = options.iso.resolve(strict=True), options.refused and options.refused.resolve(strict=True)
+    with concurrent.futures.ThreadPoolExecutor(options.at_once) as pool:
+        good = list(pool.map(lambda kind: try_kind(kind, iso, options.out, refused), options.kinds or KINDS))
+    print("ALL PASSED" if all(good) else "FAILED")
+    return 0 if all(good) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

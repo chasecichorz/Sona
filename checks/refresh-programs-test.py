@@ -205,8 +205,8 @@ check("a short log is all there", m.reason("a\n\nb\n") == "a\nb" and m.reason(""
 # ----- each kind of program moves -----
 
 box = os.path.join(scratch, "sona")
-os.makedirs(os.path.join(box, "team-software"))
-os.makedirs(os.path.join(box, "tools"))
+for folder in ("team-software", "tools", "secure-boot"):
+    os.makedirs(os.path.join(box, folder))
 os.chdir(box)
 
 
@@ -259,6 +259,7 @@ def fresh():
         "game": {"from": "hand", "why": "With its server.", "version": "1.0", "hash": "sha256-old"}})
     m.write_json(m.CLAUDE, {"version": "2.1.0"})
     m.write_json(m.WORLD, {"version": "2.38.0", "rev": "1" * 40})
+    m.write_json(m.UBUNTU, {"version": "kernel 7.0.0-9.9"})
 
 
 GITHUB = {
@@ -340,7 +341,7 @@ def moves(p, want, file):
     ok = target is not None and words and "→" in words and changed == sorted(file)
     data = m.read_json(file[0])
     entry = (data["nodes"][p.name]["locked"] if file[0] == m.LOCK else
-             data if file[0] in (m.CLAUDE, m.WORLD) else data[p.name])
+             data if file[0] in (m.CLAUDE, m.WORLD, m.UBUNTU) else data[p.name])
     ok = ok and all(entry[k] == v for k, v in want.items())
     others = json.loads(start[file[0]])
     if file[0] in (m.CATALOG, m.VERSIONS):
@@ -452,6 +453,35 @@ def script(cmd, timeout=0):
 
 real_command, m.command = m.command, script
 moves(m.Script("claude-code", m.CLAUDE, "x", lambda: "2.2.0"), {"version": "2.2.0"}, [m.CLAUDE])
+
+
+# Ubuntu's signed files have a script that also looks (secure-boot/refresh.py).
+def ubuntu_script(cmd, timeout=0):
+    if cmd[1:] == ["--look"]:
+        return ubuntu
+    m.write_json(m.UBUNTU, {"version": "kernel 7.0.0-10.10"})
+    return m.Said(True, "", "")
+
+
+fresh()
+m.nix, m.command = lambda args, timeout=0: m.Said(True, '{"core": [], "programs": []}', ""), ubuntu_script
+scripts = [p for p in m.everything() if isinstance(p, m.Script)]
+m.nix = nix
+signed = next(p for p in scripts if p.name == "ubuntu-signed")
+check("what computers with Secure Boot start with belongs to the core", signed.part == "core"
+      and all(p.part == "programs" for p in scripts if p is not signed))
+ubuntu = m.Said(True, "kernel 7.0.0-10.10\n", "secure-boot/refresh.py: it keeps the old shim\n")
+moves(signed, {"version": "kernel 7.0.0-10.10"}, [m.UBUNTU])
+ubuntu = m.Said(True, "", "secure-boot/refresh.py: Sona has the newest already\n")
+check("with nothing newer from Ubuntu, it stays", signed.newest() is None)
+ubuntu = m.Said(False, "", "warning: Git tree is dirty\nsecure-boot/refresh.py: error: Ubuntu's list is of 2026-12-01\n")
+said = trouble(signed.newest)
+check("trouble with Ubuntu's lists is said", said.endswith("Ubuntu's list is of 2026-12-01"), said)
+# (Flake inputs and program-versions.json: "unproven" in refresh.nix.)
+unproven = [p.name for p in scripts if not re.search(rf"^ *{re.escape(p.name)} = ", real("refresh.nix"), re.M)]
+check("each program with a script of its own has a proof", not unproven, f"{unproven} (refresh.nix)")
+gone = [p.script for p in scripts if not os.access(os.path.join(TOP, p.script), os.X_OK)]
+check("and its script is there, and can be run", not gone, str(gone))
 
 
 # ----- the proof -----

@@ -16,8 +16,9 @@
 #      Sona. A fault in one of these is a fault in that program. They are
 #      built, started and tested, and what works is merged.
 #
-#   2. The core: NixOS and its programs, Linda, Home Manager, and the other
-#      programs that speak. A fault here can take speech away or stop a
+#   2. The core: NixOS and its programs, Linda, Home Manager, the other
+#      programs that speak, and what computers with Secure Boot start with
+#      (Ubuntu's signed kernel). A fault here can take speech away or stop a
 #      computer starting, and would reach every Sona computer with its next
 #      update. So a whole installed Sona system is built first, and then
 #      started in a virtual machine, as a person logging in for the first

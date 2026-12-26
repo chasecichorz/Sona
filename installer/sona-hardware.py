@@ -193,6 +193,19 @@ def secure_boot(sysfs="/sys"):
     return var("SecureBoot") == 1 and var("SetupMode") != 1
 
 
+def locked_down(sysfs="/sys"):
+    """Whether this Linux refuses drivers that nobody it trusts has signed.
+    Ubuntu's does with Secure Boot on. Arch's doesn't."""
+    said = read(os.path.join(sysfs, "kernel/security/lockdown"))
+    return bool(said) and "[none]" not in said
+
+
+def ubuntu_kernel():
+    """Whether Sona runs on Ubuntu's signed kernel, as it does with Secure
+    Boot (secure-boot/). It has no drivers but its own."""
+    return os.uname().release.endswith("-generic")
+
+
 def sona_hardware(sysfs="/sys"):
     cards = graphics(sysfs)
     nvidia = [c for c in cards if c[0] == NVIDIA]
@@ -331,8 +344,10 @@ def hardware_json(sysfs="/sys"):
         config["nvidia-basic"] = True
     # Started with Secure Boot on: the new computer starts the same way,
     # with Ubuntu's signed shim, GRUB and kernel (secure-boot/installed.nix),
-    # and so without what Secure Boot refuses, such as Broadcom's wl.
-    if secure_boot(sysfs):
+    # and so without what Secure Boot refuses, such as Broadcom's wl. Also
+    # when somebody chose Ubuntu's kernel in the disc's start menu, which is
+    # there for computers on which the regular one doesn't start.
+    if secure_boot(sysfs) or ubuntu_kernel():
         config["secure-boot"] = True
         config.pop("broadcom-wl", None)
     return config
@@ -358,19 +373,19 @@ UNIT_DIRS = ("/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/sys
 def findings(sysfs="/sys", have_command=None, have_unit=None):
     """What Sona Manager's Hardware category reports: a list of dicts with
     id, title (what's wrong, in plain words), fix (what the fix does), and
-    config (what goes into /etc/nixos/sona-hardware.json)."""
+    config (what goes into /etc/nixos/sona-hardware.json; None when the
+    person has to do something else first, which fix then says)."""
     import shutil
     have_command = have_command or (lambda c: shutil.which(c) is not None)
     have_unit = have_unit or (lambda u: any(os.path.exists(os.path.join(d, u)) for d in UNIT_DIRS))
     vm = virtual_machine()
     out = []
-    # With Secure Boot on, kernel modules built for Sona are refused: no
-    # NVIDIA driver, no wl, no VirtualBox or Hyper-V guest modules.
-    locked = secure_boot(sysfs)
+    # Then it is Secure Boot that keeps drivers from elsewhere out.
+    locked = secure_boot(sysfs) and locked_down(sysfs)
     cards = graphics(sysfs)
     nvidia = [c for c in cards if c[0] == NVIDIA]
     builtin = [c for c in cards if c[0] in (INTEL, AMD)]
-    if nvidia and not vm and not locked and not module_loaded("nvidia", sysfs):
+    if nvidia and not vm and not module_loaded("nvidia", sysfs):
         card = newest_nvidia(nvidia)
         driver = nvidia_driver(card[1])
         if driver:
@@ -385,7 +400,11 @@ def findings(sysfs="/sys", have_command=None, have_unit=None):
                         "driver isn't set up, so the card is barely used.",
                         "fix": fix + ".", "config": {"nvidia": config}})
     wl = wl_cards(sysfs)
-    if wl and not locked and not module_loaded("wl", sysfs):
+    # (Some of these cards work with a free driver too, so with Secure Boot on
+    # it counts whether there is any Wi-Fi.)
+    if wl and not module_loaded("wl", sysfs) and not (
+            locked and os.path.isdir(os.path.join(sysfs, "class/ieee80211"))
+            and os.listdir(os.path.join(sysfs, "class/ieee80211"))):
         out.append({"id": "broadcom-wl", "title": "Broadcom Wi-Fi found that needs "
                     "Broadcom's own driver, so Wi-Fi may not work.",
                     "fix": "Set up Broadcom's wl driver. It is old and has known "
@@ -393,9 +412,18 @@ def findings(sysfs="/sys", have_command=None, have_unit=None):
                     "Wi-Fi), but it's the only driver for this card. A USB Wi-Fi "
                     "adapter is the safer choice.",
                     "config": {"broadcom-wl": True}})
+    for finding in out:
+        if locked:
+            finding["title"] += " Secure Boot, which is on, refuses that driver."
+            finding["fix"] = ("First switch Secure Boot off, in the settings of the computer's "
+                              "firmware. After that, the driver can be set up here.")
+            finding["config"] = None
+        elif ubuntu_kernel():
+            finding["fix"] += (" Sona gets its regular kernel again for it, and no longer "
+                               "starts with Secure Boot on. Don't do this if Sona started here "
+                               "only with Ubuntu's kernel: the computer would not start any more.")
+            finding["config"]["secure-boot"] = False
     guest = GUESTS.get(vm)
-    if guest and locked and guest["id"] in ("virtualbox-guest", "hyperv-guest"):
-        guest = None
     if guest and not have_command(guest["command"]) and not (
             guest.get("unit") and have_unit(guest["unit"])):
         out.append({"id": guest["id"], "title": f"This is a {guest['name']} virtual "

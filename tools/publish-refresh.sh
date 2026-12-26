@@ -59,7 +59,8 @@ if [ "$(cat "$report/changed")" = yes ]; then
   git config user.name "Sona version refresh"
   git config user.email "noreply@github.com"
   git checkout -q -B "$branch"
-  git add flake.lock team-software/catalog.json program-versions.json claude-code.json open-world.json
+  git add flake.lock team-software/catalog.json program-versions.json claude-code.json open-world.json \
+    secure-boot/ubuntu.json
   git commit -q -m "$title"
   git push -q --force origin "$branch"
   gh pr create --base main --head "$branch" --title "$title" --body-file "$report/body.md" ||

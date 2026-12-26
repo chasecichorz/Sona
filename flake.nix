@@ -468,6 +468,7 @@
             ];
           };
           pkgs = system.pkgs;
+          ubuntu = import ./secure-boot/ubuntu.nix { inherit lib pkgs; };
         in
         {
           sona-iso = self.nixosConfigurations.sona-iso.config.system.build.isoImage;
@@ -475,57 +476,28 @@
           # NVIDIA's drivers on it (mega-iso.nix), so nothing needs the
           # internet while installing: nix build .#sona-mega-iso
           sona-mega-iso = self.nixosConfigurations.sona-mega-iso.config.system.build.isoImage;
-          # Separate live test. Do not use this for the regular installer.
+          # The regular disc, which can start with Secure Boot on too, and
+          # then installs a Sona that does (secure-boot/live.nix). Tested
+          # with secure-boot/test-live.py and secure-boot/test-install.py.
           sona-secure-boot-iso = (self.nixosConfigurations.sona-iso.extendModules {
             modules = [ ./secure-boot/live.nix ];
           }).config.system.build.isoImage;
-          # Secure Boot on an installed disk (secure-boot/installed.nix), for
-          # secure-boot/test-installed.py: a small system with Sona's Secure
-          # Boot loader, and two more versions of it in its store to switch
-          # to: "two" (signed, to update and go back) and "unsigned" (a
-          # stock NixOS kernel, which the loader must refuse).
-          sona-secure-boot-disk =
-            let
-              machine = extra: lib.nixosSystem {
-                system = "x86_64-linux";
-                modules = [
-                  ./secure-boot/installed.nix
-                  ({ modulesPath, ... }: {
-                    imports = [ "${modulesPath}/profiles/qemu-guest.nix" ];
-                    sona.secureBoot.enable = true;
-                    boot.loader.efi.canTouchEfiVariables = true;
-                    fileSystems."/" = { device = "/dev/disk/by-label/nixos"; fsType = "ext4"; };
-                    fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; };
-                    services.qemuGuest.enable = true;
-                    environment.systemPackages = [ pkgs.efibootmgr pkgs.sbsigntool ];
-                    users.users.root.initialHashedPassword = "!";
-                    documentation.enable = false;
-                    system.stateVersion = "26.05";
-                  })
-                  extra
-                ];
-              };
-              one = machine { environment.etc."sona-sb-version".text = "one"; };
-              two = machine { environment.etc."sona-sb-version".text = "two"; };
-              unsigned = machine ({ pkgs, ... }: {
-                environment.etc."sona-sb-version".text = "unsigned";
-                boot.kernelPackages = lib.mkOverride 10 pkgs.linuxPackages;
-              });
-            in
-            (import "${nixpkgs}/nixos/lib/make-disk-image.nix" {
-              inherit lib pkgs;
-              inherit (one) config;
-              format = "raw";
-              partitionTableType = "efi";
-              diskSize = "auto";
-              additionalSpace = "1024M";
-              bootSize = "512M";
-              additionalPaths = [ two.config.system.build.toplevel unsigned.config.system.build.toplevel ];
-            }) // {
-              one = one.config.system.build.toplevel;
-              two = two.config.system.build.toplevel;
-              unsigned = unsigned.config.system.build.toplevel;
-            };
+          # What Ubuntu signed, which Sona starts with then: shim and GRUB, and
+          # the kernel (secure-boot/ubuntu.nix).
+          sona-ubuntu-loader = ubuntu.loader;
+          sona-ubuntu-kernel = ubuntu.kernel;
+          # An installed computer with Secure Boot on, in hidden machines
+          # (secure-boot/test-installed.py): it starts, updates, goes back,
+          # refuses what isn't signed, and leaves other systems alone.
+          #     nix build -L .#sona-secure-boot-test
+          sona-secure-boot-disk = import ./secure-boot/test-disk.nix { inherit nixpkgs pkgs; };
+          sona-secure-boot-test = pkgs.runCommand "sona-secure-boot-test"
+            {
+              nativeBuildInputs = [ pkgs.python3 pkgs.python3Packages.virt-firmware pkgs.qemu_kvm pkgs.openssl ];
+              requiredSystemFeatures = [ "kvm" ];
+              SONA_OVMF = "${pkgs.OVMFFull.fd}/FV";
+            }
+            "python3 ${./secure-boot}/test-installed.py ${self.packages.x86_64-linux.sona-secure-boot-disk} $out";
           # What the Sona Linux Installer for Windows takes from the live
           # disc besides its store: the kernel, the initrd that finds the
           # store on the SONAWIN partition, the boot loader and boot.json
@@ -536,6 +508,19 @@
           # GitHub builds this before it lets new versions of Linda or
           # NixOS into main (.github/workflows/refresh-versions.yml).
           sona-system = system.config.system.build.toplevel;
+          # The same computer with Secure Boot on (secure-boot/installed.nix).
+          # Its settings also ask for two drivers that Secure Boot refuses
+          # (the "hardware" check looks what becomes of them).
+          sona-secure-boot-system =
+            let
+              computer = system.extendModules {
+                modules = [
+                  (import ./sona-extra.nix { dir = ./checks/secure-boot-drivers; })
+                  { fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; }; }
+                ];
+              };
+            in
+            computer.config.system.build.toplevel // { inherit computer; };
           # Sona Manager and the Sona desktop's own programs, by themselves.
           sona-manager = nixpkgs.lib.findFirst (p: (p.pname or "") == "sona-manager") null
             system.config.environment.systemPackages;
@@ -597,6 +582,14 @@
               ];
             };
             testScript = builtins.readFile ./checks/vm-test.py;
+          };
+          # The same, all of it, on Ubuntu's signed kernel, which a computer
+          # with Secure Boot has: its drivers for sound, screens and USB
+          # sticks are others. (sona-secure-boot-test is for how that starts.)
+          #     nix build -L .#sona-ubuntu-kernel-test
+          sona-ubuntu-kernel-test = self.packages.x86_64-linux.sona-vm-test.extendNixOS {
+            module.sona.secureBoot.enable = true;
+            specialArgs = sonaArgs;
           };
           # Sona with KDE Plasma chosen as the computer's desktop, in a
           # virtual machine nobody sees: it must log in to KDE, and Linda
@@ -3229,12 +3222,35 @@
           # laptops and desktops with one or two graphics chips, old and
           # new NVIDIA cards, virtual machines. What it writes for each
           # must be right, and must be Nix (checks/hardware-test.py).
-          hardware = pkgs.runCommand "sona-hardware-check"
-            { nativeBuildInputs = [ pkgs.python3 pkgs.nix ]; }
+          hardware =
+            let
+              # NVIDIA's driver and Broadcom's wl wait while Secure Boot is
+              # on, and come back after it (sona-extra.nix).
+              locked = self.packages.x86_64-linux.sona-secure-boot-system.computer;
+              open = locked.extendModules { modules = [{ sona.secureBoot.enable = lib.mkForce false; }]; };
+              drivers = computer: with computer.config; {
+                nvidia = lib.elem "nvidia" services.xserver.videoDrivers;
+                nouveau = !lib.elem "nouveau" boot.blacklistedKernelModules;
+                wl = lib.elem "wl" boot.kernelModules;
+                b43 = !lib.elem "b43" boot.blacklistedKernelModules;
+              };
+            in
+            assert drivers locked == { nvidia = false; nouveau = false; wl = false; b43 = true; };
+            assert drivers open == { nvidia = true; nouveau = false; wl = true; b43 = false; };
+            pkgs.runCommand "sona-hardware-check"
+            { nativeBuildInputs = [ pkgs.python3 pkgs.nix pkgs.gnupg pkgs.dpkg ]; }
             ''
               export NIX_STATE_DIR=$TMPDIR/nix-state NIX_STORE_DIR=$TMPDIR/nix-store
               export NIX_LOG_DIR=$TMPDIR/nix-log NIX_CONF_DIR=$TMPDIR/nix-conf HOME=$TMPDIR
               python3 ${./checks/hardware-test.py} ${sonaTestRoot} --nix
+              # A computer with Secure Boot on: a whole one can be worked out,
+              # and its boot menu, on made-up computers, lists the right
+              # versions, fits on small start partitions, leaves other systems
+              # alone and bears a power cut (checks/secure-boot-menu-test.py).
+              echo "${builtins.unsafeDiscardStringContext self.packages.x86_64-linux.sona-secure-boot-system.drvPath}"
+              python3 ${./checks/secure-boot-menu-test.py} ${sonaTestRoot} ${pkgs.grub2_efi}/bin/grub-script-check
+              # And how it gets Ubuntu's newest signed kernel.
+              python3 ${./checks/secure-boot-refresh-test.py} ${sonaTestRoot}
               touch $out
             '';
           # Working a Sona system out must not download the sources of

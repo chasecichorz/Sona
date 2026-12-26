@@ -195,6 +195,8 @@ What you get
 - The boot menu beeps when it appears, so you know the computer is about
   to start (on computers with a PC speaker or a sound chip that passes the
   beep on).
+- Secure Boot can stay on: Sona can start with the files that Ubuntu and
+  Microsoft have signed (see "Secure Boot").
 
 
 Sona Kids
@@ -683,9 +685,10 @@ safer choice. Macs from 2018 on (with Apple's T2 chip) do not work yet.
 
 If the computer won't start from the USB stick, or says "Secure Boot
 violation", switch Secure Boot off in the computer's setup screen first.
-Sona can't start while it is on. On a Lenovo, press F2 or F1 right after
-turning on (or the small Novo button on some models), then look under
-Security. F12 picks the USB stick to start from.
+Sona's regular disc can't start while it is on. (There is another disc
+that can: see "Secure Boot" below.) On a Lenovo, press F2 or F1 right
+after turning on (or the small Novo button on some models), then look
+under Security. F12 picks the USB stick to start from.
 
 The installer finds your hardware by itself: disks, Wi-Fi, sound,
 graphics and so on.
@@ -788,6 +791,90 @@ do", "Change settings that are currently unavailable", then clear "Turn
 on fast startup". Never force such a drive open for writing: Windows
 can lose files. Opening Windows' own drive inside the computer asks for
 your password; that is normal.
+
+
+Secure Boot
+-----------
+
+Secure Boot is a lock in the computer's firmware. With it on, the computer
+starts only what Microsoft has signed, or somebody whom Microsoft trusts.
+Nearly every PC that came with Windows 8, 10 or 11 has it, switched on.
+To switch it off you need the computer's setup screen, which doesn't talk.
+
+Sona can start with Secure Boot on. It then uses the start files and the
+Linux kernel of Ubuntu, just as Microsoft and Ubuntu signed them. So there
+is nothing to set up in the firmware, and old PCs can do it too, also one
+of 2014 that never got an update of its firmware. All the rest is the same
+Sona, with the same updates.
+
+Installing it: the disc for this is sona-secure-boot.iso. It is not on
+sonalinux.com yet. With Nix, this makes it:
+
+    nix build github:sona-linux/Sona#sona-secure-boot-iso
+
+It is for every 64 bit PC: with Secure Boot on, with Secure Boot off, and
+for older ones without UEFI. Two beeps say that it has started (on
+computers that pass them on), and Sona comes by itself ten seconds later.
+When Secure Boot was on, the Sona that you install from it starts with
+Secure Boot on too. When it was off, you get the regular Sona. If Sona
+doesn't come up on an old PC, start the disc again, press Down Arrow once
+within those ten seconds, and then Enter: that starts it with Ubuntu's
+kernel, and what you install then uses that one as well.
+
+On a computer that has Sona already:
+
+1. In Sona Manager, Settings (Alt+G), search for "secure boot", and switch
+   on sona.secureBoot.enable. In a terminal:
+   sona set sona.secureBoot.enable true
+2. Restart the computer.
+3. Switch Secure Boot on in the computer's setup screen.
+
+To go back, do it the other way round: first Secure Boot in the setup
+screen, and then the setting. While Secure Boot is on, Sona refuses to
+switch the setting off, also with Undo, because the computer would not
+start any more. Without the setting, Sona needs more room on the small
+partition that the computer starts from. If there isn't enough, as on many
+that Windows made, Sona says so, and everything stays as it is. Reset This
+Computer and Restore My Setup don't change the setting.
+
+What is different with it:
+
+- Only the drivers that are part of Ubuntu's kernel work. NVIDIA's own
+  driver is not. Sona runs without it, as it does before you set it up.
+  Nor is Broadcom's own Wi-Fi driver, which a few cards need: the
+  BCM43142, BCM4352 and BCM4360. For those, use a cable, a USB Wi-Fi
+  adapter, or a phone that shares its internet over a USB cable. The
+  installer and Sona Manager's Hardware category say so when your computer
+  has such a card. If you had set one of these drivers up before, it works
+  again once the setting is off.
+- The boot menu is another one. The keys are nearly the same: after the
+  beep, Down Arrow and Enter start the version before. Next to Windows, W
+  starts Windows at once, without Enter. "Restart into Windows" in Sona
+  doesn't make BitLocker ask for its recovery key; starting Windows from
+  the boot menu can.
+- The versions of Sona from before you switched the setting on start only
+  with Secure Boot off. While it is on, the boot menu leaves them out.
+- The computer can't hibernate. It sleeps instead.
+- Secure Boot checks the start files, the Linux kernel and the drivers. It
+  does not check the rest of Sona. So it is no reason to leave out
+  "Encrypt system", if somebody else could get hold of the computer.
+
+If the disc doesn't start with Secure Boot on, there are no beeps and no
+speech. These are the reasons, and with Secure Boot off it starts in each
+case:
+- Some PCs from about 2022 on trust only Windows at first. Their setup
+  screen has a switch for the others; on a Lenovo it is "Allow Microsoft
+  3rd Party UEFI CA".
+- A new PC that knows only Microsoft's key of 2023 can't start it yet,
+  because Ubuntu has nothing for those so far.
+- A PC can have a list of older start files that it must refuse. It gets
+  one from another Linux, or from Windows. The newest list, of autumn 2026,
+  has Ubuntu's present files on it too, until Ubuntu brings new ones.
+
+If the disc starts and the Sona that you installed from it doesn't: some
+Acer computers want to be told about each new system. It is in their setup
+screen, "Select an UEFI file as trusted for executing": choose EFI, then
+sona, then shimx64.efi.
 
 
 If you hear nothing: more than one sound card
@@ -3455,7 +3542,8 @@ shortcuts for those same buttons.
   output. What stays: your files (Documents, Desktop, Downloads, Music,
   Pictures, Videos and everything else that isn't a setting), the
   accounts and passwords, how you log in, the keyboard layout, the Wi-Fi
-  networks, the hardware fixes, and Sona's version. It explains all of
+  networks, the hardware fixes, the setting for Secure Boot, and Sona's
+  version. It explains all of
   this and asks before anything changes, then asks for your password,
   makes the new system and restarts the computer; the accounts' settings
   are put back at that start, before anyone logs in. Recent Changes can

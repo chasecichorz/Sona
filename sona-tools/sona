@@ -934,10 +934,46 @@ def rebuild(log):
         return False
 
 
+def newest_version():
+    """The link of the newest version of the system, such as system-12-link."""
+    try:
+        return os.readlink(SYSTEM_PROFILE)
+    except OSError:
+        return None
+
+
+# The boot menus that Sona can have: systemd-boot, GRUB on a computer without
+# UEFI, and the one for Secure Boot.
+BOOT_MENUS = ("/boot/loader/entries/*.conf", "/boot/grub/grub.cfg", "/boot/EFI/sona/grub.cfg")
+
+
+def in_boot_menu(system):
+    import glob
+    return any(system in (read_or_none(menu) or "") for menus in BOOT_MENUS for menu in glob.glob(menus))
+
+
+def back_to_version(was, log):
+    """nixos-rebuild first makes a new system the newest version, and then
+    writes the boot menu. When it can't (exit status 1), the computer goes on
+    starting the version before, and that is the newest again here. Clean Up
+    works only on a computer that runs its newest version, and it is what
+    makes room on a full start partition. The new one goes, as each version
+    wants room there, unless it got into the boot menu after all."""
+    failed, system = newest_version(), os.path.realpath(SYSTEM_PROFILE)
+    if not was or failed == was or running_newest():
+        return
+    versions = ["nix-env", "-p", SYSTEM_PROFILE]
+    run_logged([*versions, "--switch-generation", str(version_number(was))], log)
+    # (Undo can have tried an older one, which stays.)
+    if version_number(failed) > version_number(was) and not in_boot_menu(system):
+        run_logged([*versions, "--delete-generations", str(version_number(failed))], log)
+
+
 def rebuild_now(log):
     global REBUILT, WAITS_FOR_RESTART
     import threading
     waiting = login_change_waiting()
+    was = newest_version()
     # The heartbeat below logs from its own thread; keep lines whole.
     lock = threading.Lock()
 
@@ -977,6 +1013,8 @@ def rebuild_now(log):
     finally:
         stop.set()
         beat.join()
+    if code == 1:
+        back_to_version(was, say)
     if waiting and code == 0:
         say("Done building. How this computer logs in was changed, so it takes "
             "effect when the computer is restarted. You can restart it now.")
@@ -2931,7 +2969,11 @@ def do_undo(log):
         return f"Done. Undid: {what}." + more
     # Nothing recorded (changes made before Sona kept a list): switch back.
     log("Going back to the system before the last change.")
-    if not run_logged(["nixos-rebuild", "switch", "--rollback"], log):
+    was = newest_version()
+    code = run_logged(["nixos-rebuild", "switch", "--rollback"], log, codes=True)
+    if code == 1:
+        back_to_version(was, log)
+    if code not in (0, 4):  # (4: see rebuild_now)
         raise RuntimeError("Couldn't go back.")
     if os.path.exists(PREVIOUS_FILE):
         current = load_apps()
@@ -4897,21 +4939,38 @@ def hardware_overview():
 
 
 def do_hardware_fix(fix_id, log):
-    if on_arch():
-        finding = next((f for f in hardware_findings() if f["id"] == fix_id), None)
-        if not finding:
-            raise RuntimeError("This hardware problem was not detected. Check again.")
-        return backend.hardware(finding, log)
-    need_flake()
     found = next((f for f in hardware_findings() if f["id"] == fix_id), None)
+    if found and found["config"] is None:
+        return f"{found['title']} {found['fix']}"
+    if on_arch():
+        if not found:
+            raise RuntimeError("This hardware problem was not detected. Check again.")
+        return backend.hardware(found, log)
+    need_flake()
     if not found:
         return "Nothing to fix: that problem isn't there any more."
     old = load_json(HARDWARE_FILE, {})
     new = dict(old, **found["config"])
     had_file = os.path.exists(HARDWARE_FILE)
+    # A driver that Ubuntu's kernel doesn't have needs the regular one, also
+    # when Secure Boot was turned on in the settings.
+    settings = changed_settings()
+    other = {n: v for n, v in settings.items() if n != SECURE_BOOT}
+    if found["config"].get("secure-boot", True) or other == settings:
+        other = None
+    # That was turned on a moment ago, and the regular kernel still runs.
+    if (drivers_that_wait(found["config"])
+            and starts_with_secure_boot(settings if other is None else other, new)):
+        return ("Nothing was changed. This driver doesn't work with Secure Boot, and Settings has "
+                f"{SECURE_BOOT} switched on, so Sona would leave the driver out. If you want the "
+                "driver, switch that setting off first.")
+    if other is not None:
+        save_json(SETTINGS_FILE, other)
     save_json(HARDWARE_FILE, new)
     if rebuild(log):
         return f"Fixed. {found['fix']} Restart the computer to finish."
+    if other is not None:
+        save_json(SETTINGS_FILE, settings)
     if had_file:
         save_json(HARDWARE_FILE, old)
     else:
@@ -5549,6 +5608,8 @@ def do_braille(choice, address="", name=""):
 
 SETTINGS_LIST = "/etc/sona/settings.json"
 SETTINGS_FILE = "/etc/nixos/sona-settings.json"
+# With this one, Sona starts with Secure Boot on (secure-boot/installed.nix).
+SECURE_BOOT = "sona.secureBoot.enable"
 SYSTEM_STATE = "/etc/sona/system.json"
 # The same, for the system the computer starts with next time. It differs
 # from SYSTEM_STATE after a change that waits for a restart (how the
@@ -5883,6 +5944,39 @@ def check_value(item, value):
     return value
 
 
+def starts_with_secure_boot(settings, hardware):
+    """Whether a Sona with these two files (SETTINGS_FILE and HARDWARE_FILE)
+    starts with Secure Boot on."""
+    if SECURE_BOOT in settings:
+        return settings[SECURE_BOOT]["value"]
+    return hardware.get("secure-boot", False)
+
+
+def keep_secure_boot(settings, hardware):
+    """Stops a change of the two files, before anything is built, when this
+    computer would not start any more after it."""
+    if (starts_with_secure_boot(changed_settings(), load_json(HARDWARE_FILE, {}))
+            and not starts_with_secure_boot(settings, hardware) and hardware_module().secure_boot()):
+        raise RuntimeError("Secure Boot is on in this computer's firmware, and this change would take away "
+                           "what Sona needs to start with it. The computer would not start any more, so "
+                           "nothing was changed. Switch Secure Boot off in the settings of the firmware "
+                           "first.")
+
+
+def drivers_that_wait(hardware):
+    """What this computer goes without once it starts with Secure Boot
+    (sona-extra.nix), as a sentence for each, with a space before it."""
+    said = ""
+    if "nvidia" in hardware:
+        said += (" NVIDIA's own driver doesn't work with it. From the next restart on, the graphics "
+                 "work without it, until this setting is off again.")
+    if hardware.get("broadcom-wl"):
+        said += (" Broadcom's own Wi-Fi driver doesn't work with it. From the next restart on, this "
+                 "computer may have no Wi-Fi, until this setting is off again. A network cable or a "
+                 "USB Wi-Fi adapter works.")
+    return said
+
+
 def do_set(changes, log):
     """changes: {name: value}, or {name: REMOVE} to put Sona's default back."""
     settings = changed_settings()
@@ -5907,14 +6001,19 @@ def do_set(changes, log):
             words.append(f"{name} is now {show_value(new[name]['value'])}")
     if new == settings:
         return "Nothing to change."
+    hardware = load_json(HARDWARE_FILE, {})
+    keep_secure_boot(new, hardware)
+    done = "Changed: " + "; ".join(words) + "."
+    if starts_with_secure_boot(new, hardware) and not starts_with_secure_boot(settings, hardware):
+        done += drivers_that_wait(hardware)
     if not new:
         need_flake()
         os.remove(SETTINGS_FILE)
         if rebuild(log):
-            return "Changed: " + "; ".join(words) + "."
+            return done
         save_json(SETTINGS_FILE, settings)
         raise RuntimeError("That didn't work, so nothing was changed. The log says why.")
-    return json_change(SETTINGS_FILE, new, log, "Changed: " + "; ".join(words) + ".")
+    return json_change(SETTINGS_FILE, new, log, done)
 
 
 REMOVE = object()
@@ -10968,6 +11067,8 @@ def do_revert(change_id, log):
 def go_back(entry, history, log):
     """Put the system back to before a change. Returns what else is to be
     said about it (a sentence with a space before it, or nothing)."""
+    keep_secure_boot(*(json.loads(entry["before"][path] or "{}") if path in entry["before"]
+                       else load_json(path, {}) for path in (SETTINGS_FILE, HARDWARE_FILE)))
     remember()
     log(f"Going back to before: {entry['text']}")
     gone = apps_taken_back(entry, history, BEFORE)
@@ -11042,6 +11143,9 @@ def note_taken_back(gone):
 # Manager) and, in sona-settings.json, how people log in, the password for
 # system changes and the keyboard layout (RESET_KEEP_SETTINGS): a password
 # typed on another layout is not the same password.
+#
+# Both keep the setting for Secure Boot (SECURE_BOOT). When that is on in the
+# firmware, the computer would not start any more without it.
 #
 # The new system is made and set as the one the computer starts next; the
 # rest is done at that start, before anyone can log in (reset.nix,
@@ -11189,10 +11293,11 @@ def reset_files(mode):
     files[PROGRAMS_FILE] = json.dumps(
         {"base": base, "removed": ["evolution"] if base == "full" else [], "added": []},
         indent=2, sort_keys=True) + "\n"
+    stay = (SECURE_BOOT, *(RESET_KEEP_SETTINGS if mode == "keep-files" else ()))
+    kept = {k: v for k, v in changed_settings().items() if k.startswith(stay)}
+    if kept:
+        files[SETTINGS_FILE] = json.dumps(kept, indent=2, sort_keys=True) + "\n"
     if mode == "keep-files":
-        kept = {k: v for k, v in changed_settings().items() if k.startswith(RESET_KEEP_SETTINGS)}
-        if kept:
-            files[SETTINGS_FILE] = json.dumps(kept, indent=2, sort_keys=True) + "\n"
         return files
     # Remove everything: no accounts left in the setup either.
     directory = nixos_dir()
@@ -11260,11 +11365,12 @@ def start_next_with(system, log):
     """Make system the one the computer starts next (what nixos-rebuild boot
     does, without working it all out again). True if it worked."""
     log("Progress: Setting the reset system as the one the computer starts with.")
+    was = newest_version()
     if not run_logged(["nix-env", "-p", SYSTEM_PROFILE, "--set", system], log):
         return False
     if run_logged([os.path.join(system, "bin", "switch-to-configuration"), "boot"], log):
         return True
-    run_logged(["nix-env", "-p", SYSTEM_PROFILE, "--rollback"], log)
+    back_to_version(was, log)
     return False
 
 
@@ -12675,8 +12781,8 @@ def restore_system(source, log):
 
 
 # Settings that belong to one computer, and are not copied to another: its
-# name, and who it logs in as (that person may not exist here).
-NOT_RESTORED = {"networking.hostName", "services.displayManager.autoLogin.user"}
+# name, who it logs in as (that person may not exist here), and how it starts.
+NOT_RESTORED = {"networking.hostName", "services.displayManager.autoLogin.user", SECURE_BOOT}
 
 
 def restore_checked(folder, log):
@@ -12775,8 +12881,8 @@ def restore_checked(folder, log):
                 except RuntimeError:
                     log(f"Skipped the setting {name}: its saved value isn't one it "
                         "can have.")
-        # This computer keeps its own name and its own automatic-login
-        # person. Skipping the saved ones is not enough for that: the file
+        # This computer keeps its own name, its own automatic-login person
+        # and the like. Skipping the saved ones is not enough for that: the file
         # made here takes the place of this computer's, so what this
         # computer has for them is carried over into it.
         here = load_json(SETTINGS_FILE, {})
@@ -13441,6 +13547,15 @@ def notify_at_login():
 GUEST_TOOLS_ASKED = os.path.join(STATE_DIR, "guest-tools-asked.json")
 
 
+def to_offer(findings):
+    """Of what the Hardware category would fix, what is offered at login. Not
+    what takes away Ubuntu's kernel: a computer can have that because it
+    doesn't start with the regular one."""
+    return next((f for f in findings if f["config"] is not None
+                 and f["config"].get("secure-boot", True)
+                 and (f["id"].endswith("-guest") or f["id"] == "nvidia")), None)
+
+
 def guest_tools_offer():
     """In a virtual machine without its guest tools (no shared clipboard,
     a screen that doesn't follow the window): ask at login whether to add
@@ -13453,8 +13568,7 @@ def guest_tools_offer():
     The same for NVIDIA's own driver (since December 20, 2026 the install
     disc doesn't carry it): on a computer with an NVIDIA card it doesn't
     run on, the person is asked once whether to set it up."""
-    guest = next((f for f in answering(hardware_findings)
-                  if f["id"].endswith("-guest") or f["id"] == "nvidia"), None)
+    guest = to_offer(answering(hardware_findings))
     if not guest:
         return
     asked = load_json(GUEST_TOOLS_ASKED, [])
@@ -25089,6 +25203,9 @@ def run_gui(update=False, tab=None, fix=None):
                             "Try again in a moment.")
             f = getattr(self, "hw_found", {}).get(fid)
             if not f or not self.need_installed():
+                return
+            if f["config"] is None:
+                self.tell(f"{f['title']}\n\n{f['fix']}", False)
                 return
             caution = ("This also updates the whole Arch system." if on_arch() else
                        "It takes a few minutes, and you can undo it in Updates.")
