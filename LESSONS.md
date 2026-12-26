@@ -1109,6 +1109,11 @@ a virtual machine.
     brings it. Brave's recipe first said "or NixOS's, if that is newer", and
     so the very version that failed here would have come with the next
     NixOS.
+  - The refresh asks for a new version with a made-up fingerprint, and Nix
+    names the right one. A recipe that takes NixOS's own package when it has
+    the same version must compare the fingerprint too. Else NixOS's fits,
+    nothing is named, and the program stays old just when NixOS was quick.
+    lostFingerprints in refresh.nix tries it.
   - A file that every Sona needs must still be there when its maker takes
     it back. One that is gone stops an installation, and the whole update of
     each computer that doesn't have it yet, Linda and the security fixes

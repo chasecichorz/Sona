@@ -716,8 +716,11 @@ in
     # the package that Brave makes for Debian and Ubuntu (newest_brave in
     # tools/refresh-programs.py).
     # When NixOS has the same version, NixOS's it is: its store has that one
-    # ready-built. When NixOS has a newer one, it stays with Sona's: then the
-    # newer one was tried, and a screen reader could not read a page in it.
+    # ready-built. The fingerprint has to be the same, too: the refresh asks
+    # for a new version with a made-up one first, to learn the right one
+    # (lostFingerprints in refresh.nix). When NixOS has a newer version, it
+    # stays with Sona's: then the newer one was tried, and a screen reader
+    # could not read a page in it.
     # Sona's copy of the file is for the day when Brave takes a version back.
     # Without it, a computer that does not have that version yet could not
     # be updated at all, and nothing could be installed.
@@ -727,7 +730,7 @@ in
           new = final.sonaVersions.brave;
           file = "brave-browser_${new.version}_amd64.deb";
         in
-        if new.version == prev.brave.version then prev.brave
+        if new.version == prev.brave.version && new.hash == prev.brave.src.outputHash then prev.brave
         else prev.brave.overrideAttrs (_: {
           inherit (new) version;
           src = final.fetchurl {

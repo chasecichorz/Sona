@@ -2234,7 +2234,9 @@
             assert lib.assertMsg
               (lib.all (x: lib.all lib.isDerivation (x.packages ++ x.tests)) (lib.attrValues refresh.proofs))
               "refresh.nix names a proof that can't be built";
-            "the daily version refresh: every program has its proof";
+            assert lib.assertMsg (refresh.lostFingerprints == [ ])
+              "The daily version refresh could not find a new version's fingerprint for these (lostFingerprints in refresh.nix): ${lib.concatStringsSep ", " refresh.lostFingerprints}";
+            "the daily version refresh: every program has its proof, and its fingerprint can be found";
           # What a computer accepts of a list of app versions (app-pins.nix),
           # on a made-up Sona (checks/app-pins-check.nix).
           appPinsChecked =
