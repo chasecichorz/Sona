@@ -206,6 +206,11 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
           tools/promote-stable.sh "$SHA"
+          # A test that fails by chance is to be mended: it is shown on the
+          # page of this run.
+          if grep -q "failed the first time" "$SONA_PROMOTE_REPORT"; then
+            echo "::warning::$(cat "$SONA_PROMOTE_REPORT")"
+          fi
       - name: Close the issue about an earlier failed release
         if: success() && steps.when.outputs.go == 'yes' && steps.commit.outputs.skip == 'no'
         env:

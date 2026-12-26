@@ -1368,6 +1368,18 @@ a virtual machine.
   fixes from everybody until somebody had mended Sona's changes to it. Such
   a check is told (an issue, and a job that fails, so that GitHub sends an
   email), and holds back nothing.
+- It must not hang on luck either. In one evening (December 25, 2026) three
+  tests failed once each while other work kept the computer busy, and none
+  of them because of the change that was checked. The shell's took a
+  silence of 80 milliseconds for the end of the answer, the dictation's
+  stopped the recording after a fixed time, and the microphone's played its
+  sound before the recorder listened. On a Monday, one such failure would
+  have kept the week's updates from most computers. So the weekly release and
+  the daily app list try what fails a second time, as the daily refresh does.
+  And a test waits until what it waits for is there, for a good while at
+  most, and never for a fixed time. To find such tests:
+  nix build -L --impure -f tools/busy-checks.nix runs them all while the
+  computer is kept busy, and names each one that fails.
 - Each way to install a program needs a way to update it. Sona Manager
   installed programs from Flathub, but those are in the person's home
   folder, where no update of the system comes, and nothing else updated

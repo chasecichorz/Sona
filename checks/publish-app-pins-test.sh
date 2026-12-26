@@ -6,8 +6,9 @@
 #
 #     bash checks/publish-app-pins-test.sh [FOLDER]
 #
-# What it proves: failing checks publish nothing and say why; passing
-# checks put app-pins.json on the app-pins branch, with main's app
+# What it proves: failing checks publish nothing and say why, but what
+# fails once and passes the second time does no harm; passing checks put
+# app-pins.json on the app-pins branch, with main's app
 # versions and nothing of the core; the same versions again are nothing to
 # do; new ones go in a new commit on top; an app whose new version does not
 # work on a computer with stable keeps the version it had there, with the
@@ -86,6 +87,10 @@ publish() {
 code=$(publish false "$c1")
 check "failing checks publish nothing" "$(is "$code:$(published)" "1:")"
 check "and say why" "$(grep -q 'did not pass' "$scratch/report" && echo yes || echo no)"
+
+code=$(publish '[ -e ../tried ] || { touch ../tried; false; }' --dry-run "$c1")
+check "what fails once and passes the second time passes" \
+  "$(is "$code:$(grep -c 'would be published.* failed the first time and passed the second' "$scratch/report")" "0:1")"
 
 code=$(publish true --dry-run "$c1")
 check "a dry run publishes nothing" "$(is "$code:$(published)" "0:")"
