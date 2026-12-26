@@ -1010,6 +1010,16 @@ def run_window():
     wait_gone("^Run$")
     key("alt+F4")
     wait_active("^Desktop$")
+    # A program that ends when its parent does (as Anki, in its bubble).
+    key("alt+F2")
+    wait_active("^Run$")
+    run("xdotool type --delay 40 'setpriv --pdeathsig KILL sleep 4321'")
+    key("Return")
+    wait_gone("^Run$")
+    time.sleep(2)
+    left = run("pgrep -u sona -fx 'sleep 4321'").split()
+    assert left, "a program that ends with its parent ended with the Run window"
+    run("kill " + " ".join(left))
     return got
 
 

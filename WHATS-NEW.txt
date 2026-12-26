@@ -10,6 +10,10 @@ says.
 December 25, 2026
 -----------------
 
+- Programs that you start with Alt+F2 stay open. Anki and some others
+  closed again at once, without a word, because they end together with
+  the window that started them, and that was the Run window. From the
+  Sona Main Menu they always worked.
 - Sona on Arch: one server that is down no longer stops all your updates.
   Arch updates everything in one go, from Arch's servers, Sona's and those
   of two friends of Sona. When a single one did not answer, nothing was
