@@ -58,9 +58,9 @@ KINDS = {
 }
 
 
-def try_kind(kind, iso, out, refused):
+def try_kind(kind, iso, out, refused, again=False):
     plan = KINDS[kind]
-    lines, ok = [], True
+    lines, ok, came = [], True, None
 
     def check(good, what):
         nonlocal ok
@@ -93,10 +93,11 @@ def try_kind(kind, iso, out, refused):
             try:
                 m.wait_for_firmware()
                 if plan.get("refuse") == "firmware":
-                    said = m.wait_for("Access Denied", "Security Violation", "Sona, with Secure Boot", limit=40)
-                    check(said in ("Access Denied", "Security Violation"), "the firmware refuses the disc")
+                    came = m.wait_for("Access Denied", "Security Violation", "Sona, with Secure Boot", limit=40)
+                    check(came in ("Access Denied", "Security Violation"), "the firmware refuses the disc")
                 elif plan.get("refuse") == "GRUB":
-                    check(m.wait_for("Sona, with Secure Boot"), "GRUB shows its menu")
+                    came = m.wait_for("Sona, with Secure Boot")
+                    check(came, "GRUB shows its menu")
                     # The regular kernel's place on the disc, typed at GRUB's
                     # command line.
                     menu = subprocess.run(["bsdtar", "-xOf", iso, "boot/grub/grub.cfg"], check=True,
@@ -134,9 +135,14 @@ def try_kind(kind, iso, out, refused):
                 check(False, str(error))
         for file in folder.glob(f"{kind}.*"):
             shutil.copy(file, out)
+    if not came and not again:
+        # QEMU's UEFI firmware does this with a few starts in a hundred, with
+        # any drive that has Ubuntu's start files on it (LESSONS.md).
+        print(f"     {kind}: no menu came, so it is started once more", flush=True)
+        return try_kind(kind, iso, out, refused, again=True)
     if "kernel" in plan and (wav := out / f"{kind}.wav").exists():
         if plan["keys"]:
-            count = machine.beeps(wav)
+            count = machine.beeps(wav, 1 / 16)
             check(count == 2, f"the start menu beeps twice (heard: {count})")
         try:
             said = machine.heard(wav)

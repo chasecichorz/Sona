@@ -1777,7 +1777,13 @@ a virtual machine.
   SPECIFICATION": without that whole sector GRUB can't read the disc.
 - One time in twenty QEMU's UEFI firmware stands still for a minute before
   it reads anything. Count the time from "BdsDxe: loading" on the serial
-  line (wait_for_firmware in machine.py).
+  line (wait_for_firmware in machine.py). A few starts in a hundred then fail
+  to read, too: "Failed to read header: Unsupported", "Device Error", or no
+  word at all. That is not the disc: a bare stick with only Ubuntu's shim and
+  GRUB does the same. (Compare with such a stick before you look for a fault in
+  the disc, or say that it is QEMU's.)
+- QEMU leaves the silence out of a recording when the computer is busy, so two
+  beeps can sound like one. Measure how long it beeps in all.
 - GRUB reads ext4 without its journal. What was written a moment ago may be
   only in there, so "sync" comes before the menu that names it. Otherwise a
   power cut leaves a menu whose files GRUB can't find.
@@ -1805,8 +1811,11 @@ a virtual machine.
   be on a partition of their own (its kind is XBOOTLDR).
 - A start partition is full at some size that nobody thought of. The test of
   the menu gives its made-up partition a size, and writing past the end fails.
-  A sweep over all sizes from 1 to 15 MB of free room, with the power cut after
-  each step, showed that every try either changes nothing or ends well.
+  Give the old versions their real size too: with tiny ones "enough room" was
+  always there, and the test hid that a menu without any version came first.
+- Before the old way to start goes, ask what starts the new one. The firmware
+  may refuse an entry for its list (its memory is full), or have no list, and
+  the place where it looks by itself may be Windows's.
 - A computer whose firmware demands a setting must not lose it. Look for
   every way to lose it: Settings, Reset This Computer, Restore My Setup,
   Undo, a rollback by hand, the fix for another thing. Here each of them

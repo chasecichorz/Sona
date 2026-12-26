@@ -75,6 +75,7 @@ class Computer:
         self.order = []
         self.number = self.steps = 0
         self.cut_after = None
+        self.refuses = False        # the firmware takes nothing new into its list
         self.most = 0
         # What kind each partition of the disk is.
         self.kinds = ["C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "0FC63DAF-8483-4772-8E79-3D69D8477DE4"]
@@ -154,6 +155,8 @@ class Computer:
             return done(f"DEVNAME=/dev/sda1\nTYPE=vfat\nPART_ENTRY_UUID={self.partition}\nPART_ENTRY_NUMBER=1\n"
                         if self.partition else "", code=0 if self.partition else 2)
         assert tool == "efibootmgr", command
+        if "-c" in rest and self.refuses:
+            return done(code=5)
         if "-c" in rest:
             number = f"{len(self.list):04X}"
             assert rest[rest.index("-d") + 1] == "/dev/sda" and rest[rest.index("-p") + 1] == "1", rest
@@ -328,7 +331,7 @@ def trial(computer, *names, size=0):
         for name, text in {shim: get(computer.home + "/ubuntu/shimx64.efi"), "grubx64.efi": TRIALS_GRUB,
                            "mmx64.efi": "mmx64.efi of Ubuntu", "sona-secure-boot": "Sona's"}.items():
             put(f"{computer.esp}/EFI/{folder}/{name}", text)
-    put(computer.esp + "/EFI/ubuntu/grub.cfg", menu)
+    put(computer.esp + "/EFI/ubuntu/grub.cfg", "# Written by Sona (secure-boot/install-loader.py)\n" + menu)
     computer.list["0000"] = ("Sona", computer.partition, "\\EFI\\ubuntu\\shimx64.efi")
     computer.order.insert(0, "0000")
 
@@ -559,13 +562,16 @@ print("From a regular Sona that has filled the start partition:")
 START_SIZES = (966768, 2398088, 856280)
 
 
-def full(*names, left, encrypted=False, size=20 * MB, kernel=0):
-    """Its versions, of this size each, and what is left beside them."""
+def full(*names, left, encrypted=False, size=20 * MB, kernel=0, before=1):
+    """Its versions, of this size each, and what is left beside them. kernel:
+    the size of the new one. before: how many old versions there are in the
+    store, which are of the size that they have on the start partition."""
     computer = Computer(encrypted=encrypted, sizes=START_SIZES)
     regular(computer, *names, size=size)
     computer.room = computer.used() + left
-    computer.add(computer.build("one", signed=False))
-    return computer, computer.add(computer.build("two", size=(kernel, 0)))
+    for number in range(before):
+        computer.add(computer.build(f"old{number}", signed=False, size=(size if encrypted else 0, 0)))
+    return computer, computer.add(computer.build("new", size=(kernel, 0)))
 
 
 def start_files_are_there(computer):
@@ -608,6 +614,49 @@ for encrypted in (False, True):
     c.list, c.order = {}, []
     check("it starts by itself too", c.starts().startswith("Sona, version 1"), c.starts())
 
+print("Where the firmware takes nothing new into its list, and what it starts by itself is Windows's or Ubuntu's:")
+for whose, there in {"Windows": {"BOOTX64.EFI": "Windows"},
+                     "Ubuntu": {"BOOTX64.EFI": "shimx64.efi of Ubuntu", "fbx64.efi": "Ubuntu's"}}.items():
+    for what, make in {"the regular Sona": lambda c: regular(c, "a1"), "the trial": lambda c: trial(c, "a1")}.items():
+        for why in ("it refuses", "the list can't be read"):
+            c = Computer()
+            make(c)
+            shutil.rmtree(c.esp + "/EFI/BOOT")
+            for name, text in there.items():
+                put(f"{c.esp}/EFI/BOOT/{name}", text)
+            before = c.starts(secure_boot=False)
+            c.refuses, partition = why == "it refuses", c.partition
+            c.partition = partition if c.refuses else None
+            system = c.add(c.build("one"))
+            code, said = c.install(system)
+            check(f"{whose}, {what}, {why}: it says so, and the computer starts as before",
+                  code == 1 and "starts as before" in said and before and c.starts(secure_boot=False) == before,
+                  (code, said, before, c.starts(secure_boot=False)))
+            c.refuses, c.partition = False, partition
+            check("and once the firmware takes it, this menu comes",
+                  c.install(system)[0] == 0 and c.starts().startswith("Sona, version 1")
+                  and [e[2] for e in c.list.values()] == ["\\EFI\\sona\\shimx64.efi"], (c.starts(), c.list))
+c = Computer()
+c.refuses = True
+put(c.esp + "/EFI/BOOT/BOOTX64.EFI", "Windows")
+code, said = c.install(c.add(c.build("one")))
+check("a new Sona beside Windows is installed all the same, and that is said", code == 0 and "didn't take Sona" in said, said)
+
+print("An Ubuntu that was installed after the trial, over its files:")
+c = Computer()
+trial(c, "a1")
+os.remove(c.esp + "/EFI/BOOT/grubx64.efi")
+ubuntus = {"EFI/ubuntu/shimx64.efi": "Ubuntu's own", "EFI/ubuntu/grubx64.efi": "Ubuntu's GRUB",
+           "EFI/ubuntu/grub.cfg": "search.fs_uuid 1234 root", "EFI/BOOT/BOOTX64.EFI": "shimx64.efi of Ubuntu",
+           "EFI/BOOT/fbx64.efi": "Ubuntu's"}
+for name, text in ubuntus.items():
+    put(f"{c.esp}/{name}", text)
+c.list["0000"] = ("ubuntu", c.partition, "\\EFI\\ubuntu\\shimx64.efi")
+c.install(c.add(c.build("one")))
+check("it keeps its files and its place on the list, and Sona starts first",
+      {n: get(f"{c.esp}/{n}") for n in ubuntus} == ubuntus and "0000" in c.list and c.starts().startswith("Sona, version 1")
+      and not glob.glob(c.esp + "/EFI/sona-secure-boot/*"), (files(c), c.list))
+
 print("With the old kind of partition table (MBR), or with a firmware that is not to be touched:")
 c = Computer(table="mbr")
 one = c.add(c.build("one"))
@@ -643,10 +692,11 @@ def cut(what, make, secure_boot=True):
         found = computer.starts(secure_boot)
         if not found or "firmware" in found or "stuck" in found:
             bad.append(step)
-        elif (computer.install(system)[0] != 0 or not computer.starts(secure_boot).startswith("Sona, version 2")
+        elif (computer.install(system)[0] != 0 or not computer.starts(secure_boot).startswith(f"Sona, version {computer.number}")
               or any(get(f"{computer.esp}/EFI/{folder}/{name}") != get(f"{computer.home}/ubuntu/{file}")
                      for folder in ("BOOT", "sona") for name, file in STARTS[folder].items())):
             bad.append(f"{step}, and the next try")
+        shutil.rmtree(computer.home)
     check(f"{what} ({steps} steps)", steps > 1 and not bad, bad)
 
 
@@ -678,15 +728,35 @@ cut("the same on an encrypted computer, where an older version makes enough room
     lambda: full("a1", "a2", "a3", left=MB, encrypted=True, kernel=25 * MB), secure_boot=False)
 
 
+def unlisted(made, touch=False):
+    """The same computer with nothing on the firmware's list."""
+    computer, system = made
+    computer.list, computer.order = {}, []
+    computer.settings["canTouchEfiVariables"] = touch
+    return computer, system
+
+
+for left in (1, 10, 30, 100):
+    cut(f"the same with old versions as big as the new one, and {left} MB left",
+        lambda: full("a1", "a2", "a3", left=left * MB, encrypted=True, kernel=20 * MB, before=3), secure_boot=False)
+cut("with nothing on the firmware's list, and room for one of the two copies",
+    lambda: unlisted(full("a1", left=int(7.4 * MB))), secure_boot=False)
+cut("with nothing on the firmware's list, and a full start partition",
+    lambda: unlisted(full("a1", "a2", "a3", left=MB)), secure_boot=False)
+
+
 def from_trial(left=100 * MB, **kind):
     computer = Computer(sizes=START_SIZES, **kind)
     trial(computer, "a1", "a2", size=20 * MB)
     computer.room = computer.used() + left
-    computer.add(computer.build("one"))
-    return computer, computer.add(computer.build("two"))
+    size = (20 * MB if kind else 0, 0)
+    computer.add(computer.build("one", size=size))
+    return computer, computer.add(computer.build("two", size=size))
 
 
 cut("from the trial", from_trial)
+cut("from the trial, with nothing on the firmware's list", lambda: unlisted(from_trial()))
+cut("the same on an encrypted computer with 30 MB left", lambda: from_trial(encrypted=True, left=30 * MB))
 cut("the same on an encrypted computer", lambda: from_trial(encrypted=True))
 cut("the same with a full start partition", lambda: from_trial(left=8 * MB))
 

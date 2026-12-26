@@ -187,7 +187,7 @@ def secure(c):
               "(its kernel is broken now, and the firmware's list is empty)", said)
         m.turn_off()
         wav = m.wav
-    count = machine.beeps(wav)
+    count = machine.beeps(wav, 1 / 8)
     check(count == 1, f"the menu beeps once (heard: {count})")
     with c.start() as m:
         listed = c.look(m, "one")

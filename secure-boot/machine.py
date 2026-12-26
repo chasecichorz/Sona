@@ -372,22 +372,18 @@ def linda_runs(machine, user, limit=90):
     return False
 
 
-def beeps(wav):
-    """How often the PC speaker beeped at 440 Hz in the first half minute."""
+def beeps(wav, seconds):
+    """How often the PC speaker beeped in the first half minute, for this many
+    seconds each time. By how long it sounded in all: a busy computer's QEMU
+    leaves out the silence between two beeps, or clicks inside one. Nothing else
+    is as loud."""
     with wave.open(str(wav)) as w:
         rate, channels = w.getframerate(), w.getnchannels()
         samples = array.array("h", w.readframes(30 * rate))[::channels]
-    step, count, was = rate // 50, 0, False
-    for at in range(0, len(samples) - step, step):
-        part = samples[at:at + step]
-        total = sum(x * x for x in part) / step
-        turn = 2 * math.pi * 440 / rate
-        real = sum(x * math.cos(turn * i) for i, x in enumerate(part)) * 2 / step
-        imaginary = sum(x * math.sin(turn * i) for i, x in enumerate(part)) * 2 / step
-        now = total > 10000 and (real * real + imaginary * imaginary) / 2 > total / 2
-        count += now and not was
-        was = now
-    return count
+    step = rate // 200
+    loud = sum(math.sqrt(sum(x * x for x in samples[at:at + step]) / step) > 18000
+               for at in range(0, len(samples) - step, step))
+    return round(loud / 200 / seconds)
 
 
 def heard(wav):

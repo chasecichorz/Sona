@@ -17,6 +17,7 @@
 import importlib.machinery
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -559,6 +560,10 @@ check("also when it takes the installer's note away, but not the setting", done 
 # the list wants room there. But a version that is in a boot menu stays.
 profiles = etc + "/profiles"
 manager.SYSTEM_PROFILE = profiles + "/system"
+with open(os.path.join(ROOT, "secure-boot", "install-loader.py"), encoding="utf-8") as f:
+    its = re.search(r'^HOME = "(.*)"\n(?:.*\n)*?MENU = HOME \+ "(.*)"', f.read(), re.M)
+check("Sona Manager looks into the menu for Secure Boot where that one is", f"/boot/{its[1]}{its[2]}" in manager.BOOT_MENUS,
+      manager.BOOT_MENUS)
 manager.BOOT_MENUS = (etc + "/boot/loader/entries/*.conf", etc + "/boot/EFI/sona/grub.cfg")
 manager.login_change_waiting, manager.failed_services = lambda: False, lambda: ["one.service"]
 manager.HISTORY, manager.PREVIOUS_FILE = etc + "/no-history", etc + "/no-previous"
