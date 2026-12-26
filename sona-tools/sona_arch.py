@@ -1,6 +1,7 @@
 """Arch system operations for the shared Sona Manager window and command line."""
 
 import configparser
+import contextlib
 import csv
 import fcntl
 import grp
@@ -163,6 +164,8 @@ PACKAGES = {"brave": "brave-bin", "codex": "openai-codex", "barnard": "sona-chat
             "system-tray": "sona-tray", "magnifier": "sona-magnifier",
             "cloud-storage": "rclone",
             "kdePackages.kdenlive": "kdenlive", "libreoffice": "libreoffice-fresh",
+            "anki-bin": "anki", "bitwarden-desktop": "bitwarden", "proton-vpn": "proton-vpn-gtk-app",
+            "tor-browser": "torbrowser-launcher",
             "vscode": "code", "sona-the-killer": "the-killer", "sona-mega-city": "mega-city",
             "service:programs.kdeconnect": "kdeconnect",
             "service:services.mullvad-vpn": "mullvad-vpn"}
@@ -493,12 +496,16 @@ class ArchBackend:
 
     def need_lists(self):
         """Nothing was found: is that because nothing can be?"""
-        try:
-            missing = self.without_list()
-        except (RuntimeError, OSError, subprocess.SubprocessError):
-            return
-        if any(name in KEEP_REPOS for name in missing):
+        if self.no_lists_yet():
             raise RuntimeError(software().NO_LISTS_YET)
+
+    def no_lists_yet(self):
+        """Whether Arch's own lists of programs are missing, as on a computer fresh from the
+        install disc: then nothing can be found."""
+        try:
+            return any(name in KEEP_REPOS for name in self.without_list())
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            return False
 
     def installed(self):
         return self.query(["pacman", "-Qqe"], 1)
@@ -718,6 +725,7 @@ class ArchBackend:
                         add a source (unsigned for one with no key)
     sona repo multilib on or off    Arch's 32-bit programs (for Steam and Wine)
     sona repo undo      put the sources back as they were before the last change
+    sona repo lists     get the lists of programs that this computer doesn't have yet
     sona pacnews        settings files an update brought a new version of
     sona pacnew keep FILE.pacnew   keep yours; use instead of keep takes the new one
     sona orphans        packages installed for others that nothing needs now
@@ -793,11 +801,11 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 raise RuntimeError("Use sona snapshots, then sona undo NUMBER.")
         elif action == "repo":
             op = args[0] if args else ""
-            ok = {"on": 2, "off": 2, "up": 2, "down": 2, "remove": 2, "multilib": 2, "undo": 1}
+            ok = {"on": 2, "off": 2, "up": 2, "down": 2, "remove": 2, "multilib": 2, "undo": 1, "lists": 1}
             if op in ok:
                 good = len(args) == ok[op] and (
-                    op == "undo" or (op == "multilib" and args[1] in ("on", "off"))
-                    or (op not in ("multilib", "undo") and bool(REPO_NAME.fullmatch(args[1]))))
+                    op in ("undo", "lists") or (op == "multilib" and args[1] in ("on", "off"))
+                    or (op != "multilib" and bool(REPO_NAME.fullmatch(args[1]))))
             elif op == "add":
                 good = (len(args) in (4, 5, 6) and bool(REPO_NAME.fullmatch(args[1]))
                         and bool(REPO_SERVER.fullmatch(args[2])) and args[3] in ("signed", "unsigned")
@@ -809,7 +817,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             if not good:
                 raise RuntimeError("Say it like this: sona repo on NAME (or off, up, down, remove), "
                                    "sona repo add NAME https://ADDRESS signed [KEY FINGERPRINT [https://KEY-FILE]], "
-                                   "sona repo multilib on, or sona repo undo.")
+                                   "sona repo multilib on, sona repo lists, or sona repo undo.")
         elif action == "pacnew":
             if (len(args) != 2 or args[0] not in ("keep", "use") or not args[1].endswith(".pacnew")
                     or ArchBackend.pacnew_path(args[1]) is None):
@@ -926,6 +934,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             "remove": f"Remove the software source {name}? Programs installed from it stay, but get no more updates.",
             "multilib": (f"Turn {name} Arch's 32-bit programs (multilib), for Steam and Wine?"),
             "undo": "Put the software sources back as they were before the last change?",
+            "lists": "Get the lists of programs that this computer doesn't have yet?",
         }[op]
 
     @staticmethod
@@ -963,6 +972,10 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
 
     def repo_change(self, args, log):
         op = args[0]
+        if op == "lists":
+            self.fetch_missing_lists(log)
+            return ("This computer has the lists of programs of its software sources now."
+                    + self.no_answer(self.without_list()))
         current = PACMAN_CONF.read_text()
         before = STATE / "pacman.conf.before"
         key = args[4] if op == "add" and len(args) > 4 else None
@@ -1108,7 +1121,8 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             missing = [n for n in args if n not in available]
             if missing:
                 where = "installed packages" if action == "remove" else "the local repository lists"
-                raise RuntimeError("Not found in " + where + ": " + ", ".join(missing) + ".")
+                raise RuntimeError("Not found in " + where + ": " + ", ".join(missing) + "."
+                                   + ("" if action == "remove" else self.no_answer(self.without_list())))
         if action == "remove":
             for item in Path("/usr/lib/modules").glob("*/pkgbase"):
                 if item.read_text().strip() in args:
@@ -1597,6 +1611,36 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         return [name for name in self.query(["pacman-conf", "--repo-list"])
                 if not (lists / f"{name}.db").exists()]
 
+    @contextlib.contextmanager
+    def lists_there(self):
+        """The flags with which pacman works out a change from the lists that this computer has.
+        With a single source that has given none, it works out no change of anything ("could not
+        find database"), so such a source is left out."""
+        without = self.without_list()
+        if any(name in KEEP_REPOS for name in without):
+            raise RuntimeError(software().NO_LISTS_YET)
+        with tempfile.TemporaryDirectory(prefix="sona-lists-") as folder:
+            yield ["--config", self.conf_without(without, folder)] if without else []
+
+    def plan_add(self, names):
+        """What installing these packages brings (sona_arch_software.py)."""
+        with self.lists_there() as flags:
+            return software().plan_add(names, flags)
+
+    def aur_plan(self, names, log=lambda line: None):
+        """What building these AUR packages takes (sona_arch_software.py)."""
+        with self.lists_there() as flags:
+            return software().aur_plan(names, log, flags)
+
+    @staticmethod
+    def no_answer(sources):
+        """That these software sources gave no list of their programs, as the end of a message."""
+        if not sources:
+            return ""
+        many = len(sources) > 1
+        return (f" The software source{'s' if many else ''} {say_list(sources)} did not answer, so what only "
+                f"{'they have' if many else 'it has'} can't be found yet.")
+
     def fetch_missing_lists(self, log):
         """Get the lists that aren't there at all. The install disc leaves none, and a source
         that never answered has none either; then pacman finds nothing in it, and works out
@@ -1728,16 +1772,21 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             self._explicit = set(self.installed())
             try:
                 self._available = set(self.query(["pacman", "-Slq"], 1))
+                self._unsure = bool(self.without_list())
             except RuntimeError:
                 # Missing sync databases must not prevent local recovery.
-                self._available = set()
+                self._available, self._unsure = set(), True
         return self._versions, self._explicit, self._available
 
     def refresh(self):
-        for key in ("_versions", "_explicit", "_available"):
+        for key in ("_versions", "_explicit", "_available", "_unsure"):
             self.__dict__.pop(key, None)
 
     def catalog(self):
+        """Sona's own programs. "available" says whether this computer can get one: True, False,
+        or None while nobody can say, because a software source has given no list of its
+        programs yet (on a computer fresh from the install disc, none has). Adding a program
+        gets the missing lists first, so then it can be chosen."""
         versions, _, available = self.inventory()
         items = read_json(DATA / "catalog.json", [])
         teams = read_json(DATA / "team.json", {})
@@ -1749,7 +1798,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                 item.update(about=DESCRIPTIONS[item["id"]], commands=[])
                 item.pop("with", None)
             result.append(dict(item, id=name, installed=name in versions,
-                               available=name in available, removed=False,
+                               available=name in available or (None if self._unsure else False), removed=False,
                                commands=[item["id"], *item.get("commands", [])]))
         return result
 
@@ -2215,18 +2264,21 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
 
     def download_trial(self, name):
         self.validate("add", [name])
+        self.need_lists()
         if name not in self.query(["pacman", "-Slq"]):
             raise RuntimeError("That program is not in the configured repositories.")
         # No sync or installation. Pacman verifies downloads with the same
         # signature policy as an install. The user, never root, unpacks them.
-        lines = self.query(["pacman", "-Sp", "--print-format", "%n %f", "--", name])
+        with self.lists_there() as flags:
+            lines = self.query(["pacman", "-Sp", *flags, "--print-format", "%n %f", "--", name])
         files = [line.split(maxsplit=1)[1] for line in lines if " " in line]
         targets = [line.split(maxsplit=1)[1] for line in lines if line.startswith(name + " ")]
         if len(targets) != 1:
             raise RuntimeError("Pacman did not select the requested program.")
         if not files or any("/" in f or ".pkg.tar." not in f for f in files):
             raise RuntimeError("Could not identify the trial packages.")
-        self.query(["pacman", "-Sw", "--noconfirm", "--noprogressbar", "--", name], timeout=None)
+        with self.lists_there() as flags:
+            self.query(["pacman", "-Sw", *flags, "--noconfirm", "--noprogressbar", "--", name], timeout=None)
         caches = self.query(["pacman-conf", "CacheDir"])
         for filename in files:
             path = next((Path(d, filename) for d in caches if Path(d, filename).is_file()), None)

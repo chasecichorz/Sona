@@ -10,6 +10,16 @@ says.
 December 26, 2026
 -----------------
 
+- On Sona on Arch, Sona Manager said of nearly every program that it was
+  "not available in your Arch repositories" when the computer was just
+  installed, and refused to install it. That was wrong: the computer only
+  had no lists of Arch's programs yet. Now it gets them by itself soon
+  after it starts. Until then the first line of Programs, in All
+  Software, gets them when you press Enter on it. Also, one software
+  source that does not answer no longer keeps you from installing or
+  trying programs from the others, or from building one from the AUR.
+  And Anki, Bitwarden, Proton VPN and Tor Browser, which were missing on
+  Arch, are among Sona's picks there too.
 - Codex in the terminal now also starts while your computer is busy, during
   an update for example. The very first time it could end with "timed out
   waiting for initialize response". Now it says that it is still starting,
