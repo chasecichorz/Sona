@@ -10,6 +10,18 @@ says.
 December 25, 2026
 -----------------
 
+- Sona Telegram 2.3 makes calls. Call, beside the name of a person in your
+  chat with them, calls them, and so does Alt+Shift+C. When somebody calls
+  you, it rings, a window comes to the front, and your screen reader says
+  who it is: Alt+Y takes the call, Alt+N does not. In a call, Alt+A
+  switches your microphone off and on, Alt+N hangs up, and Escape goes to
+  your chats while you talk on. With headphones they don't hear your
+  screen reader. Calls, in the main menu (F10), has the calls so far, and
+  Settings, Calls, says who may call you and has the ring, the microphone
+  and the speaker. You talk without a picture. Calls are new and were not
+  tried with every Telegram program there is. If one does not work, please
+  tell us what the other person uses (Sona Manager, Feedback). It comes
+  with your next update if you have Sona Telegram.
 - Sona on Arch now tells you when there are updates, as it does on
   NixOS. Until now you had to look for them yourself. When your last
   update of the whole system is a week old, a window asks after you log

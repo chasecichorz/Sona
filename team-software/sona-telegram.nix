@@ -15,7 +15,7 @@
 # computer can read. That is how every Telegram program ships its ID.
 { lib, stdenvNoCC, makeWrapper, wrapGAppsHook3, gobject-introspection, gtk3
 , gsettings-desktop-schemas, adwaita-icon-theme, hicolor-icon-theme
-, shared-mime-info, python3, tdlib, gst_all_1, xdg-utils, speechd
+, shared-mime-info, python3, tdlib, gst_all_1, libnice, xdg-utils, speechd
 , app, src, apiFile ? null }:
 
 let
@@ -27,8 +27,9 @@ stdenvNoCC.mkDerivation {
   inherit src;
 
   nativeBuildInputs = [ makeWrapper wrapGAppsHook3 gobject-introspection python ];
-  buildInputs = [ gtk3 gsettings-desktop-schemas ]
-    ++ (with gst_all_1; [ gstreamer gst-plugins-base gst-plugins-good gst-libav ]);
+  # gst-plugins-bad and libnice are for calls.
+  buildInputs = [ gtk3 gsettings-desktop-schemas libnice ]
+    ++ (with gst_all_1; [ gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav ]);
   dontBuild = true;
   dontWrapGApps = true;
 
