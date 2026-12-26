@@ -4,8 +4,10 @@ import datetime
 import io
 import re
 import json
+import os
 import platform
 import tempfile
+import threading
 import runpy
 import subprocess
 import sys
@@ -688,11 +690,25 @@ reply = MagicMock()
 reply.__enter__.return_value = reply
 reply.read.return_value = FEED
 ask_update = "Update the whole Arch system from its configured repositories?"
+
+
+def full_update(when, done=True):
+    """What pacman writes down for one. An update that failed, or that the person did not want
+    after all, ends after the second line."""
+    lines = ["[PACMAN] Running 'pacman -Syu'", "[PACMAN] starting full system upgrade"]
+    lines += ["[ALPM] transaction started", "[ALPM] transaction completed"] if done else []
+    return "".join(f"[{when}] {line}\n" for line in lines)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     log = Path(tmp) / "pacman.log"
+    # The full update of December 22 came to nothing, and the program put on after it is no full
+    # update either: the news of December 21 is still to read.
     log.write_text("[2026-11-01T09:00:00-0600] [PACMAN] Running 'pacman -S base'\n"
-                   "[2026-12-10T09:00:00-0600] [PACMAN] starting full system upgrade\n"
-                   "[2026-12-11T09:00:00-0600] [PACMAN] Running 'pacman -S vim'\n")
+                   + full_update("2026-12-10T09:00:00-0600")
+                   + full_update("2026-12-22T09:00:00-0600", done=False)
+                   + "[2026-12-22T09:05:00-0600] [PACMAN] Running 'pacman -S vim'\n"
+                   "[2026-12-22T09:05:01-0600] [ALPM] transaction completed\n")
     with patch.dict(arch_globals, {"PACMAN_LOG": log}), \
             patch("urllib.request.urlopen", return_value=reply):
         text = arch.question("update", [])
@@ -702,7 +718,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "foo 2.0" in arch.question("add", ["vim"])
         assert arch.question("remove", ["vim"]) == "Remove vim from this computer?"
         # Updated since the news: nothing to read.
-        log.write_text("[2026-12-22T09:00:00+0000] [PACMAN] starting full system upgrade\n")
+        log.write_text(full_update("2026-12-22T09:00:00+0000"))
         assert arch.question("update", []) == ask_update
         # A new computer, never fully updated: the news since its log began.
         log.write_text("[2026-11-30T09:00:00-0600] [PACMAN] Running 'pacstrap'\n")
@@ -720,7 +736,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert arch.time_to_ask()  # nobody knows when the last update was
         for days, ask in ((8, True), (6, False)):
             when = now - datetime.timedelta(days=days)
-            log.write_text(f"[{when:%Y-%m-%dT%H:%M:%S}+0000] [PACMAN] starting full system upgrade\n")
+            log.write_text(full_update(f"{when:%Y-%m-%dT%H:%M:%S}+0000")
+                           + full_update(f"{now:%Y-%m-%dT%H:%M:%S}+0000", done=False))
             assert arch.time_to_ask() is ask, days
 assert arch.what_is_new(["vim"]) == "vim"
 menu = Mock(desktop_entries=Mock(return_value={"thunar": "", "firefox": ""}))
@@ -751,6 +768,28 @@ def notify(**parts):
     return done
 
 
+# Between its looks it only sleeps, until it has shown a window. From then on the accessibility
+# bus asks it things. So whatever takes long is done beside GLib's main loop, which answers.
+with patch("time.sleep") as sleep, patch.dict(sys.modules):
+    answering, here = manager["answering"], threading.current_thread()
+    sys.modules.pop("gi.repository.Gtk", None)
+    assert answering(threading.current_thread) is here
+    glib = Mock()
+    sys.modules.update({"gi": Mock(), "gi.repository": Mock(GLib=glib), "gi.repository.Gtk": Mock()})
+    loop = glib.MainLoop.return_value
+    assert answering(threading.current_thread) is not here
+    loop.run.assert_called_once_with()
+    glib.idle_add.assert_called_once_with(loop.quit)
+    manager["rest"](300)
+    sleep.assert_called_once_with(300)
+    for trouble in (RuntimeError("no internet"), SystemExit("no flake")):
+        try:
+            answering(Mock(side_effect=trouble))
+        except (RuntimeError, SystemExit) as e:
+            assert e is trouble
+        else:
+            raise AssertionError("the trouble was swallowed")
+    assert glib.idle_add.call_count == 4  # it never waits for good
 with tempfile.TemporaryDirectory() as tmp, \
         patch.dict(manager, {"STATE_DIR": tmp, "LAST_CHECK": str(Path(tmp) / "last"),
                              "PENDING_UPDATES": str(Path(tmp) / "pending")}):
@@ -768,6 +807,39 @@ with tempfile.TemporaryDirectory() as tmp, \
             assert "Nothing to install was found" in said and "friends" in said, said
         with patch("os.path.isdir", side_effect=lambda path: path == "/run/archiso"):
             assert not notify()["app_update_notice"].called  # the install disc
+    # A package on hold stops every update of the whole system. Then there is nothing to ask: a
+    # notice says why, once a week, not at each login.
+    with patch.object(arch, "time_to_ask", return_value=True), \
+            patch.object(arch, "updates", return_value=["bash", "linda"]), \
+            patch.object(arch, "holds", return_value={"linda", "vim"}), \
+            patch.dict(manager, {"HOLDS_TOLD": str(Path(tmp) / "told")}):
+        said = " ".join(notify()["toast"].call_args.args)
+        assert "bash and linda. linda is on hold" in said and "release the hold" in said, said
+        assert not notify()["toast"].called
+        os.utime(Path(tmp) / "told", (1, 1))
+        assert notify()["toast"].called
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            assert cli(["check"]) == 10
+        assert "linda is on hold" in said.getvalue() and "Run sona update" not in said.getvalue()
+        with patch.object(arch, "holds", return_value={"vim"}):
+            assert arch.holds_in_the_way(["bash", "linda"]) == ""
+    # What was found and not installed is kept for the button of the Updates page, until the
+    # system is updated, also in another way: with pacman in a terminal, say.
+    log, pending = Path(tmp) / "pacman.log", Path(tmp) / "pending"
+    with patch.dict(arch_globals, {"PACMAN_LOG": log}):
+        assert manager["pending_updates"]() == ""
+        manager["set_pending_updates"]("7 packages, vim among them")
+        os.utime(pending, (now.timestamp() - 3600,) * 2)
+        early = now - datetime.timedelta(hours=2)
+        log.write_text(full_update(f"{early:%Y-%m-%dT%H:%M:%S}+0000")
+                       + full_update(f"{now:%Y-%m-%dT%H:%M:%S}+0000", done=False))
+        assert manager["pending_updates"]() == "7 packages, vim among them"
+        log.write_text(full_update(f"{now:%Y-%m-%dT%H:%M:%S}+0000"))
+        assert manager["pending_updates"]() == "" and not pending.exists()
+        pending.write_text('["bash", "vim"]')  # as Sona wrote it before
+        os.utime(pending, (now.timestamp() + 60,) * 2)
+        assert manager["pending_updates"]() == "bash, vim"
 
 # The AUR's newer versions are never built by themselves, so they are said: in Check for updates,
 # after an update, and in a notice once for each version, once a week at most.
