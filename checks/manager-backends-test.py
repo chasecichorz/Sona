@@ -883,6 +883,16 @@ with patch.dict(arch_globals, {"software": lambda: aur}), tempfile.TemporaryDire
         aur.aur_outdated.side_effect = trouble
         assert manager["what_waits"]() == "", trouble
 
+# On NixOS the same of Sona Community. It looks at any moment, so it must forget nothing (installed).
+shop = Mock(installed=Mock(return_value={"hello": {"rev": "a"}}),
+            waiting=Mock(return_value=[(["hello b"], "Sona Community has a newer version of hello.", False)]))
+with patch.dict(manager, {"community_module": lambda: shop, "backend": manager["NixOSBackend"]()}):
+    assert manager["what_waits"]() == "Sona Community has a newer version of hello."
+    shop.installed.assert_called_once_with(forget=False)
+    shop.waiting.assert_called_once_with(shop.load_catalog.return_value, shop.installed.return_value)
+    shop.installed.return_value = {}  # nobody asks GitHub for a computer that has none
+    assert manager["what_waits"]() == "" and shop.load_catalog.call_count == 1
+
 
 def asked_after(hours, *answers):
     """The hours of a login that long in which it is asked what waits, when the first times go so."""

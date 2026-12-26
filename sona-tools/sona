@@ -14709,7 +14709,7 @@ class NixOSBackend:
         """The newer versions that only come when the person asks (what_waits), and what else to
         know about such programs: [(what it is about, words, a warning or not)]."""
         community = community_module()
-        have = community.installed()
+        have = community.installed(forget=False)
         return community.waiting(community.load_catalog(), have) if have else []
 
     @staticmethod
