@@ -12,8 +12,10 @@ the catalog can't be reached; every line says it is not checked by the
 Sona team; the first install asks once, and "no" installs nothing; a
 program is installed with nix profile add from the catalog's flake, and
 remembered; an update is offered only when the program's commit changed,
-and a failed update puts the old version back; a program that was taken
-down is warned about and can't be installed; search and remove work;
+and a failed update puts the old version back; what is installed isn't
+forgotten while nix can't say it, or while an update runs; a program that
+was taken down is warned about and can't be installed; search and remove
+work;
 submitting finds the license (and stops without one), the commit, the
 hash, the recipe and a go or rust program's hash, tries the build, and
 opens the pull request (fork, one file on a branch, pull request on
@@ -69,6 +71,11 @@ def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         f.write(data if isinstance(data, str) else json.dumps(data, indent=2))
+
+
+def remembered():
+    with open(os.path.join(HOME, ".local", "state", "sona", "community.json")) as f:
+        return {name: entry["rev"] for name, entry in json.load(f)["installed"].items()}
 
 
 def calls(who=None):
@@ -188,9 +195,31 @@ waits = C.waiting(C.load_catalog())
 check("Sona Manager says so without its page open", waits == [(
       ["hello-talk " + "9" * 40], "Sona Community has a newer version of hello-talk. You can "
       "update it in Sona Manager, Community Programs.", False)], waits)
+write(os.path.join(SD, "fail-list"), "")
+check("nix can't say what is installed: nothing is forgotten",
+      set(C.installed()) == {"hello-talk", "big-clock"} == set(remembered()), remembered())
+os.remove(os.path.join(SD, "fail-list"))
+# While it is updated, a program is out of the profile for some minutes, and
+# something can look just then: a notice, or the list in another window.
+real, seen = C._nix, []
+
+
+def looked_at(args, **kw):
+    if args[:2] == ["profile", "add"]:
+        seen.append((sorted(C.installed(forget=False)), sorted(remembered())))
+        C.installed()
+    return real(args, **kw)
+
+
 write(os.path.join(SD, "fail-add-" + "2" * 40), "")
+C._nix = looked_at
 code, out, _ = run_cli(["update", "hello-talk"])
+C._nix = real
 os.remove(os.path.join(SD, "fail-add-" + "2" * 40))
+check("a notice that looks while an update runs forgets nothing",
+      seen[0] == (["big-clock"], ["big-clock", "hello-talk"]), seen)
+check("nor does the update forget it, whatever else looked", remembered().get("hello-talk") == "e" * 40,
+      remembered())
 check("a failed update says so, and the version from before is back",
       code == 1 and "the version you had is back" in out
       and json.load(open(os.path.join(SD, "profile.json")))["hello-talk"]["originalUrl"]
@@ -241,6 +270,12 @@ prof = json.load(open(os.path.join(SD, "profile.json")))
 del prof["hello-talk"]
 write(os.path.join(SD, "profile.json"), prof)
 check("one removed some other way is forgotten", "hello-talk" not in C.installed())
+write(os.path.join(SD, "fail-list"), "")
+code, out, _ = run_cli(["install", "big-clock"])
+os.remove(os.path.join(SD, "fail-list"))
+check("installing works when nix can't list what there is",
+      code == 0 and "Installed big-clock" in out, out)
+run_cli(["remove", "big-clock"])
 write(os.path.join(SD, "profile.json"), {"big-clock": {"originalUrl": "flake:other"}})
 code, out, _ = run_cli(["install", "big-clock"])
 check("a program of the same name from elsewhere isn't replaced",
@@ -391,6 +426,16 @@ check("promoted: the line says it is one of Sona's own now, and offers the switc
       "Now one of Sona's own programs, checked by the Sona team, called Hello Talk. You have "
       "the community copy" in out and "To switch: sona add hello, then sona community "
       "remove hello-talk" in out, out)
+waits = C.waiting(C.load_catalog())
+check("promoted: Sona Manager says so without its page open", len(waits) == 1
+      and "hello-talk is now one of Sona's own programs" in waits[0][1] and not waits[0][2], waits)
+# The list can still have a program that was taken down, also at a new commit.
+index([dict(HELLO, promoted_to="team", team_id="hello", rev="8" * 40), CLOCK], rev="5" * 40)
+takedowns([{"name": "hello-talk", "reason": "it sent your files away"}])
+waits = C.waiting(C.load_catalog())
+check("taken down as well: to remove it is all that is said", len(waits) == 1 and waits[0][2]
+      and "taken down" in waits[0][1] and "You can remove it" in waits[0][1], waits)
+takedowns([])
 run_cli(["remove", "hello-talk"])
 code, out, _ = run_cli(["install", "hello-talk"])
 check("promoted: installing it points to Sona's own one",

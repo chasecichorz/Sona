@@ -20,7 +20,9 @@ checked by the Sona team; Enter on a program asks the first-time question
 and installs it; a program that was taken down is warned about and
 removed; and Submit a program goes form, checks, GitHub sign-in (the
 one-time code in a read-only box), the pull request, and its address in
-a read-only box.
+a read-only box. And from the Updates page, in a second window: Check for
+updates says that a community program has a newer version, also when the
+answer to the updates themselves is Not now.
 """
 
 import importlib.machinery
@@ -76,7 +78,11 @@ if len(sys.argv) > 1 and sys.argv[1] == "--window":
                     dialog_focus(win, focus)
         return True
     GLib.timeout_add(150, scan)
-    sys.exit(m.run_gui(tab="community"))
+    if sys.argv[2:] == ["update"]:
+        # GitHub isn't asked, and nothing is installed: the test says Not now.
+        m.flake = lambda: "/etc/nixos#sona"
+        m.backend.updates = lambda: ["Sona"]
+    sys.exit(m.run_gui(tab=(sys.argv[2:] or ["community"])[0]))
 
 XVFB, XDOTOOL, WORK = sys.argv[1:4]
 WORK = os.path.abspath(WORK)
@@ -330,6 +336,33 @@ try:
     check("Open it and Copy it are after the box",
           "Open it" in last_focus() and (key("Tab") or "Copy it" in last_focus()), last_focus())
     key("Escape")
+
+    # The Updates page. A newer version of a community program waits for the
+    # person's word, and the updates aren't wanted now: both are said.
+    window.terminate()
+    window.wait(10)
+    write(os.path.join(SD, "profile.json"), {"hello-talk": {"originalUrl": "path:" + CAT}})
+    write(os.path.join(HOME, ".local", "state", "sona", "community.json"),
+          {"installed": {"hello-talk": {"rev": "d" * 40}}})
+    n = len(focus_lines())
+    window = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--window", "update"],
+                              env=env, stdout=log, stderr=subprocess.STDOUT)
+    check("a window opens on Updates", bool(focus_after(n, "Updates", 60)),
+          open(LOG).read()[-2000:])
+    time.sleep(3)
+    check("Tab to Check for updates", tab_to("Check for updates"), last_focus())
+    n = len(focus_lines())
+    key("space")
+    check("it asks about the updates", bool(focus_after(n, "| Updates are available.")),
+          focus_lines()[n:])
+    n = len(focus_lines())
+    key("alt+n")
+    got = focus_after(n, "| The updates were not installed.") or ""
+    check("Not now: what waits for the person's word is said too",
+          "press Install pending updates" in got and "Sona Community has a newer version of "
+          "hello-talk. You can update it in Sona Manager, Community Programs." in got,
+          focus_lines()[n:])
+    key("Return")
     said = open(os.path.join(WORK, "said")).read() if os.path.exists(
         os.path.join(WORK, "said")) else ""
     check("nothing went to Speech Dispatcher", said == "", said)

@@ -2550,19 +2550,21 @@ WAITS_DAYS = 7
 
 def what_waits():
     """In words, what waits for this person's word, or "". That it can't be
-    known now (no internet) is no error of what was asked for."""
+    known now (no internet, mostly) is no error of what was asked for: an
+    update that worked must not be said to have failed."""
     try:
         return " ".join(words for _, words, _ in backend.waits_for_you())
-    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
+    except Exception:  # noqa: BLE001
         return ""
 
 
 def tell_what_waits():
-    """The notice, in the person's session. A warning doesn't wait a week."""
+    """The notice, in the person's session. A warning doesn't wait a week.
+    Gives back whether all is said: if not, it is to be tried again."""
     import time
     found = answering(backend.waits_for_you)
     if not found:
-        return
+        return True
     told = load_json(WAITS_TOLD, {})
     told = told if isinstance(told, dict) else {}
     known = {what for what in told.get("told") or [] if isinstance(what, str)}
@@ -2571,14 +2573,16 @@ def tell_what_waits():
     new = [(about, words, warning) for about, words, warning in found
            if not known.issuperset(about) and (warning or week)]
     if not new:
-        return
-    toast("Sona: a warning" if any(warning for *_, warning in new) else
-          "Newer versions that wait for you", " ".join(words for _, words, _ in new))
+        return True
+    if not toast("Sona: a warning" if any(warning for *_, warning in new) else
+                 "Newer versions that wait for you", " ".join(words for _, words, _ in new)):
+        return False
     # What isn't there any more needs no remembering.
     known &= {what for about, *_ in found for what in about}
     os.makedirs(os.path.dirname(WAITS_TOLD), exist_ok=True)
     save_json(WAITS_TOLD, {"time": int(time.time()) if week else last,
                            "told": sorted(known.union(*(about for about, *_ in new)))})
+    return True
 
 
 def app_updates_status():
@@ -12812,16 +12816,17 @@ def set_pending_updates(words):
 
 def toast(title, text):
     """A notification in the corner of the screen, which the screen reader
-    reads out; it needs no answer and goes away by itself."""
+    reads out; it needs no answer and goes away by itself. Gives back
+    whether the desktop took it."""
     try:
-        subprocess.run(["gdbus", "call", "--session",
-                        "--dest", "org.freedesktop.Notifications",
-                        "--object-path", "/org/freedesktop/Notifications",
-                        "--method", "org.freedesktop.Notifications.Notify",
-                        "Sona", "0", "", title, text, "[]", "{}", "10000"],
-                       capture_output=True, timeout=10)
+        return subprocess.run(["gdbus", "call", "--session",
+                               "--dest", "org.freedesktop.Notifications",
+                               "--object-path", "/org/freedesktop/Notifications",
+                               "--method", "org.freedesktop.Notifications.Notify",
+                               "Sona", "0", "", title, text, "[]", "{}", "10000"],
+                              capture_output=True, timeout=10).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
-        pass
+        return False
 
 
 def tour_open():
@@ -13154,13 +13159,15 @@ def notify_at_login():
             print(f"sona notify: the app update notice didn't work: {e}", file=sys.stderr)
 
     def waits_told():
+        """When this was asked, or 0 if that didn't work."""
         try:
-            tell_what_waits()
+            return time.time() if tell_what_waits() else 0
         except Exception as e:  # noqa: BLE001  (nor must this; no internet, mostly)
             print(f"sona notify: what waits for you can't be known now: {e}", file=sys.stderr)
+            return 0
     check(at_login=True)
     apps_told()
-    waits_told()
+    asked = waits_told()
     looked = time.monotonic()
     while True:
         # Every five minutes for the apps' notice, which only reads a file;
@@ -13176,7 +13183,10 @@ def notify_at_login():
             due = True
         if due:
             check()
-            waits_told()
+        # Once a day too, or in an hour again if it didn't work. LAST_CHECK
+        # can't tell that: on Arch the check above mostly has nothing to do.
+        if not 0 <= time.time() - asked < 20 * 3600:
+            asked = waits_told()
 
 
 GUEST_TOOLS_ASKED = os.path.join(STATE_DIR, "guest-tools-asked.json")
@@ -13276,9 +13286,8 @@ def check_once(at_login=False):
             told = time.time() - os.path.getmtime(HOLDS_TOLD) < 7 * 86400
         except OSError:
             told = False
-        if not told:
+        if not told and toast("Updates are waiting", f"New versions of: {words}. {stopped}"):
             write_file(HOLDS_TOLD, str(int(time.time())))
-            toast("Updates are waiting", f"New versions of: {words}. {stopped}")
         return 0
     # Not over the welcome tour. At the very first login the tour is open
     # by now, and the question would take the keyboard in the middle of
@@ -17800,14 +17809,12 @@ def run_gui(update=False, tab=None, fix=None):
                 return
 
             def look(log):
-                changed = backend.updates()
+                changed, mine = backend.updates(), what_waits()
                 if changed:
-                    # What waits for the person's word is said after the update.
-                    stopped = backend.holds_in_the_way(changed)
-                    return backend.what_is_new(changed), stopped, None, what_waits() if stopped else ""
+                    return backend.what_is_new(changed), backend.holds_in_the_way(changed), None, mine
                 # On weekly updates, with nothing new this week: how many
                 # changes Daily updates already have.
-                return "", "", weekly_waiting(), what_waits()
+                return "", "", weekly_waiting(), mine
 
             def found(result, error):
                 if error:
@@ -17848,14 +17855,16 @@ def run_gui(update=False, tab=None, fix=None):
                 answer = d.run()
                 d.destroy()
                 if answer == Gtk.ResponseType.YES:
+                    # What waits for the person's word is said after it.
                     self.start_update(confirmed=True)
                     return
                 # Not now: keep them, show the button for them, and say where it is.
                 set_pending_updates(words)
                 self.refresh_pending()
-                self.tell("The updates were not installed. To install them later, go "
-                          "to the Updates category and press Install pending updates. "
-                          "The button is there now, after Check for updates.", False)
+                self.tell(" ".join(filter(None, [
+                    "The updates were not installed. To install them later, go "
+                    "to the Updates category and press Install pending updates. "
+                    "The button is there now, after Check for updates.", mine])), False)
             self.work("Checking for updates.", look, found)
 
         def offer_waiting(self, waiting, mine=""):
