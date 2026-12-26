@@ -85,8 +85,10 @@ HOOK_SCRATCH = "/run"
 # still stops the update.
 REPLACERS = frozenset(ARCH_REPOS) | {"sona"}
 REPLACE_LINE = re.compile(r"^:: Replace (\S+) with ([^/\s]+)/(\S+)\?")
-# What pacman says of a server that gave it no answer, or not the file it asked for.
-NOT_FETCHED = re.compile(r"failed retrieving file '[^']*' from (\S+) :")
+# What pacman says of a server that gave it no answer, or not the file it asked for, and of
+# one that it asks for nothing more because of that.
+NOT_FETCHED = re.compile(r"failed retrieving file '([^']*)' from (\S+) :")
+GIVEN_UP = re.compile(r"(?:too many errors|fatal error) from (\S+), skipping")
 # Its last word when it gave up for that (without root, "unexpected error" is its reason).
 NOT_ALL = re.compile(r"failed to (synchronize all databases|retrieve some files)")
 # A package's name, as libalpm and makepkg allow it (what the removal guard is told, before it
@@ -480,7 +482,19 @@ class ArchBackend:
         print("Explicitly installed packages:")
         print("\n".join(names) or "None.")
 
+    # The software sources that the last update or check for updates went on without.
+    left_out = ()
+
+    def unchecked(self):
+        """What the last check for updates could not look at, in words."""
+        if not self.left_out:
+            return ""
+        many = len(self.left_out) > 1
+        return (f"The software source{'s' if many else ''} {say_list(self.left_out)} did not work, so there may be "
+                f"more updates from {'them' if many else 'it'}.")
+
     def updates(self):
+        self.left_out = []
         # pacman-contrib uses a separate sync database. Never run pacman -Sy.
         if not shutil.which("checkupdates"):
             raise RuntimeError("Install pacman-contrib to check for updates.")
@@ -506,6 +520,7 @@ class ArchBackend:
                                       stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                       env=dict(os.environ, LC_ALL="C"), timeout=300)
                 if said.returncode == 0:
+                    self.left_out = without
                     # In brackets: a program that pacman.conf says to leave alone.
                     return [line for line in self.query([*base, "-Qu", "--config", conf], 1)
                             if "[" not in line]
@@ -516,37 +531,67 @@ class ArchBackend:
                 conf = self.conf_without(without, folder)
 
     def silent_sources(self, lines, known=()):
-        """The software sources that stopped pacman because they did not answer, by its own
-        words, besides the ones known already. One of them stops the updates of all the
-        others, Arch's too, so an update leaves them out for that time. Only those that are
-        neither Arch's nor Sona's: Arch must not move ahead of the screen reader and the
+        """The software sources that stopped pacman, by its own words, because none of their
+        servers gave a file, besides the ones known already. One of them stops the updates of
+        all the others, Arch's too, so an update leaves them out for that time. Only those that
+        are neither Arch's nor Sona's: Arch must not move ahead of the screen reader and the
         desktop."""
         if not any(NOT_ALL.search(line) for line in lines):
             return []
-        hosts = {m[1] for m in map(NOT_FETCHED.search, lines) if m}
+        given_up = {m[1] for m in map(GIVEN_UP.search, lines) if m}
+        failed = {}  # each file, and the servers that did not give it
+        for m in filter(None, map(NOT_FETCHED.search, lines)):
+            failed.setdefault(m[1], set()).add(m[2])
+        lists = self.source_lists()
+        names = [r["name"] for r in self.repos() if r["on"]]
         silent = []
-        for name in [r["name"] for r in self.repos()
-                     if r["on"] and r["name"] not in ARCH_REPOS and r["name"] not in known]:
+        for at, name in enumerate(names):
+            if name in ARCH_REPOS or name in known:
+                continue
             servers = self.query(["pacman-conf", "--repo", name, "Server"])
-            if (hosts & {urlsplit(s).netloc.rpartition("@")[2] for s in servers}
-                    and not any(SONA_REPO_SERVER in s for s in servers)):
+            if not servers or any(SONA_REPO_SERVER in s for s in servers):
+                continue
+            # What comes from it must stay as it is (conf_without). With no list of it, nobody can
+            # say what that is, unless Arch's sources come first anyway.
+            if name not in lists and any(n in ARCH_REPOS for n in names[at + 1:]):
+                continue
+            hosts = {urlsplit(s).netloc.rpartition("@")[2] for s in servers}
+            # A list is called NAME.db. A package's file tells its name: NAME-VERSION-RELEASE-x86_64.pkg.tar.zst
+            if hosts <= given_up or any(
+                    hosts <= given_up | servers_ and (file == name + ".db" or file.rsplit("-", 3)[0] in lists.get(name, ()))
+                    for file, servers_ in failed.items()):
                 silent.append(name)
         return silent
 
+    def source_lists(self):
+        """{software source: its programs}, by the lists that were fetched last, in the order of
+        pacman.conf. One whose list was never fetched is not in it."""
+        lists = {}
+        for line in self.query(["pacman", "-Sl"], 1):
+            source, name = line.split()[:2]
+            lists.setdefault(source, set()).add(name)
+        return lists
+
+    def come_from(self, sources):
+        """The programs that pacman takes from these sources: the first source that has a program
+        is the one it comes from."""
+        found, seen = set(), set()
+        for source, names in self.source_lists().items():
+            if source in sources:
+                found |= names - seen
+            seen |= names
+        return found
+
     def conf_without(self, sources, folder):
         """A copy of pacman.conf, in folder, in which these sources are off, and what is
-        installed from them stays as it is. pacman takes a program from the first source that
-        has it, so without this the next one's would come in its place."""
+        installed from them stays as it is: without that, the same program from another source
+        would come in its place."""
         text = PACMAN_CONF.read_text()
         for name in sources:
             text = repo_edit(text, "off", name)
-        first = {}
-        for line in self.query(["pacman", "-Sl"], 1):
-            source, name = line.split()[:2]
-            first.setdefault(name, source)
         # One on a line: pacman reads 4096 characters of a line at most.
-        text += "\n[options]\n" + "".join(f"IgnorePkg = {name}\n" for name in self.query(["pacman", "-Qq"])
-                                         if first.get(name) in sources)
+        stay = self.come_from(sources).intersection(self.query(["pacman", "-Qq"]))
+        text += "\n[options]\n" + "".join(f"IgnorePkg = {name}\n" for name in sorted(stay))
         conf = Path(folder, "pacman.conf")
         conf.write_text(text)
         return str(conf)
@@ -991,7 +1036,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             result = "Arch update completed."
         if self.left_out:
             many = len(self.left_out) > 1
-            result += (f" The software source{'s' if many else ''} {say_list(self.left_out)} did not answer, so "
+            result += (f" The software source{'s' if many else ''} {say_list(self.left_out)} did not work, so "
                        f"{'their' if many else 'its'} programs stay as they are. The next update tries again.")
         return result + (" Pacman reported warnings. Read /var/log/sona-manager-pacman.log." if warning else "")
 
@@ -1013,7 +1058,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         # Allow only explicit, validated -R targets, and (replaced) the packages that
         # Arch's or Sona's signed repositories replace, as pacman itself said in a first
         # try. Never disable dependency checks. without: the sources to leave out this time,
-        # because they did not answer, twice (again: this is the second time).
+        # because they did not work, twice (again: this is the second time).
         with tempfile.TemporaryDirectory(prefix="sona-hooks-", dir=HOOK_SCRATCH) as hooks:
             exclude = "".join(f"Target = !{n}\n" for n in args) if action == "remove" else ""
             exclude += "".join(f"Target = !{n}\n" for n in replaced)
@@ -1076,12 +1121,12 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                         log(f"Progress: {who} not answer. Trying once more.")
                         return self.transaction(action, args, log, replaced, again=True)
                     without = [*without, *silent]
-                    only = self.only_in(args, without)
-                    if only:
-                        raise RuntimeError(f"{who} not answer now, and {say_list(only)} "
-                                           f"come{'' if len(only) > 1 else 's'} from there. "
-                                           "Nothing was changed. Try again later.")
-                    log(f"Progress: {who} not answer now. Updating everything else.")
+                    from_there = sorted(self.come_from(without).intersection(args))
+                    if from_there:
+                        raise RuntimeError(f"{who} not work now, and {say_list(from_there)} "
+                                           f"come{'' if len(from_there) > 1 else 's'} from there. Nothing was "
+                                           "changed. Try again later, or turn the source off in Software sources.")
+                    log(f"Progress: {who} not work now. Updating everything else.")
                     return self.transaction(action, args, log, replaced, without)
                 if any("Sona stopped a change" in line for line in lines):
                     raise RuntimeError("A held package would change. The whole transaction was stopped. "
@@ -1135,12 +1180,6 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             self.left_out = list(without)
             return any(line.startswith("warning:") and not (without and ": ignoring package " in line)
                        for line in lines)
-
-    def only_in(self, names, sources):
-        """Those of these packages that no other software source has."""
-        others = [r["name"] for r in self.repos() if r["on"] and r["name"] not in sources]
-        have = set(self.query(["pacman", "-Slq", *others], 1)) if names else set()
-        return [n for n in names if n not in have]
 
     def require_snapper(self):
         if not SNAP_CONFIG.is_file() or not shutil.which("snapper") or not shutil.which("btrfs"):

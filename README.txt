@@ -3620,8 +3620,9 @@ explicitly installed packages, and sona check for pending updates. A check
 uses checkupdates from pacman-contrib and leaves the live database alone.
 Use sona add NAME to install and fully update Arch, sona remove NAME to
 remove just that package, and sona update for a full system upgrade.
-If a software source that is neither Arch's nor Sona's own does not answer,
+If a software source that is neither Arch's nor Sona's own does not work,
 an update leaves it out that time, updates everything else and says so.
+What you have from that source stays as it is until it works again.
 Type yes to confirm in a terminal. Manager refuses to remove core speech,
 sound and desktop packages. It stops if pacman proposes extra removals.
 Review replacements separately. See /var/log/sona-manager-pacman.log

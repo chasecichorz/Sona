@@ -248,10 +248,19 @@ SOURCES_CONF = "[options]\nArchitecture = auto\n" + "".join(
     f"\n[{name}]\n" + "".join(f"Server = {s}\n" for s in servers) for name, servers in SOURCES.items())
 
 
-def no_answer(*hosts, last="error: failed to synchronize all databases (failed to retrieve some files)\n"):
+HOSTS = {"jenux": ["repo.jenux.dev", "second.example:81"], "core": ["mirror.example"], "sona": ["sonalinux.com"],
+         "stormux": ["packages.stormux.org"]}
+
+
+def no_answer(*sources, file=None, last="error: failed to synchronize all databases (failed to retrieve some files)\n"):
+    """What pacman says when none of these sources' servers answers. A pair: the source and one server."""
     return ":: Synchronizing package databases...\n" + "".join(
-        f"error: failed retrieving file 'x.db' from {h} : Connection timed out after 10001 milliseconds\n"
-        for h in hosts) + last
+        f"error: failed retrieving file '{file or source + '.db'}' from {host} : Connection timed out\n"
+        for source, hosts in ((x, HOSTS[x]) if isinstance(x, str) else (x[0], [x[1]]) for x in sources)
+        for host in hosts) + last
+
+
+unlisted = set()  # the sources whose lists were never fetched
 
 
 def asked(command, *rest, **kw):
@@ -260,7 +269,8 @@ def asked(command, *rest, **kw):
     if command[:2] == ["pacman", "-Slq"]:
         return [n for source in command[2:] or SOURCES for n in HAVE.get(source, [])]
     if command == ["pacman", "-Sl"]:
-        return [f"{source} {n} 1-1 [installed]" for source in SOURCES for n in HAVE.get(source, [])]
+        return [f"{source} {n} 1-1 [installed]" for source in SOURCES if source not in unlisted
+                for n in HAVE.get(source, [])]
     if command == ["pacman", "-Qq"]:
         return ["brltty", "openevv-git", "vim"]
     if command == ["checkupdates"]:
@@ -290,53 +300,80 @@ with tempfile.TemporaryDirectory() as tmp:
             patch.object(arch, "holds", return_value=set()), patch.object(arch, "query", side_effect=asked), \
             patch("shutil.which", return_value="/bin/tool"):
         said = []
-        silent = no_answer("packages.stormux.org")
+        silent = no_answer("stormux")
         with pacman([(silent, 1), (silent, 1), ("upgraded\n", 0)]):
             text = arch.change("update", [], said.append)
         assert [r[1] for r in runs] == [["jenux", "core", "sona", "stormux"]] * 2 + [["jenux", "core", "sona"]], runs
         # What comes from it stays as it is, and only that: the silent source also has a vim, but Arch's comes first.
         assert [r[2] for r in runs] == [[], [], ["openevv-git"]], runs
         assert all(r[0][1] == "-Syu" for r in runs), runs
-        assert text == ("Arch update completed. The software source stormux did not answer, so its programs stay as "
+        assert text == ("Arch update completed. The software source stormux did not work, so its programs stay as "
                         "they are. The next update tries again."), text
         assert any("stormux does not answer. Trying once more." in line for line in said), said
         assert log.read_text().count("Synchronizing") == 2 and "upgraded" in log.read_text(), "the log keeps all tries"
         # It answered the second time: nothing is left out, and nothing is said of it.
         with pacman([(silent, 1), ("upgraded\n", 0)]):
             assert arch.change("update", [], print) == "Arch update completed."
-        # Then another one, by its second server's name, without the password in its address.
-        # That one comes before Arch in pacman.conf: Arch's brltty may not take the place of its own.
+        # Then another one, whose second server has a password in its address. That one comes
+        # before Arch in pacman.conf: Arch's brltty may not take the place of its own.
         ignored = "warning: brltty: ignoring package upgrade (1-1 => 2-1)\nupgraded\n"
-        with pacman([(silent, 1), (silent, 1), (no_answer("second.example:81"), 1), (ignored, 0)]):
+        with pacman([(silent, 1), (silent, 1), (no_answer("jenux"), 1), (ignored, 0)]):
             text = arch.change("add", ["vim"], print)
         assert runs[-1][1:] == (["core", "sona"], ["brltty", "openevv-git"]), runs
         assert "warnings" not in text, text
-        assert "The software sources stormux and jenux did not answer, so their programs" in text, text
-        # A program that only the silent source has.
+        assert "The software sources stormux and jenux did not work, so their programs" in text, text
+        # One of the two servers of jenux is down as well, but the other one answers: it stays.
+        with pacman([(no_answer("stormux", ("jenux", "repo.jenux.dev")), 1)] * 2 + [("upgraded\n", 0)]):
+            text = arch.change("update", [], print)
+        assert runs[-1][1] == ["jenux", "core", "sona"] and "jenux" not in text, (runs, text)
+        # A program that the silent source has, also when another one has it: pacman would take that one's,
+        # as IgnorePkg does not hold for a program that is asked for.
         with pacman([(silent, 1), (silent, 1)]):
             refuses(lambda: arch.change("add", ["vim", "openevv-git"], print),
-                    "stormux does not answer now, and openevv-git comes from there. Nothing was changed.")
+                    "stormux does not work now, and openevv-git comes from there. Nothing was changed.")
+        with pacman([(no_answer("jenux"), 1)] * 2):
+            refuses(lambda: arch.change("add", ["vim", "brltty"], print), "and brltty comes from there.")
+        # The list came, and a package did not. The file's name says whose it is: here two sources have one server.
+        failed = "error: failed to commit transaction (failed to retrieve some files)\n"
+        package = no_answer("stormux", file="openevv-git-1:3.3-2-x86_64.pkg.tar.zst", last=failed)
+        with patch.dict(SOURCES, sona=["https://sonalinux.com/arch"], jenux=SOURCES["stormux"]), \
+                pacman([(package, 1), (package, 1), ("upgraded\n", 0)]):
+            assert "stormux did not work" in arch.change("update", [], print)
+        assert runs[-1][1] == ["jenux", "core", "sona"], runs
+        # After some errors pacman asks a server for nothing more, and does not name every file.
+        for why in ("too many errors", "fatal error"):
+            with pacman([(f"warning: {why} from packages.stormux.org, skipping for the remainder of this "
+                          "transaction\n" + failed, 1)] * 2 + [("upgraded\n", 0)]):
+                assert "stormux did not work" in arch.change("update", [], print)
+        # One whose list was never fetched: before Arch's sources, nobody can say which programs are its own.
+        unlisted.update(["jenux", "stormux"])
+        with pacman([(no_answer("jenux"), 1)]):
+            refuses(lambda: arch.change("update", [], print), "failed to synchronize all databases")
+        with pacman([(silent, 1), (silent, 1), ("upgraded\n", 0)]):
+            assert "stormux did not work" in arch.change("update", [], print)
+        unlisted.clear()
         # Arch's or Sona's own server: no second try, and nothing is left out.
-        for host in ("mirror.example", "sonalinux.com"):
-            with pacman([(no_answer(host), 1)]):
+        for source in ("core", "sona"):
+            with pacman([(no_answer(source), 1)]):
                 refuses(lambda: arch.change("update", [], print), "failed to synchronize all databases")
         # No internet at all: the last try says so.
-        everything = no_answer("mirror.example", "sonalinux.com", "packages.stormux.org", "repo.jenux.dev")
+        everything = no_answer("core", "sona", "stormux", "jenux")
         with pacman([(everything, 1)] * 3):
             refuses(lambda: arch.change("update", [], print), "failed to synchronize all databases")
         # A mirror that did not answer, with the next one in its place, is no error.
-        with pacman([(no_answer("mirror.example", last="upgraded\n"), 0)]):
+        with pacman([(no_answer("core", last="upgraded\n"), 0)]):
             assert arch.change("update", [], print) == "Arch update completed."
         with pacman([("error: something else\n", 0)]):
             refuses(lambda: arch.change("update", [], print), "reported an error after processing")
 
         # The check for updates, as a person without root, where pacman gives another reason.
-        silent = no_answer("packages.stormux.org",
-                           last="error: failed to synchronize all databases (unexpected error)\n")
+        silent = no_answer("stormux", last="error: failed to synchronize all databases (unexpected error)\n")
         waiting = ["vim 1-1 -> 1-2", "held 1-1 -> 1-2 [ignored]"]
         with patch.object(arch, "query", side_effect=lambda c, *a, **k: waiting if "-Qu" in c else asked(c)), \
                 pacman([(silent, 1), ("", 0)]):
             assert arch.updates() == ["vim"]
+        assert arch.unchecked() == ("The software source stormux did not work, so there may be more updates from "
+                                    "it."), arch.unchecked()
         assert [r[1:] for r in runs] == [(["jenux", "core", "sona", "stormux"], []),
                                          (["jenux", "core", "sona"], ["openevv-git"])], runs
         assert all(r[0][:3] == ["fakeroot", "--", "pacman"] and "--dbpath" in r[0] for r in runs), runs
@@ -344,6 +381,19 @@ with tempfile.TemporaryDirectory() as tmp:
             refuses(arch.updates, "Cannot fetch updates")
         with pacman([("error: something else\n", 1)]):
             refuses(arch.updates, "Cannot fetch updates")
+        assert not arch.unchecked(), "a new check starts afresh"
+        # "sona check" says it, so that nobody takes "up to date" for the whole truth.
+        def looked(found, out):
+            def look():
+                arch.left_out = out
+                return found
+            with patch.object(arch, "updates", side_effect=look), patch.dict(manager, detect_backend=lambda: arch):
+                return invoke("arch", ["check"])[1]
+        said = looked([], ["stormux"])
+        assert "up to date" not in said and "stormux did not work" in said, said
+        said = looked(["vim"], ["stormux"])
+        assert "Updates are available for: vim." in said and "stormux did not work" in said, said
+        assert "Everything is up to date." in looked([], [])
 assert not hasattr(arch, "run_window"), "Arch must use the shared keyboard-accessible window"
 assert invoke("arch", ["service"], "sshd.service enabled disabled\n")[1].startswith("ssh: SSH, on")
 assert invoke("arch", ["service", "--all", "cups"], "cups.service disabled disabled\n")[1].startswith(

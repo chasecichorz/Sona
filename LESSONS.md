@@ -854,7 +854,10 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
      and updates in sona-tools/sona_arch.py). pacman's reason differs: "failed to
      retrieve some files" as root, "unexpected error" without. When a mirror
      fails and the next one works, pacman still writes a line that starts
-     with "error:", and ends well. A test that needs a dead server puts
+     with "error:", and ends well. With a source off, pacman takes a program
+     of the same name from the next one, so what comes from the silent one
+     is held (IgnorePkg); that does not hold for a program asked for by
+     name with --noconfirm. A test that needs a dead server puts
      "Server = http://127.0.0.1:9" in the container's pacman.conf.
   6. Without --sona-tools, the update is made by the Sona Manager that the
      published disc installed, not today's. The disc of December 23 has
