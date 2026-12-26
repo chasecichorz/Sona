@@ -10,6 +10,14 @@ says.
 December 25, 2026
 -----------------
 
+- Sona now tells you when a program that never updates by itself has a
+  newer version. That is so for community programs, and on Arch for
+  those from the AUR, because nobody at Sona checks them: you choose
+  each time. Until now you only saw it when you opened their page.
+  Check for updates says it, an update of everything says it at its
+  end, and a short notice after you log in does: once for each version,
+  and once a week at most. It also says when a community program has
+  become one of Sona's own, which do update by themselves.
 - Sona on Arch now tells you when there are updates, as it does on
   NixOS. Until now you had to look for them yourself. When your last
   update of the whole system is a week old, a window asks after you log
