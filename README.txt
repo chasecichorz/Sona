@@ -4418,8 +4418,9 @@ newer parts of the system for itself, 300 to 550 MB more to download and
 1 to 2 GB on the disk, and the others share them. To have the release's
 versions instead: Sona Manager, Settings, search for newest, or
 sona.newestPrograms = false; in configuration.nix. A program may then go
-back to an older version. On Arch there is nothing to choose: Arch always
-has the newest.
+back to an older version. Programs that you write into configuration.nix
+by hand always come from the release. On Arch there is nothing to choose:
+Arch always has the newest.
 
 Your computer's own part is in /etc/nixos:
 
