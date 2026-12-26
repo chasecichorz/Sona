@@ -28,6 +28,11 @@ question. What it installs is what the page shows, which was not always so.
   so that a screen reader says what became of the partition.
 - The summary is read as a whole. So is the last page, on the box that
   restarts the computer.
+- The box that encrypts the disk says that the computer will then wait for a
+  passphrase at each start, before it can speak. When something encrypted
+  belongs to the new computer, the log has a line "SONA-LOCKED", for
+  sona-install-speech, which says it once more at the end
+  (FillGlobalStorageJob.cpp).
 - When the installation fails, the window says so first, then why, and the
   arrow keys read the details, from their end.
 
@@ -1362,7 +1367,7 @@ index 2b9b940..54ab698 100644
      standardMountPoints( *( m_ui->mountPointComboBox ), PartitionInfo::mountPoint( partition ) );
  
 diff --git a/src/modules/partition/gui/EncryptWidget.cpp b/src/modules/partition/gui/EncryptWidget.cpp
-index 58c1f51..b18340b 100644
+index 58c1f51..911538f 100644
 --- a/src/modules/partition/gui/EncryptWidget.cpp
 +++ b/src/modules/partition/gui/EncryptWidget.cpp
 @@ -65,6 +65,10 @@ EncryptWidget::EncryptWidget( QWidget* parent )
@@ -1376,10 +1381,13 @@ index 58c1f51..b18340b 100644
      setFixedHeight( m_ui->m_passphraseLineEdit->height() );  // Avoid jumping up and down
      updateState();
  
-@@ -141,6 +145,8 @@ void
+@@ -141,6 +145,11 @@ void
  EncryptWidget::retranslate()
  {
      m_ui->retranslateUi( this );
++    // A screen reader says this with the box.
++    m_ui->m_encryptCheckBox->setToolTip(
++        tr( "The computer then waits for a passphrase at each start, before it can speak.", "@tooltip" ) );
 +    m_ui->m_passphraseLineEdit->setAccessibleName( m_ui->m_passphraseLineEdit->placeholderText() );
 +    m_ui->m_confirmLineEdit->setAccessibleName( m_ui->m_confirmLineEdit->placeholderText() );
      onPassphraseEdited();  // For the tooltip
@@ -2176,6 +2184,30 @@ index 818a604..9bb2b20 100644
  
      for ( const Partition* p : pvList )
      {
+diff --git a/src/modules/partition/jobs/FillGlobalStorageJob.cpp b/src/modules/partition/jobs/FillGlobalStorageJob.cpp
+index 357c1e2..98e3dd0 100644
+--- a/src/modules/partition/jobs/FillGlobalStorageJob.cpp
++++ b/src/modules/partition/jobs/FillGlobalStorageJob.cpp
+@@ -345,6 +345,19 @@ FillGlobalStorageJob::exec()
+     storage->insert( "partitions", partitions );
+     storeFSUse( storage, partitions );
+ 
++    // For sona-install-speech, which says at the end that the new computer
++    // will wait for the passphrase: whether something encrypted belongs to it.
++    for ( const auto& partition : partitions )
++    {
++        const auto map = partition.toMap();
++        if ( map.contains( QStringLiteral( "luksMapperName" ) )
++             && ( map[ "claimed" ].toBool() || !map[ "mountPoint" ].toString().isEmpty() ) )
++        {
++            cDebug() << "SONA-LOCKED";
++            break;
++        }
++    }
++
+     if ( !m_bootLoaderPath.isEmpty() )
+     {
+         QVariant var = createBootLoaderMap();
 diff --git a/src/modules/partition/jobs/ResizePartitionJob.cpp b/src/modules/partition/jobs/ResizePartitionJob.cpp
 index 3aec413..de668d3 100644
 --- a/src/modules/partition/jobs/ResizePartitionJob.cpp

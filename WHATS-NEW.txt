@@ -153,6 +153,14 @@ December 25, 2026
   partitioning" are gone, because making one could close the installer.
   This too comes with the next install disc.
 
+- If you encrypt your disk while installing Sona, the installer now tells
+  you what each start will be like. The computer waits for your passphrase
+  before it can speak, so there is nothing to hear, and it sounds like one
+  that doesn't start. Turn it on, wait a minute, type the passphrase and
+  press Enter. The installer says it at the box "Encrypt system", and again
+  at the end, before the restart. This too comes with the next install
+  disc. The passphrase works as it did before.
+
 - Sona's big disc, the one with all of Sona on it, can now be installed
   without the internet. The window that looks for Wi-Fi has a button for
   that there: Install without the internet, Alt+I. Before, the installer

@@ -628,11 +628,15 @@ Installing Sona
    chosen disk and installs Sona there. Check that it's the right disk:
    everything on it is gone afterwards. Sona needs a disk of 32 GB or
    more; a smaller one says so. Further on with Tab,
-   "Encrypt system" asks for a passphrase that you then type at each
-   start, and "Current" and "After" tell what is on the disk now and what
-   will be on it. When the disk has partitions already, there is more to
-   choose from. "Replace a partition" puts Sona in the place of one: pick
-   it with the arrow keys under "Current" (Tab alone picks nothing there).
+   "Encrypt system" asks for a passphrase. The computer then waits for it
+   at each start before it can speak, so there is nothing to hear: turn it
+   on, wait a minute, type the passphrase and press Enter. A wrong one
+   makes no sound either. If Sona doesn't speak three minutes later, type
+   it once more. "Current" and "After" tell what is on the disk now and
+   what will be on it. When the disk has partitions already, there is more
+   to choose from. "Replace a partition" puts Sona in the place of one:
+   pick it with the arrow keys under "Current" (Tab alone picks nothing
+   there).
    "Install alongside" makes one smaller, and puts Sona beside it: pick it
    in the same way, then Tab goes to the border between the two, and the
    arrow keys move it.

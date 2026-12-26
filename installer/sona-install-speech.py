@@ -5,7 +5,8 @@
 # (partitioning, formatting, installing), and Sona's patch to the installer
 # adds "SONA-SAY:" lines with the percentage while Sona is installed. This
 # reads that log and says each step once. The end is said too, and so is a
-# failed installation.
+# failed installation. A line "SONA-LOCKED" (calamares-spoken.patch) means
+# that the new computer has an encrypted disk.
 #
 # The screen reader says it, in its own voice: it hands over what it was
 # reading and goes on with that afterwards. Speech-dispatcher, which said it
@@ -45,8 +46,14 @@ PERCENT = re.compile(r"Installing Sona, (\d+) percent")
 # the installer writes the same words as a SONA-SAY line when the step that
 # installs Sona fails, and the same phrase twice in a row is said once.
 FAILED = "The installation failed. The installer's window says why."
-FINISHED = ("All done. Sona is ready. Press Alt+D to restart the computer, "
-            "and take out the USB stick while it starts again.")
+READY = "All done. Sona is ready."
+RESTART = "Press Alt+D to restart the computer, and take out the USB stick while it starts again."
+FINISHED = f"{READY} {RESTART}"
+# When the disk is encrypted. A computer that waits for the passphrase is
+# silent, and sounds like one that does not start. So this is said before
+# the key that restarts it.
+LOCKED = ("Your disk is encrypted. At each start the computer waits for the passphrase before it can speak: "
+          "wait a minute, type the passphrase, and press Enter.")
 CLOSED = ("The installer closed before it was finished, so Sona is not installed. "
           "To begin again, open Install Sona in the menu.")
 
@@ -62,8 +69,6 @@ STEPS = [
     ("delete partition", "Partitioning the disk."),
     ("resize", "Partitioning the disk."),
     ("format", "Formatting the disk."),
-    ("encrypt", "Setting up encryption."),
-    ("luks", "Setting up encryption."),
     ("mount", "Getting the disk ready."),
     ("nixos", "Installing Sona. This takes a while. Progress will be said as it goes."),
 ]
@@ -193,6 +198,7 @@ class Installation:
         self.say, self.clock = say, clock
         self.began = None       # when the first step started; None: nothing runs
         self.over = False       # it ended, well or not
+        self.locked = False     # the new computer will ask for a passphrase
         self.percent = None     # how far it was when it last said so
         self.spoke = 0
 
@@ -201,8 +207,9 @@ class Installation:
         # earlier try wrote was said then, and is not said again.
         starts = [n for n, line in enumerate(lines) if line.startswith(START)]
         if starts:
-            lines, self.began, self.over = lines[starts[-1]:], None, False
+            lines, self.began, self.over, self.locked = lines[starts[-1]:], None, False, False
         for line in lines:
+            self.locked = self.locked or "SONA-LOCKED" in line
             # After a failure Calamares writes down once more all that was
             # printed, with the sentences that were said long before.
             text = None if self.over else phrase(line)
@@ -215,7 +222,7 @@ class Installation:
                 self.began, self.over = None, True
             elif self.began is None:
                 self.began = self.spoke
-            self.say(text)
+            self.say(f"{READY} {LOCKED} {RESTART}" if text == FINISHED and self.locked else text)
 
     def quiet(self, runs):
         """Says something when it was quiet for too long. RUNS tells
