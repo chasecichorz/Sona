@@ -2560,6 +2560,55 @@ def app_update_notice():
         toast("Apps updated", text)
 
 
+# ----- newer versions that wait for the person's word -----
+
+# Nobody at Sona checks the programs of Sona Community, or on Arch those from
+# the AUR, and what they do can change with every version. So Sona never
+# brings a new one by itself: each time the person chooses. But an old
+# version makes no sound. So Sona says that there is a newer one, and where
+# to get it: with Check for updates, after an update of everything, and once
+# for each version in a notice, which comes once a week at most.
+WAITS_TOLD = os.path.expanduser("~/.local/state/sona/waits-told.json")
+WAITS_DAYS = 7
+
+
+def what_waits():
+    """In words, what waits for this person's word, or "". That it can't be
+    known now (no internet, mostly) is no error of what was asked for: an
+    update that worked must not be said to have failed."""
+    try:
+        return " ".join(words for _, words, _ in backend.waits_for_you())
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def tell_what_waits():
+    """The notice, in the person's session. A warning doesn't wait a week.
+    Gives back whether all is said: if not, it is to be tried again."""
+    import time
+    found = answering(backend.waits_for_you)
+    if not found:
+        return True
+    told = load_json(WAITS_TOLD, {})
+    told = told if isinstance(told, dict) else {}
+    known = {what for what in told.get("told") or [] if isinstance(what, str)}
+    last = told.get("time") if isinstance(told.get("time"), int) else 0
+    week = not 0 <= time.time() - last < WAITS_DAYS * 86400
+    new = [(about, words, warning) for about, words, warning in found
+           if not known.issuperset(about) and (warning or week)]
+    if not new:
+        return True
+    if not toast("Sona: a warning" if any(warning for *_, warning in new) else
+                 "Newer versions that wait for you", " ".join(words for _, words, _ in new)):
+        return False
+    # What isn't there any more needs no remembering.
+    known &= {what for about, *_ in found for what in about}
+    os.makedirs(os.path.dirname(WAITS_TOLD), exist_ok=True)
+    save_json(WAITS_TOLD, {"time": int(time.time()) if week else last,
+                           "told": sorted(known.union(*(about for about, *_ in new)))})
+    return True
+
+
 def app_updates_status():
     """What "sona app-updates" says."""
     state = load_app_state()
@@ -12753,22 +12802,36 @@ LAST_CHECK = os.path.join(STATE_DIR, "last-update-check")
 # Updates that were found and not installed ("Not now"): what they are, so
 # Sona Manager can show its Install pending updates button.
 PENDING_UPDATES = os.path.join(STATE_DIR, "updates-pending.json")
+# When a person was last told that a package on hold keeps the updates away.
+HOLDS_TOLD = os.path.join(STATE_DIR, "holds-told")
 WHERE_TO_UPDATE = ("To install them later, open Sona Manager, go to the Updates "
                    "category, and press Install pending updates.")
 
 
 def pending_updates():
-    """The updates found earlier and not installed yet, or [] if none."""
-    found = load_json(PENDING_UPDATES, [])
-    return found if isinstance(found, list) else []
-
-
-def set_pending_updates(changed):
+    """The updates found earlier and not installed yet, in words for the
+    button that installs them, or "" if there are none."""
+    found = load_json(PENDING_UPDATES, "")
+    if isinstance(found, list):  # as it was written until December 2026
+        found = ", ".join(str(name) for name in found)
+    if not found or not isinstance(found, str):
+        return ""
     try:
-        if changed:
+        when = os.path.getmtime(PENDING_UPDATES)
+    except OSError:
+        return ""
+    if backend.updated_since(when):
+        set_pending_updates("")
+        return ""
+    return found
+
+
+def set_pending_updates(words):
+    try:
+        if words:
             os.makedirs(STATE_DIR, exist_ok=True)
             with open(PENDING_UPDATES, "w") as f:
-                json.dump(list(changed), f)
+                json.dump(words, f)
         elif os.path.exists(PENDING_UPDATES):
             os.remove(PENDING_UPDATES)
     except OSError:
@@ -12777,16 +12840,17 @@ def set_pending_updates(changed):
 
 def toast(title, text):
     """A notification in the corner of the screen, which the screen reader
-    reads out; it needs no answer and goes away by itself."""
+    reads out; it needs no answer and goes away by itself. Gives back
+    whether the desktop took it."""
     try:
-        subprocess.run(["gdbus", "call", "--session",
-                        "--dest", "org.freedesktop.Notifications",
-                        "--object-path", "/org/freedesktop/Notifications",
-                        "--method", "org.freedesktop.Notifications.Notify",
-                        "Sona", "0", "", title, text, "[]", "{}", "10000"],
-                       capture_output=True, timeout=10)
+        return subprocess.run(["gdbus", "call", "--session",
+                               "--dest", "org.freedesktop.Notifications",
+                               "--object-path", "/org/freedesktop/Notifications",
+                               "--method", "org.freedesktop.Notifications.Notify",
+                               "Sona", "0", "", title, text, "[]", "{}", "10000"],
+                              capture_output=True, timeout=10).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
-        pass
+        return False
 
 
 def tour_open():
@@ -12914,11 +12978,12 @@ def google_notice_once(accounts):
 
 def show_whats_new_after_update():
     """If Sona updated and there are unseen entries in WHATS-NEW.txt, show a
-    plain accessible window with only those new entries."""
+    plain accessible window with only those new entries. Gives back the
+    program that shows it, or None."""
     unseen = unseen_whats_new(init_if_missing=True)
     if not unseen or not os.environ.get("DISPLAY"):
-        return
-    subprocess.Popen(
+        return None
+    return subprocess.Popen(
         [os.path.realpath(sys.argv[0]), "whats-new", "--window", "--unseen"],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, start_new_session=True,
@@ -13024,6 +13089,38 @@ def whats_new_window(unseen_only=False):
     return 0
 
 
+def answering(work):
+    """Does work(), which can take long, and gives back what it gives. Once
+    this program has shown a window, the accessibility bus knows it and asks
+    it things. It must go on answering there, or a screen reader waits for
+    it."""
+    if "gi.repository.Gtk" not in sys.modules:
+        return work()
+    import threading
+    from gi.repository import GLib
+    loop, came = GLib.MainLoop(), {}
+
+    def run():
+        try:
+            came["result"] = work()
+        except BaseException as e:  # noqa: BLE001  (handed on below)
+            came["error"] = e
+        GLib.idle_add(loop.quit)
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    loop.run()
+    thread.join()
+    if "error" in came:
+        raise came["error"]
+    return came["result"]
+
+
+def rest(seconds):
+    """Waits, and goes on answering the screen reader."""
+    import time
+    answering(lambda: time.sleep(seconds))
+
+
 def notify_at_login():
     """Run at login and stay running: wait a minute for the network, then
     check for updates, and say in a notification whether there are any. If
@@ -13034,12 +13131,16 @@ def notify_at_login():
     speak up when there is something to install."""
     import time
     clear_interrupted_assist()
-    note_session_system()
+    if on_arch():
+        if os.path.isdir("/run/archiso"):
+            return 0  # the install disc
+    else:
+        note_session_system()
     try:
         accounts = cloud_accounts()  # keeps the Google Drive note in the Cloud folder
     except OSError:
         accounts = []
-    if not flake():
+    if not on_arch() and not flake():
         return 0
     time.sleep(60)
     try:
@@ -13051,11 +13152,20 @@ def notify_at_login():
     except Exception:  # noqa: BLE001  (a notice must never stop the update check)
         pass
     try:
-        show_whats_new_after_update()
+        reading = show_whats_new_after_update()
     except Exception:  # noqa: BLE001
-        pass
+        reading = None
+    # One thing after the other. The rest are notices and questions, and one
+    # that comes while the screen reader starts on that window is not heard,
+    # and is not given again. (For ten minutes at most: a window left open
+    # must not hold them back all day.)
+    for _ in range(300):
+        if not reading or reading.poll() is not None:
+            break
+        rest(2)
     try:
-        guest_tools_offer()
+        if not on_arch():
+            guest_tools_offer()
     except Exception as e:  # noqa: BLE001  (nor must this)
         print(f"sona notify: the guest tools question didn't work: {e}", file=sys.stderr)
 
@@ -13071,13 +13181,22 @@ def notify_at_login():
             app_update_notice()
         except Exception as e:  # noqa: BLE001  (nor must this)
             print(f"sona notify: the app update notice didn't work: {e}", file=sys.stderr)
+
+    def waits_told():
+        """When this was asked, or 0 if that didn't work."""
+        try:
+            return time.time() if tell_what_waits() else 0
+        except Exception as e:  # noqa: BLE001  (nor must this; no internet, mostly)
+            print(f"sona notify: what waits for you can't be known now: {e}", file=sys.stderr)
+            return 0
     check(at_login=True)
     apps_told()
+    asked = waits_told()
     looked = time.monotonic()
     while True:
         # Every five minutes for the apps' notice, which only reads a file;
         # GitHub is asked once an hour at most.
-        time.sleep(300)
+        rest(300)
         apps_told()
         if time.monotonic() - looked < 3600:
             continue
@@ -13088,6 +13207,10 @@ def notify_at_login():
             due = True
         if due:
             check()
+        # Once a day too, or in an hour again if it didn't work. LAST_CHECK
+        # can't tell that: on Arch the check above mostly has nothing to do.
+        if not 0 <= time.time() - asked < 20 * 3600:
+            asked = waits_told()
 
 
 GUEST_TOOLS_ASKED = os.path.join(STATE_DIR, "guest-tools-asked.json")
@@ -13105,8 +13228,7 @@ def guest_tools_offer():
     The same for NVIDIA's own driver (since December 20, 2026 the install
     disc doesn't carry it): on a computer with an NVIDIA card it doesn't
     run on, the person is asked once whether to set it up."""
-    import time
-    guest = next((f for f in hardware_findings()
+    guest = next((f for f in answering(hardware_findings)
                   if f["id"].endswith("-guest") or f["id"] == "nvidia"), None)
     if not guest:
         return
@@ -13117,7 +13239,7 @@ def guest_tools_offer():
     for _ in range(120):  # not over the welcome tour (see check_once)
         if not tour_open():
             break
-        time.sleep(5)
+        rest(5)
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(GUEST_TOOLS_ASKED, "w") as f:
         json.dump(asked + [guest["id"]], f)
@@ -13159,22 +13281,37 @@ def check_once(at_login=False):
     """Check for updates once, and offer them if there are any. At login,
     also say when there are none."""
     import time
+    if not backend.time_to_ask():
+        return 0
     try:
-        changed = check_updates()
+        changed = answering(backend.updates)
     except RuntimeError:
         return 0  # no internet: try again in an hour
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(LAST_CHECK, "w") as f:
         f.write(str(int(time.time())))
     if not changed:
-        set_pending_updates(None)
+        set_pending_updates("")
         if at_login:
-            waiting = weekly_waiting()
+            waiting = answering(weekly_waiting)
             if waiting:
                 toast("Sona is up to date for Weekly updates",
                       waiting_words(waiting) + " To get them now: Sona Manager, Updates.")
+            elif backend.unchecked():
+                toast("Nothing to install was found", backend.unchecked())
             else:
                 toast("Sona is up to date", "There are no updates to install.")
+        return 0
+    words = answering(lambda: backend.what_is_new(changed))
+    stopped = backend.holds_in_the_way(changed)
+    if stopped:
+        # There is nothing to answer, so no window; and once a week is enough.
+        try:
+            told = time.time() - os.path.getmtime(HOLDS_TOLD) < 7 * 86400
+        except OSError:
+            told = False
+        if not told and toast("Updates are waiting", f"New versions of: {words}. {stopped}"):
+            write_file(HOLDS_TOLD, str(int(time.time())))
         return 0
     # Not over the welcome tour. At the very first login the tour is open
     # by now, and the question would take the keyboard in the middle of
@@ -13184,7 +13321,7 @@ def check_once(at_login=False):
     for _ in range(120):
         if not tour_open():
             break
-        time.sleep(5)
+        rest(5)
     if at_login:
         toast("Updates are available for Sona",
               "A window is asking whether to install them now.")
@@ -13195,7 +13332,7 @@ def check_once(at_login=False):
                           buttons=Gtk.ButtonsType.NONE,
                           text="Updates are available for Sona.")
     d.set_title("Sona updates")
-    d.format_secondary_text("New versions of: " + ", ".join(changed) +
+    d.format_secondary_text("New versions of: " + words +
                             ". Install them now? It can take a while, and asks "
                             "for your password.")
     d.add_button("_Not now", Gtk.ResponseType.NO)
@@ -13213,7 +13350,7 @@ def check_once(at_login=False):
         subprocess.Popen([me, "gui", "--update"], start_new_session=True)
         return 0
     # Not now: remember them, and say where to install them later.
-    set_pending_updates(changed)
+    set_pending_updates(words)
     d = Gtk.MessageDialog(message_type=Gtk.MessageType.INFO,
                           buttons=Gtk.ButtonsType.OK,
                           text="The updates were not installed.")
@@ -14581,6 +14718,38 @@ class NixOSBackend:
         return check_updates()
 
     @staticmethod
+    def time_to_ask():
+        """Whether the person should be asked about updates now (sona notify):
+        whenever there are some."""
+        return True
+
+    @staticmethod
+    def what_is_new(names):
+        """The parts that have new versions (updates), in words."""
+        return ", ".join(names)
+
+    @staticmethod
+    def waits_for_you():
+        """The newer versions that only come when the person asks (what_waits), and what else to
+        know about such programs: [(what it is about, words, a warning or not)]."""
+        community = community_module()
+        have = community.installed(forget=False)
+        return community.waiting(community.load_catalog(), have) if have else []
+
+    @staticmethod
+    def holds_in_the_way(names):
+        """What keeps these updates from being installed, in words: here
+        nothing does."""
+        return ""
+
+    @staticmethod
+    def updated_since(when):
+        """Whether the whole system was updated since then in another way, so
+        that updates noted then are old. Here the check of each day finds
+        that out."""
+        return False
+
+    @staticmethod
     def unchecked():
         """What the last check for updates could not look at, in words: nothing here (it is
         all or nothing on NixOS)."""
@@ -15213,10 +15382,13 @@ def cli(argv):
             return subprocess.run(["sona-wifi", *args]).returncode
         elif cmd == "check":
             print("Checking for updates.")
-            changed = backend.updates()
+            changed, mine = backend.updates(), what_waits()
+            if mine:
+                print(mine)
             if changed:
-                print("Updates are available for: " + ", ".join(changed) +
-                      "." + backend.update_hint)
+                stopped = backend.holds_in_the_way(changed)
+                print("Updates are available for: " + ", ".join(changed) + "."
+                      + (" " + stopped if stopped else backend.update_hint))
                 if backend.unchecked():
                     print(backend.unchecked())
                 return 10
@@ -15227,7 +15399,8 @@ def cli(argv):
                 print("Everything is up to date for Weekly updates. "
                       + waiting_words(waiting) + " " + WAITING_CLI)
             else:
-                print("Everything is up to date." if not backend.unchecked() else
+                print(("Everything else is up to date." if mine else "Everything is up to date.")
+                      if not backend.unchecked() else
                       "Nothing to update was found. " + backend.unchecked())
         elif cmd == "fingerprint":
             failed = False
@@ -16681,10 +16854,9 @@ def run_gui(update=False, tab=None, fix=None):
                      "changes category. F1 for keyboard help, F10 for the menus.",
                      speak=False)
             self.find.grab_focus()
-            if update and on_arch():
-                GLib.idle_add(lambda: self.check() and False)
-            elif update:
-                GLib.idle_add(lambda: self.start_update() and False)
+            if update:
+                # The question at login was answered with Install now.
+                GLib.idle_add(lambda: self.start_update(confirmed=True) and False)
 
         # ----- building -----
         def make_menu(self, title, items):
@@ -17562,7 +17734,7 @@ def run_gui(update=False, tab=None, fix=None):
             """Show Install pending updates only while updates are waiting."""
             waiting = pending_updates()
             self.pending_btn.set_label(
-                "Install pending updates: " + ", ".join(waiting) if waiting
+                "Install pending updates: " + waiting if waiting
                 else "Install pending updates")
             if not waiting and self.pending_btn.is_focus():
                 # The update was started with this button, and hiding the
@@ -17584,15 +17756,35 @@ def run_gui(update=False, tab=None, fix=None):
             self.start_update()
 
         def start_update(self, confirmed=False):
-            if on_arch() and not confirmed and not self.ask(backend.question("update", [])):
+            """confirmed: the person has just said yes to it, so another
+            question comes only when Arch has news: that can name a step to
+            do by hand first."""
+            if not on_arch():
+                self.update_everything()
                 return
+
+            def read(question, error):
+                if error:
+                    self.tell(question, True)
+                elif (confirmed and question == backend.update_question) or self.ask(question):
+                    self.update_everything()
+            # The news comes from the internet, which can take its time, and
+            # the window has to go on answering the screen reader.
+            self.work("Looking for Arch's news before the update.",
+                      lambda log: backend.question("update", []), read)
+
+        def update_everything(self):
             if self.no_password_needed():
                 start = ("Passwordless mode is on for your account, so starting "
                          "the updates now. This can take a while.")
             else:
                 start = ("Updating everything. This can take a while. You may be "
                          "asked for your password.")
-            self.work(start, self.as_root(["update"]), self.after_update)
+
+            def run(log):
+                result = self.as_root(["update"])(log)
+                return " ".join(filter(None, [result, what_waits()]))
+            self.work(start, run, self.after_update)
 
         def after_update(self, result, error):
             """Say how the update went. If part of it only takes effect after
@@ -17601,7 +17793,7 @@ def run_gui(update=False, tab=None, fix=None):
             self.refresh_mine()
             self.refresh_popular()
             if not error:
-                set_pending_updates(None)
+                set_pending_updates("")
             self.refresh_pending()
             if on_arch():
                 self.tell(result, error)
@@ -17642,28 +17834,35 @@ def run_gui(update=False, tab=None, fix=None):
                 return
 
             def look(log):
-                changed = backend.updates()
+                changed, mine = backend.updates(), what_waits()
+                if changed:
+                    return backend.what_is_new(changed), backend.holds_in_the_way(changed), None, mine
                 # On weekly updates, with nothing new this week: how many
                 # changes Daily updates already have.
-                return changed, (None if changed else weekly_waiting())
+                return "", "", weekly_waiting(), mine
 
             def found(result, error):
                 if error:
                     self.tell(result, True)
                     return
-                changed, waiting = result
-                if not changed:
-                    set_pending_updates(None)
+                words, stopped, waiting, mine = result
+                if not words:
+                    set_pending_updates("")
                     self.refresh_pending()
                     if waiting:
-                        self.offer_waiting(waiting)
+                        self.offer_waiting(waiting, mine)
                         return
-                    self.tell("Everything is up to date. There is nothing to install."
-                              if not backend.unchecked() else
-                              "Nothing to install was found. " + backend.unchecked(), False)
+                    self.tell("Nothing to install was found. " + " ".join(
+                              filter(None, [backend.unchecked(), mine])) if backend.unchecked() else
+                              mine + " Everything else is up to date." if mine else
+                              "Everything is up to date. There is nothing to install.", False)
                     return
                 text = "Updates are available."
-                detail = ("New versions of: " + ", ".join(changed) + ". Install them "
+                if stopped:
+                    self.tell(" ".join(filter(None, [f"{text} New versions of: {words}. {stopped}", mine])),
+                              False)
+                    return
+                detail = ("New versions of: " + words + ". Install them "
                           "now? It can take a while, and asks for your password.")
                 if on_arch():
                     detail += " This updates the entire Arch system."
@@ -17681,21 +17880,23 @@ def run_gui(update=False, tab=None, fix=None):
                 answer = d.run()
                 d.destroy()
                 if answer == Gtk.ResponseType.YES:
+                    # What waits for the person's word is said after it.
                     self.start_update(confirmed=True)
                     return
                 # Not now: keep them, show the button for them, and say where it is.
-                set_pending_updates(changed)
+                set_pending_updates(words)
                 self.refresh_pending()
-                self.tell("The updates were not installed. To install them later, go "
-                          "to the Updates category and press Install pending updates. "
-                          "The button is there now, after Check for updates.", False)
+                self.tell(" ".join(filter(None, [
+                    "The updates were not installed. To install them later, go "
+                    "to the Updates category and press Install pending updates. "
+                    "The button is there now, after Check for updates.", mine])), False)
             self.work("Checking for updates.", look, found)
 
-        def offer_waiting(self, waiting):
+        def offer_waiting(self, waiting, mine=""):
             """Nothing new for Weekly updates, but Daily updates have
             changes: say how many and when they come, and offer them now."""
             text = "Everything is up to date for Weekly updates."
-            detail = waiting_words(waiting) + " " + WAITING_GUI
+            detail = " ".join(filter(None, [waiting_words(waiting), WAITING_GUI, mine]))
             self.say(text + " " + detail, speak=False)
             d = Gtk.MessageDialog(transient_for=self, modal=True,
                                   message_type=Gtk.MessageType.INFO,

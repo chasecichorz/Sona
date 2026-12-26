@@ -8,7 +8,8 @@
 #
 # What it proves: without a stable branch nothing happens and it says how
 # to make one; passing checks move stable forward to the commit; failing
-# checks leave stable where it was and say why; a commit stable already
+# checks leave stable where it was and say why; checks that fail once and
+# pass the second time move it, and that is said; a commit stable already
 # has is nothing to do; a commit that is not on main, or a stable with
 # changes main lacks, is refused; and --dry-run pushes nothing.
 
@@ -60,11 +61,19 @@ git push --quiet origin main
 code=$(promote true "$c3")
 check "passing checks move stable to the commit" "$(is "$code:$(remote_stable)" "0:$c3")"
 
+check "and nothing is said about a second try" "$(is "$(grep -c 'the second' "$scratch/report")" 0)"
+
 c4=$(commit four)
 git push --quiet origin main
-code=$(promote false "$c4")
+code=$(promote 'echo tried >> tries; false' "$c4")
 check "failing checks leave stable where it was" "$(is "$code:$(remote_stable)" "1:$c3")"
 check "and say so" "$(grep -q 'did not pass' "$scratch/report" && echo yes || echo no)"
+check "after two tries, not more" "$(is "$(wc -l < tries)" 2)"
+rm -f tries
+code=$(promote '[ -e tries ] || { touch tries; false; }' --dry-run "$c4")
+check "what fails once and passes the second time passes" \
+  "$(is "$code:$(grep -c 'would move .* failed the first time and passed the second' "$scratch/report")" "0:1")"
+rm -f tries
 
 code=$(promote 'echo the checks ran > ran' --dry-run "$c4")
 check "a dry run runs the checks and pushes nothing" \

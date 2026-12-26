@@ -337,17 +337,23 @@ def repo_edit(text, op, name, extra=()):
         raise RuntimeError("Unknown change to the software sources.")
     return "".join(lines[:first] + block + lines[end:])
 def last_full_update():
-    """When pacman last started a full upgrade, from its log, or when the log begins (a new
-    computer). An aware datetime, or None without a log."""
+    """When pacman last carried out a full upgrade, from its log, or when the log begins (a new
+    computer). An aware datetime, or None without a log. pacman writes "starting" before it
+    looks for conflicts and asks whether to go on, so an upgrade that failed, or was answered
+    with no, has that line too: only one that was completed counts."""
     import datetime
-    first = last = None
+    first = started = last = None
     try:
         with open(PACMAN_LOG, errors="replace") as f:
             for line in f:
                 if first is None:
                     first = line
                 if "starting full system upgrade" in line:
-                    last = line
+                    started = line
+                elif "[PACMAN] Running '" in line:
+                    started = None
+                elif started and "transaction completed" in line:
+                    last, started = started, None
     except OSError:
         return None
     m = re.match(r"\[(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([+-]\d{4}|Z)?\]", last or first or "")
@@ -430,7 +436,7 @@ class ArchBackend:
                 "clean-schedule", "clean-scheduled", "clean-home-scheduled", "maker-pins",
                 "hold", "unhold", "holds", "try", "download-trial", "edition",
                 "add-deps", "add-built", "add-built-deps", "aur-find", "aur-add", "aur-updates",
-                "needs", "mic-effects", "app-updates", "repo", "repos",
+                "needs", "mic-effects", "app-updates", "notify", "repo", "repos",
                 "pacnew", "pacnews", "orphans", "unlock", "keyring-fix",
                 "mirrors", "mirror-list", "downgrade", "versions", "kernel", "kernels",
                 "firewall", "firewall-status",
@@ -493,6 +499,57 @@ class ArchBackend:
         many = len(self.left_out) > 1
         return (f"The software source{'s' if many else ''} {say_list(self.left_out)} did not work, so there may be "
                 f"more updates from {'them' if many else 'it'}.")
+
+    update_question = "Update the whole Arch system from its configured repositories?"
+    # Something of Arch is new nearly every day. "sona notify" asks about it once a week, as
+    # often as Sona's weekly release asks on NixOS.
+    ASK_DAYS = 7
+
+    def time_to_ask(self):
+        """Whether the person should be asked about updates now (sona notify)."""
+        import datetime
+        last = last_full_update()
+        now = datetime.datetime.now(datetime.timezone.utc)
+        return last is None or now - last >= datetime.timedelta(days=self.ASK_DAYS)
+
+    def what_is_new(self, names):
+        """The packages that have new versions, in words. There can be hundreds, so of many
+        it names five: programs in the menu, if there are any."""
+        if len(names) <= 5:
+            return say_list(names)
+        try:
+            menu = software().desktop_entries()
+        except (RuntimeError, OSError, subprocess.TimeoutExpired):
+            menu = {}
+        known = sorted(names, key=lambda name: name not in menu)[:5]
+        return f"{len(names)} packages, {say_list(sorted(known))} among them"
+
+    def waits_for_you(self):
+        """The newer versions in the AUR, as the NixOS side tells of those in Sona Community."""
+        rows = software().aur_outdated()
+        if not rows:
+            return []
+        many = len(rows) > 1
+        return [([f"{name} {new}" for name, _, new in rows],
+                 f"The AUR has {'newer versions' if many else 'a newer version'} of "
+                 f"{self.what_is_new([name for name, *_ in rows])}. You can update "
+                 f"{'them' if many else 'it'} in Sona Manager, All Software: Update AUR packages.", False)]
+
+    def holds_in_the_way(self, names):
+        """What keeps these updates from being installed, in words, or "". Sona stops the whole
+        update when a package on hold would change (transaction), so there is nothing to ask."""
+        held = sorted(self.holds().intersection(names))
+        if not held:
+            return ""
+        return (f"{say_list(held)} {'are' if len(held) > 1 else 'is'} on hold, and Arch can only be updated as a "
+                "whole, so nothing can be installed now. To update, release the hold: Sona Manager, Updates, "
+                "Hold a package or release a hold.")
+
+    @staticmethod
+    def updated_since(when):
+        """Whether the whole system was updated since then, also with pacman or an AUR helper."""
+        last = last_full_update()
+        return last is not None and last.timestamp() > when
 
     def updates(self):
         self.left_out = []
@@ -826,7 +883,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
             "add-built": f"Install {names}, built from the AUR?",
             "add-built-deps": f"Install {names}, built from the AUR as dependencies?",
             "remove": f"Remove {names} from this computer?",
-            "update": "Update the whole Arch system from its configured repositories?",
+            "update": ArchBackend.update_question,
             "snapshot": "Create a Snapper restore point for the root filesystem?",
             "undo": (f"Restore the entire system root from point {names} at the next boot? "
                      "Later changes to system files will be lost. Save your work first."),

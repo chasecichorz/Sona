@@ -351,6 +351,30 @@ means a free hidden display number such as :91 or :93, never :0.
   stayed: it kept the session "closing" (loginctl session-status shows
   what is left in the session's scope), so the person's user manager and
   sound server never stopped, and the login screen after them was silent.
+- Calls between two computers (WebRTC) need no ready-built library:
+  GStreamer's webrtcbin does them (gst-plugins-bad and libnice; Sona
+  Telegram's callengine.py). What it does not do for you:
+  - It does not listen to a stranger in between, who has another
+    certificate than the one that was told, but it sends your voice there
+    all the same. Compare the certificate yourself (the remote-certificate
+    of its DTLS transport), and keep the microphone off until it fits.
+  - A side that sends no sound, like a call on hold, still says that it is
+    there, but only every 2.5 to 7.5 seconds. Who calls it lost after four
+    seconds says "the connection is gone" for nothing.
+  - libnice ties its sockets to a network card. A helper program on the
+    same computer must listen on that card's address: 127.0.0.1 can't be
+    reached from there.
+- Nobody presses a key during a call, so the desktop switches the screen
+  off, locks it and goes to sleep in the middle of it. Ask it not to, for
+  as long as the call goes on (Gtk.Application.inhibit; on KDE
+  org.freedesktop.ScreenSaver).
+- A window that comes to the front by itself, like that of a call, comes
+  while the person types somewhere else. Let its plain keys do nothing for
+  a second, and as long as they go on typing: a space must not take the
+  call.
+- "Do not disturb" is each desktop's own: GNOME, MATE and Cinnamon keep it
+  in their settings, KDE's part for notices says it (Inhibited). A program
+  that speaks or rings by itself has to look (quiet.py in Sona Telegram).
 
 
 ## 4. Testing windows on a private display
@@ -815,6 +839,13 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   (Fedora's own desktop disc with Orca, keys typed on the machine's
   keyboard, its speech recorded and compared). Both need only Nix. For
   another program that is to work on Fedora, start from them.
+- A package for Fedora that brings its own package source (a .repo file)
+  has to make that source's key known as well, with rpmkeys --import after
+  the installation. Fedora's Software program can't ask about a key: then
+  it installs no updates at all, not even Fedora's own, and says nothing.
+  The list of keys is locked while the package is being installed, so it
+  has to happen a moment later (systemd-run in %posttrans; see
+  packaging/fedora/sona-telegram.spec in Sona Telegram).
 
 ### Sona on Arch in a hidden machine (tools/test-arch.py)
 
@@ -1346,6 +1377,18 @@ a virtual machine.
   fixes from everybody until somebody had mended Sona's changes to it. Such
   a check is told (an issue, and a job that fails, so that GitHub sends an
   email), and holds back nothing.
+- It must not hang on luck either. In one evening (December 25, 2026) three
+  tests failed once each while other work kept the computer busy, and none
+  of them because of the change that was checked. The shell's took a
+  silence of 80 milliseconds for the end of the answer, the dictation's
+  stopped the recording after a fixed time, and the microphone's played its
+  sound before the recorder listened. On a Monday, one such failure would
+  have kept the week's updates from most computers. So the weekly release and
+  the daily app list try what fails a second time, as the daily refresh does.
+  And a test waits until what it waits for is there, for a good while at
+  most, and never for a fixed time. To find such tests:
+  nix build -L --impure -f tools/busy-checks.nix runs them all while the
+  computer is kept busy, and names each one that fails.
 - Each way to install a program needs a way to update it. Sona Manager
   installed programs from Flathub, but those are in the person's home
   folder, where no update of the system comes, and nothing else updated
@@ -1354,7 +1397,9 @@ a virtual machine.
   no timer that did it. Nobody heard of either until somebody looked, on
   December 25, 2026: an old version makes no sound. So when you add a way
   to install, or write that something happens by itself, put an old one on
-  a machine and see it move.
+  a machine and see it move. And what must not update by itself, because
+  nobody at Sona checks it (community programs, the AUR), needs a word that
+  there is a newer one (waits_for_you in sona-tools/sona).
 - A program whose words you read may speak the person's language. Flatpak
   says "Updating" on an English computer and "wird aktualisiert" on a
   German one, where Sona then found nothing in its words. LC_ALL=C.UTF-8
@@ -1372,8 +1417,32 @@ a virtual machine.
   test had a real switch, so nobody saw it. checks/app-updates-vm-test.py
   has one now: a specialisation is a second system version that is there
   from the start, and its switch-to-configuration is the real one.
-
-
+- A part of Sona Manager that runs by itself on NixOS does not run on Arch
+  because it is in the program. "sona notify" asks about updates at login.
+  On Arch it was not in the list of commands that work there
+  (ArchBackend.commands), no package started it, and its first lines ended
+  it, because it looked for a flake.nix. So nobody on Arch heard that there
+  were updates. Three places, and each one alone keeps it silent. When you
+  add such a part, look at all three, and start it once in the Arch
+  container.
+- "starting full system upgrade" in /var/log/pacman.log does not say that
+  an upgrade was done. pacman writes it before it looks for conflicts and
+  asks whether to go on, so one that failed, or was answered with no, has
+  it too. Only "transaction completed" after it says so
+  (last_full_update in sona_arch.py).
+- A program that has shown a window is known to the accessibility bus from
+  then on. If it then only sleeps, it no longer answers there, and a
+  screen reader that asks it something waits. "Disabling unresponsive app"
+  from at-spi2-registryd names it. The same while it does something that
+  takes long, such as asking the internet. So do that beside GLib's main
+  loop (answering and rest in sona-tools/sona; work in Sona Manager's
+  window).
+- Two things that Sona says at the same moment are one thing said. At login
+  the notice about updated apps came in the same second as the window with
+  what is new, on Arch each time. The screen reader read the window, nobody
+  heard the notice, and a notice is given once. The log said that it was
+  given; only the recording showed that it could not be heard. So a thing
+  that comes by itself waits until the one before it is closed.
 - Look inside a big download that "only changes when its contents do".
   Open World's sounds were a fetchgit of the folder sounds, with
   sparseCheckout = [ "sounds" ]. That is Git's "cone mode", which always

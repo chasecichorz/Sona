@@ -21,6 +21,38 @@ December 25, 2026
   download, and 1 to 2 GB on the disk. If you have added none, nothing
   changes. To keep NixOS's older versions: Sona Manager, Settings, search
   for newest, and turn it off.
+- Sona now tells you when a program that never updates by itself has a
+  newer version. That is so for community programs, and on Arch for
+  those from the AUR, because nobody at Sona checks them: you choose
+  each time. Until now you only saw it when you opened their page.
+  Check for updates says it, an update of everything says it at its
+  end, and a short notice after you log in does: once for each version,
+  and once a week at most. It also says when a community program has
+  become one of Sona's own, which do update by themselves.
+- Sona Telegram 2.3 makes calls. Call, beside the name of a person in your
+  chat with them, calls them, and so does Alt+Shift+C. When somebody calls
+  you, it rings, a window comes to the front, and your screen reader says
+  who it is: Alt+Y takes the call, Alt+N does not. In a call, Alt+A
+  switches your microphone off and on, Alt+N hangs up, and Escape goes to
+  your chats while you talk on. With headphones they don't hear your
+  screen reader. Calls, in the main menu (F10), has the calls so far, and
+  Settings, Calls, says who may call you and has the ring, the microphone
+  and the speaker. You talk without a picture. Calls are new and were not
+  tried with every Telegram program there is. If one does not work, please
+  tell us what the other person uses (Sona Manager, Feedback). It comes
+  with your next update if you have Sona Telegram.
+- Sona on Arch now tells you when there are updates, as it does on
+  NixOS. Until now you had to look for them yourself. When your last
+  update of the whole system is a week old, a window asks after you log
+  in whether to update now. Not now is always fine: it asks again the
+  next day. A short notice also says which apps were updated by
+  themselves, and after an update of Sona a window reads you what is
+  new. To switch it off: Sona Manager, Startup Programs, Sona update
+  check.
+- After an update of Sona, a window reads you what is new when you log
+  in. The short notices, such as which apps were updated by themselves,
+  now wait until you have closed it. Until now they came at the same
+  moment, and nobody could hear them.
 - Brave, Sona's web browser, now comes with the daily app updates, also
   when your Sona updates weekly. Until now a new Brave came with NixOS,
   often some days after its release, and most computers had to wait for

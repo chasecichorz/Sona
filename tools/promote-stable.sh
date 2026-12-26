@@ -24,7 +24,8 @@
 #      (for tests). What is asked about the install disc is left out: no
 #      computer that runs Sona has the installer in it, so a fault there
 #      must not keep the updates from them. The daily refresh asks it, and
-#      says when it fails (tools/refresh-programs.py).
+#      says when it fails (tools/refresh-programs.py). What fails is tried
+#      a second time, and only that.
 #   6. stable is pushed forward to COMMIT (not with --dry-run).
 #
 # Exit status: 0 promoted (or nothing to do), 1 the checks failed, 2 wrong
@@ -57,10 +58,22 @@ run_checks() {
     bash -c "$SONA_PROMOTE_CHECKS"
     return
   fi
-  nix build --no-link --print-build-logs \
+  nix build --no-link --print-build-logs --keep-going \
     .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware \
     .#checks.x86_64-linux.linda-sources &&
     nix eval --raw .#sona-system.drvPath && echo
+}
+
+# Nothing is judged by one failure: a test that goes by the clock fails now
+# and then on a computer that is busy, and a download breaks off. That must
+# not keep the updates of a week from everybody. (What passed the first time
+# is in the Nix store, and is not run again.)
+chance=""
+passes() {
+  run_checks && return
+  echo "Something failed. It is tried a second time."
+  run_checks || return
+  chance=" Something failed the first time and passed the second; the log of this run says what."
 }
 
 commit=$(git rev-parse --verify --quiet "$commit^{commit}") || {
@@ -96,13 +109,13 @@ if ! git merge-base --is-ancestor "$stable" "$commit"; then
 fi
 
 echo "Checking $commit before it goes to stable (now at $stable)."
-if ! run_checks; then
+if ! passes; then
   report "Main at $commit did not pass Sona's checks, so stable stays at $stable. The log of this run says which check failed."
   exit 1
 fi
 
 if [ "$dry" = yes ]; then
-  report "Checks passed. Dry run: stable would move from $stable to $commit."
+  report "Checks passed. Dry run: stable would move from $stable to $commit.$chance"
   exit 0
 fi
 # A plain push only moves the branch forward; if someone moved stable in
@@ -111,5 +124,5 @@ if ! git push --quiet origin "$commit:refs/heads/stable"; then
   report "The checks passed, but stable could not be moved to $commit (it changed in the meantime, or the push was refused)."
   exit 3
 fi
-report "Stable is now at $commit (it was at $stable)."
+report "Stable is now at $commit (it was at $stable).$chance"
 exit 0

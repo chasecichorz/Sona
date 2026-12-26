@@ -173,15 +173,15 @@
   },
   "sona-telegram": {
     "name": "Sona Telegram",
-    "about": "Telegram in a window made for screen readers, laid out like Unigram: chats, groups and channels, several accounts, voice messages, reactions, polls, stickers, stories, files and all settings, with spoken notices of new messages. It gets Sona's Telegram API ID by itself",
+    "about": "Telegram in a window made for screen readers, laid out like Unigram: chats, calls, groups and channels, several accounts, voice messages, reactions, polls, stickers, stories, files and all settings, with spoken notices of new messages. It gets Sona's Telegram API ID by itself",
     "by": "Chase",
-    "version": "2.2.0",
+    "version": "2.3.0",
     "commands": [
       "sona-telegram"
     ],
     "repo": "sona-linux/sona-telegram",
-    "rev": "ce7014a8f85923d9d3721f1badab4cead03dc81e",
-    "hash": "sha256-o/qhL6/T5tlYtlA4xHhfqZqoXZfbC0mHvySmqrQ7Iio=",
+    "rev": "643bf4fd2e3f7b8db4574264ab09e07b25ff0eb9",
+    "hash": "sha256-bbmME1o+guIs3zWrNL4MVuLmPK2Z+C6cQkBazU/hsfU=",
     "with": "Sona Telegram and its login entry go. Your Telegram login and chats stay in ~/.local/share/sona-telegram."
   },
   "spell-buddy": {

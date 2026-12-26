@@ -78,6 +78,11 @@ jobs:
         run: |
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           tools/publish-app-pins.sh "$(git rev-parse HEAD)"
+          # A test that fails by chance is to be mended: it is shown on the
+          # page of this run.
+          if grep -q "failed the first time" "$SONA_PINS_REPORT"; then
+            echo "::warning::$(cat "$SONA_PINS_REPORT")"
+          fi
       - name: Close the issue about an earlier failed run
         if: success()
         env:

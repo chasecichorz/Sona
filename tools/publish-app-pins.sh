@@ -14,7 +14,8 @@
 #   1. COMMIT must be on origin's main: only what was merged goes out.
 #   2. The checks every pull request must pass (AGENTS.md), on COMMIT, but
 #      for those of the install disc, as for the weekly release
-#      (tools/promote-stable.sh says why). Another command can be given in
+#      (tools/promote-stable.sh says why), and what fails is tried a
+#      second time, as there. Another command can be given in
 #      SONA_PINS_CHECKS (for tests).
 #   3. The list of app versions is made (tools/app-pins.py make). If it
 #      names the same versions as the one on the app-pins branch, there is
@@ -63,10 +64,19 @@ run_checks() {
     bash -c "$SONA_PINS_CHECKS"
     return
   fi
-  nix build --no-link --print-build-logs \
+  nix build --no-link --print-build-logs --keep-going \
     .#checks.x86_64-linux.programs .#checks.x86_64-linux.hardware \
     .#checks.x86_64-linux.linda-sources &&
     nix eval --raw .#sona-system.drvPath && echo
+}
+
+# Nothing is judged by one failure (tools/promote-stable.sh says why).
+chance=""
+passes() {
+  run_checks && return
+  echo "Something failed. It is tried a second time."
+  run_checks || return
+  chance=" Something failed the first time and passed the second; the log of this run says what."
 }
 
 # computer FOLDER LIST: a computer on stable with every program Sona offers
@@ -243,7 +253,7 @@ if ! git merge-base --is-ancestor "$commit" FETCH_HEAD; then
 fi
 
 echo "Checking $commit before its app versions are published."
-if ! run_checks; then
+if ! passes; then
   report "Main at $commit did not pass Sona's checks, so its app versions were not published. The log of this run says which check failed."
   exit 1
 fi
@@ -268,7 +278,7 @@ else
 fi
 nothing_new() {
   if python3 "$here/app-pins.py" same "$scratch/old.json" "$scratch/app-pins.json"; then
-    report "The app versions of $commit are the ones published already. Nothing to do.$waiting"
+    report "The app versions of $commit are the ones published already. Nothing to do.$waiting$chance"
     exit 0
   fi
 }
@@ -316,7 +326,7 @@ if git fetch --quiet origin stable 2>/dev/null; then
 fi
 
 if [ "$dry" = yes ]; then
-  report "Checks passed. Dry run: the app versions of $commit would be published.$waiting"
+  report "Checks passed. Dry run: the app versions of $commit would be published.$waiting$chance"
   exit 0
 fi
 blob=$(git hash-object -w "$scratch/app-pins.json")
@@ -328,5 +338,5 @@ if ! git push --quiet origin "$new:refs/heads/app-pins"; then
   report "The checks passed, but the app versions could not be published (the push was refused)."
   exit 3
 fi
-report "Published the app versions of $commit on the app-pins branch.$waiting"
+report "Published the app versions of $commit on the app-pins branch.$waiting$chance"
 exit 0

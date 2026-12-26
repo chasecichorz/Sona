@@ -1664,9 +1664,9 @@
           # Sona Telegram by keyboard while Linda runs, in a virtual machine
           # nobody sees (checks/telegram-keys-test.py): that its keys arrive,
           # and what Linda says of the chats, the messages, the menus, new
-          # messages and a second account. Telegram is a stand-in inside the
-          # machine. Not run by GitHub; by hand, after a change to its window
-          # or a new Linda:
+          # messages, calls and a second account. Telegram is a stand-in
+          # inside the machine. Not run by GitHub; by hand, after a change to
+          # its window or a new Linda:
           #     nix build -L .#sona-telegram-keys-test
           sona-telegram-keys-test =
             let

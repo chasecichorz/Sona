@@ -1,13 +1,18 @@
 """Exercise Manager's distribution dispatch without running any package manager."""
 import contextlib
+import datetime
+import http.client
 import io
 import re
 import json
+import os
 import platform
 import tempfile
+import threading
 import runpy
 import subprocess
 import sys
+import time
 from pathlib import Path
 from unittest.mock import patch, Mock, MagicMock
 
@@ -54,7 +59,7 @@ assert invoke("arch", ["list"], "vim\n")[2] == [["pacman", "-Qqe"]]
 assert "None." in invoke("arch", ["list"], code=1)[1]
 status, text, commands = invoke("arch", ["check"], "vim 1 -> 2\n")
 assert status == 10 and "vim" in text and "sona update" in text
-assert commands == [["checkupdates"]]
+assert commands[0] == ["checkupdates"]
 assert invoke("arch", ["check"], code=2)[0] == 0
 assert invoke("arch", ["check"], code=1)[0] == 1
 for args in (["undo"], ["undo", "0"], ["undo", "-1"], ["update", "--ignore"],
@@ -687,11 +692,25 @@ reply = MagicMock()
 reply.__enter__.return_value = reply
 reply.read.return_value = FEED
 ask_update = "Update the whole Arch system from its configured repositories?"
+
+
+def full_update(when, done=True):
+    """What pacman writes down for one. An update that failed, or that the person did not want
+    after all, ends after the second line."""
+    lines = ["[PACMAN] Running 'pacman -Syu'", "[PACMAN] starting full system upgrade"]
+    lines += ["[ALPM] transaction started", "[ALPM] transaction completed"] if done else []
+    return "".join(f"[{when}] {line}\n" for line in lines)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     log = Path(tmp) / "pacman.log"
+    # The full update of December 22 came to nothing, and the program put on after it is no full
+    # update either: the news of December 21 is still to read.
     log.write_text("[2026-11-01T09:00:00-0600] [PACMAN] Running 'pacman -S base'\n"
-                   "[2026-12-10T09:00:00-0600] [PACMAN] starting full system upgrade\n"
-                   "[2026-12-11T09:00:00-0600] [PACMAN] Running 'pacman -S vim'\n")
+                   + full_update("2026-12-10T09:00:00-0600")
+                   + full_update("2026-12-22T09:00:00-0600", done=False)
+                   + "[2026-12-22T09:05:00-0600] [PACMAN] Running 'pacman -S vim'\n"
+                   "[2026-12-22T09:05:01-0600] [ALPM] transaction completed\n")
     with patch.dict(arch_globals, {"PACMAN_LOG": log}), \
             patch("urllib.request.urlopen", return_value=reply):
         text = arch.question("update", [])
@@ -701,7 +720,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "foo 2.0" in arch.question("add", ["vim"])
         assert arch.question("remove", ["vim"]) == "Remove vim from this computer?"
         # Updated since the news: nothing to read.
-        log.write_text("[2026-12-22T09:00:00+0000] [PACMAN] starting full system upgrade\n")
+        log.write_text(full_update("2026-12-22T09:00:00+0000"))
         assert arch.question("update", []) == ask_update
         # A new computer, never fully updated: the news since its log began.
         log.write_text("[2026-11-30T09:00:00-0600] [PACMAN] Running 'pacstrap'\n")
@@ -709,6 +728,203 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "foo 2.0" in text and "Older news" in text and text.index("foo 2.0") < text.index("Older news")
     with patch.dict(arch_globals, {"PACMAN_LOG": log}):
         assert arch.question("update", []) == ask_update  # offline
+
+# At login (sona notify) Arch's updates are asked about once a week, not each day that something
+# is new, and a few of the packages are named, not hundreds.
+with tempfile.TemporaryDirectory() as tmp:
+    log = Path(tmp) / "pacman.log"
+    now = datetime.datetime.now(datetime.timezone.utc)
+    with patch.dict(arch_globals, {"PACMAN_LOG": log}):
+        assert arch.time_to_ask()  # nobody knows when the last update was
+        for days, ask in ((8, True), (6, False)):
+            when = now - datetime.timedelta(days=days)
+            log.write_text(full_update(f"{when:%Y-%m-%dT%H:%M:%S}+0000")
+                           + full_update(f"{now:%Y-%m-%dT%H:%M:%S}+0000", done=False))
+            assert arch.time_to_ask() is ask, days
+assert arch.what_is_new(["vim"]) == "vim"
+menu = Mock(desktop_entries=Mock(return_value={"thunar": "", "firefox": ""}))
+with patch.dict(arch_globals, {"software": lambda: menu}):
+    said = arch.what_is_new(["acl", "bash", "curl", "dbus", "expat", "firefox", "thunar"])
+    assert said == "7 packages, acl, bash, curl, firefox and thunar among them", said
+
+
+class Enough(Exception):
+    """The first five minutes are over."""
+
+
+def notify(**parts):
+    """sona notify on Arch, up to its first look at the news of the apps."""
+    def nap(seconds):
+        if seconds == 300:
+            raise Enough
+    done = {name: Mock(return_value=[]) for name in (
+        "clear_interrupted_assist", "note_session_system", "cloud_accounts", "old_help_key_once",
+        "google_notice_once", "show_whats_new_after_update", "guest_tools_offer", "app_update_notice")}
+    done["toast"] = Mock(return_value=True)
+    done.update(parts)
+    with patch.dict(manager, done), patch("time.sleep", side_effect=nap):
+        try:
+            assert cli(["notify"]) == 0
+        except Enough:
+            pass
+    return done
+
+
+# Between its looks it only sleeps, until it has shown a window. From then on the accessibility
+# bus asks it things. So whatever takes long is done beside GLib's main loop, which answers.
+with patch("time.sleep") as sleep, patch.dict(sys.modules):
+    answering, here = manager["answering"], threading.current_thread()
+    sys.modules.pop("gi.repository.Gtk", None)
+    assert answering(threading.current_thread) is here
+    glib = Mock()
+    sys.modules.update({"gi": Mock(), "gi.repository": Mock(GLib=glib), "gi.repository.Gtk": Mock()})
+    loop = glib.MainLoop.return_value
+    assert answering(threading.current_thread) is not here
+    loop.run.assert_called_once_with()
+    glib.idle_add.assert_called_once_with(loop.quit)
+    manager["rest"](300)
+    sleep.assert_called_once_with(300)
+    for trouble in (RuntimeError("no internet"), SystemExit("no flake")):
+        try:
+            answering(Mock(side_effect=trouble))
+        except (RuntimeError, SystemExit) as e:
+            assert e is trouble
+        else:
+            raise AssertionError("the trouble was swallowed")
+    assert glib.idle_add.call_count == 4  # it never waits for good
+with tempfile.TemporaryDirectory() as tmp, \
+        patch.dict(manager, {"STATE_DIR": tmp, "LAST_CHECK": str(Path(tmp) / "last"),
+                             "PENDING_UPDATES": str(Path(tmp) / "pending")}):
+    with patch.object(arch, "time_to_ask", return_value=False), patch.object(arch, "updates") as look:
+        done = notify()
+        assert not look.called and not done["toast"].called
+        assert done["app_update_notice"].called and done["show_whats_new_after_update"].called
+        # These two are about NixOS's own ways.
+        assert not done["guest_tools_offer"].called and not done["note_session_system"].called
+        # While the window with what is new is open, nothing talks over it, for ten minutes at most.
+        for closed, looks in (([None, None, 0], 3), ([None] * 400, 300)):
+            window, told = Mock(poll=Mock(side_effect=closed)), []
+            notify(show_whats_new_after_update=Mock(return_value=window),
+                   app_update_notice=lambda window=window, told=told: told.append(window.poll.call_count))
+            assert told == [looks], told
+    with patch.object(arch, "time_to_ask", return_value=True), \
+            patch.object(arch, "updates", return_value=[]):
+        assert notify()["toast"].call_args.args[0] == "Sona is up to date"
+        with patch.object(arch, "left_out", ["friends"], create=True):
+            said = " ".join(notify()["toast"].call_args.args)
+            assert "Nothing to install was found" in said and "friends" in said, said
+        with patch("os.path.isdir", side_effect=lambda path: path == "/run/archiso"):
+            assert not notify()["app_update_notice"].called  # the install disc
+    # A package on hold stops every update of the whole system. Then there is nothing to ask: a
+    # notice says why, once a week, not at each login.
+    with patch.object(arch, "time_to_ask", return_value=True), \
+            patch.object(arch, "updates", return_value=["bash", "linda"]), \
+            patch.object(arch, "holds", return_value={"linda", "vim"}), \
+            patch.dict(manager, {"HOLDS_TOLD": str(Path(tmp) / "told")}):
+        notify(toast=Mock(return_value=False))  # nobody saw this one: it comes again
+        said = " ".join(notify()["toast"].call_args.args)
+        assert "bash and linda. linda is on hold" in said and "release the hold" in said, said
+        assert not notify()["toast"].called
+        os.utime(Path(tmp) / "told", (1, 1))
+        assert notify()["toast"].called
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            assert cli(["check"]) == 10
+        assert "linda is on hold" in said.getvalue() and "Run sona update" not in said.getvalue()
+        with patch.object(arch, "holds", return_value={"vim"}):
+            assert arch.holds_in_the_way(["bash", "linda"]) == ""
+    # What was found and not installed is kept for the button of the Updates page, until the
+    # system is updated, also in another way: with pacman in a terminal, say.
+    log, pending = Path(tmp) / "pacman.log", Path(tmp) / "pending"
+    with patch.dict(arch_globals, {"PACMAN_LOG": log}):
+        assert manager["pending_updates"]() == ""
+        manager["set_pending_updates"]("7 packages, vim among them")
+        os.utime(pending, (now.timestamp() - 3600,) * 2)
+        early = now - datetime.timedelta(hours=2)
+        log.write_text(full_update(f"{early:%Y-%m-%dT%H:%M:%S}+0000")
+                       + full_update(f"{now:%Y-%m-%dT%H:%M:%S}+0000", done=False))
+        assert manager["pending_updates"]() == "7 packages, vim among them"
+        log.write_text(full_update(f"{now:%Y-%m-%dT%H:%M:%S}+0000"))
+        assert manager["pending_updates"]() == "" and not pending.exists()
+        pending.write_text('["bash", "vim"]')  # as Sona wrote it before
+        os.utime(pending, (now.timestamp() + 60,) * 2)
+        assert manager["pending_updates"]() == "bash, vim"
+
+# The AUR's newer versions are never built by themselves, so they are said: in Check for updates,
+# after an update, and in a notice once for each version, once a week at most.
+aur = Mock(aur_outdated=Mock(return_value=[("google-chrome", "142.0-1", "143.0-1")]))
+with patch.dict(arch_globals, {"software": lambda: aur}), tempfile.TemporaryDirectory() as tmp:
+    said = manager["what_waits"]()
+    assert said == ("The AUR has a newer version of google-chrome. You can update it in Sona "
+                    "Manager, All Software: Update AUR packages."), said
+    with patch.object(arch, "updates", return_value=[]), \
+            contextlib.redirect_stdout(io.StringIO()) as out:
+        assert cli(["check"]) == 0
+    assert said in out.getvalue() and "Everything else is up to date." in out.getvalue(), out.getvalue()
+    with patch.dict(manager, {"WAITS_TOLD": str(Path(tmp) / "told"), "toast": Mock(return_value=True)}):
+        def told():
+            """What the notice says now, or None."""
+            manager["toast"].reset_mock()
+            manager["tell_what_waits"]()
+            return manager["toast"].call_args and manager["toast"].call_args.args[1]
+        manager["toast"].return_value = False
+        assert told() == said and manager["tell_what_waits"]() is False
+        manager["toast"].return_value = True  # nobody saw it until now
+        assert told() == said and told() is None and manager["tell_what_waits"]() is True
+        aur.aur_outdated.return_value = [("google-chrome", "142.0-1", "144.0-1")]
+        assert told() is None  # a newer one still, in the same week
+        week = json.loads((Path(tmp) / "told").read_text())
+        (Path(tmp) / "told").write_text(json.dumps(dict(week, time=week["time"] - 8 * 86400)))
+        assert told() == said and told() is None
+        aur.aur_outdated.return_value = []
+        assert told() is None
+    # Whatever goes wrong with asking, an update that worked isn't said to have failed.
+    for trouble in (RuntimeError("no internet"), KeyError("rev"), http.client.IncompleteRead(b"")):
+        aur.aur_outdated.side_effect = trouble
+        assert manager["what_waits"]() == "", trouble
+
+# On NixOS the same of Sona Community. It looks at any moment, so it must forget nothing (installed).
+shop = Mock(installed=Mock(return_value={"hello": {"rev": "a"}}),
+            waiting=Mock(return_value=[(["hello b"], "Sona Community has a newer version of hello.", False)]))
+with patch.dict(manager, {"community_module": lambda: shop, "backend": manager["NixOSBackend"]()}):
+    assert manager["what_waits"]() == "Sona Community has a newer version of hello."
+    shop.installed.assert_called_once_with(forget=False)
+    shop.waiting.assert_called_once_with(shop.load_catalog.return_value, shop.installed.return_value)
+    shop.installed.return_value = {}  # nobody asks GitHub for a computer that has none
+    assert manager["what_waits"]() == "" and shop.load_catalog.call_count == 1
+
+
+def asked_after(hours, *answers):
+    """The hours of a login that long in which it is asked what waits, when the first times go so."""
+    start, clock, asked, answers = time.time(), [0], [], list(answers)
+
+    def nap(seconds):
+        clock[0] += seconds
+        if clock[0] > hours * 3600:
+            raise Enough
+
+    def tell():
+        asked.append(round(clock[0] / 3600))
+        answer = answers.pop(0) if answers else True
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    quiet = {name: Mock(return_value=[]) for name in (
+        "clear_interrupted_assist", "cloud_accounts", "old_help_key_once", "google_notice_once",
+        "show_whats_new_after_update", "app_update_notice", "check_once")}
+    with patch.dict(manager, quiet | {"tell_what_waits": tell}), patch("time.sleep", nap), \
+            patch("time.time", lambda: start + clock[0]), patch("time.monotonic", lambda: clock[0]), \
+            contextlib.redirect_stderr(io.StringIO()):
+        try:
+            cli(["notify"])
+        except Enough:
+            return asked
+
+
+# Once a day while the person is logged in, and in the next hour again if it didn't work. (Tied to
+# the clock of the update check, it was once an hour on Arch, where that one mostly rests.)
+assert asked_after(50) == [0, 20, 40], asked_after(50)
+assert asked_after(50, OSError("no internet"), False) == [0, 1, 2, 22, 42]
 
 # Package upkeep with no terminal: new versions of settings files (.pacnew), pacman's lock and
 # the package keys.

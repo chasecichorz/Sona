@@ -3559,7 +3559,9 @@ few minutes. A message tells you when they are done.
 When you log in, Sona checks for updates once a day. If there are any, a
 window asks whether to update now. Choose Update now, or Not now to be
 asked again tomorrow. To check yourself: Check for Updates in Sona
-Manager's Actions menu, or sona check in a terminal.
+Manager's Actions menu, or sona check in a terminal. (On Arch something is
+new nearly every day, so there the window comes once a week: when your last
+update of the whole system is seven days old.)
 
 Sona Manager on Arch Linux
 
@@ -3602,8 +3604,10 @@ AUR packages are built on this computer, as you and never as root, from
 recipes (PKGBUILDs) that anyone can write and nobody checks. Read its AUR
 recipe shows the recipe before you build it. What an AUR package needs
 from the repositories is installed first, then the AUR packages it needs,
-then the package. Update AUR packages builds the newer versions. In a
-terminal: sona aur-find WORDS, sona aur-add NAME, sona aur-updates, and
+then the package. Update AUR packages builds the newer versions. An
+update of everything does not, but Sona Manager says after it when the AUR
+has newer ones, and a notice after you log in does, once a week at most. In
+a terminal: sona aur-find WORDS, sona aur-add NAME, sona aur-updates, and
 sona needs NAME for what a package needs.
 
 Recommended Services and All Services change what starts at the next
@@ -3638,8 +3642,10 @@ for details of the last transaction. AUR helpers are outside this tool.
 
 Use Updates to hold a package that breaks speech. Or type sona hold NAME,
 sona holds and sona unhold NAME. If a held package would change, Manager
-stops the entire transaction. Running pacman outside Manager bypasses
-these holds. Nightly updates are off unless you turn them on in Services.
+stops the entire transaction, so nothing else is updated either. A notice
+after you log in tells you so, once a week, until you release the hold.
+Running pacman outside Manager bypasses these holds. Nightly updates are
+off unless you turn them on in Services.
 
 Recovery is optional. Without a configured Snapper root, there are no
 automatic restore points. With a Btrfs root config, Manager makes one
@@ -3759,8 +3765,11 @@ profile), not for everyone on the computer, and need no password. If one
 has a window, it is in the menu. Enter installs the selected program,
 Delete removes it. Updates are offered on the page, never made by
 themselves. If the Sona team takes a program down, Sona Manager warns
-you and offers to remove it. The list is kept, so it still shows when
-GitHub can't be reached.
+you and offers to remove it. You hear of both without opening the page:
+Check for updates says it, and so does a notice after you log in, once
+for each version and once a week at most (a warning comes at once). The
+same goes for a program that Sona now has as its own. The list is kept,
+so it still shows when GitHub can't be reached.
 
 Submit a program, on the same page, adds your own. Fill in its name, one
 line about it, your name and the address of its public GitHub
@@ -3959,12 +3968,21 @@ own page on GitHub says how to get it there.
   The main menu, or Control+Shift+1, 2 and so on, goes to another. New
   messages of all are said, with the name of the account; Settings,
   Accounts, can switch that off, and logs out of one.
+- Calls: Call, beside the name of a person in your chat with them, or
+  Alt+Shift+C, calls them. When somebody calls you, it rings, a window
+  comes to the front, and your screen reader says who it is. Alt+Y takes
+  the call, Alt+N does not, or hangs up; Alt+A switches your microphone
+  off and on; F2 says how the call is; Escape goes to your chats while you
+  talk on. With headphones they don't hear your screen reader. Calls, in
+  the main menu, has all calls so far. Settings, Calls: who may call you,
+  whether it rings here, the microphone and the speaker. You talk without
+  a picture.
 - New messages: the one in the chat you are reading is read out; one in
   another chat gets your sound pack's message sound and a spoken notice.
   Muted chats stay quiet. Settings, Notifications and sounds: say new
   messages of all chats, only private chats, or none, and the sound on or
   off. Do not disturb (Super+Control+N, or its box in the Notifications
-  window) silences it too.
+  window) silences it too, and calls don't ring then.
 - While its window is in front, others see you online, as with every
   Telegram program.
 - It starts when you log in, so notices come while its window is
@@ -3974,7 +3992,7 @@ own page on GitHub says how to get it there.
 - Your login and chats are in ~/.local/share/sona-telegram, which only
   you can read. Nothing is logged with message text. A passcode can lock
   the window: Settings, Privacy and security.
-- Not in it yet: calls.
+- Not in it yet: video in calls, and the voice chats of groups.
 
 Berry Burst Radio
 -----------------
