@@ -732,15 +732,15 @@ https://github.com/sona-linux/sona-linux-installer/releases.
    it needs a UEFI computer with a GPT disk, Secure Boot off (a sighted
    helper switches it off in the firmware settings; the program can
    restart straight into them), the charger plugged in, the internet for
-   the download, and about 11 GB free on drive C.
+   the download, and about 7 GB free on drive C.
 2. Choose "Next to Windows" (pick how many gigabytes Sona gets, at least
    40) or "Replace Windows" (it asks twice, naming the disk, and offers to
    copy your Documents, Desktop, Music, Pictures, Videos and Downloads to
    a USB drive first). Then your user name, password and computer name.
    If Windows is on Wi-Fi, it offers to carry that network over to Sona.
-3. It downloads Sona's install disc (about 6 GB, from sonalinux.com) and
+3. It downloads Sona's install disc (about 5 GB, from sonalinux.com) and
    checks its fingerprint, reads you a summary, and only then changes
-   anything: it shrinks drive C with Windows' own tools, makes a 9 GB
+   anything: it shrinks drive C with Windows' own tools, makes a 6 GB
    partition called SONAWIN, copies the disc onto it, deletes the download
    from drive C, and adds a startup entry used once. If anything goes
    wrong before the restart, it puts everything back.

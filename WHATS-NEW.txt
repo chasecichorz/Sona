@@ -10,6 +10,11 @@ says.
 December 26, 2026
 -----------------
 
+- There are new install discs on sonalinux.com, the regular one and the
+  big one, and a new Sona Linux Installer for Windows. They have all that
+  is described below as coming with the next install disc. If you have an
+  older disc on a USB stick, write the new one before you install Sona on
+  another computer. A computer that runs Sona already needs no disc.
 - Sona Telegram 2.4 has the voice chats of groups, where many people talk
   with each other, and the live streams of channels. Your list of chats
   says "voice chat now" when one goes on. Open the group and press Join
