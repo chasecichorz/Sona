@@ -2348,8 +2348,12 @@ def do_update_apps(log, scheduled=False, waiting=False):
         if waiting and not state.get("waiting"):
             return "No app is waiting to be updated."
         try:
-            plan = backend.update_apps(log, lambda files: apps_open(files, match=files_match))
+            plan = backend.update_apps(log, lambda files: apps_open(files, match=files_match),
+                                       state["waiting"] if waiting else None)
         except RuntimeError as e:
+            # One that can't be installed is not tried every half hour: each time makes a restore point.
+            state["waiting"] = [name for name in state.get("waiting") or () if name not in backend.stuck]
+            save_app_state(state)
             if not scheduled:
                 raise
             return str(e) + " The apps are tried again tomorrow."

@@ -857,7 +857,7 @@ with tempfile.TemporaryDirectory() as tmp:
         try:
             update_apps()  # none of them can be installed: that is no "tries again"
         except RuntimeError as e:
-            assert "conflicting files" in str(e), e
+            assert "conflicting files" in str(e) and arch.stuck == ["sona-jukebox"], (e, arch.stuck)
         else:
             raise AssertionError("nothing was said")
         # An error after the change (a hook that failed) is said, and nothing is done twice for it.

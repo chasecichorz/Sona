@@ -1213,6 +1213,8 @@ b.query = fake_query
 def fake_change(action, args, log, without=()):
     ran["change"].append((action, list(args), list(without)))
     b.stuck = [name for name in args if name in cannot]
+    if b.stuck == args:
+        raise RuntimeError("Pacman failed.")
     return "Updated."
 
 
@@ -1266,6 +1268,30 @@ plan = b.update_apps(lambda line: None, lambda files: {"sona-media-center"})
 check("Arch: a source that has no list is left out, and holds back no app",
       ran["flags"] == {("-Qu", "without jenux"), ("-S", "without jenux")}
       and ran["change"] == [("update-apps", ["sona-jukebox", "talking-maps"], ["jenux"])])
+
+
+def half_hourly(bad=()):
+    """The half-hourly run, while Sona Media Center and Sona Jukebox wait, and only the first is
+    still open: what it tried, what waits after it, and what it said."""
+    m.save_app_state({"waiting": ["sona-jukebox", "sona-media-center"]})
+    ran["change"] = []
+    cannot.clear(), cannot.update(bad)
+    was = m.on_arch, m.backend, m.apps_open
+    m.on_arch, m.backend = (lambda: True), b
+    m.apps_open = lambda files, match: {"sona-media-center"}.intersection(files)
+    try:
+        said = m.do_update_apps(lambda line: None, scheduled=True, waiting=True)
+    finally:
+        m.on_arch, m.backend, m.apps_open = was
+    return [names for _, names, _ in ran["change"]], m.load_app_state()["waiting"], said
+
+
+check("Arch: every half hour, only the apps that were open are looked at",
+      half_hourly()[:2] == ([["sona-jukebox"]], ["sona-media-center"]))
+tried, waits, said = half_hourly(["sona-jukebox"])
+check("Arch: one that can't be installed is not tried again every half hour, with a restore point each time",
+      tried == [["sona-jukebox"]] and waits == ["sona-media-center"] and said.endswith("again tomorrow."))
+cannot.clear()
 try:
     b.validate("update-apps", ["glibc"])
     refused = False

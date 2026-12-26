@@ -1147,17 +1147,18 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
         that there is, so that one that can't be installed (another package has a file of it,
         say) stops no other. Those that could not are in self.stuck. An error that came after
         the change ends it: nothing is left to try, and the person has to hear of it."""
-        try:
-            return self.transaction("update-apps", names, log, without=without)
-        except ChangedWithError:
-            raise
-        except RuntimeError:
-            if len(names) == 1:
+        if len(names) > 1:
+            try:
+                return self.transaction("update-apps", names, log, without=without)
+            except ChangedWithError:
                 raise
+            except RuntimeError:
+                pass
         warning = False
         for name in names:
             try:
-                warning = self.transaction("update-apps", [name], log, without=without, again=True) or warning
+                warning = self.transaction("update-apps", [name], log, without=without,
+                                           again=len(names) > 1) or warning
             except ChangedWithError:
                 raise
             except RuntimeError as e:
@@ -1641,20 +1642,21 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                   env=dict(os.environ, LC_ALL="C")).returncode == 0
 
-    def update_apps(self, log, in_use):
+    def update_apps(self, log, in_use, only=None):
         """Update the installed Sona app packages that are not open, from
         Sona's repository, without the rest of Arch. in_use({package: its
-        files}) says which are open. An app whose new version needs newer
-        parts of the rest of Arch waits for the next full update. Returns
-        {"update": [...], "open": [...], "failed": [...] (those that wait
-        for that), "later": [...] (those that could not be fetched or
-        installed now)}."""
+        files}) says which are open. only: look at no others than these.
+        An app whose new version needs newer parts of the rest of Arch waits
+        for the next full update. Returns {"update": [...], "open": [...],
+        "failed": [...] (those that wait for that), "later": [...] (those
+        that could not be fetched or installed now)}."""
         if PENDING.exists():
             raise RuntimeError("A restore point has been selected. Restart before making more changes.")
+        self.stuck = []
         # Before all else: whoever has no lists is sent here to get them (NO_LISTS_YET).
         self.fetch_missing_lists(log)
         apps = app_packages()
-        mine = [n for n in self.query(["pacman", "-Qq"]) if n in apps]
+        mine = [n for n in self.query(["pacman", "-Qq"]) if n in apps and (only is None or n in only)]
         result = {"update": [], "open": [], "failed": [], "later": []}
         if not mine:
             return result
