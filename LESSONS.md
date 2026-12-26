@@ -503,6 +503,44 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - GIO hands a link of an unknown scheme to GApplication's open as
   "scheme:///path?query" ("postroom:open?..." came as
   "postroom:///open?..."). Parse it with urlsplit, not by its start.
+- In a GTK 3 dialog, Enter in a list box presses the dialog's default
+  button; the row is not activated. So the button must take the row that
+  has the keyboard, not the one that was selected before.
+- A page that is drawn anew must put back the selected row of its lists.
+  Sona Telegram's page of blocked people lost it, and its button then
+  worked on the first person instead of the chosen one. Test it: choose
+  the second row, make the page draw itself again, press the button, and
+  look at what was asked for.
+- An empty GTK list box takes no keyboard, so a person who tabs there
+  hears nothing. While it is empty, set_can_focus(True), and let it say
+  why it is empty.
+- When a check box or a choice asks a server and the server says no, put
+  the box back to what it was, or it tells the person a lie.
+- A program that is registered for a kind of link (tg:, mailto:) must
+  never give a link of that kind that it does not know to xdg-open: the
+  desktop hands it right back, for ever.
+- Tests that say "today" or "tomorrow" fail around midnight, and in the
+  Nix sandbox midnight is UTC's. Give the whole test a time zone in which
+  it is three in the afternoon now, such as TZ=TST-5:30 (clock_at in
+  tests/driver.py of Sona Telegram).
+- A stand-in for a server or a library only proves what you believed
+  about it. Sona Telegram's checks every request and every answer against
+  the library's own description (tests/tl.py), and all requests of the
+  tests were given to the real library with nobody logged in, which says
+  which it can't read. Both found mistakes that every test had passed.
+- Let the stand-in hold back its answers when the test says so, and go on
+  using the window meanwhile. Late answers that came to the wrong page,
+  and pages that stayed empty, were found only that way.
+- A made-up new message must be newer than everything that was read, also
+  by its number. The listening test sent one with an old number: the
+  program rightly said nothing, and the test looked broken.
+- The Nix sandbox is the barest computer there is: no icons, no list of
+  file types, no sound. A window test in "nix flake check" finds what a
+  package forgets to bring along.
+- A GStreamer bus watch and its handler have to be taken off when a
+  player stops, or its files stay open. AAC sound, which most videos
+  have, needs gst-libav; without it the pipeline ends as if it had played,
+  so tell "it ended" from "it can't be played".
 
 
 - A program made with Qt (the installer is one) has faults of its own:
@@ -744,6 +782,19 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
   sparse qcow2 of 60 GB.
 - Every network install uses about twenty of GitHub's unsigned requests
   (section 8). Do not run several in a row.
+- For sendkey, the context menu key is called "compose".
+- xdotool sends Alt+F2 when it is asked for F2 on some newer keyboard
+  descriptions (Fedora 44). Press function keys by their key code there.
+- When speech is recorded, also print what the program itself says it
+  said (a test log). Whisper loses its way in single letters that a
+  screen reader echoes while text is typed, and only the two together
+  show whether the program or the listening went wrong.
+- A real Fedora, hidden: Sona Telegram's repository has
+  tools/test-fedora.py (Fedora's cloud image: builds the RPM, installs it
+  with dnf, runs the tests there) and tools/test-fedora-speech.py
+  (Fedora's own desktop disc with Orca, keys typed on the machine's
+  keyboard, its speech recorded and compared). Both need only Nix. For
+  another program that is to work on Fedora, start from them.
 
 ### Sona on Arch in a hidden machine (tools/test-arch.py)
 
