@@ -23,6 +23,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
@@ -177,7 +178,7 @@ class Machine:
             "qemu-system-x86_64", *kvm, "-machine", "q35,smm=on,pcspk-audiodev=a",
             "-m", str(memory), "-smp", str(cores), "-display", "none", "-vga", "std",
             "-audiodev", "none,id=a", "-device", "intel-hda", "-device", "hda-output,audiodev=a",
-            *uefi, *plugged_in, "-nic", "user,model=e1000e" if network else "none",
+            *uefi, *plugged_in, "-nic", "user,model=virtio-net-pci" if network else "none",
             "-device", "virtio-rng-pci", "-device", "virtio-serial-pci",
             "-chardev", "socket,id=agent,path=a,server=on,wait=off",
             "-device", "virtserialport,chardev=agent,name=org.qemu.guest_agent.0",
@@ -315,6 +316,7 @@ class Machine:
 
     def turn_off(self, limit=90):
         """As a person does it, so that the disk is written out."""
+        self.picture(self.name)
         if self.record:
             self.monitor("stopcapture 0")
             self.record = False
@@ -397,14 +399,26 @@ def heard(wav):
     model = next((m for m in models if m.exists()), None)
     if model is None:
         return None
-    # Whisper makes little of long silences, so they are cut short.
-    small = wav.with_suffix(".16k.wav")
-    subprocess.run(["sox", wav, "-r", "16000", "-c", "1", "-b", "16", small,
-                    "silence", "-l", "1", "0.1", "1%", "-1", "1.5", "1%"], check=True, stderr=subprocess.DEVNULL)
-    # One at a time: several at once, beside the machines, have failed.
-    with LISTENING:
-        done = subprocess.run(["whisper-cli", "-m", model, "-f", small, "-mc", "0", "-nt", "-np", "-l", "en", "-t", "8"],
-                              capture_output=True, text=True)
+    with tempfile.TemporaryDirectory() as folder:
+        # Each part between two silences by itself: whisper makes nothing of
+        # speech that comes after music, such as the sound that Sona starts with.
+        subprocess.run(["sox", "-D", wav, "-r", "16000", "-c", "1", "-b", "16", f"{folder}/part.wav",
+                        *"silence 1 0.1 1% 1 1.0 1% : newfile : restart".split()],
+                       check=True, stderr=subprocess.DEVNULL)
+        parts = []
+        for part in sorted(Path(folder).iterdir()):
+            # (A second is 32000 bytes. What is shorter than a third is a beep.)
+            if part.stat().st_size > 10000:
+                # Louder, and slower: Linda speaks faster than whisper is used to.
+                clear = part.with_suffix(".clear")
+                subprocess.run(["sox", "-D", part, "-t", "wav", clear, "tempo", "-s", "0.75", "norm", "-3"], check=True)
+                parts += ["-f", clear]
+        if not parts:
+            return ""
+        # One at a time: several at once, beside the machines, have failed.
+        with LISTENING:
+            done = subprocess.run(["whisper-cli", "-m", model, *parts, "-mc", "0", "-nt", "-np", "-l", "en", "-t", "8"],
+                                  capture_output=True, text=True)
     if done.returncode != 0:
         raise RuntimeError(f"whisper stopped with {done.returncode}: {done.stderr[-800:]}")
     return " ".join(done.stdout.split())
