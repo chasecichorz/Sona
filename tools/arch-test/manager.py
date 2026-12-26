@@ -5,8 +5,10 @@ into the machine's own X server, and what has the keyboard read from the accessi
 
     manager.py check   Control+Alt+H opens Sona Manager on Get Support. Alt and a category's
                        letter go to Updates, Speech, Installed Programs and System, and Tab
-                       goes into each. Then, in Updates: Check for updates, Install now, the
-                       password in the password window, and the update's own result.
+                       goes into each. In All Software the first line gets the lists of Arch's
+                       programs, which a computer fresh from the disc does not have. Then, in
+                       Updates: Check for updates, Install now, the password in the password
+                       window, and the update's own result.
     manager.py check apps-first
                        the same, but in Updates first the update (which a Sona Manager from
                        before December 24, 2026 stops), then Update apps now, with the
@@ -36,7 +38,7 @@ from gi.repository import Atspi, GLib  # noqa: E402
 
 # X key codes of a US keyboard (evdev): the keys this test types.
 KEYS = {"control": 37, "alt": 64, "shift": 50, "tab": 23, "return": 36, "escape": 9,
-        "space": 65, "f4": 70, "a": 38, "e": 26, "h": 43, "i": 31, "k": 45, "n": 57,
+        "space": 65, "f4": 70, "a": 38, "e": 26, "h": 43, "i": 31, "k": 45, "l": 46, "n": 57,
         "t": 28, "y": 29, "d": 40, "down": 116, "up": 111, "home": 110}
 MODIFIERS = ("control", "alt", "shift")
 failures = []
@@ -276,6 +278,45 @@ def catch_up_last():
             return (f.read().strip().splitlines() or [""])[-1]
     except OSError:
         return ""
+
+
+def all_software():
+    """All Software on a computer fresh from the disc. Without the lists of Arch's programs, its
+    first line gets them, and none of Sona's picks may be said to be missing: until December 26,
+    2026 all of them were. When the computer has its lists already, there is no such line."""
+    node = go("l", "All Software")
+    if node is None:
+        return
+    fresh = not os.path.exists("/var/lib/pacman/sync/core.db")
+    say("this computer", "has no lists of Arch's programs yet" if fresh else "has the lists of Arch's programs")
+    node = tab_to("Programs", 3)
+    if not check(node is not None and rows(node) > 5, "Tab goes to All Software's programs", describe(focus["now"])):
+        return
+    line = "Get the lists of Arch's programs"
+    if fresh:
+        check(info(node, "name").startswith(line), "its first line gets the missing lists", describe(node))
+        press("down")
+        pick = wait_focus(lambda n: in_list(n, "Programs") and not info(n, "name").startswith(line), 5)
+        check(pick is not None and "not available" not in info(pick, "name"),
+              "without the lists, no pick of Sona's is said to be missing", describe(focus["now"]))
+        pump(6)
+        press("home")
+        wait_focus(lambda n: info(n, "name").startswith(line), 5)
+        mark("get-lists")
+        press("return")
+        update_password()
+        said = wait_dialog(300, ["lists of programs", "couldn't", "error", "not accepted"])
+        mark("lists-there")
+        check(said is not None and "has the lists of programs" in said, "Enter on it got them",
+              said or describe(focus["now"]))
+        check(os.path.exists("/var/lib/pacman/sync/core.db"), "and they are on the disk")
+        pump(7)
+        press("return")
+        pump(5)
+    first = wait_focus(lambda n: in_list(n, "Programs"), 10)
+    check(first is not None and not info(first, "name").startswith(line) and rows(first) > 50,
+          "with the lists, Sona's picks are there and that line is gone",
+          f"{rows(first) if first is not None else 0} rows; {describe(focus['now'])}")
 
 
 def update_apps_first():
@@ -592,6 +633,7 @@ def main():
         if node is not None:
             check(in_list(node, "System settings") and rows(node) > 0, "System lists this computer's settings",
                   f"{rows(node)} rows; {describe(node)}")
+        all_software()
         if "apps-first" in sys.argv[2:]:
             update_apps_first()
         update()

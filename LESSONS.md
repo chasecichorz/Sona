@@ -931,6 +931,18 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
      "--sona-tools ." to test today's Sona Manager; when a run fails at
      the update, its log now shows pacman's questions and its list of
      packages ("pacman asked"), with any "[removal]", from every try.
+  7. "No package lists yet" has many faces. The fix of December 25 let a
+     fresh computer search and add. But Sona Manager still said of each of
+     Sona's picks that it was "not available in your Arch repositories",
+     and refused it before it came to the part that gets the lists: 72 of
+     81 on Chase's own machine, the day after. When something is missing
+     that many parts read, look at every part that reads it (here: each
+     pacman -S), and at what a person hears there, not only at the parts
+     that ended with an error. Ask the real pacman, in Arch's bootstrap
+     folder (section 2): without lists -Slq ends well and prints nothing,
+     and -Si and -Sp say that there is no such program. With a single
+     list missing, -Sp and -S say "could not find database" for every
+     program there is (lists_there in sona-tools/sona_arch.py).
 
 
 ## 6. Made-up hardware
