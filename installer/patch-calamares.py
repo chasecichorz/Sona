@@ -100,10 +100,13 @@ cfgsona = """\\
 '''
 why = '''
 def sona_why(output):
-    """Says in words why Sona could not be installed. The first fault that Nix
-    names is the cause; the ones after it only follow from it."""
+    """Says in words why Sona could not be installed: as sona-nixos-install
+    has it, or else the first fault that Nix names. That one is the cause; the
+    ones after it only follow from it."""
     lines = [line.strip() for line in output.splitlines() if line.strip()]
-    faults = [line[6:].strip() for line in lines if line.startswith("error:")]
+    told = "sona-nixos-install: The reason: "
+    faults = [line.removeprefix(told) for line in lines if line.startswith(told)]
+    faults += [line[6:].strip() for line in lines if line.startswith("error:")]
     reason = next((fault for fault in faults if fault), lines[-1] if lines else "")
     if len(reason) > 300:
         reason = reason[:300] + "..."
