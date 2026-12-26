@@ -894,7 +894,9 @@ in
     # person can turn it off (Sona Manager, Updates, or: sona app-updates
     # off); the service then does nothing. While an app waits to be closed,
     # a second timer looks every half hour (only while the waiting file is
-    # there), with the list fetched before, so it asks GitHub nothing.
+    # there), with the list fetched before, so it asks GitHub nothing. The
+    # same timer starts an update again that could not be downloaded (while
+    # there is a file for it in updates-again).
     #
     # All of Sona's update services name Sona Manager, so nearly every
     # update changes them, and a switch to the new system would stop and
@@ -903,6 +905,13 @@ in
     # would be started again by that update, which then waits for it.
     # restartIfChanged = false lets them finish. (Switched off while it
     # waits, the nightly update is gone from the new system, and is stopped.)
+    #
+    # A computer that wakes up starts what its timers missed at once, before
+    # its Wi-Fi is back (network-online.target was reached long ago). So
+    # Sona Manager waits for the internet itself, and has the half-hourly
+    # timer start the update again when a download fails (update_by_timer).
+    # Not with Restart=: while systemd waits to start a service again, every
+    # switch to a new system says that it failed.
     (lib.mkIf (config.sona.flake != "") {
       systemd.services.sona-app-updates = {
         description = "Update Sona's apps that are not open";
@@ -924,9 +933,12 @@ in
         };
       };
       systemd.services.sona-app-updates-waiting = {
-        description = "Update Sona's apps that were open, once they are closed";
+        description = "Update Sona's apps that were open, once they are closed, and try downloads again";
         restartIfChanged = false;
-        unitConfig.ConditionPathExists = "/var/lib/sona/app-updates-waiting";
+        unitConfig = {
+          ConditionPathExists = "|/var/lib/sona/app-updates-waiting";
+          ConditionDirectoryNotEmpty = "|/var/lib/sona/updates-again";
+        };
         serviceConfig = {
           Type = "oneshot";
           Nice = 15;

@@ -607,8 +607,16 @@ def run_logged(cmd, log, codes=False, timeout=None, env=None, **more):
     except BaseException:
         # Stopped ourselves (Control+C, or told to stop): the command must
         # not carry on behind our back, building a system from files that
-        # whoever called is about to put back.
-        p.terminate()
+        # whoever called is about to put back. Nor must what it started:
+        # nixos-rebuild runs nix, which would go on alone.
+        them = [str(p.pid)]
+        for number in them:
+            them += run_text(["ps", "-o", "pid=", "--ppid", number]).split()
+        for number in them:
+            try:
+                os.kill(int(number), 15)
+            except OSError:
+                pass            # it came to its end
         raise
     finally:
         if timer:
@@ -617,6 +625,193 @@ def run_logged(cmd, log, codes=False, timeout=None, env=None, **more):
         raise RuntimeError(f"That took more than {how_long(timeout)} and was stopped. "
                            "Is the internet connected?")
     return code if codes else code == 0
+
+
+# ---------- the internet, and the stores of ready-built parts ----------
+
+# Nearly everything comes ready-built from NixOS's store, and Sona's own
+# parts from Sona's (ready-built.nix).
+NIXOS_STORE = "https://cache.nixos.org"
+# Who is asked on Arch whether the internet is there.
+ARCH_SITES = ("https://archlinux.org", "https://sonalinux.com")
+# So many seconds a connection is waited for: one that is lost while Nix
+# downloads, and one that isn't there yet when a timer starts an update. And
+# a store that is down, when that happens in the middle or a timer is at work.
+LOST_WAIT = 300
+TIMER_WAIT = 600
+STORE_WAIT = 120
+# The exit status when something could not be downloaded, and soon might be:
+# an update that a timer started is then tried again soon (update_by_timer).
+TRY_SOON = 75
+# A file that Nix does not try to download again. "HTTP error 404" and the
+# like are answers, so then the connection is there.
+LOST_FILE = re.compile(r"error: unable to download '[^']+'(?!.*(; retrying |HTTP error 4))")
+# A store's first answer that Nix does not ask for again.
+LOST_STORE = re.compile(r"unable to download '([^']+)/nix-cache-info'(?!.*; retrying )")
+# One that its maker's server didn't give (fetchurl of nixpkgs).
+MAKERS_FILE = re.compile(r"error: cannot download \S+ from any mirror")
+# What went wrong in the last run_nix: the connection was gone, or one server
+# did not answer (a program's maker's). And whether somebody waits for the
+# internet now.
+NO_INTERNET = MAKER_SILENT = WAITING = False
+
+
+def answers(address):
+    """Whether a server answers there. One that refuses does answer."""
+    import http.client
+    import urllib.error
+    import urllib.request
+    try:
+        urllib.request.urlopen(urllib.request.Request(
+            address, headers={"User-Agent": "sona-manager"}), timeout=10).close()
+    except urllib.error.HTTPError as e:
+        return e.code < 500
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    return True
+
+
+def store_names():
+    """The stores that Nix takes ready-built parts from."""
+    return run_text(["nix", "config", "show", "substituters"]).split()
+
+
+def stores():
+    """The ones of them that are on the internet, each with whether it
+    answers now."""
+    from concurrent.futures import ThreadPoolExecutor
+    names = [s for s in store_names() if s.startswith("http")]
+    with ThreadPoolExecutor(8) as pool:
+        return dict(zip(names, pool.map(
+            lambda s: answers(s.split("?")[0].rstrip("/") + "/nix-cache-info"), names)))
+
+
+def internet():
+    """Whether the internet is there, as far as an update needs it."""
+    if on_arch():
+        return any(answers(site) for site in ARCH_SITES)
+    return any((stores() or {"": answers(NIXOS_STORE + "/nix-cache-info")}).values())
+
+
+def wait_until(true, seconds):
+    """Wait until true() is true, so many seconds at most. Whether it is."""
+    import time
+    until = time.monotonic() + seconds
+    while not (there := true()) and time.monotonic() < until:
+        time.sleep(min(5, seconds / 10))
+    return there
+
+
+def wait_for_internet(log, seconds):
+    """Wait until the internet is there, and say so. Whether it is."""
+    global WAITING
+    if internet():
+        return True
+    log(f"Progress: There is no connection to the internet. Waiting for it, {how_long(seconds)} at most.")
+    WAITING = True
+    try:
+        there = wait_until(internet, seconds)
+    finally:
+        WAITING = False
+    if there:
+        log("Progress: The connection to the internet is there. Going on.")
+    return there
+
+
+def wait_for_stores(log, seconds):
+    """Wait until every store answers. A server that is only started again is
+    back in a minute or two, and building what it has can take an hour."""
+    silent = [s for s, there in stores().items() if not there]
+    if silent:
+        log(f"No answer from {said_list(silent)}. Waiting for it, {how_long(seconds)} at most.")
+        wait_until(lambda: all(stores().values()), seconds)
+
+
+def less_at_once():
+    """Settings for Nix when it has to make many parts itself: only so much at
+    the same time as fits into the memory, 2 GB for each process. Left
+    alone, a computer with six cores makes six parts, each with six
+    processes, and Nix itself holds 4 GB meanwhile: with 6 GB of memory it
+    was ended by the kernel, and the screen reader has to go on, too."""
+    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    parts = max(1, int(memory / 8))
+    return f"\nmax-jobs = {parts}\ncores = {max(1, min(os.cpu_count() or 1, int(memory / 2 / parts)))}"
+
+
+def nix_env(env=None, found=None):
+    """The environment for a command that has Nix download and build: without
+    the stores that are down. Nix ends with an error when a store that it
+    has asked in the last seven days doesn't answer, though it could go
+    without: what Sona's own store has can be built here. Never without
+    NixOS's, because then Nix would build everything, down to the compiler."""
+    env = dict(os.environ if env is None else env)
+    found = stores() if found is None else found
+    if not all(found.values()) and any(there and s.split("?")[0].rstrip("/") == NIXOS_STORE
+                                       for s, there in found.items()):
+        # One that is no address on the internet, such as a folder, stays.
+        env["NIX_CONFIG"] = (env.get("NIX_CONFIG", "") + "\nsubstituters = "
+                             + " ".join(s for s in store_names() if found.get(s, True)) + less_at_once())
+    return env
+
+
+class StoreGone(Exception):
+    """NixOS's store did not give Nix its first answer (run_nix)."""
+
+
+def run_nix(cmd, log, codes=False, env=None, **more):
+    """run_logged, for a command that has Nix download and build. Nix gives a
+    file five tries, all within a second or two, so a Wi-Fi that drops for a
+    moment ends an update that was at work for an hour. When that happens,
+    this waits for the internet and lets Nix go on: what it has by then is
+    kept. But when there was no internet to begin with, it says so at once.
+    When it is NixOS's store whose first answer is lost, Nix would do
+    without that store, and build everything from its sources for hours,
+    down to the compiler: so it is stopped. (Not when no store answered at
+    the beginning. Then there is no internet, and a small change, such as
+    switching a service off, works without it.)
+    Afterwards NO_INTERNET and MAKER_SILENT say whether a download was what
+    went wrong: the connection, or one server while the others answer."""
+    global NO_INTERNET, MAKER_SILENT
+    for more_tries in (2, 1, 0):
+        NO_INTERNET = MAKER_SILENT = False
+        found = stores()
+
+        def heard(line):
+            global NO_INTERNET, MAKER_SILENT
+            NO_INTERNET = NO_INTERNET or bool(LOST_FILE.search(line))
+            MAKER_SILENT = MAKER_SILENT or bool(MAKERS_FILE.search(line))
+            log(line)
+            store = LOST_STORE.search(line)
+            if store and store.group(1).rstrip("/") == NIXOS_STORE and any(found.values()):
+                raise StoreGone
+        try:
+            code = run_logged(cmd, heard, codes=True, env=nix_env(env, found), **more)
+        except StoreGone:
+            code, NO_INTERNET = 1, True
+        # 4: the new system is in place, but a service did not start. (What
+        # that service said is in the log, too.)
+        if code in (0, 4):
+            NO_INTERNET = MAKER_SILENT = False
+            break
+        NO_INTERNET = NO_INTERNET or MAKER_SILENT and not internet()
+        if not NO_INTERNET or (found and not any(found.values())):
+            break
+        if not more_tries and internet():
+            NO_INTERNET, MAKER_SILENT = False, True
+        if not more_tries or not wait_for_internet(log, LOST_WAIT):
+            break
+        wait_for_stores(log, STORE_WAIT)
+        log("Progress: Going on where it was.")
+    return code if codes else code == 0
+
+
+def download_words():
+    """What to say after a change that didn't work, when the reason was a download."""
+    if NO_INTERNET:
+        return " Something could not be downloaded. Is the internet connected?"
+    if MAKER_SILENT:
+        return " The server that one of the files comes from did not give it. Trying again later may help."
+    return ""
 
 
 def failed_services():
@@ -714,6 +909,9 @@ def how_long(seconds):
 # Set by rebuild() when the new system only starts at the next restart,
 # so the result can say so (result_out).
 WAITS_FOR_RESTART = False
+# Set by rebuild(): whether it was told to stop, as when the computer is
+# switched off meanwhile. Then nothing else is tried.
+INTERRUPTED = False
 
 
 def rebuild(log):
@@ -722,9 +920,12 @@ def rebuild(log):
     working, so that whoever called puts their files back the way they do
     for a failed build. Otherwise the change would stay in /etc/nixos,
     unbuilt, and the next change would build it too."""
+    global INTERRUPTED
+    INTERRUPTED = False
     try:
         return rebuild_now(log)
     except (KeyboardInterrupt, OSError) as e:
+        INTERRUPTED = isinstance(e, KeyboardInterrupt)
         try:
             log("The build was interrupted." if isinstance(e, KeyboardInterrupt)
                 else f"The build was stopped: {e}")
@@ -765,13 +966,14 @@ def rebuild_now(log):
         seconds = 0
         while not stop.wait(30):
             seconds += 30
-            say(f"Progress: Still building, {how_long(seconds)} so far."
+            say((f"Progress: Still building, {how_long(seconds)} so far." if not WAITING
+                 else "Progress: Still waiting for the internet.")
                 + (" Don't restart yet." if waiting else ""))
     beat = threading.Thread(target=heartbeat, daemon=True)
     beat.start()
     try:
-        code = run_logged(["nixos-rebuild", "boot" if waiting else "switch",
-                           "--flake", flake()], Progress(say), codes=True)
+        code = run_nix(["nixos-rebuild", "boot" if waiting else "switch",
+                        "--flake", flake()], Progress(say), codes=True)
     finally:
         stop.set()
         beat.join()
@@ -1213,6 +1415,17 @@ def github_limit(said):
                for line in said.splitlines())
 
 
+def old_answer(said):
+    """Whether Nix could not ask GitHub what is newest, and took the answer
+    from the last time. It says that in a warning only, and ends well, as if
+    nothing were new. (After an answer such as "HTTP error 403" the words
+    are some lines further down.) An answer that lasts is one: 404, for a
+    repository that somebody added and that is gone now."""
+    return re.search(r"unable to download 'https://(api\.)?github\.com/"
+                     r"((?!unable to download|HTTP error 4(?!01|03|29)).)*using cached version",
+                     said, re.DOTALL) is not None
+
+
 class DownloadFailed(RuntimeError):
     """Nix couldn't get the newest versions; nothing was built."""
 
@@ -1259,16 +1472,22 @@ def update_now(directory, log, stay=None):
     def heard(line):
         said.append(line)
         log(line)
+
+    def not_downloaded():
+        if github_limit("\n".join(said)):
+            return DownloadFailed("Couldn't download the updates just now. " + GITHUB_LIMIT
+                                  + " Your system is unchanged.")
+        return DownloadFailed("Couldn't download the updates. Is the internet connected?")
     if not run_logged(["nix", "flake", "update", "--refresh", "--flake", directory], heard,
                       timeout=900):
-        if github_limit("\n".join(said)):
-            raise DownloadFailed("Couldn't download the updates just now. " + GITHUB_LIMIT
-                                 + " Your system is unchanged.")
-        raise DownloadFailed("Couldn't download the updates. Is the internet connected?")
+        raise not_downloaded()
     if stay is not None:
         stay_on_track(directory, stay)
     # Weekly updates never go back to an older Sona than this one.
     held = hold_back(directory, old_lock, log)
+    if old_answer("\n".join(said)) \
+            and load_json(os.path.join(directory, "flake.lock"), {}).get("nodes", {}) == old_nodes:
+        raise not_downloaded()
     if not rebuild(log):
         # Put the old version list back too, or the next change (adding a
         # program, a service) would try the failed versions again.
@@ -2206,7 +2425,7 @@ def fetch_app_pins(log):
     except subprocess.TimeoutExpired:
         raise DownloadFailed("Couldn't get the list of new app versions. Is the internet "
                              "connected?") from None
-    if out.returncode != 0:
+    if out.returncode != 0 or old_answer(out.stderr):
         if github_limit(out.stderr):
             raise DownloadFailed("Couldn't look for app updates just now. " + GITHUB_LIMIT)
         raise DownloadFailed("Couldn't get the list of new app versions. Is the internet "
@@ -2246,7 +2465,7 @@ def app_result(plan, done):
         else:
             words.append(said_list(names) + " could not be updated on this Sona yet. Sona "
                          "tries again in two days.")
-    if plan.get("later"):  # Arch only
+    if plan.get("later"):
         words.append(said_list(app_names(plan["later"])) + " could not be updated now. Sona "
                      "tries again with the next update of the apps.")
     if plan.get("back"):
@@ -2266,7 +2485,8 @@ def taken_back_words(keys):
 def try_each_app(directory, plan, log):
     """After the update of several apps did not build: the ones that build
     on their own, each tried with what already worked. Nothing is switched
-    to here. Returns (the pins that build, the apps they move)."""
+    to here. Returns (the pins that build, the apps they move, the apps with
+    a file that could not be downloaded)."""
     kept = {"version": 1, "from": plan["pins"]["from"], **{kind: {} for kind in APP_KINDS}}
     # The apps that don't move keep what they have, and so does each of the
     # others until its new version was tried.
@@ -2276,7 +2496,7 @@ def try_each_app(directory, plan, log):
                 kept[kind][key] = pin
         kept[kind].update({key: pin for key, pin in plan["keep"][kind].items()
                            if key in plan["update"]})
-    good = []
+    good, later = [], []
     target = flake().split("#", 1)
     attr = f"{directory}#nixosConfigurations.{target[1]}.config.system.build.toplevel"
     for key in plan["update"]:
@@ -2285,9 +2505,19 @@ def try_each_app(directory, plan, log):
         trial[kind][key] = plan["pins"][kind][key]
         write_file(APP_PINS_FILE, json.dumps(trial, indent=2) + "\n")
         log(f"Progress: Trying {said_list(app_names([key]))} on its own.")
-        if run_logged(["nix", "build", "--no-link", attr], log, timeout=3600):
+        if run_nix(["nix", "build", "--no-link", attr], log, timeout=3600):
             kept, good = trial, good + [key]
-    return kept, good
+        elif NO_INTERNET or MAKER_SILENT:
+            later.append(key)
+    return kept, good, later
+
+
+def put_back_pins(text):
+    """The list of app versions as it was: with this text, or none."""
+    if text is not None:
+        write_file(APP_PINS_FILE, text)
+    elif os.path.exists(APP_PINS_FILE):
+        os.remove(APP_PINS_FILE)
 
 
 def apps_must_wait(current, directory):
@@ -2354,7 +2584,8 @@ def do_update_apps(log, scheduled=False, waiting=False):
             # One that can't be installed is not tried every half hour: each time makes a restore point.
             state["waiting"] = [name for name in state.get("waiting") or () if name not in backend.stuck]
             save_app_state(state)
-            if not scheduled:
+            # Without the internet it is tried again within half an hour (update_by_timer).
+            if not scheduled or not waiting and not internet():
                 raise
             return str(e) + " The apps are tried again tomorrow."
         state["waiting"], state["last"] = plan["open"], int(time.time())
@@ -2380,14 +2611,7 @@ def do_update_apps(log, scheduled=False, waiting=False):
             save_app_state(state)
             return "No app is waiting to be updated."
     else:
-        try:
-            published = fetch_app_pins(log)
-        except DownloadFailed as e:
-            if not scheduled:
-                raise
-            # Quietly: the next day's run tries again.
-            return str(e) + " The apps are tried again tomorrow."
-        state["published"] = published
+        published = state["published"] = fetch_app_pins(log)
     try:
         with open(APP_PINS_FILE) as f:
             local_text = f.read()
@@ -2409,10 +2633,17 @@ def do_update_apps(log, scheduled=False, waiting=False):
         log("Progress: Updating " + said_list(app_names(plan["update"])) + ".")
         write_file(APP_PINS_FILE, json.dumps(plan["pins"], indent=2) + "\n")
         ok = rebuild(log)
-        if not ok and len(plan["update"]) > 1:
-            log("Progress: The apps did not build together. Trying each one.")
-            pins, good = try_each_app(directory, plan, log)
-            bad = [k for k in plan["update"] if k not in good]
+        if not ok and not NO_INTERNET and not INTERRUPTED:
+            if len(plan["update"]) > 1:
+                log("Progress: The apps did not build together. Trying each one.")
+                try:
+                    pins, good, plan["later"] = try_each_app(directory, plan, log)
+                except BaseException:
+                    put_back_pins(local_text)       # not the one that was just tried
+                    raise
+            else:
+                good, plan["later"] = [], plan["update"] if MAKER_SILENT else []
+            bad = [k for k in plan["update"] if k not in good + plan["later"]]
             for key in bad:
                 failed[key] = app_rev(plan["pins"], key)
             plan["failed"] += bad
@@ -2423,19 +2654,24 @@ def do_update_apps(log, scheduled=False, waiting=False):
         if ok:
             done = plan["update"]
         else:
-            # Put the list back as it was: the system did not change.
-            if local_text is None:
-                if os.path.exists(APP_PINS_FILE):
-                    os.remove(APP_PINS_FILE)
-            else:
-                write_file(APP_PINS_FILE, local_text)
-            for key in plan["update"]:
-                failed[key] = app_rev(plan["pins"], key)
+            put_back_pins(local_text)       # the system did not change
+            if INTERRUPTED:
+                raise RuntimeError("The update of the apps was stopped, so nothing was changed.")
+            if not NO_INTERNET:
+                plan["failed"] += plan["update"]
+                for key in plan["update"]:
+                    failed[key] = app_rev(plan["pins"], key)
             note_failed(state, failed, now)
-            state["waiting"] = plan["open"]
+            state["waiting"] = plan["open"] + (plan["update"] + plan.get("later", [])
+                                               if NO_INTERNET and waiting else [])
             save_app_state(state)
-            raise RuntimeError("The app updates didn't work on this Sona, so nothing was "
-                               "changed. Sona tries them again in two days. The log says why.")
+            if NO_INTERNET:
+                words = "The app updates could not be downloaded, so nothing was changed. "
+                if waiting:
+                    return words + "Sona tries again within half an hour."
+                raise DownloadFailed(words + "Is the internet connected?")
+            raise RuntimeError("The app updates didn't work, so nothing was changed. "
+                               + app_result(plan, []) + " The log says why.")
     note_failed(state, {k: v for k, v in failed.items() if k in plan["failed"]}, now)
     state["back"] = still_taken_back(back, published, load_json(APP_VERSIONS, current))
     state["waiting"] = plan["open"]
@@ -2730,8 +2966,8 @@ def do_try(name, log, wait=True):
         said.append(line)
         if line.startswith(("Progress:", "Percent:")):
             log(line)
-    if not run_logged(["nix", "build", "--impure", "--no-link", "--print-out-paths", ref],
-                      Progress(note), timeout=3600, env=env):
+    if not run_nix(["nix", "build", "--impure", "--no-link", "--print-out-paths", ref],
+                   Progress(note), timeout=3600, env=env):
         errors = [ln.split("error:", 1)[1].strip() for ln in said if "error:" in ln]
         why = next((e for e in reversed(errors) if e), "")
         raise RuntimeError(f"Couldn't get {name} ready to try. "
@@ -3022,7 +3258,7 @@ def profile_items():
 
 def profile_add(ref, log):
     log(f"Installing {ref} for your account. The first time can take a while.")
-    r = subprocess.run(["nix", "profile", "add", ref], capture_output=True, text=True)
+    r = subprocess.run(["nix", "profile", "add", ref], capture_output=True, text=True, env=nix_env())
     if r.returncode != 0:
         reason = next((l.strip() for l in r.stderr.splitlines() if "error:" in l),
                       r.stderr.strip()[-300:] or "it didn't work")
@@ -3380,6 +3616,7 @@ def community_module():
                 spec = importlib.util.spec_from_loader("sona_community", loader)
                 module = importlib.util.module_from_spec(spec)
                 loader.exec_module(module)
+                module.nix_env = nix_env
                 COMMUNITY = module
                 break
         else:
@@ -10977,10 +11214,11 @@ def read_or_none(path):
         return None
 
 
-def run_with_heartbeat(cmd, log, what, cwd=None, timeout=None, env=None):
+def run_with_heartbeat(cmd, log, what, cwd=None, timeout=None, env=None, run=None):
     """Run a long command, passing its output to log as Progress would,
     and saying every half minute that it is still going. Its exit code.
-    timeout and env: as run_logged has them."""
+    timeout and env: as run_logged has them. run: what runs it, run_logged
+    or, for one that has Nix build, run_nix."""
     import threading
     stop = threading.Event()
 
@@ -10989,7 +11227,8 @@ def run_with_heartbeat(cmd, log, what, cwd=None, timeout=None, env=None):
         while not stop.wait(30):
             seconds += 30
             try:
-                log(f"Progress: Still {what}, {how_long(seconds)} so far.")
+                log(f"Progress: Still {what}, {how_long(seconds)} so far." if not WAITING
+                    else "Progress: Still waiting for the internet.")
             except OSError:
                 pass
     beat = threading.Thread(target=heartbeat, daemon=True)
@@ -10999,7 +11238,7 @@ def run_with_heartbeat(cmd, log, what, cwd=None, timeout=None, env=None):
         if cwd:
             os.makedirs(cwd, exist_ok=True)
             os.chdir(cwd)
-        return run_logged(cmd, Progress(log), codes=True, timeout=timeout, env=env)
+        return (run or run_logged)(cmd, Progress(log), codes=True, timeout=timeout, env=env)
     finally:
         os.chdir(old)
         stop.set()
@@ -11010,7 +11249,7 @@ def make_reset_system(log):
     """Build the system the files now describe. Its store path, or None."""
     log("Progress: Making the reset system. This can take a few minutes.")
     code = run_with_heartbeat(["nixos-rebuild", "build", "--flake", flake()], log,
-                              "making the reset system", cwd=RESET_BUILD_DIR)
+                              "making the reset system", cwd=RESET_BUILD_DIR, run=run_nix)
     result = os.path.join(RESET_BUILD_DIR, "result")
     if code != 0 or not os.path.exists(result):
         return None
@@ -12768,6 +13007,9 @@ def check_updates():
         new = dict(old, **{k: v for k, v in new.items()
                            if k == "linda" and linda_direct()})
     changed = parts_changed(old, new)
+    if not changed and old_answer(out.stderr):
+        raise RuntimeError("Couldn't check for updates just now. " + GITHUB_LIMIT if github_limit(out.stderr)
+                           else "Couldn't check for updates. Is the internet connected?")
     # Sona's own changes can be named before updating: its What's new file
     # says them. Programs can't be, without building the new system.
     news = sona_news(old, new) if "Sona" in changed else []
@@ -15983,8 +16225,9 @@ def cli(argv):
             print(f"Unknown command {cmd}. Run sona help.")
             return 2
     except RuntimeError as e:
-        print(f"Error: {e}")
-        return 1
+        more = "" if "internet connected" in str(e) else download_words()
+        print(f"Error: {e}{more}")
+        return TRY_SOON if NO_INTERNET or isinstance(e, DownloadFailed) else 1
     except subprocess.TimeoutExpired as e:
         name = e.cmd[0] if isinstance(e.cmd, (list, tuple)) and e.cmd else e.cmd
         print(f"Error: {os.path.basename(str(name))} didn't finish in time and was stopped.")
@@ -22083,7 +22326,7 @@ def run_gui(update=False, tab=None, fix=None):
         def adv_update(self):
             def run(log):
                 r = subprocess.run(["nix", "profile", "upgrade", "--all"],
-                                   capture_output=True, text=True)
+                                   capture_output=True, text=True, env=nix_env())
                 if r.returncode != 0:
                     raise RuntimeError("Couldn't update: " + r.stderr.strip()[-300:])
                 return "Everything installed here is up to date."
@@ -26935,6 +27178,55 @@ def run_gui(update=False, tab=None, fix=None):
     return 0
 
 
+def updates_again():
+    """The folder with a file for each service whose update could not be
+    downloaded. The half-hourly timer runs while there is one, or while an
+    app waits to be closed (app_waiting_flag)."""
+    return os.path.join(os.path.dirname(app_state_path()), "updates-again")
+
+
+def update_by_timer(argv):
+    """An update that a timer started (sona update --scheduled, sona update
+    apps --scheduled), with nobody there. A computer that wakes up does what
+    its timers missed at once, seconds before its Wi-Fi is back. Each time
+    the update found no internet then, and waited for the next day, when it
+    was the same again. So it waits here first, before it keeps anyone from
+    changing the system (one_change_at_a_time). When a download fails all
+    the same, the half-hourly timer (--waiting) starts its service again
+    once the internet is there, also after the computer was switched off.
+    That is no failure of the service: NixOS would speak of it at every
+    change to the system, and so it does of one that systemd itself waits
+    to start again."""
+    apps = "sona-app-updates"
+    service = apps if "apps" in argv else "sona-manager-update" if on_arch() else "sona-auto-update"
+    note = os.path.join(updates_again(), service)
+    if "--waiting" in argv:
+        def systemctl(*words):
+            return subprocess.run(["systemctl", *words]).returncode == 0
+        again = os.listdir(updates_again()) if os.path.isdir(updates_again()) else []
+        if again and wait_until(internet, STORE_WAIT):
+            for name in again:
+                # The nightly update may have been switched off since then.
+                if not (name == apps or systemctl("is-enabled", "--quiet", name + ".timer")) \
+                        or not systemctl("start", "--no-block", name + ".service"):
+                    os.remove(os.path.join(updates_again(), name))
+            if apps in again:
+                return 0        # it looks at every app, also at those that were open
+        return cli(argv)
+    if service != apps or app_updates_daily():
+        if wait_for_internet(print_safely, TIMER_WAIT) and not on_arch():
+            wait_for_stores(print_safely, TIMER_WAIT)
+    code = cli(argv)
+    if code == TRY_SOON or code and not internet():
+        os.makedirs(updates_again(), exist_ok=True)
+        open(note, "w").close()
+        print_safely("Sona tries again within half an hour.")
+        return 0
+    if os.path.exists(note):
+        os.remove(note)
+    return code
+
+
 if __name__ == "__main__":
     # pkexec and sudo start us with a bare PATH; NixOS keeps its programs
     # (nix, nixos-rebuild, sudo, pkexec) here.
@@ -26963,7 +27255,9 @@ if __name__ == "__main__":
         arguments = arguments[1:]
         PERCENT_LINES = True
     try:
-        code = cli(arguments)
+        by_timer = os.geteuid() == 0 and arguments[:1] == ["update"] and "--scheduled" in arguments \
+            and "flathub" not in arguments
+        code = (update_by_timer if by_timer else cli)(arguments)
     except KeyboardInterrupt:
         # Control+C. One word for it, not a page of program text for the
         # screen reader to read out.

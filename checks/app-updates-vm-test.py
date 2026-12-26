@@ -28,6 +28,13 @@
 #   - with daily app updates turned off, the daily service does nothing;
 #   - the next weekly release brings the core and that app version
 #     together, and the list is then passed over;
+#   - an update that a timer started while the internet is away (as when a
+#     computer wakes up and its Wi-Fi is not back yet) waits for it. When
+#     GitHub can't be reached, the half-hourly timer's service starts it
+#     again until it works, and its service never counts as failed. The
+#     nightly update does the same, unless it was switched off by then;
+#   - while Sona's own store of ready-built parts is down, Nix is told to go
+#     without it;
 #   - the programs from Flathub (flatpak is a stand-in) are updated with the
 #     apps, for each person as that person, never as root. The one who asked
 #     hears of their own and does not wait for the other one's, which a
@@ -47,8 +54,9 @@ machine.wait_for_unit("multi-user.target", timeout=600)
 GIT = "export HOME=/root GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=t@example.invalid"
 
 
-def at(day):
-    return f"GIT_COMMITTER_DATE='2026-12-{day:02d}T10:00:00Z' GIT_AUTHOR_DATE='2026-12-{day:02d}T10:00:00Z'"
+def at(day, hour=10):
+    when = f"2026-12-{day:02d}T{hour:02d}:00:00Z"
+    return f"GIT_COMMITTER_DATE='{when}' GIT_AUTHOR_DATE='{when}'"
 
 
 with subtest("A stand-in GitHub, with a made-up Sona and its app"):
@@ -134,6 +142,7 @@ with subtest("Stand-ins for building and switching"):
 #!/bin/sh
 # STAND-IN: what the real one would build, from flake.lock as it is.
 echo "nixos-rebuild $*" >> /tmp/ran
+echo "$NIX_CONFIG" > /tmp/nix-config
 nix eval --no-update-lock-file --raw /etc/nixos#nixosConfigurations.sona.built > /tmp/built.new || exit 1
 nix eval --no-update-lock-file --raw /etc/nixos#nixosConfigurations.sona.versions > /tmp/versions.new || exit 1
 mv /tmp/built.new /tmp/built
@@ -362,6 +371,102 @@ with subtest("The weekly release brings the core, and the list is passed over"):
     assert versions["from"] is None and versions["inputs"]["sona-studio"]["pinned"] is False, versions
     out = machine.succeed("sona update apps 2>&1")
     assert "up to date" in out, out
+
+def next_version(number, hour):
+    """The app's next version, on main and on the list."""
+    machine.succeed(f"""
+      set -e
+      {GIT}
+      cd /srv/sona-studio
+      echo {number} > VERSION
+      git add -A
+      {at(9, hour)} git commit --quiet -m {number}
+      cd /srv/Sona
+      nix flake update sona-studio
+      git add -A
+      {at(9, hour + 1)} git commit --quiet -m "the app, version {number}"
+    """)
+    publish()
+
+
+def said_by(service, words):
+    machine.wait_until_succeeds(f"journalctl -b -u {service} --no-pager -o cat | grep -qF '{words}'", timeout=120)
+
+
+def rests(service):
+    """The service did what it had to, and no switch to a new system will
+    say that it failed."""
+    machine.wait_until_succeeds(f"systemctl show -p ActiveState --value {service} | grep -qx inactive", timeout=120)
+
+
+STORES = "fake-nixos-store.service fake-sona-store.service"
+
+with subtest("The Wi-Fi is not back yet: the daily update waits for it"):
+    next_version(4, 10)
+    machine.succeed(f"systemctl stop {STORES} fake-github.service")
+    machine.succeed("systemctl start --no-block sona-app-updates.service")
+    said_by("sona-app-updates.service", "There is no connection to the internet. Waiting for it")
+    # Meanwhile the system is not kept from anyone.
+    machine.succeed("flock --nonblock /run/sona-manager.lock true")
+    machine.succeed(f"systemctl start fake-github.service {STORES}")
+    said_by("sona-app-updates.service", "The connection to the internet is there. Going on.")
+    rests("sona-app-updates.service")
+    assert built() == f"{core3} app 4", built()
+    assert machine.succeed("cat /tmp/nix-config").strip() == ""
+    machine.succeed("test ! -e /var/lib/sona/updates-again/sona-app-updates")
+
+with subtest("GitHub can't be reached: the half-hourly timer starts the update again"):
+    next_version(5, 12)
+    machine.succeed("systemctl stop fake-github.service")
+    said = daily()
+    assert "Is the internet connected?" in said and "Sona tries again within half an hour." in said, said
+    rests("sona-app-updates.service")
+    machine.succeed("test ! -e /var/lib/sona/app-updates-waiting")
+    # Not yet.
+    machine.succeed("systemctl start sona-app-updates-waiting.service; sleep 1")
+    rests("sona-app-updates.service")
+    assert built() == f"{core3} app 4", built()
+    machine.succeed("test -e /var/lib/sona/updates-again/sona-app-updates")
+    machine.succeed("systemctl start fake-github.service")
+    machine.succeed("systemctl start sona-app-updates-waiting.service")
+    machine.wait_until_succeeds("grep -q 'app 5' /tmp/built", timeout=120)
+    rests("sona-app-updates.service")
+    machine.succeed("test ! -e /var/lib/sona/updates-again/sona-app-updates")
+    # Nothing waits any more, so the next time nothing is started.
+    machine.succeed("systemctl start sona-app-updates-waiting.service")
+    machine.succeed("systemctl show -p ConditionResult --value sona-app-updates-waiting.service | grep -qx no")
+
+with subtest("The nightly update is tried again too, unless it was switched off"):
+    # Switched on, NixOS has this link for it ("systemctl enable" makes none).
+    wanted = "/run/systemd/system/timers.target.wants/sona-auto-update.timer"
+    machine.succeed("systemctl stop fake-github.service")
+    for on in (False, True):
+        said = daily("sona-auto-update.service")
+        assert "Sona tries again within half an hour." in said, said
+        machine.succeed("test -e /var/lib/sona/updates-again/sona-auto-update")
+        if on:
+            machine.succeed("systemctl start fake-github.service")
+            machine.succeed(f"mkdir -p $(dirname {wanted})"
+                            f" && ln -s /etc/systemd/system/sona-auto-update.timer {wanted}"
+                            " && systemctl daemon-reload")
+        machine.execute("systemctl is-enabled sona-auto-update.timer")
+        machine.succeed("systemctl start sona-app-updates-waiting.service")
+        machine.wait_until_fails("test -e /var/lib/sona/updates-again/sona-auto-update", timeout=120)
+        rests("sona-auto-update.service")
+    said = machine.succeed("journalctl -b -u sona-auto-update.service --no-pager -o cat")
+    print(said)
+    assert said.count("Sona tries again") == 2 and "already up to date" in said.split("Sona tries again")[-1], said
+    machine.succeed(f"rm {wanted} && systemctl daemon-reload")
+
+with subtest("Sona's own store is down: the update goes on without it"):
+    next_version(6, 14)
+    machine.succeed("systemctl stop fake-sona-store.service")
+    out = machine.succeed("sona update apps 2>&1")
+    print(out)
+    assert built() == f"{core3} app 6", built()
+    settings = machine.succeed("cat /tmp/nix-config").split("\n")
+    assert settings[1:4] == ["substituters = https://cache.nixos.org/", "max-jobs = 1", "cores = 1"], settings
+    machine.succeed("systemctl start fake-sona-store.service")
 
 with subtest("Each person's programs from Flathub are updated, as that person"):
     machine.succeed("""
