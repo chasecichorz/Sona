@@ -948,9 +948,13 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
 
     def change_cli(self, argv, log, whole_update):
         """A change, asked for in a terminal or by the window. whole_update
-        is given the update of everything: it does it, says how it went, and
-        does what comes after that (update_and_flathub)."""
+        is given the update of everything, and whether it is the nightly one:
+        it does it, says how it went, and does what comes after that
+        (update_and_flathub)."""
         action, args = self.actions[argv[0]], argv[1:]
+        scheduled = action == "update" and args[-1:] == ["--scheduled"]
+        if scheduled:
+            args = args[:-1]
         # Only the authenticated child accepts a confirmation from its parent.
         confirmed = os.geteuid() == 0 and args[:1] == ["--confirmed"]
         if confirmed:
@@ -976,7 +980,7 @@ Recovery requires a configured Snapper root. See the Arch guide for boot require
                         raise RuntimeError("Another Sona change is running. Try again when it finishes.") from None
                     return self.change(action, args, log)
             if action == "update":
-                whole_update(change)
+                whole_update(change, scheduled)
             else:
                 log(change())
             return 0

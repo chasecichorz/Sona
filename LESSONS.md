@@ -1318,6 +1318,12 @@ a virtual machine.
   December 25, 2026: an old version makes no sound. So when you add a way
   to install, or write that something happens by itself, put an old one on
   a machine and see it move.
+- A program whose words you read may speak the person's language. Flatpak
+  says "Updating" on an English computer and "wird aktualisiert" on a
+  German one, where Sona then found nothing in its words. LC_ALL=C.UTF-8
+  makes it English. But look at what else the program takes from the
+  language: Flatpak also chooses which translations to download, so
+  LANGUAGE still has to name the person's (flatpak_env in sona-tools/sona).
 
 
 - Look inside a big download that "only changes when its contents do".

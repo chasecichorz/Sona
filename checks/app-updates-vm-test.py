@@ -30,7 +30,8 @@
 #     together, and the list is then passed over;
 #   - the programs from Flathub (flatpak is a stand-in) are updated with the
 #     apps, for each person as that person, never as root. The one who asked
-#     hears of their own, and the other one finds a notice.
+#     hears of their own, and the other one finds a notice. The nightly
+#     update of everything brings them, too.
 
 import json
 
@@ -254,11 +255,11 @@ with subtest("Closed, it is updated by the half-hourly service; the core stays")
     assert "Updated: Sona Studio." in changes, changes
 
 
-def daily():
+def daily(service="sona-app-updates.service"):
     """The daily timer's service, and what it said this time."""
     since = machine.succeed("date '+%F %T'").strip()
-    machine.succeed("sleep 1; systemctl start sona-app-updates.service")
-    said = machine.succeed(f"journalctl -u sona-app-updates.service --no-pager -o cat --since '{since}'")
+    machine.succeed(f"sleep 1; systemctl start {service}")
+    said = machine.succeed(f"journalctl -u {service} --no-pager -o cat --since '{since}'")
     print(said)
     return said
 
@@ -352,7 +353,7 @@ with subtest("Each person's programs from Flathub are updated, as that person"):
 # notes who runs it, and how.
 app=$HOME/.local/share/flatpak/app/org.gnome.Mines
 case "$1" in
-  list) printf 'org.gnome.Mines\\t%s\\tMines\\n' "$(cat "$app/version")" ;;
+  list) printf 'org.gnome.Mines\\t%s\\tMines\\tflathub\\n' "$(cat "$app/version")" ;;
   update)
     echo "$(id -un) $(id -gn) $HOME ${XDG_RUNTIME_DIR-none} ${ROOTS_OWN-none} $(ps -o tty= -p $$)" >> "/srv/ran/$(id -un)"
     echo "Updating app/org.gnome.Mines/x86_64/stable"
@@ -397,4 +398,10 @@ EOF
     out = machine.succeed("SUDO_USER=sona SUDO_UID=$(id -u sona) sona update 2>&1")
     print(out)
     assert "Updated from Flathub: Mines. Everything else was already up to date." in out, out
+    assert [line[0] for line in ran()] == ["mia", "sona"]
+    assert news("mia") and not news("sona")
+    said = daily("sona-auto-update.service")
+    assert "For mia: Updated from Flathub: Mines." in said and "For sona: " in said, said
+    assert [line[0] for line in ran()] == ["mia", "sona"]
+    assert news("mia") and news("sona")
     machine.fail("test -e /root/.local/share/flatpak")

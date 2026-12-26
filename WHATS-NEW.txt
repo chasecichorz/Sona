@@ -17,8 +17,8 @@ December 25, 2026
   with every update of Sona. One that is open goes on as it is, and the new
   one runs the next time you start it. A short notice names what was
   updated, and everyone on the computer hears only of their own. If you
-  turned daily app updates off, these too come only when you ask. In a
-  terminal, without a password: sona update flathub.
+  turned daily app updates off, they come only with an update of Sona, or
+  when you ask. In a terminal, without a password: sona update flathub.
 - Sona on Arch: Sona's own apps now really update by themselves every day.
   Sona Manager has said so for a while, but on Arch nothing did it. They
   come around noon, never while one is open, and the switch is where it
