@@ -513,9 +513,29 @@ class Session:
         GLib.timeout_add(1000 if len(recent) < 3 else 5000, self.start_again, part)
 
     def start_again(self, part):
-        if not self.ending:
+        running = part.process and part.process.poll() is None
+        if not self.ending and not part.paused and not running:
             self.start(part)
         return False
+
+    def stop_part(self, part):
+        """Stop a part on purpose (paused, or reloading), for certain. sxhkd
+        forgets a SIGTERM that comes while it starts, in its first 25
+        thousandths of a second. Sona Manager asks for the old keys back
+        and then for the new list that quickly, so the keys program went
+        on with the old list, and a new shortcut did nothing until the
+        next login. So it is told again until it is gone."""
+        process = part.process
+
+        def tell_again():
+            if part.process is not process or process.returncode is not None:
+                return False
+            if not (part.paused or part.reloading) or self.ending:
+                return False
+            process.terminate()
+            return True
+        process.terminate()
+        GLib.timeout_add(100, tell_again)
 
     def add(self, name, argv, restart=False, extra_env=None):
         part = Part(name, argv, restart, extra_env)
@@ -814,8 +834,8 @@ class Session:
                     part.argv = keys_argv()
                     if part.process and part.process.poll() is None:
                         part.reloading = True
-                        part.process.terminate()
-                    elif not part.gave_up:
+                        self.stop_part(part)
+                    elif not part.gave_up and not part.paused:
                         self.start(part)
             invocation.return_value(None)
         elif method == "PauseKeys":
@@ -834,9 +854,9 @@ class Session:
             if part.name != "the keys":
                 continue
             if pause:
-                part.paused = True
+                part.paused, part.reloading = True, False
                 if part.process and part.process.poll() is None:
-                    part.process.terminate()
+                    self.stop_part(part)
                 if self.unpause_timer:
                     GLib.source_remove(self.unpause_timer)
                 self.unpause_timer = GLib.timeout_add_seconds(
@@ -848,7 +868,10 @@ class Session:
                 if part.paused:
                     part.paused = False
                     part.argv = keys_argv()
-                    if not (part.process and part.process.poll() is None):
+                    if part.process and part.process.poll() is None:
+                        # Not gone yet: it comes back once it is.
+                        part.reloading = True
+                    else:
                         self.start(part)
         return False
 

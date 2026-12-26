@@ -695,6 +695,10 @@ check("an update running meanwhile does not undo the person's choice",
 m.do_app_updates_choice(True)
 check("turned on again, they are on", m.app_updates_daily() is True
       and "every day" in m.app_updates_status())
+m.on_arch = lambda: True
+check("on Arch, it does not say that Brave comes with them", "every day" in m.app_updates_status()
+      and "Everything else, Brave too, comes when you update the whole system" in m.app_updates_status())
+m.on_arch = lambda: False
 
 
 # ----- the notice when apps updated by themselves -----

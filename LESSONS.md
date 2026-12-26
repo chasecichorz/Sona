@@ -1095,6 +1095,30 @@ a virtual machine.
     "Compilation error"), a speech service, an accessibility bus, a system
     bus, /etc/machine-id, nix-ld's libraries. A window whose name speaks
     of an error is no success.
+  - A web browser that opens its window may still be silent: its pages
+    reach a screen reader over the accessibility bus. So Brave has to open
+    a small page there, and its heading, link, text field and button must
+    be found. Chromium's programs (Brave, Chrome, Electron) join that bus
+    only if a client listens for events as they start (IsEnabled), and
+    show what is in their windows only once somebody has asked for the
+    attributes of a part (GetAttributes). A test that does neither sees an
+    empty window. libatspi also remembers the window as it was at the
+    first look; without its main loop it never hears of the page that came
+    later (set_cache_mask NONE).
+  - When the refresh holds a version back, make sure that nothing else
+    brings it. Brave's recipe first said "or NixOS's, if that is newer", and
+    so the very version that failed here would have come with the next
+    NixOS.
+  - The refresh asks for a new version with a made-up fingerprint, and Nix
+    names the right one. A recipe that takes NixOS's own package when it has
+    the same version must compare the fingerprint too. Else NixOS's fits,
+    nothing is named, and the program stays old just when NixOS was quick.
+    lostFingerprints in refresh.nix tries it.
+  - A file that every Sona needs must still be there when its maker takes
+    it back. One that is gone stops an installation, and the whole update of
+    each computer that doesn't have it yet, Linda and the security fixes
+    with it. So its address is a copy in sona-linux (tools/mirrors.conf),
+    or has one behind it (urls of brave in sona.nix).
   - A recipe copies all of a program's files and leaves out what it knows
     it doesn't need. A list of files to copy is old at the next version.
   - A test with all of Sona in it (sonaTestRoot, or a NixOS machine) looks
@@ -1569,6 +1593,12 @@ a virtual machine.
   asks the session to let go of the keys (PauseKeys true) while it asks,
   and to take them back after (PauseKeys false); the session takes them
   back by itself after two minutes in case the window never says so.
+- sxhkd loses a SIGTERM in its first 25 thousandths of a second: it sets
+  "running" only after it has taken its keys, and that overwrites the
+  order to stop. PauseKeys false starts it and ReloadKeys stops it that
+  quickly, so it went on with the old list. sona-session tells it again
+  until it is gone (stop_part). A program that starts and stops others
+  should check that they really went.
 - sona-super-tap (a tap of Super opens the Main Menu) replaced xcape,
   which lost taps. With --mate-menu (in MATE) it sends MATE's panel the
   same message Marco sends for Alt+F1. Check a change to it with

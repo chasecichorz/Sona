@@ -676,8 +676,12 @@ def make_run_window(app):
             problem = f"there is no program called {words[0]}"
         else:
             try:
-                subprocess.Popen(["sh", "-c", text], stdin=subprocess.DEVNULL,
-                                 start_new_session=True, cwd=os.path.expanduser("~"))
+                # setsid -f, so that this window is not the program's parent.
+                # Some programs (Anki, and others that NixOS runs in a
+                # bubble of their own) end when their parent does, and this
+                # window goes as soon as they are started.
+                subprocess.Popen(["setsid", "-f", "sh", "-c", text], stdin=subprocess.DEVNULL,
+                                 cwd=os.path.expanduser("~"))
             except OSError as e:
                 problem = e.strerror
         if not problem:

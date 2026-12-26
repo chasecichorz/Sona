@@ -116,7 +116,8 @@ gone = sorted(set(m.BY_HAND) - set(with_typed))
 check("and every one of those is still there", not gone, ", ".join(gone))
 
 NEEDS = {"releases": {"repo", "tag"}, "tags": {"repo", "tag", "rev"}, "commits": {"repo", "branch", "rev"},
-         "bearware": {"folder", "file"}, "antigravity": {"build"}, "hand": {"why"}}
+         "bearware": {"folder", "file"}, "antigravity": {"build"}, "brave": set(),
+         "hand": {"why"}}
 for name, e in versions.items():
     wrong = []
     if not {"from", "version", "hash"} <= set(e):
@@ -254,6 +255,7 @@ def fresh():
         "talk": {"from": "bearware", "folder": "teamtalk", "file": "talk-v@VERSION@.tgz",
                  "version": "5.23", "hash": "sha256-old"},
         "agy": {"from": "antigravity", "version": "1.6.5", "build": "11", "hash": "sha256-old"},
+        "lion": {"from": "brave", "version": "1.101.67", "hash": "sha256-old"},
         "game": {"from": "hand", "why": "With its server.", "version": "1.0", "hash": "sha256-old"}})
     m.write_json(m.CLAUDE, {"version": "2.1.0"})
     m.write_json(m.WORLD, {"version": "2.38.0", "rev": "1" * 40})
@@ -296,6 +298,17 @@ m.fetch = lambda repo, rev: ("sha256-" + rev[:4], old if rev[0] == "1" else new,
 google = {"latest": "1.6.10\n", "file": m.ANTIGRAVITY + "/1.6.10-22/linux-x64/cli_linux_x64.tar.gz"}
 
 
+def brave_list(*packages):
+    """Brave's list for Debian, with these (package, version)."""
+    return "\n".join(f"Package: {name}\nPriority: optional\nVersion: {version}\n"
+                     f"Filename: pool/main/b/{name}/{name}_{version}_amd64.deb\nDescription: The web browser from Brave\n"
+                     " Browse faster by blocking ads.\n" for name, version in packages)
+
+
+brave = {"list": brave_list(("brave-browser", "1.101.67"), ("brave-browser", "1.101.110"), ("brave-browser", "1.101.68"),
+                            ("brave-origin", "1.102.1"), ("brave-keyring", "1.19"))}
+
+
 def web(url, only_ask=False):
     if only_ask:
         return url.endswith("/v5.24/talk-v5.24.tgz")
@@ -303,6 +316,8 @@ def web(url, only_ask=False):
         return google["latest"]
     if url == f"{m.ANTIGRAVITY}/{google['latest'].strip()}/manifest.json":
         return json.dumps({"platforms": {"linux-x64": {"url": google["file"]}}})
+    if url == m.BRAVE + "/dists/stable/main/binary-amd64/Packages":
+        return brave["list"]
     if "claude" in url:
         return "2.1.9\n"
     return '<a href="v5.9/"><a href="v5.23/"><a href="v5.24/"><a href="v5.25/">'
@@ -375,6 +390,22 @@ for latest, words in (("<html>Sorry</html>", "could not be read"), ("1.6.4\n", "
     except m.Trouble as e:
         said = "Trouble: " + str(e)
     check(f"trouble, in words: {words}", said.startswith("Trouble: ") and words in said, said)
+for listed in (brave["list"], brave_list(("brave-browser", "1.101.66"), ("brave-browser", "1.101.110"))):
+    brave["list"] = listed        # the second time without the version that Sona has
+    moves(m.Recipe("lion"), {"version": "1.101.110", "hash": "sha256-new-hash"}, [m.VERSIONS])
+    m.put_back(start)
+for listed, words in ((brave_list(("brave-browser", "1.101.67"), ("brave-origin", "1.102.1")), "None"),
+                      (brave_list(("brave-browser", "1.101.66")), "Did Brave take it back"),
+                      ("<html>Sorry</html>", "written another way now"),
+                      (brave_list(("brave-browser", "1.101.67"), ("brave-browser", "1.101.68")).replace("_amd64", "_x64"),
+                       "an address of another form")):
+    brave["list"] = listed
+    try:
+        said = str(m.Recipe("lion").newest())
+    except m.Trouble as e:
+        said = "Trouble: " + str(e)
+    check(f"Brave: {'its newest version stays' if words == 'None' else 'trouble, in words: ' + words}",
+          said == words if words == "None" else said.startswith("Trouble: ") and words in said, said)
 check("one that a person moves stays", m.Recipe("game").newest() is None)
 check("the speech programs belong to the core", m.Recipe("speech").part == "core"
       and m.Recipe("arrows").part == "programs")
@@ -519,6 +550,13 @@ for part, name, what, counts in (("programs", "chat", "chat-2", True), ("program
         failure is None and list(prover.notes) == [name] and m.CORE_TALKS in nix.built)
     check(f"in the {part} part, {name}, which did not move, fails at {what}: " +
           ("that counts" if counts else "that is noted, and holds back nobody"), ok, f"{failure} {prover.notes}")
+m.NEEDED, needed = ("chat",), m.NEEDED
+failure, prover, _ = proven("core", ["dice"], bad={"chat-2-starts": MORE})
+check("in the core part, a program that nobody can do without fails its tests: that counts",
+      failure and failure.other == "chat" and not prover.notes, f"{failure} {prover.notes}")
+m.NEEDED = needed
+check("Sona's web browser is such a program", "brave" in needed and set(needed) <= set(m.read_json(
+    os.path.join(TOP, m.VERSIONS))), str(needed))
 failure, prover, nix = proven("programs", ["dice"], bad={"chat-2": MORE},
                               prepare=lambda p: p.broken.update(chat="it was broken before"))
 check("one that is known to be broken is not tried, but noted",
