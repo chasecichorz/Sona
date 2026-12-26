@@ -1353,7 +1353,9 @@ a virtual machine.
   no timer that did it. Nobody heard of either until somebody looked, on
   December 25, 2026: an old version makes no sound. So when you add a way
   to install, or write that something happens by itself, put an old one on
-  a machine and see it move.
+  a machine and see it move. And what must not update by itself, because
+  nobody at Sona checks it (community programs, the AUR), needs a word that
+  there is a newer one (waits_for_you in sona-tools/sona).
 - A program whose words you read may speak the person's language. Flatpak
   says "Updating" on an English computer and "wird aktualisiert" on a
   German one, where Sona then found nothing in its words. LC_ALL=C.UTF-8
@@ -1371,8 +1373,32 @@ a virtual machine.
   test had a real switch, so nobody saw it. checks/app-updates-vm-test.py
   has one now: a specialisation is a second system version that is there
   from the start, and its switch-to-configuration is the real one.
-
-
+- A part of Sona Manager that runs by itself on NixOS does not run on Arch
+  because it is in the program. "sona notify" asks about updates at login.
+  On Arch it was not in the list of commands that work there
+  (ArchBackend.commands), no package started it, and its first lines ended
+  it, because it looked for a flake.nix. So nobody on Arch heard that there
+  were updates. Three places, and each one alone keeps it silent. When you
+  add such a part, look at all three, and start it once in the Arch
+  container.
+- "starting full system upgrade" in /var/log/pacman.log does not say that
+  an upgrade was done. pacman writes it before it looks for conflicts and
+  asks whether to go on, so one that failed, or was answered with no, has
+  it too. Only "transaction completed" after it says so
+  (last_full_update in sona_arch.py).
+- A program that has shown a window is known to the accessibility bus from
+  then on. If it then only sleeps, it no longer answers there, and a
+  screen reader that asks it something waits. "Disabling unresponsive app"
+  from at-spi2-registryd names it. The same while it does something that
+  takes long, such as asking the internet. So do that beside GLib's main
+  loop (answering and rest in sona-tools/sona; work in Sona Manager's
+  window).
+- Two things that Sona says at the same moment are one thing said. At login
+  the notice about updated apps came in the same second as the window with
+  what is new, on Arch each time. The screen reader read the window, nobody
+  heard the notice, and a notice is given once. The log said that it was
+  given; only the recording showed that it could not be heard. So a thing
+  that comes by itself waits until the one before it is closed.
 - Look inside a big download that "only changes when its contents do".
   Open World's sounds were a fetchgit of the folder sounds, with
   sparseCheckout = [ "sounds" ]. That is Git's "cone mode", which always

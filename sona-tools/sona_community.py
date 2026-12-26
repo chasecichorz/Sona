@@ -346,6 +346,33 @@ def updates(catalog, have=None):
             and catalog.programs[n].get("rev") != have[n].get("rev")]
 
 
+def waiting(catalog, have=None):
+    """What this person should hear about their community programs without
+    opening the page: [(what it is about, words, a warning or not)]. Nothing
+    of it is done by itself: nobody at Sona checks these programs."""
+    have = installed() if have is None else have
+    where = "in Sona Manager, Community Programs."
+    found = []
+    for name, why in taken_down(catalog, have):
+        found.append(([f"taken down: {name}"],
+                      f"Warning: {name} was taken down from Sona Community by its maintainers"
+                      f"{': ' + why.rstrip('.') if why else ''}. You can remove it {where}", True))
+    sonas = [name for name, _ in switches(catalog, have)]
+    for name in sonas:
+        found.append(([f"Sona's own: {name}"],
+                      f"{name} is now one of Sona's own programs, and that one updates by "
+                      f"itself. Yours is the community copy, which doesn't. You can switch {where}",
+                      False))
+    new = [name for name in updates(catalog, have) if name not in sonas]
+    if new:
+        names = new[0] if len(new) == 1 else ", ".join(new[:-1]) + " and " + new[-1]
+        found.append(([f"{name} {catalog.programs[name].get('rev')}" for name in new],
+                      "Sona Community has " + ("a newer version" if len(new) == 1 else "newer versions")
+                      + f" of {names}. You can update {'it' if len(new) == 1 else 'them'} {where}",
+                      False))
+    return found
+
+
 def flake_ref(catalog, name):
     """The catalog's flake at the commit the list was made at."""
     if FLAKE.startswith("github:") and catalog.rev:
