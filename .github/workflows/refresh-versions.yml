@@ -10,7 +10,8 @@
 # tools/refresh-programs.py does the work; refresh.nix says what there is,
 # and what proves that a new version works. There is no list of programs in
 # this file, so none can be missing from it. It works in two parts, each
-# with its own pull request, because the two carry very different risks:
+# with its own pull request, because the two carry very different risks.
+# (A third, at the end, is about programs that Sona itself does not have.)
 #
 #   1. The programs: Sona's own, the team's, and others with a recipe in
 #      Sona. A fault in one of these is a fault in that program. They are
@@ -26,6 +27,11 @@
 #      must really come out, from the screen reader and from every Speech
 #      Dispatcher voice (the sound is recorded and measured). The new
 #      versions are only merged if all of that works.
+#
+#   3. The programs that people add themselves, from all of NixOS. The list
+#      of those that are newer in NixOS's newest branch is made again
+#      (tools/newest-programs.py; newest-programs.nix says what it is for).
+#      The ones that Sona Manager recommends are started first.
 #
 # One that does not work holds back no other: it alone stays at the version
 # it has, and an issue ("versions held back") says which and why. It is
@@ -172,3 +178,24 @@ jobs:
             cat report/held.md
             exit 1
           fi
+
+  added:
+    name: The programs people add
+    # After the core: what is newer than Sona's own NixOS depends on that.
+    needs: system
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: ./.github/actions/nix-computer
+      - name: Make the list of the newest programs again
+        run: tools/newest-programs.py run --hours 4 --report report
+      - name: Put the list into main, and say what was held back
+        id: publish
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/publish-refresh.sh added report

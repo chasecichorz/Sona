@@ -381,8 +381,11 @@
         # tools/refresh-programs.py).
         refresh = import ./refresh.nix {
           inherit lib inputs sonaApps;
-          inherit (systemWithPrograms [ ]) pkgs;
-          inherit ((systemWithPrograms [ ]).config.programs.nix-ld) libraries;
+          inherit (systemWithPrograms [ ]) pkgs config;
+          # (KDE apart: newest-programs.nix says why.)
+          everyDesktop = ((systemWithPrograms [ ]).extendModules {
+            modules = [ { sona.desktopChoice = lib.mkForce { desktops = [ "sona" "mate" "i3" "lindeck" ]; }; } ];
+          }).config;
           inherit (self.lib) teamPrograms;
           packages = self.packages.x86_64-linux;
           checks = self.checks.x86_64-linux;
@@ -2248,6 +2251,14 @@
             assert lib.assertMsg (wrong == [ ])
               "app-pins.nix reads a list of app versions wrongly: ${lib.concatStringsSep "; " wrong}";
             "app versions: only what this Sona knows, whole, harmless and newer";
+          # Which programs a computer takes from NixOS's newest branch
+          # (newest-programs.nix), on a made-up computer
+          # (checks/newest-programs-check.nix).
+          newestChecked =
+            let wrong = import ./checks/newest-programs-check.nix { inherit lib; }; in
+            assert lib.assertMsg (wrong == [ ])
+              "newest-programs.nix picks a program wrongly: ${lib.concatStringsSep "; " wrong}";
+            "programs that people add: the newest that is ready, and nothing else";
         in
         {
           # Every Python program parses and uses no name that isn't there,
@@ -2305,6 +2316,11 @@
               echo "${refreshChecked}"
               python3 ${./checks/refresh-programs-test.py} ${sonaTestRoot}
               bash ${./checks/publish-refresh-test.sh} ${sonaTestRoot}
+              # Programs that people add come in their newest version: what a
+              # computer makes of the list (newest-programs.nix), and what gets
+              # on it every day (tools/newest-programs.py).
+              echo "${newestChecked}"
+              python3 ${./checks/newest-programs-test.py} ${sonaTestRoot}
               # What may go into Sona's store of ready-built parts
               # (checks/ready-built-test.py).
               python3 ${./checks/ready-built-test.py} ${sonaTestRoot}

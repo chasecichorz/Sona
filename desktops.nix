@@ -44,6 +44,7 @@
 
 let
   choice = config.sona.desktopChoice;
+  # (A new one also belongs into everyDesktop in flake.nix.)
   known = [ "sona" "mate" "i3" "kde" "lindeck" ];
   raw = choice.desktops or [ "sona" "mate" ];
   picked = lib.filter (d: builtins.elem d raw) known;

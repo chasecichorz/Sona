@@ -120,6 +120,9 @@ PREVIOUS_FILE = "/etc/nixos/.sona-apps-previous.json"
 # that says which ones this computer's person removed.
 PROGRAMS_STATE = "/etc/sona/programs.json"
 PROGRAMS_FILE = "/etc/nixos/sona-programs.json"
+# The programs that this computer installs in a newer version than its own
+# NixOS has, made with the system (newest-programs.nix, sona-tools.nix).
+NEWEST_FILE = "/etc/sona/newest-programs.json"
 MANUAL = "/etc/sona/manual/index.html"
 README = "/etc/sona/README.txt"
 WHATS_NEW_FILE = "/etc/sona/WHATS-NEW.txt"
@@ -561,6 +564,27 @@ def sona_extras():
     return [(name, said.get(name, "part of Sona")) for name in sorted(SONA_PROGRAMS)]
 
 
+def newest_programs():
+    """{name: (version, where)} of the programs that come in a newer version
+    than this computer's own NixOS has. where: the release of NixOS each comes
+    from, as Nix takes it."""
+    import urllib.parse
+    found = {}
+    try:
+        for rev, release in load_json(NEWEST_FILE, {})["releases"].items():
+            where = (f"github:NixOS/nixpkgs/{rev}?narHash="
+                     + urllib.parse.quote(release["narHash"], safe=""))
+            found.update((name, (version, where)) for name, version in release["programs"].items())
+    except (KeyError, TypeError, AttributeError):
+        pass
+    return found
+
+
+def program_ref(name):
+    """Where Nix finds the version of a program that this computer installs."""
+    return newest_programs().get(name, ("", nixpkgs_ref()))[1] + "#" + name
+
+
 def exists(name):
     if name in SONA_PROGRAMS:
         return True
@@ -572,7 +596,7 @@ def exists(name):
 def main_program(name):
     if name in SONA_PROGRAMS:
         return SONA_PROGRAMS[name]
-    out = subprocess.run(["nix", "eval", "--raw", f"{nixpkgs_ref()}#{name}.meta.mainProgram"],
+    out = subprocess.run(["nix", "eval", "--raw", f"{program_ref(name)}.meta.mainProgram"],
                          capture_output=True, text=True)
     if out.returncode == 0 and out.stdout.strip():
         return out.stdout.strip()
@@ -2719,7 +2743,7 @@ def do_try(name, log, wait=True):
     # Sona lets programs that are not free software be installed (sona.nix),
     # so they can be tried too. Nix wants both of these said for that.
     env = dict(os.environ, NIXPKGS_ALLOW_UNFREE="1")
-    ref = f"{nixpkgs_ref()}#{name}"
+    ref = program_ref(name)
     # The program is fetched first, and waited for, so that one that can't
     # be had (no internet, a broken package) is said. Started straight away
     # in the background, it failed without a word. Of what Nix prints, only
@@ -14660,10 +14684,10 @@ class NixOSBackend:
         if out.returncode != 0:
             raise RuntimeError(out.stderr.strip().splitlines()[-1] if out.stderr.strip()
                                else "the search failed")
-        found, grouped = [], []
+        found, grouped, newest = [], [], newest_programs()
         for key, info in json.loads(out.stdout or "{}").items():
             name = key.split(".", 2)[-1]
-            item = (name, info.get("version", ""), info.get("description", ""))
+            item = (name, newest.get(name, (info.get("version", ""),))[0], info.get("description", ""))
             if "." not in name:
                 found.append(item)
             elif name.count(".") == 1 and name.split(".")[0] in NixOSBackend.PROGRAM_GROUPS:
@@ -14801,10 +14825,11 @@ class NixSoftware:
                 os.replace(cls.CACHE + ".new", cls.CACHE)
             except OSError:
                 pass
-        installed = {i[0] for i in installed_programs()}
+        installed, newest = {i[0] for i in installed_programs()}, newest_programs()
         rows = [{"repo": "Sona", "name": name, "version": "", "about": about,
                  "installed": name in installed} for name, about in sona_extras()]
         for name, version, about in data:
+            version = newest.get(name, (version,))[0]
             program = "." not in name or (name.count(".") == 1 and
                                           name.split(".")[0] in NixOSBackend.PROGRAM_GROUPS)
             if program or libraries:
@@ -14925,9 +14950,13 @@ class NixSoftware:
         {path: info}. Nothing is downloaded or built."""
         if not re.fullmatch(r"[A-Za-z0-9_+][A-Za-z0-9_+.\-]*", name):
             raise RuntimeError("Not a package name.")
-        out = subprocess.run(["nix", "eval", "--raw", f"{nixpkgs_ref()}#{name}.outPath"],
-                             capture_output=True, text=True, timeout=300)
-        if out.returncode != 0:
+        # Without internet, a newer version than this computer's NixOS has can't be looked at.
+        for ref in dict.fromkeys((program_ref(name), f"{nixpkgs_ref()}#{name}")):
+            out = subprocess.run(["nix", "eval", "--raw", f"{ref}.outPath"],
+                                 capture_output=True, text=True, timeout=300)
+            if out.returncode == 0:
+                break
+        else:
             raise RuntimeError(f"nixpkgs has no package called {name}.")
         path = out.stdout.strip()
         info = subprocess.run(["nix", "path-info", "-r", "--json", "--store", cls.STORE, path],
@@ -14966,7 +14995,7 @@ class NixSoftware:
             return (f"{name}, one of Sona's own packages (not in nixpkgs): {about}\n\n"
                     f"Installed with what it needs by Sona's own recipe: sona add {name}.")
         path, closure = cls._closure(name)
-        meta = subprocess.run(["nix", "eval", "--json", f"{nixpkgs_ref()}#{name}.meta", "--apply",
+        meta = subprocess.run(["nix", "eval", "--json", f"{program_ref(name)}.meta", "--apply",
                                "m: { d = m.description or \"\"; h = m.homepage or \"\"; }"],
                               capture_output=True, text=True, timeout=300)
         try:

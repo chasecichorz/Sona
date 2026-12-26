@@ -59,6 +59,13 @@ holds the app versions that passed Sona's checks on main, which "sona
 update apps" takes every day without moving the rest (app-pins.nix). Once
 the weekly Sona is as new as that list, the list is passed over by itself.
 
+The programs you add yourself come in their newest version too. NixOS's
+release gets few new versions of programs, so when NixOS's newest branch
+has a newer one of a program you added, your computer takes that one
+(newest-programs.nix). The rest of the system stays on the release. Sona
+has a list of these programs, newest-programs.json, which the daily job
+makes new every day.
+
 Programs from Flathub are outside all of this. They are in each person's
 home folder, and Flatpak updates them there; Sona asks it to after every
 update of the apps or of everything.

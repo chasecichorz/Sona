@@ -68,6 +68,12 @@ that looks finished but is not read aloud is not finished.
   refresh.nix too. The "programs" check stops a program that is missing.
   A version that did not work is held back alone, and an open issue with
   the label "versions held back" says which and why.
+- The programs that people add with Sona Manager come from NixOS's newest
+  branch where that has a newer version (newest-programs.nix). The same
+  daily job makes the list, newest-programs.json, with
+  tools/newest-programs.py; don't edit it by hand. To see why a program is
+  not on it: tools/newest-programs.py why NAME. One that must stay on
+  Sona's own NixOS goes into NOT there, with the reason.
 - Never push to main. Work on a branch, in a git worktree of your own
   (git worktree add), not in the person's main checkout.
 - Most Sona computers follow the stable branch (weekly updates), not
