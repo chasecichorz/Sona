@@ -1556,6 +1556,12 @@ a virtual machine.
   asks the session to let go of the keys (PauseKeys true) while it asks,
   and to take them back after (PauseKeys false); the session takes them
   back by itself after two minutes in case the window never says so.
+- sxhkd loses a SIGTERM in its first 25 thousandths of a second: it sets
+  "running" only after it has taken its keys, and that overwrites the
+  order to stop. PauseKeys false starts it and ReloadKeys stops it that
+  quickly, so it went on with the old list. sona-session tells it again
+  until it is gone (stop_part). A program that starts and stops others
+  should check that they really went.
 - sona-super-tap (a tap of Super opens the Main Menu) replaced xcape,
   which lost taps. With --mate-menu (in MATE) it sends MATE's panel the
   same message Marco sends for Alt+F1. Check a change to it with
