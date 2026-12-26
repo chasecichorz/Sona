@@ -3559,7 +3559,9 @@ few minutes. A message tells you when they are done.
 When you log in, Sona checks for updates once a day. If there are any, a
 window asks whether to update now. Choose Update now, or Not now to be
 asked again tomorrow. To check yourself: Check for Updates in Sona
-Manager's Actions menu, or sona check in a terminal.
+Manager's Actions menu, or sona check in a terminal. (On Arch something is
+new nearly every day, so there the window comes once a week: when your last
+update of the whole system is seven days old.)
 
 Sona Manager on Arch Linux
 
@@ -3638,8 +3640,10 @@ for details of the last transaction. AUR helpers are outside this tool.
 
 Use Updates to hold a package that breaks speech. Or type sona hold NAME,
 sona holds and sona unhold NAME. If a held package would change, Manager
-stops the entire transaction. Running pacman outside Manager bypasses
-these holds. Nightly updates are off unless you turn them on in Services.
+stops the entire transaction, so nothing else is updated either. A notice
+after you log in tells you so, once a week, until you release the hold.
+Running pacman outside Manager bypasses these holds. Nightly updates are
+off unless you turn them on in Services.
 
 Recovery is optional. Without a configured Snapper root, there are no
 automatic restore points. With a Btrfs root config, Manager makes one
