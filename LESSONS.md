@@ -102,6 +102,18 @@ means a free hidden display number such as :91 or :93, never :0.
   The System Tray changes the volume with Left and Right Arrow, which
   Linda leaves to the window; AGENTS.md, Keys, says what to do when a list
   needs letters of its own.
+- A menu that a GTK 3 program makes itself (Gtk.Menu) can open in silence.
+  Sona Telegram's main menu did, with Orca on Fedora (December 25, 2026):
+  nothing was said for its first entry nor for the second, and from the
+  third on all was read. GTK makes what a screen reader sees of an entry
+  only when something asks for it, and an entry that was chosen before
+  that is never told. So ask for all of it when the menu is built, before
+  it opens: item.get_accessible() for every entry, and
+  menu.get_accessible(). The list of a Gtk.ComboBoxText is such a menu
+  too: combo.get_popup_accessible().get_widget(). A test that listens to
+  an entry's "select" signal passes all the same; let it listen to
+  "selection-changed" of menu.get_accessible(), which is what a screen
+  reader gets (menus.py in Sona Telegram's repository does both).
 - Linda accepts only one Linda Remote session at a time. A helper session
   started while the person is already in one fails silently. Check for an
   existing connection first and say so in words.
@@ -588,7 +600,10 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
 - The tests: sona-vm-test (Sona starts, reaches the desktop and talks;
   checks/vm-test.py), sona-desktop-keys-test (every key of the desktop),
   sona-login-test (the talking login screen), sona-touch-test (a made-up
-  touchscreen), sona-braille-test, sona-kids-vm-test. Run each with:
+  touchscreen), sona-braille-test, sona-kids-vm-test, and programs by
+  keyboard with Linda: sona-studio-keys-test, sona-mud-keys-test,
+  sona-telegram-keys-test (the shortest: start a new one from it). Run
+  each with:
   env -u DISPLAY -u WAYLAND_DISPLAY nix build -L --no-link .#NAME
 - Stand-ins for nixos-rebuild prove the files, not the rebuild. The first
   real Reset this computer (tools/test-reset-e2e.py: a Sona installed from
@@ -614,6 +629,11 @@ The rule is in ai-rules/on-a-sona-computer.md. This is how to do it.
     $d/bin/nixos-test-driver --test-script SCRIPT -o /tmp/NAME/out
   The output folder gets Linda's log, the recordings and a picture of the
   screen for each failed check.
+- To write such a test step by step, without a minute of starting for each
+  try: let SCRIPT start the machine and Linda, and then loop: while a file
+  FOLDER/held is there, look for FOLDER/cmd.py, rename it, and run it with
+  exec(compile(text, "cmd.py", "exec"), globals()). Then a few steps at a
+  time go into cmd.py, on the machine that stays on.
 - A shortened copy of checks/desktop-keys-test.py (to try one new
   check) must keep the part that starts "linda --debug-logging": without
   it Linda writes nothing of what it says, and every "Linda said" check
